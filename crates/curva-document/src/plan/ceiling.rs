@@ -1,5 +1,5 @@
 //! The ceiling plan's selection: the same cut as the floor plan, with what lies above it, read from
-//! below. An object shows when it reaches above the cut and does not rise above the ceiling, which is
+//! below. An object shows when it reaches above the cut and starts below the ceiling, which is
 //! the next slab's top (or the next level, or everything when there is none). Nothing is mirrored:
 //! x and y are kept, and the lines are ordered from below so that nearer things hide farther ones.
 
@@ -29,7 +29,7 @@ pub fn ceiling_selection(
         .iter()
         .filter_map(|(id, line)| {
             let span = spans.get(id)?;
-            let shows = span.top > cut && span.bottom <= limit;
+            let shows = span.top > cut && span.bottom < limit;
             shows.then(|| (span.bottom, line.clone()))
         })
         .collect();

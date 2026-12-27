@@ -15,6 +15,7 @@ use curva_document::layouts::Detail;
 use curva_document::shape_store::{ShapeKeeper, Viewpoint};
 use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::hidden::{DrawnLine, Options, View, hidden_lines};
+use curva_document::plan::ceiling::{Span, ceiling_limit};
 use curva_kernel::{Body, Curve, Point};
 
 /// An object and its layer, which the lines it prints come from.
@@ -110,16 +111,33 @@ pub(super) fn detail_marks(
 /// the same way round (a top view, as the projection key of a standard view).
 pub const CEILING_PROJECTION: &str = "Ceiling";
 
-/// The state a ceiling plan draws: the objects that reach above `cut`. Their limit above the cut is the next
-/// slab's top, which needs the slabs' spans; until those are gathered there is no limit.
+/// The OPO type of a slab, as the architecture crate names it (its `SLAB_TYPE`).
+const SLAB_OPO_TYPE: &str = "IfcSlab";
+
+/// The state a ceiling plan draws: the objects that reach above `cut` and start below the ceiling. The ceiling
+/// is the lowest slab above the cut, or the next level when there is none, and none at all above the top level.
 fn ceiling_state(doc: &Document, cut: f64) -> State {
-    let limit = curva_document::plan::ceiling::ceiling_limit(&[], cut, None);
-    let mut state = doc.state().clone();
-    state.objects.retain(|object| {
+    let state = doc.state();
+    let slabs: Vec<Span> = state
+        .objects
+        .iter()
+        .filter(|object| matches!(&object.shape, Shape::Opo(opo) if opo.opo_type == SLAB_OPO_TYPE))
+        .filter_map(|object| doc.object_span(object.id))
+        .collect();
+    let next_level = state
+        .levels
+        .highest_first()
+        .iter()
+        .map(|level| level.elevation)
+        .filter(|elevation| *elevation > cut)
+        .min_by(f64::total_cmp);
+    let limit = ceiling_limit(&slabs, cut, next_level);
+    let mut ceiling = state.clone();
+    ceiling.objects.retain(|object| {
         doc.object_span(object.id)
-            .is_some_and(|span| span.top > cut && span.bottom <= limit)
+            .is_some_and(|span| span.top > cut && span.bottom < limit)
     });
-    state
+    ceiling
 }
 
 /// Appends the marks of a view of the model, as `view` sees it: its solids cut by its planes, the
@@ -1349,5 +1367,60 @@ mod tests {
         let ids = line_sources(&printed(&doc, sheet));
         assert!(ids.contains(&high), "the block above the cut shows");
         assert!(!ids.contains(&low), "the block below the cut does not");
+    }
+
+    /// The ceiling detail's level plane at 1000 mm, over the block's footprint.
+    fn ceiling_plane(doc: &mut Document, frame: u64) {
+        let plane = doc.add(
+            Curve::polyline(
+                vec![
+                    [-100.0, -100.0, 1000.0],
+                    [1100.0, -100.0, 1000.0],
+                    [1100.0, 1100.0, 1000.0],
+                    [-100.0, 1100.0, 1000.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_clipping_plane(ClippingPlane {
+            frame: plane,
+            flipped: false,
+            views: vec![ClipView::Detail(frame)],
+            section: SectionFill::Solid([0.0; 3]),
+            hatch: None,
+        });
+    }
+
+    /// Two storeys: the upper floor's walls, starting at the first floor's level, do not show on the ceiling
+    /// of the ground floor, since the ceiling is that level. Written, not run.
+    #[test]
+    fn a_ceiling_plan_stops_at_the_next_level_so_the_upper_floor_does_not_show() {
+        let mut doc = Document::default();
+        doc.add_level("Ground floor", 0.0).unwrap();
+        doc.add_level("First floor", 3000.0).unwrap();
+        let ground = doc.add_body(Body::cuboid([0.0; 3], [1000.0, 1000.0, 2700.0]).unwrap());
+        let upper = doc.add_body(Body::cuboid([0.0, 0.0, 3000.0], [1000.0, 1000.0, 2700.0]).unwrap());
+        let (sheet, frame) = sheet_with_detail(&mut doc, CEILING_PROJECTION, Some(0.02), "Wireframe");
+        ceiling_plane(&mut doc, frame);
+        let ids = line_sources(&printed(&doc, sheet));
+        assert!(ids.contains(&ground), "the ground floor's walls show");
+        assert!(!ids.contains(&upper), "the upper floor's walls do not");
+    }
+
+    /// A room with no slab above: its ceiling is the next level, so what starts below it shows and what
+    /// starts at or above it does not. Written, not run.
+    #[test]
+    fn a_room_with_no_slab_above_has_its_next_level_as_the_ceiling() {
+        let mut doc = Document::default();
+        doc.add_level("Ground floor", 0.0).unwrap();
+        doc.add_level("First floor", 3000.0).unwrap();
+        let below = doc.add_body(Body::cuboid([0.0; 3], [1000.0, 1000.0, 2900.0]).unwrap());
+        let at_next = doc.add_body(Body::cuboid([0.0, 0.0, 3000.0], [1000.0, 1000.0, 200.0]).unwrap());
+        let (sheet, frame) = sheet_with_detail(&mut doc, CEILING_PROJECTION, Some(0.02), "Wireframe");
+        ceiling_plane(&mut doc, frame);
+        let ids = line_sources(&printed(&doc, sheet));
+        assert!(ids.contains(&below), "what starts below the next level shows");
+        assert!(!ids.contains(&at_next), "what starts at the next level does not");
     }
 }
