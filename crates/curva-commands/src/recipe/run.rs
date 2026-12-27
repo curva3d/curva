@@ -536,74 +536,79 @@ impl<R: Recipe> RecipeCommand<R> {
             doc.make_live(*result, how, first, second);
         }
         for edit in made.edits {
-            match edit {
-                Edit::Lock(ids) => {
-                    doc.lock(&ids);
-                }
-                Edit::UnlockAll => {
-                    doc.unlock_all();
-                }
-                Edit::WallPath(wall, path) => {
-                    doc.edit_opo(wall, |o| {
-                        o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
-                    });
-                }
-                Edit::UserText(texts) => {
-                    for (index, pairs) in texts {
-                        if let Some(&id) = added.get(index) {
-                            doc.add_user_text(id, &pairs);
-                        }
-                    }
-                }
-                Edit::UserTextLink(links) => {
-                    for (index, key, target) in links {
-                        if let (Some(&id), Some(&to)) = (added.get(index), added.get(target)) {
-                            doc.add_user_text(id, &[(key, to.to_string())]);
-                        }
-                    }
-                }
-                Edit::LayerNew(path) => {
-                    let layer = doc.layer_at_path(&path);
-                    doc.move_to_layer(&added, layer);
-                }
-                Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
-                Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
-                Edit::Group(ids) => {
-                    doc.group(&ids);
-                }
-                Edit::Ungroup(ids) => {
-                    doc.ungroup(&ids);
-                }
-                Edit::NameGroups(ids, name) => {
-                    doc.name_groups(&ids, &name);
-                }
-                Edit::AddToGroup(ids, name) => {
-                    doc.add_to_group(&ids, &name);
-                }
-                Edit::LeaveGroups(ids) => {
-                    doc.remove_from_groups(&ids);
-                }
-                Edit::CopyOutOfGroups(ids) => {
-                    let copies = doc.copy_out_of_groups(&ids);
-                    doc.select(&copies);
-                }
-                Edit::Select(ids) => doc.select(&ids),
-                Edit::SelectPieces => doc.select(&[changed.as_slice(), &added].concat()),
-                Edit::Show(ids) => {
-                    doc.show(&ids);
-                }
-                Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
-                Edit::LayerSectionStyle(layers, style) => {
-                    for layer in layers {
-                        doc.set_layer_section_style(layer, style.clone());
-                    }
-                }
-                Edit::Purge(what) => {
-                    doc.purge_with(what);
-                }
-            }
+            Self::apply_edit(doc, edit, &added, &changed);
         }
         added
+    }
+
+    /// Applies one edit of a made step to the document, given the objects it added and changed.
+    fn apply_edit(doc: &mut Document, edit: Edit, added: &[u64], changed: &[u64]) {
+        match edit {
+            Edit::Lock(ids) => {
+                doc.lock(&ids);
+            }
+            Edit::UnlockAll => {
+                doc.unlock_all();
+            }
+            Edit::WallPath(wall, path) => {
+                doc.edit_opo(wall, |o| {
+                    o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
+                });
+            }
+            Edit::UserText(texts) => {
+                for (index, pairs) in texts {
+                    if let Some(&id) = added.get(index) {
+                        doc.add_user_text(id, &pairs);
+                    }
+                }
+            }
+            Edit::UserTextLink(links) => {
+                for (index, key, target) in links {
+                    if let (Some(&id), Some(&to)) = (added.get(index), added.get(target)) {
+                        doc.add_user_text(id, &[(key, to.to_string())]);
+                    }
+                }
+            }
+            Edit::LayerNew(path) => {
+                let layer = doc.layer_at_path(&path);
+                doc.move_to_layer(added, layer);
+            }
+            Edit::UserTextNew(key, value) => doc.set_user_text(added, &key, &value),
+            Edit::GroupNew(counts) => group_runs(doc, added, &counts),
+            Edit::Group(ids) => {
+                doc.group(&ids);
+            }
+            Edit::Ungroup(ids) => {
+                doc.ungroup(&ids);
+            }
+            Edit::NameGroups(ids, name) => {
+                doc.name_groups(&ids, &name);
+            }
+            Edit::AddToGroup(ids, name) => {
+                doc.add_to_group(&ids, &name);
+            }
+            Edit::LeaveGroups(ids) => {
+                doc.remove_from_groups(&ids);
+            }
+            Edit::CopyOutOfGroups(ids) => {
+                let copies = doc.copy_out_of_groups(&ids);
+                doc.select(&copies);
+            }
+            Edit::Select(ids) => doc.select(&ids),
+            Edit::SelectPieces => doc.select(&[changed, added].concat()),
+            Edit::Show(ids) => {
+                doc.show(&ids);
+            }
+            Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
+            Edit::LayerSectionStyle(layers, style) => {
+                for layer in layers {
+                    doc.set_layer_section_style(layer, style.clone());
+                }
+            }
+            Edit::Purge(what) => {
+                doc.purge_with(what);
+            }
+        }
     }
 
     /// Answers taken before the step's own: a number that sets an option, a pick that missed, and a word at a choice step.

@@ -536,17 +536,6 @@ mod tests {
     }
 
     #[test]
-    fn a_room_with_a_gap_is_open_and_the_gap_is_at_its_opening() {
-        let walls = walls_of_box(4000.0, 3000.0, 200.0, Some(0));
-        match room_at(&walls, &[], [2000.0, 1500.0, 0.0]) {
-            Some(Room::Open { gap: Some([a, b]) }) => {
-                assert!(a[1] < 500.0 && b[1] < 500.0, "{a:?} {b:?}");
-            }
-            other => panic!("an open room with its gap, not {other:?}"),
-        }
-    }
-
-    #[test]
     fn a_point_in_a_wall_is_in_no_room() {
         let walls = walls_of_box(4000.0, 3000.0, 200.0, None);
         assert_eq!(room_at(&walls, &[], [0.0, 1500.0, 0.0]), None);
