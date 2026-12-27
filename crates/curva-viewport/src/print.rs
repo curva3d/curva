@@ -12,6 +12,7 @@ use curva_kernel::{Curve, Point};
 use crate::Camera;
 use curva_document::fields::FieldContext;
 
+mod corner_lines;
 mod detail;
 pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_page};
 pub mod plan;
@@ -483,6 +484,7 @@ pub fn layout_drawing_styled(
             ]),
             cuts: &[],
         };
+        let start = marks.len();
         unhatched.extend(detail::detail_marks(
             doc,
             &detail,
@@ -493,6 +495,10 @@ pub fn layout_drawing_styled(
             CutStyle::for_view(view),
             &mut marks,
         ));
+        // The walls of one style that meet in this detail read as one outline, cut or not.
+        let mut own = marks.split_off(start);
+        corner_lines::remove_shared_joints(&mut own, &|id: u64| corner_lines::wall_style(state, id));
+        marks.extend(own);
     }
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
     let placing = Placing {
