@@ -143,3 +143,13 @@ pub(crate) fn grip_dots(painter: &egui::Painter, centre: egui::Pos2, rows: usize
         }
     }
 }
+
+/// A painter for drawing inside `rect` only, such as a pane's dimensions and handles.
+pub(crate) fn clipped_painter(ui: &egui::Ui, rect: egui::Rect) -> egui::Painter {
+    ui.painter_at(rect)
+}
+
+/// The outline stroke of a small drawn control, such as the plus of a dimension's button.
+pub(crate) fn line_stroke(colour: egui::Color32) -> egui::Stroke {
+    egui::Stroke::new(1.0, colour)
+}

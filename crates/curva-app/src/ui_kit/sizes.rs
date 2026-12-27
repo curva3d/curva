@@ -331,3 +331,13 @@ pub(crate) const BOX_MIN_DRAG: f32 = 6.0;
 pub(crate) const SNAP_MARKER_SIZE: f32 = 10.0;
 /// How far the pointer moves between the points Sketch takes while drawing.
 pub(crate) const SKETCH_STEP: f32 = 4.0;
+
+/// The size of a dimension's numbers, in points.
+pub(crate) const DIMENSION_FONT: f32 = 13.0;
+
+/// The offset of a dimension's line from its object, in pixels.
+pub(crate) const DIMENSION_OFFSET: f32 = 24.0;
+/// The length of a dimension's oblique tick, in pixels.
+pub(crate) const DIMENSION_TICK: f32 = 4.0;
+/// Below this size on screen an object's handles and dimensions are hidden, in pixels.
+pub(crate) const HANDLES_MIN: f32 = 80.0;
