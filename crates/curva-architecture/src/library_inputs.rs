@@ -319,14 +319,35 @@ pub fn of(opo_type: &str) -> &'static [Input] {
         DOOR
     } else if opo_type == crate::windows::WINDOW_TYPE {
         WINDOW
+    } else if opo_type == crate::slabs::SLAB_TYPE {
+        SLAB
     } else {
         &[]
     }
 }
 
+/// The inputs of a slab: its edge cut, which shows only on a sloped slab. The newer slab object
+/// declares it; until that object is the bundled one, a pick has no effect, as for any input the
+/// bundled object does not declare.
+pub const SLAB: &[Input] = &[Input {
+    name: "edge",
+    group: Group::Shape,
+    label: "Edge cut",
+    kind: Kind::Choice(&["plumb", "square", "level"]),
+}];
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_slab_has_its_edge_cut_as_a_choice() {
+        let edge = of(crate::slabs::SLAB_TYPE)
+            .iter()
+            .find(|input| input.name == "edge")
+            .expect("an edge cut");
+        assert_eq!(edge.kind, Kind::Choice(&["plumb", "square", "level"]));
+    }
 
     #[test]
     fn every_door_input_is_named_once() {
