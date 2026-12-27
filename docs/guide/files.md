@@ -6,7 +6,7 @@ A model is saved as a `.curva` file. It keeps the objects, layers, levels, style
 
 ## What comes in
 
-- **.3dm** (Rhino), **DXF**, **DWG** and **IFC**: **Import** reads them. Check what came in, since some kinds of object may not come through yet.
+- **.3dm** (Rhino), **DXF**, **DWG**, **IFC** and **SketchUp .skp** (read only): **Import** reads them. Check what came in, since some kinds of object may not come through yet.
 
 ## What goes out
 
