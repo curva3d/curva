@@ -685,7 +685,14 @@ impl Processor {
             Ok(finish) => finish(doc),
             Err(()) => Step::Failed(Message::new("error.work_failed")),
         };
+        let errors = self.error_lines.len();
         self.take_step(doc, step);
+        // A macro goes on from here, or stops where the work failed.
+        if self.error_lines.len() > errors {
+            self.queue.clear();
+        } else {
+            self.drain(doc);
+        }
         self.working.is_some()
     }
 
