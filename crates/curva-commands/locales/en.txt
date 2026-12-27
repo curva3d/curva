@@ -1722,6 +1722,7 @@ error.print_file_write = The file could not be written. Choose another folder or
 error.print_printer = The printer did not start. Check that PDF files print from this computer.
 error.print_detail_skipped = {0} detail(s) left out on sheet {1}: their frame is gone, or has no width or height.
 done.print_handed = {0} page(s) handed to the printer.
+done.print_cancelled = Nothing was printed or saved.
 prompt.make2d.objects = Select objects to draw
 error.make2d_nothing = Choose curves, surfaces or solids to draw.
 done.make2d = Drawing made: {0} curve(s).

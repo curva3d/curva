@@ -252,7 +252,8 @@ fn print_to_printer(write: PageWriter, pages: &[Page], info: &PageInfo) -> Messa
     }
 }
 
-/// Removes the PDFs that earlier prints left in the temporary folder. A file that is still in use is kept.
+/// Removes this run's own earlier PDF, and the PDFs of earlier runs that are over a day old. A PDF
+/// another Curva may still be about to print is kept.
 pub(crate) fn clear_old_print_files() {
     clear_old_print_files_in(&std::env::temp_dir());
 }
@@ -262,10 +263,21 @@ fn clear_old_print_files_in(folder: &std::path::Path) {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return;
     };
+    let own = format!("curva-print-{}.pdf", std::process::id());
+    let day = std::time::Duration::from_secs(24 * 60 * 60);
     for entry in entries.flatten() {
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with("curva-print-") && name.ends_with(".pdf") {
+        if !(name.starts_with("curva-print-") && name.ends_with(".pdf")) {
+            continue;
+        }
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|at| at.elapsed().ok())
+            .is_some_and(|age| age > day);
+        if name == own || old {
             let _ = std::fs::remove_file(entry.path());
         }
     }
@@ -588,11 +600,21 @@ mod write_tests {
         let dir = std::env::temp_dir().join(format!("curva-clear-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let old = dir.join("curva-print-1.pdf");
+        let other = dir.join("curva-print-2.pdf");
         let keep = dir.join("plan.pdf");
         std::fs::write(&old, "x").unwrap();
+        std::fs::write(&other, "x").unwrap();
         std::fs::write(&keep, "y").unwrap();
+        let two_days = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 60 * 60);
+        std::fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(two_days)
+            .unwrap();
         clear_old_print_files_in(&dir);
         assert!(!old.exists());
+        assert!(other.exists(), "another run's PDF, in use or about to print, is kept");
         assert!(keep.exists());
         std::fs::remove_dir_all(&dir).ok();
     }
