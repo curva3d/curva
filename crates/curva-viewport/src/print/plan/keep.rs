@@ -49,7 +49,7 @@ pub fn placed_sheet_kept(
     });
     let parts: Vec<Option<Parts>> = objects
         .iter()
-        .map(|object| parts_of(state, object, shown, true))
+        .map(|object| parts_of(state, object, shown, true, view.cut()))
         .collect();
     phase("parts (ms)", &mut clock);
     let planned: Vec<bool> = parts.iter().map(Option::is_some).collect();
