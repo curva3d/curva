@@ -3,7 +3,7 @@
 //! A door in its own wall, and two walls joined at an end, are not clashes either.
 
 use crate::Message;
-use crate::recipe::{Context, Edit, Made, Recipe, StepDef};
+use crate::recipe::{Context, Edit, Made, Recipe, StepDef, Value};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::{Document, Shape};
 use curva_kernel::{Body, Combine, Point};
@@ -126,6 +126,7 @@ fn allowed(a: &Solid<'_>, b: &Solid<'_>, tolerance: f64) -> bool {
 
 /// The clashing pairs with the volume they share, in model units, biggest first. `unit_mm` is how
 /// many millimetres one model unit is.
+#[cfg(test)]
 pub(crate) fn clashes(solids: &[Solid<'_>], unit_mm: f64) -> Vec<(f64, u64, u64)> {
     let tolerance = 1.0 / unit_mm;
     let min_volume = MIN_VOLUME_MM3 / unit_mm.powi(3);
@@ -139,6 +140,42 @@ pub(crate) fn clashes(solids: &[Solid<'_>], unit_mm: f64) -> Vec<(f64, u64, u64)
                 continue;
             };
             if shared > min_volume && !allowed(a, b, tolerance) {
+                found.push((shared, a.id, b.id));
+            }
+        }
+    }
+    found.sort_by(|x, y| y.0.total_cmp(&x.0));
+    found
+}
+
+/// The clashing pairs with one object from each set, biggest overlap first. A pair is listed once,
+/// and two objects that are both in `first` are not compared with each other.
+pub(crate) fn clashes_between(
+    first: &[Solid<'_>],
+    second: &[Solid<'_>],
+    unit_mm: f64,
+) -> Vec<(f64, u64, u64)> {
+    let tolerance = 1.0 / unit_mm;
+    let min_volume = MIN_VOLUME_MM3 / unit_mm.powi(3);
+    let mut seen = std::collections::HashSet::new();
+    let mut found = Vec::new();
+    for a in first {
+        for b in second {
+            if a.id == b.id {
+                continue;
+            }
+            if !boxes_overlap(a.bounds, b.bounds, tolerance) {
+                continue;
+            }
+            let key = (a.id.min(b.id), a.id.max(b.id));
+            if seen.contains(&key) {
+                continue;
+            }
+            let Some(shared) = shared_volume(a.body, b.body) else {
+                continue;
+            };
+            if shared > min_volume && !allowed(a, b, tolerance) {
+                seen.insert(key);
                 found.push((shared, a.id, b.id));
             }
         }
@@ -215,24 +252,47 @@ fn solids<'a>(doc: &'a Document, ids: &[u64], unit_mm: f64) -> Vec<Solid<'a>> {
 impl Recipe for Clash {
     const NAME: &'static str = "Clash";
 
-    /// Clash asks nothing: it checks the selection, or everything when nothing is selected.
+    /// A first set, then a second: Enter with nothing picked means everything for the first set,
+    /// and the rest of the model (all but the first set) for the second.
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        Vec::new()
+        vec![
+            StepDef::objects("prompt.clash.first").optional(),
+            StepDef::objects("prompt.clash.second").apart().optional(),
+        ]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         if cx.previewing {
             return Ok(Made::default());
         }
-        let selected = cx.doc.selection();
-        let ids = if selected.is_empty() {
-            cx.doc.selectable()
-        } else {
-            selected
+        let everything = cx.doc.selectable();
+        let first: Vec<u64> = match cx.values.first() {
+            Some(Value::Objects(ids)) if !ids.is_empty() => ids.clone(),
+            _ => everything.clone(),
+        };
+        let second: Vec<u64> = match cx.values.get(1) {
+            Some(Value::Objects(ids)) if !ids.is_empty() => ids.clone(),
+            _ => everything
+                .iter()
+                .copied()
+                .filter(|id| !first.contains(id))
+                .collect(),
         };
         let unit_mm = cx.doc.state().unit.millimetres();
-        let all = solids(cx.doc, &ids, unit_mm);
-        let found = clashes(&all, unit_mm);
+        let mut union = first.clone();
+        union.extend(second.iter().copied());
+        union.sort_unstable();
+        union.dedup();
+        let all = solids(cx.doc, &union, unit_mm);
+        let (set_a, set_b): (Vec<Solid<'_>>, Vec<Solid<'_>>) = all
+            .into_iter()
+            .partition(|s| first.contains(&s.id));
+        let set_b: Vec<Solid<'_>> = set_b
+            .into_iter()
+            .filter(|s| second.contains(&s.id))
+            .collect();
+        let found = clashes_between(&set_a, &set_b, unit_mm);
+        let all: Vec<Solid<'_>> = set_a.into_iter().chain(set_b).collect();
         if found.is_empty() {
             return Ok(Made {
                 message: Some(Message::new("done.clash_none")),
@@ -246,9 +306,8 @@ impl Recipe for Clash {
                 .map_or(f64::NAN, |s| s.volume)
         };
         let smaller = volume(a).min(volume(b));
-        let mut both: Vec<u64> = found.iter().flat_map(|&(_, a, b)| [a, b]).collect();
-        both.sort_unstable();
-        both.dedup();
+        // The first pair is the one selected; the list in the message gives the rest.
+        let both = vec![a, b];
         let list = found
             .iter()
             .map(|(_, a, b)| format!("{a}-{b}"))
@@ -317,6 +376,27 @@ mod tests {
 
     fn p(x: f64, y: f64) -> Point {
         [x, y, 0.0]
+    }
+
+    #[test]
+    fn two_sets_clash_only_across_them() {
+        // A and B overlap by 500 x 1000 x 1000 mm = 5e8 mm³; C is far away.
+        let a = cube([0.0, 0.0, 0.0], 1000.0);
+        let b = cube([500.0, 0.0, 0.0], 1000.0);
+        let c = cube([5000.0, 0.0, 0.0], 1000.0);
+        let set_a = [solid(1, &a)];
+        let set_b = [solid(2, &b), solid(3, &c)];
+        let across = clashes_between(&set_a, &set_b, 1.0);
+        assert_eq!(across.len(), 1, "{across:?}");
+        assert!((across[0].0 - 5.0e8).abs() < 1.0, "{across:?}");
+        assert_eq!((across[0].1, across[0].2), (1, 2));
+        // The same pair the other way round is found once.
+        let reversed = clashes_between(&set_b, &set_a, 1.0);
+        assert_eq!(reversed.len(), 1, "{reversed:?}");
+        // Two objects that are both in the first set are not compared with each other.
+        let both_in_first = [solid(1, &a), solid(2, &b)];
+        let rest = [solid(3, &c)];
+        assert!(clashes_between(&both_in_first, &rest, 1.0).is_empty());
     }
 
     #[test]
