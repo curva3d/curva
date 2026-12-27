@@ -242,7 +242,8 @@ impl Writer<'_> {
             let _ = self.cad.text_styles.add(text);
         }
         if self.cad.dim_styles.get(&name).is_none() {
-            let scale = style.scale_to(self.doc.state().unit, None);
+            let scale =
+                style.scale_to(self.doc.state().unit, None) * self.doc.state().annotation_scale;
             let mut dim = DimStyle::new(name.clone());
             dim.dimtxt = style.text_height * scale;
             dim.dimasz = style.arrow_size() * scale;

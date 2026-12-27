@@ -6,23 +6,26 @@
 //! are in `curva_document::Measure`; this module draws them.
 
 use crate::panels::opo_properties::committed_drag;
+use crate::ui_kit;
 use curva_document::{Measure, units::parse_length};
 use eframe::egui;
 use std::ops::RangeInclusive;
 
 /// How a [`Measure`] is drawn and edited.
 pub(crate) trait MeasureField {
-    /// `field` with the unit beside the number. A length may be typed in another unit (`90cm`).
+    /// `field` with the unit beside the number.
     /// `speed` is what a drag of one point adds, as OPO keeps it.
     fn field<'a>(self, field: egui::DragValue<'a>, speed: f64) -> egui::DragValue<'a>;
 
     /// A setting's number, edited in place: what OPO is to keep, once, when it was changed.
+    /// Objects with different numbers (`kept` is `None`) show `varies` until one is typed.
     /// `range` and `speed` are as OPO keeps them.
     fn edit(
         self,
         ui: &mut egui::Ui,
         key: egui::Id,
-        kept: f64,
+        kept: Option<f64>,
+        varies: String,
         range: &RangeInclusive<f64>,
         speed: f64,
     ) -> Option<f64>;
@@ -30,28 +33,32 @@ pub(crate) trait MeasureField {
 
 impl MeasureField for Measure {
     fn field<'a>(self, field: egui::DragValue<'a>, speed: f64) -> egui::DragValue<'a> {
-        let field = field
+        field
             .speed(speed * self.scale())
             .max_decimals(self.decimals())
-            .suffix(self.suffix());
-        match self.length_unit() {
-            Some(unit) => field.custom_parser(move |typed| parse_length(typed, unit)),
-            None => field,
-        }
+            .suffix(self.suffix())
     }
 
     fn edit(
         self,
         ui: &mut egui::Ui,
         key: egui::Id,
-        kept: f64,
+        kept: Option<f64>,
+        varies: String,
         range: &RangeInclusive<f64>,
         speed: f64,
     ) -> Option<f64> {
-        let shown = self.shown(kept);
+        let shown = kept.map_or(f64::INFINITY, |kept| self.shown(kept));
         let range = self.shown(*range.start())..=self.shown(*range.end());
         committed_drag(ui, key, shown, |number| {
-            self.field(egui::DragValue::new(number).range(range), speed)
+            let mut field = ui_kit::number_or(number, kept.is_some(), varies).range(range);
+            if kept.is_some() {
+                field = self.field(field, speed);
+            }
+            match self.length_unit() {
+                Some(unit) => field.custom_parser(move |typed| parse_length(typed, unit)),
+                None => field,
+            }
         })
         .filter(|number| self.differs(*number, shown))
         .map(|number| self.kept(number))
@@ -65,7 +72,13 @@ mod tests {
 
     /// Shows one setting in a window of its own, with what is typed in it, and gives back what OPO
     /// is to keep and the words on screen.
-    fn row(kind: &str, unit: Unit, kept: f64, typed: Option<&str>) -> (Option<f64>, String) {
+    fn row(
+        kind: &str,
+        unit: Unit,
+        kept: impl Into<Option<f64>>,
+        typed: Option<&str>,
+    ) -> (Option<f64>, String) {
+        let kept = kept.into();
         let ctx = egui::Context::default();
         let mut result = None;
         let mut seen = String::new();
@@ -82,7 +95,14 @@ mod tests {
             let mut output = ctx.run_ui(input, |ui| {
                 let key = ui.scope_id().with("setting");
                 let out = ui.horizontal(|ui| {
-                    Measure::of(kind, unit).edit(ui, key, kept, &(-1e9..=1e9), 0.01)
+                    Measure::of(kind, unit).edit(
+                        ui,
+                        key,
+                        kept,
+                        String::from("Varies"),
+                        &(-1e9..=1e9),
+                        0.01,
+                    )
                 });
                 at = out.response.rect;
                 result = result.or(out.inner);
@@ -173,5 +193,13 @@ mod tests {
             assert_eq!(row("number", unit, 0.5, None).1, "0.50");
             assert_eq!(row("number", unit, 0.5, Some("0.25")).0, Some(0.25));
         }
+    }
+
+    #[test]
+    fn objects_of_different_lengths_take_the_one_typed() {
+        let several = |typed| row("length", Unit::Millimetres, None, typed);
+        assert_eq!(several(None).1, "Varies");
+        assert_eq!(several(Some("")).0, None);
+        assert_eq!(several(Some("900")).0, Some(0.9));
     }
 }
