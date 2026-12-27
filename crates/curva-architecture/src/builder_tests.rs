@@ -1346,6 +1346,46 @@ fn a_flipped_door_is_the_mirror_of_the_drawn_door_in_millimetres_and_metres() {
     }
 }
 
+#[test]
+fn a_flipped_door_in_a_wall_group_is_solid_and_stays_where_it_stands() {
+    // The door is copied into its wall's group and mirrored there. Each of its solids is a solid
+    // body (positive volume, not turned inside out), it has the same number of solids as the
+    // unflipped door, and it stands at the same place in plan (its middle along the wall stays
+    // at 3500) and at the same height as the unflipped one.
+    for (hinge_flipped, swing_flipped) in [(true, false), (false, true), (true, true)] {
+        let (doc, _, doors) = house(
+            Unit::Millimetres,
+            WallSettings::default(),
+            ALONG_X.to_vec(),
+            &[
+                Host::new(0, 1500.0),
+                Host {
+                    hinge_flipped,
+                    swing_flipped,
+                    ..Host::new(0, 3500.0)
+                },
+            ],
+        );
+        let case = format!("hinge {hinge_flipped} swing {swing_flipped}");
+        let plain = solids(&doc, doors[0]);
+        let flipped = solids(&doc, doors[1]);
+        assert_eq!(flipped.len(), plain.len(), "{case} the same solids");
+        for body in flipped.iter().filter_map(Shape::body) {
+            assert!(body.volume().expect("volume") > 0.0, "{case} a solid body");
+        }
+        let (lo_p, hi_p) = bounds(&plain);
+        let (lo_f, hi_f) = bounds(&flipped);
+        assert!(
+            ((lo_f[0] + hi_f[0]) / 2.0 - 3500.0).abs() < 1.0,
+            "{case} the door's middle along the wall stays at 3500: {lo_f:?} {hi_f:?}"
+        );
+        assert!(
+            (lo_f[2] - lo_p[2]).abs() < 1.0 && (hi_f[2] - hi_p[2]).abs() < 1.0,
+            "{case} the same height: {lo_f:?} {hi_f:?} against {lo_p:?} {hi_p:?}"
+        );
+    }
+}
+
 fn plan_leaf_bounds(doc: &Document, id: u64) -> (Point, Point) {
     let plan = plan_of(doc, id);
     let mut points = Vec::new();
