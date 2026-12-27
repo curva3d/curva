@@ -1,6 +1,7 @@
 //! A slab's corner grips (spec `docs/specs/slabs.md`): the corners of its outline and holes.
 //! Dragging one moves that corner of that slab; the walls under it stay where they are.
 
+use curva_architecture::roofs::ROOF_TYPE;
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Document;
 use curva_document::opo::OpoObject;
@@ -16,7 +17,7 @@ fn rings(slab: &OpoObject) -> impl Iterator<Item = (&String, &Vec<Point>)> {
 /// The input that holds the outline of an object, for each kind that has one. A kind with an
 /// outline (a roof, once it is on main) adds a line here, and its handles and edits follow.
 pub(crate) fn outline_slot(opo_type: &str) -> Option<&'static str> {
-    (opo_type == SLAB_TYPE).then_some(BOUNDARY)
+    (opo_type == SLAB_TYPE || opo_type == ROOF_TYPE).then_some(BOUNDARY)
 }
 
 /// The slab with the corner at `from` moved to `to`.
@@ -33,7 +34,9 @@ fn moved(slab: &OpoObject, from: Point, to: Point) -> OpoObject {
 /// Moves a corner of a slab, as one undo step. False when the object is not a slab or the corner
 /// did not move.
 pub(crate) fn move_corner(doc: &mut Document, id: u64, from: Point, to: Point) -> bool {
-    let is_slab = doc.opo_object(id).is_some_and(|o| o.opo_type == SLAB_TYPE);
+    let is_slab = doc
+        .opo_object(id)
+        .is_some_and(|o| outline_slot(&o.opo_type).is_some());
     if !is_slab || from == to {
         return false;
     }
@@ -146,7 +149,9 @@ pub(crate) fn remove_corner(doc: &mut Document, id: u64, slot: &str, index: usiz
 pub(crate) fn selected_corners(doc: &Document) -> Vec<(u64, Point)> {
     let mut corners = Vec::new();
     for id in doc.selection() {
-        let slab = doc.opo_object(id).filter(|o| o.opo_type == SLAB_TYPE);
+        let slab = doc
+            .opo_object(id)
+            .filter(|o| outline_slot(&o.opo_type).is_some());
         for (_, ring) in slab.into_iter().flat_map(rings) {
             corners.extend(ring.iter().map(|&p| (id, p)));
         }
