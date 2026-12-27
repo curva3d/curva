@@ -101,6 +101,21 @@ impl ArcLengthDimension {
         }
     }
 
+    /// The words of the dimension, centred on the arc at `origin`.
+    fn words(&self, style: &AnnotationStyle, shown: String, height: f64, origin: Point) -> Text {
+        Text {
+            width: None,
+            content: shown,
+            origin,
+            x: self.x,
+            y: self.y,
+            height,
+            font: style.font.clone(),
+            align: TextAlign::Centre,
+            style: self.style,
+        }
+    }
+
     /// Its dimension arc (as short lines), extension lines, arrowheads, arc symbol and text,
     /// with sizes from `style` scaled by `scale`. As AutoCAD draws it, the extension lines run
     /// parallel (along the arc's middle direction) for a turn under a quarter, and out from the
@@ -177,22 +192,11 @@ impl ArcLengthDimension {
         let height = style.text_height * scale;
         let origin = plus(at(reach, middle), along(middle), style.text_gap() * scale);
         lines.extend(self.arc_symbol(origin, height));
-        let text = Text {
-            width: None,
-            content: shown,
-            origin,
-            x: self.x,
-            y: self.y,
-            height,
-            font: style.font.clone(),
-            align: TextAlign::Centre,
-            style: self.style,
-        };
         lines.retain(|(a, b)| a != b);
         DimensionParts {
             lines,
             arrows,
-            text,
+            text: self.words(style, shown, height, origin),
         }
     }
 

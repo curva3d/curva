@@ -71,6 +71,7 @@ impl Text {
             x: direction(self.x),
             y: direction(self.y),
             height: self.height * change.factor(),
+            width: self.width.map(|w| w * change.factor()),
             ..self.clone()
         }
     }
@@ -97,6 +98,7 @@ impl Text {
             x,
             y,
             height: self.height * stretch,
+            width: self.width.map(|w| w * stretch),
             ..self.clone()
         }
     }

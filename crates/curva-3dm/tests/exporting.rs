@@ -759,6 +759,48 @@ fn notes_come_back_with_their_words_height_alignment_and_place() {
 }
 
 #[test]
+fn a_wrapped_note_comes_back_wrapped_at_its_width_in_a_metre_model() {
+    use curva_document::Unit;
+    use curva_document::annotation::{Annotation, Text, TextAlign};
+    let mut state = State {
+        unit: Unit::Metres,
+        ..State::default()
+    };
+    let note = |width: Option<f64>, origin: [f64; 3]| Text {
+        width,
+        content: "Kitchen and dining room with a long name".to_owned(),
+        origin,
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        height: 3.5,
+        font: None,
+        align: TextAlign::Right,
+        style: 0,
+    };
+    let notes = [
+        note(Some(2000.0), [10.0, 20.0, 0.0]),
+        note(None, [50.0, 0.0, 0.0]),
+    ];
+    for (i, n) in notes.iter().enumerate() {
+        state
+            .objects
+            .push(object(i as u64, Shape::Annotation(Annotation::Text(n.clone())), 0).into());
+    }
+    state.next_id = 2;
+    let back = round_trip(&state);
+    assert_eq!(back.unit, Unit::Metres);
+    let Shape::Annotation(Annotation::Text(wrapped)) = &back.objects[0].shape else {
+        panic!("not a note");
+    };
+    assert_eq!(wrapped.width, Some(2000.0));
+    assert_eq!(wrapped.align, TextAlign::Right);
+    let Shape::Annotation(Annotation::Text(plain)) = &back.objects[1].shape else {
+        panic!("not a note");
+    };
+    assert_eq!(plain.width, None, "a note with no width stays unwrapped");
+}
+
+#[test]
 fn linear_dimensions_come_back_measuring_the_same() {
     use curva_document::annotation::{Annotation, Dimension, DimensionKind};
     let mut state = State::default();

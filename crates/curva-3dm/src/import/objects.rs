@@ -502,7 +502,7 @@ fn shape_in(
     } else {
         look.scale
     };
-    let (shape, kind) = shape_of(
+    let (mut shape, kind) = shape_of(
         &object.geometry,
         solid,
         &look.block_ids,
@@ -511,6 +511,21 @@ fn shape_in(
         state,
         look.file_mm,
     )?;
+    // A wrapped note's width is in the file's units, like its height, so it is scaled with it.
+    if let Shape::Annotation(curva_document::annotation::Annotation::Text(note)) = &mut shape {
+        note.width = object
+            .attributes
+            .records
+            .iter()
+            .find(|(class, _)| *class == crate::own_record::TEXT_CLASS)
+            .and_then(|(_, bytes)| match crate::own_record::decode(bytes) {
+                crate::own_record::Decoded::Current { body, .. } => {
+                    crate::own_record::wrap_width_of(&body)
+                }
+                crate::own_record::Decoded::Newer { .. }
+                | crate::own_record::Decoded::Damaged(_) => None,
+            });
+    }
     // An instance on a layout is still scaled as a whole, as before #1012: how Rhino draws a
     // block there, from a file whose model unit is not Curva's, is not measured yet.
     let mut shape = match shape {

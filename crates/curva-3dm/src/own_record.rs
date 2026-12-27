@@ -17,6 +17,26 @@ pub const CURVA_CLASS: Uuid = Uuid::parse("0b6f3d52-4a18-4c9e-9e27-3f5a8d1c6b40"
 /// The class ID of an object's recipe record: how it was made from other objects.
 pub const RECIPE_CLASS: Uuid = Uuid::parse("0b6f3d52-4a18-4c9e-9e27-3f5a8d1c6b41");
 
+/// The class ID of a note's record: its wrap width, which Rhino's notes do not keep.
+pub const TEXT_CLASS: Uuid = Uuid::parse("0b6f3d52-4a18-4c9e-9e27-3f5a8d1c6b42");
+
+/// The tag of a note's wrap width in its record's body.
+const WRAP_FIELD: u8 = 1;
+
+/// A note's wrap width as its record's body: one tagged field of eight bytes, little-endian.
+#[must_use]
+pub fn wrap_width_body(width: f64) -> Vec<u8> {
+    fields_encode(&[(WRAP_FIELD, width.to_le_bytes().to_vec())])
+}
+
+/// A note's wrap width read from its record's body, `None` when the body does not hold one.
+#[must_use]
+pub fn wrap_width_of(body: &[u8]) -> Option<f64> {
+    let fields = fields_decode(body)?;
+    let (_, bytes) = fields.iter().find(|(tag, _)| *tag == WRAP_FIELD)?;
+    Some(f64::from_le_bytes(bytes.as_slice().try_into().ok()?))
+}
+
 /// The record format this build writes.
 pub const VERSION: u32 = 1;
 

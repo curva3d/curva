@@ -70,6 +70,15 @@ impl Out {
                 crate::own_record::encode(print, &body),
             ));
         }
+        if let Shape::Annotation(curva_document::annotation::Annotation::Text(note)) = &o.shape
+            && let Some(width) = note.width
+        {
+            let print = super::geometry_fingerprint([&geometry]);
+            attributes.records.push((
+                crate::own_record::TEXT_CLASS,
+                crate::own_record::encode(print, &crate::own_record::wrap_width_body(width)),
+            ));
+        }
         self.model.objects.push(model::Object {
             geometry,
             attributes,
