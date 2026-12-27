@@ -4,9 +4,121 @@
 
 use crate::Message;
 use crate::recipe::{Context, Edit, Made, Recipe, StepDef, Value};
+use crate::ViewRequest;
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::{Document, Shape};
 use curva_kernel::{Body, Combine, Point};
+use std::cell::RefCell;
+
+/// One clashing pair kept for Next and Previous: its two ids and the box round both objects.
+#[derive(Clone)]
+struct Found {
+    a: u64,
+    b: u64,
+    lo: Point,
+    hi: Point,
+}
+
+/// The pairs the last Clash found, and which one Next and Previous are on.
+struct Pairs {
+    found: Vec<Found>,
+    at: usize,
+}
+
+thread_local! {
+    /// The last list, kept in the session only: it is not saved with the document.
+    static LIST: RefCell<Option<Pairs>> = const { RefCell::new(None) };
+}
+
+/// Keeps the pairs of a Clash for Next and Previous, each with the box round its two objects.
+/// An empty list clears the old one, so that Next finds nothing to step through.
+fn keep_list(found: &[(f64, u64, u64)], all: &[Solid<'_>]) {
+    let bounds = |id: u64| all.iter().find(|s| s.id == id).map(|s| s.bounds);
+    let kept: Vec<Found> = found
+        .iter()
+        .filter_map(|&(_, a, b)| {
+            let (lo_a, hi_a) = bounds(a)?;
+            let (lo_b, hi_b) = bounds(b)?;
+            let lo = [0, 1, 2].map(|k| lo_a[k].min(lo_b[k]));
+            let hi = [0, 1, 2].map(|k| hi_a[k].max(hi_b[k]));
+            Some(Found { a, b, lo, hi })
+        })
+        .collect();
+    LIST.with(|list| {
+        *list.borrow_mut() = (!kept.is_empty()).then_some(Pairs {
+            found: kept,
+            at: 0,
+        });
+    });
+}
+
+/// Moves Next (`step` 1) or Previous (`step` -1) through the kept pairs: selects the pair and
+/// zooms the view to the box round it.
+fn step_through(step: isize) -> Made {
+    LIST.with(|list| {
+        let mut list = list.borrow_mut();
+        let Some(pairs) = list.as_mut() else {
+            return Made {
+                message: Some(Message::new("done.clash_no_list")),
+                ..Made::default()
+            };
+        };
+        let count = pairs.found.len();
+        // `count` is never zero: an empty list is not kept.
+        pairs.at = (pairs.at as isize + step).rem_euclid(count as isize) as usize;
+        let pair = pairs.found[pairs.at].clone();
+        let pad = [0, 1, 2]
+            .map(|k| 0.25 * (pair.hi[k] - pair.lo[k]).max(1.0e-6));
+        let lo = [0, 1, 2].map(|k| pair.lo[k] - pad[k]);
+        let hi = [0, 1, 2].map(|k| pair.hi[k] + pad[k]);
+        Made {
+            message: Some(Message::with(
+                "done.clash_step",
+                vec![
+                    (pairs.at + 1).to_string(),
+                    count.to_string(),
+                    pair.a.to_string(),
+                    pair.b.to_string(),
+                ],
+            )),
+            edits: vec![Edit::Select(vec![pair.a, pair.b])],
+            view: Some(ViewRequest::ZoomWindow(lo, hi)),
+            ..Made::default()
+        }
+    })
+}
+
+/// `ClashNext`: the next pair of the last Clash, selected and zoomed to.
+#[derive(Default)]
+pub struct ClashNext;
+impl Recipe for ClashNext {
+    const NAME: &'static str = "ClashNext";
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        Vec::new()
+    }
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.previewing {
+            return Ok(Made::default());
+        }
+        Ok(step_through(1))
+    }
+}
+
+/// `ClashPrevious`: the pair before the current one of the last Clash.
+#[derive(Default)]
+pub struct ClashPrevious;
+impl Recipe for ClashPrevious {
+    const NAME: &'static str = "ClashPrevious";
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        Vec::new()
+    }
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.previewing {
+            return Ok(Made::default());
+        }
+        Ok(step_through(-1))
+    }
+}
 
 /// The smallest shared volume that counts, in cubic millimetres.
 const MIN_VOLUME_MM3: f64 = 1000.0;
@@ -293,6 +405,7 @@ impl Recipe for Clash {
             .collect();
         let found = clashes_between(&set_a, &set_b, unit_mm);
         let all: Vec<Solid<'_>> = set_a.into_iter().chain(set_b).collect();
+        keep_list(&found, &all);
         if found.is_empty() {
             return Ok(Made {
                 message: Some(Message::new("done.clash_none")),
@@ -397,6 +510,26 @@ mod tests {
         let both_in_first = [solid(1, &a), solid(2, &b)];
         let rest = [solid(3, &c)];
         assert!(clashes_between(&both_in_first, &rest, 1.0).is_empty());
+    }
+
+    #[test]
+    fn next_and_previous_step_through_the_pairs_and_wrap() {
+        let a = cube([0.0, 0.0, 0.0], 1000.0);
+        let b = cube([500.0, 0.0, 0.0], 1000.0);
+        let c = cube([5000.0, 0.0, 0.0], 1000.0);
+        let d = cube([5500.0, 0.0, 0.0], 1000.0);
+        let all = [solid(1, &a), solid(2, &b), solid(3, &c), solid(4, &d)];
+        keep_list(&[(5.0e8, 1, 2), (5.0e8, 3, 4)], &all);
+        let selected = |m: &Made| match m.edits.first() {
+            Some(Edit::Select(ids)) => ids.clone(),
+            _ => Vec::new(),
+        };
+        assert_eq!(selected(&step_through(1)), vec![3, 4]);
+        assert_eq!(selected(&step_through(1)), vec![1, 2], "wraps to the first");
+        assert_eq!(selected(&step_through(-1)), vec![3, 4], "back to the last");
+        // A Clash that finds nothing clears the list, so Next has nothing to step through.
+        keep_list(&[], &all);
+        assert!(step_through(1).edits.is_empty());
     }
 
     #[test]
