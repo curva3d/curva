@@ -75,6 +75,7 @@ fn add_print_sheets(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result
                 display: display.to_owned(),
                 locked: false,
                 hidden_layers: Vec::new(),
+                print_frame: true,
                 look: None,
             },
         );
@@ -416,6 +417,7 @@ fn add_sheets_at(
                 display: display.to_owned(),
                 locked: false,
                 hidden_layers: Vec::new(),
+                print_frame: true,
                 look: None,
             },
         );

@@ -172,6 +172,7 @@ pub(crate) fn framed_detail(
                 },
                 locked: false,
                 hidden_layers: Vec::new(),
+                print_frame: true,
                 look: None,
             },
         );

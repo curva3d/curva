@@ -189,6 +189,7 @@ mod tests {
                 locked: false,
                 hidden_layers: Vec::new(),
                 look: None,
+                print_frame: true,
             },
         );
         assert_eq!(doc.detail_of(7).unwrap().1.hidden_layers, [notes]);

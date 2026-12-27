@@ -928,3 +928,7 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
   none (owner's decision A).
 - Benchmarks are noisy when another session builds on the same machine: rerun any result that
   looks off.
+
+## 27 December 2026
+
+- **A detail's frame can be left off paper** (item 7, `layouts.md` §2). A **Print frame** tick in Properties (on by default, so no sheet changes) keeps a frame out of print, PDF, DXF and DWG; it still shows on screen, so it can be picked and resized. Undoable and saved. `print.rs` (`details_marks`, `layout_drawing_styled`), `layouts.rs` (`Detail::print_frame`). Test: `a_frame_whose_print_is_off_leaves_the_paper_and_the_model_stays`. Window check `--check print` passes 4 of 4. **Not yet:** the faint on-screen frame the coordinator asked for; the frame still draws as before on screen.

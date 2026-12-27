@@ -173,6 +173,7 @@ pub(crate) fn viewport_in(v: &Viewport, model_mm: f64) -> Option<(Curve, Detail)
             display: if parallel { "Wireframe" } else { "Shaded" }.to_owned(),
             locked: v.status.locked,
             hidden_layers: Vec::new(),
+            print_frame: true,
             look,
         },
     ))
@@ -271,6 +272,7 @@ mod tests {
             display: "Wireframe".to_owned(),
             locked: false,
             hidden_layers: Vec::new(),
+            print_frame: true,
             look: curva_document::layouts::DetailLook::new(
                 [-1.0, 1.0, -1.0],
                 [0.0, 0.0, 1.0],
@@ -316,6 +318,7 @@ mod tests {
                 display: "Wireframe".to_owned(),
                 locked: true,
                 hidden_layers: vec![furniture],
+                print_frame: true,
                 look: None,
             },
         );

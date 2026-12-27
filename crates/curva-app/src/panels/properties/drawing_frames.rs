@@ -78,6 +78,7 @@ impl Curva {
             });
         });
         self.switch_row(ui, &say("ui.detail.locked"), &mut changed.locked);
+        self.switch_row(ui, &say("ui.detail.print_frame"), &mut changed.print_frame);
         if changed != detail {
             self.undoable(|doc| doc.change_detail(frame, |d| *d = changed));
         }

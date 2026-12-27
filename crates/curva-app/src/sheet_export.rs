@@ -511,6 +511,7 @@ mod tests {
                     locked: false,
                     hidden_layers: Vec::new(),
                     look: None,
+                    print_frame: true,
                 },
             );
         }
