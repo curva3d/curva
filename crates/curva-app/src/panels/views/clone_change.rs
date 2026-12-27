@@ -1,7 +1,7 @@
 //! Changing a clone folder's set-up view and its levels, from the Views panel (spec
 //! `layouts-and-views-panels.md` §2.2). The set-up view is named in the template field, and each
-//! level is ticked to keep it. A view on a sheet is kept as an ordinary view, and the question of
-//! removing it is not asked here yet.
+//! level is ticked to keep it. A view a level takes out that sits on a sheet is asked about, and is
+//! kept as an ordinary view unless the question is answered Yes.
 
 use crate::*;
 use eframe::egui;
@@ -79,10 +79,17 @@ impl Curva {
         let cancel = self
             .text
             .render(&Message::new("ui.views.change_clone_cancel"));
-        let keep = self
-            .text
-            .render(&Message::new("ui.views.change_clone_keep"));
         let on_sheets = self.doc.clone_views_on_sheets(&folder, &kept);
+        // The question only shows when a view a level takes out sits on a sheet. No is the default.
+        let question = self.text.render(&Message::new("ui.views.change_clone_ask"));
+        let remove = self
+            .text
+            .render(&Message::new("ui.views.change_clone_remove"));
+        if !on_sheets.is_empty() {
+            ui.label(format!("{}: {}", on_sheets.join(", "), question));
+            ui.checkbox(&mut self.frames.views_ui.clone_remove_on_sheets, remove);
+        }
+        let remove_on_sheets = self.frames.views_ui.clone_remove_on_sheets;
         ui.horizontal(|ui| {
             if ui
                 .add_enabled(from.is_some() && !kept.is_empty(), egui::Button::new(apply))
@@ -90,17 +97,16 @@ impl Curva {
             {
                 if let Some(from) = from {
                     self.undoable(|doc| {
-                        let _ = doc.change_clone_folder(&folder, from, &kept, false);
+                        let _ = doc.change_clone_folder(&folder, from, &kept, remove_on_sheets);
                     });
                 }
                 self.frames.views_ui.clone_change = None;
+                self.frames.views_ui.clone_remove_on_sheets = false;
             }
             if ui.button(cancel).clicked() {
                 self.frames.views_ui.clone_change = None;
+                self.frames.views_ui.clone_remove_on_sheets = false;
             }
         });
-        if !on_sheets.is_empty() {
-            ui.label(format!("{}: {}", keep, on_sheets.join(", ")));
-        }
     }
 }
