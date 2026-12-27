@@ -2,7 +2,7 @@
 //! fall to a low edge, an optional parapet, and its holes cut straight down through the deck. The
 //! low edge is the edge nearest a `Low edge` pick, or the longest edge when Enter keeps the default.
 
-use super::roof::{THREE_POINT, TWO_CORNERS, TYPE};
+use super::roof::{CURVES, THREE_POINT, TWO_CORNERS, TYPE};
 use crate::recipe::{Context, StepDef, Value};
 use curva_architecture::convert::MM;
 use curva_architecture::flat_roofs;
@@ -37,6 +37,10 @@ pub(super) fn is_flat(name: &str) -> bool {
 /// asked at a fixed count.
 pub(super) fn split(cx: &Context<'_>) -> (Vec<Point>, Option<Point>) {
     let values = cx.values;
+    if cx.mode == Some(CURVES) {
+        // Curves picks are objects; the low edge is the last point, after them.
+        return (Vec::new(), values.iter().rev().find_map(Value::point));
+    }
     let (count, low) = match cx.mode {
         Some(TWO_CORNERS) => (2, 2),
         Some(THREE_POINT) => (3, 3),
@@ -54,7 +58,7 @@ pub(super) fn split(cx: &Context<'_>) -> (Vec<Point>, Option<Point>) {
 pub(super) fn settings(cx: &Context<'_>, outline: &[Point]) -> Values {
     let metres = cx.doc.state().unit.millimetres() / MM;
     let mut values = flat_roofs::new_values(
-        cx.number(FALL),
+        cx.number(FALL) / 100.0,
         low_edge_direction(outline, split(cx).1),
         cx.toggle(PARAPET),
         cx.number(PARAPET_HEIGHT) * metres,

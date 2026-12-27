@@ -23,7 +23,7 @@ use curva_architecture::flat_roofs;
 
 pub(super) const TYPE: &str = "Type";
 pub(super) const SLOPE: &str = "Slope";
-const CURVES: &str = "Curves";
+pub(super) const CURVES: &str = "Curves";
 pub(super) const THREE_POINT: &str = "3Point";
 pub(super) const TWO_CORNERS: &str = "Corners";
 pub(super) const HEIGHT: &str = "Height";
@@ -111,7 +111,7 @@ impl Recipe for Roof {
         OptionDef::mode(CURVES),
         OptionDef::mode(THREE_POINT),
         OptionDef::mode(TWO_CORNERS),
-        OptionDef::number(FALL, 0.02),
+        OptionDef::number(FALL, 2.0),
         OptionDef::toggle(PARAPET, true),
         OptionDef::distance(PARAPET_HEIGHT, 300.0, false),
         OptionDef::distance(PARAPET_THICKNESS, 200.0, false),
@@ -163,6 +163,7 @@ impl Recipe for Roof {
             if cx.answered_by_selection {
                 steps.push(StepDef::accepting_options("prompt.roof.accept").offering(&options));
             }
+            steps.extend(roof_flat::low_edge(cx));
             return steps;
         }
         if cx.mode == Some(TWO_CORNERS) {

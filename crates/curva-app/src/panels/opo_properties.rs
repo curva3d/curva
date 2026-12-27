@@ -156,6 +156,7 @@ impl Curva {
         self.roof_edge_row(ui, id, opo);
         self.roof_type_row(ui, id, opo);
         self.roof_overhang_row(ui, id, opo);
+        self.flat_fall_row(ui, id, opo);
         if opo.opo_type == WALL_TYPE
             || opo.opo_type == SLAB_TYPE
             || opo.opo_type == curva_architecture::roofs::ROOF_TYPE
@@ -167,7 +168,7 @@ impl Curva {
         let drawn = self.library_rows(ui, id, opo, &declared);
         let mut group = String::new();
         for parameter in by_group(declared.clone()) {
-            if drawn.contains(&parameter.name) {
+            if drawn.contains(&parameter.name) || (is_flat_roof(opo) && parameter.name == "fall") {
                 continue;
             }
             if set_by_level(&self.doc.state().levels, opo, &parameter.name) {
@@ -313,6 +314,35 @@ impl Curva {
             if let Err(refusal) = check {
                 ui.label(self.text.render(&Message::new(refusal.key())));
             }
+        }
+    }
+
+    /// A flat roof's fall, typed and shown in percent; the object keeps it as rise per metre of run.
+    fn flat_fall_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if !is_flat_roof(opo) {
+            return;
+        }
+        let before = opo
+            .values
+            .get("fall")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.02)
+            * 100.0;
+        let mut percent = before;
+        ui.horizontal(|ui| {
+            ui.label("Fall");
+            ui.add(
+                egui::DragValue::new(&mut percent)
+                    .range(0.0..=20.0)
+                    .speed(0.1)
+                    .suffix(" %"),
+            );
+        });
+        if percent != before {
+            self.doc.edit_opo(id, |o| {
+                o.values
+                    .insert("fall".to_owned(), serde_json::json!(percent / 100.0));
+            });
         }
     }
 
