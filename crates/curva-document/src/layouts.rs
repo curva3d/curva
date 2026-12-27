@@ -249,13 +249,14 @@ const fn inch(name: &'static str, w: f64, h: f64) -> PaperSize {
     }
 }
 
-/// The standard sheets: ISO A0 to A4, ANSI A to E and Arch A to E (spec `layouts.md` §1).
-pub const PAPER_SIZES: [PaperSize; 15] = [
+/// The standard sheets: ISO A0 to A5, ANSI A to E and Arch A to E (spec `layouts.md` §1).
+pub const PAPER_SIZES: [PaperSize; 16] = [
     iso("A4", 210.0, 297.0),
     iso("A3", 297.0, 420.0),
     iso("A2", 420.0, 594.0),
     iso("A1", 594.0, 841.0),
     iso("A0", 841.0, 1189.0),
+    iso("A5", 148.0, 210.0),
     inch("ANSI A", 8.5, 11.0),
     inch("ANSI B", 11.0, 17.0),
     inch("ANSI C", 17.0, 22.0),
@@ -553,6 +554,10 @@ impl Document {
     /// size is not positive.
     pub fn resize_detail(&mut self, frame: u64, width: f64, height: f64) -> bool {
         if !(width > 0.0 && height > 0.0) {
+            return false;
+        }
+        // A locked layout frame is not resized: the function returns false, and it is counted.
+        if self.count_left(&[frame]).is_empty() {
             return false;
         }
         let Some((layout, _)) = self.detail_of(frame) else {
