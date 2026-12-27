@@ -320,6 +320,22 @@ fn end_circles(
             drawing.lines.extend(words.lines);
             drawing.fills.extend(words.fills);
         }
+        // Under the circle, the number of the sheet the section's view is on, when it is on a numbered one.
+        if let Some(number) = state.section_sheet_numbers.get(&line.object) {
+            let text = Text {
+                content: number.clone(),
+                origin: [centre[0], centre[1] - radius - TEXT_MM * u * 1.2, centre[2]],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                height: TEXT_MM * u,
+                font: None,
+                align: TextAlign::Centre,
+                style: 0,
+            };
+            let words = annotation_drawing(&Annotation::Text(text), state, space);
+            drawing.lines.extend(words.lines);
+            drawing.fills.extend(words.fills);
+        }
     }
 }
 

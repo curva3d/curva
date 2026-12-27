@@ -151,6 +151,7 @@ impl Document {
         } else {
             layout.user_text.insert(key.to_owned(), value.to_owned());
         }
+        self.refresh_section_numbers();
         true
     }
 

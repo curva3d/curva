@@ -45,6 +45,7 @@ fn layer(id: u64, name: &str, colour: [f32; 3]) -> Layer {
 /// A model with a little of everything §2 lists.
 pub fn sample() -> State {
     let mut state = State {
+        section_sheet_numbers: Default::default(),
         layers: vec![
             layer(0, "Default", curva_document::STANDARD_COLOUR),
             layer(1, "Walls", [1.0, 0.0, 0.0]),
@@ -1536,6 +1537,7 @@ fn fields_only_curva_can_work_out_go_out_worked_out() {
 #[test]
 fn linetypes_come_back_on_layers_and_objects() {
     let mut state = State {
+        section_sheet_numbers: Default::default(),
         layers: vec![
             Layer {
                 linetype: Linetype::Hidden,
@@ -1590,6 +1592,7 @@ fn linetypes_come_back_on_layers_and_objects() {
 #[test]
 fn object_colours_and_the_documents_own_linetypes_come_back() {
     let mut state = State {
+        section_sheet_numbers: Default::default(),
         layers: vec![layer(0, "Walls", [0.5, 0.5, 0.5])],
         ..State::default()
     };
@@ -1799,6 +1802,7 @@ fn details_keep_their_display_mode_and_lock() {
 fn layers_turned_off_in_a_detail_stay_off_in_it() {
     use curva_document::layouts::{Detail, Layout, PaperUnit};
     let mut state = State {
+        section_sheet_numbers: Default::default(),
         layers: vec![
             layer(0, "Default", curva_document::STANDARD_COLOUR),
             layer(1, "Furniture", [0.0, 0.5, 0.0]),
@@ -2026,6 +2030,7 @@ fn section_styles_come_back_on_objects_layers_and_clipping_planes() {
     use curva_document::clipping::{ClipView, ClippingPlane, SectionFill};
     use curva_document::section::{SectionHatch, SectionStyle};
     let mut state = State {
+        section_sheet_numbers: Default::default(),
         layers: vec![layer(0, "Walls", [0.5, 0.5, 0.5])],
         ..State::default()
     };
@@ -2143,6 +2148,7 @@ fn meshes_and_subds_come_back_the_same() {
 fn a_sphere_comes_back_with_its_whole_bounding_box() {
     // Rhino 8 gives this sphere the box 12,22,0 to 16,26,4 (issue #1046).
     let mut state = State {
+        section_sheet_numbers: Default::default(),
         layers: vec![layer(0, "Default", curva_document::STANDARD_COLOUR)],
         next_layer: 1,
         ..State::default()

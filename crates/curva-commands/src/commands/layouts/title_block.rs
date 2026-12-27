@@ -331,7 +331,7 @@ pub(crate) fn block_extent(doc: &Document, name: &str) -> Option<(Point, Point)>
 pub(crate) fn add_default_block(doc: &mut Document, layout: u64, name: &str) -> bool {
     let Some((lo, hi)) = block_extent(doc, name) else {
         return false;
-    }
+    };
     if doc
         .layout(layout)
         .is_some_and(|l| !l.user_text.contains_key("Title"))

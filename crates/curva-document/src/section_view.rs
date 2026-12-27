@@ -309,6 +309,38 @@ impl Document {
             set_camera_to_cut(&mut self.views[index], &cut);
             self.views[index].section_cut = Some(cut);
         }
+        self.refresh_section_numbers();
+    }
+
+    /// Works out each section line's sheet number for its marks to draw: the number of the first sheet, in
+    /// order, that shows one of the line's section views and has a number. A line whose views are on no
+    /// numbered sheet gets none. Kept in the state, so the screen and the paper draw the same marks; rebuilt
+    /// after each change, undo, redo and sheet number edit.
+    pub(crate) fn refresh_section_numbers(&mut self) {
+        let mut numbers = std::collections::BTreeMap::new();
+        for line in self.section_line_list() {
+            let views = self.section_view_ids_of(line.object);
+            if views.is_empty() {
+                continue;
+            }
+            let found = self.state.layouts.iter().find_map(|layout| {
+                let shows = layout.details.iter().any(|detail| {
+                    self.state
+                        .detail_views
+                        .get(&detail.frame)
+                        .is_some_and(|view| views.contains(view))
+                });
+                if shows {
+                    layout.number().map(str::to_owned)
+                } else {
+                    None
+                }
+            });
+            if let Some(number) = found {
+                numbers.insert(line.object, number);
+            }
+        }
+        self.state.section_sheet_numbers = numbers;
     }
 
     /// Before lines go: each section view of a removed line keeps the cut it has now. Its viewpoint stays,
@@ -555,5 +587,186 @@ mod tests {
         assert_eq!(doc.section_line(copy).unwrap().reference, "B");
         assert!(doc.saved_view("B").is_some());
         assert_eq!(doc.section_views().len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod section_number_tests {
+    use crate::Document;
+    use crate::layout_folders::NUMBER;
+    use crate::layouts::{Detail, paper_size};
+    use curva_kernel::Curve;
+
+    /// A section line from `points`, its section view, and a sheet with one detail showing that view.
+    /// Returns the line's object id, the view id, the sheet id and the detail's frame.
+    fn sheet_with_a_section(doc: &mut Document, number: &str) -> (u64, u64, u64, u64) {
+        let line = doc
+            .add_section_line(vec![[0.0; 3], [1000.0, 0.0, 0.0]], 10_000.0, "A")
+            .expect("a line");
+        assert!(doc.add_section_view(line));
+        let view = doc.section_view_ids_of(line)[0];
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        assert!(doc.set_layout_text(sheet, NUMBER, number));
+        let frame = doc.add(
+            Curve::polyline(
+                vec![
+                    [0.0, 0.0, 0.0],
+                    [400.0, 0.0, 0.0],
+                    [400.0, 300.0, 0.0],
+                    [0.0, 300.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_detail(sheet, detail(frame));
+        assert!(doc.link_detail_to_view(frame, Some(view)));
+        doc.refresh_section_numbers();
+        (line, view, sheet, frame)
+    }
+
+    fn detail(frame: u64) -> Detail {
+        Detail {
+            crop: None,
+            frame,
+            projection: "Top".to_owned(),
+            target: [0.0; 3],
+            distance: 100.0,
+            scale: Some(0.02),
+            display: "Wireframe".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look: None,
+        }
+    }
+
+    /// Runs `change` as one undoable step, as a command does.
+    fn undoable(doc: &mut Document, change: impl FnOnce(&mut Document)) {
+        let before = doc.state().clone();
+        change(doc);
+        doc.record_change(before);
+    }
+
+    #[test]
+    fn a_section_on_a_numbered_sheet_takes_the_sheet_number_and_draws_it() {
+        let mut doc = Document::default();
+        let (line, _, _, _) = sheet_with_a_section(&mut doc, "A-101");
+        assert_eq!(
+            doc.state()
+                .section_sheet_numbers
+                .get(&line)
+                .map(String::as_str),
+            Some("A-101")
+        );
+        let settings = doc.section_line_settings(line).unwrap();
+        let points = [[0.0; 3], [1000.0, 0.0, 0.0]];
+        let with = crate::section_line::section_line_drawing(&settings, &points, doc.state(), None);
+        let mut without_state = doc.state().clone();
+        without_state.section_sheet_numbers.clear();
+        let without =
+            crate::section_line::section_line_drawing(&settings, &points, &without_state, None);
+        assert!(
+            with.lines.len() > without.lines.len(),
+            "the number is drawn"
+        );
+    }
+
+    #[test]
+    fn renumbering_the_sheet_changes_the_mark_and_undo_brings_the_old_number_back() {
+        let mut doc = Document::default();
+        let (line, _, sheet, _) = sheet_with_a_section(&mut doc, "A-101");
+        undoable(&mut doc, |doc| {
+            doc.set_layout_text(sheet, NUMBER, "B-2");
+        });
+        assert_eq!(
+            doc.state()
+                .section_sheet_numbers
+                .get(&line)
+                .map(String::as_str),
+            Some("B-2")
+        );
+        assert!(doc.undo());
+        assert_eq!(
+            doc.state()
+                .section_sheet_numbers
+                .get(&line)
+                .map(String::as_str),
+            Some("A-101")
+        );
+        assert!(doc.redo());
+        assert_eq!(
+            doc.state()
+                .section_sheet_numbers
+                .get(&line)
+                .map(String::as_str),
+            Some("B-2")
+        );
+    }
+
+    #[test]
+    fn moving_the_view_to_another_sheet_takes_that_sheets_number_and_undo_moves_it_back() {
+        let mut doc = Document::default();
+        let (line, view, _, frame) = sheet_with_a_section(&mut doc, "A-101");
+        let other = doc.add_layout("Other".to_owned(), paper_size("A3").unwrap(), true);
+        assert!(doc.set_layout_text(other, NUMBER, "C-3"));
+        let frame2 = doc.add(
+            Curve::polyline(
+                vec![
+                    [500.0, 0.0, 0.0],
+                    [900.0, 0.0, 0.0],
+                    [900.0, 300.0, 0.0],
+                    [500.0, 300.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        undoable(&mut doc, |doc| {
+            doc.add_detail(other, detail(frame2));
+            assert!(doc.link_detail_to_view(frame2, Some(view)));
+            assert!(doc.link_detail_to_view(frame, None));
+        });
+        assert_eq!(
+            doc.state()
+                .section_sheet_numbers
+                .get(&line)
+                .map(String::as_str),
+            Some("C-3")
+        );
+        assert!(doc.undo());
+        assert_eq!(
+            doc.state()
+                .section_sheet_numbers
+                .get(&line)
+                .map(String::as_str),
+            Some("A-101")
+        );
+    }
+
+    #[test]
+    fn removing_the_sheet_removes_the_number_and_undo_brings_it_back() {
+        let mut doc = Document::default();
+        let (line, _, sheet, _) = sheet_with_a_section(&mut doc, "A-101");
+        undoable(&mut doc, |doc| doc.delete_layout(sheet));
+        assert_eq!(doc.state().section_sheet_numbers.get(&line), None);
+        assert!(doc.undo());
+        assert_eq!(
+            doc.state()
+                .section_sheet_numbers
+                .get(&line)
+                .map(String::as_str),
+            Some("A-101")
+        );
+    }
+
+    #[test]
+    fn a_section_on_no_sheet_has_no_number() {
+        let mut doc = Document::default();
+        let line = doc
+            .add_section_line(vec![[0.0; 3], [1000.0, 0.0, 0.0]], 10_000.0, "A")
+            .expect("a line");
+        assert!(doc.add_section_view(line));
+        doc.refresh_section_numbers();
+        assert_eq!(doc.state().section_sheet_numbers.get(&line), None);
     }
 }

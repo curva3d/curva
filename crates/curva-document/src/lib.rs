@@ -71,7 +71,6 @@ mod repairs;
 pub mod section;
 pub mod section_line;
 pub mod section_view;
-pub mod interior;
 pub mod interior_views;
 mod outline_join;
 pub mod rooms;
@@ -121,12 +120,9 @@ mod copying;
 mod groups;
 mod linetype;
 mod object;
-mod outline_join;
 pub mod room_spaces;
-pub mod rooms;
 mod snapshot;
 mod state;
-pub mod wall_faces;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
@@ -850,6 +846,7 @@ impl Document {
         doc.refresh_opo();
         // A result whose inputs changed after its last remake (or was saved out of date) is remade here.
         doc.refresh_live();
+        doc.refresh_section_numbers();
         Ok(doc)
     }
 }

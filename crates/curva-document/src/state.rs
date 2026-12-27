@@ -36,6 +36,10 @@ pub struct State {
         deserialize_with = "views_from_one_or_many"
     )]
     pub group_views: std::collections::BTreeMap<u64, Vec<u64>>,
+    /// Each section line's sheet number, for its marks to draw. Worked out from the sheets and their placed
+    /// views, and not saved: the document keeps it current after each change.
+    #[serde(skip)]
+    pub section_sheet_numbers: std::collections::BTreeMap<u64, String>,
     /// The block definitions.
     pub blocks: Vec<crate::blocks::BlockDefinition>,
     /// The id the next block definition receives.
@@ -535,6 +539,7 @@ impl Default for State {
             next_group: 0,
             group_names: std::collections::BTreeMap::new(),
             group_views: std::collections::BTreeMap::new(),
+            section_sheet_numbers: std::collections::BTreeMap::new(),
             blocks: Vec::new(),
             next_block: 0,
             block_edit: None,
