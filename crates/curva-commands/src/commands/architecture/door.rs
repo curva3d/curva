@@ -29,6 +29,8 @@ const TOP: &str = "Top";
 const FRAME: &str = "Frame";
 /// The glazing of the leaf (the table's `leaf_glazing`).
 const GLAZING: &str = "Glazing";
+/// How deep the opening is cut through the wall, in millimetres; none when zero, as the library has it.
+const CUT_DEPTH: &str = "CutDepth";
 
 /// The door type's own nominal size, in millimetres: a door this size keeps no values of its own.
 const TYPE_SIZE: [f64; 2] = [900.0, 2100.0];
@@ -50,6 +52,7 @@ impl Recipe for Door {
         OptionDef::name(TOP, "Flat"),
         OptionDef::name(FRAME, "Wrap around"),
         OptionDef::name(GLAZING, "None"),
+        OptionDef::distance(CUT_DEPTH, 0.0, true),
         OptionDef::undo(),
     ];
 
@@ -144,11 +147,20 @@ fn size(cx: &Context<'_>) -> DoorSize {
         let mm = cx.number(option) * unit;
         ((mm - of_type).abs() > 1e-6).then_some(mm)
     };
+    let mut choices = library_inputs::picked_values(DOOR_TYPE, &picks(cx));
+    // The library stores the cut depth as a length, and cuts none at zero.
+    let depth_mm = cx.number(CUT_DEPTH) * unit;
+    if depth_mm > 0.0 {
+        choices.insert(
+            "cut_depth".to_owned(),
+            (depth_mm / curva_architecture::convert::MM).into(),
+        );
+    }
     DoorSize {
         width: own(WIDTH, TYPE_SIZE[0]),
         height: own(HEIGHT, TYPE_SIZE[1]),
         // A new door is the newest version, with the choices the options make.
-        choices: library_inputs::picked_values(DOOR_TYPE, &picks(cx)),
+        choices,
         version: Some(library_versions::CURRENT.to_owned()),
         ..DoorSize::default()
     }
@@ -354,5 +366,26 @@ mod repeat_tests {
             .filter(|o| o.host.is_some())
             .count();
         assert_eq!(doors, 1);
+    }
+}
+
+#[cfg(test)]
+mod cut_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    #[test]
+    fn a_cut_depth_is_kept_in_metres_for_the_library() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        run(&mut doc, &["door", "cutdepth", "100", "2000,300", ""]);
+        let door = doc.state().objects.last().unwrap().id;
+        let cut = doc
+            .opo_object(door)
+            .unwrap()
+            .values
+            .get("cut_depth")
+            .and_then(|v| v.as_f64());
+        assert!(cut.is_some_and(|m| (m - 0.1).abs() < 1e-9), "{cut:?}");
     }
 }
