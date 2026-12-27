@@ -52,13 +52,22 @@ impl Curva {
         if view_back || view_ahead {
             self.panes[self.active].step_view(view_ahead);
         }
+        // Ctrl+Z while a command takes back its last point, as typed Undo does; otherwise the
+        // command ends first, as its changes are not yet a step.
+        let takes_back = undo && !redo && self.processor.offers_undo();
         if undo || redo {
-            // A command in progress is ended first, as its changes are not yet a step.
-            if self.processor.is_running() {
+            if self.processor.is_running() && !takes_back {
                 self.processor.cancel(&mut self.doc);
             }
             self.processor
                 .submit(&mut self.doc, if redo { "redo" } else { "undo" });
+        }
+        // The Undo Several list takes back that many steps at once.
+        if let Some(menus::EditAction::UndoTo(steps)) = wanted {
+            if self.processor.is_running() {
+                self.processor.cancel(&mut self.doc);
+            }
+            self.doc.undo_steps(steps);
         }
     }
 
@@ -140,11 +149,7 @@ impl Curva {
             (copy, cut, paste, all)
         });
         if copy || cut {
-            self.clipboard = self
-                .selected_shapes()
-                .into_iter()
-                .map(|(id, shape)| (shape, self.doc.layer_of(id), self.doc.copy_memory_of(id)))
-                .collect();
+            self.copy_to_clipboard();
             if !self.clipboard.is_empty() {
                 ctx.copy_text(CLIPBOARD_MARK.to_owned());
             }
@@ -154,17 +159,28 @@ impl Curva {
         }
         if paste && !self.clipboard.is_empty() {
             // Pasted in place, as in Rhino, and selected.
-            let shapes = self.clipboard.clone();
+            let copied = self.clipboard.clone();
+            let source = self.clipboard_source;
             self.undoable(|doc| {
-                let added: Vec<u64> = shapes
-                    .into_iter()
-                    .map(|(shape, layer, memory)| doc.add_shape_with_memory(shape, layer, memory))
-                    .collect();
+                let added = doc.paste(source, &copied);
                 doc.select(&added);
             });
         }
         if all {
             self.run_from_button("selall");
         }
+    }
+
+    /// Keeps the selected objects, each with its memory, for Ctrl+V, and the document they are from.
+    pub(crate) fn copy_to_clipboard(&mut self) {
+        let selection = self.doc.selection();
+        self.clipboard = selection
+            .iter()
+            .filter_map(|&id| {
+                let object = (**self.doc.state().object(id)?).clone();
+                Some((object, self.doc.copy_memory_of(id)))
+            })
+            .collect();
+        self.clipboard_source = self.doc.identity();
     }
 }

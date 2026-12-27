@@ -14,6 +14,8 @@ pub struct Snapshot {
     state: State,
     /// The values kept for later runs of commands, which a result may depend on.
     remembered: std::collections::BTreeMap<String, f64>,
+    /// The names kept for later runs of commands (options typed as text, like Symmetry).
+    remembered_text: std::collections::BTreeMap<String, String>,
 }
 
 impl Document {
@@ -23,11 +25,13 @@ impl Document {
         Snapshot {
             state: self.state.clone(),
             remembered: self.remembered.clone(),
+            remembered_text: self.remembered_text.clone(),
         }
     }
 
     /// Whether the model is still exactly the one `snapshot` was taken from: the same objects
-    /// (by identity, not by value) and the same layers, names and remembered values.
+    /// (by identity, not by value) and the same layers, names and remembered values (numbers and
+    /// text alike).
     #[must_use]
     pub fn unchanged_since(&self, snapshot: &Snapshot) -> bool {
         let (now, then) = (&self.state, &snapshot.state);
@@ -38,6 +42,7 @@ impl Document {
                 .zip(&then.objects)
                 .all(|(a, b)| std::sync::Arc::ptr_eq(a, b))
             && self.remembered == snapshot.remembered
+            && self.remembered_text == snapshot.remembered_text
             && {
                 // Everything else in the state, with the objects taken out of both copies.
                 let mut now = now.clone();
@@ -57,6 +62,7 @@ impl Snapshot {
         Document {
             state: self.state.clone(),
             remembered: self.remembered.clone(),
+            remembered_text: self.remembered_text.clone(),
             ..Document::default()
         }
     }
@@ -137,5 +143,27 @@ mod tests {
         let check = start.elapsed();
         assert!(same);
         println!("snapshot of 5,000 objects: {took:?}; unchanged check: {check:?}");
+    }
+}
+
+#[cfg(test)]
+mod remembered_tests {
+    use crate::Document;
+
+    #[test]
+    fn every_remembered_kind_survives_a_snapshot() {
+        // A worker runs on a copy, so the copy must read every value a command kept, text
+        // options included (Symmetry was lost in the copy before this, and read as None).
+        let mut doc = Document::default();
+        doc.remember("number.key", 2.5);
+        doc.remember_text("text.key", "X");
+        let snapshot = doc.snapshot();
+        let copy = snapshot.document();
+        assert_eq!(copy.remembered("number.key"), Some(2.5));
+        assert_eq!(copy.remembered_text("text.key"), Some("X"));
+        assert!(doc.unchanged_since(&snapshot));
+        // A change to a kept text alone counts as a change to the model.
+        doc.remember_text("text.key", "Y");
+        assert!(!doc.unchanged_since(&snapshot));
     }
 }

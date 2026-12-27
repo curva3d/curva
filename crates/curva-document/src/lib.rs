@@ -14,28 +14,34 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
 mod bulk_tests;
 
 mod edges;
+pub mod find_text;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
 pub use mesh_picks::{MeshPart, MeshPick};
 mod borrowed;
 mod part_moves;
 pub use part_moves::CornerPick;
+mod drag_steps;
 mod extrude;
 mod extrude_height;
 mod grips;
-mod history;
+pub mod history;
 mod identity;
 mod network;
 mod patch_record;
 mod record_surfaces;
 mod sweep_options;
 mod undo_budget;
+mod undo_steps;
+mod used_by;
+pub use drag_steps::DragSteps;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
-use undo_budget::weigh;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod disk;
+mod layer_states;
+mod reading;
 pub use disk::DiskState;
 mod layers;
 mod live;
@@ -52,17 +58,22 @@ pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
 pub mod levels;
+pub mod measure;
+pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+mod opo_fit;
 mod organise;
 pub mod plan;
 pub mod primitive_sizes;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
+pub mod quantities;
 mod repairs;
 pub mod section;
+pub mod section_line;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
@@ -77,18 +88,20 @@ mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::{
-    ExtrudeOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions,
-    SweepFrameStyle, SweepOptions,
+    ExtrudeOptions, HatchOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe,
+    RevolveOptions, SweepFrameStyle, SweepOptions,
 };
 pub use network::network_families;
 pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
+mod copying;
 mod groups;
 mod linetype;
 mod object;
 mod snapshot;
 mod state;
 pub use groups::numbered_group_name;
+pub use layer_states::LayerState;
 pub use layers::*;
 pub use linetype::*;
 pub use object::*;
@@ -121,18 +134,30 @@ pub use save_problem::{
     SAVE_DISK_FULL, SAVE_IN_USE, SAVE_NETWORK_LOST, SAVE_READ_ONLY, save_problem_key,
 };
 
-/// One undo or redo step: the state to go back to, the selection with it, and about how many
-/// bytes it holds that the state next to it does not share.
+/// How many of the latest undo steps the undo list shows.
+const UNDO_LIST: usize = 20;
+
+/// One undo or redo step: the state to go back to, the styles and the selection with it, and about
+/// how many bytes it holds that the state next to it does not share.
 #[derive(Debug)]
 struct Step {
     state: State,
+    styles: Vec<style::ViewStyle>,
     selection: BTreeSet<u64>,
     bytes: usize,
+    /// The command that made the change, for the menu ("Undo Move"); empty when none.
+    name: String,
 }
 
 /// An open model.
 #[derive(Debug, Default)]
 pub struct Document {
+    /// The objects that could not be read when the file was opened, each named (kind, layer,
+    /// id, and the reason). The first save asks before writing the model again.
+    skipped_on_open: Vec<String>,
+    /// The fields the file has that this Curva does not know, by their path. Kept aside, and
+    /// dropped by the first save unless the user says otherwise.
+    unknown_on_open: Vec<String>,
     state: State,
     selection: BTreeSet<u64>,
     /// Earlier states, each with the selection that came with it, newest last.
@@ -162,6 +187,12 @@ pub struct Document {
     /// For each object made with History: its inputs as they were and the object it made, so a
     /// refresh remakes only what changed since (#912). Not saved, and not part of undo.
     history_made: std::collections::BTreeMap<u64, history::Made>,
+    /// Live results whose remake failed since the app last asked, so it can say so. Not saved.
+    remake_failed: Vec<u64>,
+    /// Live remakes running in the background, applied when they finish. Not saved.
+    pending_remakes: Vec<live::PendingRemake>,
+    /// How long a remake may take on the spot; `None` for [`live::REMAKE_WAIT`]. Not saved.
+    remake_wait: Option<std::time::Duration>,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
@@ -206,6 +237,8 @@ pub struct Document {
     /// Whether this model has just replaced another, as Open does, and the views have not yet been
     /// fitted to it (#479). Not saved, and not part of undo.
     just_opened: bool,
+    /// How many times this model was replaced by another, counting on from the one before it.
+    arrivals: u64,
     /// The views a file just opened was saved with, for the viewports to take up (#479). Not
     /// saved, and not part of undo.
     opened_views: Vec<views::SavedView>,
@@ -410,6 +443,11 @@ impl Document {
         shown
     }
 
+    /// The live results whose remake failed since this was last asked. Each is reported once.
+    pub fn take_remake_failures(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.remake_failed)
+    }
+
     /// Where the undo history stands, for [`Self::squash_undo`].
     #[must_use]
     pub fn undo_mark(&self) -> usize {
@@ -449,29 +487,25 @@ impl Document {
         self.undo_dropped += drop;
     }
 
-    /// `before` as an undo step, weighed against the state now.
-    fn step(&self, before: State, selection: BTreeSet<u64>) -> Step {
-        Step {
-            bytes: weigh(&before, &self.state),
-            state: before,
-            selection,
-        }
-    }
-
     /// Makes everything undoable since `mark` a single undo step back to `before`, so that a
     /// group of commands can be undone as one. Does nothing if the model did not change.
     pub fn squash_undo(&mut self, mark: usize, before: State) {
         let mark = mark.saturating_sub(self.undo_dropped);
-        if self.state == before {
+        let (styles, selection, name) = match self.undo.get(mark) {
+            Some(step) => (
+                step.styles.clone(),
+                step.selection.clone(),
+                step.name.clone(),
+            ),
+            None => (self.styles.clone(), self.selection.clone(), String::new()),
+        };
+        if self.state == before && self.styles == styles {
             self.undo.truncate(mark);
             return;
         }
-        let selection = self
-            .undo
-            .get(mark)
-            .map_or_else(|| self.selection.clone(), |step| step.selection.clone());
         self.undo.truncate(mark);
-        let step = self.step(before, selection);
+        let mut step = self.step(before, styles, selection);
+        step.name = name;
         self.undo.push(step);
         self.trim_undo();
     }
@@ -499,6 +533,7 @@ impl Document {
     /// Removes objects by id.
     pub fn remove(&mut self, ids: &[u64]) {
         let ids = id_set(ids);
+        self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
@@ -525,68 +560,6 @@ impl Document {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = object.shape.mapped(change);
                 object.recipe = None;
-            }
-        }
-    }
-
-    /// Adds turned, mirrored or resized copies of objects and returns the new ids.
-    pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.mapped(change))
-    }
-
-    /// Adds moved copies of objects and returns the new ids.
-    pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.translated(by))
-    }
-
-    /// Adds copies of objects, changed by `change`, and gives loft copies their memory (#loft
-    /// memory). Returns the new ids.
-    fn copy_with(&mut self, ids: &[u64], change: impl Fn(&Shape) -> Shape) -> Vec<u64> {
-        let ids = id_set(ids);
-        let copies: Vec<(u64, Shape, u64)> = self
-            .state
-            .objects
-            .iter()
-            .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.id, change(&object.shape), object.layer))
-            .collect();
-        let originals: Vec<u64> = copies.iter().map(|(id, ..)| *id).collect();
-        let new: Vec<u64> = copies
-            .into_iter()
-            .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect();
-        self.copy_memory(&originals, &new, &change);
-        self.copy_details(&originals, &new);
-        new
-    }
-
-    /// Gives each copy what its original has that the copy does not get from its shape: name,
-    /// colour, line type, print width and user text. A door or window copied with its wall is
-    /// hosted by the copy of that wall; one copied alone stays in the wall it was in.
-    fn copy_details(&mut self, originals: &[u64], copies: &[u64]) {
-        let pairs: Vec<(u64, u64)> = originals
-            .iter()
-            .copied()
-            .zip(copies.iter().copied())
-            .collect();
-        for &(original, copy) in &pairs {
-            let Some(source) = self.state.object(original).cloned() else {
-                continue;
-            };
-            let Some(object) = self.state.object_mut(copy) else {
-                continue;
-            };
-            let object = std::sync::Arc::make_mut(object);
-            object.name.clone_from(&source.name);
-            object.colour = source.colour;
-            object.linetype = source.linetype;
-            object.print_width = source.print_width;
-            object.user_text.clone_from(&source.user_text);
-            if let Shape::Opo(opo) = &mut object.shape
-                && let Some(host) = opo.host.as_mut()
-                && let Some((_, wall)) = pairs.iter().find(|(old, _)| *old == host.wall)
-            {
-                host.wall = *wall;
             }
         }
     }
@@ -641,19 +614,8 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
-        let earlier: std::collections::BTreeMap<u64, &Shape> =
-            before.objects.iter().map(|o| (o.id, &o.shape)).collect();
-        self.last_changed = self
-            .state
-            .objects
-            .iter()
-            .filter(|o| earlier.get(&o.id) != Some(&&o.shape))
-            .map(|o| o.id)
-            .collect();
-        let step = self.step(before, self.selection.clone());
-        self.undo.push(step);
-        self.redo.clear();
-        self.trim_undo();
+        let styles = self.styles.clone();
+        self.record_before(before, styles);
     }
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
@@ -670,14 +632,20 @@ impl Document {
     /// Steps back one change. Returns false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
         let Some(Step {
-            state, selection, ..
+            state,
+            styles,
+            selection,
+            name,
+            ..
         }) = self.undo.pop()
         else {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
+        let now_styles = std::mem::replace(&mut self.styles, styles);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let step = self.step(now, selection);
+        let mut step = self.step(now, now_styles, selection);
+        step.name = name;
         self.redo.push(step);
         self.drop_missing_selection();
         true
@@ -686,14 +654,20 @@ impl Document {
     /// Repeats one undone change. Returns false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
         let Some(Step {
-            state, selection, ..
+            state,
+            styles,
+            selection,
+            name,
+            ..
         }) = self.redo.pop()
         else {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
+        let now_styles = std::mem::replace(&mut self.styles, styles);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let step = self.step(now, selection);
+        let mut step = self.step(now, now_styles, selection);
+        step.name = name;
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();
@@ -702,9 +676,13 @@ impl Document {
 
     /// Writes the document to a file and remembers the location.
     pub fn save(&mut self, path: &Path) -> Result<(), FileError> {
+        // A live remake still running gets a moment to finish; otherwise its last good shape is saved.
+        self.finish_remakes_for_save();
         self.write_copy(path)?;
         self.path = Some(path.to_owned());
         self.disk = disk::Stamp::of_file(path);
+        self.skipped_on_open.clear();
+        self.unknown_on_open.clear();
         self.mark_saved();
         Ok(())
     }
@@ -747,6 +725,26 @@ impl Document {
         result
     }
 
+    /// The objects that were left out when this model was opened, each named by its kind, layer,
+    /// id and the reason. Empty for a model read whole, and once it has been saved.
+    #[must_use]
+    pub fn skipped_on_open(&self) -> &[String] {
+        &self.skipped_on_open
+    }
+
+    /// The fields in the file that this Curva does not know, by their path, as read on opening.
+    #[must_use]
+    pub fn unknown_on_open(&self) -> &[String] {
+        &self.unknown_on_open
+    }
+
+    /// Whether a save would drop something the file had: an object left out, or a field this
+    /// Curva does not know.
+    #[must_use]
+    pub fn left_out_on_open(&self) -> bool {
+        !self.skipped_on_open.is_empty() || !self.unknown_on_open.is_empty()
+    }
+
     /// Reads a document from a file. The undo history starts empty.
     pub fn open(path: &Path) -> Result<Self, FileError> {
         let failed = |e: &dyn std::fmt::Display| FileError(e.to_string());
@@ -771,8 +769,10 @@ impl Document {
             )));
         }
         crate::migrate::upgrade(&mut file).map_err(FileError)?;
-        let contents: FileContents = serde_json::from_value(file).map_err(|e| failed(&e))?;
+        let (contents, skipped_on_open, unknown_on_open) = reading::read_contents(&mut file)?;
         let mut doc = Self {
+            skipped_on_open,
+            unknown_on_open,
             state: contents.state,
             views: contents.views,
             cplanes: contents.cplanes,
@@ -784,6 +784,8 @@ impl Document {
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
         doc.refresh_opo();
+        // A result whose inputs changed after its last remake (or was saved out of date) is remade here.
+        doc.refresh_live();
         Ok(doc)
     }
 }
@@ -1106,6 +1108,42 @@ mod tests {
         assert_eq!(doc.selection(), vec![line]);
         assert!(doc.redo());
         assert!(doc.selection().is_empty());
+    }
+
+    #[test]
+    fn the_undo_and_redo_steps_name_themselves_and_several_can_be_undone_at_once() {
+        let mut doc = Document::default();
+        let before = doc.state().clone();
+        doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.record_change(before);
+        doc.name_undo_step("Move");
+        assert_eq!(doc.undo_name(), Some("Move"));
+        assert!(doc.undo());
+        assert_eq!(doc.redo_name(), Some("Move"));
+        assert_eq!(doc.undo_steps(5), 0, "only what there was is undone");
+        assert_eq!(doc.undo_names(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_plain_change_never_leaves_undo_selecting_what_it_removed() {
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        let before = doc.state().clone();
+        let added = doc.add(Curve::line([0.0; 3], [0.0, 1.0, 0.0]).unwrap());
+        doc.select(&[added]);
+        doc.record_change(before);
+        assert!(doc.undo());
+        assert!(
+            !doc.selection().contains(&added),
+            "an undone object is not selected"
+        );
+        assert!(doc.redo());
+        assert_eq!(
+            doc.selection(),
+            vec![added],
+            "redo selects what was there after"
+        );
     }
 
     #[test]

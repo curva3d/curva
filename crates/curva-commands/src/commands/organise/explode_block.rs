@@ -18,9 +18,19 @@ impl Command for ExplodeBlock {
         }
         let made = doc.explode_instances(&instances);
         doc.select(&made);
+        let exploded = instances
+            .iter()
+            .filter(|id| doc.state().object(**id).is_none())
+            .count();
+        if exploded < instances.len() {
+            return Step::Done(Some(Message::with(
+                "error.explodeblock.partial",
+                vec![exploded.to_string(), instances.len().to_string()],
+            )));
+        }
         Step::Done(Some(Message::with(
             "done.explodeblock",
-            vec![instances.len().to_string()],
+            vec![exploded.to_string()],
         )))
     }
 }

@@ -236,7 +236,7 @@ mod tests {
     }
 
     /// As Rhino 8: `GlobalShapeBlending` blends the shape straight from one cross section to the
-    /// next, so at a quarter of the way along the radius is 1 + 2 Ã— 0.25 = 1.5.
+    /// next, so at a quarter of the way along the radius is 1 + 2 × 0.25 = 1.5.
     #[test]
     fn global_shape_blending_tapers_straight_from_one_section_to_the_next() {
         let widest = radius_between(&tapered(true), 2.45, 2.55);

@@ -45,6 +45,7 @@ pub(super) fn add_derived(
     let each = derived.into_iter().zip(layers).zip(looks);
     each.map(|((derived, layer), look)| {
         let id = doc.add_shape_on(derived.shape, layer);
+        doc.carry_detail(derived.from, id);
         if let Some(look) = look {
             doc.rename(&[id], &look.name);
             doc.set_colour(&[id], look.colour);
@@ -58,4 +59,17 @@ pub(super) fn add_derived(
         id
     })
     .collect()
+}
+
+/// Puts runs of `added` in new groups, these many in each.
+pub(super) fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
+    let mut rest = added;
+    for &count in counts {
+        let (group, after) = rest.split_at(count.min(rest.len()));
+        // Rhino leaves one object on its own out of any group.
+        if group.len() > 1 {
+            doc.group(group);
+        }
+        rest = after;
+    }
 }

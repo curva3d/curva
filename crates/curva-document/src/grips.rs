@@ -2,6 +2,7 @@
 //! points are picked, is not saved and not part of undo; moving points is.
 
 use crate::Document;
+use crate::annotation::Annotation;
 use curva_kernel::{Curve, KernelError, Point};
 use std::collections::BTreeSet;
 
@@ -21,8 +22,60 @@ fn points_of(shape: &crate::Shape) -> Vec<Point> {
             .control_net()
             .map(|(_, _, points)| points)
             .unwrap_or_default(),
+        crate::Shape::Annotation(annotation) => annotation_points(annotation),
         _ => Vec::new(),
     }
+}
+
+/// The grip points of an annotation: a linear dimension's two measured points and its line point
+/// (grips 0, 1 and 2), a text's origin (0), a leader's points in order. Others have none.
+fn annotation_points(annotation: &Annotation) -> Vec<Point> {
+    match annotation {
+        Annotation::Dimension(d) => vec![d.first, d.second, d.line],
+        Annotation::Text(t) => vec![t.origin],
+        Annotation::Leader(l) => l.points.clone(),
+        _ => Vec::new(),
+    }
+}
+
+/// The annotation with the grips in `moves` (grip index, new point) put at their new points, or
+/// `None` for an annotation that has no grips.
+fn annotation_moved(annotation: &Annotation, moves: &[(usize, Point)]) -> Option<Annotation> {
+    let moved = |index: usize| {
+        moves
+            .iter()
+            .rev()
+            .find(|(i, _)| *i == index)
+            .map(|(_, p)| *p)
+    };
+    let mut made = annotation.clone();
+    match &mut made {
+        Annotation::Dimension(d) => {
+            if let Some(p) = moved(0) {
+                d.first = p;
+            }
+            if let Some(p) = moved(1) {
+                d.second = p;
+            }
+            if let Some(p) = moved(2) {
+                d.line = p;
+            }
+        }
+        Annotation::Text(t) => {
+            if let Some(p) = moved(0) {
+                t.origin = p;
+            }
+        }
+        Annotation::Leader(l) => {
+            for (i, point) in l.points.iter_mut().enumerate() {
+                if let Some(p) = moved(i) {
+                    *point = p;
+                }
+            }
+        }
+        _ => return None,
+    }
+    Some(made)
 }
 
 impl Document {
@@ -60,12 +113,38 @@ impl Document {
             .iter()
             .filter(|o| !o.hidden && self.showing_points.contains(&o.id))
             .flat_map(|o| {
-                points_of(&o.shape)
+                let mut points = points_of(&o.shape);
+                if let crate::Shape::Annotation(annotation @ Annotation::Dimension(_)) = &o.shape {
+                    points.extend(self.dimension_text_at(annotation, o.space));
+                }
+                points
                     .into_iter()
                     .enumerate()
                     .map(move |(index, at)| ((o.id, index), at))
             })
             .collect()
+    }
+
+    /// Where a dimension's value text is drawn, as the dimension's text grip (grip 3).
+    fn dimension_text_at(&self, annotation: &Annotation, space: Option<u64>) -> Option<Point> {
+        crate::shape::annotation_parts(annotation, &self.state, space)
+            .map(|parts| parts.text.origin)
+    }
+
+    /// The text offset that puts a dimension's value text at `at`, measured from where the text sits
+    /// with no offset.
+    fn text_offset_to(
+        &self,
+        dimension: &crate::annotation::Dimension,
+        space: Option<u64>,
+        at: Point,
+    ) -> Option<[f64; 2]> {
+        let mut home = dimension.clone();
+        home.text_offset = None;
+        let home_at = self.dimension_text_at(&Annotation::Dimension(home), space)?;
+        let delta: Point = std::array::from_fn(|i| at[i] - home_at[i]);
+        let along = |v: Point| (0..3).map(|i| delta[i] * v[i]).sum::<f64>();
+        Some([along(dimension.x), along(dimension.y)])
     }
 
     /// The picked control points, leaving out any that no longer exist.
@@ -160,6 +239,26 @@ impl Document {
                         .filter_map(|&i| Some(((i / cols, i % cols), change(*points.get(i)?))))
                         .collect();
                     made.push((id, crate::Shape::Body(body.with_net_moved(&moves)?)));
+                }
+                crate::Shape::Annotation(annotation) => {
+                    let mut current = annotation_points(annotation);
+                    current.extend(self.dimension_text_at(annotation, object.space));
+                    let moves: Vec<(usize, Point)> = indices
+                        .iter()
+                        .filter_map(|&i| Some((i, change(*current.get(i)?))))
+                        .collect();
+                    let text = moves.iter().find(|(i, _)| *i == 3).map(|(_, p)| *p);
+                    let moves: Vec<(usize, Point)> =
+                        moves.into_iter().filter(|(i, _)| *i != 3).collect();
+                    let mut changed = annotation_moved(annotation, &moves);
+                    if let (Some(at), Some(Annotation::Dimension(d))) = (text, changed.as_mut())
+                        && let Some(offset) = self.text_offset_to(d, object.space, at)
+                    {
+                        d.text_offset = Some(offset);
+                    }
+                    if let Some(changed) = changed {
+                        made.push((id, crate::Shape::Annotation(changed)));
+                    }
                 }
                 _ => {}
             }
@@ -348,5 +447,79 @@ mod tests {
         let points = changed[0].1.control_points().unwrap();
         assert_eq!(points[2], [5.0, 4.0, 0.0]);
         assert_eq!(points[1], [4.0, 0.0, 0.0]);
+    }
+}
+
+#[cfg(test)]
+mod annotation_grip_tests {
+    use crate::Document;
+    use crate::Shape;
+    use crate::annotation::{Annotation, Dimension, DimensionKind};
+
+    fn dimension_document() -> (Document, u64) {
+        let mut doc = Document::default();
+        let style = doc.current_annotation_style();
+        let id = doc.add_annotation(Annotation::Dimension(Dimension {
+            kind: DimensionKind::Horizontal,
+            first: [0.0, 0.0, 0.0],
+            second: [30.0, 0.0, 0.0],
+            line: [15.0, 10.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style,
+            text: None,
+            text_offset: None,
+        }));
+        (doc, id)
+    }
+
+    #[test]
+    fn a_dimension_shows_its_two_measured_points_and_its_line_point() {
+        let (mut doc, id) = dimension_document();
+        assert_eq!(doc.points_on(&[id]), 1);
+        let shown = doc.shown_grips();
+        assert_eq!(
+            shown.iter().filter(|((owner, _), _)| *owner == id).count(),
+            4
+        );
+    }
+
+    #[test]
+    fn moving_the_text_grip_sets_an_offset_that_puts_the_text_there() {
+        let (mut doc, id) = dimension_document();
+        assert_eq!(doc.points_on(&[id]), 1);
+        let home = doc
+            .shown_grips()
+            .into_iter()
+            .find(|((o, i), _)| *o == id && *i == 3)
+            .unwrap()
+            .1;
+        let made = doc
+            .grips_reshaped(&[(id, 3)], |p| [p[0], p[1] + 500.0, p[2]])
+            .unwrap();
+        let Shape::Annotation(Annotation::Dimension(d)) = &made[0].1 else {
+            panic!("not a dimension");
+        };
+        let offset = d.text_offset.expect("the text is moved");
+        assert!(
+            (offset[0]).abs() < 1e-6 && (offset[1] - 500.0).abs() < 1e-6,
+            "{offset:?}"
+        );
+        assert!(home[1] < 500.0);
+    }
+
+    #[test]
+    fn moving_the_line_grip_moves_only_the_dimension_line() {
+        let (doc, id) = dimension_document();
+        let made = doc
+            .grips_reshaped(&[(id, 2)], |p| [p[0], p[1] + 5.0, p[2]])
+            .unwrap();
+        assert_eq!(made.len(), 1);
+        let Shape::Annotation(Annotation::Dimension(d)) = &made[0].1 else {
+            panic!("not a dimension");
+        };
+        assert!((d.line[1] - 15.0).abs() < 1e-9);
+        assert!(d.first[0].abs() < 1e-9);
+        assert!((d.second[0] - 30.0).abs() < 1e-9);
     }
 }
