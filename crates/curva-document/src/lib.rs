@@ -62,6 +62,8 @@ pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+pub use opening_flip::OpeningSide;
+mod opening_flip;
 mod opo_fit;
 mod organise;
 pub mod plan;
