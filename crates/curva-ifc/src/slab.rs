@@ -126,7 +126,9 @@ fn write_slab(
     let body = representation(w, contexts.body, "Body", "SweptSolid", solid);
     let shape = product_definition(w, &[body]);
     let g = ids.next();
-    w.add(
+    let depth = (!slab.layers.is_empty()).then(|| thickness(slab));
+    let set = crate::qto::slab_set(&slab.outline, &slab.holes, depth);
+    let slab_id = w.add(
         "IFCSLAB",
         &[
             Arg::Text(g),
@@ -139,7 +141,14 @@ fn write_slab(
             Arg::Nil,
             Arg::Enum(predefined(&slab.predefined)),
         ],
-    )
+    );
+    quantity_set_for(w, ids, &set, slab_id);
+    slab_id
+}
+
+/// The slab's quantity set, given to the slab.
+fn quantity_set_for(w: &mut Writer, ids: &mut Ids, set: &[crate::qto::Quantity], slab: u32) {
+    crate::qto::quantity_set(w, ids, "Qto_SlabBaseQuantities", set, &[slab]);
 }
 
 /// IFC's own names for what a slab is; anything else is written as a floor.

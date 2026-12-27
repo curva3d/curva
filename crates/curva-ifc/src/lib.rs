@@ -13,6 +13,7 @@ mod guid;
 mod layers;
 mod profile;
 mod psets;
+mod qto;
 mod slab;
 mod solid;
 mod step;
@@ -493,6 +494,9 @@ fn write_wall(
         ],
     );
     relate_by_type(w, ids, &[id], wall_type);
+    let openings: Vec<(f64, f64)> = wall.openings.iter().map(|o| (o.width, o.height)).collect();
+    let set = qto::wall_set(length, wall.height, wall.thickness, &openings);
+    qto::quantity_set(w, ids, "Qto_WallBaseQuantities", &set, &[id]);
     (id, placement)
 }
 
@@ -617,6 +621,8 @@ fn write_door(
             Arg::Nil,
         ],
     );
+    let set = qto::opening_set(opening.width, opening.height);
+    qto::quantity_set(w, ids, "Qto_DoorBaseQuantities", &set, &[door]);
     // One door type per door, named after it: the same operation and no shared type yet.
     let door_type = type_object(
         w,
@@ -847,6 +853,32 @@ mod tests {
         }
         assert!(text.contains("FILE_SCHEMA(('IFC4X3_ADD2'));"));
         assert!(text.contains("=IFCGEOMETRICREPRESENTATIONCONTEXT("));
+    }
+
+    #[test]
+    fn the_wall_and_its_quantities_read_back_with_their_hand_calculated_values() {
+        let text = reference_view(&sample());
+        // The 5 m wall, 2.7 m high and 230 mm thick, less the 900 by 2100 door: gross side area
+        // 13.5 m2 (13 500 000 mm2), net 11.61 m2 (11 610 000 mm2), net volume 2.6703 m3.
+        let value = |name: &str| -> f64 {
+            let line = text
+                .lines()
+                .find(|l| l.contains(&format!("'{name}'")))
+                .unwrap_or_else(|| panic!("no {name}"));
+            line.split(',').nth(3).unwrap().parse().unwrap()
+        };
+        assert!(
+            text.lines()
+                .any(|l| l.contains("=IFCWALL(") && l.contains(",'Wall',")),
+            "{text}"
+        );
+        assert_eq!(value("Length"), 5000.0);
+        assert_eq!(value("GrossSideArea"), 13_500_000.0);
+        assert_eq!(value("NetSideArea"), 11_610_000.0);
+        assert_eq!(value("NetVolume"), 2_670_300_000.0);
+        assert_eq!(text.matches("=IFCELEMENTQUANTITY(").count(), 2);
+        assert!(text.contains("'Qto_WallBaseQuantities'"));
+        assert!(text.contains("'Qto_DoorBaseQuantities'"));
     }
 
     #[test]
