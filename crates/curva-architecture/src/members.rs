@@ -12,6 +12,7 @@ use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
 use curva_kernel::{Body, Point};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
+use geo::{Area, BooleanOps, Coord, LineString, MultiPolygon, Polygon};
 
 /// The type key of the built-in beam.
 pub const BEAM_TYPE: &str = "IfcBeam";
@@ -227,28 +228,27 @@ fn rebuild(
     })
 }
 
-/// A beam's plan lines: the outline of its built solids seen from above, the convex hull of their
-/// corners in plan. For a straight beam with a rectangular profile that is its outline; a curved
-/// beam gets the outline of its corners, and its centre line is not drawn yet.
+/// A beam's or column's plan lines: the outline of its built solids seen from above, the union of
+/// the projections of their triangles, so an L-shaped or hollow section keeps its real outline and
+/// its holes. A column with no mark has no plan of its own.
 // A beam cut by the plan's cut plane has its outline on the same lines as its cut fill, so the
 // lines do not show twice. A sloped beam cut halfway keeps the rest of itself in plan, which is why
 // these lines are not dropped where the beam is cut.
 fn beam_plan(shapes: &[curva_document::Shape]) -> PlanData {
-    let mut corners = Vec::new();
+    let mut footprint = MultiPolygon::new(Vec::new());
     for shape in shapes {
         if let curva_document::Shape::Body(body) = shape
             && let Ok(mesh) = body.mesh()
         {
-            corners.extend(mesh.positions.iter().map(|p| [p[0], p[1]]));
+            footprint = footprint.union(&projected(&mesh.positions, &mesh.triangles));
         }
     }
-    let hull = hull(corners);
-    let n = hull.len();
-    let curves = (0..n)
-        .filter_map(|i| {
-            let (a, b) = (hull[i], hull[(i + 1) % n]);
-            curva_kernel::Curve::line([a[0], a[1], 0.0], [b[0], b[1], 0.0]).ok()
-        })
+    let curves = footprint
+        .0
+        .iter()
+        .flat_map(|polygon| std::iter::once(polygon.exterior()).chain(polygon.interiors()))
+        .flat_map(|ring| ring.0.windows(2).map(|pair| (pair[0], pair[1])))
+        .filter_map(|(a, b)| curva_kernel::Curve::line([a.x, a.y, 0.0], [b.x, b.y, 0.0]).ok())
         .map(|curve| PlanCurve {
             curve,
             role: PlanRole::Projected,
@@ -263,8 +263,29 @@ fn beam_plan(shapes: &[curva_document::Shape]) -> PlanData {
     }
 }
 
-/// A column's plan when it has an insert mark: its outline in plan, as a beam's, and the mark at its
-/// insert point. A column with no mark has no plan of its own. The sections are stored in metres,
+/// The union of the triangles' projections on the plan: the shape's silhouette from above, holes
+/// included. A triangle with no area in plan, such as a vertical face, adds nothing.
+fn projected(positions: &[Point], triangles: &[[u32; 3]]) -> MultiPolygon<f64> {
+    let mut all = MultiPolygon::new(Vec::new());
+    for tri in triangles {
+        let mut ring: Vec<Coord<f64>> = tri
+            .iter()
+            .map(|&i| {
+                let p = positions[i as usize];
+                Coord { x: p[0], y: p[1] }
+            })
+            .collect();
+        ring.push(ring[0]);
+        let polygon = Polygon::new(LineString::from(ring), Vec::new());
+        if polygon.unsigned_area() > 1e-9 {
+            all = all.union(&MultiPolygon::new(vec![polygon]));
+        }
+    }
+    all
+}
+
+/// A column's plan lines: its insert mark, drawn at the insert point of the column's path. A column
+/// with no mark has no plan of its own. The sections are stored in metres,
 /// and the mark reaches three quarters of the larger side out, in the model's unit.
 fn column_plan(
     shapes: &[curva_document::Shape],
@@ -308,36 +329,6 @@ fn column_plan(
         hatch: None,
     }));
     Some(plan)
-}
-
-/// The convex hull of plan points, counter-clockwise, each corner once.
-fn hull(mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
-    points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
-    points.dedup();
-    if points.len() < 3 {
-        return points;
-    }
-    let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| {
-        (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-    };
-    let mut lower: Vec<[f64; 2]> = Vec::new();
-    for &p in &points {
-        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0.0 {
-            lower.pop();
-        }
-        lower.push(p);
-    }
-    let mut upper: Vec<[f64; 2]> = Vec::new();
-    for &p in points.iter().rev() {
-        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], p) <= 0.0 {
-            upper.pop();
-        }
-        upper.push(p);
-    }
-    lower.pop();
-    upper.pop();
-    lower.extend(upper);
-    lower
 }
 
 #[cfg(test)]
@@ -602,9 +593,24 @@ mod tests {
     }
 
     #[test]
-    fn a_hull_of_a_square_with_a_point_inside_is_its_four_corners() {
-        let square = vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0], [1.0, 1.0]];
-        assert_eq!(hull(square).len(), 4);
+    fn an_l_section_keeps_its_notch_in_plan() {
+        // Two bars: 300 × 50 mm along the bottom and 50 × 250 mm up the left side, 27 500 mm² together.
+        // Their union keeps the L and leaves the corner open.
+        let positions = vec![
+            [0.0, 0.0, 0.0],
+            [300.0, 0.0, 0.0],
+            [300.0, 50.0, 0.0],
+            [0.0, 50.0, 0.0],
+            [0.0, 50.0, 0.0],
+            [50.0, 50.0, 0.0],
+            [50.0, 300.0, 0.0],
+            [0.0, 300.0, 0.0],
+        ];
+        let triangles = vec![[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]];
+        let plan = projected(&positions, &triangles);
+        assert_eq!(plan.0.len(), 1);
+        assert!(plan.0[0].interiors().is_empty());
+        assert!((plan.unsigned_area() - 27500.0).abs() < 1e-6, "{}", plan.unsigned_area());
     }
 }
 
