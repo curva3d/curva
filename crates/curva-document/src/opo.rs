@@ -512,10 +512,10 @@ impl Document {
             let mut updated = object.clone();
             if self.opo_object(cover.object).is_none() {
                 updated.cover = None;
-            } else if let Some(axis) = object.inputs.get(PATH).and_then(|path| path.first()) {
-                if let Some(low) = self.cover_underside(cover.object, axis[0], axis[1]) {
-                    set_top(&mut updated, low + cover.extension);
-                }
+            } else if let Some(axis) = object.inputs.get(PATH).and_then(|path| path.first())
+                && let Some(low) = self.cover_underside(cover.object, axis[0], axis[1])
+            {
+                set_top(&mut updated, low + cover.extension);
             }
             if updated != *object {
                 changed = true;
