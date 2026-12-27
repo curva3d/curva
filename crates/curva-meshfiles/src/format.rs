@@ -272,6 +272,27 @@ mod tests {
     }
 
     #[test]
+    fn only_the_visible_objects_given_come_back_in_stl_and_ply() {
+        let mut doc = Document::default();
+        let shown = doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        doc.add_body(Body::cuboid([20.0; 3], [30.0; 3]).unwrap());
+        for (name, format) in [
+            ("visible.stl", MeshFormat::Stl),
+            ("visible.ply", MeshFormat::Ply),
+        ] {
+            let path = scratch(name);
+            export_mesh_file(&doc, Some(&[shown]), &path, format).unwrap();
+            let mut back = Document::default();
+            assert_eq!(
+                import_mesh_file(&mut back, &path, format).unwrap(),
+                "1 meshes",
+                "{name}"
+            );
+            std::fs::remove_file(&path).ok();
+        }
+    }
+
+    #[test]
     fn a_solid_goes_out_as_a_mesh_and_comes_back_in_each_format() {
         let mut doc = Document::default();
         let id = doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
