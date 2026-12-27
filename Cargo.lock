@@ -1922,6 +1922,7 @@ dependencies = [
 name = "curva-app"
 version = "0.2.0"
 dependencies = [
+ "curva-3dm",
  "curva-architecture",
  "curva-commands",
  "curva-document",

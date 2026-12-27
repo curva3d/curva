@@ -29,6 +29,7 @@ mod plan_hatch;
 mod previews;
 mod print_steps;
 mod printing;
+mod sample_sheet;
 mod side_by_side;
 mod slabs;
 mod smoke;
@@ -113,6 +114,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-keyboard" => box_keyboard(),
         "held-drag" => held_drag(),
         "live-boolean" => live_boolean(),
+        "sample-sheet" => sample_sheet::sample_sheet(),
         other => {
             return Err(format!(
                 "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"
