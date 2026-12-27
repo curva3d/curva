@@ -436,7 +436,8 @@ fn contains(ring: &[Point], p: Point) -> bool {
 mod tests {
     use crate::commands::run;
     use curva_document::Document;
-    use curva_document::opo::OpoObject;
+    use curva_document::Unit;
+    use curva_document::opo::{BOUNDARY, OpoObject};
 
     fn slabs(doc: &Document) -> Vec<OpoObject> {
         doc.state()
@@ -619,6 +620,53 @@ mod tests {
             "{:?}",
             processor.log()
         );
+    }
+
+    /// The area of a ring in plan, by the shoelace formula.
+    fn ring_area(ring: &[[f64; 3]]) -> f64 {
+        let n = ring.len();
+        let twice: f64 = (0..n)
+            .map(|i| {
+                let (a, b) = (ring[i], ring[(i + 1) % n]);
+                a[0] * b[1] - b[0] * a[1]
+            })
+            .sum();
+        twice.abs() / 2.0
+    }
+
+    /// The area of the slab drawn from an outline with one hole: the outline's area less the hole's.
+    fn outline_less_hole(unit: Unit, outer: [&str; 2], inner: [&str; 2]) -> f64 {
+        let mut doc = Document::default();
+        doc.set_unit(unit, false);
+        run(&mut doc, &["rectangle", outer[0], outer[1]]);
+        run(&mut doc, &["rectangle", inner[0], inner[1]]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1, "one slab with a hole");
+        ring_area(&slabs[0].inputs[BOUNDARY]) - ring_area(&slabs[0].inputs["hole 0"])
+    }
+
+    #[test]
+    fn the_area_of_an_outline_less_its_hole_is_worked_out_by_hand_in_millimetres() {
+        // 6000 x 4000 less 1000 x 1000 is 23 000 000 mm2.
+        let area = outline_less_hole(
+            Unit::Millimetres,
+            ["0,0", "6000,4000"],
+            ["1000,1000", "2000,2000"],
+        );
+        assert!((area - 23_000_000.0).abs() < 1e-3 * 23_000_000.0, "{area}");
+    }
+
+    #[test]
+    fn the_area_of_an_outline_less_its_hole_is_worked_out_by_hand_in_metres() {
+        // 6 x 4 less 1 x 1 is 23 m2.
+        let area = outline_less_hole(Unit::Metres, ["0,0", "6,4"], ["1,1", "2,2"]);
+        assert!((area - 23.0).abs() < 1e-6 * 23.0, "{area}");
     }
 
     #[test]
