@@ -953,3 +953,34 @@ mod flat_view_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod crop_file_tests {
+    use super::*;
+
+    #[test]
+    fn a_detail_saved_before_crops_opens_with_none_and_writes_none_back() {
+        let old = r#"{"frame":1,"projection":"Top","target":[0.0,0.0,0.0],"distance":0.0,"scale":0.02,"display":"Shaded","locked":false}"#;
+        let detail: Detail = serde_json::from_str(old).unwrap();
+        assert_eq!(detail.crop, None);
+        let text = serde_json::to_string(&detail).unwrap();
+        assert!(
+            !text.contains("crop"),
+            "a detail with no crop writes none: {text}"
+        );
+    }
+
+    #[test]
+    fn a_detail_with_a_crop_keeps_it_through_a_file() {
+        let mut detail: Detail = serde_json::from_str(
+            r#"{"frame":1,"projection":"Top","target":[0.0,0.0,0.0],"distance":0.0,"scale":0.02,"display":"Shaded","locked":false}"#,
+        )
+        .unwrap();
+        detail.crop = Some(crate::views::ViewCrop {
+            min: [-2000.0, -1350.0],
+            max: [2000.0, 1350.0],
+        });
+        let back: Detail = serde_json::from_str(&serde_json::to_string(&detail).unwrap()).unwrap();
+        assert_eq!(back.crop, detail.crop);
+    }
+}
