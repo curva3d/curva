@@ -251,7 +251,7 @@ fn rebuild(
     let plan = if kind == Kind::Beam {
         Some(beam_plan(&shapes))
     } else {
-        column_plan(&shapes, path[0], &values, unit)
+        column_plan(&shapes, path[0], &values, unit, own.is_some())
     };
     Ok(curva_document::opo::Rebuilt {
         object: id,
@@ -307,11 +307,17 @@ fn column_plan(
     at: Point,
     values: &Map<String, Value>,
     unit: f64,
+    own: bool,
 ) -> Option<PlanData> {
     let mark = values.get("insert_mark")?.as_str()?;
     let width = values.get("width").and_then(Value::as_f64).unwrap_or(0.0);
     let depth = values.get("depth").and_then(Value::as_f64).unwrap_or(0.0);
-    let reach = 0.75 * width.max(depth) * 1000.0 / unit;
+    // An own profile is as wide as its drawn outline, not the section values the command kept.
+    let reach = if own {
+        0.75 * plan_extent(shapes)
+    } else {
+        0.75 * width.max(depth) * 1000.0 / unit
+    };
     let (x, y) = (at[0], at[1]);
     let p = |dx: f64, dy: f64| [x + dx, y + dy, 0.0];
     let lines = |pairs: [(Point, Point); 2]| -> Vec<curva_kernel::Curve> {
@@ -661,20 +667,20 @@ mod column_plan_tests {
     fn a_column_without_a_mark_has_no_plan_of_its_own() {
         let mut values = values("axes");
         values.remove("insert_mark");
-        assert!(column_plan(&[], [0.0; 3], &values, 1.0).is_none());
+        assert!(column_plan(&[], [0.0; 3], &values, 1.0, false).is_none());
     }
 
     #[test]
     fn an_axes_mark_is_two_lines_through_the_insert_point() {
-        let plan = column_plan(&[], [1000.0, 2000.0, 0.0], &values("axes"), 1.0).expect("a plan");
+        let plan = column_plan(&[], [1000.0, 2000.0, 0.0], &values("axes"), 1.0, false).expect("a plan");
         assert_eq!(plan.curves.len(), 2);
     }
 
     #[test]
     fn a_cross_mark_is_two_diagonals_and_a_circle_mark_is_one_circle() {
-        let cross = column_plan(&[], [0.0; 3], &values("cross"), 1.0).expect("a plan");
+        let cross = column_plan(&[], [0.0; 3], &values("cross"), 1.0, false).expect("a plan");
         assert_eq!(cross.curves.len(), 2);
-        let circle = column_plan(&[], [0.0; 3], &values("circle"), 1.0).expect("a plan");
+        let circle = column_plan(&[], [0.0; 3], &values("circle"), 1.0, false).expect("a plan");
         assert_eq!(circle.curves.len(), 1);
     }
 }
@@ -745,4 +751,23 @@ mod unit_round_trip_tests {
             );
         }
     }
+}
+
+/// The larger of the two sides of the box the shapes' corners fill in plan, in the model's unit.
+fn plan_extent(shapes: &[curva_document::Shape]) -> f64 {
+    let mut low = [f64::INFINITY; 2];
+    let mut high = [f64::NEG_INFINITY; 2];
+    for shape in shapes {
+        if let curva_document::Shape::Body(body) = shape
+            && let Ok(mesh) = body.mesh()
+        {
+            for p in &mesh.positions {
+                for axis in 0..2 {
+                    low[axis] = low[axis].min(p[axis]);
+                    high[axis] = high[axis].max(p[axis]);
+                }
+            }
+        }
+    }
+    (high[0] - low[0]).max(high[1] - low[1]).max(0.0)
 }
