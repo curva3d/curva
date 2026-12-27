@@ -16,6 +16,9 @@ pub mod primitive_sizes;
 
 mod copying;
 mod drag_steps;
+mod follower;
+pub use follower::{FollowerHook, set_follower_hook};
+use follower::FOLLOWER_HOOK;
 pub use drag_steps::DragSteps;
 mod edges;
 mod extrude_height;
@@ -789,18 +792,6 @@ impl Document {
 /// Set once the model has been drawn for the first time (#1190): background repairs then use the
 /// cores the opening does not need.
 pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// What a change calls once it is made: the follower hook gets the ids of the objects the change
-/// touched, and returns whether it changed any object, so the history is refreshed. It runs inside
-/// the change's own undo step, and never on undo or redo.
-pub type FollowerHook = fn(&mut Document, &[u64]) -> bool;
-
-static FOLLOWER_HOOK: std::sync::OnceLock<FollowerHook> = std::sync::OnceLock::new();
-
-/// Sets the follower hook; the first one set stays.
-pub fn set_follower_hook(hook: FollowerHook) {
-    let _ = FOLLOWER_HOOK.set(hook);
-}
 
 #[cfg(test)]
 mod tests;
