@@ -136,7 +136,7 @@ jobs:
         run: |
           # The app starts on a virtual display with Mesa's software renderer, runs an empty start,
           # the first changes to a model, a sheet, a save and a reopen, then closes. A panic fails it.
-          sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers
+          sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers libxkbcommon0 libxkbcommon-x11-0 libegl1 libxcursor1 libxrandr2 libxi6
           mkdir -p "$RUNNER_TEMP/smoke"
           cargo build --locked --profile ci -p curva-app
           timeout 170 xvfb-run -a -s "-screen 0 1280x800x24" env \
