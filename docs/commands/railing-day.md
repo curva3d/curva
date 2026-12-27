@@ -39,3 +39,23 @@ path was read and fits what an architect expects. "Gap" means the feature is not
   shared `quantities::members::path_length_units` is on check/frame-daily and not in this branch. When the branches merge,
   point `run_length_m` at it, so there is one function. Schedules do not call it yet.
 - IFC: gap. No IfcRailing is written; the railing object is OPO's and the IFC writer has no railing entity.
+
+## Gap list on the joined base (check/railing-day-2)
+
+Base: check/railing-hosts (b89bda1fd) with this day's four commits on top. Before: check/railing-daily (tip 56b248a6c)
+is still an ancestor of the day's commits, so nothing was forced.
+
+- Slab sides: works on this base. A railing follows a slab's outline, its corners, a 50 mm inset and the slab's level
+  (`3006f9310`, `ffb4caa44`; tests `b89bda1fd`).
+- Stairs: not on this base. check/railing-hosts-stairs (47c7ab3cb, f85e68452) has a railing on a stair's side. It is 93
+  commits ahead of this base and 4 behind, so it is not merged here. Following a changed stair: unverified.
+- Gates and gaps: not on this base. check/railings-gaps has three notes commits on gap checks, and no gap or gate command
+  was found in them. Still missing.
+- Plan and elevation lines: not on this base (`plan: None`). Not found on any branch read. Still missing.
+- IFC railings: not on this base. check/ifc-railings (44 commits ahead, 82 behind) and check/ifc-kinds hold IFC work for
+  other kinds. Not merged here. Still missing on this base.
+- Glass with posts: works by reading; no test found.
+- Run lengths: `railings::run_length_m`, from this day's group 4.
+
+Order for building (per the coordinator): gates and gaps, plan and elevation, a changed stair, IFC. None is built on this
+base yet: each needs its own branch merged or written, and the gates and gaps have no code to build on.
