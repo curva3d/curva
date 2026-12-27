@@ -103,6 +103,50 @@ pub(crate) fn move_end(doc: &mut Document, id: u64, index: usize, to: Point) -> 
     true
 }
 
+/// The two ends of a curtain wall, with the scale of the screen: one metre of model at its ends.
+#[derive(Clone, Copy, Debug)]
+struct Ends {
+    id: u64,
+    points: [Point; 2],
+    unit_mm: f64,
+    metre: f64,
+}
+
+/// One end of a curtain wall as it stands on screen: which end, the way out past it, and where
+/// the end and the point a metre out of it are.
+#[derive(Clone, Copy, Debug)]
+struct EndOnScreen {
+    index: usize,
+    at: Point,
+    out: Point,
+    here: egui::Pos2,
+    out_screen: egui::Pos2,
+    plan: Plan,
+}
+
+/// Where one end of a curtain wall is on screen, or None when it cannot be drawn there.
+fn end_on_screen(
+    screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+    points: [Point; 2],
+    index: usize,
+    metre: f64,
+) -> Option<EndOnScreen> {
+    let at = points[index];
+    let out = outward(at, points[1 - index])?;
+    let here = screen(at)?;
+    let plan = Plan::at(screen, at, metre)?;
+    let probe = [at[0] + out[0] * metre, at[1] + out[1] * metre, at[2]];
+    let out_screen = screen(probe)?;
+    Some(EndOnScreen {
+        index,
+        at,
+        out,
+        here,
+        out_screen,
+        plan,
+    })
+}
+
 impl Curva {
     /// Draws the end squares and the end arrows of the one selected curtain wall, and runs their drags.
     pub(crate) fn paint_curtain_ends(
@@ -127,116 +171,125 @@ impl Curva {
             self.frames.curtain_arrow_drag = None;
         }
         let unit_mm = self.doc.state().unit.millimetres();
-        let metre = 1000.0 / unit_mm;
-        let camera = &self.panes[pane].camera;
-        let screen = |at: Point| {
-            camera
-                .project(at, size)
-                .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
+        let ends = Ends {
+            id,
+            points: [start, end],
+            unit_mm,
+            metre: 1000.0 / unit_mm,
+        };
+        let spots: Vec<EndOnScreen> = {
+            let camera = &self.panes[pane].camera;
+            let screen = |at: Point| {
+                camera
+                    .project(at, size)
+                    .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
+            };
+            (0..2)
+                .filter_map(|index| end_on_screen(&screen, ends.points, index, ends.metre))
+                .collect()
         };
         let painter = grips::handle_painter(ui, rect);
-        let colour = grips::dimension_colour(ui);
-        let points = [start, end];
-        for index in 0..2 {
-            let at = points[index];
-            let other = points[1 - index];
-            let Some(out) = outward(at, other) else {
-                continue;
-            };
-            let Some(here) = screen(at) else {
-                continue;
-            };
-            let Some(plan) = Plan::at(&screen, at, metre) else {
-                continue;
-            };
-            let probe = [at[0] + out[0] * metre, at[1] + out[1] * metre, at[2]];
-            let Some(out_screen) = screen(probe) else {
-                continue;
-            };
-            let dir = (out_screen - here).normalized();
+        for spot in spots {
+            self.paint_curtain_end_square(ui, &painter, pane, &ends, &spot);
+            self.paint_curtain_end_arrow(ui, &painter, pane, &ends, &spot);
+        }
+    }
 
-            // The end square: moves the end in plan, by the pointer's movement.
-            let offset = self
+    /// The end square of one end: dragged in plan, it moves that end by the pointer's movement.
+    fn paint_curtain_end_square(
+        &mut self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        pane: usize,
+        ends: &Ends,
+        spot: &EndOnScreen,
+    ) {
+        let (id, index) = (ends.id, spot.index);
+        let offset = self
+            .frames
+            .curtain_end_drag
+            .as_ref()
+            .filter(|d| d.is(pane, id, index))
+            .map_or(egui::Vec2::ZERO, |d| d.offset);
+        let square_at = spot.here + offset;
+        let key = ui.scope_id().with(("curtain end", id, index));
+        let side = crate::ui_kit::GRIP_SIDE;
+        let square = egui::Rect::from_center_size(square_at, egui::Vec2::splat(side));
+        let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
+        let lit = response.hovered() || response.dragged();
+        let fill = if lit {
+            crate::theme::HANDLE
+        } else {
+            crate::theme::GRIP_COLOUR
+        };
+        grips::handle_square_in(painter, square_at, side, fill);
+        if response.drag_started() {
+            self.frames.curtain_end_drag = Some(Drag::begin(pane, id, index, 0.0));
+        }
+        if response.dragged()
+            && let Some(mut current) = self.frames.curtain_end_drag.clone()
+            && current.is(pane, id, index)
+        {
+            current.offset += response.drag_delta();
+            self.frames.curtain_end_drag = Some(current);
+        }
+        if response.drag_stopped()
+            && self
                 .frames
                 .curtain_end_drag
                 .as_ref()
-                .filter(|d| d.is(pane, id, index))
-                .map_or(egui::Vec2::ZERO, |d| d.offset);
-            let square_at = here + offset;
-            let key = ui.scope_id().with(("curtain end", id, index));
-            let square = egui::Rect::from_center_size(
-                square_at,
-                egui::Vec2::splat(crate::ui_kit::GRIP_SIDE),
-            );
-            let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
-            let lit = response.hovered() || response.dragged();
-            grips::handle_square_in(
-                &painter,
-                square_at,
-                crate::ui_kit::GRIP_SIDE,
-                if lit {
-                    crate::theme::HANDLE
-                } else {
-                    crate::theme::GRIP_COLOUR
-                },
-            );
-            if response.drag_started() {
-                self.frames.curtain_end_drag = Some(Drag::begin(pane, id, index, 0.0));
-            }
-            if response.dragged()
-                && let Some(mut current) = self.frames.curtain_end_drag.clone()
-                && current.is(pane, id, index)
-            {
-                current.offset += response.drag_delta();
-                self.frames.curtain_end_drag = Some(current);
-            }
-            if response.drag_stopped()
-                && self
-                    .frames
-                    .curtain_end_drag
-                    .as_ref()
-                    .is_some_and(|d| d.is(pane, id, index))
-                && let Some(done) = self.frames.curtain_end_drag.take()
-            {
-                let [dx, dy] = plan.model_move(done.offset, metre);
-                let to = [at[0] + dx, at[1] + dy, at[2]];
-                if (dx.hypot(dy)) > 1e-9 {
-                    move_end(&mut self.doc, id, index, to);
-                }
-            }
-
-            // The end arrow: moves the end along the wall, by the value dragged.
-            let arrow_at = here + dir * ARROW_OUT;
-            let spot = GripSpot {
-                name: "curtain end arrow",
-                pane,
-                object: id,
-                key: index,
-                drawn: arrow_at,
-                per_metre: out_screen - here,
-                colour,
-                signed: true,
-                handle: true,
-                label: true,
-            };
-            let floor = MIN_LENGTH_MM - length_mm(start, end, unit_mm);
-            let clamp = |mm: f64| mm.max(floor);
-            if let Some(now) = grip_drag::run_grip(
-                ui,
-                &painter,
-                &mut self.frames.curtain_arrow_drag,
-                &spot,
-                0.0,
-                &clamp,
-                None,
-            ) {
-                let to = [
-                    at[0] + out[0] * now / unit_mm,
-                    at[1] + out[1] * now / unit_mm,
-                    at[2],
-                ];
+                .is_some_and(|d| d.is(pane, id, index))
+            && let Some(done) = self.frames.curtain_end_drag.take()
+        {
+            let [dx, dy] = spot.plan.model_move(done.offset, ends.metre);
+            if dx.hypot(dy) > 1e-9 {
+                let to = [spot.at[0] + dx, spot.at[1] + dy, spot.at[2]];
                 move_end(&mut self.doc, id, index, to);
             }
+        }
+    }
+
+    /// The end arrow of one end: dragged or typed, it lengthens or shortens the wall at that end.
+    fn paint_curtain_end_arrow(
+        &mut self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        pane: usize,
+        ends: &Ends,
+        spot: &EndOnScreen,
+    ) {
+        let dir = (spot.out_screen - spot.here).normalized();
+        let arrow = GripSpot {
+            name: "curtain end arrow",
+            pane,
+            object: ends.id,
+            key: spot.index,
+            drawn: spot.here + dir * ARROW_OUT,
+            per_metre: spot.out_screen - spot.here,
+            colour: grips::dimension_colour(ui),
+            signed: true,
+            handle: true,
+            label: true,
+        };
+        let [start, end] = ends.points;
+        let floor = MIN_LENGTH_MM - length_mm(start, end, ends.unit_mm);
+        let clamp = |mm: f64| mm.max(floor);
+        if let Some(now) = grip_drag::run_grip(
+            ui,
+            painter,
+            &mut self.frames.curtain_arrow_drag,
+            &arrow,
+            0.0,
+            &clamp,
+            None,
+        ) {
+            let scale = ends.unit_mm;
+            let to = [
+                spot.at[0] + spot.out[0] * now / scale,
+                spot.at[1] + spot.out[1] * now / scale,
+                spot.at[2],
+            ];
+            move_end(&mut self.doc, ends.id, spot.index, to);
         }
     }
 }

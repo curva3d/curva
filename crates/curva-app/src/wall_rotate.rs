@@ -5,10 +5,8 @@
 //! a locked one, is refused, and the handle says why. A drag snaps to 15 degrees unless Alt is held,
 //! the angle can be typed, Escape leaves the wall as it was, and the turn is one undo step.
 
-use crate::grip_drag::{Drag, typed_so_far};
 use crate::handle_layout::{self, Handle};
-use crate::rotate_grip::{PlanView, RADIUS, dragged_turn, snapped, typed_degrees, wrapped};
-use crate::ui_kit::GRIP_SIDE as GRIP;
+use crate::rotate_grip::{PlanView, RADIUS, turn_drag, turn_handle};
 use crate::wall_edit::{corners, move_corner_in_doc, walls};
 use crate::wall_handles;
 use crate::*;
@@ -184,102 +182,86 @@ impl Curva {
             .filter(|d| d.is(pane, turn.id, ()));
         let amount = drag.as_ref().map_or(0.0, |d| d.now);
         let side = view.direction(turn.facing() + SIDE_TURN + amount);
-        let mut handles = Vec::new();
+        let at = self.side_handle(&screen, &turn, centre, side, unit_mm);
+        let response = turn_handle(ui, &painter, ("wall rotate grip", turn.id), at);
+        if response.drag_started() {
+            self.frames.wall_rotate_refusal = None;
+            self.frames.wall_rotate_grab = Some(at - centre);
+        }
+        let grab = self
+            .frames
+            .wall_rotate_grab
+            .unwrap_or_else(|| view.direction(turn.facing() + SIDE_TURN) * RADIUS);
+        let done = turn_drag(
+            ui,
+            &mut self.frames.wall_rotate_drag,
+            pane,
+            turn.id,
+            &response,
+            &view,
+            grab,
+        );
+        if let Some(degrees) = done
+            && let Err(reason) = turn_wall(&mut self.doc, turn.id, degrees)
+        {
+            self.frames.wall_rotate_refusal = Some(reason);
+        }
+        self.wall_rotate_label(&painter, pane, &turn, at, colour);
+    }
+
+    /// The rotate handle of the wall, moved out of the way of the gumball and the wall's own grips.
+    fn side_handle(
+        &self,
+        screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+        turn: &WallTurn,
+        centre: egui::Pos2,
+        side: egui::Vec2,
+        unit_mm: f64,
+    ) -> egui::Pos2 {
+        let mut handles: Vec<Handle> = Vec::new();
         handles.extend(
             self.gumball()
                 .and_then(|g| screen(g.centre))
                 .map(Handle::fixed),
         );
         handles.extend(
-            wall_handles::grip_screen_points(&self.doc, turn.id, &screen, unit_mm)
+            wall_handles::grip_screen_points(&self.doc, turn.id, screen, unit_mm)
                 .into_iter()
                 .map(Handle::fixed),
         );
         handles.push(Handle::movable(centre + side * RADIUS));
         handle_layout::settle(&mut handles, side, GAP);
-        let at = handles.last().map_or(centre, |h| h.at);
+        handles.last().map_or(centre, |h| h.at)
+    }
 
-        let key = ui.scope_id().with(("wall rotate grip", turn.id));
-        let square = egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP));
-        let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
-        let lit = response.hovered() || response.dragged();
-        let fill = if lit {
-            crate::theme::HANDLE
-        } else {
-            crate::theme::GRIP_COLOUR
-        };
-        grips::handle_square_in(&painter, at, GRIP, fill);
-
-        if response.drag_started() {
-            self.frames.wall_rotate_refusal = None;
-            self.frames.wall_rotate_grab = Some(at - centre);
-            self.frames.wall_rotate_drag = Some(Drag::begin(pane, turn.id, (), 0.0));
-        }
-        if response.dragged()
-            && let Some(mut current) = self.frames.wall_rotate_drag.clone()
-            && current.is(pane, turn.id, ())
-        {
-            current.offset += response.drag_delta();
-            if current.typed.is_empty() {
-                let grab = self
-                    .frames
-                    .wall_rotate_grab
-                    .unwrap_or_else(|| view.direction(turn.facing() + SIDE_TURN) * RADIUS);
-                let alt = ui.input(|i| i.modifiers.alt);
-                current.now = snapped(dragged_turn(&view, grab, current.offset), alt);
-            }
-            let typed = typed_so_far(ui, &current.typed, true);
-            if typed != current.typed {
-                current.typed = typed;
-                if let Some(degrees) = typed_degrees(&current.typed) {
-                    current.now = wrapped(degrees);
-                }
-            }
-            self.frames.wall_rotate_drag = Some(current);
-        }
-
-        let enter = ui.input(|i| i.key_pressed(egui::Key::Enter))
-            && self
-                .frames
-                .wall_rotate_drag
-                .as_ref()
-                .is_some_and(|d| d.is(pane, turn.id, ()) && !d.typed.is_empty());
-        if (response.drag_stopped() || enter)
-            && self
-                .frames
-                .wall_rotate_drag
-                .as_ref()
-                .is_some_and(|d| d.is(pane, turn.id, ()))
-            && let Some(done) = self.frames.wall_rotate_drag.take()
-            && done.now.abs() > NO_TURN
-            && let Err(reason) = turn_wall(&mut self.doc, turn.id, done.now)
-        {
-            self.frames.wall_rotate_refusal = Some(reason);
-        }
-
-        if let Some(drag) = self
+    /// Beside the handle: the angle while it is dragged, or else why the last turn was refused.
+    fn wall_rotate_label(
+        &self,
+        painter: &egui::Painter,
+        pane: usize,
+        turn: &WallTurn,
+        at: egui::Pos2,
+        colour: egui::Color32,
+    ) {
+        let words = if let Some(drag) = self
             .frames
             .wall_rotate_drag
             .as_ref()
             .filter(|d| d.is(pane, turn.id, ()))
         {
-            painter.text(
-                at + egui::vec2(10.0, -10.0),
-                egui::Align2::LEFT_BOTTOM,
-                format!("{:.1}°", drag.now),
-                crate::ui_kit::dimension_font(),
-                colour,
-            );
+            format!("{:.1}°", drag.now)
         } else if let Some(reason) = self.frames.wall_rotate_refusal {
-            let words = self.text.render(&Message::new(reason));
-            painter.text(
-                at + egui::vec2(10.0, -10.0),
-                egui::Align2::LEFT_BOTTOM,
-                words,
-                crate::ui_kit::dimension_font(),
-                colour,
-            );
-        }
+            self.text.render(&Message::new(reason))
+        } else {
+            return;
+        };
+        painter.text(
+            at + egui::vec2(10.0, -10.0),
+            egui::Align2::LEFT_BOTTOM,
+            words,
+            crate::ui_kit::dimension_font(),
+            colour,
+        );
     }
 }
 
