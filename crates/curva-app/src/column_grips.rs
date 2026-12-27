@@ -35,6 +35,7 @@ pub(crate) const COLUMN_ROLL: ValueHandle = ValueHandle {
     step: 15.0,
     min: -360.0,
     max: 360.0,
+    refuse: None,
 };
 
 fn column_height_mm(o: &OpoObject) -> f64 {
@@ -73,6 +74,7 @@ pub(crate) const COLUMN_HEIGHT: ValueHandle = ValueHandle {
     step: 10.0,
     min: 10.0,
     max: 100_000.0,
+    refuse: None,
 };
 
 /// A column's turn plus a quarter turn: the direction across it in plan.
@@ -125,6 +127,7 @@ pub(crate) const COLUMN_WIDTH: ValueHandle = ValueHandle {
     step: 10.0,
     min: 10.0,
     max: 100_000.0,
+    refuse: None,
 };
 
 /// A column's depth, dragged or typed from its base across its turn, in millimetres.
@@ -146,4 +149,5 @@ pub(crate) const COLUMN_DEPTH: ValueHandle = ValueHandle {
     step: 10.0,
     min: 10.0,
     max: 100_000.0,
+    refuse: None,
 };

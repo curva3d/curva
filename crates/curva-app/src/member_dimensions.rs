@@ -18,6 +18,21 @@ pub(crate) struct TypedDim {
     pub(crate) object: u64,
     pub(crate) name: &'static str,
     pub(crate) text: String,
+    /// Whether it is a turn in degrees, which may be negative, rather than a length.
+    pub(crate) angle: bool,
+}
+
+/// The value typed in: millimetres for a length, degrees for a turn.
+fn typed_entry(dim: &TypedDim) -> Option<f64> {
+    if dim.angle {
+        dim.text
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite())
+    } else {
+        typed_value(&dim.text)
+    }
 }
 
 /// Whether a member's values show on view: only columns and beams.
@@ -26,17 +41,27 @@ pub(crate) fn is_member(object: &OpoObject) -> bool {
 }
 
 impl Curva {
-    /// Draws the member's own dimension for this value, unless the value is being dragged or the
-    /// object is not a column or beam.
+    /// Draws the member's own dimension for this value, unless the value or its turn is being
+    /// dragged or the object is not a column or beam.
     pub(crate) fn member_dimension_at(
         &mut self,
         ui: &egui::Ui,
         key: (usize, u64, usize),
         value: &ValueHandle,
         centre: egui::Pos2,
-        dragging: bool,
     ) {
-        let (pane, object, _) = key;
+        let (pane, object, index) = key;
+        let dragging = self
+            .frames
+            .object_value_drag
+            .as_ref()
+            .is_some_and(|d| d.is(pane, object, index))
+            || self
+                .frames
+                .object_angle_drag
+                .as_ref()
+                .is_some_and(|d| d.pane == pane && d.object == object && d.index == index);
+        let object = object;
         if !dragging && self.doc.opo_object(object).is_some_and(is_member) {
             self.paint_member_dimension(ui, pane, object, value, centre);
         }
@@ -68,7 +93,7 @@ impl Curva {
                 Typing::Pending => {}
                 Typing::Cancel => self.frames.typed_dim = None,
                 Typing::Apply => {
-                    let typed = typed_value(&dim.text);
+                    let typed = typed_entry(dim);
                     self.frames.typed_dim = None;
                     if let Some(mm) = typed {
                         self.doc.edit_opo(object, |o| (value.write)(o, mm));
@@ -98,7 +123,8 @@ impl Curva {
                 pane,
                 object,
                 name: value.name,
-                text: format!("{stored:.0}"),
+                text: format!("{stored:.*}", value.decimals),
+                angle: value.angle,
             });
         }
     }

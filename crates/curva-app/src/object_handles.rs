@@ -75,6 +75,7 @@ pub(crate) struct ValueHandle {
     pub(crate) step: f64,
     pub(crate) min: f64,
     pub(crate) max: f64,
+    pub(crate) refuse: Option<fn(&OpoObject, f64) -> Option<&'static str>>,
 }
 
 /// A kind of object with handles.
@@ -195,6 +196,7 @@ const WALL_HEIGHT: ValueHandle = ValueHandle {
     step: 10.0,
     min: 10.0,
     max: 100_000.0,
+    refuse: None,
 };
 
 fn wall_height_mm(o: &OpoObject) -> f64 {
@@ -703,16 +705,19 @@ impl Curva {
             .as_ref()
             .filter(|d| d.is(pane, object, index))
             .map(|d| d.now);
-        self.member_dimension_at(ui, key, value, centre, live.is_some());
+        self.member_dimension_at(ui, key, value, centre);
         if let Some(now) = live {
             let text = format!("{} {:.*}{}", value.label, value.decimals, now, value.unit);
-            grip_drag::draw_drag_label(ui, painter, &text);
-            let readout = format!("{} {:.*}{}", value.label, value.decimals, now, value.unit);
+            let refused = value
+                .refuse
+                .and_then(|check| self.doc.opo_object(object).and_then(|o| check(o, now)));
+            let line = refused.map_or(text, str::to_owned);
+            grip_drag::draw_drag_label(ui, painter, &line);
             grips::dimension_text(
                 painter,
                 centre + egui::vec2(10.0, -10.0),
                 egui::Align2::LEFT_BOTTOM,
-                &readout,
+                &line,
                 &grips::dimension_font(),
                 grips::dimension_colour(ui),
             );

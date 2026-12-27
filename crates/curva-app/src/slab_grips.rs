@@ -41,6 +41,20 @@ fn write_thickness_mm(o: &mut OpoObject, mm: f64) {
     o.values.insert("layers".to_owned(), Value::Array(layers));
 }
 
+/// Why a slab thickness would be refused: a core that would be under 10 mm.
+fn refuse_thickness(o: &OpoObject, mm: f64) -> Option<&'static str> {
+    let layers = layers(o);
+    let total = thickness_mm(&layers);
+    let core = layers
+        .iter()
+        .find(|l| l.get("core").and_then(Value::as_bool) == Some(true))?
+        .get("thickness")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    (core + (mm - total) / 1000.0 < 0.01)
+        .then_some("The core layer must stay at least 10 mm thick.")
+}
+
 /// The slab's thickness, up from its first corner, in millimetres.
 pub(crate) const SLAB_THICKNESS: ValueHandle = ValueHandle {
     name: "slab thickness grip",
@@ -60,6 +74,7 @@ pub(crate) const SLAB_THICKNESS: ValueHandle = ValueHandle {
     step: 10.0,
     min: 10.0,
     max: 2000.0,
+    refuse: Some(refuse_thickness),
 };
 
 #[cfg(test)]

@@ -52,6 +52,7 @@ pub(crate) const WINDOW_SILL: ValueHandle = ValueHandle {
     step: 10.0,
     min: 0.0,
     max: 10_000.0,
+    refuse: None,
 };
 
 /// A window's top, dragged up from its host point on the wall, in millimetres.
@@ -73,6 +74,7 @@ pub(crate) const WINDOW_TOP: ValueHandle = ValueHandle {
     step: 10.0,
     min: 10.0,
     max: 100_000.0,
+    refuse: None,
 };
 
 /// A door's height, dragged up from its host point on the wall, in millimetres. A door keeps no
@@ -95,6 +97,7 @@ pub(crate) const DOOR_HEIGHT: ValueHandle = ValueHandle {
     step: 10.0,
     min: 10.0,
     max: 100_000.0,
+    refuse: None,
 };
 
 fn door_height_mm(o: &OpoObject) -> f64 {
