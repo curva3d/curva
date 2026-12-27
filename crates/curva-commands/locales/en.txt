@@ -176,6 +176,7 @@ error.wall.tiny = A wall piece must be at least a millimetre long, so nothing wa
 done.wall.tiny = Made {0} walls; {1} piece(s) under a millimetre were left out.
 error.pick_objects = Click objects in the viewport, then press Enter.
 error.geometry = That could not be made: {0}
+error.geometry_named = {0} couldn't make that shape. The details are in the log.
 error.pipe_none = None of these objects is a curve, so no pipe was made.
 error.blend_none = None of these edges belongs to a solid, so nothing was changed.
 done.unread_curves = {0} curves could not be read and were left out.
