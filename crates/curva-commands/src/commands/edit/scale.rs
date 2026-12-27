@@ -59,19 +59,15 @@ fn rigid_moves(cx: &Context<'_>, ids: &[u64], scaling: &Similarity) -> Vec<(u64,
         .collect()
 }
 
-/// Whether the chosen objects include an architecture object that scaling cannot resize: a door,
-/// window, slab or beam. Each follows its wall or its outline, so a scale would leave it wrong. A
-/// wall may be scaled, as its length changes and its thickness and height stay.
-fn has_fixed_architecture(cx: &Context<'_>) -> bool {
-    let Some(Value::Objects(ids)) = cx.values.first() else {
-        return false;
-    };
-    cx.doc
-        .state()
+/// Whether object `id` is an architecture object that scaling cannot resize: a door, window, slab
+/// or beam. Each follows its wall or its outline, so a scale would leave it wrong. A wall may be
+/// scaled, as its length changes and its thickness and height stay.
+fn is_fixed_architecture(doc: &curva_document::Document, id: u64) -> bool {
+    doc.state()
         .objects
         .iter()
-        .filter(|object| ids.contains(&object.id))
-        .any(|object| {
+        .find(|object| object.id == id)
+        .is_some_and(|object| {
             matches!(&object.shape, curva_document::Shape::Opo(opo)
                 if !opo.opo_type.starts_with("IfcWall"))
         })
@@ -125,7 +121,11 @@ impl Recipe for Scale {
     }
 
     fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
-        if has_fixed_architecture(cx) {
+        // Refused only when nothing chosen can be scaled; a mixed selection scales what it can.
+        if let Some(Value::Objects(ids)) = cx.values.first()
+            && !ids.is_empty()
+            && ids.iter().all(|id| is_fixed_architecture(cx.doc, *id))
+        {
             return Err(Message::new("error.scale_architecture"));
         }
         let Some(origin) = base(cx) else {
@@ -161,6 +161,13 @@ impl Recipe for Scale {
         };
         let copy = cx.toggle(COPY);
         // Picked control points and parts resize as usual: each is a point, its own middle.
+        let kept: Vec<u64> = ids
+            .iter()
+            .copied()
+            .filter(|id| !is_fixed_architecture(cx.doc, *id))
+            .collect();
+        let left = ids.len() - kept.len();
+        let ids: &[u64] = &kept;
         let mut made = if cx.toggle(RIGID) && (copy || !of_parts(cx, ids)) {
             let each: Vec<(u64, Change)> = factors
                 .iter()
@@ -178,7 +185,14 @@ impl Recipe for Scale {
             changed_or_parts(cx, ids, change, false, |_, _| None)?
         };
         made.guides.append(&mut guides);
-        made.message = Some(Message::with("done.scale", vec![ids.len().to_string()]));
+        made.message = Some(if left > 0 {
+            Message::with(
+                "done.scale_left",
+                vec![ids.len().to_string(), left.to_string()],
+            )
+        } else {
+            Message::with("done.scale", vec![ids.len().to_string()])
+        });
         Ok(made)
     }
 }
@@ -223,6 +237,25 @@ mod tests {
         let last = processor.log().len() - 1;
         assert!(processor.is_error_line(last), "{:?}", processor.log());
         assert_eq!(doc.state(), &before);
+    }
+
+    /// A wall and a door chosen together: the wall scales, the door is left, and the line says so.
+    #[test]
+    fn a_mixed_selection_scales_what_it_can_and_names_the_rest() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.last().unwrap().id;
+        run(&mut doc, &["door", "2500,0"]);
+        let door = doc.state().objects.last().unwrap().id;
+        doc.select(&[wall, door]);
+        let processor = run(&mut doc, &["scale", "0,0", "2"]);
+        let last = processor.log().len() - 1;
+        assert!(!processor.is_error_line(last), "{:?}", processor.log());
+        assert!(
+            processor.log()[last].contains("were left"),
+            "{:?}",
+            processor.log()
+        );
     }
 
     #[test]
