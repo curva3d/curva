@@ -189,18 +189,10 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
     let face = FACES
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(&typed));
-    slabs::values(face.map_or("top", |(_, face)| face), base_offset(cx) * unit)
-}
-
-/// The base offset in model units: what was typed under its name, or else what was typed under
-/// the old name `Offset`, which slabs remembered before the rename. The old value is read only
-/// while the new name has never been typed and the option holds its default.
-fn base_offset(cx: &Context<'_>) -> f64 {
-    let typed_now = cx.doc.remembered("slab.baseoffset").is_some();
-    match cx.doc.remembered("slab.offset") {
-        Some(old) if !typed_now && cx.number(BASE_OFFSET) == 0.0 => old,
-        _ => cx.number(BASE_OFFSET),
-    }
+    slabs::values(
+        face.map_or("top", |(_, face)| face),
+        cx.number(BASE_OFFSET) * unit,
+    )
 }
 
 /// Whether a run in plan crosses itself: two of its sides that are not neighbours cross. A ring
@@ -382,34 +374,6 @@ mod tests {
         let slabs = slabs(&doc);
         assert_eq!(slabs[0].values["reference"], "bottom");
         assert_eq!(slabs[0].values["elevation_offset"], -0.2);
-    }
-
-    #[test]
-    fn a_base_offset_kept_under_the_old_name_is_still_read() {
-        let mut typed = Document::default();
-        run(
-            &mut typed,
-            &[
-                "slab",
-                "baseoffset",
-                "-200",
-                "0,0",
-                "6000,0",
-                "6000,4000",
-                "",
-                "",
-            ],
-        );
-        let kept = typed
-            .remembered("slab.baseoffset")
-            .expect("kept under the new name");
-        let mut old = Document::default();
-        old.remember("slab.offset", kept);
-        run(&mut old, &["slab", "0,0", "6000,0", "6000,4000", "", ""]);
-        assert_eq!(
-            slabs(&old)[0].values["elevation_offset"],
-            slabs(&typed)[0].values["elevation_offset"]
-        );
     }
 
     #[test]
