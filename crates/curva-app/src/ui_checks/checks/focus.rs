@@ -56,7 +56,7 @@ pub(super) fn focus() -> Vec<Step> {
         Step::Check("F1 only the model and the small bar", |c, ui, _| {
             let shown = [
                 Piece::CommandTabs,
-                Piece::Layers,
+                Piece::Properties,
                 Piece::Aids,
                 Piece::Corner,
             ];
@@ -173,7 +173,7 @@ fn undone_and_left() -> Vec<Step> {
         Step::Check("F8 Done brings everything back", |c, _, checks| {
             let shown = [
                 Piece::CommandTabs,
-                Piece::Layers,
+                Piece::Properties,
                 Piece::Aids,
                 Piece::Corner,
             ];

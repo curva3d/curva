@@ -43,11 +43,6 @@ pub(super) fn shapes(name: &str, stroke: Stroke, at: impl Fn(f32, f32) -> Pos2) 
     shapes
 }
 
-/// Whether the mockup draws `name`.
-pub(super) fn has(name: &str) -> bool {
-    DRAWINGS.iter().any(|d| d.name.eq_ignore_ascii_case(name))
-}
-
 /// The path `drawn` as runs of straight pieces, and whether each comes back to its start.
 fn runs(drawn: &str) -> Vec<(Vec<Pos2>, bool)> {
     let path = BezPath::from_svg(drawn).unwrap_or_default();

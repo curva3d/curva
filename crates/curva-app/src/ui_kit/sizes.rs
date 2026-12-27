@@ -208,6 +208,17 @@ pub(crate) const DROP_MARK: egui::Vec2 = egui::vec2(6.5, 5.0);
 /// Room inside a menu, on all four sides, so that its rows' corners run beside its own.
 pub(crate) const MENU_PAD: i8 = 6;
 
+/// How far a coordinate's number starts from its letter.
+pub(crate) const NUMBER_AT: f32 = 10.0;
+/// How much of the ink the line under a description's name has, and the keys beside it.
+pub(crate) const LINE_INK: f32 = 0.78;
+pub(crate) const KEYS_INK: f32 = 0.7;
+/// The box the drawings' icons are made in, and how wide their lines are in it.
+pub(crate) const ICON_BOX: f32 = 24.0;
+pub(crate) const ICON_LINE: f32 = 1.6;
+/// The height of the command bar's contents: its buttons and the groups' names under them.
+pub(crate) const COMMAND_ROOM: f32 = COMMAND_TABS_HEIGHT - 2.0 * COMMAND_PAD;
+
 // Text.
 
 /// Panel titles, the same on every panel.

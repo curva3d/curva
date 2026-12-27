@@ -38,7 +38,7 @@ pub(super) fn settings_pages() -> Vec<Step> {
             verdict(c.settings.grid, format!("grid {}", c.settings.grid))
         }),
         // The last of the four units is at the right end.
-        Step::Click(Spot::Noted("setting", "Units", 90.0, 0.0), false),
+        Step::Click(Spot::Noted("setting", "Units", 52.0, 0.0), false),
         Step::Wait(SETTLE),
         Step::Picture("unit-question.png"),
         Step::Check("S3 another unit asks what to do", |c, _, _| {

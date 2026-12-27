@@ -201,9 +201,10 @@ mod tests {
     fn a_frames_shadow_is_changed_and_the_rest_left() {
         let ctx = egui::Context::default();
         ctx.add_plugin(SoftShadows::default());
-        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             super::super::panel_frame().show(ui, |ui| ui.label("Panel"));
         });
+        output.textures_delta.clear();
         let shadowed = output.shapes.iter().any(|clipped| {
             matches!(&clipped.shape, egui::Shape::Vec(shapes)
                 if matches!(shapes.as_slice(), [egui::Shape::Mesh(_), egui::Shape::Rect(_)]))

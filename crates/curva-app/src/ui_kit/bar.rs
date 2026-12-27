@@ -112,6 +112,17 @@ pub(crate) fn quiet_buttons(ui: &mut egui::Ui) {
     ui.visuals_mut().widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
 }
 
+/// The names of the menus in the top row, for what `ui` shows next.
+pub(crate) fn menu_names(ui: &mut egui::Ui) {
+    quiet_buttons(ui);
+    ui.spacing_mut().button_padding.x = super::MENU_NAME_PAD;
+}
+
+/// The gap between the parts of the top row.
+pub(crate) fn top_gaps(ui: &mut egui::Ui) {
+    ui.spacing_mut().item_spacing.x = super::TOP_GAP;
+}
+
 /// Tabs side by side at `places`, the shape under the chosen one sliding from tab to tab.
 /// Returns the one clicked.
 pub(crate) fn bar_tabs(

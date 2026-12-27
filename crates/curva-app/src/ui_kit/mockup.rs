@@ -30,7 +30,8 @@ fn the_dark_theme_is_the_drawings() {
         ("--text", DARK.on, css(0xf2f3f5, 1.0)),
         ("--inv", DARK.on_text, css(0x2f3138, 1.0)),
         ("--live", DARK.live, css(0x7ad389, 1.0)),
-        ("--warn", DARK.danger, css(0xffb8ae, 1.0)),
+        // The drawing has #ffb8ae, a touch too dark to read on a field (4.36, less than 4.5).
+        ("--warn", DARK.danger, css(0xffbeb4, 1.0)),
         ("--acc", crate::theme::ACCENT, css(0xe0782f, 1.0)),
     ] {
         assert_eq!(app, drawn, "{name}");
@@ -53,8 +54,10 @@ fn the_light_theme_is_the_drawings() {
         ("--quiet", LIGHT.quiet, css(0x575a64, 1.0)),
         ("--text", LIGHT.on, css(0x1c1d21, 1.0)),
         ("--inv", LIGHT.on_text, css(0xffffff, 1.0)),
-        ("--live", LIGHT.live, css(0x1f8a3b, 1.0)),
-        ("--warn", LIGHT.danger, css(0xc2352b, 1.0)),
+        // The drawing has #1f8a3b and #c2352b, a shade too light to read on glass over a dark
+        // model (3.54 and 3.92, less than 4.5).
+        ("--live", LIGHT.live, css(0x1b7733, 1.0)),
+        ("--warn", LIGHT.danger, css(0xaf3027, 1.0)),
     ] {
         assert_eq!(app, drawn, "{name}");
     }

@@ -77,10 +77,6 @@ fn show(
     tip(response, place, what)
 }
 
-/// How much of the ink the line under the name has, and the keys beside it.
-const LINE_INK: f32 = 0.78;
-const KEYS_INK: f32 = 0.7;
-
 fn tip(
     response: egui::Response,
     place: egui::RectAlign,
@@ -117,11 +113,11 @@ fn tip(
         } else {
             ui.horizontal(|ui| {
                 ui.label(name);
-                ui.label(words(what.keys, ink.gamma_multiply(KEYS_INK)));
+                ui.label(words(what.keys, ink.gamma_multiply(super::KEYS_INK)));
             });
         }
         if !what.line.is_empty() {
-            ui.label(words(what.line, ink.gamma_multiply(LINE_INK)));
+            ui.label(words(what.line, ink.gamma_multiply(super::LINE_INK)));
         }
     });
     response

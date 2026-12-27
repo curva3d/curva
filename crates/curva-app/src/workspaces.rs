@@ -50,17 +50,21 @@ impl Standard {
             Self::Documentation => {
                 let size = egui::vec2(ui_kit::LAYOUTS_WIDTH, 0.0);
                 let window = egui::Rect::from_min_size(egui::Pos2::ZERO, ui_kit::LEAST_WINDOW);
-                let mut layout = modeling
-                    .restored(Piece::Layouts, window)
-                    .moved(Piece::Layouts, Dock::Left, size)
-                    .with_active(Piece::Layers, 1);
+                let mut layout = modeling.restored(Piece::Layouts, window).moved(
+                    Piece::Layouts,
+                    Dock::Left,
+                    size,
+                );
                 if let Some(place) = layout.places.iter_mut().find(|p| p.dock == Dock::Left) {
                     place.align = layout::Align::Fill;
                     place.size[0] = ui_kit::LAYOUTS_WIDTH;
                 }
                 layout
             }
-            Self::Presentation => modeling.closing(Piece::Layers),
+            Self::Presentation => match modeling.panel_of(Piece::Layers) {
+                Some(side) => modeling.closing(side),
+                None => modeling,
+            },
         };
         Arranged {
             layout,
@@ -436,7 +440,7 @@ mod tests {
 
     fn moved() -> Arranged {
         Arranged {
-            layout: Layout::default().moved(Piece::Layers, Dock::Left, egui::Vec2::ZERO),
+            layout: Layout::default().moved(Piece::Properties, Dock::Left, egui::Vec2::ZERO),
             bar: BarChoices::default(),
         }
     }

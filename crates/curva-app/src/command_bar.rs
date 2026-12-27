@@ -339,8 +339,9 @@ impl Curva {
     pub(crate) fn command_tabs(&mut self, ui: &mut egui::Ui) {
         // The specializations without commands yet say when they come.
         if self.tab_group().is_none() {
-            let later = ui.label(self.text.render(&Message::new("ui.specialization.later")));
-            self.command_bar.islands = vec![islands::around(later.rect, ui.max_rect())];
+            let words = self.text.render(&Message::new("ui.specialization.later"));
+            let later = ui_kit::bar_note(ui, &words);
+            self.command_bar.islands = vec![islands::around(later, ui.max_rect())];
             return;
         }
         let now = ui.input(|input| input.time);
@@ -604,13 +605,13 @@ mod tests {
         let one = ui_kit::BAR_BUTTON + ui_kit::TIGHT_GAP;
         let group = vec![vec![ui_kit::BAR_BUTTON; 6]];
         assert_eq!(
-            fit::fitting(one * 6.0 + ui_kit::ROW, &group, true).counts,
+            fit::fitting(one * 6.0 + ui_kit::BARE_BUTTON, &group, true).counts,
             [6],
             "all of them, and the dots for the rest of the tab"
         );
         assert_eq!(fit::fitting(one * 6.0, &group, true).counts, [5]);
         assert_eq!(
-            fit::fitting(one * 4.0 + ui_kit::ROW, &group, true).counts,
+            fit::fitting(one * 4.0 + ui_kit::BARE_BUTTON, &group, true).counts,
             [4]
         );
     }

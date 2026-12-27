@@ -171,7 +171,7 @@ impl Curva {
         let last_widest: BTreeMap<Column, f32> =
             ui.data(|d| d.get_temp(widest_id)).unwrap_or_default();
         let mut table = self.layer_table_size(ui, id, current);
-        ui.spacing_mut().item_spacing.y = 0.0;
+        ui_kit::rows_together(ui);
         let top = ui.cursor().min;
         self.layer_header(ui, &mut table, &last_widest);
         // What the rows look up about layers (a parent's visibility, lock and parent), without

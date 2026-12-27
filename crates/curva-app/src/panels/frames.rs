@@ -87,6 +87,31 @@ pub(crate) struct PanelDrag {
     pub(crate) size: egui::Vec2,
 }
 
+/// The ground, edge and shadow the panel at `place` is drawn with, and the room inside its edge;
+/// `lifted` is 1 while it is dragged.
+fn frame_of(place: &layout::Place, glass: bool, lifted: f32) -> (egui::Frame, f32) {
+    let radius = if place.is_bar() {
+        ui_kit::BAR_RADIUS
+    } else {
+        ui_kit::PANEL_RADIUS
+    };
+    let pad = match place.showing() {
+        layout::Piece::Corner if place.is_bar() => ui_kit::CORNER_PAD,
+        // The names of its pages stand on a ground that reaches its edge.
+        layout::Piece::Settings if place.is_dialog() => 0.0,
+        _ if place.is_dialog() => f32::from(ui_kit::DIALOG_PAD),
+        _ => PANEL_MARGIN,
+    };
+    let frame = if place.is_command_alone() && lifted <= 0.0 {
+        ui_kit::command_line_frame()
+    } else if place.is_dialog() && lifted <= 0.0 {
+        ui_kit::dialog_frame()
+    } else {
+        ui_kit::panel_frame_for(glass, lifted)
+    };
+    (frame.corner_radius(radius).inner_margin(pad), pad)
+}
+
 /// What every panel drawn in one frame shares: the window below the top bar, whether a command
 /// is being typed, the pointer, whether the mouse button is up, the panel a dragged one would
 /// merge into, and the rectangles of the panels not being dragged.
@@ -554,7 +579,6 @@ impl Curva {
         let rect = drawn;
         let panel = place.id();
         let mut event = PanelEvent::Nothing;
-        let glass = self.settings.glass;
         let dragged = self.frames.panel_drag.is_some_and(|d| d.panel == panel);
         let lifted = ui_kit::glide(
             ctx,
@@ -562,26 +586,7 @@ impl Curva {
             f32::from(u8::from(dragged)),
             ui_kit::QUICK_TIME,
         );
-        let radius = if place.is_bar() {
-            ui_kit::BAR_RADIUS
-        } else {
-            ui_kit::PANEL_RADIUS
-        };
-        let pad = match place.showing() {
-            layout::Piece::Corner if place.is_bar() => ui_kit::CORNER_PAD,
-            // The names of its pages stand on a ground that reaches its edge.
-            layout::Piece::Settings if place.is_dialog() => 0.0,
-            _ if place.is_dialog() => f32::from(ui_kit::DIALOG_PAD),
-            _ => PANEL_MARGIN,
-        };
-        let frame = if place.is_command_alone() && lifted <= 0.0 {
-            ui_kit::command_line_frame()
-        } else if place.is_dialog() && lifted <= 0.0 {
-            ui_kit::dialog_frame()
-        } else {
-            ui_kit::panel_frame_for(glass, lifted)
-        };
-        let frame = frame.corner_radius(radius).inner_margin(pad);
+        let (frame, pad) = frame_of(place, self.settings.glass, lifted);
         egui::Area::new(egui::Id::NULL.with(("panel", panel)))
             .fixed_pos(rect.min)
             .order(egui::Order::Middle)
@@ -742,17 +747,21 @@ mod tests {
     #[test]
     fn a_tab_pulled_out_settles_clear_of_the_place_it_came_from() {
         let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 729.0));
-        // Layers, Properties and Layouts share one place as tabs, and Properties is pulled out.
-        let shared = layout::Layout::default().merged(Piece::Layouts, Piece::Layers);
+        // Properties, Layers and Layouts share one place as tabs, and Layers is pulled out.
+        let shared = layout::Layout::default().merged(Piece::Layouts, Piece::Properties);
         let (placed, _) = shared.arrange(window);
-        let source = placed.iter().find(|(p, _)| *p == Piece::Layers).unwrap().1;
+        let source = placed
+            .iter()
+            .find(|(p, _)| *p == Piece::Properties)
+            .unwrap()
+            .1;
         let size = egui::vec2(408.0, 360.0);
         // Let go over the left edge of the place it came from.
         let dropped = egui::Rect::from_min_size(source.min - egui::vec2(size.x - 32.0, -3.0), size);
         assert!(dropped.intersects(source));
         let drag = PanelDrag {
-            panel: Piece::Layers,
-            piece: Some(Piece::Properties),
+            panel: Piece::Properties,
+            piece: Some(Piece::Layers),
             grab: egui::Vec2::ZERO,
             size,
         };
@@ -769,9 +778,13 @@ mod tests {
     fn a_panel_dragged_whole_is_left_out_of_its_own_obstacles() {
         let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 729.0));
         let (placed, _) = layout::Layout::default().arrange(window);
-        let layers = placed.iter().find(|(p, _)| *p == Piece::Layers).unwrap().1;
+        let layers = placed
+            .iter()
+            .find(|(p, _)| *p == Piece::Properties)
+            .unwrap()
+            .1;
         let drag = PanelDrag {
-            panel: Piece::Layers,
+            panel: Piece::Properties,
             piece: None,
             grab: egui::Vec2::ZERO,
             size: layers.size(),

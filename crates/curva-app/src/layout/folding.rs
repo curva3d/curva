@@ -234,26 +234,26 @@ mod tests {
         let strip = folded.strip_rect(Dock::Right, window());
         assert_eq!(strip.max.x, 1600.0 - GAP);
         assert_eq!(free.max.x, strip.min.x - GAP);
-        assert_eq!(strip.min.y, rect_of(&layout, Piece::Layers).min.y);
-        assert!(!folded.is_in_view(Piece::Layers));
+        assert_eq!(strip.min.y, rect_of(&layout, Piece::Properties).min.y);
+        assert!(!folded.is_in_view(Piece::Properties));
         assert_eq!(folded.with_folded(Dock::Right, false), layout, "and back");
     }
 
     #[test]
     fn an_icon_opens_its_panel_beside_the_strip_and_closes_it() {
         let folded = Layout::default().with_folded(Dock::Right, true);
-        let open = folded.with_icon_clicked(Piece::Properties);
-        assert!(open.is_in_view(Piece::Properties));
+        let open = folded.with_icon_clicked(Piece::Layers);
+        assert!(open.is_in_view(Piece::Layers));
         let strip = open.strip_rect(Dock::Right, window());
-        let panel = rect_of(&open, Piece::Layers);
+        let panel = rect_of(&open, Piece::Properties);
         assert_eq!(panel.max.x, strip.min.x - GAP);
         assert_eq!(panel.min.y, strip.min.y);
-        let other = open.with_icon_clicked(Piece::Layers);
-        assert!(other.is_in_view(Piece::Layers) && !other.is_in_view(Piece::Properties));
+        let other = open.with_icon_clicked(Piece::Properties);
+        assert!(other.is_in_view(Piece::Properties) && !other.is_in_view(Piece::Layers));
         assert!(
             !other
-                .with_icon_clicked(Piece::Layers)
-                .is_in_view(Piece::Layers)
+                .with_icon_clicked(Piece::Properties)
+                .is_in_view(Piece::Properties)
         );
     }
 
@@ -271,13 +271,13 @@ mod tests {
         );
         let tucked = layout.tucked(Piece::Settings, Dock::Left);
         assert!(tucked.is_folded(Dock::Left) && !tucked.is_folded(Dock::Right));
-        assert!(!tucked.is_in_view(Piece::Settings) && tucked.is_in_view(Piece::Layers));
+        assert!(!tucked.is_in_view(Piece::Settings) && tucked.is_in_view(Piece::Properties));
     }
 
     #[test]
     fn a_folded_side_is_kept_with_the_arrangement_and_what_was_opened_is_not() {
         let folded = Layout::default().with_folded(Dock::Right, true);
-        let text = serde_json::to_string(&folded.with_opened(Piece::Layers)).unwrap();
+        let text = serde_json::to_string(&folded.with_opened(Piece::Properties)).unwrap();
         assert_eq!(serde_json::from_str::<Layout>(&text).unwrap(), folded);
     }
 

@@ -292,7 +292,7 @@ impl Curva {
         let closes = closes_itself(place);
         let last = if closes { close_at } else { hide_at };
         let grip = last - egui::vec2(f32::midpoint(TITLE_STEP, ui_kit::TITLE_GRIP), 0.0);
-        ui_kit::grip_dots(ui.painter(), grip, 3);
+        ui_kit::grip_dots(ui, grip, 3);
         let hint = self.about(if side.is_some() {
             "ui.panel.fold"
         } else {

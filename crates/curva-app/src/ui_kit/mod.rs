@@ -143,6 +143,16 @@ pub(crate) fn with_gap<R>(ui: &mut egui::Ui, gap: f32, add: impl FnOnce(&mut egu
     out
 }
 
+/// Rows that stand directly on each other.
+pub(crate) fn rows_together(ui: &mut egui::Ui) {
+    ui.spacing_mut().item_spacing.y = 0.0;
+}
+
+/// Parts of a row that say themselves how far apart they are.
+pub(crate) fn parts_together(ui: &mut egui::Ui) {
+    ui.spacing_mut().item_spacing.x = 0.0;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -258,7 +268,8 @@ mod tests {
             let path = entry.path();
             if path.is_dir() {
                 sources(src, &path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") {
+            // The numbers of the approved drawing, which are test code.
+            } else if path.extension().is_some_and(|e| e == "rs") && !path.ends_with("mockup.rs") {
                 let name = path
                     .strip_prefix(src)
                     .unwrap()
@@ -330,6 +341,7 @@ mod tests {
                 "ui_kit/sizes.rs",
                 "ui_kit/motion.rs",
                 "ui_kit/glow.rs",
+                "ui_kit/soft_shadow.rs",
                 "sheets_png.rs",
                 "agent.rs",
                 "ui_pictures.rs",

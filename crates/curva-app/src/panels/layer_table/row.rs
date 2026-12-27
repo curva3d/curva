@@ -135,7 +135,7 @@ impl Curva {
         let ui = &mut child;
         ui.set_clip_rect(cell.intersect(ui.clip_rect()));
         let current = layer.id == table.current;
-        ui.spacing_mut().item_spacing.x = 0.0;
+        ui_kit::parts_together(ui);
         ui.add_space(ui_kit::LAYER_PAD + listed.indent());
         self.sublayer_arrow(ui, listed, table.row);
         ui.add_space(ui_kit::LAYER_GAP);

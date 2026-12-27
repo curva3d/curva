@@ -12,14 +12,14 @@ pub(super) fn folding() -> Vec<Step> {
     let mut steps = vec![
         Step::Start,
         Step::Settle,
-        Step::Hover(Spot::Noted("fold", "ui.tab.layers", 0.0, 0.0)),
+        Step::Hover(Spot::Noted("fold", "ui.tab.properties", 0.0, 0.0)),
         Step::Wait(SETTLE),
-        Step::Click(Spot::Noted("fold", "ui.tab.layers", 0.0, 0.0), false),
+        Step::Click(Spot::Noted("fold", "ui.tab.properties", 0.0, 0.0), false),
         Step::Wait(SETTLE),
         Step::Picture("folded.png"),
         Step::Check("K1 the arrow turns the side into icons", |c, ui, _| {
-            let folded = c.layout.is_folded(Dock::Right) && !c.layout.is_in_view(Piece::Layers);
-            let drawn = c.drawn_of(Piece::Layers).is_some();
+            let folded = c.layout.is_folded(Dock::Right) && !c.layout.is_in_view(Piece::Properties);
+            let drawn = c.drawn_of(Piece::Properties).is_some();
             let strip = ui_checks::spot_rect(ui.ctx(), ("strip", "arrow"));
             verdict(
                 folded && !drawn && strip.is_some(),
@@ -63,7 +63,7 @@ pub(super) fn folding() -> Vec<Step> {
         Step::Click(Spot::Noted("strip", "arrow", 0.0, 0.0), false),
         Step::Wait(SETTLE),
         Step::Check("K6 the arrow brings the side back as it was", |c, _, _| {
-            let shown = c.drawn_of(Piece::Layers);
+            let shown = c.drawn_of(Piece::Properties);
             let whole = !c.layout.is_folded(Dock::Right);
             let edge = c.window_rect.max.x - layout::GAP;
             let there = shown.is_some_and(|rect| (rect.max.x - edge).abs() < 1.0);
@@ -88,14 +88,14 @@ fn hidden_panels() -> Vec<Step> {
         Step::Check("K7 only the command line and its bars stay", |c, _, _| {
             let kept = [Piece::Command, Piece::Aids, Piece::Corner];
             let kept = kept.iter().all(|piece| c.drawn_of(*piece).is_some());
-            let away = [Piece::CommandTabs, Piece::Layers, Piece::Status];
+            let away = [Piece::CommandTabs, Piece::Properties, Piece::Status];
             let away = away.iter().all(|piece| c.drawn_of(*piece).is_none());
             verdict(kept && away, format!("kept {kept}, away {away}"))
         }),
         Step::Click(Spot::Noted("panels", "show", 0.0, 0.0), false),
         Step::Wait(SETTLE),
         Step::Check("K8 Show panels brings them back", |c, _, _| {
-            let back = [Piece::CommandTabs, Piece::Layers, Piece::Status];
+            let back = [Piece::CommandTabs, Piece::Properties, Piece::Status];
             let back = back.iter().all(|piece| c.drawn_of(*piece).is_some());
             verdict(back && !c.frames.bare, format!("back {back}"))
         }),

@@ -338,13 +338,6 @@ pub fn has(name: &str) -> bool {
     )
 }
 
-/// Draws the icon for the command `name` in `rect`, if there is one; returns whether there was.
-/// The drawing is measured first and moved so its ink is centred in `rect`, whatever part of the
-/// box the icon was drawn in.
-pub fn paint(painter: &egui::Painter, rect: egui::Rect, name: &str) -> bool {
-    paint_in(painter, rect, name, theme::current().text)
-}
-
 /// [`paint`] in `ink`, as on the filled button of the tool in use.
 pub fn paint_in(painter: &egui::Painter, rect: egui::Rect, name: &str, ink: Color32) -> bool {
     let shift = ink_shift(rect, name);
@@ -362,10 +355,6 @@ pub fn paint_in(painter: &egui::Painter, rect: egui::Rect, name: &str, ink: Colo
 
 /// How far the icon `name` drawn in `rect` must move for its ink to sit in the middle of `rect`.
 fn ink_shift(rect: egui::Rect, name: &str) -> egui::Vec2 {
-    // The mockup places its drawings itself.
-    if drawn::has(name) {
-        return egui::Vec2::ZERO;
-    }
     let seen = std::cell::RefCell::new(egui::Rect::NOTHING);
     let pen = Pen {
         painter: None,

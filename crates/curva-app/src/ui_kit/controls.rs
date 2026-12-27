@@ -58,18 +58,6 @@ fn pressed_wash_inside(ui: &egui::Ui, response: &egui::Response, rect: egui::Rec
     }
 }
 
-/// A [`toggle`] that can only be changed while `enabled`, greyed out otherwise, for a choice that
-/// only means something with another one on.
-pub(crate) fn toggle_when(
-    ui: &mut egui::Ui,
-    enabled: bool,
-    on: &mut bool,
-    text: impl Into<egui::WidgetText>,
-) -> egui::Response {
-    // Not in a place of its own, so that it wraps in a row like any other chip.
-    ui.add_enabled(enabled, |ui: &mut egui::Ui| toggle(ui, on, text))
-}
-
 /// A chip's ground: filled when on; the hover or rest colour when off.
 fn chip_shape(rect: egui::Rect, on: bool, hovered: bool) -> egui::Shape {
     match (on, hovered) {
@@ -154,15 +142,6 @@ pub(crate) fn tab(
     text: impl Into<egui::WidgetText>,
 ) -> egui::Response {
     chosen_label(ui, showing, text)
-}
-
-/// An item in a list, as the command matches: marked as chosen when `chosen`.
-pub(crate) fn list_item(
-    ui: &mut egui::Ui,
-    chosen: bool,
-    text: impl Into<egui::WidgetText>,
-) -> egui::Response {
-    chosen_label(ui, chosen, text)
 }
 
 /// Words that can be chosen among others, as a tab or a list's item: marked as chosen when
@@ -272,23 +251,6 @@ pub(crate) fn opener(ui: &mut egui::Ui, prefix: &str, name: &str) -> egui::Respo
     let at = egui::pos2(button.rect.max.x - 12.0, button.rect.center().y);
     super::chevron(ui.painter(), at, super::DOWN, colours::mark(MARK, false));
     button
-}
-
-/// A square button `size` across showing the icon `name`, centred on its ink, with a wash under
-/// the pointer and the name on hover. Draws the name instead where there is no icon yet.
-pub(crate) fn icon_button(ui: &mut egui::Ui, name: &str, size: f32, hint: &str) -> egui::Response {
-    if !crate::icons::has(name) {
-        return super::described(ui.button(name), || hint.to_owned().into());
-    }
-    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::click());
-    if response.hovered() {
-        super::hover_wash(ui.painter(), rect);
-    }
-    pressed_wash(ui, &response, rect);
-    crate::icons::paint(ui.painter(), rect.shrink(size * 0.15), name);
-    // Named for screen readers by what it does, as its tooltip says.
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, hint));
-    super::described(response, || hint.to_owned().into())
 }
 
 /// A button of a panel's toolbar: the icon `name`, faint while it can do nothing (not `ready`), on

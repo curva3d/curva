@@ -186,13 +186,10 @@ pub(crate) const fn name_opener_least() -> f32 {
     2.0 * CHIP_GAP + LAYER_SWATCH_ROOM + CHEVRON_ROOM
 }
 
-/// How far a coordinate's number starts from its letter.
-const NUMBER_AT: f32 = 10.0;
-
 /// How wide a coordinate showing `value` is: the same for every number but the very long.
 pub(crate) fn coordinate_width(ui: &egui::Ui, value: &str) -> f32 {
     let words = super::text_width(ui, value, &super::small_font()).ceil();
-    (2.0 * CHIP_GAP + NUMBER_AT + words).max(COORDINATE_WIDTH)
+    (2.0 * CHIP_GAP + super::NUMBER_AT + words).max(COORDINATE_WIDTH)
 }
 
 /// One of the pointer's coordinates in `width`: its letter, quiet, then its number.
@@ -203,7 +200,7 @@ pub(crate) fn coordinate(ui: &mut egui::Ui, width: f32, letter: char, value: &st
     let at = rect.left_center() + egui::vec2(CHIP_GAP, 0.0);
     ui.painter()
         .text(at, align, letter, font.clone(), colours::quiet());
-    let at = at + egui::vec2(NUMBER_AT, 0.0);
+    let at = at + egui::vec2(super::NUMBER_AT, 0.0);
     ui.painter().text(at, align, value, font, colours::text());
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{letter} {value}"))

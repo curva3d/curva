@@ -61,7 +61,7 @@ What was built differently from the pictures, and why. Added to as each step is 
 
 | Step | In the working test or the plan | In Curva | Why |
 |---|---|---|---|
-| 1 | The light mode's live green and red, and the dark mode's red | A little stronger: `#156b2b`, `#a6281f` and `#ffc6be` | Words in them reach a contrast of 4.5 |
+| 1 | The light mode's live green and red, and the dark mode's red | A little stronger: `#1b7733`, `#af3027` and `#ffbeb4` | Words in them reach a contrast of 4.5 |
 | 7c | A material column in Layers | No column yet | Layers have no material of their own in Curva yet |
 | 7c | A print colour beside each layer's colour | Drawn faintly while it follows the layer's colour | It shows at a glance which layers print in another colour |
 | 7c | Column widths kept from before | They go back to the standard widths once | The columns are new, so the old widths no longer fit them |
@@ -81,7 +81,34 @@ What was built differently from the pictures, and why. Added to as each step is 
 | 12 | Light mode: solids as in dark mode | Pale grey with dark edges; they were almost black | A house in light mode has to look like a drawing, not a shadow |
 | 13 | An arrow and a cross on every panel | The command bar has none: a right-click on an empty part hides or closes it | Its two islands are as narrow as what they hold, as in the pictures |
 | 13 | The bar moves commands behind the dots, then drops the names | The names stay while each group has two commands to show | Three groups with names fit between the panels of a 1280 wide window |
-| 13 | Panels at the sides end under their last row | They keep the height of the window | Nothing jumps as the selection changes, and long lists have room |
-| 13 | Print's button under the page | Under the choices at the left | The page gets the whole height |
 | 14 | `New` with a list of file templates (coordinator, 27 December) | `File`, `New` and Ctrl+N start at once with the default file template of Settings; `File`, `New from Template…` and the typed `New` show the list | One key press for the usual start, and the list for the rest |
 | 14 | A template without objects | Its layouts keep all that is drawn on them, title block too | An office's sheet is a large part of its template |
+
+## The drawing is followed to the letter
+
+On 27 December 2026 the owner saw that parts of the older look had stayed: "Make sure you follow the mock up. The
+colours the shapes the effects etc. I don't want leftover design decisions from before the mock up. For example the glass
+white edge effects." Everything was then measured against the last working test (version 33), light and dark, and
+corrected. Its numbers are held by `ui_kit/mockup.rs`: a colour, height, corner or shadow that moves away from the drawing
+fails that test.
+
+- **Panels** have no edge and no blur. Their ground is nearly solid and lets a little of the model through.
+  The command line alone has a fine line round it.
+- **Shadows** fade as in the drawing, with nothing drawn under the panel itself (`ui_kit/soft_shadow.rs`).
+- **Panels end under what they hold.** A list longer than the window scrolls.
+- **Icons** of the bars and panels are the drawing's own, moved so that each sits in the middle of its button.
+- **Menus and lists** are all one kind of row, 28 high, with a tick before what is chosen, never a filled row.
+- **Settings and Print** stand in the middle as dialogs. Settings has a cross; other dialogs have their buttons.
+- **Search** is a button that opens a list with its own field, and starts with a few commands.
+- **Properties** comes before Layers at the right.
+- **Solids** have the drawing's greys: three sides, three shades, in light and dark.
+
+Where the drawing and Curva still differ:
+
+| In the drawing | In Curva | Why |
+|---|---|---|
+| Three warning and "live" colours a little lighter | As in the row for step 1 above | Words in them reach a contrast of 4.5 |
+| Numbers in Properties without their unit | With the unit | The rows also hold degrees, percentages and metres |
+| Print sends to PDF or Printer | Also one PDF for each sheet, all or none of the sheets, and a DXF or DWG file | Options Curva already has are not taken away |
+| No groups in the sheet of all commands | The lines between groups stay | The owner's own request of 23 November 2026 |
+| A bar with the window's own buttons | The system's title bar | It waits for the checks on the PC (step 3b) |

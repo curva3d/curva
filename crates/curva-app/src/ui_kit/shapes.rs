@@ -1,12 +1,8 @@
 //! The marks the kit's controls are made of, each drawn one way everywhere: chevrons, crosses,
 //! the mark of a chosen thing, glows, the fades at a strip's edges, washes behind chosen rows.
 
-use super::{CHIP_RADIUS, CONTROL_RADIUS, MARK, colours};
+use super::{CHIP_RADIUS, CONTROL_RADIUS, ICON_BOX, ICON_LINE, MARK, colours};
 use eframe::egui;
-
-/// The box the drawings' icons are made in, and how wide their lines are in it.
-const ICON_BOX: f32 = 24.0;
-const ICON_LINE: f32 = 1.6;
 
 /// A small V in the colour of `stroke`, pointing along `towards` (a unit direction on screen),
 /// centred on `centre`: what opens a list, folds a panel or steps through pages.
@@ -168,30 +164,13 @@ pub(crate) fn glow_outline(painter: &egui::Painter, rect: egui::Rect, strength: 
     );
 }
 
-/// A small filled triangle pointing along `towards`, as a tree's open and shut arrows.
-pub(crate) fn arrow_head(
-    painter: &egui::Painter,
-    centre: egui::Pos2,
-    towards: egui::Vec2,
-    colour: egui::Color32,
-) {
-    let side = egui::vec2(-towards.y, towards.x);
-    let tip = centre + towards * 3.5;
-    let back = centre - towards * 2.5;
-    painter.add(egui::Shape::convex_polygon(
-        vec![tip, back + side * 3.5, back - side * 3.5],
-        colour,
-        egui::Stroke::NONE,
-    ));
-}
-
 /// The dots of a drag grip, in a column of `rows` pairs centred on `centre`.
-pub(crate) fn grip_dots(painter: &egui::Painter, centre: egui::Pos2, rows: usize) {
+pub(crate) fn grip_dots(ui: &egui::Ui, centre: egui::Pos2, rows: usize) {
     let colour = colours::quiet();
     for row in 0..rows {
         let y = centre.y + (row as f32 - (rows as f32 - 1.0) / 2.0) * 4.0;
         for x in [centre.x - 2.0, centre.x + 2.0] {
-            painter.circle_filled(egui::pos2(x, y), 1.0, colour);
+            ui.painter().circle_filled(egui::pos2(x, y), 1.0, colour);
         }
     }
 }

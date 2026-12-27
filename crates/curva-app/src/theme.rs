@@ -144,7 +144,7 @@ pub const DARK: Theme = Theme {
     on: Color32::from_rgb(0xf2, 0xf3, 0xf5),
     on_text: Color32::from_rgb(0x2f, 0x31, 0x38),
     live: Color32::from_rgb(0x7a, 0xd3, 0x89),
-    danger: Color32::from_rgb(0xff, 0xb8, 0xae),
+    danger: Color32::from_rgb(0xff, 0xbe, 0xb4),
     viewport: curva_viewport::Palette::DARK,
 };
 
@@ -167,8 +167,8 @@ pub const LIGHT: Theme = Theme {
     chosen: black_at(26),
     on: Color32::from_rgb(0x1c, 0x1d, 0x21),
     on_text: Color32::WHITE,
-    live: Color32::from_rgb(0x1f, 0x8a, 0x3b),
-    danger: Color32::from_rgb(0xc2, 0x35, 0x2b),
+    live: Color32::from_rgb(0x1b, 0x77, 0x33),
+    danger: Color32::from_rgb(0xaf, 0x30, 0x27),
     viewport: curva_viewport::Palette::LIGHT,
 };
 

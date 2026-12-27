@@ -3,8 +3,8 @@
 //! other end, a line between two kinds of things, and a quiet heading.
 
 use super::{
-    CONTROL_RADIUS, DOWN, FAINT, LINE, MENU_LINE_ROOM, MENU_LINE_SIDE, MENU_ROW, MENU_ROW_GAP,
-    MENU_ROW_PAD, MENU_TICK, MENU_TICK_ROOM, MENU_WIDTH, colours,
+    DOWN, FAINT, LINE, MENU_LINE_ROOM, MENU_LINE_SIDE, MENU_ROW, MENU_ROW_GAP, MENU_ROW_PAD,
+    MENU_TICK, MENU_TICK_ROOM, MENU_WIDTH, colours,
 };
 use eframe::egui;
 

@@ -101,28 +101,7 @@ impl Curva {
                 .unwrap_or(WINDOW.x);
             let size = egui::vec2(width, WINDOW.y);
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
-            let scene = BenchmarkScene {
-                curves: 0,
-                splines: 0,
-                solids: 0,
-                shapes: 0,
-                trees: 0,
-                offset: [0.0; 3],
-                select: false,
-                wireframe: false,
-                building: true,
-                house: false,
-                meshes: 0,
-                occlusion: false,
-                shadows: false,
-            };
-            let _ = benchmark_scene(&mut self.doc, scene);
-            // A name and a folder for the top row; nothing is written there.
-            let file = std::path::Path::new("Projects")
-                .join("Riverside House")
-                .join("Phase 2")
-                .join("house-plan.curva");
-            self.doc.set_path(Some(file));
+            self.picture_model();
             self.processor.submit(&mut self.doc, "ZoomExtents");
         }
         if pictures.states.is_empty() {
@@ -166,6 +145,32 @@ impl Curva {
             pictures.asked = Some(done);
         }
         self.startup.ui_pictures = Some(pictures);
+    }
+
+    /// A small building, in a file with a name and a folder for the top row.
+    fn picture_model(&mut self) {
+        let scene = BenchmarkScene {
+            curves: 0,
+            splines: 0,
+            solids: 0,
+            shapes: 0,
+            trees: 0,
+            offset: [0.0; 3],
+            select: false,
+            wireframe: false,
+            building: true,
+            house: false,
+            meshes: 0,
+            occlusion: false,
+            shadows: false,
+        };
+        let _ = benchmark_scene(&mut self.doc, scene);
+        // A name and a folder for the top row; nothing is written there.
+        let file = std::path::Path::new("Projects")
+            .join("Riverside House")
+            .join("Phase 2")
+            .join("house-plan.curva");
+        self.doc.set_path(Some(file));
     }
 
     /// Puts the window in the state named `name`.

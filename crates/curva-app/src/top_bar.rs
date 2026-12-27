@@ -109,14 +109,13 @@ impl Curva {
         let left = ui
             .horizontal_centered(|ui| {
                 if let Some(mark) = self.top_mark(ui.ctx()) {
-                    ui.spacing_mut().item_spacing.x = ui_kit::TOP_GAP;
+                    ui_kit::top_gaps(ui);
                     let size = egui::Vec2::splat(ui_kit::BRAND_MARK);
                     let mark = egui::Image::new(&mark).fit_to_exact_size(size);
                     ui.add_sized(egui::Vec2::splat(ui_kit::BRAND_ROOM), mark);
                 }
                 ui.scope(|ui| {
-                    ui_kit::quiet_buttons(ui);
-                    ui.spacing_mut().button_padding.x = ui_kit::MENU_NAME_PAD;
+                    ui_kit::menu_names(ui);
                     ui_kit::with_gap(ui, ui_kit::TOP_GAP, |ui| chosen = self.menus(ui));
                 });
             })

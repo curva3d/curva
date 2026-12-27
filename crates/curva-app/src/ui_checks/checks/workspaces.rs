@@ -12,13 +12,13 @@ fn row(name: &'static str) -> Spot {
     Spot::Noted("workspace", name, 0.0, 0.0)
 }
 
-/// Layers at the right and nothing at the left, as in Modeling.
+/// Properties at the right and nothing at the left, as in Modeling.
 fn is_modeling(c: &Curva) -> Result<String, String> {
     let left = c.layout.on_side(Dock::Left).count();
-    let layers = c.drawn_of(Piece::Layers).is_some();
+    let side = c.drawn_of(Piece::Properties).is_some();
     verdict(
-        left == 0 && layers,
-        format!("{left} at the left, Layers {layers}"),
+        left == 0 && side,
+        format!("{left} at the left, Properties {side}"),
     )
 }
 

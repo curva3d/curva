@@ -88,7 +88,7 @@ fn layout_ticks(
     chosen: &mut Vec<u64>,
     layouts: &[(u64, String)],
 ) {
-    ui.spacing_mut().item_spacing.y = 0.0;
+    ui_kit::rows_together(ui);
     for (id, name) in layouts {
         let mut ticked = chosen.contains(id);
         let number = doc.layout(*id).and_then(|layout| layout.number());
@@ -163,6 +163,42 @@ fn page_preview(
     }
 }
 
+/// Everything over the buttons at the foot.
+fn sheets_and_page(
+    ui: &mut egui::Ui,
+    doc: &Document,
+    panel: &mut PrintPanel,
+    layouts: &[(u64, String)],
+    say: &dyn Fn(&'static str) -> String,
+) {
+    // The sheets and the choices at the left; at the right the page, and under it the button.
+    let foot = ui_kit::DIALOG_BUTTON + ui_kit::DIALOG_FOOT_GAP;
+    ui_kit::two_sides(
+        ui,
+        panel,
+        foot,
+        |ui, panel| {
+            let chosen = panel.chosen.get_or_insert_default();
+            ui.scope(|ui| layout_ticks(ui, doc, chosen, layouts));
+            all_or_none(ui, chosen, layouts, say);
+            ui.add_space(ui_kit::ITEM_GAP);
+            ui_kit::setting_rows(ui, |ui| print_choices(ui, panel, say));
+            let chosen = panel.chosen.clone().unwrap_or_default();
+            if let Some(key) = print_notice(doc, &chosen) {
+                ui_kit::setting_note(ui, say(key));
+            }
+        },
+        |ui, panel| {
+            let chosen = panel.chosen.clone().unwrap_or_default();
+            if chosen.is_empty() {
+                ui.label(ui_kit::quiet(say("ui.print.tick_one")));
+            } else {
+                page_preview(ui, doc, panel, &chosen, say);
+            }
+        },
+    );
+}
+
 /// What the button does: "Save 2 sheets as PDF…", or "Print 1 sheet…".
 fn go_words(text: &Translations, printer: bool, count: usize) -> String {
     let key = match (printer, count) {
@@ -217,7 +253,6 @@ impl Curva {
         }
         if layouts.is_empty() {
             ui.label(ui_kit::quiet(say("error.print_no_layouts")));
-            // Cancel stands where it does with sheets to print; there is nothing to go on with.
             let words = go_words(&self.text, self.print_panel.printer, 0);
             if ui_kit::dialog_foot(ui, false, &words, &[say("ui.print.cancel")]) == Some(1) {
                 self.closing = self.layout.panel_of(layout::Piece::Print);
@@ -230,32 +265,7 @@ impl Curva {
             .get_or_insert_with(|| layouts.iter().map(|(id, _)| *id).collect());
         chosen.retain(|id| layouts.iter().any(|(l, _)| l == id));
         let doc = &self.doc;
-        // The sheets and the choices at the left; at the right the page, and under it the button.
-        let foot = ui_kit::DIALOG_BUTTON + ui_kit::DIALOG_FOOT_GAP;
-        ui_kit::two_sides(
-            ui,
-            panel,
-            foot,
-            |ui, panel| {
-                let chosen = panel.chosen.get_or_insert_default();
-                ui.scope(|ui| layout_ticks(ui, doc, chosen, &layouts));
-                all_or_none(ui, chosen, &layouts, &say);
-                ui.add_space(ui_kit::ITEM_GAP);
-                ui_kit::setting_rows(ui, |ui| print_choices(ui, panel, &say));
-                let chosen = panel.chosen.clone().unwrap_or_default();
-                if let Some(key) = print_notice(doc, &chosen) {
-                    ui_kit::setting_note(ui, say(key));
-                }
-            },
-            |ui, panel| {
-                let chosen = panel.chosen.clone().unwrap_or_default();
-                if chosen.is_empty() {
-                    ui.label(ui_kit::quiet(say("ui.print.tick_one")));
-                } else {
-                    page_preview(ui, doc, panel, &chosen, &say);
-                }
-            },
-        );
+        sheets_and_page(ui, doc, panel, &layouts, &say);
         let panel = &self.print_panel;
         let chosen = panel.chosen.clone().unwrap_or_default();
         let ready = !chosen.is_empty() && panel.saving.is_none();

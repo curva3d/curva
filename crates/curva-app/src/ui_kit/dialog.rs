@@ -4,7 +4,7 @@
 //! contents, then the buttons in a row at the bottom right, in the order of the system, the main
 //! one filled. Escape answers with the last button, which is Cancel or its like.
 
-use super::{CONTROL_PAD, DIALOG_NARROWEST, DIALOG_WIDEST, ROW, colours};
+use super::{DIALOG_NARROWEST, DIALOG_WIDEST, colours};
 use eframe::egui;
 
 /// A button in a dialog's row: its words, and whether it is the main answer.

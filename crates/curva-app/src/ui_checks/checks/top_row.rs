@@ -49,7 +49,7 @@ pub(super) fn top_row() -> Vec<Step> {
                 "top",
                 "search",
                 0.0,
-                FIRST + ui_kit::SEARCH_BOX + ui_kit::SEARCH_BOX_GAP + NEXT,
+                FIRST + ui_kit::SEARCH_BOX + ui_kit::SEARCH_BOX_GAP,
             ),
             false,
         ),
@@ -444,7 +444,7 @@ fn close_layers(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<St
 
 fn panels_back(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
     // In a window this narrow the right side is a strip of icons, and Layers is one of them.
-    let place = c.layout.place(layout::Piece::Layers);
+    let place = (c.layout.panel_of(layout::Piece::Layers)).and_then(|side| c.layout.place(side));
     let layers = place.is_some_and(|place| !place.hidden);
     let folded = c.layout.is_folded(layout::Dock::Right);
     verdict(

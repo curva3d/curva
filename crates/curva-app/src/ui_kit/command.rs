@@ -2,7 +2,7 @@
 //! the bar's dots open; and that sheet.
 
 use super::{
-    BAR_BUTTON, BAR_BUTTON_HEIGHT, COMMAND_BAR_RADIUS, COMMAND_ICON, COMMAND_NAME_PAD, COMMAND_PAD,
+    BAR_BUTTON, BAR_BUTTON_HEIGHT, COMMAND_BAR_RADIUS, COMMAND_ICON, COMMAND_NAME_PAD,
     COMMAND_RADIUS, CONTROL_PAD, CONTROL_RADIUS, GAP, SHEET_COLUMN, SHEET_COLUMN_GAP, SHEET_ICON,
     SHEET_ROW, SHEET_ROW_PAD, SHEET_SIDE, SLIDE_TIME, TIGHT_GAP, UNSAVED_DOT, colours,
 };
@@ -371,5 +371,12 @@ pub(crate) fn sheet(
         .response
 }
 
-/// The height of the bar's contents: its buttons and the groups' names under them.
-pub(crate) const COMMAND_ROOM: f32 = super::COMMAND_TABS_HEIGHT - 2.0 * COMMAND_PAD;
+/// Words in place of the bar's commands, in the middle of its height. Returns the room they take.
+pub(crate) fn bar_note(ui: &mut egui::Ui, words: &str) -> egui::Rect {
+    let words = super::galley(ui, words.to_owned(), super::title_font());
+    let size = egui::vec2(words.size().x + 2.0 * SHEET_SIDE, super::COMMAND_ROOM);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let at = rect.center() - words.size() / 2.0;
+    ui.painter().galley(at, words, colours::quiet());
+    rect
+}
