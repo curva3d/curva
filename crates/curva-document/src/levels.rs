@@ -222,6 +222,40 @@ impl Document {
         true
     }
 
+    /// A copy moved up or down by `rise` belongs to the storey at its new height: a copy keeps its
+    /// original's level otherwise, and so moves with that storey when the storey is changed. A
+    /// copy at no storey's height is taken off its level and keeps its height.
+    pub(crate) fn relevel_copies(&mut self, ids: &[u64], copies: &[u64], rise: f64) {
+        if rise == 0.0 {
+            return;
+        }
+        // The same order `copy_with` makes the copies in: the objects in model order.
+        let originals: Vec<u64> = self
+            .state
+            .objects
+            .iter()
+            .filter(|object| ids.contains(&object.id))
+            .map(|object| object.id)
+            .collect();
+        for (&original, &copy) in originals.iter().zip(copies) {
+            let Some(level) = self.opo_object(original).and_then(|o| o.level) else {
+                continue;
+            };
+            let Some(elevation) = self.state.levels.get(level.id).map(|l| l.elevation) else {
+                continue;
+            };
+            let target = elevation + rise;
+            let storey = self
+                .state
+                .levels
+                .list
+                .iter()
+                .find(|l| (l.elevation - target).abs() < 1e-6)
+                .map(|l| l.id);
+            self.put_on_level(copy, storey);
+        }
+    }
+
     /// Makes a level the current one. False when there is no such level.
     pub fn set_current_level(&mut self, id: u64) -> bool {
         let found = self.state.levels.get(id).is_some();
@@ -426,5 +460,52 @@ mod tests {
         doc.set_unit(Unit::Metres, true);
         let height = doc.state().levels.get(first).map(|l| l.elevation);
         assert_eq!(height, Some(3.0));
+    }
+}
+
+#[cfg(test)]
+mod copy_level_tests {
+    use crate::opo::{OpoObject, PATH};
+    use crate::Unit;
+    use crate::Document;
+
+    /// A wall on the ground floor, 5000 long, with its path at the ground's height.
+    fn ground_wall(doc: &mut Document, ground: u64, length: f64) -> u64 {
+        let wall = doc.add_opo(
+            OpoObject::new("wall").with_input(PATH, vec![[0.0, 0.0, 0.0], [length, 0.0, 0.0]]),
+        );
+        assert!(doc.put_on_level(wall, Some(ground)));
+        wall
+    }
+
+    #[test]
+    fn a_copy_moved_up_a_storey_belongs_to_that_storey_in_millimetres() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).unwrap();
+        let first = doc.add_level("First floor", 3500.0).unwrap();
+        let wall = ground_wall(&mut doc, ground, 5000.0);
+        let copy = doc.copy(&[wall], [0.0, 0.0, 3500.0])[0];
+        let on = doc.opo_object(copy).unwrap();
+        assert_eq!(on.level.map(|l| l.id), Some(first));
+        assert_eq!(on.inputs[PATH][0][2], 3500.0);
+        assert!(doc.walls_on_level(first).contains(&copy));
+        assert!(!doc.walls_on_level(ground).contains(&copy));
+        // Changing the ground floor leaves the copy where the first floor is.
+        assert!(doc.set_level_elevation(ground, 500.0));
+        assert_eq!(doc.opo_object(copy).unwrap().inputs[PATH][0][2], 3500.0);
+    }
+
+    #[test]
+    fn a_copy_moved_to_no_storey_is_taken_off_its_level_and_keeps_its_height_in_metres() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let ground = doc.add_level("Ground floor", 0.0).unwrap();
+        doc.add_level("First floor", 3.5).unwrap();
+        let wall = ground_wall(&mut doc, ground, 5.0);
+        let copy = doc.copy(&[wall], [0.0, 0.0, 2.0])[0];
+        let on = doc.opo_object(copy).unwrap();
+        assert!(on.level.is_none(), "2 m is no storey's height");
+        assert_eq!(on.inputs[PATH][0][2], 2.0);
+        assert!(!doc.walls_on_level(ground).contains(&copy));
     }
 }
