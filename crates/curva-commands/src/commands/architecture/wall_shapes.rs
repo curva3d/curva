@@ -315,4 +315,21 @@ mod tests {
         run(&mut doc, &["wallfromcurves"]);
         assert_eq!(walls(&doc), 0);
     }
+    #[test]
+    fn a_curve_that_is_no_wall_is_left_out_and_the_message_says_how_many() {
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0; 3], [5000.0, 0.0, 0.0]).unwrap());
+        let arc = doc.add(Curve::circle([0.0, -9000.0, 0.0], 1000.0).unwrap());
+        doc.select(&[line, arc]);
+        let processor = run(&mut doc, &["wallfromcurves"]);
+        assert_eq!(walls(&doc), 1, "the line is a wall");
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("1 curve(s) were left out")),
+            "{:?}",
+            processor.log()
+        );
+    }
 }
