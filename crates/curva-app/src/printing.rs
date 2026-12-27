@@ -190,8 +190,13 @@ fn print_to_printer(write: PageWriter, pages: &[Page], info: &PageInfo) -> Messa
 }
 
 /// Removes the PDFs that earlier prints left in the temporary folder. A file that is still in use is kept.
-fn clear_old_print_files() {
-    let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else {
+pub(crate) fn clear_old_print_files() {
+    clear_old_print_files_in(&std::env::temp_dir());
+}
+
+/// As [`clear_old_print_files`], in `folder`.
+fn clear_old_print_files_in(folder: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
         return;
     };
     for entry in entries.flatten() {
@@ -443,5 +448,36 @@ mod write_tests {
             failure_key("No space left on device (os error 28)"),
             "error.print_file_write"
         );
+    }
+
+    #[test]
+    fn a_print_into_a_folder_that_is_not_there_says_the_file_cannot_be_written() {
+        let dir = folder("missing");
+        let file = dir.join("no-such-folder").join("plan.pdf");
+        let result = write_beside(
+            writer_of("new", false),
+            &[] as &[Page],
+            &file,
+            "plan.pdf",
+            &PageInfo::default(),
+        );
+        let error = result.expect_err("the folder is not there");
+        assert_eq!(failure_key(&error), "error.print_file_write");
+        assert!(!file.exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn old_print_files_are_cleared_and_other_files_are_kept() {
+        let dir = std::env::temp_dir().join(format!("curva-clear-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = dir.join("curva-print-1.pdf");
+        let keep = dir.join("plan.pdf");
+        std::fs::write(&old, "x").unwrap();
+        std::fs::write(&keep, "y").unwrap();
+        clear_old_print_files_in(&dir);
+        assert!(!old.exists());
+        assert!(keep.exists());
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
