@@ -182,9 +182,10 @@ fn is_zero(n: &u64) -> bool {
 }
 
 /// The height a wall reaching a level at `above_mm` has, in millimetres: the level's height, less the
-/// wall's base, plus its offsets. The architecture's own rule (`curva-architecture`'s levels).
-fn reach_height_mm(wall: &OpoObject, above_mm: f64) -> Option<f64> {
-    let base = wall.inputs.get(PATH)?.first()?[2];
+/// wall's base, plus its offsets. The architecture's own rule (`curva-architecture`'s levels). Path
+/// points are in the model's unit, so the base is taken to millimetres.
+fn reach_height_mm(wall: &OpoObject, above_mm: f64, unit_mm: f64) -> Option<f64> {
+    let base = wall.inputs.get(PATH)?.first()?[2] * unit_mm;
     // The offsets are stored in metres.
     let offset = |name: &str| {
         wall.values
@@ -685,7 +686,8 @@ impl Document {
                 let Some(above) = self.state.levels.above(on.id) else {
                     continue;
                 };
-                let Some(height) = reach_height_mm(object, above.elevation * unit_mm) else {
+                let Some(height) = reach_height_mm(object, above.elevation * unit_mm, unit_mm)
+                else {
                     continue;
                 };
                 found.push((wall, above.id, height));

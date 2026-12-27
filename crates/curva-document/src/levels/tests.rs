@@ -813,3 +813,23 @@ fn a_wall_still_reaching_a_level_above_follows_it_and_keeps_reaching() {
     assert!(wall.values.get("unconnected_height").is_none());
     assert_eq!(wall.level.map(|l| l.reaches_above), Some(true));
 }
+
+#[test]
+fn a_wall_reaching_a_level_in_a_metre_model_keeps_its_height_when_that_level_goes() {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Metres, false);
+    let first = doc.add_level("First floor", 3.0).unwrap();
+    let top = doc.add_level("Top", 6.5).unwrap();
+    let id = doc
+        .add_opo(OpoObject::new("wall").with_input(PATH, vec![[0.0, 0.0, 3.0], [5.0, 0.0, 3.0]]));
+    assert!(doc.put_on_level(id, Some(first)));
+    doc.edit_opo(id, |w| {
+        w.level = Some(OnLevel {
+            id: first,
+            reaches_above: true,
+        });
+    });
+    assert_eq!(doc.remove_level_settling(top), Some(1));
+    let wall = doc.opo_object(id).unwrap();
+    assert!((wall.values["unconnected_height"].as_f64().unwrap() - 3.5).abs() < 1e-9);
+}
