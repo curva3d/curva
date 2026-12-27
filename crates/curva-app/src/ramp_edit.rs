@@ -16,6 +16,8 @@ pub(crate) enum Refusal {
     NotARamp,
     /// The path has no point or flight at that place.
     NoSuchPoint,
+    /// The rise is not above zero.
+    NoRise,
     /// The slope would be steeper than the steepest allowed, in percent.
     TooSteep(f64),
     /// A corner turns the path back on itself, leaving a flight with no run.
@@ -48,7 +50,7 @@ fn check(values: &Values, unit: f64, path: &[Point]) -> Result<(), Refusal> {
 /// # Errors
 /// [`Refusal::NotARamp`] for another object, or the reason the path is refused; the ramp is left as it was.
 pub(crate) fn set_path(doc: &mut Document, ramp: u64, path: Vec<Point>) -> Result<(), Refusal> {
-    write(doc, ramp, path, None)
+    write(doc, ramp, path, &[])
 }
 
 /// The values of a ramp, or a refusal when the object is not one.
@@ -59,30 +61,53 @@ fn values_of(doc: &Document, ramp: u64) -> Result<Values, Refusal> {
         .ok_or(Refusal::NotARamp)
 }
 
-/// Writes a path, and a width when one is given, as one undo step, once the change passes the checks.
+/// Writes a path and the given values as one undo step, once the change passes the checks. Each value is a name
+/// and a number in millimetres (for a length).
 fn write(
     doc: &mut Document,
     ramp: u64,
     path: Vec<Point>,
-    width_mm: Option<f64>,
+    changes: &[(&str, f64)],
 ) -> Result<(), Refusal> {
     let unit = doc.state().unit.millimetres();
     let mut values = values_of(doc, ramp)?;
-    if let Some(width) = width_mm {
-        values.insert("width".to_owned(), serde_json::json!(width));
+    for (name, value) in changes {
+        values.insert((*name).to_owned(), serde_json::json!(value));
     }
     check(&values, unit, &path)?;
     let mark = doc.undo_mark();
     let before = doc.state().clone();
     doc.edit_opo(ramp, |o| {
-        if let Some(width) = width_mm {
+        for (name, value) in changes {
             o.values
-                .insert("width".to_owned(), serde_json::json!(width));
+                .insert((*name).to_owned(), serde_json::json!(value));
         }
         o.inputs.insert(PATH.to_owned(), path);
     });
     doc.squash_undo(mark, before);
     Ok(())
+}
+
+/// Sets a ramp's rise, in millimetres, as one undo step, once the change passes the checks.
+///
+/// # Errors
+/// [`Refusal::NoRise`] for a rise not above zero, or the refusal of the checks; the ramp is left as it was.
+pub(crate) fn set_rise(doc: &mut Document, ramp: u64, rise_mm: f64) -> Result<(), Refusal> {
+    if rise_mm.is_nan() || rise_mm <= 0.0 {
+        return Err(Refusal::NoRise);
+    }
+    let path = ramp_path(doc, ramp).ok_or(Refusal::NotARamp)?;
+    write(doc, ramp, path, &[("rise", rise_mm)])
+}
+
+/// The highest rise a ramp's path can take at the steepest slope allowed, in model units.
+#[must_use]
+pub(crate) fn max_rise(doc: &Document, ramp: u64) -> Option<f64> {
+    let unit = doc.state().unit.millimetres();
+    let values = values_of(doc, ramp).ok()?;
+    let path = ramp_path(doc, ramp)?;
+    let model = ramp_object::in_model_units(&values, unit);
+    Some(ramp_object::sloped_of(&model, &path) * MAX_PERCENT / 100.0)
 }
 
 /// Sets a ramp's width from its right side, as one undo step: the width becomes `width_mm` and the path moves
@@ -104,7 +129,7 @@ pub(crate) fn set_width_from_right(
         ramp_object::number(&ramp_object::in_model_units(&values, unit), "width").unwrap_or(0.0);
     let half = (width_mm / unit - old) / 2.0;
     let moved = offset_path(&path, half).ok_or(Refusal::TurnsBack)?;
-    write(doc, ramp, moved, Some(width_mm))
+    write(doc, ramp, moved, &[("width", width_mm)])
 }
 
 /// The path moved sideways by `distance` to its right (the side a right-hand grip is on), each point along the
