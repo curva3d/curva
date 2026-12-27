@@ -17,19 +17,20 @@ impl Recipe for AddNorthArrow {
     const NAME: &'static str = "northarrow";
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::point("prompt.northarrow.detail")];
-        if !cx.values.is_empty() {
-            steps.push(StepDef::point("prompt.northarrow.place"));
+        // Both points are optional so that Enter reaches `make`, which says what is missing.
+        let mut steps = vec![StepDef::point("prompt.northarrow.detail").optional()];
+        if cx.values.first().and_then(Value::point).is_some() {
+            steps.push(StepDef::point("prompt.northarrow.place").optional());
         }
         steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let (Some(pick), Some(place)) = (
-            cx.values.first().and_then(Value::point),
-            cx.values.get(1).and_then(Value::point),
-        ) else {
-            return Ok(Made::default());
+        let Some(pick) = cx.values.first().and_then(Value::point) else {
+            return Err(Message::new("error.northarrow_detail_missing"));
+        };
+        let Some(place) = cx.values.get(1).and_then(Value::point) else {
+            return Err(Message::new("error.northarrow_place_missing"));
         };
         let Some(layout) = cx.doc.space() else {
             return Err(Message::new("error.northarrow_none"));
@@ -70,6 +71,27 @@ mod tests {
     use crate::commands::run;
     use curva_document::annotation::Annotation;
     use curva_document::{Document, Shape};
+
+    #[test]
+    fn enter_without_a_point_says_which_point_is_missing() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "", "0", "Detail", "20,20", "220,160"]);
+        let processor = run(&mut doc, &["NorthArrow", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|line| line.contains("Pick the point in the detail")),
+            "log: {:?}",
+            processor.log()
+        );
+        assert!(
+            doc.state()
+                .objects
+                .iter()
+                .all(|o| !matches!(o.shape, Shape::Annotation(Annotation::NorthArrow(_))))
+        );
+    }
 
     #[test]
     fn a_north_arrow_belongs_to_the_detail_it_is_picked_in() {
