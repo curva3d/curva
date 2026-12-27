@@ -169,14 +169,14 @@ pub fn open_mesh_file(path: &Path, format: MeshFormat) -> Result<(Document, Stri
     Ok((doc, summary))
 }
 
+/// The message key a mesh export is refused with when there is nothing to mesh.
+pub const NO_MESHES: &str = "error.mesh_none";
+
 /// The model's meshes, SubDs, surfaces and solids, or those among the objects in `only`, written
 /// to a mesh file through a partial file renamed into place. Returns a summary for the command line.
 ///
 /// # Errors
 /// When there is nothing to write, or the file cannot be saved.
-/// The message key a mesh export is refused with when there is nothing to mesh.
-pub const NO_MESHES: &str = "error.mesh_none";
-
 pub fn export_mesh_file(
     doc: &Document,
     only: Option<&[u64]>,
