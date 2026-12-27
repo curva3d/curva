@@ -28,3 +28,14 @@ path was read and fits what an architect expects. "Gap" means the feature is not
 - Style with posts and glass: works by reading. The infill offers Glass, Rails, Balusters, Mesh and Handrail (`Infill`), and
   the command has Posts, MiddleRail and TopRail options (`0c40668fd`). The glass infill with posts is the style asked for.
   No hand-worked test for the glass run was found.
+
+## Group 4: following a changed stair, plan, elevation, lengths, IFC
+
+- Following a changed stair: gap. A railing does not read its stair, so changing the stair does not move the railing. The
+  path has to be drawn again by hand.
+- Plan and elevation: gap. The railing builds its solids (`plan: None`), and no plan or elevation lines are drawn for it.
+- Lengths: now works in the architecture crate: `railings::run_length_m` sums the path along the slope, in metres. Tests:
+  3000 mm is 3 m, 3 m is 3 m, and 3 m across with 4 m up is 5 m. This is a second path-length sum, not the shared one: the
+  shared `quantities::members::path_length_units` is on check/frame-daily and not in this branch. When the branches merge,
+  point `run_length_m` at it, so there is one function. Schedules do not call it yet.
+- IFC: gap. No IfcRailing is written; the railing object is OPO's and the IFC writer has no railing entity.
