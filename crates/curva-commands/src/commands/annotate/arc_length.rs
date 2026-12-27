@@ -109,18 +109,28 @@ impl Recipe for DimArcLength {
         steps
     }
 
-    fn accepts(&self, cx: &Context<'_>) -> bool {
+    /// The points of a partial arc must lie on its turn, and not both in one place; a point that
+    /// does not is refused with the reason, and asked again.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
         let Some(arc) = point(cx, 0).and_then(|at| Arc::picked(cx, at)) else {
-            return false;
+            return Err(Message::new("error.arc_length.arc"));
         };
-        // The points of a partial one must lie on the arc's turn, and not both in one place.
         match (cx.mode == Some(PARTIAL), cx.values.len()) {
-            (true, 2) => point(cx, 1).is_some_and(|p| arc.spans(p)),
-            (true, 3) => point(cx, 2).is_some_and(|p| {
-                arc.spans(p)
-                    && point(cx, 1).is_some_and(|q| (arc.turn_to(p) - arc.turn_to(q)).abs() > 1e-9)
-            }),
-            _ => true,
+            (true, 2) if !point(cx, 1).is_some_and(|p| arc.spans(p)) => {
+                Err(Message::new("error.arc_length.on_arc"))
+            }
+            (true, 3) => {
+                let on_turn = point(cx, 2).is_some_and(|p| arc.spans(p));
+                let apart = point(cx, 1).is_some_and(|q| {
+                    point(cx, 2).is_some_and(|p| (arc.turn_to(p) - arc.turn_to(q)).abs() > 1e-9)
+                });
+                if on_turn && apart {
+                    Ok(())
+                } else {
+                    Err(Message::new("error.arc_length.on_arc"))
+                }
+            }
+            _ => Ok(()),
         }
     }
 
@@ -209,7 +219,7 @@ mod tests {
         assert!(
             processor
                 .prompt()
-                .is_some_and(|p| p.contains("Select an arc"))
+                .is_some_and(|p| p.contains("Pick an arc"))
         );
         assert_eq!(doc.state().objects.len(), 2, "a line is refused");
         processor.click(&mut doc, [0.0, 10.0, 0.0]);

@@ -268,9 +268,43 @@ fn a_door_goes_to_the_wall_the_file_names_even_when_another_wall_is_nearer() {
     door.origin = [1000.0, 60.0, 0.0];
     door.host = Some(1);
     let mut simplified = BTreeMap::new();
-    let made = hosted_opening(&mut doc, &door, &walls, &ids, &wall_items, &mut simplified)
-        .expect("the door is hosted");
+    let made = hosted_opening(
+        &mut doc,
+        &door,
+        &walls,
+        &ids,
+        &wall_items,
+        &mut simplified,
+        1.0,
+    )
+    .expect("the door is hosted");
     let host = doc.opo_object(made).and_then(|o| o.host).expect("a host");
     assert_eq!(host.wall, 10, "the wall the file names, not the nearest");
     assert!((host.distance - 1450.0).abs() < 1e-9, "{}", host.distance);
+}
+
+#[test]
+fn a_slab_whose_opening_could_not_be_cut_stays_a_solid_and_is_not_made_a_slab() {
+    use curva_ifc::import::{Outline, Prism};
+    let flat = Prism {
+        outer: Outline::Polygon(vec![
+            [0.0, 0.0, 0.0],
+            [1000.0, 0.0, 0.0],
+            [1000.0, 1000.0, 0.0],
+            [0.0, 1000.0, 0.0],
+        ]),
+        holes: Vec::new(),
+        direction: [0.0, 0.0, 1.0],
+        depth: 200.0,
+        simplified: None,
+        clips: Vec::new(),
+        cuts: Vec::new(),
+    };
+    assert!(slab_of(&flat).is_some(), "an exact slab is made");
+    let mut refused = flat.clone();
+    refused.simplified = Some("an opening that could not be cut".to_owned());
+    assert!(
+        slab_of(&refused).is_none(),
+        "a simplified slab is left a solid"
+    );
 }

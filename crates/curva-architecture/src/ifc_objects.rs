@@ -48,6 +48,23 @@ pub(crate) struct WallPlan {
     pub thickness: f64,
 }
 
+impl WallPlan {
+    /// The same wall with its path in model units (`per_mm` model units to a millimetre). Its
+    /// height and thickness stay in millimetres, as the object's own values are read.
+    pub(crate) fn in_model(&self, per_mm: f64) -> Self {
+        Self {
+            start: scaled(self.start, per_mm),
+            end: scaled(self.end, per_mm),
+            ..self.clone()
+        }
+    }
+}
+
+/// A point with each coordinate multiplied by `k`.
+fn scaled(p: P, k: f64) -> P {
+    [p[0] * k, p[1] * k, p[2] * k]
+}
+
 /// A flat slab: its outline and holes at its base, its base height and its thickness (its depth).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SlabPlan {
@@ -58,6 +75,21 @@ pub(crate) struct SlabPlan {
 }
 
 impl SlabPlan {
+    /// The same slab with its outline, holes and base in model units (`per_mm` model units to a
+    /// millimetre). Its thickness stays in millimetres, as the object's layers are read.
+    pub(crate) fn in_model(&self, per_mm: f64) -> Self {
+        Self {
+            outer: self.outer.iter().map(|p| scaled(*p, per_mm)).collect(),
+            holes: self
+                .holes
+                .iter()
+                .map(|h| h.iter().map(|p| scaled(*p, per_mm)).collect())
+                .collect(),
+            base: self.base * per_mm,
+            thickness: self.thickness,
+        }
+    }
+
     /// The area of the slab in square millimetres: the outline less its holes.
     #[cfg(test)]
     pub(crate) fn area(&self) -> f64 {
@@ -191,7 +223,7 @@ pub(crate) fn wall_of(prism: &Prism) -> Option<WallPlan> {
 /// The slab a prism is, when it is one: a vertical extrusion of a flat polygon outline with polygon
 /// holes, with nothing cut or clipped.
 pub(crate) fn slab_of(prism: &Prism) -> Option<SlabPlan> {
-    if !prism.clips.is_empty() || prism.depth <= 0.0 {
+    if !prism.clips.is_empty() || prism.simplified.is_some() || prism.depth <= 0.0 {
         return None;
     }
     let Outline::Polygon(outer) = &prism.outer else {
@@ -396,6 +428,7 @@ pub(crate) fn build(
     doc: &mut Document,
     items: &[Imported],
     simplified: &mut BTreeMap<(String, String), u32>,
+    per_mm: f64,
 ) -> Vec<(usize, u64)> {
     let mut made = Vec::new();
     let mut plans = Vec::new();
@@ -415,7 +448,7 @@ pub(crate) fn build(
             }
             let stack = stack_of(plan.thickness, item.layers.as_ref(), front_of(&plan));
             count_note(simplified, &item.class, &stack);
-            let id = doc.add_opo(wall_object(&plan, &stack));
+            let id = doc.add_opo(wall_object(&plan.in_model(per_mm), &stack));
             name_layers(doc, id, &stack);
             made.push((i, id));
             plans.push(plan);
@@ -430,13 +463,13 @@ pub(crate) fn build(
         if let Some(plan) = slab_of(&item.prisms[0]) {
             let stack = stack_of(plan.thickness, item.layers.as_ref(), [0.0, 0.0, -1.0]);
             count_note(simplified, &item.class, &stack);
-            let id = doc.add_opo(slab_object(&plan, &stack));
+            let id = doc.add_opo(slab_object(&plan.in_model(per_mm), &stack));
             name_layers(doc, id, &stack);
             made.push((i, id));
         }
     }
     for (i, item) in items.iter().enumerate() {
-        if let Some(id) = hosted_opening(doc, item, &plans, &ids, &wall_items, simplified) {
+        if let Some(id) = hosted_opening(doc, item, &plans, &ids, &wall_items, simplified, per_mm) {
             made.push((i, id));
         }
     }
@@ -452,6 +485,7 @@ fn hosted_opening(
     ids: &[u64],
     wall_items: &[u32],
     simplified: &mut BTreeMap<(String, String), u32>,
+    per_mm: f64,
 ) -> Option<u64> {
     let window = match item.class.as_str() {
         "IFCDOOR" => false,
@@ -498,7 +532,7 @@ fn hosted_opening(
     };
     let host = Host {
         hinge_flipped,
-        ..Host::new(ids[k], distance)
+        ..Host::new(ids[k], distance * per_mm)
     };
     let base = if window { WINDOW_TYPE } else { DOOR_TYPE };
     let mut object = OpoObject::new(base).hosted(host);
