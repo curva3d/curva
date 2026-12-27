@@ -9,6 +9,10 @@ use serde::{Deserialize, Serialize};
 /// How far above the highest level a new one is offered, in millimetres.
 const STOREY_MM: f64 = 3000.0;
 
+/// A column's OPO type: its two points are its foot and its top, so a column that reaches the level
+/// above keeps its top there.
+const COLUMN_TYPE: &str = "IfcColumn";
+
 /// A named floor.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Level {
@@ -148,8 +152,9 @@ impl Document {
             .collect()
     }
 
-    /// Changes a level's height and moves the walls and slabs on it; doors follow at the next
-    /// refresh. False when there is no such level or the height is not a number.
+    /// Changes a level's height and moves every object on it (walls, slabs, columns and beams, and
+    /// their doors at the next refresh); a column that reaches the level above keeps its top on that
+    /// level. False when there is no such level or the height is not a number.
     pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
         if !elevation.is_finite() {
             return false;
@@ -161,7 +166,41 @@ impl Document {
         level.elevation = elevation;
         let walls = self.walls_on_level(id);
         self.translate(&walls, [0.0, 0.0, rise]);
+        self.columns_reach_the_levels(id);
         true
+    }
+
+    /// Each column that reaches the level above has its top on that level: after `moved` changes
+    /// height, the columns on it, and the columns on the level below it, are put back on the level
+    /// above, so a foot moved up shortens its column rather than lifting its top.
+    fn columns_reach_the_levels(&mut self, moved: u64) {
+        let columns: Vec<(u64, u64)> = self
+            .state
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                Shape::Opo(x) if x.opo_type == COLUMN_TYPE => {
+                    x.level.filter(|l| l.reaches_above).map(|l| (o.id, l.id))
+                }
+                _ => None,
+            })
+            .collect();
+        for (column, on) in columns {
+            let above = self.state.levels.above(on).map(|l| (l.id, l.elevation));
+            let Some((above_id, top)) = above else {
+                continue;
+            };
+            if on != moved && above_id != moved {
+                continue;
+            }
+            self.edit_opo(column, |o| {
+                if let Some(path) = o.inputs.get_mut(PATH)
+                    && path.len() == 2
+                {
+                    path[1][2] = top;
+                }
+            });
+        }
     }
 
     /// Deletes a level with no walls or slabs on it. When it was the current one, the next lower level takes
@@ -260,6 +299,31 @@ mod tests {
         let roof = doc.add_level("Roof", 6000.0).unwrap();
         let first = doc.add_level("First floor", 3000.0).unwrap();
         (doc, ground, first, roof)
+    }
+
+    #[test]
+    fn a_column_reaching_the_level_above_keeps_its_top_on_it_when_either_level_moves() {
+        // Ground 0, first floor 3000, roof 6000 (in millimetres). A column stands on the first floor
+        // and reaches the roof: foot 3000, top 6000.
+        let (mut doc, _, first, roof) = house();
+        let mut column = OpoObject::new(COLUMN_TYPE)
+            .with_input(PATH, vec![[0.0, 0.0, 3000.0], [0.0, 0.0, 6000.0]]);
+        column.level = Some(OnLevel {
+            id: first,
+            reaches_above: true,
+        });
+        let id = doc.add_opo(column);
+        let path = |doc: &Document| doc.opo_object(id).expect("the column").inputs[PATH].clone();
+
+        // The first floor rises by 500: the foot rises with it, and the top stays on the roof.
+        assert!(doc.set_level_elevation(first, 3500.0));
+        assert_eq!(path(&doc)[0][2], 3500.0, "the foot moves with its level");
+        assert_eq!(path(&doc)[1][2], 6000.0, "the top stays on the roof");
+
+        // The roof rises by 400: the top follows it.
+        assert!(doc.set_level_elevation(roof, 6400.0));
+        assert_eq!(path(&doc)[1][2], 6400.0, "the top follows the roof");
+        assert_eq!(path(&doc)[0][2], 3500.0, "the foot stays on the first floor");
     }
 
     #[test]
