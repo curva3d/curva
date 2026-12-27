@@ -24,6 +24,7 @@ pub mod library_versions;
 pub mod settings;
 pub mod slabs;
 pub mod solids;
+pub mod wall_layers;
 pub mod wall_types;
 pub mod walls;
 pub mod windows;

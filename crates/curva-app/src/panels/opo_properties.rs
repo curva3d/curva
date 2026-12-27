@@ -9,6 +9,7 @@ use curva_architecture::library_inputs::{self, Group};
 use curva_architecture::library_versions::{self, VERSION_KEY};
 use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
+use curva_architecture::wall_layers;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::Measure;
@@ -564,8 +565,10 @@ impl Curva {
         chosen.map(Value::String)
     }
 
-    /// A wall's layers, each with its thickness. Returns the whole list when one of the
-    /// thicknesses is committed; the layers themselves are not added or removed here.
+    /// A wall's layers, each with its thickness, its material, and buttons to move it up or down
+    /// the list or take it away; and a button to add a layer at the end. Returns the whole list
+    /// when one of them changes (one change a frame). The list is the wall's own, so the wall's
+    /// type is not changed.
     fn layer_thicknesses(
         &self,
         ui: &mut egui::Ui,
@@ -573,27 +576,62 @@ impl Curva {
         name: &str,
         current: &Value,
     ) -> Option<Value> {
-        let mut layers = current.as_array().cloned().unwrap_or_default();
-        let mut changed = false;
+        let layers = current.as_array().cloned().unwrap_or_default();
         let measure = Measure::length(self.doc.state().unit);
-        for (index, layer) in layers.iter_mut().enumerate() {
+        let material_label = self.text.render(&Message::new("ui.layers.material"));
+        let up_words = self.text.render(&Message::new("ui.layers.up"));
+        let down_words = self.text.render(&Message::new("ui.layers.down"));
+        let remove_words = self.text.render(&Message::new("ui.layers.remove"));
+        let mut next: Option<Vec<Value>> = None;
+        for (index, layer) in layers.iter().enumerate() {
             let material = layer.get("material").map(text_of).unwrap_or_default();
             let kept = layer.get("thickness").and_then(Value::as_f64);
             let kept = Some(kept.unwrap_or(0.0));
             let key = ui.scope_id().with(("opo layer", ids, name, index));
-            let typed = ui
+            let change = ui
                 .push_id(index, |ui| {
-                    ui_kit::field_row(ui, &plain(&material), |ui| {
+                    let mut change = None;
+                    let typed = ui_kit::field_row(ui, &plain(&material), |ui| {
                         measure.edit(ui, key, kept, String::new(), &LAYER_THICKNESS, 0.001)
-                    })
+                    });
+                    if let Some(thickness) = typed {
+                        change = wall_layers::with_thickness(&layers, index, thickness);
+                    }
+                    let material_key = key.with("material");
+                    let typed_material = ui_kit::field_row(ui, &material_label, |ui| {
+                        ui_kit::typed_value(ui, material_key, &material)
+                    });
+                    if let Some(words) = typed_material {
+                        change = change.or(wall_layers::with_material(&layers, index, &words));
+                    }
+                    let (up, down, gone) = ui
+                        .horizontal(|ui| {
+                            (
+                                ui.button(up_words.as_str()).clicked(),
+                                ui.button(down_words.as_str()).clicked(),
+                                ui.button(remove_words.as_str()).clicked(),
+                            )
+                        })
+                        .inner;
+                    if up {
+                        change = change.or(wall_layers::moved(&layers, index, true));
+                    }
+                    if down {
+                        change = change.or(wall_layers::moved(&layers, index, false));
+                    }
+                    if gone {
+                        change = change.or(wall_layers::without(&layers, index));
+                    }
+                    change
                 })
                 .inner;
-            if let Some(thickness) = typed {
-                layer["thickness"] = serde_json::json!(thickness);
-                changed = true;
-            }
+            next = next.or(change);
         }
-        changed.then_some(Value::Array(layers))
+        let add_words = self.text.render(&Message::new("ui.layers.add"));
+        if ui.button(add_words.as_str()).clicked() {
+            next = next.or(Some(wall_layers::added(&layers)));
+        }
+        next.map(Value::Array)
     }
 
     /// The hinge side and swing side of doors, as Curva keeps them until OPO does (spec

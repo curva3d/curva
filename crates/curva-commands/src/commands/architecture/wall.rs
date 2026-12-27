@@ -683,6 +683,48 @@ mod tests {
     }
 
     #[test]
+    fn a_layer_thickness_of_one_wall_of_two_alike_changes_that_wall_alone_and_undo_restores_it() {
+        let mut doc = Document::default();
+        let ext = "External, concrete 200 + 120 insulation and render";
+        run(&mut doc, &["wall", "type", ext, "0,0", "5000,0", ""]);
+        run(&mut doc, &["wall", "type", ext, "0,6000", "5000,6000", ""]);
+        let walls: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| {
+                doc.opo_object(o.id)
+                    .is_some_and(|w| w.opo_type == WALL_TYPE)
+            })
+            .map(|o| o.id)
+            .collect();
+        assert_eq!(walls.len(), 2, "two walls");
+        let (a, b) = (walls[0], walls[1]);
+        let layers_a =
+            curva_architecture::wall_layers::of_values(&doc.opo_object(a).unwrap().values);
+        let values_b = doc.opo_object(b).unwrap().values.clone();
+        // Wall A's first layer, 300 mm thick; nothing else changes.
+        let edited =
+            curva_architecture::wall_layers::with_thickness(&layers_a, 0, 0.3).expect("a layer");
+        doc.edit_opo(a, |wall| {
+            wall.values
+                .insert("layers".to_owned(), serde_json::Value::Array(edited));
+        });
+        let now_a = curva_architecture::wall_layers::of_values(&doc.opo_object(a).unwrap().values);
+        assert_eq!(now_a[0]["thickness"].as_f64(), Some(0.3));
+        assert_eq!(now_a.len(), layers_a.len(), "the same layers");
+        assert_eq!(
+            doc.opo_object(b).unwrap().values,
+            values_b,
+            "wall B is unchanged"
+        );
+        assert_eq!(doc.opo_object(b).unwrap().opo_type, WALL_TYPE);
+        assert!(doc.undo(), "one undo");
+        let back = curva_architecture::wall_layers::of_values(&doc.opo_object(a).unwrap().values);
+        assert_eq!(back, layers_a, "undo restores wall A's layers");
+    }
+
+    #[test]
     fn base_offset_is_the_walls_value_and_the_path_stays() {
         let mut doc = Document::default();
         run(
