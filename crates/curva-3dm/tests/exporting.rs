@@ -1608,6 +1608,8 @@ fn annotation_styles_go_out_and_come_back_with_their_looks() {
         Annotation, AnnotationStyle, Dimension, DimensionKind, Text, TextAlign, standard_styles,
     };
     let mut state = State::default();
+    // Sizes as the style gives them on paper, as before the drawing scale; the scale has its own tests.
+    state.annotation_scale = 1.0;
     let mut styles = standard_styles(false);
     styles.push(AnnotationStyle {
         id: 40,

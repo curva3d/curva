@@ -346,9 +346,12 @@ fn annotation_parts_at(
     let paper = space
         .and_then(|id| state.layouts.iter().find(|l| l.id == id))
         .map(|l| l.unit);
-    let scale = match page {
-        Some(denominator) => style.scale_to(state.unit, None) * denominator,
-        None => style.scale_to(state.unit, paper),
+    // A page at a scale sizes its annotation by that scale; a model annotation by the document's
+    // drawing scale; a sheet's own annotation by its paper.
+    let scale = match (page, space) {
+        (Some(denominator), _) => style.scale_to(state.unit, None) * denominator,
+        (None, None) => style.scale_to(state.unit, None) * state.annotation_scale,
+        (None, Some(_)) => style.scale_to(state.unit, paper),
     };
     let length = |value: f64| match (state.unit, space) {
         (crate::Unit::Feet | crate::Unit::Inches, None) => {
