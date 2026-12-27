@@ -14,6 +14,7 @@ pub(crate) mod ordinate;
 pub(crate) mod radial;
 pub(crate) mod space;
 pub(crate) mod styles;
+pub(crate) mod legend;
 pub(crate) mod table;
 pub(crate) mod text;
 
@@ -23,6 +24,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Text", [], true, true, text::Text),
     recipe!("Table", [], true, table::Table),
     recipe!("TableContinue", [], true, table::ContinueTable),
+    recipe!("Legend", [], true, legend::Legend),
     recipe!("Space", [], true, space::Space),
     listed!("Dim", [], true, true, dimension::Dim),
     listed!("DimAligned", [], true, true, dimension::DimAligned),

@@ -240,7 +240,7 @@ pub fn rows_text(rows: &[LegendRow]) -> String {
                 .map(|(key, cell)| format!("{key} {cell}"))
                 .collect();
             format!(
-                "{}\t{}\t{}\t{}\t{}",
+                "{}  {}  {}  {}  {}",
                 row.mark,
                 row.opo_type,
                 row.name,
