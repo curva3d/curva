@@ -32,7 +32,7 @@ pub(crate) const ARCHITECTURE_GROUPS: &[TabGroup] = &[
             CommandTab {
                 name: "ui.tab.levels",
                 commands: tabs::LEVELS,
-                first: tabs::LEVELS,
+                first: &["Levels"],
                 lines_before: &[],
             },
         ],
