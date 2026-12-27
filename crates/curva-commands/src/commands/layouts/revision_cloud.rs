@@ -1,68 +1,71 @@
-//! `RevisionCloud`: draws a revision cloud round a box on the open sheet, for the latest revision in
-//! the document's list (check/revisions step 2). The box is picked by two opposite corners.
+//! `RevisionCloud`: draws a revision cloud on the open sheet, for the latest revision in the
+//! document's list. Two corners draw a cloud round the box they make; three or more points, in
+//! order, draw one round them. Enter ends the points.
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step};
 use curva_document::Document;
-use curva_kernel::Point;
 
-/// The running command: the first corner, once it is picked.
+/// The running command: the corners picked so far.
 #[derive(Default)]
 pub struct RevisionCloud {
-    first: Option<Point>,
+    points: Vec<[f64; 2]>,
+}
+
+impl RevisionCloud {
+    fn ask(&self) -> Request {
+        if self.points.is_empty() {
+            Request::new("prompt.revisioncloud.first", Kind::Point)
+        } else {
+            Request {
+                allow_empty: true,
+                ..Request::new("prompt.revisioncloud.next", Kind::Point)
+            }
+        }
+    }
 }
 
 impl Command for RevisionCloud {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        if doc.space().is_none() {
+        let Some(layout) = doc.space() else {
             return Step::Failed(Message::new("error.sheet_only"));
-        }
+        };
         let Some(number) = doc.document_revisions().last().map(|r| r.number.clone()) else {
             return Step::Failed(Message::new("error.revisioncloud_none"));
         };
         match answer {
-            None => Step::Ask(Request::new(self.prompt(), Kind::Point)),
+            None => Step::Ask(self.ask()),
             Some(Answer::Point(at)) => {
-                let Some(first) = self.first else {
-                    self.first = Some(at);
-                    return Step::Ask(Request::new("prompt.revisioncloud.second", Kind::Point));
-                };
+                self.points.push([at[0], at[1]]);
+                Step::Ask(self.ask())
+            }
+            Some(Answer::Empty) => {
+                if self.points.len() < 2 {
+                    return Step::Failed(Message::new("error.revisioncloud_few"));
+                }
                 if doc.revision_is_issued(&number) {
                     return Step::Failed(Message::with(
                         "error.revisioncloud_issued",
                         vec![number],
                     ));
                 }
-                let low = [first[0].min(at[0]), first[1].min(at[1])];
-                let high = [first[0].max(at[0]), first[1].max(at[1])];
-                if high[0] - low[0] <= 0.0 || high[1] - low[1] <= 0.0 {
-                    return Step::Failed(Message::new("error.revisioncloud_empty"));
-                }
-                match doc.space() {
-                    Some(layout) => match doc.add_revision_cloud(layout, low, high, &number) {
-                        Ok(_) => Step::Done(Some(Message::with(
-                            "done.revisioncloud",
-                            vec![number],
-                        ))),
-                        Err(_) => Step::Failed(Message::with(
-                            "error.revisioncloud_issued",
-                            vec![number],
-                        )),
-                    },
-                    None => Step::Failed(Message::new("error.sheet_only")),
+                let result = if self.points.len() == 2 {
+                    let (a, b) = (self.points[0], self.points[1]);
+                    let low = [a[0].min(b[0]), a[1].min(b[1])];
+                    let high = [a[0].max(b[0]), a[1].max(b[1])];
+                    doc.add_revision_cloud(layout, low, high, &number)
+                } else {
+                    doc.add_revision_cloud_round(layout, &self.points, &number)
+                };
+                match result {
+                    Ok(_) => Step::Done(Some(Message::with(
+                        "done.revisioncloud",
+                        vec![number],
+                    ))),
+                    Err(_) => Step::Failed(Message::new("error.revisioncloud_shape")),
                 }
             }
             Some(_) => unexpected(),
-        }
-    }
-}
-
-impl RevisionCloud {
-    fn prompt(&self) -> &'static str {
-        if self.first.is_some() {
-            "prompt.revisioncloud.second"
-        } else {
-            "prompt.revisioncloud.first"
         }
     }
 }

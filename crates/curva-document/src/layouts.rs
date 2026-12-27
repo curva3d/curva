@@ -463,11 +463,13 @@ impl Document {
             self.state.sheet_margins.insert(copy, own);
         }
         self.state.layouts.insert(index + 1, layout);
+        // A copy starts without its revision clouds: it has not been revised yet.
         let on_it: Vec<Object> = self
             .state
             .objects
             .iter()
             .filter(|o| o.space == Some(id))
+            .filter(|o| !o.group.is_some_and(|g| self.state.revision_clouds.contains_key(&g)))
             .map(|o| Object::clone(o))
             .collect();
         let mut renamed = std::collections::BTreeMap::new();

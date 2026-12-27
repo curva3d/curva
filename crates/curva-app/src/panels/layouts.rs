@@ -69,6 +69,8 @@ struct Dragged(u64);
 /// What a row asks for, done after the list is drawn.
 enum Asked {
     Open(Option<u64>),
+    /// A sheet's switch for hiding the clouds of its older revisions, set to this.
+    HideOldClouds(u64, bool),
     Copy(u64),
     /// A layout copied to the clipboard.
     CopyToClip(u64),
@@ -530,6 +532,11 @@ impl Curva {
             if ui.button(say("ui.layouts.turn")).clicked() {
                 asked = Some(Asked::Resize(id, [h, w], layout.unit));
             }
+            let hides = self.doc.hides_old_clouds(id);
+            if ui_kit::menu_choice(ui, hides, &say("ui.layouts.hide_old_clouds")).clicked() {
+                asked = Some(Asked::HideOldClouds(id, !hides));
+                ui.close();
+            }
             ui.menu_button(say("ui.layouts.folder"), |ui| {
                 if ui_kit::choice(ui, layout.folder().is_none(), say("ui.layouts.no_folder"))
                     .clicked()
@@ -649,7 +656,8 @@ impl Curva {
             asked @ (Asked::Resize(..)
             | Asked::PlaceView(..)
             | Asked::Fold(_)
-            | Asked::NewFolder) => {
+            | Asked::NewFolder
+            | Asked::HideOldClouds(..)) => {
                 self.layouts_asked_rest(asked);
             }
         }
@@ -658,6 +666,11 @@ impl Curva {
     /// The sheet size, view and folder requests of the Layouts panel, from `layouts_asked`.
     fn layouts_asked_rest(&mut self, asked: Asked) {
         match asked {
+            Asked::HideOldClouds(id, hide) => {
+                self.undoable(|doc| {
+                    doc.set_hide_old_clouds(id, hide);
+                });
+            }
             Asked::Resize(id, size, unit) => {
                 self.undoable(|doc| doc.resize_layout(id, size, unit));
                 // The open sheet is framed again at its new size.

@@ -33,6 +33,26 @@ impl Document {
         high: [f64; 2],
         number: &str,
     ) -> Result<u64, String> {
+        if high[0] - low[0] <= 0.0 || high[1] - low[1] <= 0.0 {
+            return Err("A cloud needs a box with some width and height.".to_owned());
+        }
+        let corners = [low, [high[0], low[1]], high, [low[0], high[1]]];
+        self.add_revision_cloud_round(layout, &corners, number)
+    }
+
+    /// Draws a revision cloud round a closed outline of points on the sheet `layout`, in order, for
+    /// the revision `number` (in the list and not issued). Returns the cloud's group id; the group
+    /// holds the cloud, its triangle and the number.
+    ///
+    /// # Errors
+    /// Returns the plain-words reason when the sheet or the revision is missing, the revision is
+    /// issued, there are fewer than three points, or two neighbouring points are the same.
+    pub fn add_revision_cloud_round(
+        &mut self,
+        layout: u64,
+        points: &[[f64; 2]],
+        number: &str,
+    ) -> Result<u64, String> {
         let number = number.trim();
         if self.layout(layout).is_none() {
             return Err("A revision cloud goes on a sheet.".to_owned());
@@ -45,12 +65,26 @@ impl Document {
                 "Revision {number} is issued, so it takes no new clouds."
             ));
         }
-        let (width, height) = (high[0] - low[0], high[1] - low[1]);
-        if width <= 0.0 || height <= 0.0 {
-            return Err("A cloud needs a box with some width and height.".to_owned());
+        let n = points.len();
+        if n < 3 {
+            return Err("A cloud round points needs at least three of them.".to_owned());
         }
-        let scallop = (width.min(height) * SCALLOP_SHARE).max(MIN_SCALLOP);
-        let cloud = Curve::polyline(cloud_outline(low, high, scallop), true)
+        if (0..n).any(|i| {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            (b[0] - a[0]).hypot(b[1] - a[1]) <= 1e-9
+        }) {
+            return Err("Two corners of the cloud are the same point.".to_owned());
+        }
+        let low = [
+            points.iter().map(|p| p[0]).fold(f64::MAX, f64::min),
+            points.iter().map(|p| p[1]).fold(f64::MAX, f64::min),
+        ];
+        let high = [
+            points.iter().map(|p| p[0]).fold(f64::MIN, f64::max),
+            points.iter().map(|p| p[1]).fold(f64::MIN, f64::max),
+        ];
+        let scallop = ((high[0] - low[0]).min(high[1] - low[1]) * SCALLOP_SHARE).max(MIN_SCALLOP);
+        let cloud = Curve::polyline(polygon_outline(points, scallop), true)
             .map_err(|_| "The cloud could not be drawn.".to_owned())?;
         // The triangle sits just above the top right corner, with the number in it.
         let size = scallop * TRIANGLE_SCALLOPS;
@@ -230,38 +264,39 @@ fn p3(p: [f64; 2]) -> Point {
     [p[0], p[1], 0.0]
 }
 
-/// The outline of a cloud round the box: an outward arc, a scallop, along each side in turn. The
-/// last point is left out, since the outline closes back to the first.
+/// The outline of a cloud round a closed set of points, in order: an outward arc, a scallop, along each
+/// edge in turn. Outward is the right of each edge when the points run counter-clockwise, else the
+/// left. The last point is left out, since the outline closes back to the first.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn cloud_outline(low: [f64; 2], high: [f64; 2], scallop: f64) -> Vec<Point> {
-    let corners = [
-        [low[0], low[1]],
-        [high[0], low[1]],
-        [high[0], high[1]],
-        [low[0], high[1]],
-    ];
-    // Outward for the bottom, right, top and left sides.
-    let outward = [[0.0, -1.0], [1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]];
-    let mut out = vec![p3(corners[0])];
-    for side in 0..4 {
-        let (a, b) = (corners[side], corners[(side + 1) % 4]);
+fn polygon_outline(points: &[[f64; 2]], scallop: f64) -> Vec<Point> {
+    let n = points.len();
+    let area: f64 = (0..n)
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum();
+    let sign = if area >= 0.0 { 1.0 } else { -1.0 };
+    let mut out = vec![p3(points[0])];
+    for i in 0..n {
+        let (a, b) = (points[i], points[(i + 1) % n]);
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
         let length = dx.hypot(dy);
         let count = (length / (2.0 * scallop)).round().max(1.0) as usize;
         let u = [dx / length, dy / length];
-        let n = outward[side];
+        let outward = [sign * u[1], -sign * u[0]];
+        let radius = length / count as f64 / 2.0;
         for k in 0..count {
             let f0 = k as f64 / count as f64;
             let f1 = (k + 1) as f64 / count as f64;
             let p = [a[0] + dx * f0, a[1] + dy * f0];
             let q = [a[0] + dx * f1, a[1] + dy * f1];
             let m = [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0];
-            let radius = length / count as f64 / 2.0;
             for step in 1..=ARC_STEPS {
                 let t = PI * step as f64 / ARC_STEPS as f64;
                 out.push(p3([
-                    m[0] + radius * (-t.cos() * u[0] + t.sin() * n[0]),
-                    m[1] + radius * (-t.cos() * u[1] + t.sin() * n[1]),
+                    m[0] + radius * (-t.cos() * u[0] + t.sin() * outward[0]),
+                    m[1] + radius * (-t.cos() * u[1] + t.sin() * outward[1]),
                 ]));
             }
         }
@@ -414,7 +449,7 @@ mod tests {
 
     #[test]
     fn the_outline_scallops_outward_and_closes() {
-        let outline = cloud_outline([0.0, 0.0], [100.0, 100.0], 10.0);
+        let outline = polygon_outline(&[[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]], 10.0);
         assert!(outline.len() > 4);
         // Every point stays within one scallop of the box.
         for p in &outline {

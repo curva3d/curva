@@ -21,12 +21,6 @@ pub(super) fn sheets(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((18.0, 4.0), (16.0, 2.0));
             pen.line((16.0, 2.0), (14.0, 4.0));
         }
-        // A page with a line under a title, for an entry in the revision list.
-        "documentrevision" => {
-            pen.rect(4.0, 3.0, 13.0, 16.0);
-            pen.line((7.0, 8.0), (14.0, 8.0));
-            pen.line((7.0, 12.0), (14.0, 12.0));
-        }
         // Sheets in a row, each with its number under it.
         "numbersheets" => {
             pen.rect(3.0, 6.0, 5.0, 10.0);

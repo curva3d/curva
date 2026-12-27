@@ -1,20 +1,18 @@
-//! `Revision`: adds a row to the open sheet's revision table (spec `layouts.md` §4),
-//! Serpentine3D's command, as Rhino has none. The mark becomes the sheet's `Revision` layout user
-//! text, which the title block shows, and the row shows in the sheet's revision table.
+//! `Revision`: adds a revision to the document's revision list (`doc_revisions.rs`), and ticks it for
+//! the sheets: the chosen sheets when several are chosen, else the open sheet, else none. The date
+//! is today's. Serpentine3D's command, as Rhino has none. Rows that older files kept on a sheet stay
+//! as they are; nothing writes them now.
 
 use super::super::organise::set_document_user_text::typed_text;
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step};
 use curva_document::Document;
 use curva_document::fields::{FieldContext, resolve};
-use curva_document::sheet::Revision as Row;
 
-/// The running command: the mark (Enter takes the next one), what changed, and who made it
-/// (Enter takes the document's `DrawnBy`). The date is today's.
+/// The running command: the number or letter, then what changed.
 #[derive(Default)]
 pub struct Revision {
-    mark: Option<String>,
-    description: Option<String>,
+    number: Option<String>,
 }
 
 /// The mark after `last`: the next letter after a letter (`A` → `B`, `Z` → `AA`), the next
@@ -51,90 +49,66 @@ pub fn next_mark(last: Option<&str>) -> String {
 
 impl Revision {
     fn suggested(doc: &Document) -> String {
-        let last = doc
-            .space()
-            .and_then(|id| doc.layout(id))
-            .and_then(|l| l.revisions.last())
-            .map(|r| r.mark.clone());
+        let last = doc.document_revisions().last().map(|r| r.number.clone());
         next_mark(last.as_deref())
     }
 }
 
 impl Command for Revision {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        let Some(layout) = doc.space() else {
-            return Step::Failed(Message::new("error.sheet_only"));
-        };
-        match (&self.mark, &self.description, answer) {
-            (_, _, None) => Step::Ask(Request {
+        match (self.number.clone(), answer) {
+            (_, None) if self.number.is_none() => Step::Ask(Request {
                 prompt: Message::with("prompt.revision.mark", vec![Self::suggested(doc)]),
                 allow_empty: true,
                 ..Request::new("prompt.revision.mark", Kind::Path)
             }),
-            (None, _, Some(answer @ (Answer::Path(_) | Answer::Empty))) => {
+            (None, Some(answer @ (Answer::Path(_) | Answer::Empty))) => {
                 let typed = typed_text(Some(answer));
-                self.mark = Some(if typed.trim().is_empty() {
+                let number = if typed.trim().is_empty() {
                     Self::suggested(doc)
                 } else {
                     typed.trim().to_owned()
-                });
+                };
+                if doc.document_revisions().iter().any(|r| r.number == number) {
+                    return Step::Failed(Message::with("error.docrevision_used", vec![number]));
+                }
+                self.number = Some(number);
                 Step::Ask(Request {
                     allow_empty: true,
                     ..Request::new("prompt.revision.description", Kind::Path)
                 })
             }
-            (Some(_), None, Some(answer @ (Answer::Path(_) | Answer::Empty))) => {
-                self.description = Some(typed_text(Some(answer)).trim().to_owned());
-                let by = doc
-                    .state()
-                    .document_text
-                    .get("DrawnBy")
-                    .cloned()
-                    .unwrap_or_default();
-                Step::Ask(Request {
-                    prompt: Message::with("prompt.revision.by", vec![by]),
-                    allow_empty: true,
-                    ..Request::new("prompt.revision.by", Kind::Path)
-                })
-            }
-            (Some(mark), Some(description), Some(answer @ (Answer::Path(_) | Answer::Empty))) => {
-                let typed = typed_text(Some(answer));
-                let by = if typed.trim().is_empty() {
-                    doc.state()
-                        .document_text
-                        .get("DrawnBy")
-                        .cloned()
-                        .unwrap_or_default()
-                } else {
-                    typed.trim().to_owned()
-                };
+            (Some(number), Some(answer @ (Answer::Path(_) | Answer::Empty))) => {
+                let description = typed_text(Some(answer));
                 let date = resolve(
                     "%<Date(\"yyyy-MM-dd\")>%",
                     doc.state(),
                     None,
                     &FieldContext::now(None),
                 );
-                let row = Row {
-                    mark: mark.clone(),
-                    date,
-                    description: description.clone(),
-                    by,
-                };
-                // Several chosen sheets all get the revision, in one step; otherwise the open sheet does.
+                if doc
+                    .add_document_revision(&number, &date, description.trim())
+                    .is_err()
+                {
+                    return Step::Failed(Message::with("error.docrevision_used", vec![number]));
+                }
+                // The chosen sheets when several are chosen, else the open sheet, else none.
                 let chosen = doc.chosen_sheets().to_vec();
-                let ids = if chosen.len() > 1 {
+                let sheets = if chosen.len() > 1 {
                     chosen
                 } else {
-                    vec![layout]
+                    doc.space().into_iter().collect()
                 };
-                let count = doc.add_revision_to_sheets(&ids, &row);
-                let message = if ids.len() > 1 {
+                for sheet in &sheets {
+                    let _ = doc.set_revision_ticked(*sheet, &number, true);
+                }
+                let message = if sheets.len() > 1 {
                     Message::with(
                         "done.revision_sheets",
-                        vec![mark.clone(), count.to_string()],
+                        vec![number.clone(), sheets.len().to_string()],
                     )
                 } else {
-                    Message::with("done.revision", vec![mark.clone()])
+                    Message::with("done.revision", vec![number.clone()])
                 };
                 Step::Done(Some(message))
             }
@@ -161,7 +135,7 @@ mod tests {
     }
 
     #[test]
-    fn with_several_sheets_chosen_one_revision_goes_on_each_and_the_line_counts_them() {
+    fn with_several_sheets_chosen_the_revision_is_ticked_on_each_only() {
         let mut doc = Document::default();
         run(&mut doc, &["Layout", "", "0"]);
         let first = doc.layouts()[0].id;
@@ -169,38 +143,44 @@ mod tests {
         let second = doc.layouts()[1].id;
         run(&mut doc, &["Layout", "", "0"]);
         doc.set_chosen_sheets(&[first, second]);
-        run(&mut doc, &["Revision", "B", "Doors moved", ""]);
+        run(&mut doc, &["Revision", "B", "Doors moved"]);
+        assert_eq!(doc.document_revisions()[0].number, "B");
         for id in [first, second] {
-            let sheet = doc.layout(id).expect("the sheet");
-            assert_eq!(sheet.revisions.last().map(|r| r.mark.as_str()), Some("B"));
+            let shown = curva_document::revision_cloud::sheet_revision_rows(doc.state(), id);
+            assert_eq!(shown.len(), 1);
         }
-        assert_eq!(doc.layouts()[2].revisions.len(), 0);
+        assert!(
+            curva_document::revision_cloud::sheet_revision_rows(doc.state(), doc.layouts()[2].id)
+                .is_empty()
+        );
     }
 
     #[test]
-    fn a_revision_adds_a_row_and_becomes_the_sheets_revision() {
+    fn a_revision_joins_the_list_and_is_ticked_on_the_open_sheet() {
         let mut doc = Document::default();
-        run(&mut doc, &["SetDocumentUserText", "DrawnBy", "LV"]);
         run(&mut doc, &["Layout", "", "0", ""]);
-        run(&mut doc, &["Revision", "", "Issued for planning", ""]);
-        run(&mut doc, &["Revision", "", "Doors moved", "AB"]);
-        let sheet = &doc.layouts()[0];
-        assert_eq!(sheet.revisions.len(), 2);
-        assert_eq!(sheet.revisions[0].mark, "A");
-        assert_eq!(sheet.revisions[0].by, "LV", "Enter takes DrawnBy");
-        assert_eq!(sheet.revisions[0].date.len(), 10, "today, as yyyy-MM-dd");
-        assert_eq!(sheet.revisions[1].mark, "B");
-        assert_eq!(sheet.revisions[1].description, "Doors moved");
-        assert_eq!(sheet.revisions[1].by, "AB");
-        assert_eq!(sheet.user_text["Revision"], "B");
-        run(&mut doc, &["Revision", "P01", "", ""]);
-        assert_eq!(doc.layouts()[0].revisions[2].mark, "P01");
+        run(&mut doc, &["Revision", "", "Issued for planning"]);
+        run(&mut doc, &["Revision", "", "Doors moved"]);
+        let list = doc.document_revisions();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].number, "A");
+        assert_eq!(list[1].number, "B");
+        assert_eq!(list[0].date.len(), 10, "today, as yyyy-MM-dd");
+        assert_eq!(list[1].description, "Doors moved");
+        let sheet = doc.layouts()[0].id;
+        assert_eq!(
+            curva_document::revision_cloud::sheet_latest(doc.state(), sheet)
+                .map(|r| r.number.as_str()),
+            Some("B")
+        );
+        assert_eq!(doc.layouts()[0].user_text["Revision"], "B");
     }
 
     #[test]
-    fn a_revision_needs_a_sheet() {
+    fn a_revision_without_a_sheet_still_joins_the_list() {
         let mut doc = Document::default();
-        run(&mut doc, &["Revision", "A", "Note", "LV"]);
+        run(&mut doc, &["Revision", "P01", "Note"]);
+        assert_eq!(doc.document_revisions()[0].number, "P01");
         assert!(doc.layouts().is_empty());
     }
 }

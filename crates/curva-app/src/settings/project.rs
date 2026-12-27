@@ -48,4 +48,39 @@ pub(super) fn rows(
             doc.record_change(before);
         }
     }
+    revisions(ui, doc, say);
+}
+
+/// The document's revision list as a plain table: number, date, description, and whether it is
+/// issued. Ticking issued locks the revision; unticking unlocks it (`doc_revisions.rs`).
+fn revisions(ui: &mut egui::Ui, doc: &mut Document, say: &Say<'_>) {
+    ui_kit::section(ui, say("ui.settings.revisions"));
+    let list: Vec<(String, String, String, bool)> = doc
+        .document_revisions()
+        .iter()
+        .map(|r| (r.number.clone(), r.date.clone(), r.description.clone(), r.issued))
+        .collect();
+    if list.is_empty() {
+        ui.label(say("ui.settings.revisions_none"));
+        return;
+    }
+    egui::Grid::new("document revisions").show(ui, |ui| {
+        ui.label(say("ui.settings.revision_number"));
+        ui.label(say("ui.settings.revision_date"));
+        ui.label(say("ui.settings.revision_description"));
+        ui.label(say("ui.settings.revision_issued"));
+        ui.end_row();
+        for (number, date, description, issued) in list {
+            ui.label(number.as_str());
+            ui.label(date.as_str());
+            ui.label(description.as_str());
+            let mut flag = issued;
+            if ui.checkbox(&mut flag, "").changed() {
+                let before = doc.state().clone();
+                let _ = doc.set_revision_issued(&number, flag);
+                doc.record_change(before);
+            }
+            ui.end_row();
+        }
+    });
 }

@@ -377,7 +377,6 @@ pub(super) const ORDER: &[&str] = &[
     "NumberSheets",
     "AlignDetails",
     "Revision",
-    "DocumentRevision",
     "RevisionCloud",
     "Text",
     "Space",
