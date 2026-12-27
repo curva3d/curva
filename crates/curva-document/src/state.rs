@@ -83,6 +83,10 @@ pub struct State {
     /// The levels (spec `levels.md`); files leave this out until there is one.
     #[serde(default, skip_serializing_if = "levels::Levels::is_unused")]
     pub levels: levels::Levels,
+    /// The layers' settings kept under names ([`crate::LayerState`]); files leave out an empty
+    /// list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layer_states: Vec<crate::LayerState>,
     /// The section lines' records (spec `section-line.md`); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub section_lines: Vec<crate::section_line::SectionLine>,
@@ -189,6 +193,15 @@ impl State {
             self.layer(object.layer)
                 .map_or(STANDARD_COLOUR, |l| l.colour)
         })
+    }
+
+    /// The colour an object prints in: its own, or its layer's for printing, or its layer's.
+    #[must_use]
+    pub fn object_print_colour(&self, object: &Object) -> [f32; 3] {
+        let layer = self.layer(object.layer);
+        let printed = layer.and_then(|l| l.print_colour);
+        let own = object.colour.or(printed);
+        own.unwrap_or_else(|| self.object_colour(object))
     }
 
     /// The hatch patterns on offer: the built-in ones, with the document's own added or in
@@ -353,6 +366,7 @@ impl State {
             linetypes,
             opo_types,
             levels,
+            layer_states,
             section_lines,
         } = self;
         objects.len() == other.objects.len()
@@ -385,6 +399,7 @@ impl State {
             && *linetypes == other.linetypes
             && *opo_types == other.opo_types
             && *levels == other.levels
+            && *layer_states == other.layer_states
     }
 }
 
@@ -468,6 +483,7 @@ impl Default for State {
             linetypes: Vec::new(),
             opo_types: Vec::new(),
             levels: levels::Levels::default(),
+            layer_states: Vec::new(),
             section_lines: Vec::new(),
         }
     }

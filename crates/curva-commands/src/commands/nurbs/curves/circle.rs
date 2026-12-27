@@ -2,8 +2,9 @@
 //! `Diameter` takes the diameter instead. Options `2Point` (the ends of a diameter) and `3Point`
 //! (three points on the circle). `Vertical` stands the circle up on the construction plane, along
 //! the direction of the radius point; `Orientation` takes the direction perpendicular to the circle
-//! as well. Both are from Rhino's help page and not yet confirmed in Rhino. Rhino's other ways are
-//! still to come (`docs/commands/rhino-reference.md`).
+//! as well. Both are from Rhino's help page and not yet confirmed in Rhino. `Tangent` takes two curves
+//! and a radius, or three curves; it picks the circle nearest the point clicked, and says so when none
+//! fits. Rhino's other ways are still to come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value, point_run, run_points};
@@ -20,6 +21,7 @@ const VERTICAL: &str = "Vertical";
 const ORIENTATION: &str = "Orientation";
 const CIRCUMFERENCE: &str = "Circumference";
 const AREA: &str = "Area";
+const TANGENT: &str = "Tangent";
 
 /// The recipe.
 #[derive(Default)]
@@ -159,6 +161,62 @@ fn plane_steps(cx: &Context<'_>) -> Vec<StepDef> {
 
 /// AroundCurve: the curve, a point on it (the centre), then the radius, the circle standing
 /// perpendicular to the curve there.
+/// Tangent: two curves and a radius, or three curves; then a point near where the circle goes,
+/// which picks among the circles that fit, nearest first.
+fn tangent_steps(cx: &Context<'_>) -> Vec<StepDef> {
+    let mut steps = vec![
+        StepDef::objects("prompt.circle.tangent_curves")
+            .curves()
+            .at_least(2),
+    ];
+    let Some(Value::Objects(ids)) = cx.values.first() else {
+        return steps;
+    };
+    let count = crate::commands::support::curves_of(cx.doc, ids).len();
+    let answered = cx.values.len();
+    if count == 2 {
+        steps.push(StepDef::number("prompt.circle.tangent_radius"));
+        if answered >= 2 {
+            steps.push(StepDef::point("prompt.circle.tangent_near"));
+        }
+    } else if count == 3 && answered >= 1 {
+        steps.push(StepDef::point("prompt.circle.tangent_near"));
+    }
+    steps
+}
+
+/// The circle Tangent makes: the solution nearest the point picked, or an error when none fits.
+fn tangent_made(cx: &Context<'_>) -> Result<Made, Message> {
+    let Some(Value::Objects(ids)) = cx.values.first() else {
+        return Ok(Made::default());
+    };
+    let curves: Vec<Curve> = crate::commands::support::curves_of(cx.doc, ids)
+        .into_iter()
+        .map(|(_, curve)| curve)
+        .collect();
+    let (radius, pick) = match curves.len() {
+        2 => (
+            cx.values.get(1).and_then(Value::number),
+            cx.values.get(2).and_then(Value::point),
+        ),
+        3 => (None, cx.values.get(1).and_then(Value::point)),
+        _ => return Ok(Made::default()),
+    };
+    let (Some(pick), true) = (pick, curves.len() == 3 || radius.is_some()) else {
+        return Ok(Made::default());
+    };
+    let [x, y] = cx.plane();
+    let plane = (cx.doc.work_frame().0, x, y);
+    let found = curva_kernel::tangent_circle::tangent_circles(&curves, plane, radius, &[pick]);
+    let Some((centre, r)) = found.first().copied() else {
+        return Err(Message::with(
+            "error.geometry",
+            vec!["no circle is tangent to all of them".to_owned()],
+        ));
+    };
+    circle_made(centre, r, [x, y], Vec::new())
+}
+
 fn around_steps(cx: &Context<'_>) -> Vec<StepDef> {
     let mut steps = vec![StepDef::objects("prompt.circle.around").curves().one()];
     let Some(curve) = picked_curve(cx) else {
@@ -189,6 +247,7 @@ impl Recipe for Circle {
         OptionDef::mode(ORIENTATION),
         OptionDef::mode(CIRCUMFERENCE),
         OptionDef::mode(AREA),
+        OptionDef::mode(TANGENT),
         OptionDef::toggle(DIAMETER, false),
     ];
 
@@ -196,6 +255,7 @@ impl Recipe for Circle {
         let first = point(cx, 0);
         match cx.mode {
             Some(AROUND_CURVE) => around_steps(cx),
+            Some(TANGENT) => tangent_steps(cx),
             Some(VERTICAL | ORIENTATION) => plane_steps(cx),
             Some(FIT_POINTS) => {
                 point_run(cx, "prompt.circle.fit_first", "prompt.circle.fit_next", 3)
@@ -224,6 +284,7 @@ impl Recipe for Circle {
                     TWO_POINT,
                     THREE_POINT,
                     AROUND_CURVE,
+                    TANGENT,
                     FIT_POINTS,
                     VERTICAL,
                     ORIENTATION,
@@ -247,6 +308,9 @@ impl Recipe for Circle {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.mode == Some(TANGENT) {
+            return tangent_made(cx);
+        }
         let [mut x, mut y] = cx.plane();
         let (centre, radius, guides) = match cx.mode {
             Some(TWO_POINT) => match (point(cx, 0), point(cx, 1)) {
@@ -303,29 +367,45 @@ impl Recipe for Circle {
                 [x, y] = [across, up];
                 (centre, radius, Vec::new())
             }
-            Some(FIT_POINTS) => {
-                let points = run_points(cx);
-                if points.len() < 3 {
-                    return Ok(Made::default());
-                }
-                let (centre, radius) = crate::commands::support::fit_points(&points, [x, y])
-                    .ok_or_else(|| Message::new("error.fit_points"))?;
-                (centre, radius, Vec::new())
-            }
+            Some(FIT_POINTS) => match fit_centre(cx, [x, y])? {
+                Some((centre, radius)) => (centre, radius, Vec::new()),
+                None => return Ok(Made::default()),
+            },
             _ => match centre_and_size(cx) {
                 Some((centre, radius)) => (centre, radius, Vec::new()),
                 None => return Ok(Made::default()),
             },
         };
-        let circle = Curve::circle_on(centre, radius, x, y)
-            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
-        Ok(Made {
-            add: vec![Shape::Curve(circle)],
-            guides,
-            message: Some(Message::new("done.circle")),
-            ..Made::default()
-        })
+        circle_made(centre, radius, [x, y], guides)
     }
+}
+
+/// The circle through the points picked for FitPoints, if there are three.
+fn fit_centre(cx: &Context<'_>, plane: [Point; 2]) -> Result<Option<(Point, f64)>, Message> {
+    let points = run_points(cx);
+    if points.len() < 3 {
+        return Ok(None);
+    }
+    crate::commands::support::fit_points(&points, plane)
+        .map(Some)
+        .ok_or_else(|| Message::new("error.fit_points"))
+}
+
+/// The circle made, with its guides, as the command's result.
+fn circle_made(
+    centre: Point,
+    radius: f64,
+    [x, y]: [Point; 2],
+    guides: Vec<Curve>,
+) -> Result<Made, Message> {
+    let circle = Curve::circle_on(centre, radius, x, y)
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+    Ok(Made {
+        add: vec![Shape::Curve(circle)],
+        guides,
+        message: Some(Message::new("done.circle")),
+        ..Made::default()
+    })
 }
 
 #[cfg(test)]
@@ -494,5 +574,41 @@ mod tests {
         let processor = run(&mut doc, &["circle", "fitpoints", "0,0", "5,0", ""]);
         assert!(processor.prompt().unwrap().contains("three"));
         assert!(doc.state().objects.is_empty());
+    }
+
+    #[test]
+    fn tangent_to_two_axes_with_a_radius_is_the_circle_nearest_the_pick() {
+        let mut doc = Document::default();
+        let a = doc.add(curva_kernel::Curve::line([-100.0, 0.0, 0.0], [100.0, 0.0, 0.0]).unwrap());
+        let b = doc.add(curva_kernel::Curve::line([0.0, -100.0, 0.0], [0.0, 100.0, 0.0]).unwrap());
+        doc.select(&[a, b]);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "circle");
+        processor.submit(&mut doc, "Tangent");
+        processor.submit(&mut doc, "1");
+        processor.click(&mut doc, [0.9, 0.9, 0.0]);
+        assert_eq!(doc.state().objects.len(), 3, "the two lines and the circle");
+        let circle = doc.state().objects.last().unwrap().curve().unwrap();
+        assert!((circle.length().unwrap() - TAU).abs() < 1e-6);
+    }
+
+    #[test]
+    fn tangent_to_three_lines_is_the_incircle_with_its_radius_found() {
+        let mut doc = Document::default();
+        let a = doc.add(curva_kernel::Curve::line([0.0, 0.0, 0.0], [6.0, 0.0, 0.0]).unwrap());
+        let b = doc.add(curva_kernel::Curve::line([0.0, 0.0, 0.0], [0.0, 8.0, 0.0]).unwrap());
+        let c = doc.add(curva_kernel::Curve::line([6.0, 0.0, 0.0], [0.0, 8.0, 0.0]).unwrap());
+        doc.select(&[a, b, c]);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "circle");
+        processor.submit(&mut doc, "Tangent");
+        processor.click(&mut doc, [1.8, 1.8, 0.0]);
+        assert_eq!(
+            doc.state().objects.len(),
+            4,
+            "the three lines and the circle"
+        );
+        let circle = doc.state().objects.last().unwrap().curve().unwrap();
+        assert!((circle.length().unwrap() - 4.0 * std::f64::consts::PI).abs() < 1e-6);
     }
 }
