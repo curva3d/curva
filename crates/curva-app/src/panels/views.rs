@@ -345,6 +345,12 @@ impl Curva {
             self.duplicate_view_with_annotation_named(&current);
         }
         if ui
+            .button(self.text.render(&Message::new("ui.views.match_settings")))
+            .clicked()
+        {
+            self.match_settings_to(&current);
+        }
+        if ui
             .button(self.text.render(&Message::new("ui.views.delete")))
             .clicked()
         {
@@ -561,6 +567,12 @@ impl Curva {
     }
 
     /// Copies a view under a new name, as one undo step, and says the copy's name.
+    /// Starts MatchViewSettings with this view as the one to match from, its name typed in.
+    fn match_settings_to(&mut self, name: &str) {
+        self.processor.submit(&mut self.doc, "MatchViewSettings");
+        self.processor.submit(&mut self.doc, name);
+    }
+
     fn duplicate_view_named(&mut self, name: &str) {
         let mut copy = None;
         self.undoable(|doc| copy = doc.duplicate_view(name));
