@@ -724,6 +724,7 @@ ui.display.paper = Paper
 ui.analysis.set-aside = Zebra and Draft angle are set aside while the display moves to Bevy; they will come back.
 prompt.extrudecrv.objects = Select curves to extrude, then press Enter
 prompt.extrudecrv.distance = Extrusion distance <{0}>
+prompt.extrudecrv.direction = Point the way to extrude from the base
 done.extrudecrv = Extruded {0} curves.
 prompt.planarsrf.objects = Select closed flat curves, then press Enter
 error.planarsrf.none_closed = None of those curves is closed, so there is nothing to fill.

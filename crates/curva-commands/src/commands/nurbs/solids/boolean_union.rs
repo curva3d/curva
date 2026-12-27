@@ -332,6 +332,7 @@ mod background_tests {
 #[cfg(test)]
 mod united_tests {
     use super::united;
+    use crate::commands::run;
     use curva_document::Document;
     use curva_kernel::Body;
 

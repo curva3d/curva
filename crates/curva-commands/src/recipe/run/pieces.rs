@@ -81,7 +81,7 @@ mod tests {
 
     fn line(to: f64) -> Curve {
         let points: Vec<Point> = vec![[0.0, 0.0, 0.0], [to, 0.0, 0.0]];
-        Curve::polyline(points, false)
+        Curve::polyline(points, false).unwrap()
     }
 
     /// A trimmed curve, which goes and leaves one piece, keeps the name of the curve it came from.
