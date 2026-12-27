@@ -282,7 +282,7 @@ Still missing, small first:
 - **Round parts:** a corner in plan as break or mitre (library issue 139), and the balusters left out. Library work, waits on OPO.
 - **Clear gap with the top rail:** the opening under the top rail stays within the gap set. Take OPO's newer railing (library 144). Waits on OPO.
 - **Glass and mesh infill:** the newer engine makes them (opo-rs 103). Waits on OPO.
-- **The command goes on with the next railing:** ours ends after one, as `docs/behaviour/34`. Small, if the behaviour is confirmed.
+- **The command goes on with the next railing:** settled, no change. `docs/behaviour/34` says VisualARQ also ends after the first railing, so ours already matches.
 
 Style panel (Lourenço chooses): the style list's toolbar buttons, the parts of a style in a tree, a style made from a Grasshopper definition, and the start style's values.
 
