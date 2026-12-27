@@ -85,6 +85,7 @@ fn refusal_key(refusal: OutlineRefusal) -> &'static str {
         OutlineRefusal::NotClosed => "warn.room.not_closed",
         OutlineRefusal::NoOutline => "warn.room.no_outline",
         OutlineRefusal::HoleOut => "warn.room.hole_out",
+        OutlineRefusal::Locked => "warn.room.locked",
     }
 }
 
@@ -95,6 +96,9 @@ impl Curva {
             return None;
         };
         let reach = reach_of(self.doc.state().unit.millimetres());
+        if self.doc.room_locked(*id) {
+            return None;
+        }
         let outline = self.doc.room_outline(*id)?;
         let kinds = self.doc.room_edge_kinds(*id, reach)?;
         Some((*id, outline, kinds))
@@ -178,6 +182,21 @@ impl Curva {
         let held = self.room_drag?;
         let (room, outline, _) = self.selected_room()?;
         if room != held.room {
+            return None;
+        }
+        let reach = reach_of(self.doc.state().unit.millimetres());
+        let fits = match held.grip {
+            RoomGrip::Corner(i) => self
+                .doc
+                .plan_room_corner(room, i, held.drag.to, reach)
+                .is_ok(),
+            RoomGrip::Edge(i) => {
+                let push = edge_push(&outline, i, &held.drag);
+                self.doc.plan_room_edge(room, i, push, reach).is_ok()
+            }
+            RoomGrip::Label => true,
+        };
+        if !fits {
             return None;
         }
         let shown = shown_outline(&outline, held.grip, &held.drag)?;

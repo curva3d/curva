@@ -321,6 +321,20 @@ impl Document {
         }
     }
 
+    /// Keeps a room's label at the room's centre when an edit took the room from round it: a label that was
+    /// outside the room before, on purpose, stays where it is.
+    pub(crate) fn keep_label_after_edit(&mut self, label: u64, old: &[Point], new: &[Point]) {
+        let Some(object) = self.state.objects.iter().find(|o| o.id == label) else {
+            return;
+        };
+        let Some(origin) = label_origin(object) else {
+            return;
+        };
+        if plan_inside(old, origin) {
+            self.keep_label_in_room(label, new);
+        }
+    }
+
     /// Keeps a label that a room move left outside its new room at the room's centre, so it goes
     /// with the space. A label a person placed inside the new room stays where it is.
     fn keep_label_in_room(&mut self, label: u64, outline: &[Point]) {

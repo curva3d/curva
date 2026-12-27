@@ -25,6 +25,18 @@ pub enum OutlineRefusal {
     NoOutline,
     /// A hole of the room would fall outside the new outline.
     HoleOut,
+    /// The room is locked, itself or by its layer.
+    Locked,
+}
+
+/// How close the first and last point of a sampled curve must be to count as one point.
+pub const CLOSING_TOLERANCE: f64 = 1e-6;
+
+/// Takes the repeated last point off a sampled closed curve, so that the outline has its corners only.
+pub fn without_closing_point(points: &mut Vec<Point>) {
+    if points.len() > 1 && distance(points[0], points[points.len() - 1]) <= CLOSING_TOLERANCE {
+        points.pop();
+    }
 }
 
 fn sub(a: Point, b: Point) -> Point {
@@ -61,13 +73,42 @@ pub fn follows_wall(edge: (Point, Point), walls: &[(Point, Point)], reach: f64) 
     })
 }
 
-/// Whether another outline has an edge lying along `edge`: both its ends within `reach` of it. An edge of the other
-/// that is shorter than `edge` is shared as well, so a boundary shared for part of its length counts.
+/// Whether another outline shares `edge`: one of its edges lies along `edge`, or `edge` lies along one of its
+/// edges, both ends within `reach`. So a boundary shared for part of its length counts, either way round.
 #[must_use]
 pub fn shares_edge(edge: (Point, Point), other: &[Point], reach: f64) -> bool {
     let on = |p: Point| distance_to_segment(p, edge.0, edge.1) <= reach;
     let m = other.len();
-    (0..m).any(|i| on(other[i]) && on(other[(i + 1) % m]))
+    let other_along = (0..m).any(|i| on(other[i]) && on(other[(i + 1) % m]));
+    let edge_along = (0..m).any(|i| {
+        let (a, b) = (other[i], other[(i + 1) % m]);
+        distance_to_segment(edge.0, a, b) <= reach && distance_to_segment(edge.1, a, b) <= reach
+    });
+    other_along || edge_along
+}
+
+/// The outline with the ends of `edge` put in as corners on any edge of `other` that holds both of them, so that
+/// `edge` and that edge are shared corner for corner. Unchanged when no edge of `other` holds both ends.
+#[must_use]
+pub fn split_on(other: &[Point], edge: (Point, Point), reach: f64) -> Vec<Point> {
+    let m = other.len();
+    let mut out = Vec::with_capacity(m + 2);
+    for i in 0..m {
+        let (a, b) = (other[i], other[(i + 1) % m]);
+        out.push(a);
+        let holds = distance_to_segment(edge.0, a, b) <= reach
+            && distance_to_segment(edge.1, a, b) <= reach;
+        if !holds {
+            continue;
+        }
+        let mut inserts: Vec<Point> = [edge.0, edge.1]
+            .into_iter()
+            .filter(|&p| distance(p, a) > reach && distance(p, b) > reach)
+            .collect();
+        inserts.sort_by(|p, q| distance(*p, a).total_cmp(&distance(*q, a)));
+        out.extend(inserts);
+    }
+    out
 }
 
 /// The corners of another outline that move with an edge moved by a handle: those lying on the edge, when the
@@ -232,25 +273,7 @@ impl Document {
         if crosses(&outline) {
             return Err(OutlineRefusal::Crosses);
         }
-        let id: u64 = self
-            .state
-            .objects
-            .iter()
-            .find(|o| o.id == label)
-            .and_then(|o| o.user_text.get(OUTLINE_KEY))
-            .and_then(|t| t.parse().ok())
-            .ok_or(OutlineRefusal::NoOutline)?;
-        if !holes_fit(&outline, &self.holes_of_room(label)) {
-            return Err(OutlineRefusal::HoleOut);
-        }
-        let curve =
-            curva_kernel::Curve::polyline(outline, true).map_err(|_| OutlineRefusal::NotClosed)?;
-        let before = self.state.clone();
-        self.replace_shape(id, crate::Shape::Curve(curve));
-        self.set_flag(label, ROOM_MANUAL_KEY, true);
-        self.refresh_history();
-        self.record_change(before);
-        Ok(())
+        self.write_outlines(vec![(label, outline)])
     }
 
     /// The holes of a room, read from its label, as the outlines they are drawn with.
@@ -283,17 +306,25 @@ impl Document {
             .collect()
     }
 
-    /// Writes new outlines for rooms, as one undo step, each becoming a room edited by hand. Refused, writing
-    /// nothing, when a hole of any of them would fall outside it.
-    fn write_outlines(&mut self, plans: Vec<(u64, Vec<Point>)>) -> Result<(), OutlineRefusal> {
-        if plans
+    /// Whether a room is locked, itself or by its layer: its outline may not be edited.
+    #[must_use]
+    pub fn room_locked(&self, label: u64) -> bool {
+        self.state
+            .objects
             .iter()
-            .any(|(room, points)| !holes_fit(points, &self.holes_of_room(*room)))
-        {
-            return Err(OutlineRefusal::HoleOut);
-        }
+            .find(|o| o.id == label)
+            .is_some_and(|o| o.locked || self.state.layer_locked(o.layer))
+    }
+
+    /// Writes new outlines for rooms, as one undo step, each becoming a room edited by hand. The label of a room
+    /// that a change leaves outside it goes to the room's centre, as when the room is moved. Refused, writing
+    /// nothing, when a room is locked or a hole of one would fall outside it.
+    fn write_outlines(&mut self, plans: Vec<(u64, Vec<Point>)>) -> Result<(), OutlineRefusal> {
+        let checked = self.checked_plans(plans)?;
         let before = self.state.clone();
-        for (room, points) in plans {
+        let mut kept = Vec::new();
+        for (room, points) in checked {
+            let old = self.room_outline(room).unwrap_or_default();
             let id: u64 = self
                 .state
                 .objects
@@ -302,25 +333,46 @@ impl Document {
                 .and_then(|o| o.user_text.get(OUTLINE_KEY))
                 .and_then(|t| t.parse().ok())
                 .ok_or(OutlineRefusal::NoOutline)?;
-            let curve = curva_kernel::Curve::polyline(points, true)
+            let curve = curva_kernel::Curve::polyline(points.clone(), true)
                 .map_err(|_| OutlineRefusal::NotClosed)?;
             self.replace_shape(id, crate::Shape::Curve(curve));
             self.set_flag(room, ROOM_MANUAL_KEY, true);
+            kept.push((room, old, points));
+        }
+        for (room, old, new) in &kept {
+            self.keep_label_after_edit(*room, old, new);
         }
         self.refresh_history();
         self.record_change(before);
         Ok(())
     }
 
-    /// Moves the edge `edge` of room `label` by `delta`, and the same edge of every other room that shares it
-    /// (with no wall between), as one undo step. Refused when any of the outlines would cross itself.
-    pub fn move_room_edge(
-        &mut self,
+    /// The plans, if every room in them may be edited: none locked, and every hole kept inside its outline.
+    fn checked_plans(
+        &self,
+        plans: Vec<(u64, Vec<Point>)>,
+    ) -> Result<Vec<(u64, Vec<Point>)>, OutlineRefusal> {
+        if plans.iter().any(|(room, _)| self.room_locked(*room)) {
+            return Err(OutlineRefusal::Locked);
+        }
+        if plans
+            .iter()
+            .any(|(room, points)| !holes_fit(points, &self.holes_of_room(*room)))
+        {
+            return Err(OutlineRefusal::HoleOut);
+        }
+        Ok(plans)
+    }
+
+    /// The outlines a move of edge `edge` of room `label` by `delta` would write: the room, and every other room
+    /// along the edge. Nothing is written; a drag shows its area only when this is accepted.
+    pub fn plan_room_edge(
+        &self,
         label: u64,
         edge: usize,
         delta: Point,
         reach: f64,
-    ) -> Result<(), OutlineRefusal> {
+    ) -> Result<Vec<(u64, Vec<Point>)>, OutlineRefusal> {
         let outline = self.room_outline(label).ok_or(OutlineRefusal::NoOutline)?;
         let n = outline.len();
         if n < 3 || edge >= n {
@@ -333,7 +385,9 @@ impl Document {
         }
         let mut plans = vec![(label, moved)];
         for (other, points) in self.other_rooms(label) {
-            // Corners of the other room on the moved edge move with it, a part-shared edge included.
+            // An edge of the other room that holds this one is split at its ends first, so both rooms
+            // share the whole of it; the corners of the other room on the edge then move with it.
+            let points = split_on(&points, segment, reach);
             let joined = joined_vertices(segment, &points, reach);
             if joined.is_empty() {
                 continue;
@@ -344,18 +398,31 @@ impl Document {
             }
             plans.push((other, next));
         }
+        self.checked_plans(plans)
+    }
+
+    /// Moves the edge `edge` of room `label` by `delta`, and the same edge of every other room that shares it
+    /// (with no wall between), as one undo step. Refused when any of the outlines would cross itself.
+    pub fn move_room_edge(
+        &mut self,
+        label: u64,
+        edge: usize,
+        delta: Point,
+        reach: f64,
+    ) -> Result<(), OutlineRefusal> {
+        let plans = self.plan_room_edge(label, edge, delta, reach)?;
         self.write_outlines(plans)
     }
 
-    /// Moves corner `index` of room `label` to `to`, and the corner of every other room that is at the same place
-    /// (a corner common to three rooms), as one undo step. Refused when any of the outlines would cross itself.
-    pub fn move_room_corner(
-        &mut self,
+    /// The outlines a move of corner `index` of room `label` to `to` would write: the room, and every other room
+    /// with a corner at the same place. Nothing is written.
+    pub fn plan_room_corner(
+        &self,
         label: u64,
         index: usize,
         to: Point,
         reach: f64,
-    ) -> Result<(), OutlineRefusal> {
+    ) -> Result<Vec<(u64, Vec<Point>)>, OutlineRefusal> {
         let outline = self.room_outline(label).ok_or(OutlineRefusal::NoOutline)?;
         let n = outline.len();
         if n < 3 || index >= n {
@@ -384,10 +451,22 @@ impl Document {
             }
             plans.push((other, next));
         }
+        self.checked_plans(plans)
+    }
+
+    /// Moves corner `index` of room `label` to `to`, and the corner of every other room that is at the same place
+    /// (a corner common to three rooms), as one undo step. Refused when any of the outlines would cross itself.
+    pub fn move_room_corner(
+        &mut self,
+        label: u64,
+        index: usize,
+        to: Point,
+        reach: f64,
+    ) -> Result<(), OutlineRefusal> {
+        let plans = self.plan_room_corner(label, index, to, reach)?;
         self.write_outlines(plans)
     }
 }
-
 /// What an edge of a room is, which says what its handle does: an edge that follows a wall has none, one another
 /// room shares (with no wall) moves both rooms, and the rest are free.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -469,9 +548,7 @@ impl Document {
             return Err(OutlineRefusal::NotClosed);
         }
         let mut points = c.sample().map_err(|_| OutlineRefusal::NotClosed)?;
-        if points.len() > 1 && points.first() == points.last() {
-            points.pop();
-        }
+        without_closing_point(&mut points);
         // The room keeps the height it had: a curve drawn at another height is taken in plan.
         let height = self
             .room_outline(label)
@@ -839,5 +916,65 @@ mod corner_tests {
         assert!((doc.room_area(left).expect("an outline") - 13.5e6).abs() < 1e-3);
         assert!((doc.room_area(right).expect("an outline") - 10.5e6).abs() < 1e-3);
         assert!(doc.room_is_manual(left) && doc.room_is_manual(right));
+    }
+}
+
+#[cfg(test)]
+mod split_tests {
+    use super::*;
+
+    fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Point> {
+        vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]]
+    }
+
+    #[test]
+    fn an_edge_inside_a_longer_neighbour_edge_splits_it_and_both_rooms_move_together() {
+        // The left room is 4 by 3 metres; its right edge (4,0)-(4,3) lies inside the long left edge of the room
+        // beside it, which runs from (4,-1) up to (4,4). Splitting that edge at (4,3) and (4,0) lets both rooms
+        // move the edge out by 1 m: the left room is 15 square metres and the right one, now with the notch of its
+        // left side at x=5, 16 square metres (4 by 5 less the 4 square metres the notch takes).
+        let left = rect(0.0, 0.0, 4000.0, 3000.0);
+        let right = rect(4000.0, -1000.0, 8000.0, 4000.0);
+        let seg = (left[1], left[2]);
+        assert!(shares_edge(seg, &right, 1.0));
+        let split = split_on(&right, seg, 1.0);
+        assert_eq!(split.len(), 6);
+        let joined = joined_vertices(seg, &split, 1.0);
+        let moved_right = move_points(&split, &joined, [1000.0, 0.0, 0.0]);
+        assert!((area(&moved_right) - 16e6).abs() < 1e-6);
+        let moved_left = move_edge(&left, 1, [1000.0, 0.0, 0.0]).expect("an edge");
+        assert!((area(&moved_left) - 15e6).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_closing_point_that_repeats_the_first_within_tolerance_is_dropped() {
+        let mut points = rect(0.0, 0.0, 4000.0, 3000.0);
+        points.push([1e-9, 0.0, 0.0]);
+        without_closing_point(&mut points);
+        assert_eq!(points.len(), 4);
+        let mut open = rect(0.0, 0.0, 4000.0, 3000.0);
+        without_closing_point(&mut open);
+        assert_eq!(open.len(), 4);
+    }
+
+    #[test]
+    fn a_locked_room_is_refused_with_its_reason_and_keeps_its_shape() {
+        let mut doc = Document::default();
+        let outline = doc.add_shape(crate::Shape::Curve(
+            curva_kernel::Curve::polyline(rect(0.0, 0.0, 4000.0, 3000.0), true)
+                .expect("a rectangle"),
+        ));
+        let label = doc.add_shape(crate::Shape::Curve(
+            curva_kernel::Curve::polyline(rect(0.0, 0.0, 1.0, 1.0), true).expect("a rectangle"),
+        ));
+        doc.set_user_text(&[label], OUTLINE_KEY, &outline.to_string());
+        assert!(!doc.room_locked(label));
+        doc.lock(&[label]);
+        assert!(doc.room_locked(label));
+        assert_eq!(
+            doc.move_room_edge(label, 1, [1000.0, 0.0, 0.0], 1.0),
+            Err(OutlineRefusal::Locked)
+        );
+        assert!((doc.room_area(label).expect("an outline") - 12e6).abs() < 1e-3);
     }
 }

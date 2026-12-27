@@ -167,6 +167,7 @@ warn.room.crosses = The room's outline would cross itself, so it keeps its last 
 warn.room.not_closed = That curve is not closed, so the room keeps its last outline.
 warn.room.no_outline = This room has no outline to edit.
 warn.room.hole_out = A hole of the room would fall outside its outline, so the room keeps its last shape.
+warn.room.locked = This room is locked, so it keeps its last shape.
 error.wallfromcurves.straight = Only lines and polylines become walls; curved walls wait for OPO.
 error.wallfromcurves.not_level = This curve isn't level, so it can't be a wall.
 done.wallfromcurves.left_out = {0} curve(s) were left out: they are curved, or not level.
