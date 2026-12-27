@@ -44,6 +44,7 @@ mod command_jobs;
 mod command_line;
 mod corner;
 mod cplane_history;
+mod curtain_height;
 mod descriptions;
 mod desktop;
 mod dimension_edit;
