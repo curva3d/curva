@@ -1076,3 +1076,39 @@ fn part_text(table: &Lines, part: &[usize]) -> (String, usize, usize) {
     let totals = part.iter().filter(|&&at| at + table.total_rows >= n).count();
     (joined(&cells), headings, totals)
 }
+
+/// The point a table's bottom grip sits at when it is dragged to `to`: the table's bottom edge is
+/// the depth of its lines below its first line, and the grip keeps its place across the table's
+/// width. The height the drop writes is [`max_height_at`].
+#[must_use]
+pub fn bottom_grip(text: &crate::annotation::Text, lines: usize) -> Point {
+    let depth = text_depth(text, lines);
+    [0, 1, 2].map(|i| text.origin[i] - text.y[i] * depth)
+}
+
+/// The maximum height a table's bottom grip, dropped at `to`, sets: the whole lines the depth from
+/// the table's first line to `to` holds, so the table's parts break between lines. At least one
+/// line, so a grip dragged past the first line sets the least height rather than none.
+#[must_use]
+pub fn max_height_at(text: &crate::annotation::Text, to: Point) -> f64 {
+    let pitch = text.height * crate::annotation::LINE_SPACING;
+    let down = [0, 1, 2]
+        .map(|i| text.origin[i] - to[i])
+        .iter()
+        .zip(text.y)
+        .map(|(a, b)| a * b)
+        .sum::<f64>()
+        .max(0.0);
+    let lines = if down <= text.height {
+        1
+    } else {
+        ((down - text.height) / pitch).floor() as usize + 1
+    };
+    lines.max(1) as f64 * pitch
+}
+
+/// The depth of `lines` lines of a text below its first line's baseline, in model units.
+fn text_depth(text: &crate::annotation::Text, lines: usize) -> f64 {
+    let pitch = text.height * crate::annotation::LINE_SPACING;
+    (lines.max(1) - 1) as f64 * pitch + text.height
+}

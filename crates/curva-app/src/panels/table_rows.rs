@@ -65,6 +65,29 @@ impl Curva {
             self.set_table_mark(id, table::GROUP_KEY, flag(group));
         }
         self.table_level(ui, id, settings.view.level);
+        self.table_max_height(ui, id);
+    }
+
+    /// A table's maximum height, in model units: longer than that, it continues beside itself in
+    /// parts. Zero, the default, is no maximum.
+    fn table_max_height(&mut self, ui: &mut egui::Ui, id: u64) {
+        let held = self
+            .marks_of(id)
+            .and_then(|marks| marks.get(table::MAX_HEIGHT_KEY)?.parse::<f64>().ok())
+            .unwrap_or(0.0);
+        let mut value = held;
+        let label = self.text.render(&Message::new("ui.table.max_height"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            ui.add(
+                egui::DragValue::new(&mut value)
+                    .range(0.0..=1.0e7)
+                    .speed(10.0),
+            );
+        });
+        if value != held {
+            self.set_table_mark(id, table::MAX_HEIGHT_KEY, &value.to_string());
+        }
     }
 
     /// The level a table's rows are taken from, or every level.

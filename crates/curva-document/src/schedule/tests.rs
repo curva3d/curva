@@ -559,3 +559,88 @@ fn a_table_longer_than_its_maximum_height_continues_beside_itself_in_parts() {
     assert!((parts[0].1.origin[0] - main.origin[0] - step).abs() < 1e-6);
     assert!((parts[1].1.origin[0] - main.origin[0] - 2.0 * step).abs() < 1e-6);
 }
+
+/// The parts beside a table, by their number, with their texts.
+fn parts_beside(doc: &Document, table: u64) -> Vec<(usize, crate::annotation::Text)> {
+    let mut parts: Vec<(usize, crate::annotation::Text)> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.user_text.get(super::PART_OF_KEY).map(String::as_str) == Some(&table.to_string()))
+        .filter_map(|o| {
+            let index: usize = o.user_text.get(super::PART_KEY)?.parse().ok()?;
+            match &o.shape {
+                Shape::Annotation(Annotation::Text(text)) => Some((index, text.clone())),
+                _ => None,
+            }
+        })
+        .collect();
+    parts.sort_by_key(|(index, _)| *index);
+    parts
+}
+
+#[test]
+fn the_parts_go_with_the_change_that_made_the_table_longer_and_move_with_the_first_part() {
+    let mut doc = Document::default();
+    add_wall(&mut doc, 1000.0);
+    add_wall(&mut doc, 1100.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length");
+    doc.set_user_text(&[table], super::MAX_HEIGHT_KEY, "2400");
+    doc.refresh_schedules();
+    assert!(parts_beside(&doc, table).is_empty(), "four lines fit 2400 mm");
+
+    let before = doc.state().clone();
+    for n in 0..6 {
+        add_wall(&mut doc, 1200.0 + 50.0 * n as f64);
+    }
+    doc.record_change(before);
+    assert_eq!(parts_beside(&doc, table).len(), 2, "the longer table continues beside itself");
+
+    assert!(doc.undo());
+    assert!(parts_beside(&doc, table).is_empty(), "one undo takes the extra parts away");
+
+    assert!(doc.redo());
+    assert_eq!(parts_beside(&doc, table).len(), 2, "redo brings them back");
+    let before_moved = parts_beside(&doc, table).iter().map(|(_, t)| t.origin).collect::<Vec<_>>();
+
+    let before = doc.state().clone();
+    let mut moved = match &doc.state().objects.iter().find(|o| o.id == table).expect("the table").shape {
+        Shape::Annotation(Annotation::Text(text)) => text.clone(),
+        _ => panic!("a text"),
+    };
+    moved.origin = [moved.origin[0] + 5000.0, moved.origin[1], moved.origin[2]];
+    doc.replace_shape(table, Shape::Annotation(Annotation::Text(moved)));
+    doc.record_change(before);
+    let parts = parts_beside(&doc, table);
+    assert_eq!(parts.len(), 2);
+    assert!((parts[0].1.origin[0] - before_moved[0][0] - 5000.0).abs() < 1e-6, "the first part moves with the table");
+    assert!((parts[1].1.origin[0] - before_moved[1][0] - 5000.0).abs() < 1e-6, "the last part moves with the first");
+}
+
+#[test]
+fn a_bottom_grip_dropped_on_a_line_sets_a_maximum_height_of_whole_lines() {
+    use super::{bottom_grip, max_height_at};
+    use crate::annotation::{Text, TextAlign};
+    let text = Text {
+        content: String::new(),
+        origin: [0.0, 0.0, 0.0],
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        height: 250.0,
+        font: None,
+        align: TextAlign::Left,
+        style: 0,
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
+    };
+    // Six lines: the grip sits at the depth of the sixth line's baseline, 250 + 5 x 400 = 2250.
+    let grip = bottom_grip(&text, 6);
+    assert!((grip[1] + 2250.0).abs() < 1e-9, "{grip:?}");
+    // Dropped there, the grip sets six lines of 400 mm: 2400, and the table holds six lines.
+    assert!((max_height_at(&text, grip) - 2400.0).abs() < 1e-9);
+    // Dropped a little above the next line, it still holds the lines it passes: five.
+    assert!((max_height_at(&text, [0.0, -2000.0, 0.0]) - 2000.0).abs() < 1e-9);
+    // Dropped above the first line, it sets the least height: one line.
+    assert!((max_height_at(&text, [0.0, 100.0, 0.0]) - 400.0).abs() < 1e-9);
+}

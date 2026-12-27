@@ -1880,6 +1880,7 @@ ui.table.kind = Lists
 ui.table.heading = Heading row
 ui.table.totals = Totals line
 ui.table.group = Group objects of one size
+ui.table.max_height = Maximum height (0 for none)
 ui.table.level = Level
 ui.table.level_all = All levels
 ui.table.columns = Columns
