@@ -336,7 +336,10 @@ mod tests {
     /// Hand-worked, in millimetres: the sides are 1000 mm, so the path is 4000 mm long. With a
     /// gap of 0.005 mm the path is closed, and three items are at 0, 1/3 and 2/3 of it, so the
     /// second is at (1000 mm, 333.33 mm). With a gap of 5 mm it is open, and the three items are
-    /// at 0, half and the end, so the second is at (1000 mm, 1000 mm). The unit's tolerance is
+    /// at 0, half and the end. The open path runs three sides of 1000 mm and then the last run
+    /// from the corner (0, 1000) to the gap's end, which is √(5² + 1000²) = 1000.0125 mm long. Its
+    /// length is 4000.0125 mm, so the middle item is at 2000.00625 mm: 0.00625 mm past the corner
+    /// (1000, 1000) along the top side, at (999.99375 mm, 1000 mm). The unit's tolerance is
     /// 0.01 mm in mm, 1 mm in m, 0.0254 mm in in and 0.03048 mm in ft, so 0.005 mm closes in every
     /// unit and 5 mm opens in every unit. The check is the same in each unit, scaled.
     #[test]
@@ -366,7 +369,15 @@ mod tests {
                 "{unit:?} closed: {:?}",
                 closed[1]
             );
-            assert!(near(open[1], [side, side]), "{unit:?} open: {:?}", open[1]);
+            // The last run is √(gap² + side²) long, so the middle item is (run - side) / 2 short
+            // of the corner along the top side.
+            let run = (side * side + (5.0 * per_mm).powi(2)).sqrt();
+            let short = (run - side) / 2.0;
+            assert!(
+                near(open[1], [side - short, side]),
+                "{unit:?} open: {:?}",
+                open[1]
+            );
         }
     }
 
