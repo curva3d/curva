@@ -122,15 +122,23 @@ impl Made {
     }
 }
 
+/// Which object a re-hosted opening goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// The object that keeps the id of the wall it was cut from.
+    Kept(u64),
+    /// The object the make added, at this index (`add` first, then the derived shapes, in order).
+    Added(usize),
+}
+
 /// A change to objects' state rather than their shapes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
     /// Locks these objects.
     Lock(Vec<u64>),
-    /// Re-hosts openings on pieces this make added: each entry is an opening, its new distance
-    /// along the wall, and the index of the wall among the objects the make added (`add` first,
-    /// then the derived shapes, in order).
-    Rehost(Vec<(usize, u64, f64)>),
+    /// Re-hosts openings on the pieces of a cut wall: each entry is an opening, its new distance
+    /// along the wall, and the object it goes on.
+    Rehost(Vec<(Target, u64, f64)>),
     /// Unlocks every locked object.
     UnlockAll,
     /// Puts these objects in one new group.

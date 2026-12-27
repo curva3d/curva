@@ -1,10 +1,10 @@
 //! `Trim`: cuts curves with chosen cutters and removes the part clicked, as in Rhino. Each click
 //! trims at once, so later clicks see the curves as they now are; Enter ends it.
 
-use super::split_wall::{cut_wall, wall_path};
+use super::split_wall::{cut_made, cut_wall, wall_path};
 use crate::Message;
 use crate::commands::{curve_at, curves_of, cut_by};
-use crate::recipe::{Context, Derived, Edit, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Derived, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
 use curva_document::opo::{OpoObject, PATH};
 use curva_document::{Document, Shape};
 use curva_kernel::{Carry, Curve, Point, gap};
@@ -106,11 +106,20 @@ impl Trim {
             return Ok(None);
         };
         let own = segments(&old);
-        let cutters: Vec<Curve> = self
+        let mut cutters: Vec<Curve> = self
             .cutters(cx)
             .into_iter()
             .filter(|c| !own.contains(c))
             .collect();
+        // ExtendCuttingLines reaches a wall's cut as it does a curve's.
+        if cx.toggle(EXTEND_CUTTING_LINES)
+            && let Ok(target) = Curve::polyline(old.clone(), false)
+        {
+            cutters = cutters
+                .iter()
+                .map(|c| extended_cutter(c, &target))
+                .collect();
+        }
         let cut = cut_wall(doc, id, &cutters, &[])
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         let Some(cut) = cut else {
@@ -124,16 +133,17 @@ impl Trim {
                 gap_to_path(&a.1.inputs[PATH], at).total_cmp(&gap_to_path(&b.1.inputs[PATH], at))
             })
             .map_or(0, |(index, _)| index);
-        let mut remove = vec![id];
-        remove.extend(
-            cut.rehost
-                .iter()
-                .filter(|(index, _, _)| *index == doomed)
-                .map(|(_, opening, _)| *opening),
-        );
-        // The kept pieces are the derived shapes in order, so an opening's piece index drops by one
-        // past the removed piece.
-        let rehost = cut
+        let doomed_path = cut.pieces[doomed].inputs[PATH].clone();
+        let kept_paths: Vec<Vec<Point>> = cut
+            .pieces
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| *index != doomed)
+            .map(|(_, piece)| piece.inputs[PATH].clone())
+            .collect();
+        // The kept pieces are the pieces but the removed one, so an opening's piece index drops by
+        // one past it. The openings on the removed piece go with it, in `cut_made`.
+        let rehost: Vec<(usize, u64, f64)> = cut
             .rehost
             .iter()
             .filter(|(index, _, _)| *index != doomed)
@@ -145,32 +155,15 @@ impl Trim {
                 )
             })
             .collect();
-        let doomed_path = cut.pieces[doomed].inputs[PATH].clone();
-        let kept_paths: Vec<Vec<Point>> = cut
-            .pieces
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| *index != doomed)
-            .map(|(_, piece)| piece.inputs[PATH].clone())
-            .collect();
-        let derived = cut
+        let pieces: Vec<OpoObject> = cut
             .pieces
             .into_iter()
             .enumerate()
             .filter(|(index, _)| *index != doomed)
-            .map(|(_, piece)| Derived {
-                shape: Shape::Opo(piece),
-                from: id,
-                history: None,
-            })
+            .map(|(_, piece)| piece)
             .collect();
         Ok(Some(WallTrim {
-            made: Made {
-                remove,
-                derived,
-                edits: vec![Edit::Rehost(rehost)],
-                ..Made::default()
-            },
+            made: cut_made(doc, id, pieces, &rehost, 0),
             doomed: doomed_path,
             kept: kept_paths,
             old,
@@ -405,6 +398,151 @@ mod tests {
             })
             .collect();
         assert_eq!(lengths, vec![4000.0]);
+    }
+
+    /// A wall along x from `from` to `to`, as the document keeps it.
+    fn wall_along(doc: &mut Document, from: f64, to: f64) -> u64 {
+        use curva_architecture::walls::WALL_TYPE;
+        use curva_document::opo::{OpoObject, PATH};
+        doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[from, 0.0, 0.0], [to, 0.0, 0.0]]),
+        )
+    }
+
+    /// The length along x of the wall `id`, or None when it is gone.
+    fn span_of(doc: &Document, id: u64) -> Option<f64> {
+        use curva_document::opo::PATH;
+        let path = &doc.opo_object(id)?.inputs[PATH];
+        Some(path[path.len() - 1][0] - path[0][0])
+    }
+
+    /// A vertical cutter across the wall at `x`.
+    fn cutter_at(doc: &mut Document, x: f64) -> u64 {
+        doc.add(Curve::line([x, -500.0, 0.0], [x, 500.0, 0.0]).unwrap())
+    }
+
+    #[test]
+    fn a_trimmed_wall_keeps_its_id_name_and_colour_when_one_piece_is_left() {
+        let mut doc = Document::default();
+        let wall = wall_along(&mut doc, 0.0, 6000.0);
+        doc.rename(&[wall], "Hall");
+        doc.set_colour(&[wall], Some([1.0, 0.0, 0.0]));
+        let cutter = cutter_at(&mut doc, 2000.0);
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [1000.0, 0.0, 0.0]);
+        assert_eq!(span_of(&doc, wall), Some(4000.0));
+        let object = doc.state().objects.iter().find(|o| o.id == wall).unwrap();
+        assert_eq!(object.name, "Hall");
+        assert_eq!(object.colour, Some([1.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn of_several_pieces_the_longest_keeps_the_id_and_all_keep_the_name() {
+        use curva_architecture::walls::WALL_TYPE;
+        let mut doc = Document::default();
+        let wall = wall_along(&mut doc, 0.0, 6000.0);
+        doc.rename(&[wall], "Hall");
+        let first = cutter_at(&mut doc, 2000.0);
+        let second = cutter_at(&mut doc, 3500.0);
+        let mut processor = Processor::default();
+        doc.select(&[first, second]);
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [1000.0, 0.0, 0.0]);
+        // 0 to 2000 goes; 2000 to 3500 and 3500 to 6000 stay, and the longer one keeps the id.
+        assert_eq!(span_of(&doc, wall), Some(2500.0));
+        let others: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|id| {
+                *id != wall && doc.opo_object(*id).is_some_and(|w| w.opo_type == WALL_TYPE)
+            })
+            .collect();
+        assert_eq!(others.len(), 1);
+        assert_eq!(span_of(&doc, others[0]), Some(1500.0));
+        let piece = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == others[0])
+            .unwrap();
+        assert_eq!(piece.name, "Hall");
+    }
+
+    #[test]
+    fn an_opening_on_no_piece_goes_with_the_wall_it_was_in() {
+        use curva_architecture::doors::DOOR_TYPE;
+        use curva_document::opo::{Host, OpoObject};
+        let mut doc = Document::default();
+        let wall = wall_along(&mut doc, 0.0, 6000.0);
+        // Past the wall's end, so no piece of it holds the door.
+        let mut door = OpoObject::new(DOOR_TYPE);
+        door.host = Some(Host {
+            wall,
+            distance: 7000.0,
+            hinge_flipped: false,
+            swing_flipped: false,
+            at: None,
+        });
+        let door = doc.add_opo(door);
+        let cutter = cutter_at(&mut doc, 2000.0);
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [1000.0, 0.0, 0.0]);
+        assert!(doc.opo_object(door).is_none());
+        assert_eq!(span_of(&doc, wall), Some(4000.0));
+    }
+
+    #[test]
+    fn a_bent_wall_cutter_cuts_a_wall_once_at_its_corner() {
+        use curva_architecture::walls::WALL_TYPE;
+        use curva_document::opo::{OpoObject, PATH};
+        let mut doc = Document::default();
+        let wall = wall_along(&mut doc, 0.0, 6000.0);
+        // Its corner lies on the wall at 2000, so it crosses the wall once.
+        let bent = doc.add_opo(OpoObject::new(WALL_TYPE).with_input(
+            PATH,
+            vec![
+                [2000.0, -1000.0, 0.0],
+                [2000.0, 0.0, 0.0],
+                [3000.0, 1000.0, 0.0],
+            ],
+        ));
+        let mut processor = Processor::default();
+        doc.select(&[bent]);
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [1000.0, 0.0, 0.0]);
+        assert_eq!(span_of(&doc, wall), Some(4000.0));
+        let walls = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| {
+                doc.opo_object(o.id)
+                    .is_some_and(|w| w.opo_type == WALL_TYPE)
+            })
+            .count();
+        assert_eq!(walls, 2);
+    }
+
+    #[test]
+    fn a_wall_that_is_a_cutter_takes_its_new_path_after_a_trim() {
+        use super::Trim;
+        let trim = Trim::default();
+        let vertical = Curve::line([2000.0, -500.0, 0.0], [2000.0, 500.0, 0.0]).unwrap();
+        let whole = Curve::line([0.0; 3], [6000.0, 0.0, 0.0]).unwrap();
+        *trim.cutters.borrow_mut() = Some(vec![vertical.clone(), whole]);
+        trim.replace_cutter_wall(
+            &[[0.0; 3], [6000.0, 0.0, 0.0]],
+            &[vec![[0.0; 3], [2000.0, 0.0, 0.0]]],
+        );
+        let cutters = trim.cutters.borrow().clone().unwrap();
+        let kept = Curve::line([0.0; 3], [2000.0, 0.0, 0.0]).unwrap();
+        assert_eq!(cutters, vec![vertical, kept]);
     }
 
     fn length_of_all(doc: &Document) -> f64 {

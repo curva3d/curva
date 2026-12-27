@@ -61,11 +61,19 @@ pub(super) fn add_derived(
     .collect()
 }
 
-/// Re-hosts each opening on the object at its index in `added`, at its new distance along it.
-pub(super) fn rehost(doc: &mut Document, moves: Vec<(usize, u64, f64)>, added: &[u64]) {
-    for (index, opening, distance) in moves {
-        let Some(&wall) = added.get(index) else {
-            continue;
+/// Re-hosts each opening on the object it names, at its new distance along it.
+pub(super) fn rehost(
+    doc: &mut Document,
+    moves: Vec<(crate::recipe::Target, u64, f64)>,
+    added: &[u64],
+) {
+    for (target, opening, distance) in moves {
+        let wall = match target {
+            crate::recipe::Target::Kept(id) => id,
+            crate::recipe::Target::Added(index) => match added.get(index) {
+                Some(&id) => id,
+                None => continue,
+            },
         };
         doc.edit_opo(opening, |o| {
             if let Some(host) = o.host {

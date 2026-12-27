@@ -3,7 +3,7 @@
 //! centre lies on. Used by `Split` and `Trim`.
 
 use curva_architecture::doors::{self, DoorSize};
-use curva_architecture::wall_cut::{Piece, cut_path, place_openings};
+use curva_architecture::wall_cut::{Piece, cut_path, length_of, place_openings};
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::{self, WINDOW_TYPE};
 use curva_document::Document;
@@ -147,6 +147,60 @@ fn half_width(item: &OpoObject, unit: f64) -> f64 {
         .width
         .unwrap_or(fallback);
     width / unit / 2.0
+}
+
+/// What a wall cut into `pieces` becomes, for a make: its longest piece replaces the wall, so the
+/// wall keeps its id, name, colour and user text; the other pieces are new objects, with the look
+/// of the wall (`base` is how many derived objects the make has before these). The openings are
+/// re-hosted on the pieces they stand on, and an opening that stands on none is removed with
+/// the wall it was in.
+pub(crate) fn cut_made(
+    doc: &Document,
+    wall: u64,
+    pieces: Vec<OpoObject>,
+    rehost: &[(usize, u64, f64)],
+    base: usize,
+) -> crate::recipe::Made {
+    use crate::recipe::{Derived, Edit, Made, Target};
+    use curva_document::Shape;
+    let length = |piece: &OpoObject| piece.inputs.get(PATH).map_or(0.0, |p| length_of(p));
+    let longest = (0..pieces.len()).fold(0, |best, i| {
+        if length(&pieces[i]) > length(&pieces[best]) {
+            i
+        } else {
+            best
+        }
+    });
+    let mut made = Made::default();
+    let mut target = Vec::with_capacity(pieces.len());
+    let mut added = base;
+    for (i, piece) in pieces.iter().enumerate() {
+        if i == longest {
+            target.push(Target::Kept(wall));
+            made.replace.push((wall, Shape::Opo(piece.clone())));
+        } else {
+            target.push(Target::Added(added));
+            added += 1;
+            made.derived.push(Derived {
+                shape: Shape::Opo(piece.clone()),
+                from: wall,
+                history: None,
+            });
+        }
+    }
+    let kept: Vec<u64> = rehost.iter().map(|&(_, opening, _)| opening).collect();
+    made.remove.extend(
+        doc.hosted_by(wall)
+            .into_iter()
+            .filter(|opening| !kept.contains(opening)),
+    );
+    made.edits.push(Edit::Rehost(
+        rehost
+            .iter()
+            .map(|&(index, opening, distance)| (target[index], opening, distance))
+            .collect(),
+    ));
+    made
 }
 
 /// A wall object for one piece: the wall's own settings and level, on the piece's path.
