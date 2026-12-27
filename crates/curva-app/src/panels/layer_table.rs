@@ -9,6 +9,7 @@ mod row;
 use super::layers::tree_rows;
 use crate::layout::{Column, Columns};
 use crate::*;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// The table being drawn: where its cells go, the layer that is current, the entered detail
@@ -157,9 +158,10 @@ impl Curva {
     pub(super) fn layer_table(
         &mut self,
         ui: &mut egui::Ui,
-        layers: &[curva_document::Layer],
+        state: &curva_document::State,
         current: u64,
     ) {
+        let layers = state.layers.as_slice();
         let id = ui.scope_id().with("layer table");
         // What each column's widest cell measured last frame, for fitting a column to it.
         let widest_id = id.with("widest");
@@ -168,12 +170,6 @@ impl Curva {
         let mut table = self.layer_table_size(ui, id, current);
         let top = ui.cursor().min;
         self.layer_header(ui, &mut table, &last_widest);
-        // What the rows look up about layers (a parent's visibility, lock and parent), without
-        // copying the whole model every frame: that took most of a frame on large files.
-        let state = curva_document::State {
-            layers: layers.to_vec(),
-            ..curva_document::State::default()
-        };
         let sorted = self.sorted_layers(layers);
         let rows = self.listed_layers(&sorted);
         table.listed = rows.iter().map(|(layer, ..)| layer.id).collect();
@@ -183,7 +179,7 @@ impl Curva {
                 depth,
                 has_sublayers,
             };
-            self.layer_row(ui, &mut table, &listed, &state);
+            self.layer_row(ui, &mut table, &listed, state);
         }
         // Clear of the last row, for the bar that scrolls the columns.
         ui.add_space(ui_kit::ROW_GAP + ui_kit::SIDE_SCROLL);
@@ -193,16 +189,21 @@ impl Curva {
     }
 
     /// The layers in the order of the heading clicked, or the list's own.
-    fn sorted_layers(&self, layers: &[curva_document::Layer]) -> Vec<curva_document::Layer> {
+    /// Borrowed as it is when no heading is clicked, so an unsorted list is not copied.
+    fn sorted_layers<'a>(
+        &self,
+        layers: &'a [curva_document::Layer],
+    ) -> Cow<'a, [curva_document::Layer]> {
+        let Some((column, down)) = self.frames.layers_ui.sort else {
+            return Cow::Borrowed(layers);
+        };
+        let patterns = self.doc.state();
         let mut sorted = layers.to_vec();
-        if let Some((column, down)) = self.frames.layers_ui.sort {
-            let patterns = self.doc.state();
-            sorted.sort_by(|a, b| {
-                let order = cells::order(column, a, b, patterns);
-                if down { order.reverse() } else { order }
-            });
-        }
-        sorted
+        sorted.sort_by(|a, b| {
+            let order = cells::order(column, a, b, patterns);
+            if down { order.reverse() } else { order }
+        });
+        Cow::Owned(sorted)
     }
 
     /// The rows to show, each with its depth and whether it has sublayers: the search and the
