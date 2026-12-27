@@ -13,7 +13,7 @@ use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::Measure;
 use curva_document::levels::Levels;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, WidthError};
 use serde_json::Value;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -493,18 +493,61 @@ impl Curva {
             }
         };
         if let Some(value) = value.filter(|value| Some(value) != current.as_ref()) {
-            let name = &parameter.name;
-            // A library input changed on an object saved before versions moves it to the newest
-            // version, keeping the meaning it was drawn with.
-            self.edit_each(&chosen.ids, |object| {
-                let library = library_inputs::of(&object.opo_type);
-                if library.iter().any(|input| input.name == name) {
-                    library_versions::switch_to_current(&object.opo_type, &mut object.values);
+            self.store_setting(chosen, parameter, value);
+        }
+    }
+
+    /// Writes a setting's new value to the chosen objects: a door's or window's width goes through
+    /// the document, and the other values to each object.
+    fn store_setting(&mut self, chosen: &Chosen, parameter: &Parameter, value: Value) {
+        let name = &parameter.name;
+        // A door's or window's width goes through the document, which slides it along its wall
+        // to stay whole in its run, or refuses it with the reason, which the panel then shows.
+        let openings: Vec<u64> = chosen
+            .ids
+            .iter()
+            .copied()
+            .filter(|id| self.doc.opo_object(*id).is_some_and(|o| o.host.is_some()))
+            .collect();
+        let write = |object: &mut OpoObject| {
+            let library = library_inputs::of(&object.opo_type);
+            if library.iter().any(|input| input.name == name) {
+                library_versions::switch_to_current(&object.opo_type, &mut object.values);
+            }
+            let own = declared(object).into_iter().find(|p| p.name == *name);
+            let default = own.map_or(Value::Null, |p| p.default);
+            store(&mut object.values, name, value.clone(), &default);
+        };
+        if (name.as_str() == "nominal_width" || name.as_str() == "width")
+            && !openings.is_empty()
+            && let Some(metres) = value.as_f64()
+        {
+            let mut refused = None;
+            self.as_one_step(|doc| {
+                for id in &openings {
+                    if let Err(error) = doc.set_opening_width(*id, name, metres) {
+                        refused = Some(error);
+                    }
                 }
-                let own = declared(object).into_iter().find(|p| p.name == *name);
-                let default = own.map_or(Value::Null, |p| p.default);
-                store(&mut object.values, name, value.clone(), &default);
             });
+            if let Some(WidthError::WiderThanRun { width_mm }) = refused {
+                let line = self.text.render(&Message::with(
+                    "error.opening_width",
+                    vec![format!("{width_mm:.0}")],
+                ));
+                self.processor.note(line);
+            }
+            let rest: Vec<u64> = chosen
+                .ids
+                .iter()
+                .copied()
+                .filter(|id| !openings.contains(id))
+                .collect();
+            if !rest.is_empty() {
+                self.edit_each(&rest, write);
+            }
+        } else {
+            self.edit_each(&chosen.ids, write);
         }
     }
 
