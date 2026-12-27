@@ -10,7 +10,7 @@ A model is saved as a `.curva` file. It keeps the objects, layers, levels, style
 
 ## What goes out
 
-- **.3dm**, **DXF**, **IFC**: **Export** writes them. DXF text on sheets is being checked in this version.
+- **.3dm**, **DXF**, **DWG**, **IFC**, **STEP** (.stp), **STL**, **OBJ**, **PLY** and **SVG**: **Export** writes them. A DWG asks which AutoCAD version to write, from 2000 to 2018. **ExportSelected** writes only the chosen objects. DXF text on sheets is being checked in this version.
 - **PDF**: **ExportPDF** writes sheets and views.
 
 ## What does not go through
