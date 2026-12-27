@@ -31,25 +31,34 @@ Rhino yet; the commits on `check/block-gaps` are marked uncompiled.
 - **RenameBlock**: renames a definition; a taken name is refused. Test: `rename_changes_the_name_and_refuses_a_taken_one`.
 - **CountBlock**: says how many copies a block has and selects them all. Test: `count_selects_every_copy_of_the_block`.
 
+## Done on `check/block-gaps-2` (uncompiled)
+
+- **One undo step for a block edit.** The start records the undo mark and the state before the
+  edit in the document (not saved); saving squashes everything since the mark into one step;
+  `BlockEdit` no longer records undo itself. Undo during an edit stops at its start.
+- **Cancel.** `CancelBlockEdit` puts the model back to the state before the edit and drops the
+  edit's steps from the undo list.
+- **Saving the document during an edit** finishes the edit first, so the file never holds copies
+  standing in for a block. Autosave and the recovery copy (`write_copy`, which cannot change the
+  document) still write the edit as it stands: not fixed.
+- **Dimming.** Objects outside the block being edited draw as locked (grey) and cannot be
+  picked; they stay snappable. The outline cache redraws all objects when an edit starts or ends.
+- **Block preview.** While the base point is asked, the curves the block would hold show.
+- **Rotation rubber line.** The rotation prompt uses the same base-point preview as Scale, so it
+  gets the same rubber line. Not seen on screen yet.
+
 ## Still missing or wrong
 
-1. **One undo step for a whole block edit.** `BlockEdit` runs twice (start, save) and each run
-   records its own undo step, so one edit is two steps. The undo mark has to be kept in the
-   document between the two runs and squashed at save (`Document::undo_mark`, `squash_undo`).
-   Not done: the command is a new struct each run, so the mark must live in the document state.
-2. **The rest of the model is not dimmed while editing.** `start_block_edit` hides the instances
-   but nothing dims the other objects. Needs the viewport to draw objects outside the edit in a
-   dimmed colour: a curva-viewport change (outlines and style), not done here.
-3. **Rotation rubber line.** The rotation prompt previews the insertion point, but no line runs
-   from the point to the pointer. Needs a rubber-line preview in curva-viewport; not verified.
-4. **Block has no preview.** The base point is picked with no picture of the result. Not done.
-5. **Linked blocks** (out of scope here; they need files, so they are listed only):
+1. **Closing the window during an edit** is not checked here: a save from the close prompt
+   finishes the edit; discarding leaves the file as it was on disk.
+2. **Linked blocks** (out of scope here; they need files, so they are listed only):
    - a linked definition should reload when its `.curva` file changes:
      `Document::set_definition_objects` exists, but no watcher or reload command calls it;
    - `Document::embed_definition` exists, but no command runs it (the panel only).
    Needs: a file watcher or a reload step, and an `Embed` command.
-6. **The Blocks panel is not changed.** It already has rename and a count; the new
+3. **The Blocks panel is not changed.** It already has rename and a count; the new
    RenameBlock and CountBlock are command-line commands only. No new panel design was made (per
    the owner's instruction).
-7. **Rhino check not done.** Behaviour in Rhino 8 for the rotation pick, the scale pick, the
-   preview and RenameBlock/CountBlock still needs a look in Rhino 8 on this PC.
+4. **Rhino check not done.** Behaviour in Rhino 8 for the rotation pick, the scale pick, the
+   preview, the dimming, the one-step undo, and RenameBlock/CountBlock still needs a look in Rhino 8
+   on this PC.

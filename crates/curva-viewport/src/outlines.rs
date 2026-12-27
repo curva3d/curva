@@ -199,9 +199,11 @@ fn parts_of(state: &State, object: &Object) -> Vec<(Shape, u64)> {
 
 /// Whether what blocks draw from besides their own objects is the same in `held` as in `now`:
 /// the definitions, and for annotations inside them the unit, length display, layouts, hatch
-/// patterns and annotation styles.
+/// patterns and annotation styles. A block edit starting or ending also changes every object's
+/// look (what is outside the edit is dimmed), so it counts too.
 fn same_context(held: &State, now: &State) -> bool {
     held.blocks == now.blocks
+        && held.block_edit == now.block_edit
         && held.unit == now.unit
         && held.length_display == now.length_display
         && held.layouts == now.layouts
@@ -609,6 +611,15 @@ impl Outlines {
     }
 }
 
+/// Whether `object` is outside the block being edited in place. Such objects draw dimmed, as
+/// locked ones do, and cannot be picked while the edit is open; they stay there to snap to.
+fn outside_block_edit(state: &State, object: &Object) -> bool {
+    state
+        .block_edit
+        .as_ref()
+        .is_some_and(|edit| !edit.objects.contains(&object.id))
+}
+
 /// How an object's pieces draw: its colour, whether it is locked, its width and its dashes,
 /// and whether its outlines keep only the points their shape needs ([`crate::simplify`]).
 #[derive(Clone, Copy)]
@@ -637,7 +648,9 @@ impl Look {
             } else {
                 CURVE_COLOUR
             },
-            locked: object.locked || state.layer_locked(object.layer),
+            locked: object.locked
+                || state.layer_locked(object.layer)
+                || outside_block_edit(state, object),
             width: object.print_width.resolved(layer),
             dashes: crate::lines::kept_pattern(state.object_pattern(object)),
             coarse: false,

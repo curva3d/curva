@@ -186,6 +186,7 @@ pub(super) const ORDER: &[&str] = &[
     "Insert",
     "BlockManager",
     "BlockEdit",
+    "CancelBlockEdit",
     "ExplodeBlock",
     "ReplaceBlock",
     "RenameBlock",
