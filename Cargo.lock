@@ -1947,6 +1947,7 @@ dependencies = [
  "curva-document",
  "curva-ifc",
  "curva-kernel",
+ "curva-mesh",
  "geo",
  "ifc-lite-core",
  "opo-engine",

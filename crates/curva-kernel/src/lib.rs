@@ -11,6 +11,7 @@ use solidcore::query::api_queries::curve_closest_point;
 use solidcore::{Kernel, Point3, Vec3};
 use std::f64::consts::TAU;
 
+pub mod tangent_circle;
 mod vectors;
 #[allow(clippy::wildcard_imports)]
 pub use vectors::*;
