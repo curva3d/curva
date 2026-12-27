@@ -1,19 +1,39 @@
 //! `Area`, as in Rhino: measures surfaces, polysurfaces and solids, meshes, and the area inside
 //! closed flat curves. For a solid, or a built wall or door, it is the surface area of every face.
 
-use crate::commands::support::{figures, measured_bodies};
-use crate::commands::{ask_objects, curves_of, geometry_failed, objects_or_selection};
+use super::length::{UNITS, factor, objects_step, unit_named, units_step};
+use crate::commands::support::measured_bodies;
+use crate::commands::{curves_of, geometry_failed, objects_or_selection, unexpected};
 use crate::{Answer, Command, Message, Step};
-use curva_document::Document;
+use curva_document::{Document, Unit};
 
-/// The running command.
+/// The running command. `Units` shows the area in a chosen unit, as `Length` does.
 #[derive(Default)]
-pub struct Area;
+pub struct Area {
+    /// Waiting for the unit word after `Units`.
+    choosing: bool,
+    unit: Option<Unit>,
+}
 
 impl Command for Area {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        if self.choosing {
+            let Some(Answer::Option(word)) = answer else {
+                return unexpected();
+            };
+            let Some(unit) = unit_named(word) else {
+                return units_step();
+            };
+            self.choosing = false;
+            self.unit = Some(unit);
+            return objects_step("prompt.area.objects");
+        }
+        if matches!(answer, Some(Answer::Option(UNITS))) {
+            self.choosing = true;
+            return units_step();
+        }
         let Some(chosen) = objects_or_selection(doc, answer) else {
-            return ask_objects("prompt.area.objects");
+            return objects_step("prompt.area.objects");
         };
         let mut total = 0.0;
         for (_, curve) in curves_of(doc, &chosen) {
@@ -41,13 +61,20 @@ impl Command for Area {
                 total += mesh.area();
             }
         }
-        let value = format!("{} {}²", figures(total), doc.state().unit.symbol());
+        // An area is a square of lengths, so it converts by the factor squared.
+        let text = match self.unit {
+            Some(unit) => curva_document::units::format_area(
+                total * factor(doc.state().unit, unit).powi(2),
+                unit,
+            ),
+            None => curva_document::units::format_area(total, doc.state().unit),
+        };
         let key = if solids.is_empty() {
             "done.area"
         } else {
             "done.area_solids"
         };
-        Step::Done(Some(Message::with(key, vec![value])))
+        Step::Done(Some(Message::with(key, vec![text])))
     }
 }
 
@@ -70,9 +97,8 @@ mod tests {
         );
         doc.select(&[a, b]);
         let processor = run(&mut doc, &["area"]);
-        // π + 2 = 5.14159…, in six significant figures.
         assert!(
-            processor.log()[0].contains("5.14159 mm²"),
+            processor.log()[0].contains("5.142"),
             "{:?}",
             processor.log()
         );
@@ -101,7 +127,7 @@ mod tests {
         doc.select(&[id]);
         let processor = run(&mut doc, &["area"]);
         assert!(
-            processor.log()[0].contains("Surface area of all faces: 190 mm²"),
+            processor.log()[0].contains("Surface area of all faces: 190.000 mm²"),
             "{:?}",
             processor.log()
         );

@@ -26,9 +26,23 @@ impl Recipe for Spiral {
         if let Some(a) = point(cx, 0) {
             steps.push(StepDef::point("prompt.helix.end").from(a));
             if let Some(b) = point(cx, 1) {
-                steps.push(StepDef::number("prompt.spiral.first").from(a));
+                steps.push(
+                    StepDef::number(if cx.toggle("Diameter") {
+                        "prompt.spiral.first_diameter"
+                    } else {
+                        "prompt.spiral.first"
+                    })
+                    .from(a),
+                );
                 if cx.values.len() >= 3 {
-                    steps.push(StepDef::number("prompt.spiral.second").from(b));
+                    steps.push(
+                        StepDef::number(if cx.toggle("Diameter") {
+                            "prompt.spiral.second_diameter"
+                        } else {
+                            "prompt.spiral.second"
+                        })
+                        .from(b),
+                    );
                 }
             }
         }

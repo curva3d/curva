@@ -10,9 +10,11 @@ use curva_kernel::{Curve, Point, cross};
 
 mod distance;
 mod enter;
+mod escape;
 mod history;
 mod named_value;
 mod pointer;
+mod submit;
 use enter::let_go_of_picks;
 pub use history::HistoryLine;
 
@@ -414,15 +416,7 @@ impl Processor {
         self.error_lines.binary_search(&index).is_ok()
     }
 
-    /// Handles a line from the command line, including Enter on an empty line.
-    pub fn submit(&mut self, doc: &mut Document, typed: &str) {
-        self.submit_at(doc, typed, None);
-    }
-
-    /// As [`Self::submit`], with where the pointer aims in the model, if over a view: the running
-    /// command can read it with the answer (`Context::cursor`), so a typed amount goes on the
-    /// side the pointer is on, as in Rhino. Typed distances and angles held apply to it.
-    pub fn submit_at(&mut self, doc: &mut Document, typed: &str, cursor: Option<Point>) {
+    fn submit_line(&mut self, doc: &mut Document, typed: &str, cursor: Option<Point>) {
         let cursor = cursor.map(|at| self.constrained(doc, at));
         if let Some(active) = self.active.as_mut() {
             active.command.note_cursor(cursor);
