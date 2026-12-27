@@ -135,7 +135,10 @@ impl Recipe for Pipe {
             });
         }
         // Objects that are not curves, and points, cannot be piped: counted, and left unchanged.
-        let skipped = ids.len() - made.derived.len();
+        let skipped = ids
+            .iter()
+            .filter(|id| !made.derived.iter().any(|d| d.from == **id))
+            .count();
         if made.derived.is_empty() && skipped > 0 {
             return Err(Message::new("error.pipe_none"));
         }

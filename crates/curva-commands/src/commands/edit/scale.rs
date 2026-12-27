@@ -133,9 +133,10 @@ impl Recipe for Scale {
             .filter(|factor| factor.is_finite() && *factor >= SMALLEST_FACTOR)
             .collect();
         let Some(&first) = factors.first() else {
-            // Still asking for the factor: nothing to make yet. Only Enter without one is an error.
-            // Enter after the first answer only takes the default for the next step.
-            if cx.previewing || cx.values.len() < 2 || cx.values.last() != Some(&Value::Empty) {
+            // Still asking for the factor: nothing to make yet. Enter at the factor step itself,
+            // with no factor, is the only ending that is an error; Enter at the base point is an
+            // answer with its default, and the factor is still to come.
+            if cx.previewing || cx.values.len() < 3 || cx.values.last() != Some(&Value::Empty) {
                 return Ok(Made {
                     guides,
                     ..Made::default()
