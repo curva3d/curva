@@ -77,24 +77,24 @@ pub struct Lines {
 pub fn lines(doc: &Document, settings: &Settings<'_>) -> Lines {
     let fields = chosen(settings.schedule, settings.list);
     let types = types_of(settings.kinds);
-    let rows = tagged_rows(doc, &types, settings.schedule, &fields, &settings.view);
+    let rows = table_rows(doc, &types, settings.schedule, &fields, &settings.view);
     let heading_rows = usize::from(settings.heading);
-    let everything: Vec<Vec<String>> = rows.iter().map(|(_, cells)| cells.clone()).collect();
-    let shown: Vec<Tagged> = rows
-        .into_iter()
+    let take = if settings.rows == 0 {
+        usize::MAX
+    } else {
+        settings.rows
+    };
+    let shown: Vec<TableRow> = rows
+        .iter()
         .skip(settings.from)
-        .take(if settings.rows == 0 {
-            usize::MAX
-        } else {
-            settings.rows
-        })
+        .take(take)
+        .cloned()
         .collect();
-    let objects: Vec<Option<u64>> = shown.iter().map(|(id, _)| *id).collect();
-    let shown: Vec<Vec<String>> = shown.into_iter().map(|(_, cells)| cells).collect();
+    let objects: Vec<Option<u64>> = shown.iter().map(|row| row.id).collect();
     // Only the last part of a table shows its totals line, and it sums the whole table.
-    let last = settings.from + shown.len() >= everything.len();
-    let total_rows = usize::from(settings.totals && last && !everything.is_empty());
-    let totals_line = (total_rows == 1).then(|| totals_row(&fields, &everything));
+    let last = settings.from + shown.len() >= rows.len();
+    let total_rows = usize::from(settings.totals && last && !rows.is_empty());
+    let totals_line = (total_rows == 1).then(|| totals_row(&fields, &rows));
     let mut cells: Vec<Vec<String>> = Vec::new();
     if settings.heading {
         cells.push(
@@ -104,7 +104,7 @@ pub fn lines(doc: &Document, settings: &Settings<'_>) -> Lines {
                 .collect(),
         );
     }
-    cells.extend(shown);
+    cells.extend(shown.into_iter().map(|row| row.cells));
     cells.extend(totals_line);
     Lines {
         cells,

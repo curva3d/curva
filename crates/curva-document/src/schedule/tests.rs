@@ -1,6 +1,6 @@
 use super::{
-    FIELDS_KEY, HEADING_KEY, KINDS_KEY, NUMBER_KEY, SCHEDULE_KEY, Settings, TABLE_KEY, View,
-    builds_on_this_thread, chosen, compare_cells, lines, numbering, renumbering, table_csv,
+    FIELDS_KEY, HEADING_KEY, KINDS_KEY, NUMBER_KEY, SCHEDULE_KEY, Settings, TABLE_KEY, TableRow,
+    View, builds_on_this_thread, chosen, compare_cells, lines, numbering, renumbering, table_csv,
     types_of, words,
 };
 use crate::annotation::{Annotation, Text, TextAlign};
@@ -247,18 +247,47 @@ fn renumbering_all_reads_the_plan_left_to_right_and_top_to_bottom() {
     );
 }
 
+/// A walls row with one count and one raw length: its cell shows the length to three places, and its
+/// sum is the raw length, so the totals line can add it unrounded.
+fn wall_length_row(fields: &[&crate::schedule_fields::Field], length: f64) -> TableRow {
+    let at = |key: &str| fields.iter().position(|field| field.key == key).unwrap();
+    let mut cells = vec![String::new(); fields.len()];
+    cells[at("count")] = "1".to_owned();
+    cells[at("length")] = format!("{length:.3}");
+    let mut sums = vec![None; fields.len()];
+    sums[at("length")] = Some(length);
+    TableRow {
+        id: None,
+        cells,
+        sums,
+    }
+}
+
 #[test]
 fn the_totals_line_sums_length_as_well_as_area_and_volume() {
+    // Lengths of 3 m and 2.5 m total 5.5 m, shown to three places as 5.500.
     let fields: Vec<&crate::schedule_fields::Field> =
         crate::schedule_fields::fields_of("walls").iter().collect();
     let at = |key: &str| fields.iter().position(|field| field.key == key).unwrap();
-    let mut first = vec![String::new(); fields.len()];
-    first[at("length")] = "3.00".to_owned();
-    first[at("count")] = "1".to_owned();
-    let mut second = first.clone();
-    second[at("length")] = "2.50".to_owned();
-    let total = crate::schedule::totals_row(&fields, &[first, second]);
-    assert_eq!(total[at("length")], "5.50");
+    let rows = [wall_length_row(&fields, 3.0), wall_length_row(&fields, 2.5)];
+    let total = crate::schedule::totals_row(&fields, &rows);
+    assert_eq!(total[at("length")], "5.500");
+}
+
+#[test]
+fn a_total_adds_the_raw_lengths_and_rounds_only_when_shown() {
+    // Two walls of 1.0004 m each show as 1.000. Adding the shown cells would give 2.000, but the
+    // raw lengths total 2.0008 m, which shows as 2.001.
+    let fields: Vec<&crate::schedule_fields::Field> =
+        crate::schedule_fields::fields_of("walls").iter().collect();
+    let at = |key: &str| fields.iter().position(|field| field.key == key).unwrap();
+    let rows = [
+        wall_length_row(&fields, 1.0004),
+        wall_length_row(&fields, 1.0004),
+    ];
+    assert_eq!(rows[0].cells[at("length")], "1.000");
+    let total = crate::schedule::totals_row(&fields, &rows);
+    assert_eq!(total[at("length")], "2.001");
 }
 
 #[test]
@@ -339,7 +368,11 @@ fn hand_set_widths_and_alignments_survive_an_update_of_the_table() {
     let wall = add_wall(&mut doc, 3000.0);
     let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
     doc.refresh_schedules();
-    doc.set_table_columns(table, &[None, Some(5000.0), None], &[TextAlign::Left, TextAlign::Right, TextAlign::Centre]);
+    doc.set_table_columns(
+        table,
+        &[None, Some(5000.0), None],
+        &[TextAlign::Left, TextAlign::Right, TextAlign::Centre],
+    );
     let columns_of = |doc: &Document| {
         doc.state()
             .objects
@@ -414,7 +447,11 @@ fn a_table_that_carries_on_keeps_the_heading_and_leaves_out_the_rows_above() {
     assert_eq!(carried.lines().next(), all.lines().next());
     assert_eq!(carried.lines().count() + 1, all.lines().count());
     // The totals line sums the whole table, 6 m, on the carried part too.
-    assert!(all.lines().last().is_some_and(|line| line.contains("6.000")));
+    assert!(
+        all.lines()
+            .last()
+            .is_some_and(|line| line.contains("6.000"))
+    );
     assert_eq!(carried.lines().last(), all.lines().last());
     doc.set_table_from(table, 0);
     assert_eq!(content_of(&doc, table), all);
@@ -463,7 +500,12 @@ fn a_columns_width_alignment_and_heading_are_set_by_hand_and_seen_in_its_row() {
     assert_eq!(length.title, "Len");
     let count = columns.iter().find(|c| c.key == "count").expect("count");
     assert_eq!(count.align, TextAlign::Centre);
-    assert!(content_of(&doc, table).lines().next().is_some_and(|heading| heading.contains("Len")));
+    assert!(
+        content_of(&doc, table)
+            .lines()
+            .next()
+            .is_some_and(|heading| heading.contains("Len"))
+    );
     doc.set_table_column_hidden(table, "count", true);
     let hidden = doc.table_columns_of(table);
     let count = hidden.iter().find(|c| c.key == "count").expect("count");
@@ -489,8 +531,16 @@ fn a_second_sheet_carries_on_from_the_last_row_the_first_one_shows_and_follows_i
     // The heading, then the third wall alone, and the totals of the whole table, 6 m.
     let rest = content_of(&doc, second);
     assert_eq!(rest.lines().count(), 3);
-    assert!(rest.lines().nth(1).is_some_and(|line| line.contains("3.000")));
-    assert!(rest.lines().last().is_some_and(|line| line.contains("6.000")));
+    assert!(
+        rest.lines()
+            .nth(1)
+            .is_some_and(|line| line.contains("3.000"))
+    );
+    assert!(
+        rest.lines()
+            .last()
+            .is_some_and(|line| line.contains("6.000"))
+    );
     // The first sheet shows all its rows: nothing is left for the second, which keeps its heading
     // and the totals line.
     doc.set_table_rows(first, 0);
@@ -510,9 +560,17 @@ fn a_name_or_number_typed_into_a_cell_goes_to_its_object_and_the_rest_is_refused
     assert_eq!(doc.set_table_cell(table, 1, 1, "D01"), Ok(()));
     doc.refresh_schedules();
     let shown = content_of(&doc, table);
-    assert!(shown.lines().nth(1).is_some_and(|line| line.starts_with("Party") && line.contains("D01")));
+    assert!(
+        shown
+            .lines()
+            .nth(1)
+            .is_some_and(|line| line.starts_with("Party") && line.contains("D01"))
+    );
     // The length is worked out from the wall, so it is refused with the reason.
-    assert_eq!(doc.set_table_cell(table, 1, 2, "5000"), Err(super::CELL_WORKED_OUT));
+    assert_eq!(
+        doc.set_table_cell(table, 1, 2, "5000"),
+        Err(super::CELL_WORKED_OUT)
+    );
     // The heading and the totals line are not objects.
     assert!(doc.set_table_cell(table, 0, 0, "x").is_err());
     // Two walls of one length, grouped into one line, are several objects: refused.
@@ -522,7 +580,10 @@ fn a_name_or_number_typed_into_a_cell_goes_to_its_object_and_the_rest_is_refused
     let joined = place_table(&mut grouped_doc, "Walls=IfcWall", "walls", "name,length");
     grouped_doc.set_user_text(&[joined], super::GROUP_KEY, "1");
     grouped_doc.refresh_schedules();
-    assert_eq!(grouped_doc.set_table_cell(joined, 1, 0, "x"), Err(super::CELL_JOINED));
+    assert_eq!(
+        grouped_doc.set_table_cell(joined, 1, 0, "x"),
+        Err(super::CELL_JOINED)
+    );
 }
 
 #[test]
@@ -531,8 +592,14 @@ fn a_cell_wraps_at_words_inside_its_column_in_a_millimetre_and_a_metre_model() {
     let mm = |text: &str| 150.0 * text.chars().count() as f64;
     let metres = |text: &str| 0.15 * text.chars().count() as f64;
     let words = ["Party", "wall", "north"];
-    assert_eq!(super::wrap_text("Party wall north", Some(1000.0), &mm), words);
-    assert_eq!(super::wrap_text("Party wall north", Some(1.0), &metres), words);
+    assert_eq!(
+        super::wrap_text("Party wall north", Some(1000.0), &mm),
+        words
+    );
+    assert_eq!(
+        super::wrap_text("Party wall north", Some(1.0), &metres),
+        words
+    );
     // A word wider than the column breaks: 20 characters in 6 give 6, 6, 6 and 2.
     assert_eq!(
         super::wrap_text("Supercalifragilistic", Some(1000.0), &mm),
@@ -549,7 +616,10 @@ fn a_cell_wraps_at_words_inside_its_column_in_a_millimetre_and_a_metre_model() {
             vec!["north".to_owned(), String::new()],
         ]
     );
-    assert_eq!(super::wrap_cells(&row, &[Some(1.0), None], &metres), wrapped);
+    assert_eq!(
+        super::wrap_cells(&row, &[Some(1.0), None], &metres),
+        wrapped
+    );
 }
 
 #[test]
