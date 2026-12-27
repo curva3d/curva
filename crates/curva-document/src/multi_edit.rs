@@ -267,3 +267,38 @@ mod tests {
         assert!(placement(&doc, &[a, 999_999]).level.is_some());
     }
 }
+
+/// The value OPO keeps for a typed entry of a setting of `kind`, in the model's `unit`: a length
+/// is typed in that unit and kept in metres; an angle is kept in degrees and a number as typed;
+/// an integer must be whole; a yes or no becomes a boolean; text is kept as typed. Any other kind
+/// is refused, with the reason in words.
+pub fn stored_value(
+    kind: &str,
+    typed: &str,
+    unit: crate::Unit,
+) -> Result<serde_json::Value, String> {
+    let text = typed.trim();
+    let number = || {
+        text.parse::<f64>()
+            .map_err(|_| format!("\"{text}\" is not a number"))
+    };
+    match kind {
+        "length" => Ok(serde_json::json!(number()? * unit.millimetres() / 1000.0)),
+        "angle" | "number" => Ok(serde_json::json!(number()?)),
+        "integer" => {
+            let n = number()?;
+            if n.fract() == 0.0 {
+                Ok(serde_json::json!(n as i64))
+            } else {
+                Err(format!("\"{text}\" is not a whole number"))
+            }
+        }
+        "boolean" => match text.to_ascii_lowercase().as_str() {
+            "yes" | "true" => Ok(serde_json::json!(true)),
+            "no" | "false" => Ok(serde_json::json!(false)),
+            _ => Err(format!("\"{text}\" is not yes or no")),
+        },
+        "text" | "choice" => Ok(serde_json::json!(text)),
+        other => Err(format!("a {other} cannot be typed")),
+    }
+}

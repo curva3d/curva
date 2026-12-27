@@ -540,27 +540,27 @@ impl Curva {
                                 .map_or_else(|| other.to_string(), str::to_owned),
                         };
                         let before = text.clone();
+                        if kind.is_none() {
+                            ui.label(self.text.render(&Message::new("ui.multi.no_kind")));
+                        }
                         let response = ui
                             .add(egui::TextEdit::singleline(&mut text).hint_text(varies.as_str()));
                         if response.lost_focus() && text != before && !text.trim().is_empty() {
-                            self.doc
-                                .set_many_value(ids, &key, &typed_value(text.trim()));
+                            // The typed text is converted by the setting's kind; a key with no
+                            // known kind, or text that does not fit it, changes nothing.
+                            if let Some(k) = kind.as_deref()
+                                && let Ok(value) = curva_document::multi_edit::stored_value(
+                                    k,
+                                    text.trim(),
+                                    self.doc.state().unit,
+                                )
+                            {
+                                self.doc.set_many_value(ids, &key, &value);
+                            }
                         }
                     }
                 }
             });
         }
-    }
-}
-
-/// Typed words as a value: a number, a yes or no, or else the words.
-fn typed_value(text: &str) -> serde_json::Value {
-    if let Ok(n) = text.parse::<f64>() {
-        return serde_json::json!(n);
-    }
-    match text.to_ascii_lowercase().as_str() {
-        "yes" | "true" => serde_json::json!(true),
-        "no" | "false" => serde_json::json!(false),
-        _ => serde_json::json!(text),
     }
 }
