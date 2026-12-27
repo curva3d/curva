@@ -29,6 +29,7 @@ error.sectiondraw.notline = That is not a section line
 done.sectiondraw = Section drawn: {0} cut outlines and {1} edges beyond.
 prompt.wall.start = Start of wall
 prompt.wall.next = Next corner of wall
+prompt.wall.more = Next corner of wall. Press Enter when done
 prompt.wallrectangle.first = First corner of the walls
 prompt.wallrectangle.opposite = Opposite corner
 prompt.wallfromcurves.curves = Select lines and polylines for walls

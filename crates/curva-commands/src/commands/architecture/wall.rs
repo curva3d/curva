@@ -8,7 +8,7 @@
 //! the first point.
 
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run_with, run_points};
 use curva_architecture::levels::values_on_level;
 use curva_architecture::wall_types::{DEFAULT_NAME, wall_type_values, wall_types};
 use curva_architecture::walls::{Alignment, Detail, Run, WALL_TYPE, WallSettings, build_runs};
@@ -144,7 +144,13 @@ impl Recipe for Wall {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = point_run(cx, "prompt.wall.start", "prompt.wall.next", 2);
+        let mut steps = point_run_with(
+            cx,
+            "prompt.wall.start",
+            "prompt.wall.next",
+            "prompt.wall.more",
+            2,
+        );
         // Without Chain the command is one wall: it ends at the second point.
         let single = !cx.toggle(CHAIN) && run_points(cx).len() >= 2;
         if single || closes_on_start(&run_points(cx)) {
@@ -374,6 +380,14 @@ mod tests {
             .flat_map(|i| doc.instance_shapes(&i))
             .filter_map(|(s, _)| s.body().map(|b| b.volume().unwrap()))
             .collect()
+    }
+
+    #[test]
+    fn after_two_corners_the_prompt_says_enter_ends_the_wall() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["wall", "0,0", "5000,0"]);
+        let question = processor.question().unwrap_or_default();
+        assert!(question.contains("Press Enter"), "{question}");
     }
 
     #[test]
