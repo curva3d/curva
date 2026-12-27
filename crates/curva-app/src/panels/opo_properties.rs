@@ -156,6 +156,7 @@ impl Curva {
         self.roof_edge_row(ui, id, opo);
         self.roof_type_row(ui, id, opo);
         self.roof_overhang_row(ui, id, opo);
+        self.roof_slope_row(ui, id, opo);
         if opo.opo_type == WALL_TYPE
             || opo.opo_type == SLAB_TYPE
             || opo.opo_type == curva_architecture::roofs::ROOF_TYPE
@@ -279,6 +280,37 @@ impl Curva {
             .filter(|m| !m.is_empty())
         {
             ui.label(message);
+        }
+    }
+
+    /// A roof's slope in degrees, the same setting the Roof command takes. Changing it puts the roof
+    /// back in angle mode, as the command does.
+    fn roof_slope_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type != curva_architecture::roofs::ROOF_TYPE {
+            return;
+        }
+        let before = opo
+            .values
+            .get("slope")
+            .and_then(Value::as_f64)
+            .unwrap_or(curva_architecture::roofs::DEFAULT_SLOPE);
+        let mut slope = before;
+        let label = self.text.render(&Message::new("ui.roof.slope"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            ui.add(
+                egui::DragValue::new(&mut slope)
+                    .range(
+                        curva_architecture::roofs::MIN_SLOPE..=curva_architecture::roofs::MAX_SLOPE,
+                    )
+                    .speed(0.1)
+                    .suffix("\u{00b0}"),
+            );
+        });
+        if slope != before {
+            self.doc.edit_opo(id, |o| {
+                curva_architecture::roofs::set_slope(&mut o.values, slope);
+            });
         }
     }
 

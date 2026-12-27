@@ -2152,6 +2152,7 @@ ui.roof.edge = Edge
 ui.roof.set_edge = Set this edge
 ui.roof.gable = Gable
 ui.roof.overhang = Overhang
+ui.roof.slope = Slope
 ui.roof.type = Type
 ui.roof.type.shed = Shed
 ui.roof.type.gable = Gable
