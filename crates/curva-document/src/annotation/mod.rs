@@ -24,7 +24,7 @@ pub use leader::*;
 pub use linear::*;
 pub use ordinate::*;
 pub use radial::*;
-pub use sheet_measure::through_detail;
+pub use sheet_measure::{SheetDetails, through_detail, through_details};
 pub use style::*;
 pub use text::*;
 

@@ -7,35 +7,60 @@ use super::Dimension;
 use crate::State;
 use curva_kernel::Point;
 
-/// The model length, in the model's own unit, that a dimension on sheet `space` measures through a detail,
-/// or None when its two points are not both inside one parallel detail on that sheet (a perspective detail
-/// has no scale, and a point outside every detail leaves the paper length).
+/// The parallel details of one sheet, each with its scale and the box its frame's points make, read
+/// once so that every dimension on the sheet is measured against the same boxes.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SheetDetails {
+    frames: Vec<(f64, [f64; 2], [f64; 2])>,
+}
+
+impl SheetDetails {
+    /// The parallel details of sheet `space`, in the order the sheet lists them. A perspective
+    /// detail, one without a scale and one whose frame has no points are left out.
+    #[must_use]
+    pub fn of(state: &State, space: Option<u64>) -> Self {
+        let Some(layout) = state.layouts.iter().find(|l| Some(l.id) == space) else {
+            return Self::default();
+        };
+        let frames = layout
+            .details
+            .iter()
+            .filter(|d| d.projection != "Perspective")
+            .filter_map(|d| {
+                let scale = d.scale.filter(|s| *s > 0.0)?;
+                let points = state
+                    .object(d.frame)
+                    .and_then(|o| o.curve())
+                    .and_then(|c| c.sample().ok())?;
+                let (low, high) = bounds(&points)?;
+                Some((scale, low, high))
+            })
+            .collect();
+        Self { frames }
+    }
+}
+
+/// The model length, in the model's own unit, that a dimension on sheet `space` measures through a
+/// detail, or None when its two points are not both inside one parallel detail on that sheet.
 #[must_use]
 pub fn through_detail(state: &State, dimension: &Dimension, space: Option<u64>) -> Option<f64> {
+    through_details(state, &SheetDetails::of(state, space), dimension, space)
+}
+
+/// As [`through_detail`], against the details already read for the sheet.
+#[must_use]
+pub fn through_details(
+    state: &State,
+    details: &SheetDetails,
+    dimension: &Dimension,
+    space: Option<u64>,
+) -> Option<f64> {
     let layout = state.layouts.iter().find(|l| Some(l.id) == space)?;
-    for detail in &layout.details {
-        if detail.projection == "Perspective" {
-            continue;
-        }
-        let Some(scale) = detail.scale.filter(|s| *s > 0.0) else {
-            continue;
-        };
-        let Some(points) = state
-            .object(detail.frame)
-            .and_then(|o| o.curve())
-            .and_then(|c| c.sample().ok())
-        else {
-            continue;
-        };
-        let Some((low, high)) = bounds(&points) else {
-            continue;
-        };
-        if inside(dimension.first, low, high) && inside(dimension.second, low, high) {
-            let paper_mm = dimension.value() * layout.unit.millimetres();
-            return Some(paper_mm / scale / state.unit.millimetres());
-        }
-    }
-    None
+    let (scale, _, _) = details.frames.iter().find(|(_, low, high)| {
+        inside(dimension.first, *low, *high) && inside(dimension.second, *low, *high)
+    })?;
+    let paper_mm = dimension.value() * layout.unit.millimetres();
+    Some(paper_mm / scale / state.unit.millimetres())
 }
 
 /// The lowest and highest corners of the points' box, in the sheet's plane.
