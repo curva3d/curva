@@ -146,6 +146,10 @@ pub(crate) fn set_size(doc: &mut Document, id: u64, part: Part, mm: f64) -> bool
         return false;
     }
     let metres = mm / 1000.0;
+    // A width slides the opening to stay whole in its wall run, or is refused, as Properties does.
+    if part == Part::Width {
+        return doc.set_opening_width(id, key, metres).is_ok();
+    }
     doc.edit_opo(id, |o| {
         o.values.insert(key.to_owned(), json!(metres));
     });

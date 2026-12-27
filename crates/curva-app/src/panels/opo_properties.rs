@@ -280,6 +280,14 @@ impl Curva {
     /// The settings the objects `ids` share, in OPO's groups, `part` of them, with the hinge and
     /// swing of doors after the ones that shape them; nothing unless all of them are OPO's.
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, ids: &[u64], part: Part) {
+        // A width refused for not fitting its wall run, shown until the next change.
+        if let Some(reason) = ui
+            .ctx()
+            .memory(|m| m.data.get_temp::<String>(egui::Id::new("opening-refusal")))
+            .filter(|reason| !reason.is_empty())
+        {
+            ui.colored_label(ui.visuals().warn_fg_color, reason);
+        }
         let Some(chosen) = Chosen::of(&self.doc, ids) else {
             return;
         };
@@ -494,48 +502,51 @@ impl Curva {
         };
         if let Some(value) = value.filter(|value| Some(value) != current.as_ref()) {
             let name = &parameter.name;
-            // A door's or window's width slides it along its wall to keep it whole in its run, as
-            // the wall's rebuild does; a width that fits no run is refused, and left as it was.
-            let unit = self.doc.state().unit.millimetres();
-            let wall_paths: std::collections::BTreeMap<u64, Vec<curva_kernel::Point>> = chosen
+            // A door's or window's width goes through the document, which slides it along its wall
+            // to stay whole in its run, or refuses it with the reason, which the panel then shows.
+            let openings: Vec<u64> = chosen
                 .ids
                 .iter()
-                .filter_map(|id| self.doc.opo_object(*id).and_then(|o| o.host))
-                .filter_map(|host| {
-                    let path = self.doc.opo_object(host.wall)?.inputs.get(PATH)?.clone();
-                    Some((host.wall, path))
-                })
+                .copied()
+                .filter(|id| self.doc.opo_object(*id).is_some_and(|o| o.host.is_some()))
                 .collect();
-            self.edit_each(&chosen.ids, |object| {
+            let write = |object: &mut OpoObject| {
                 let library = library_inputs::of(&object.opo_type);
                 if library.iter().any(|input| input.name == name) {
                     library_versions::switch_to_current(&object.opo_type, &mut object.values);
                 }
                 let own = declared(object).into_iter().find(|p| p.name == *name);
                 let default = own.map_or(Value::Null, |p| p.default);
-                let previous = object.values.get(name).cloned();
                 store(&mut object.values, name, value.clone(), &default);
-                if name.as_str() == "nominal_width"
-                    && let Some(host) = object.host
-                    && let Some(path) = wall_paths.get(&host.wall)
-                {
-                    match curva_document::opo::slide_for_width(path, object, unit, host.distance) {
-                        Some(distance) => {
-                            if let Some(host) = object.host.as_mut() {
-                                host.distance = distance;
-                            }
+            };
+            if (name.as_str() == "nominal_width" || name.as_str() == "width")
+                && !openings.is_empty()
+                && let Some(metres) = value.as_f64()
+            {
+                let mut refused = None;
+                self.as_one_step(|doc| {
+                    for id in &openings {
+                        if let Err(reason) = doc.set_opening_width(*id, name, metres) {
+                            refused = Some(reason);
                         }
-                        None => match previous {
-                            Some(old) => {
-                                object.values.insert(name.to_owned(), old);
-                            }
-                            None => {
-                                object.values.remove(name);
-                            }
-                        },
                     }
+                });
+                ui.ctx().memory_mut(|m| {
+                    m.data
+                        .insert_temp(egui::Id::new("opening-refusal"), refused.unwrap_or_default());
+                });
+                let rest: Vec<u64> = chosen
+                    .ids
+                    .iter()
+                    .copied()
+                    .filter(|id| !openings.contains(id))
+                    .collect();
+                if !rest.is_empty() {
+                    self.edit_each(&rest, &write);
                 }
-            });
+            } else {
+                self.edit_each(&chosen.ids, &write);
+            }
         }
     }
 
