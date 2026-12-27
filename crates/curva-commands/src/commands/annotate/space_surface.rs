@@ -261,7 +261,10 @@ mod tests {
         processor.submit(&mut doc, "Surface");
         doc.select_faces(&[(solid, side)]);
         processor.submit(&mut doc, "");
-        assert!(space_labels(&doc).is_empty(), "a side face is not flat and level");
+        assert!(
+            space_labels(&doc).is_empty(),
+            "a side face is not flat and level"
+        );
         assert!(
             processor.history().iter().any(|line| line.error),
             "the refusal is said on the command line"

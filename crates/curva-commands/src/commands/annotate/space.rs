@@ -18,11 +18,11 @@ use curva_document::Shape;
 use curva_document::annotation::{Annotation, Hatch as Fill, Text, TextAlign};
 use curva_document::room_spaces::{ROOM_KEY, ROOM_LEVEL_KEY, level_text, point_text};
 use curva_document::rooms::{Room, all_rooms, level_walls, room_at, spatial_curves};
-use curva_document::spatial::spatial_outlines;
 use curva_document::spaces::{
     AREA_BUILT, AREA_KEY, DEFAULT_TEMPLATE, HEIGHT_KEY, LEVEL_KEY, LabelFacts, NAME_KEY,
     OUTLINE_KEY, TEMPLATE_KEY, centre, hole_key, label_words,
 };
+use curva_document::spatial::spatial_outlines;
 use curva_kernel::{Curve, Point};
 
 const NAME_OPTION: &str = "Name";
