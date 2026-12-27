@@ -645,7 +645,7 @@ mod tests {
             &["window", "height", "600", "sill", "2000", "2000,300", ""],
         );
         let state = doc.state();
-        let objects: Vec<&curva_document::Object> = state.objects.iter().collect();
+        let objects: Vec<&curva_document::Object> = state.objects.iter().map(|o| &**o).collect();
         assert_eq!(objects.len(), 2, "a wall and a window");
         let keep = |_: &[curva_kernel::Point]| true;
         let low = curva_viewport::print::plan::placed_sheet_cut(
