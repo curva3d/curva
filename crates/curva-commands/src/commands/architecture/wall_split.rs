@@ -8,7 +8,7 @@ use crate::commands::arguments::objects;
 use crate::recipe::{Context, Derived, Edit, Made, OptionDef, Recipe, StepDef, Value, run_points};
 use curva_architecture::doors::{DoorSize, FIT_WIDTH_MM};
 use curva_architecture::walls::WALL_TYPE;
-use curva_document::opo::{Host, OpoObject, PATH};
+use curva_document::opo::{OpoObject, PATH};
 use curva_document::{Document, Shape};
 use curva_kernel::Point;
 
@@ -330,6 +330,7 @@ fn openings(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curva_document::opo::Host;
 
     #[test]
     fn a_point_on_a_straight_wall_splits_it_in_two_at_that_point() {
