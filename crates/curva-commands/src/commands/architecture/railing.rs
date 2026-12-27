@@ -186,13 +186,14 @@ impl Recipe for Railing {
                 step
             }
         };
-        // As Slab: the settings are offered for the first point; after it only Undo.
-        let offered: Vec<&'static str> = if values.is_empty() {
-            settings.push(FROM_CURVES);
-            settings
-        } else {
-            vec!["Undo"]
-        };
+        // The settings are offered whenever no railing is half drawn; while one is, only Undo.
+        let offered: Vec<&'static str> =
+            if values.is_empty() || matches!(values.last(), Some(Value::Empty)) {
+                settings.push(FROM_CURVES);
+                settings
+            } else {
+                vec!["Undo"]
+            };
         steps.push(pending.offering(&offered));
         steps
     }
