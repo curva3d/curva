@@ -74,3 +74,33 @@ pub(crate) const WINDOW_TOP: ValueHandle = ValueHandle {
     min: 10.0,
     max: 100_000.0,
 };
+
+/// A door's height, dragged up from its host point on the wall, in millimetres. A door keeps no
+/// sill, so its height runs from the floor at the host point.
+pub(crate) const DOOR_HEIGHT: ValueHandle = ValueHandle {
+    name: "door height grip",
+    label: "Height",
+    unit: " mm",
+    decimals: 0,
+    anchor: Anchor::First,
+    up: true,
+    tracks: true,
+    centred: false,
+    angle: false,
+    plan_angle: None,
+    offset_mm: 0.0,
+    px_per_1000: None,
+    read: door_height_mm,
+    write: set_door_height_mm,
+    step: 10.0,
+    min: 10.0,
+    max: 100_000.0,
+};
+
+fn door_height_mm(o: &OpoObject) -> f64 {
+    metres_mm(o, "height")
+}
+
+fn set_door_height_mm(o: &mut OpoObject, mm: f64) {
+    set_metres(o, "height", mm);
+}

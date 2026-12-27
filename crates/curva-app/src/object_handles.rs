@@ -11,8 +11,9 @@
 
 use crate::column_grips::{COLUMN_DEPTH, COLUMN_HEIGHT, COLUMN_ROLL, COLUMN_WIDTH};
 use crate::grip_drag::{self, Drag, GripSpot};
-use crate::window_grips::{WINDOW_SILL, WINDOW_TOP};
+use crate::window_grips::{DOOR_HEIGHT, WINDOW_SILL, WINDOW_TOP};
 use crate::*;
+use curva_architecture::doors::DOOR_TYPE;
 use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
@@ -128,6 +129,15 @@ pub(crate) const KINDS: &[Kind] = &[
         stored_metres: false,
         values: &[WINDOW_SILL, WINDOW_TOP],
     },
+    Kind {
+        matches: is_door,
+        points: HOST,
+        mover: grips_mover,
+        allow: allow_any,
+        point_handles: PointHandles::None,
+        stored_metres: false,
+        values: &[DOOR_HEIGHT],
+    },
 ];
 
 fn is_wall(kind: &str) -> bool {
@@ -144,6 +154,10 @@ fn is_beam(kind: &str) -> bool {
 
 fn is_window(kind: &str) -> bool {
     kind == WINDOW_TYPE
+}
+
+fn is_door(kind: &str) -> bool {
+    kind == DOOR_TYPE
 }
 
 /// A wall's height, kept in metres and read and written in millimetres. Its corners are moved by
@@ -963,5 +977,19 @@ mod tests {
                 .and_then(Value::as_f64)
                 .is_some_and(|h| (h - 1.5).abs() < 1e-9)
         );
+    }
+
+    /// A door's height is its own value, in metres, and its grip reads and writes it in millimetres.
+    #[test]
+    fn a_typed_door_height_is_stored_in_metres() {
+        let mut door = OpoObject::new(DOOR_TYPE);
+        (DOOR_HEIGHT.write)(&mut door, 2100.0);
+        assert!(
+            door.values
+                .get("height")
+                .and_then(Value::as_f64)
+                .is_some_and(|h| (h - 2.1).abs() < 1e-9)
+        );
+        assert!(((DOOR_HEIGHT.read)(&door) - 2100.0).abs() < 1e-6);
     }
 }
