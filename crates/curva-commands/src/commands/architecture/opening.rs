@@ -17,7 +17,7 @@ const SILL: &str = "Sill";
 const HORIZONTAL: &str = "Horizontal";
 
 /// The size an opening starts with, in millimetres (width, height, sill).
-const TYPE_SIZE: [f64; 3] = [900.0, 1000.0, 0.0];
+const TYPE_SIZE: [f64; 3] = [900.0, 2100.0, 0.0];
 
 /// The recipe.
 #[derive(Default)]
