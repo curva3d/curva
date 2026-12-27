@@ -490,6 +490,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         let tie = |i: usize, at: Point| {
             ends[i].then_some(Tie {
@@ -605,6 +606,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         let tie = |i: usize, at: Point| {
             Some(Tie {
@@ -643,6 +645,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         let tie = |place, at| Tie {
             object: solid,
@@ -731,6 +734,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         doc.set_ties(id, vec![Some(first), Some(second)]);
         id
@@ -928,6 +932,7 @@ mod moved_tie_tests {
             y: [0.0, 1.0, 0.0],
             style,
             text: None,
+            text_offset: None,
         })
     }
 
