@@ -82,12 +82,13 @@ impl Recipe for Ramp {
             return Err(Message::new("error.ramp.slope.zero"));
         }
         if percent > MAX_PERCENT {
-            let unit = cx.doc.state().unit.millimetres();
-            let rise = cx.number(RISE) * unit;
+            let unit = cx.doc.state().unit;
+            let rise = cx.number(RISE);
             let shortest = rise / (MAX_PERCENT / 100.0);
+            let symbol = unit.symbol();
             return Err(Message::with(
                 "error.ramp.slope",
-                vec![format!("{rise:.0}"), format!("{shortest:.0}")],
+                vec![format!("{rise:.2} {symbol}"), format!("{shortest:.2} {symbol}")],
             ));
         }
         Ok(())
