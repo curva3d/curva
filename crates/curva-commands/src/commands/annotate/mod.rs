@@ -4,6 +4,7 @@
 pub(crate) mod arc_length;
 pub(crate) mod dimension;
 pub(crate) mod dot;
+pub(crate) mod find_text;
 pub(crate) mod grid_command;
 pub(crate) mod guide;
 pub(crate) mod guide_grid;
@@ -35,6 +36,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("DimArcLength", [], true, arc_length::DimArcLength),
     listed!("Leader", [], true, true, leader::Leader),
     listed!("Dot", [], true, true, dot::Dot),
+    listed!("FindText", [], true, false, find_text::FindText),
     crate::commands::CommandDef {
         name: "Guide",
         aliases: &[],
