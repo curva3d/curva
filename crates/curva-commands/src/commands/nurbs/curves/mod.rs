@@ -38,6 +38,7 @@ pub(crate) mod sketch;
 pub(crate) mod slot;
 pub(crate) mod spiral;
 mod support;
+pub(crate) mod tangent_arc;
 pub(crate) mod text_object;
 pub(crate) mod tween_curves;
 pub(crate) mod weight;
