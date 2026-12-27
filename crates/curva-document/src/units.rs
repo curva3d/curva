@@ -247,12 +247,6 @@ const UNITS: [(&[&str], f64); 6] = [
 ];
 
 impl crate::Document {
-    /// Sets how feet and inches are shown.
-    pub fn set_length_display(&mut self, display: LengthDisplay) {
-        self.touch();
-        self.state.length_display = display;
-    }
-
     /// Changes the model's unit. With `scale`, everything is resized about the origin to keep
     /// its real size, as Rhino offers; otherwise the numbers stay as they are.
     pub fn set_unit(&mut self, unit: Unit, scale: bool) {

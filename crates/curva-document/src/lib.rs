@@ -435,6 +435,12 @@ impl Document {
         std::mem::take(&mut self.out_of_date_new)
     }
 
+    /// Sets how feet and inches are shown.
+    pub fn set_length_display(&mut self, display: units::LengthDisplay) {
+        self.state.length_display = display;
+        self.touch();
+    }
+
     /// A length in the model's unit, as the model shows it.
     #[must_use]
     pub fn length_text(&self, value: f64) -> String {
