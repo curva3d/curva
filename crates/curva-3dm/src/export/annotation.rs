@@ -100,7 +100,7 @@ pub(super) type StyleIds = BTreeMap<StyleKey, Uuid>;
 /// (an override's, until the caller gives it the style's).
 pub(super) fn rhino_style(state: &State, style: u64, height: f64, align: u32) -> model::DimStyle {
     let style = annotation_style(state, style);
-    let scale = style.scale_to(state.unit, None);
+    let scale = style.scale_to(state.unit, None) * state.annotation_scale;
     model::DimStyle {
         id: Uuid::NIL,
         name: String::new(),

@@ -416,6 +416,39 @@ mod tests {
         assert!(slabs[0].built.is_some());
     }
 
+    /// A slab with a hole, moved by 1000 along x: its hole moves with it, so the hole's first corner
+    /// moves by the same amount.
+    #[test]
+    fn a_slab_hole_moves_with_its_slab() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "1000,1000", "2000,2000"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        let before = slabs(&doc)[0].inputs["hole 0"][0];
+        let slab = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| {
+                doc.opo_object(o.id)
+                    .is_some_and(|p| p.opo_type.starts_with("IfcSlab"))
+            })
+            .unwrap()
+            .id;
+        doc.translate(&[slab], [1000.0, 0.0, 0.0]);
+        let after = slabs(&doc)[0].inputs["hole 0"][0];
+        assert!(
+            (after[0] - before[0] - 1000.0).abs() < 1e-9,
+            "{before:?} {after:?}"
+        );
+        assert!((after[1] - before[1]).abs() < 1e-9);
+    }
+
     #[test]
     fn a_slab_is_drawn_on_the_current_level_and_moves_with_it() {
         let mut doc = Document::default();

@@ -10,6 +10,7 @@
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
 use super::builder_steps::{keep_first_copies, sort_stale, walls_before};
+use crate::curtain_walls::{self, CURTAIN_TYPE};
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins;
@@ -106,6 +107,12 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     UNJOINED_NOW.with(|now| now.borrow_mut().clear());
     let (walls, floors, column_beams) = sort_stale(doc, stale, corner_beams);
     let was = walls_before(doc, &walls);
+    // Curtain walls are rebuilt on their own, once each, as the other members are.
+    let curtains: Vec<u64> = stale
+        .iter()
+        .copied()
+        .filter(|&id| doc.opo_object(id).is_some_and(|o| o.opo_type == CURTAIN_TYPE))
+        .collect();
     let unit = doc.state().unit.millimetres();
     let all = joins::walls(doc);
     let mut failed: Vec<(Vec<u64>, String)> = Vec::new();
@@ -124,6 +131,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     report_unjoined();
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
     members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
+    curtain_walls::rebuild_each(doc, &curtains, unit, &mut out, &mut failed);
     report(&failed);
     keep_first_copies(doc, &mut out);
     out

@@ -185,11 +185,17 @@ impl Recipe for Array {
             .take(most)
             .map(Change::Move)
             .collect();
-        let mut made = changed(cx, ids, &changes, true, |_, _| None);
-        made.message = Some(Message::with(
-            "done.array",
-            vec![made.derived.len().to_string()],
-        ));
+        // Hidden objects and those on locked layers never move; the line says how many were left.
+        let (kept, left) = super::support::movable(cx.doc, ids);
+        let mut made = changed(cx, &kept, &changes, true, |_, _| None);
+        made.message = Some(if left > 0 {
+            Message::with(
+                "done.array_left",
+                vec![made.derived.len().to_string(), left.to_string()],
+            )
+        } else {
+            Message::with("done.array", vec![made.derived.len().to_string()])
+        });
         Ok(made)
     }
 }
@@ -213,6 +219,57 @@ mod tests {
             .iter()
             .map(|object| object.curve().unwrap().sample().unwrap()[0])
             .collect()
+    }
+
+    /// A wall with its door, arrayed once along x: each copy of the door sits in its own copy of
+    /// the wall, and the original door stays in the original wall.
+    #[test]
+    fn a_wall_with_its_door_arrays_with_a_door_in_each_copy() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.last().unwrap().id;
+        run(&mut doc, &["door", "2500,0"]);
+        let door = doc.state().objects.last().unwrap().id;
+        doc.select(&[wall, door]);
+        run(&mut doc, &["array", "2", "1", "1", "6000"]);
+        let doors: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|object| {
+                doc.opo_object(object.id)
+                    .is_some_and(|opo| opo.opo_type.starts_with("door"))
+            })
+            .map(|object| object.id)
+            .collect();
+        assert_eq!(doors.len(), 2);
+        let hosts: Vec<u64> = doors
+            .iter()
+            .map(|id| doc.opo_object(*id).unwrap().host.unwrap().wall)
+            .collect();
+        assert_ne!(hosts[0], hosts[1]);
+        assert!(hosts.contains(&wall));
+    }
+
+    /// An object on a locked layer never moves: it is not copied, and the line says it was left.
+    #[test]
+    fn a_locked_object_is_left_out_and_the_line_says_so() {
+        let mut doc = Document::default();
+        let base = doc.current_layer();
+        let locked = doc.add_layer("Locked".to_owned());
+        doc.set_current_layer(locked);
+        let id = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.set_current_layer(base);
+        doc.set_layer_locked(locked, true);
+        doc.select(&[id]);
+        let processor = run(&mut doc, &["array", "2", "1", "1", "10"]);
+        let last = processor.log().len() - 1;
+        assert!(
+            processor.log()[last].contains("left out"),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects.len(), 1);
     }
 
     #[test]

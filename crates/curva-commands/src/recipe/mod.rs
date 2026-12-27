@@ -22,6 +22,8 @@ mod last_line_tests;
 #[cfg(test)]
 mod mesh_faces_tests;
 mod options;
+#[cfg(test)]
+mod pick_tests;
 mod run;
 #[cfg(test)]
 mod settings_tests;
@@ -191,6 +193,18 @@ pub fn point_run(
     next: &'static str,
     enough: usize,
 ) -> Vec<StepDef> {
+    point_run_with(cx, first, next, next, enough)
+}
+
+/// As [`point_run`], with `more` as the prompt of the step that Enter can end, once `enough` corners
+/// are in: that prompt says so.
+pub fn point_run_with(
+    cx: &Context<'_>,
+    first: &'static str,
+    next: &'static str,
+    more: &'static str,
+    enough: usize,
+) -> Vec<StepDef> {
     let points: Vec<Point> = cx.values.iter().filter_map(Value::point).collect();
     let mut steps: Vec<StepDef> = cx
         .values
@@ -201,7 +215,13 @@ pub fn point_run(
     if cx.values.last() == Some(&Value::Empty) {
         return steps;
     }
-    let mut step = StepDef::point(if points.is_empty() { first } else { next });
+    let mut step = StepDef::point(if points.is_empty() {
+        first
+    } else if points.len() >= enough {
+        more
+    } else {
+        next
+    });
     if let Some(last) = points.last() {
         step = step.from(*last);
     }
@@ -474,6 +494,18 @@ pub trait Recipe: Default + 'static {
         Ok(())
     }
 
+    /// The number a pick gives to the option it fills (see [`OptionKind::Pick`]): `picked` is the
+    /// object's id and the part picked on its mesh. `None` (the default) when the pick gives none,
+    /// and the pick is asked again.
+    fn value_of_pick(
+        &self,
+        _cx: &Context<'_>,
+        _option: &'static str,
+        _picked: (u64, curva_document::MeshPart),
+    ) -> Option<f64> {
+        None
+    }
+
     /// The names a name option may take, such as the document's hatch patterns; `None` (the
     /// default) takes any. A typed name matches one of them whatever its capitals.
     fn choices(&self, _cx: &Context<'_>, _option: &str) -> Option<Vec<String>> {
@@ -481,10 +513,23 @@ pub trait Recipe: Default + 'static {
     }
 
     /// Whether the answer just given can be taken. If not, it is dropped and the step asked
-    /// again, as Revolve asks again for an angle over a whole turn. Every answer is taken by
-    /// default.
-    fn accepts(&self, _cx: &Context<'_>) -> bool {
-        true
+    /// again, with the reason as its prompt, so the person sees why and can answer afresh. Every
+    /// answer is taken by default.
+    ///
+    /// # Errors
+    /// A message saying why the answer cannot be taken.
+    fn accepts(&self, _cx: &Context<'_>) -> Result<(), Message> {
+        Ok(())
+    }
+
+    /// Checks the answers once the person has ended the points with Enter. A reason keeps the
+    /// command open: the step is asked again with it as the prompt. Asked only then, never for
+    /// previews. Nothing to check by default.
+    ///
+    /// # Errors
+    /// A message saying why the command cannot end yet.
+    fn finish_check(&self, _cx: &Context<'_>) -> Result<(), Message> {
+        Ok(())
     }
 
     /// A number option's starting value, taken from the model and the answers so far, which it
