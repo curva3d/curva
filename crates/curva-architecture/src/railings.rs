@@ -706,3 +706,41 @@ mod gap_tests {
         assert_eq!(runs_without_gaps(&path, &[]).len(), 1);
     }
 }
+
+#[cfg(test)]
+mod gate_tests {
+    use super::*;
+
+    /// The leaf of a gate in plan: from its hinge, `width` long, turned by `angle` radians to
+    /// `side` (+1 or -1) of the path, whose direction is `along` (unit length). Returns its two ends.
+    fn gate_leaf(along: [f64; 2], hinge: [f64; 2], width: f64, angle: f64, side: f64) -> [f64; 2] {
+        let across = [-along[1] * side, along[0] * side];
+        let (c, s) = (angle.cos(), angle.sin());
+        [
+            hinge[0] + (along[0] * c + across[0] * s) * width,
+            hinge[1] + (along[1] * c + across[1] * s) * width,
+        ]
+    }
+
+    #[test]
+    fn a_closed_gate_leaf_runs_along_its_gap_in_millimetres() {
+        let end = gate_leaf([1.0, 0.0], [1000.0, 0.0], 1000.0, 0.0, 1.0);
+        assert!((end[0] - 2000.0).abs() < 1e-9 && end[1].abs() < 1e-9, "{end:?}");
+    }
+
+    #[test]
+    fn a_gate_swung_a_quarter_turn_to_either_side_stands_across_the_path_in_millimetres() {
+        let quarter = std::f64::consts::FRAC_PI_2;
+        let left = gate_leaf([1.0, 0.0], [1000.0, 0.0], 1000.0, quarter, 1.0);
+        assert!(left[0].abs() < 1e-9 && (left[1] - 1000.0).abs() < 1e-9, "{left:?}");
+        let right = gate_leaf([1.0, 0.0], [1000.0, 0.0], 1000.0, quarter, -1.0);
+        assert!(right[0].abs() < 1e-9 && (right[1] + 1000.0).abs() < 1e-9, "{right:?}");
+    }
+
+    #[test]
+    fn the_same_gate_in_metres_is_a_1_m_leaf() {
+        let quarter = std::f64::consts::FRAC_PI_2;
+        let left = gate_leaf([1.0, 0.0], [1.0, 0.0], 1.0, quarter, 1.0);
+        assert!(left[0].abs() < 1e-9 && (left[1] - 1.0).abs() < 1e-9, "{left:?}");
+    }
+}
