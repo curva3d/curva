@@ -52,6 +52,9 @@ pub(crate) struct ValueHandle {
     pub(crate) up: bool,
     /// True: the handle moves with the value, which is a length in millimetres from the anchor.
     pub(crate) tracks: bool,
+    /// True for a centred object: the grip sits half the value from the anchor, and a drag moves the value
+    /// twice as far as the grip, so the size grows to both sides from its centre.
+    pub(crate) centred: bool,
     /// True: the handle is an angle, the value is the pointer's angle around the anchor, in degrees,
     /// from where the drag began, in 15 degree steps unless Alt is held.
     pub(crate) angle: bool,
@@ -138,6 +141,7 @@ const WALL_HEIGHT: ValueHandle = ValueHandle {
     anchor: Anchor::First,
     up: true,
     tracks: true,
+    centred: false,
     angle: false,
     plan_angle: None,
     offset_mm: 0.0,
@@ -355,6 +359,33 @@ pub(crate) fn allow_any(
     _to: Point,
 ) -> Result<(), String> {
     Ok(())
+}
+
+/// The scale of a value grip's position: half for a centred size, whose grip sits half the value out.
+fn grip_scale(value: &ValueHandle, object: &OpoObject) -> f64 {
+    if value.centred && is_centred_object(object) {
+        0.5
+    } else {
+        1.0
+    }
+}
+
+/// Where a value grip sits, in millimetres from its anchor, at the value shown.
+fn value_pos_mm(value: &ValueHandle, shown: f64, scale: f64) -> f64 {
+    scale
+        * if value.tracks {
+            shown + value.offset_mm
+        } else {
+            value.offset_mm
+        }
+}
+
+/// Whether an object is centred on its line, as a member is unless it is justified to a face.
+fn is_centred_object(o: &OpoObject) -> bool {
+    o.values
+        .get("justification_h")
+        .and_then(Value::as_str)
+        .is_none_or(|s| s == "centre")
 }
 
 /// The unit direction in plan a handle runs along, from its object, when the handle has one.
@@ -706,13 +737,19 @@ impl Curva {
             .map_or(stored, |d| d.now);
         let plan = self.doc.opo_object(object).and_then(|o| plan_dir(value, o));
         let at = |mm: f64| point_along(points, value, unit_mm, mm, plan);
-        let pos_mm = if value.tracks {
-            shown + value.offset_mm
-        } else {
-            value.offset_mm
-        };
-        let placed =
-            self.value_grip_place(view, at(pos_mm), at(pos_mm + 1000.0), value.px_per_1000);
+        // A centred size grows to both sides: its grip sits half the value out, and the drag reads
+        // 1000 of value over half a metre of grip.
+        let scale = self
+            .doc
+            .opo_object(object)
+            .map_or(1.0, |o| grip_scale(value, o));
+        let pos_mm = value_pos_mm(value, shown, scale);
+        let placed = self.value_grip_place(
+            view,
+            at(pos_mm),
+            at(pos_mm + 1000.0 * scale),
+            value.px_per_1000,
+        );
         let Some((centre, per_metre)) = placed else {
             return;
         };
@@ -896,5 +933,19 @@ mod tests {
         let depth = plan_dir(&COLUMN_DEPTH, &object).expect("a direction");
         assert!(width[0].abs() < 1e-9 && (width[1] - 1.0).abs() < 1e-9);
         assert!((depth[0] + 1.0).abs() < 1e-9 && depth[1].abs() < 1e-9);
+    }
+
+    /// A centred column's width grip sits half the width out, so the drag doubles its effect; a
+    /// column justified to a face keeps its grip at the full width.
+    #[test]
+    fn a_centred_width_grip_sits_half_its_width_out() {
+        let centred = OpoObject::new(COLUMN_TYPE);
+        let mut justified = OpoObject::new(COLUMN_TYPE);
+        justified
+            .values
+            .insert("justification_h".to_owned(), json!("left"));
+        assert_eq!(grip_scale(&COLUMN_WIDTH, &centred), 0.5);
+        assert_eq!(grip_scale(&COLUMN_WIDTH, &justified), 1.0);
+        assert_eq!(value_pos_mm(&COLUMN_WIDTH, 2000.0, 0.5), 1000.0);
     }
 }
