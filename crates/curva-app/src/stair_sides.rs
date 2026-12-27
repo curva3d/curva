@@ -1,19 +1,23 @@
 //! A stair's side grips (item one of `check/stair-edit`): one grip on each side of its first flight, which sets that
-//! side's width alone while the other side stays. Widths are kept in metres, as the stair's own values are; a side
-//! narrower than [`MIN_SIDE_M`] is refused, and the stair keeps its width.
+//! side's width alone while the other side stays. Widths are kept in metres, as the stair's own values are. The
+//! minimum counts for the whole width: a side may go down to the centre line, but the two sides together must be at
+//! least [`MIN_TOTAL_M`], or the drag is refused and the stair keeps its width.
 
 use curva_architecture::stairs;
 use curva_commands::Message;
 use curva_document::Document;
 use curva_kernel::Point;
 
-/// The narrowest a side of a stair may be, in metres.
-pub(crate) const MIN_SIDE_M: f64 = 0.5;
+/// The narrowest a whole stair may be, in metres, counting both sides.
+pub(crate) const MIN_TOTAL_M: f64 = 0.5;
 
 /// The key of the left side's width, in metres.
 const LEFT: &str = "left_width";
 /// The key of the right side's width, in metres.
 const RIGHT: &str = "right_width";
+
+/// The width a side is taken to have when the stair has no value written for it: half a metre.
+const DEFAULT_SIDE_M: f64 = 0.5;
 
 /// Metres in one model unit, for a model whose unit is `unit_mm` millimetres.
 fn metres_per_unit(unit_mm: f64) -> f64 {
@@ -54,27 +58,37 @@ pub(crate) fn width_at(path: &[Point], left: bool, at: Point, unit_mm: f64) -> O
     Some(across * metres_per_unit(unit_mm))
 }
 
+/// The width of one side of a stair, in metres, as the stair has it.
+fn side_of(values: &serde_json::Map<String, serde_json::Value>, key: &str) -> f64 {
+    values
+        .get(key)
+        .and_then(|v| v.as_f64())
+        .unwrap_or(DEFAULT_SIDE_M)
+}
+
 /// Sets one side's width in metres, as one undo step, and leaves the other side as it was. `Ok(false)` when `id`
-/// is not a stair; `Err` when the side is narrower than [`MIN_SIDE_M`], and the stair stays as it was.
+/// is not a stair. `Err` when the side would be negative, or the whole stair would be narrower than
+/// [`MIN_TOTAL_M`]; the stair then stays as it was.
 pub(crate) fn set_side_width(
     doc: &mut Document,
     id: u64,
     left: bool,
     metres: f64,
 ) -> Result<bool, Message> {
-    let is_stair = doc
+    let Some(stair) = doc
         .opo_object(id)
-        .is_some_and(|o| stairs::is_stair(&o.opo_type));
-    if !is_stair {
+        .filter(|o| stairs::is_stair(&o.opo_type))
+    else {
         return Ok(false);
-    }
-    if metres < MIN_SIDE_M {
+    };
+    let (key, other) = if left { (LEFT, RIGHT) } else { (RIGHT, LEFT) };
+    let total = metres + side_of(&stair.values, other);
+    if metres < 0.0 || total < MIN_TOTAL_M {
         return Err(Message::with(
             "warn.stair.side_width",
-            vec![format!("{MIN_SIDE_M:.2}")],
+            vec![format!("{MIN_TOTAL_M:.2}")],
         ));
     }
-    let key = if left { LEFT } else { RIGHT };
     doc.edit_opo(id, |stair| {
         stair.values.insert(key.to_owned(), metres.into());
     });
@@ -87,15 +101,21 @@ mod tests {
     use curva_architecture::stairs::PATH;
     use curva_document::opo::OpoObject;
 
-    /// A straight stair along x, 1 m wide, its first flight 4 m long, in the given model unit.
-    fn one_stair(length: f64) -> (Document, u64) {
+    /// A straight stair along x, with the given sides in metres, its first flight the given length.
+    fn stair_with_sides(length: f64, left: f64, right: f64) -> (Document, u64) {
         let mut doc = Document::default();
         let mut stair = OpoObject::new(stairs::STRAIGHT)
             .with_input(PATH, vec![[0.0, 0.0, 0.0], [length, 0.0, 0.0]]);
-        stair.values.insert(LEFT.to_owned(), 0.5.into());
-        stair.values.insert(RIGHT.to_owned(), 0.5.into());
+        stair.values.insert(LEFT.to_owned(), left.into());
+        stair.values.insert(RIGHT.to_owned(), right.into());
         let id = doc.add_opo(stair);
         (doc, id)
+    }
+
+    fn side(doc: &Document, id: u64, key: &str) -> Option<f64> {
+        doc.opo_object(id)
+            .and_then(|o| o.values.get(key))
+            .and_then(|v| v.as_f64())
     }
 
     #[test]
@@ -126,19 +146,44 @@ mod tests {
     #[test]
     fn setting_one_side_leaves_the_other_as_it_was_in_both_units() {
         for (length, unit) in [(4000.0, 1.0), (4.0, 1000.0)] {
-            let (mut doc, id) = one_stair(length);
-            assert!(matches!(set_side_width(&mut doc, id, true, 0.8), Ok(true)), "unit {unit}");
-            let values = &doc.opo_object(id).expect("the stair").values;
-            assert_eq!(values.get(LEFT).and_then(|v| v.as_f64()), Some(0.8));
-            assert_eq!(values.get(RIGHT).and_then(|v| v.as_f64()), Some(0.5));
+            let (mut doc, id) = stair_with_sides(length, 0.5, 0.5);
+            assert!(
+                matches!(set_side_width(&mut doc, id, true, 0.8), Ok(true)),
+                "unit {unit}"
+            );
+            assert_eq!(side(&doc, id, LEFT), Some(0.8));
+            assert_eq!(side(&doc, id, RIGHT), Some(0.5));
         }
     }
 
     #[test]
-    fn a_side_narrower_than_the_minimum_is_refused_and_the_stair_keeps_its_width() {
-        let (mut doc, id) = one_stair(4000.0);
-        assert!(set_side_width(&mut doc, id, false, 0.3).is_err());
-        let values = &doc.opo_object(id).expect("the stair").values;
-        assert_eq!(values.get(RIGHT).and_then(|v| v.as_f64()), Some(0.5));
+    fn an_eight_hundred_stair_pulled_in_to_seven_hundred_from_one_side_is_accepted() {
+        // 800 mm between walls: 400 mm each side of the centre line. Pull the left side in to 300 mm,
+        // so the whole stair is 700 mm; the right side stays at 400 mm.
+        let (mut doc, id) = stair_with_sides(4.0, 0.4, 0.4);
+        assert!(matches!(set_side_width(&mut doc, id, true, 0.3), Ok(true)));
+        assert_eq!(side(&doc, id, LEFT), Some(0.3));
+        assert_eq!(side(&doc, id, RIGHT), Some(0.4));
+    }
+
+    #[test]
+    fn a_side_may_reach_the_centre_line_while_the_whole_stays_at_least_half_a_metre() {
+        let (mut doc, id) = stair_with_sides(4.0, 0.5, 0.5);
+        assert!(matches!(set_side_width(&mut doc, id, false, 0.0), Ok(true)));
+        assert_eq!(side(&doc, id, RIGHT), Some(0.0));
+    }
+
+    #[test]
+    fn a_stair_narrower_than_half_a_metre_in_all_is_refused_and_keeps_its_width() {
+        let (mut doc, id) = stair_with_sides(4.0, 0.5, 0.0);
+        assert!(set_side_width(&mut doc, id, true, 0.45).is_err());
+        assert_eq!(side(&doc, id, LEFT), Some(0.5));
+    }
+
+    #[test]
+    fn a_negative_side_is_refused() {
+        let (mut doc, id) = stair_with_sides(4.0, 0.5, 0.5);
+        assert!(set_side_width(&mut doc, id, false, -0.1).is_err());
+        assert_eq!(side(&doc, id, RIGHT), Some(0.5));
     }
 }
