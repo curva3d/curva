@@ -6,32 +6,53 @@
 //! - a part of a wall's line that runs inside another wall where they really overlap (a crossing):
 //!   the wall's outline is its own lines, so a point inside is one an odd number of them surround.
 //!
-//! Walls with different styles or different top heights are never joined, so a line between them is
-//! a real edge and stays. Lines are in paper millimetres; `tol` is the tolerance on the paper.
+//! Walls are joined only with walls of the same key and the same top height. A styled wall's key
+//! is its style; an unstyled wall's is its layer values, so two unstyled walls of the same
+//! thickness and material join. Lines are in paper millimetres; the tolerance is on the paper.
+//! Walls are looked up in a grid of cells, so a line is compared only with the walls near it.
 
+use curva_document::Shape;
+use curva_document::State;
 use curva_document::drawing::Mark;
-use curva_document::{Document, State};
-use std::collections::HashMap;
+use curva_kernel::Point;
+use std::collections::{BTreeSet, HashMap};
 
 /// A line's points, in paper millimetres.
 type Pt = [f64; 2];
 
-/// A wall's style and the height of its top, in millimetres.
+/// A wall's key and the height of its top, in millimetres.
 pub type WallKind = (String, f64);
 
-/// One wall's own segments, with its kind.
+/// The size of a grid cell, in paper millimetres.
+const CELL: f64 = 200.0;
+
+/// One wall's own segments, with its kind and box.
 struct Wall {
-    id: u64,
-    style: String,
+    key: String,
     top: f64,
+    low: Pt,
+    high: Pt,
     segs: Vec<(Pt, Pt)>,
 }
 
-/// The kind of a wall object: its OPO `style` and the height of its top, in millimetres. `None` for
-/// an object that is not a wall. `model_mm` is the model's unit in millimetres.
+/// The key a wall joins by: its style, or for a wall with none, its layer values.
 #[must_use]
-pub fn wall_of(doc: &Document, state: &State, id: u64, model_mm: f64) -> Option<WallKind> {
-    let opo = doc.opo_object(id)?;
+pub fn wall_key(style: &str, layers: &str) -> String {
+    if style.is_empty() {
+        format!("layers:{layers}")
+    } else {
+        style.to_owned()
+    }
+}
+
+/// The kind of a wall object, from the state: its key and the height of its top in millimetres.
+/// `None` for an object that is not a wall. `model_mm` is the model's unit in millimetres.
+#[must_use]
+pub fn wall_of(state: &State, id: u64, model_mm: f64) -> Option<WallKind> {
+    let object = state.object(id)?;
+    let Shape::Opo(opo) = &object.shape else {
+        return None;
+    };
     // `IfcWall` is the wall type's key in curva-architecture (walls.rs, WALL_TYPE).
     if opo.opo_type != "IfcWall" {
         return None;
@@ -40,9 +61,17 @@ pub fn wall_of(doc: &Document, state: &State, id: u64, model_mm: f64) -> Option<
         .values
         .get("style")
         .and_then(|value| value.as_str())
-        .unwrap_or_default()
-        .to_owned();
-    let object = state.object(id)?;
+        .unwrap_or_default();
+    // An unstyled wall's layers are its values, but its height and sill, which its top covers.
+    let layers = opo
+        .values
+        .iter()
+        .filter(|(key, _)| key.as_str() != "height" && key.as_str() != "sill")
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<BTreeSet<String>>()
+        .into_iter()
+        .collect::<Vec<String>>()
+        .join(";");
     let instance = object.shape.as_instance()?;
     let top = state
         .instance_shapes(&instance)
@@ -50,18 +79,42 @@ pub fn wall_of(doc: &Document, state: &State, id: u64, model_mm: f64) -> Option<
         .filter_map(|(shape, _)| shape.bounds())
         .map(|(_, high)| high[2])
         .fold(f64::MIN, f64::max);
-    (top > f64::MIN).then(|| (style, top * model_mm))
+    (top > f64::MIN).then(|| (wall_key(style, &layers), top * model_mm))
+}
+
+/// The tolerance on the paper for half a model millimetre, given the detail's projection; 0.05 mm
+/// when the projection gives no length.
+#[must_use]
+pub fn paper_tolerance(project: &dyn Fn(Point) -> Option<[f64; 2]>, model_mm: f64) -> f64 {
+    match (project([0.0; 3]), project([1.0, 0.0, 0.0])) {
+        (Some(a), Some(b)) => {
+            let per_unit = dist(a, b);
+            if per_unit > 0.0 && model_mm > 0.0 {
+                per_unit * 0.5 / model_mm
+            } else {
+                0.05
+            }
+        }
+        _ => 0.05,
+    }
+}
+
+/// Joins the walls among a page's marks, as `remove_shared_joints` does, for the walls of `state`.
+/// Returns the number of wall lookups made, for the speed checks.
+pub fn join_page(state: &State, marks: &mut Vec<Mark>, model_mm: f64, tol: f64) -> usize {
+    remove_shared_joints(marks, &|id: u64| wall_of(state, id, model_mm), tol, 1.0)
 }
 
 /// Leaves out of the walls' lines the shared stretches and the parts inside another wall. `wall_of`
-/// gives a wall's kind, or `None` for a line that is not a wall's. Tops within `top_tol` millimetres
-/// count as the same height.
+/// gives a wall's kind, or `None` for a line that is not a wall's. Tops within `top_tol`
+/// millimetres count as the same height. Returns the number of other walls each line was compared
+/// with, so a test can check the lookup stays near.
 pub fn remove_shared_joints(
     marks: &mut Vec<Mark>,
     wall_of: &dyn Fn(u64) -> Option<WallKind>,
     tol: f64,
     top_tol: f64,
-) {
+) -> usize {
     let mut walls: Vec<Wall> = Vec::new();
     let mut index: HashMap<u64, usize> = HashMap::new();
     for mark in marks.iter() {
@@ -73,16 +126,17 @@ pub fn remove_shared_joints(
         else {
             continue;
         };
-        let Some((style, top)) = wall_of(*id) else {
+        let Some((key, top)) = wall_of(*id) else {
             continue;
         };
         let at = match index.get(id) {
             Some(at) => *at,
             None => {
                 walls.push(Wall {
-                    id: *id,
-                    style,
+                    key,
                     top,
+                    low: [0.0; 2],
+                    high: [0.0; 2],
                     segs: Vec::new(),
                 });
                 index.insert(*id, walls.len() - 1);
@@ -93,9 +147,21 @@ pub fn remove_shared_joints(
             .segs
             .extend(points.windows(2).map(|pair| (pair[0], pair[1])));
     }
-    if walls.len() < 2 {
-        return;
+    for wall in &mut walls {
+        let (low, high) = bounds(wall.segs.iter().flat_map(|(a, b)| [*a, *b]));
+        wall.low = low;
+        wall.high = high;
     }
+    if walls.len() < 2 {
+        return 0;
+    }
+    let mut grid: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (at, wall) in walls.iter().enumerate() {
+        for cell in cells(wall.low, wall.high, tol) {
+            grid.entry(cell).or_default().push(at);
+        }
+    }
+    let mut comparisons = 0;
     let mut out = Vec::with_capacity(marks.len());
     for mark in std::mem::take(marks) {
         let Mark::Line {
@@ -111,7 +177,7 @@ pub fn remove_shared_joints(
             out.push(mark);
             continue;
         };
-        let me = source.and_then(|id| walls.iter().position(|w| w.id == id));
+        let me = source.and_then(|id| index.get(&id).copied());
         let Some(me) = me else {
             out.push(Mark::Line {
                 points,
@@ -124,18 +190,27 @@ pub fn remove_shared_joints(
             });
             continue;
         };
-        let others: Vec<&Wall> = walls
-            .iter()
-            .filter(|w| {
-                w.id != walls[me].id
-                    && w.style == walls[me].style
-                    && (w.top - walls[me].top).abs() <= top_tol
-            })
-            .collect();
         let mut run = points.clone();
         if closed && let Some(first) = points.first().copied() {
             run.push(first);
         }
+        let (low, high) = bounds(run.iter().copied());
+        let mut candidates: Vec<usize> = cells(low, high, tol)
+            .into_iter()
+            .flat_map(|cell| grid.get(&cell).into_iter().flatten().copied())
+            .collect();
+        candidates.sort_unstable();
+        candidates.dedup();
+        comparisons += candidates.len();
+        let others: Vec<&Wall> = candidates
+            .into_iter()
+            .filter(|&j| {
+                j != me
+                    && walls[j].key == walls[me].key
+                    && (walls[j].top - walls[me].top).abs() <= top_tol
+            })
+            .map(|j| &walls[j])
+            .collect();
         let pieces = if others.is_empty() {
             vec![run.clone()]
         } else {
@@ -166,6 +241,29 @@ pub fn remove_shared_joints(
         }
     }
     *marks = out;
+    comparisons
+}
+
+/// The grid cells a box touches, padded by `pad`.
+fn cells(low: Pt, high: Pt, pad: f64) -> Vec<(i64, i64)> {
+    let cell = |v: f64| (v / CELL).floor() as i64;
+    let mut out = Vec::new();
+    for x in cell(low[0] - pad)..=cell(high[0] + pad) {
+        for y in cell(low[1] - pad)..=cell(high[1] + pad) {
+            out.push((x, y));
+        }
+    }
+    out
+}
+
+/// The lowest and highest corners of a set of points; empty sets give an inverted box.
+fn bounds(points: impl Iterator<Item = Pt>) -> (Pt, Pt) {
+    points.fold(([f64::MAX; 2], [f64::MIN; 2]), |(low, high), p| {
+        (
+            [low[0].min(p[0]), low[1].min(p[1])],
+            [high[0].max(p[0]), high[1].max(p[1])],
+        )
+    })
 }
 
 /// The pieces of a polyline that no other wall takes: each segment's kept spans, joined where they
@@ -350,6 +448,16 @@ mod tests {
             .collect()
     }
 
+    /// An outline as its sides, closed, one object.
+    fn poly(id: u64, corners: &[Pt]) -> Vec<Mark> {
+        let mut closed = corners.to_vec();
+        closed.push(corners[0]);
+        closed
+            .windows(2)
+            .map(|pair| line(pair.to_vec(), id))
+            .collect()
+    }
+
     fn line(points: Vec<Pt>, id: u64) -> Mark {
         Mark::Line {
             points,
@@ -381,32 +489,30 @@ mod tests {
             .collect()
     }
 
-    /// Joins everything with one style and one height, `tops` giving each object's top in mm.
-    fn join(marks: &mut Vec<Mark>, tops: &[(u64, f64)], tol: f64) {
+    /// Joins with the given keys and tops, `kinds` giving each object's (id, key, top in mm).
+    fn join_with(marks: &mut Vec<Mark>, kinds: &[(u64, &str, f64)], tol: f64) -> usize {
         let kind = |id: u64| {
-            tops.iter()
-                .find(|(i, _)| *i == id)
-                .map(|(_, top)| ("Brick".to_owned(), *top))
+            kinds
+                .iter()
+                .find(|(i, _, _)| *i == id)
+                .map(|(_, key, top)| ((*key).to_owned(), *top))
         };
-        remove_shared_joints(marks, &kind, tol, 1.0);
+        remove_shared_joints(marks, &kind, tol, 1.0)
+    }
+
+    /// Joins everything as one style, `tops` giving each object's top in mm.
+    fn join(marks: &mut Vec<Mark>, tops: &[(u64, f64)], tol: f64) -> usize {
+        let kinds: Vec<(u64, &str, f64)> =
+            tops.iter().map(|(id, top)| (*id, "Brick", *top)).collect();
+        join_with(marks, &kinds, tol)
     }
 
     fn near(a: Pt, b: Pt) -> bool {
         dist(a, b) < 1e-6
     }
 
-    /// An outline as its sides, closed, one object.
-    fn poly(id: u64, corners: &[Pt]) -> Vec<Mark> {
-        let mut closed = corners.to_vec();
-        closed.push(corners[0]);
-        closed
-            .windows(2)
-            .map(|pair| line(pair.to_vec(), id))
-            .collect()
-    }
-
     /// An L of two walls meeting at a mitre, the outer corner at (1000, 0) and the inner at
-    /// (900, 100), in units of `k`; the second wall's mitre is moved `away` along its normal.
+    /// (900, 100); the second wall's mitre is moved `away` along its normal.
     fn mitred_l(k: f64, away: f64) -> (Vec<Mark>, Vec<Mark>) {
         let s = |p: Pt| [p[0] * k, p[1] * k];
         let shift = away * std::f64::consts::FRAC_1_SQRT_2;
@@ -438,13 +544,11 @@ mod tests {
         let mut marks: Vec<Mark> = a.into_iter().chain(b).chain(rect(3, c)).collect();
         let free_before = runs_of(&marks, 3);
         join(&mut marks, &[(1, 3000.0), (2, 3000.0), (3, 3000.0)], 0.05);
-        // The free wall keeps every line.
         assert_eq!(
             runs_of(&marks, 3),
             free_before,
             "a free wall keeps its lines"
         );
-        // The mitre, shared by both walls, is gone from both.
         for id in [1, 2] {
             assert!(
                 !midpoints(&marks, id)
@@ -453,7 +557,6 @@ mod tests {
                 "wall {id} keeps the shared mitre"
             );
         }
-        // Each outer side still runs to the corner, and the inner sides meet at (900, 100).
         assert!(
             midpoints(&marks, 2)
                 .iter()
@@ -490,21 +593,19 @@ mod tests {
         let stem = [450.0, 100.0, 550.0, 1000.0];
         let mut marks: Vec<Mark> = rect(1, through).into_iter().chain(rect(2, stem)).collect();
         join(&mut marks, &[(1, 3000.0), (2, 3000.0)], 0.05);
-        // Neither wall keeps a line on the shared face between x 450 and 550 at y = 100.
         for id in [1, 2] {
             assert!(
                 !runs_of(&marks, id)
                     .iter()
-                    .any(
-                        |run| run.windows(2).any(|pair| (pair[0][1] - 100.0).abs() < 1e-6
+                    .any(|run| run.windows(2).any(|pair| {
+                        (pair[0][1] - 100.0).abs() < 1e-6
                             && (pair[1][1] - 100.0).abs() < 1e-6
                             && pair[0][0].min(pair[1][0]) >= 450.0 - 1e-6
-                            && pair[0][0].max(pair[1][0]) <= 550.0 + 1e-6)
-                    ),
+                            && pair[0][0].max(pair[1][0]) <= 550.0 + 1e-6
+                    })),
                 "wall {id} keeps a line on the shared face"
             );
         }
-        // The stem's sides still rise from the through wall.
         assert!(
             runs_of(&marks, 2)
                 .iter()
@@ -538,7 +639,6 @@ mod tests {
                 "a line of the crossing is inside the first wall: {m:?}"
             );
         }
-        // Each keeps its outside ends.
         assert!(
             runs_of(&marks, 1)
                 .iter()
@@ -558,14 +658,43 @@ mod tests {
 
     #[test]
     fn walls_of_two_heights_keep_their_shared_lines() {
-        let a = [0.0, 0.0, 1000.0, 100.0];
-        let b = [900.0, 0.0, 1000.0, 1000.0];
-        let mut marks: Vec<Mark> = rect(1, a).into_iter().chain(rect(2, b)).collect();
+        let (a, b) = mitred_l(1.0, 0.0);
+        let mut marks: Vec<Mark> = a.into_iter().chain(b).collect();
         let before = marks.clone();
         join(&mut marks, &[(1, 3000.0), (2, 4000.0)], 0.05);
         assert_eq!(
             marks, before,
             "a line between two heights is a real step and stays"
+        );
+    }
+
+    #[test]
+    fn unstyled_walls_join_only_with_the_same_layers() {
+        assert_eq!(wall_key("", "a"), wall_key("", "a"));
+        assert_ne!(wall_key("", "a"), wall_key("", "b"));
+        assert_ne!(wall_key("Brick", "a"), wall_key("", "a"));
+
+        let (a, b) = mitred_l(1.0, 0.0);
+        let mut same: Vec<Mark> = a.clone().into_iter().chain(b.clone()).collect();
+        join_with(
+            &mut same,
+            &[(1, "layers:a", 3000.0), (2, "layers:a", 3000.0)],
+            0.05,
+        );
+        assert!(
+            !midpoints(&same, 1).iter().any(|m| near(*m, [950.0, 50.0])),
+            "the same layers join"
+        );
+
+        let mut other: Vec<Mark> = a.into_iter().chain(b).collect();
+        join_with(
+            &mut other,
+            &[(1, "layers:a", 3000.0), (2, "layers:b", 3000.0)],
+            0.05,
+        );
+        assert!(
+            midpoints(&other, 1).iter().any(|m| near(*m, [950.0, 50.0])),
+            "different layers keep the line"
         );
     }
 
@@ -588,7 +717,6 @@ mod tests {
             line(vec![outer[0], inner[0]], 4),
             line(vec![outer[12], inner[12]], 4),
         ];
-        // Free: a second curved wall well away from it keeps all its lines.
         let far: Vec<Mark> = curved
             .iter()
             .map(|m| match m {
@@ -611,7 +739,6 @@ mod tests {
             "a free curved wall keeps its lines"
         );
 
-        // A straight wall crosses the ring: nothing of it inside the ring remains.
         let straight = [-1100.0, -50.0, 1100.0, 50.0];
         let mut crossing: Vec<Mark> = curved.into_iter().chain(rect(6, straight)).collect();
         join(&mut crossing, &[(4, 3000.0), (6, 3000.0)], 0.05);
@@ -626,8 +753,7 @@ mod tests {
 
     #[test]
     fn metres_drawn_at_1_to_50_join_within_their_own_small_tolerance() {
-        // A model in metres on a paper of 20 mm per metre; the tolerance is half a model millimetre.
-        // The walls are 50 m long, drawn at 20 mm of paper per metre: the L is 1000 mm on the paper.
+        // The walls are 50 m long at 20 mm of paper per metre, so the L is 1000 mm on the paper.
         // The tolerance is half a model millimetre, which is 0.01 mm of paper.
         let paper_per_mm = 20.0 / 1000.0;
         let tol = 0.5 * paper_per_mm;
@@ -639,13 +765,33 @@ mod tests {
             "the shared mitre is joined at metre scale"
         );
 
-        // A mitre 1 model millimetre off, 0.02 mm of paper, is another wall's line: it stays.
-        let (a, b) = mitred_l(1.0, 1.0 * paper_per_mm);
+        let (a, b) = mitred_l(1.0, paper_per_mm);
         let mut off: Vec<Mark> = a.into_iter().chain(b).collect();
         join(&mut off, &[(1, 3000.0), (2, 3000.0)], tol);
         assert!(
             midpoints(&off, 1).iter().any(|m| near(*m, [950.0, 50.0])),
             "a mitre 1 mm off is not shared"
+        );
+    }
+
+    #[test]
+    fn a_plan_of_800_walls_compares_each_line_only_with_the_walls_near_it() {
+        // 800 walls on a 40 by 20 grid, 400 mm apart, none touching: each line has one candidate.
+        let mut marks: Vec<Mark> = Vec::new();
+        let mut tops: Vec<(u64, f64)> = Vec::new();
+        for i in 0..800_u64 {
+            let x = (i % 40) as f64 * 400.0;
+            let y = (i / 40) as f64 * 400.0;
+            marks.extend(rect(i + 1, [x, y, x + 300.0, y + 300.0]));
+            tops.push((i + 1, 3000.0));
+        }
+        let lines = marks.len();
+        let comparisons = join(&mut marks, &tops, 0.05);
+        // A grid lookup makes about one comparison per line; comparing every wall with every line
+        // would make 800 for each.
+        assert!(
+            comparisons <= lines * 2,
+            "{comparisons} comparisons for {lines} lines"
         );
     }
 }

@@ -651,6 +651,10 @@ pub fn plan_page(
         let style = style_of(state, object, layer, colour_mode);
         plan_marks_of(&look, object, &style, &plan, &mut marks);
     }
+    // The screen's plan joins its walls as the sheet does; its projection is in model millimetres.
+    let model_mm = state.unit.millimetres();
+    let tol = super::corner_lines::paper_tolerance(project, model_mm);
+    super::corner_lines::join_page(state, &mut marks, model_mm, tol);
     marks
 }
 
