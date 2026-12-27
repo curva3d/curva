@@ -3,6 +3,8 @@
 
 pub(crate) mod align_text;
 pub(crate) mod arc_length;
+pub(crate) mod dim_join;
+pub(crate) mod dim_split;
 pub(crate) mod dimension;
 pub(crate) mod dot;
 pub(crate) mod find_text;
@@ -40,6 +42,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Dot", [], true, true, dot::Dot),
     listed!("TextHome", [], true, false, text_home::TextHome),
     listed!("AlignText", [], true, false, align_text::AlignText),
+    listed!("DimJoin", [], true, false, dim_join::DimJoin),
+    listed!("DimSplit", [], true, false, dim_split::DimSplit),
     listed!("FindText", [], true, false, find_text::FindText),
     crate::commands::CommandDef {
         name: "Guide",

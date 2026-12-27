@@ -52,6 +52,85 @@ pub fn split_chain(d: &Dimension, at: [f64; 3]) -> Option<(Dimension, Dimension)
     Some((part(d.first, cut), part(cut, d.second)))
 }
 
+impl crate::Document {
+    fn linear_dimension(
+        &self,
+        id: u64,
+    ) -> Option<(
+        Dimension,
+        u64,
+        Option<crate::tie::Tie>,
+        Option<crate::tie::Tie>,
+    )> {
+        let object = self.state().objects.iter().find(|o| o.id == id)?;
+        match &object.shape {
+            crate::Shape::Annotation(super::Annotation::Dimension(d)) => {
+                let ties = self.ties_of(id);
+                let first = ties.first().cloned().flatten();
+                let second = ties.get(1).cloned().flatten();
+                Some((d.clone(), object.layer, first, second))
+            }
+            _ => None,
+        }
+    }
+
+    /// Joins two neighbouring dimensions into one, as one undo step. The joined dimension keeps the
+    /// ties of the points that remain: the first one's start and the second one's end. Refused with a
+    /// message key when they are not two dimensions that run one after another. Returns the new id.
+    pub fn join_dimensions(&mut self, a: u64, b: u64) -> Result<u64, &'static str> {
+        let (da, layer, a_first, _) = self.linear_dimension(a).ok_or(NOT_DIMENSIONS)?;
+        let (db, _, _, b_second) = self.linear_dimension(b).ok_or(NOT_DIMENSIONS)?;
+        let joined = join_chain(&da, &db).ok_or(NOT_CHAIN)?;
+        let before = self.state().clone();
+        self.remove(&[a, b]);
+        let id = self.add_shape_on(
+            crate::Shape::Annotation(super::Annotation::Dimension(joined)),
+            Some(layer),
+        );
+        self.set_ties(id, ties_list(a_first, b_second));
+        self.record_change(before);
+        Ok(id)
+    }
+
+    /// Splits a dimension at `at`, a point between its ends, into two that add up, as one undo step.
+    /// The first keeps the start tie and the second the end tie. Refused with a message key when `at`
+    /// is not between the ends. Returns the two new ids.
+    pub fn split_dimension(&mut self, id: u64, at: [f64; 3]) -> Result<(u64, u64), &'static str> {
+        let (d, layer, first, second) = self.linear_dimension(id).ok_or(NOT_DIMENSIONS)?;
+        let (left, right) = split_chain(&d, at).ok_or(OUTSIDE)?;
+        let before = self.state().clone();
+        self.remove(&[id]);
+        let left = self.add_shape_on(
+            crate::Shape::Annotation(super::Annotation::Dimension(left)),
+            Some(layer),
+        );
+        self.set_ties(left, ties_list(first, None));
+        let right = self.add_shape_on(
+            crate::Shape::Annotation(super::Annotation::Dimension(right)),
+            Some(layer),
+        );
+        self.set_ties(right, ties_list(None, second));
+        self.record_change(before);
+        Ok((left, right))
+    }
+}
+
+/// Message keys for why a chain edit is refused.
+pub const NOT_DIMENSIONS: &str = "error.dim_chain.not_dimensions";
+pub const NOT_CHAIN: &str = "error.dim_chain.not_chain";
+pub const OUTSIDE: &str = "error.dim_chain.outside";
+
+fn ties_list(
+    first: Option<crate::tie::Tie>,
+    second: Option<crate::tie::Tie>,
+) -> Vec<Option<crate::tie::Tie>> {
+    if first.is_none() && second.is_none() {
+        Vec::new()
+    } else {
+        vec![first, second]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,5 +185,27 @@ mod tests {
     fn a_point_outside_does_not_split() {
         assert!(split_chain(&span(0.0, 3500.0), [4000.0, 0.0, 0.0]).is_none());
         assert!(split_chain(&span(0.0, 3500.0), [0.0, 0.0, 0.0]).is_none());
+    }
+
+    #[test]
+    fn joining_in_the_document_makes_one_undo_step_and_keeps_the_ends_ties() {
+        let mut doc = crate::Document::default();
+        let a = doc.add_annotation(super::super::Annotation::Dimension(span(0.0, 2000.0)));
+        let b = doc.add_annotation(super::super::Annotation::Dimension(span(2000.0, 3500.0)));
+        let _ = doc.join_dimensions(a, b).expect("a chain");
+        assert_eq!(doc.state().objects.len(), 1);
+        assert!(doc.undo());
+        assert_eq!(doc.state().objects.len(), 2, "one step back to two");
+    }
+
+    #[test]
+    fn a_split_refused_outside_changes_nothing() {
+        let mut doc = crate::Document::default();
+        let id = doc.add_annotation(super::super::Annotation::Dimension(span(0.0, 3500.0)));
+        assert_eq!(
+            doc.split_dimension(id, [4000.0, 0.0, 0.0]),
+            Err(super::OUTSIDE)
+        );
+        assert_eq!(doc.state().objects.len(), 1);
     }
 }
