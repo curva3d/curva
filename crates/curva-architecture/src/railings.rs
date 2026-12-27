@@ -707,19 +707,24 @@ mod gap_tests {
     }
 }
 
+/// The far end of a gate's leaf in plan: from its hinge, `width` long, turned by `angle` radians to
+/// `side` (+1 or -1) of the path, whose direction is `along` (unit length). Closed, it runs along the gap.
+#[must_use]
+pub fn gate_leaf_end(along: [f64; 2], hinge: [f64; 2], width: f64, angle: f64, side: f64) -> [f64; 2] {
+    let across = [-along[1] * side, along[0] * side];
+    let (c, s) = (angle.cos(), angle.sin());
+    [
+        hinge[0] + (along[0] * c + across[0] * s) * width,
+        hinge[1] + (along[1] * c + across[1] * s) * width,
+    ]
+}
+
 #[cfg(test)]
 mod gate_tests {
     use super::*;
 
-    /// The leaf of a gate in plan: from its hinge, `width` long, turned by `angle` radians to
-    /// `side` (+1 or -1) of the path, whose direction is `along` (unit length). Returns its two ends.
     fn gate_leaf(along: [f64; 2], hinge: [f64; 2], width: f64, angle: f64, side: f64) -> [f64; 2] {
-        let across = [-along[1] * side, along[0] * side];
-        let (c, s) = (angle.cos(), angle.sin());
-        [
-            hinge[0] + (along[0] * c + across[0] * s) * width,
-            hinge[1] + (along[1] * c + across[1] * s) * width,
-        ]
+        gate_leaf_end(along, hinge, width, angle, side)
     }
 
     #[test]
