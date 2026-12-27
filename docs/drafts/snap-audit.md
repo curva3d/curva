@@ -38,3 +38,10 @@ Status: reading of the code only. Nothing compiled or run on this PC. The last l
 - Caching: the places are computed each time Outlines is built, not cached per object revision. Not measured.
 - Timing with 800 walls: left for the thread that builds it.
 - Hidden and locked: hidden objects never snap (of_object returns early); locked objects do. Read from the code, not tested in the app.
+
+## Round 3
+
+- Location lines of walls and beams are searched for Near, Perpendicular and Intersection, including a meeting with a plain curve. They are not drawn. Test: two location lines meet at 2500, 0; Near finds the point on a line.
+- At equal distance: End, then Intersection, then Mid, then Cen, then the rest (`kind_rank` in snap.rs; places.rs ranks End, Mid, Cen among the place trees).
+- Architecture objects' snap places are cached per object in the mesh cache, read again only when the object or the unit changes.
+- Still open: columns (no type in the Rust code); the 800-wall timing test, for the thread that builds it.
