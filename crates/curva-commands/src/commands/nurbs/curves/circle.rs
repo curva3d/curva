@@ -214,12 +214,7 @@ fn tangent_made(cx: &Context<'_>) -> Result<Made, Message> {
             vec!["no circle is tangent to all of them".to_owned()],
         ));
     };
-    let circle = Curve::circle_on(centre, r, x, y)
-        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
-    Ok(Made {
-        add: vec![Shape::Curve(circle)],
-        ..Made::default()
-    })
+    circle_made(centre, r, [x, y], Vec::new())
 }
 
 fn around_steps(cx: &Context<'_>) -> Vec<StepDef> {
@@ -373,15 +368,36 @@ impl Recipe for Circle {
                 None => return Ok(Made::default()),
             },
         };
-        let circle = Curve::circle_on(centre, radius, x, y)
-            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
-        Ok(Made {
-            add: vec![Shape::Curve(circle)],
-            guides,
-            message: Some(Message::new("done.circle")),
-            ..Made::default()
-        })
+        circle_made(centre, radius, [x, y], guides)
     }
+}
+
+/// The circle through the points picked for FitPoints, if there are three.
+fn fit_centre(cx: &Context<'_>, plane: [Point; 2]) -> Result<Option<(Point, f64)>, Message> {
+    let points = run_points(cx);
+    if points.len() < 3 {
+        return Ok(None);
+    }
+    crate::commands::support::fit_points(&points, plane)
+        .map(Some)
+        .ok_or_else(|| Message::new("error.fit_points"))
+}
+
+/// The circle made, with its guides, as the command's result.
+fn circle_made(
+    centre: Point,
+    radius: f64,
+    [x, y]: [Point; 2],
+    guides: Vec<Curve>,
+) -> Result<Made, Message> {
+    let circle = Curve::circle_on(centre, radius, x, y)
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+    Ok(Made {
+        add: vec![Shape::Curve(circle)],
+        guides,
+        message: Some(Message::new("done.circle")),
+        ..Made::default()
+    })
 }
 
 #[cfg(test)]
