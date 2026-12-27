@@ -13,11 +13,7 @@ impl Curva {
     /// Makes the job's pages and sends them where it asks, reporting on the command line.
     pub(crate) fn print(&mut self, job: &PrintJob) {
         let fields = curva_document::fields::FieldContext::now(self.doc.path());
-        let colour = if job.black {
-            curva_viewport::print::PrintColour::Black
-        } else {
-            curva_viewport::print::PrintColour::Display
-        };
+        let colour = print_colour(job.colour);
         let mut drawings = Vec::new();
         let mut skipped = 0;
         for id in &job.layouts {
@@ -34,13 +30,7 @@ impl Curva {
                 None => skipped += 1,
             }
         }
-        if skipped > 0 {
-            let line = self.text.render(&Message::with(
-                "error.print_skipped",
-                vec![skipped.to_string()],
-            ));
-            self.processor.note(line);
-        }
+        self.note_skipped(skipped);
         if drawings.is_empty() {
             let line = self.text.render(&Message::new("error.print_nothing"));
             self.processor.note(line);
@@ -56,7 +46,7 @@ impl Curva {
         let names: Vec<String> = drawings.iter().map(|(name, _)| name.clone()).collect();
         let pages: Vec<Page> = drawings
             .into_iter()
-            .map(|(_, drawing)| drawing.page)
+            .map(|(_, drawing)| fit_output(drawing.page, job.output))
             .collect();
         let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
@@ -90,6 +80,31 @@ impl Curva {
         };
         let line = self.text.render(&report);
         self.processor.note(line);
+        self.note_dots_left_out();
+    }
+
+    /// Says how many sheets a print left out, when any.
+    fn note_skipped(&mut self, skipped: usize) {
+        if skipped > 0 {
+            let line = self.text.render(&Message::with(
+                "error.print_skipped",
+                vec![skipped.to_string()],
+            ));
+            self.processor.note(line);
+        }
+    }
+
+    /// Dots are labels for the screen only: no page, PDF, SVG or sheet DXF or DWG carries them.
+    /// Says so when the job leaves any out, rather than let the sheet differ from the screen.
+    fn note_dots_left_out(&mut self) {
+        let dots = dots_left_out(&self.doc);
+        if dots > 0 {
+            let line = self.text.render(&Message::with(
+                "done.print_dots_left_out",
+                vec![dots.to_string()],
+            ));
+            self.processor.note(line);
+        }
     }
 
     /// Writes the job's layouts to one DXF or DWG file, one sheet each, and says what it wrote.
@@ -316,6 +331,33 @@ fn send_to_printer(shown: &str) -> Result<(), String> {
     command.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// The colours a job prints in, as the page drawing takes them.
+pub(crate) fn print_colour(
+    colour: curva_commands::JobColour,
+) -> curva_viewport::print::PrintColour {
+    use curva_commands::JobColour;
+    use curva_viewport::print::PrintColour;
+    match colour {
+        JobColour::Colour => PrintColour::Display,
+        JobColour::Grey => PrintColour::Grey,
+        JobColour::Black => PrintColour::Black,
+    }
+}
+
+/// The page as the job's output size makes it: fitted to the chosen paper, or as it is.
+fn fit_output(
+    page: curva_document::drawing::Page,
+    output: curva_commands::PrintOutput,
+) -> curva_document::drawing::Page {
+    match output.paper {
+        Some(paper) => {
+            let mm = paper.size.map(|side| side * paper.unit.millimetres());
+            curva_viewport::print::fit_page(&page, mm, output.scale_widths)
+        }
+        None => page,
+    }
+}
+
 #[cfg(test)]
 mod name_tests {
     use super::{unused_name, write_each_sheet};
@@ -353,6 +395,59 @@ mod name_tests {
         let used = vec!["A-101 Plan".to_owned()];
         assert_eq!(unused_name("A-101 Plan", &used), "A-101 Plan 2");
         assert_eq!(unused_name("a-101 plan", &used), "a-101 plan 2");
+    }
+}
+
+/// How many dots the drawing holds. Each one shows on every pane but prints on none.
+pub(crate) fn dots_left_out(doc: &curva_document::Document) -> usize {
+    doc.state()
+        .objects
+        .iter()
+        .filter(|object| {
+            matches!(
+                object.shape,
+                Shape::Annotation(curva_document::annotation::Annotation::Dot(_))
+            )
+        })
+        .count()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dots_left_out;
+    use curva_document::annotation::{Annotation, Dot, Text, TextAlign};
+    use curva_document::{Document, Shape};
+
+    #[test]
+    fn a_drawing_says_how_many_dots_a_print_leaves_out() {
+        let mut doc = Document::default();
+        assert_eq!(dots_left_out(&doc), 0);
+        doc.add_annotation(Annotation::Dot(Dot {
+            at: [0.0, 0.0, 0.0],
+            content: "P1".to_owned(),
+            secondary: String::new(),
+            height: Dot::usual_height(),
+            font: None,
+        }));
+        doc.add_annotation(Annotation::Text(Text {
+            content: "Kitchen".to_owned(),
+            origin: [0.0, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.5,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+        assert_eq!(
+            dots_left_out(&doc),
+            1,
+            "only the dot is left out, not the text"
+        );
+        assert!(matches!(
+            doc.state().objects[0].shape,
+            Shape::Annotation(Annotation::Dot(_))
+        ));
     }
 }
 

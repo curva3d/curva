@@ -38,6 +38,27 @@ pub struct Dimension {
     /// Typed text in place of the value; `<>` in it stands for the value, as in Rhino.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// Where the value's text is moved to, from where it is measured: along the plane's X and Y,
+    /// so it follows the dimension when the dimension moves. Missing means it sits where it is
+    /// measured; more than twice its height away, a leader joins it to the dimension line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_offset: Option<[f64; 2]>,
+}
+
+/// The two arrowheads of a dimension from `ends[0]` to `ends[1]`, pointing outwards, each a triangle
+/// `arrow` long on the plane with the normal `normal`.
+fn arrowheads(ends: [Point; 2], toward: Point, normal: Point, arrow: f64) -> Vec<[Point; 3]> {
+    let width = arrow / 3.0;
+    let head = |tip: Point, back: Point| {
+        let base = plus(tip, back, arrow);
+        [
+            tip,
+            plus(base, normal, width / 2.0),
+            plus(base, normal, -width / 2.0),
+        ]
+    };
+    let [a, b] = ends;
+    vec![head(a, toward), head(b, toward.map(|v| -v))]
 }
 
 impl Dimension {
@@ -114,37 +135,30 @@ impl Dimension {
         lines.push((a, b));
         // Arrowheads pointing outwards to the extension lines, from a to b.
         let arrow = style.arrow_size() * scale;
-        let width = arrow / 3.0;
         let toward: Point = {
             let d: Point = std::array::from_fn(|i| b[i] - a[i]);
             let length = dot(d, d).sqrt().max(1e-12);
             d.map(|v| v / length)
         };
-        let head = |tip: Point, back: Point| {
-            let base = plus(tip, back, arrow);
-            [
-                tip,
-                plus(base, normal, width / 2.0),
-                plus(base, normal, -width / 2.0),
-            ]
-        };
-        let arrows = vec![head(a, toward), head(b, toward.map(|v| -v))];
+        let arrows = arrowheads([a, b], toward, normal, arrow);
         // The value, centred on the dimension line, a text gap above it.
         let height = style.text_height * scale;
         let middle: Point = std::array::from_fn(|i| (a[i] + b[i]) / 2.0);
-        // Text reads left to right and upwards on the plane.
-        let (mut reads, mut up) = (toward, normal.map(|v| v * side));
-        if dot(reads, self.x) < -1e-9
-            || (dot(reads, self.x).abs() < 1e-9 && dot(reads, self.y) < 0.0)
-        {
-            reads = reads.map(|v| -v);
-        }
-        if dot(up, self.y) < -1e-9 || (dot(up, self.y).abs() < 1e-9 && dot(up, self.x) > 0.0) {
-            up = up.map(|v| -v);
+        let (reads, up) = self.reading(toward, normal, side);
+        // Moved text: its origin shifts in the plane, and a leader joins it to the dimension line
+        // once it is more than twice its height away.
+        let base = plus(middle, up, style.text_gap() * scale);
+        let origin = match self.text_offset {
+            Some([u, v]) => std::array::from_fn(|i| base[i] + self.x[i] * u + self.y[i] * v),
+            None => base,
+        };
+        let away: Point = std::array::from_fn(|i| origin[i] - base[i]);
+        if self.text_offset.is_some() && dot(away, away).sqrt() > 2.0 * height {
+            lines.push((middle, origin));
         }
         let text = Text {
             content: shown,
-            origin: plus(middle, up, style.text_gap() * scale),
+            origin,
             x: reads,
             y: up,
             height,
@@ -157,6 +171,20 @@ impl Dimension {
             arrows,
             text,
         }
+    }
+
+    /// The directions the value reads in and rises in, on the plane: left to right and upwards.
+    fn reading(&self, along: Point, normal: Point, side: f64) -> (Point, Point) {
+        let (mut reads, mut up) = (along, normal.map(|v| v * side));
+        if dot(reads, self.x) < -1e-9
+            || (dot(reads, self.x).abs() < 1e-9 && dot(reads, self.y) < 0.0)
+        {
+            reads = reads.map(|v| -v);
+        }
+        if dot(up, self.y) < -1e-9 || (dot(up, self.y).abs() < 1e-9 && dot(up, self.x) > 0.0) {
+            up = up.map(|v| -v);
+        }
+        (reads, up)
     }
 
     /// The dimension moved by `by`.

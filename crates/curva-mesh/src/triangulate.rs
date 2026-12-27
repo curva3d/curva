@@ -59,6 +59,14 @@ impl Mesh {
     }
 }
 
+/// The triangles of a flat polygon given by its corners in order, as indices into them: ear clipping,
+/// so a concave corner is kept outside. A polygon with a bridge (two corners at one point) is
+/// accepted: its coincident corners do not block an ear.
+#[must_use]
+pub fn polygon_triangles(points: &[Point]) -> Vec<[usize; 3]> {
+    ear_clip(points)
+}
+
 /// A polygon in space as triangles of its point numbers, by ear clipping (Meisters, "Polygons have
 /// ears", American Mathematical Monthly 82, 1975; as set out in Eberly, "Triangulation by Ear
 /// Clipping", Geometric Tools, 2002). The polygon is laid flat on the plane its Newell normal faces
@@ -76,7 +84,9 @@ pub(crate) fn ear_clip(points: &[Point]) -> Vec<[usize; 3]> {
             let (a, b, c) = (left[(k + n - 1) % n], left[k], left[(k + 1) % n]);
             cross(flat[a], flat[b], flat[c]) > 0.0
                 && left.iter().all(|&p| {
-                    p == a || p == b || p == c || !inside(flat[p], flat[a], flat[b], flat[c])
+                    // Corners at the ear's own point (a bridge repeats one) do not block it.
+                    let own = [a, b, c].iter().any(|&q| flat[p] == flat[q]);
+                    own || !inside(flat[p], flat[a], flat[b], flat[c])
                 })
         });
         let Some(k) = ear else { break };
