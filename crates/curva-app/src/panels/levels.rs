@@ -39,6 +39,7 @@ impl Curva {
             .map(|l| (l.id, l.name.clone(), l.elevation, self.doc.level_contents(l.id)))
             .collect();
         let mut change = None;
+        let mut start_delete: Option<String> = None;
         let place = |id: u64| {
             let highest = rows.first().is_some_and(|row| row.0 == id);
             if highest { "highest" } else { "lower" }
@@ -75,14 +76,19 @@ impl Curva {
                 ui.label(unit.symbol());
                 let delete = self.text.render(&Message::new("ui.levels.delete"));
                 let empty = contents.is_empty();
-                let button = ui.add_enabled(empty, egui::Button::new(delete));
-                if empty {
-                    if button.clicked() {
+                let button = ui.button(delete);
+                if button.clicked() {
+                    if empty {
                         change = Some(Change::Delete(*id));
+                    } else {
+                        // Starts the Level command, which names what is on the level and offers
+                        // MoveObjectsTo and DeleteObjects.
+                        start_delete = Some(name.clone());
                     }
-                } else {
+                }
+                if !empty {
                     let why = curva_commands::occupied_message(name, contents);
-                    button.on_disabled_hover_text(self.text.render(&why));
+                    button.on_hover_text(self.text.render(&why));
                 }
                 let insert = ui.button(self.text.render(&Message::new("ui.levels.insert")));
                 if insert.clicked() {
@@ -103,6 +109,16 @@ impl Curva {
         if let Some(change) = change {
             self.change_level(change);
         }
+        if let Some(name) = start_delete {
+            self.start_level_delete(&name);
+        }
+    }
+
+    /// Starts the Level command to delete a level, so that it names what is on the level.
+    fn start_level_delete(&mut self, name: &str) {
+        self.processor.submit(&mut self.doc, "Level");
+        self.processor.submit(&mut self.doc, "delete");
+        self.processor.submit(&mut self.doc, name);
     }
 
     /// Makes one change of the panel, as one undo step.

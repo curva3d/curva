@@ -53,6 +53,9 @@ impl Translations {
         for (index, value) in message.args.iter().enumerate() {
             text = text.replace(&format!("{{{index}}}"), value);
         }
+        for (index, part) in message.parts.iter().enumerate() {
+            text = text.replace(&format!("{{p{index}}}"), &self.render(part));
+        }
         text
     }
 }

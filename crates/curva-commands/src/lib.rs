@@ -23,6 +23,8 @@ pub struct Message {
     pub key: &'static str,
     /// Values for the placeholders.
     pub args: Vec<String>,
+    /// Messages put into the text where `{p0}`, `{p1}`… stand, so that the locale puts words together.
+    pub parts: Vec<Message>,
 }
 
 impl Message {
@@ -35,7 +37,17 @@ impl Message {
     /// A message with values for its placeholders.
     #[must_use]
     pub fn with(key: &'static str, args: Vec<String>) -> Self {
-        Self { key, args }
+        Self {
+            key,
+            args,
+            parts: Vec::new(),
+        }
+    }
+
+    /// A message with values, and messages put into its text.
+    #[must_use]
+    pub fn nested(key: &'static str, args: Vec<String>, parts: Vec<Message>) -> Self {
+        Self { key, args, parts }
     }
 }
 
@@ -593,18 +605,47 @@ pub trait Command {
 }
 
 /// The message that refuses to delete a level with things on it: "Level 2 has 12 walls, 3 slabs and 4
-/// doors", with what to do about them. The nouns are English here, because a command cannot reach the
-/// translations; the sentence itself is in the locale.
+/// doors", with what to do about them. `contents` gives each kind by its name (`wall`, `slab`…) and how
+/// many there are; the locale's `level.kind` keys give the words, with one and many forms, and its
+/// `level.list` keys join them.
 #[must_use]
 pub fn occupied_message(name: &str, contents: &[(&'static str, usize)]) -> Message {
-    let parts: Vec<String> = contents
+    let mut parts: Vec<Message> = contents
         .iter()
-        .map(|(kind, n)| format!("{n} {kind}{}", if *n == 1 { "" } else { "s" }))
+        .map(|(kind, n)| {
+            let (one, many) = kind_keys(kind);
+            let noun = Message::new(if *n == 1 { one } else { many });
+            Message::nested("level.count", vec![n.to_string()], vec![noun])
+        })
         .collect();
-    let list = match parts.as_slice() {
-        [] => "nothing".to_owned(),
-        [only] => only.clone(),
-        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    let Some(mut list) = parts.pop() else {
+        return Message::with("error.level.occupied", vec![name.to_owned()]);
     };
-    Message::with("error.level.occupied", vec![name.to_owned(), list])
+    // Right to left: the last two are joined with "and", the others with commas.
+    let mut joined_last = false;
+    while let Some(part) = parts.pop() {
+        let key = if joined_last {
+            "level.list.comma"
+        } else {
+            "level.list.and"
+        };
+        joined_last = true;
+        list = Message::nested(key, Vec::new(), vec![part, list]);
+    }
+    Message::nested("error.level.occupied", vec![name.to_owned()], vec![list])
+}
+
+/// The one and many keys of a kind's name in the locale.
+fn kind_keys(kind: &str) -> (&'static str, &'static str) {
+    match kind {
+        "wall" => ("level.kind.wall.one", "level.kind.wall.many"),
+        "slab" => ("level.kind.slab.one", "level.kind.slab.many"),
+        "column" => ("level.kind.column.one", "level.kind.column.many"),
+        "beam" => ("level.kind.beam.one", "level.kind.beam.many"),
+        "roof" => ("level.kind.roof.one", "level.kind.roof.many"),
+        "door" => ("level.kind.door.one", "level.kind.door.many"),
+        "window" => ("level.kind.window.one", "level.kind.window.many"),
+        "sub-level" => ("level.kind.sub-level.one", "level.kind.sub-level.many"),
+        _ => ("level.kind.object.one", "level.kind.object.many"),
+    }
 }

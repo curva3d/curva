@@ -255,11 +255,17 @@ mod tests {
 
     #[test]
     fn the_refusal_names_what_is_on_the_level_by_kind_and_number() {
+        let text = crate::Translations::english();
         let message = occupied_message("Level 2", &[("wall", 12), ("slab", 3), ("door", 4)]);
-        assert_eq!(message.args[0], "Level 2");
-        assert_eq!(message.args[1], "12 walls, 3 slabs and 4 doors");
+        assert_eq!(
+            text.render(&message),
+            "Level 2 has 12 walls, 3 slabs and 4 doors, so it cannot be deleted. [MoveObjectsTo another level or DeleteObjects]"
+        );
         let one = occupied_message("Level 2", &[("wall", 1), ("object", 2)]);
-        assert_eq!(one.args[1], "1 wall and 2 objects");
+        assert_eq!(
+            text.render(&one),
+            "Level 2 has 1 wall and 2 objects, so it cannot be deleted. [MoveObjectsTo another level or DeleteObjects]"
+        );
     }
 
     #[test]
