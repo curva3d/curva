@@ -434,7 +434,7 @@ pub(crate) fn style_name_of(d: &Dimension) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Format, export, import, read};
+    use crate::{Format, export, export_as, import, read};
     use curva_document::annotation::{
         AngleDimension, Annotation, Dimension, DimensionKind, Leader, RadialDimension,
     };
@@ -771,6 +771,40 @@ mod tests {
                 ([50.0, 0.0, 0.0], [60.0, 0.0, 0.0], [70.0, 5.0, 0.0]),
                 "{format:?}"
             );
+        }
+    }
+
+    /// A block definition that holds a dimension and a circle keeps both, and its definition, in a
+    /// DWG as in a DXF (#1148: a DWG from Rhino's DXF lost block definitions and hidden points).
+    #[test]
+    fn a_block_with_a_dimension_comes_back_whole_from_a_dwg() {
+        use crate::DwgVersion;
+        let mut doc = Document::default();
+        let dim = doc.add_shape(Shape::Annotation(Annotation::Dimension(Dimension {
+            kind: DimensionKind::Horizontal,
+            first: [10.0, 10.0, 0.0],
+            second: [60.0, 30.0, 0.0],
+            line: [20.0, 50.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: 0,
+            text: None,
+        })));
+        let circle = doc.add(curva_kernel::Curve::circle([0.0; 3], 5.0).unwrap());
+        doc.define_block("Plan".to_owned(), [0.0; 3], &[dim, circle]);
+        let before = doc.definitions().len();
+        for version in DwgVersion::ALL {
+            let (bytes, _) = export_as(&doc, None, Format::Dwg, version).unwrap();
+            let cad = read(&bytes, Format::Dwg).unwrap();
+            let mut back = Document::default();
+            import(&cad, &mut back);
+            let definitions = back.definitions();
+            assert_eq!(definitions.len(), before, "{version:?}: block definitions");
+            let plan = definitions
+                .iter()
+                .find(|d| d.name == "Plan")
+                .expect("the block");
+            assert_eq!(plan.objects.len(), 2, "{version:?}: objects in the block");
         }
     }
 
