@@ -3,6 +3,7 @@
 
 use crate::keymap::{self, Action};
 use crate::*;
+use curva_commands::aliases::Aliases;
 
 mod past;
 pub(crate) mod recall;
@@ -193,6 +194,20 @@ impl Curva {
         std::mem::take(&mut self.enter_requested) || space
     }
 
+    /// Runs the steps of a macro text in turn: lines as typed, Enter as an empty answer. Pause is
+    /// not run yet, and nothing stops at a refused answer: both are still to do.
+    fn run_macro(&mut self, text: &str) {
+        for step in curva_commands::macro_text::steps(text) {
+            match step {
+                curva_commands::macro_text::Step::Line(line)
+                | curva_commands::macro_text::Step::NoDialog(line)
+                | curva_commands::macro_text::Step::Transparent(line) => self.submit_line(&line),
+                curva_commands::macro_text::Step::Enter => self.submit_line(""),
+                curva_commands::macro_text::Step::Pause => {}
+            }
+        }
+    }
+
     /// Hands a typed line to the running command, with where the pointer aims, so a typed amount
     /// can go on the side the pointer is on.
     fn submit_line(&mut self, line: &str) {
@@ -207,6 +222,18 @@ impl Curva {
             self.highlight = 0;
             self.processor.submit(&mut self.doc, name);
         } else if submit {
+            // An alias typed with nothing running runs its expansion, before any completion.
+            let alias = Aliases::from_map(&self.settings.aliases)
+                .expand(&self.typed)
+                .map(str::to_owned);
+            if let Some(text) = alias
+                && !self.processor.is_running()
+            {
+                self.typed.clear();
+                self.highlight = 0;
+                self.run_macro(&text);
+                return;
+            }
             let line = self.processor.autofilled(&self.typed, self.highlight);
             self.remember_line(&line);
             self.typed.clear();

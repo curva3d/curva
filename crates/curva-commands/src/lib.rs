@@ -1,6 +1,7 @@
 //! The command framework. A command is a small state machine that asks for one input at a time,
 //! so the command line, viewport clicks and, later, scripts and agents all drive it the same way.
 
+pub mod aliases;
 pub mod commands;
 mod processor;
 pub mod recipe;
