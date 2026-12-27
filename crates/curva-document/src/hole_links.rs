@@ -33,7 +33,7 @@ pub(crate) fn closed_corners(curve: &curva_kernel::Curve) -> Option<Vec<Point>> 
 }
 
 /// Whether `p` is inside the closed outline `poly`, in plan (even-odd rule).
-fn inside(poly: &[Point], p: Point) -> bool {
+pub(crate) fn inside(poly: &[Point], p: Point) -> bool {
     let mut inside = false;
     let mut j = poly.len() - 1;
     for i in 0..poly.len() {
@@ -49,7 +49,7 @@ fn inside(poly: &[Point], p: Point) -> bool {
 }
 
 /// Whether the plan segments `a`-`b` and `c`-`d` cross.
-fn crosses(a: Point, b: Point, c: Point, d: Point) -> bool {
+pub(crate) fn crosses(a: Point, b: Point, c: Point, d: Point) -> bool {
     let side = |p: Point, q: Point, r: Point| {
         (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
     };

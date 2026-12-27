@@ -81,7 +81,85 @@ impl crate::Document {
         true
     }
 
-    /// The span of a slab from its built copy: the lowest and highest faces of its solids, in
+    /// The key of the user text that turns a shaft's plan diagonals off: `0`. Without it they show.
+pub const SHAFT_DIAGONALS_KEY: &str = ".curva.shaft.diagonals";
+
+/// Whether a shaft's plan diagonals show, from its user text. On unless it says `0`.
+#[must_use]
+pub fn diagonals_shown(text: Option<&str>) -> bool {
+    text != Some("0")
+}
+
+/// Whether a shaft from `base` to `top` (metres) shows on the plan at `level` (metres): only on
+/// the plans whose level lies between the two.
+#[must_use]
+pub fn plan_shows(base: f64, top: f64, level: f64) -> bool {
+    base <= level && level <= top
+}
+
+/// The plan diagonals of a shaft outline, in plan (the z of its first corner). A four-corner
+/// outline gets its two opposite pairs joined. Any other outline with corners gets the two
+/// longest chords between non-adjacent corners that stay inside it. A round one (more than sixteen
+/// corners) gets two diameters, at 0° and 45°.
+#[must_use]
+pub fn shaft_diagonals(corners: &[curva_kernel::Point]) -> Vec<[curva_kernel::Point; 2]> {
+    let n = corners.len();
+    if n < 3 {
+        return Vec::new();
+    }
+    if n == 4 {
+        return vec![[corners[0], corners[2]], [corners[1], corners[3]]];
+    }
+    if n > 16 {
+        let (lo, hi) = match bounds_of(corners) {
+            Some(bounds) => bounds,
+            None => return Vec::new(),
+        };
+        let centre = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
+        let radius = corners
+            .iter()
+            .map(|p| ((p[0] - centre[0]).powi(2) + (p[1] - centre[1]).powi(2)).sqrt())
+            .sum::<f64>()
+            / n as f64;
+        let z = corners[0][2];
+        let diameter = |angle: f64| {
+            let (s, c) = angle.sin_cos();
+            [
+                [centre[0] - radius * c, centre[1] - radius * s, z],
+                [centre[0] + radius * c, centre[1] + radius * s, z],
+            ]
+        };
+        return vec![
+            diameter(0.0),
+            diameter(std::f64::consts::FRAC_PI_4),
+        ];
+    }
+    let outline: Vec<curva_kernel::Point> = corners.to_vec();
+    let edges: Vec<(curva_kernel::Point, curva_kernel::Point)> = (0..n)
+        .map(|i| (outline[i], outline[(i + 1) % n]))
+        .collect();
+    let mut chords: Vec<(f64, [curva_kernel::Point; 2])> = Vec::new();
+    for i in 0..n {
+        for j in i + 2..n {
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            let (a, b) = (outline[i], outline[j]);
+            let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, a[2]];
+            let crossing = edges
+                .iter()
+                .any(|(c, d)| crate::hole_links::crosses(a, b, *c, *d));
+            if crate::hole_links::inside(&outline, mid) && !crossing {
+                let length = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
+                chords.push((length, [a, b]));
+            }
+        }
+    }
+    chords.sort_by(|x, y| y.0.total_cmp(&x.0));
+    chords.into_iter().take(2).map(|(_, pair)| pair).collect()
+}
+
+/// The span of a slab from its built copy: the lowest and highest faces of its solids, in
     /// metres. `None` until the slab is built.
     fn built_span(&self, object: &crate::opo::OpoObject) -> Option<(f64, f64)> {
         let definition = self.state.blocks.iter().find(|d| Some(d.id) == object.built)?;
@@ -312,4 +390,93 @@ fn bounds_of(points: &[curva_kernel::Point]) -> Option<(curva_kernel::Point, cur
             std::array::from_fn(|i| hi[i].max(p[i])),
         )
     }))
+}
+
+#[cfg(test)]
+mod diagonal_tests {
+    use super::{diagonals_shown, plan_shows, shaft_diagonals};
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-6
+    }
+
+    #[test]
+    fn a_turned_rectangle_is_crossed_by_its_opposite_corners() {
+        // A 2 m square turned by 30 degrees, centred at the origin, in metres.
+        let (s, c) = 30f64.to_radians().sin_cos();
+        let corner = |x: f64, y: f64| [x * c - y * s, x * s + y * c, 0.0];
+        let corners = [
+            corner(-1.0, -1.0),
+            corner(1.0, -1.0),
+            corner(1.0, 1.0),
+            corner(-1.0, 1.0),
+        ];
+        let lines = shaft_diagonals(&corners);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0], [corners[0], corners[2]]);
+        assert_eq!(lines[1], [corners[1], corners[3]]);
+        // Each diagonal of a 2 m square is 2 * sqrt(2) m long.
+        let length = |l: &[[f64; 3]; 2]| {
+            ((l[1][0] - l[0][0]).powi(2) + (l[1][1] - l[0][1]).powi(2)).sqrt()
+        };
+        assert!(close(length(&lines[0]), 2.0 * 2f64.sqrt()));
+    }
+
+    #[test]
+    fn an_l_shape_gets_two_chords_inside_it() {
+        // An L of 4 by 4 m with a 2 m by 2 m corner cut out, in metres.
+        let corners = [
+            [0.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [4.0, 2.0, 0.0],
+            [2.0, 2.0, 0.0],
+            [2.0, 4.0, 0.0],
+            [0.0, 4.0, 0.0],
+        ];
+        let lines = shaft_diagonals(&corners);
+        assert_eq!(lines.len(), 2);
+        for line in &lines {
+            // Each chord joins two corners, and its middle lies inside the L.
+            assert!(corners.contains(&line[0]) && corners.contains(&line[1]));
+            let mid = [
+                (line[0][0] + line[1][0]) / 2.0,
+                (line[0][1] + line[1][1]) / 2.0,
+                0.0,
+            ];
+            assert!(crate::hole_links::inside(&corners, mid));
+        }
+    }
+
+    #[test]
+    fn a_round_shaft_gets_two_diameters_of_its_radius() {
+        // A 20-sided shape of radius 1 m, in metres.
+        let corners: Vec<[f64; 3]> = (0..20)
+            .map(|i| {
+                let a = f64::from(i) * std::f64::consts::TAU / 20.0;
+                [a.cos(), a.sin(), 0.0]
+            })
+            .collect();
+        let lines = shaft_diagonals(&corners);
+        assert_eq!(lines.len(), 2);
+        for line in &lines {
+            let len = ((line[1][0] - line[0][0]).powi(2) + (line[1][1] - line[0][1]).powi(2)).sqrt();
+            assert!(close(len, 2.0));
+        }
+    }
+
+    #[test]
+    fn the_switch_is_on_unless_the_shaft_says_zero() {
+        assert!(diagonals_shown(None));
+        assert!(!diagonals_shown(Some("0")));
+        assert!(diagonals_shown(Some("1")));
+    }
+
+    #[test]
+    fn a_shaft_shows_on_the_plans_between_its_base_and_top() {
+        // A shaft from 0 to 6 m: the plans at 0, 3 and 6 m show it; one at 7 m does not.
+        assert!(plan_shows(0.0, 6.0, 0.0));
+        assert!(plan_shows(0.0, 6.0, 3.0));
+        assert!(plan_shows(0.0, 6.0, 6.0));
+        assert!(!plan_shows(0.0, 6.0, 7.0));
+    }
 }
