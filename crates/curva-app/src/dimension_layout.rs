@@ -137,3 +137,30 @@ mod tests {
         assert_eq!(screen_extent(&[]), 0.0);
     }
 }
+
+/// The area around a handle that reacts to the mouse, in pixels.
+pub(crate) const REACH_PX: f32 = 16.0;
+
+/// How near a handle may sit to a gumball square before it slides along its edge, in pixels.
+pub(crate) const GUMBALL_CLEAR_PX: f32 = 24.0;
+
+/// Slides a handle along the edge from `a` to `b`, from `t` (0 at `a`, 1 at `b`), to the nearest
+/// place at least [`GUMBALL_CLEAR_PX`] from every point in `avoid`. `t` itself when it is already
+/// clear; None when no place on the edge is.
+pub(crate) fn slide_clear(a: Pos2, b: Pos2, t: f32, avoid: &[Pos2]) -> Option<f32> {
+    let clear = |t: f32| {
+        let p = a + (b - a) * t;
+        avoid.iter().all(|q| p.distance(*q) >= GUMBALL_CLEAR_PX)
+    };
+    if clear(t) {
+        return Some(t);
+    }
+    const STEPS: usize = 400;
+    (1..=STEPS)
+        .flat_map(|i| {
+            let d = i as f32 / STEPS as f32;
+            [t - d, t + d]
+        })
+        .filter(|c| (0.0..=1.0).contains(c))
+        .find(|c| clear(*c))
+}

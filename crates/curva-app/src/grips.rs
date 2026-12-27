@@ -509,3 +509,47 @@ mod tests {
         assert_eq!(part_corners(&square, MeshPart::Face(1)), None);
     }
 }
+
+/// A dimension's number, placed at `at` by `anchor`; returns where it was drawn, to be clicked.
+pub(crate) fn dimension_text(
+    painter: &egui::Painter,
+    at: egui::Pos2,
+    anchor: egui::Align2,
+    text: &str,
+    font: &egui::FontId,
+    colour: egui::Color32,
+) -> egui::Rect {
+    painter.text(at, anchor, text, font.clone(), colour)
+}
+
+/// A handle's outline while it is dragged: a line from one point to the other.
+pub(crate) fn handle_outline(painter: &egui::Painter, start: egui::Pos2, end: egui::Pos2) {
+    painter.line_segment([start, end], egui::Stroke::new(1.5, theme::HANDLE));
+}
+
+/// A square handle, `side` across, centred at `centre`.
+pub(crate) fn handle_square(painter: &egui::Painter, centre: egui::Pos2, side: f32) {
+    handle_square_in(painter, centre, side, GRIP_COLOUR);
+}
+
+/// A square handle filled in `colour`, with the black outline every handle square has.
+pub(crate) fn handle_square_in(
+    painter: &egui::Painter,
+    centre: egui::Pos2,
+    side: f32,
+    colour: egui::Color32,
+) {
+    let square = egui::Rect::from_center_size(centre, egui::Vec2::splat(side));
+    painter.rect_filled(square, 0.0, colour);
+    painter.rect_stroke(
+        square,
+        0.0,
+        egui::Stroke::new(1.0, egui::Color32::BLACK),
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// A ring handle of `radius`, centred at `centre`, such as the flip arrow's.
+pub(crate) fn handle_ring(painter: &egui::Painter, centre: egui::Pos2, radius: f32) {
+    painter.circle_stroke(centre, radius, egui::Stroke::new(1.5, theme::HANDLE));
+}

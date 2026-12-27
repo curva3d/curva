@@ -50,6 +50,7 @@ mod file_dialogs;
 mod flat_space;
 mod gestures;
 mod grid;
+mod grip_drag;
 mod grips;
 mod gumball;
 mod gumball_relocate;
@@ -69,6 +70,7 @@ mod notices;
 mod opening_dimensions;
 mod opening_slide;
 mod opo_select;
+mod outline_handles;
 mod pan;
 mod pane_drawing;
 mod panels;
@@ -101,8 +103,11 @@ mod ui_kit;
 mod ui_pictures;
 mod updates;
 mod viewports;
+mod wall_arrows;
 mod wall_dimensions;
 mod wall_edit;
+mod wall_handles;
+mod window_sill_head;
 
 #[allow(clippy::wildcard_imports)]
 use {
