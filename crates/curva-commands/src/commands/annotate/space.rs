@@ -280,14 +280,21 @@ fn link_pairs(look: &Look, item: &Found) -> Vec<(String, String)> {
 }
 
 /// The hatch of a space with a pattern, over its outline; none without a pattern.
-fn hatch(look: &Look, outline: &[Point]) -> Option<Shape> {
+fn hatch(look: &Look, outline: &[Point], holes: &[Vec<Point>]) -> Option<Shape> {
     if look.pattern == NO_PATTERN {
         return None;
     }
     let [x, y] = look.plane;
     let curve = Curve::polyline(outline.to_vec(), true).ok()?;
+    // The holes are loops of their own, so the pattern is not drawn in them.
+    let mut loops = vec![curve];
+    loops.extend(
+        holes
+            .iter()
+            .filter_map(|hole| Curve::polyline(hole.clone(), true).ok()),
+    );
     Some(Shape::Annotation(Annotation::Hatch(Fill {
-        loops: vec![curve],
+        loops,
         pattern: look.pattern.clone(),
         scale: 1.0,
         rotation: 0.0,
@@ -338,7 +345,7 @@ fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
             joins.push((label_at, hole_key(n), curve_at));
         }
         links.push((label_at, link_pairs(look, item)));
-        made.add.extend(hatch(look, outline));
+        made.add.extend(hatch(look, outline, holes));
     }
     if !links.is_empty() {
         made.edits.push(Edit::UserText(links));
@@ -1036,5 +1043,41 @@ mod hole_follow_tests {
             .find(|o| o.id == label)
             .map(|o| o.user_text[&hole_key(0)].clone());
         assert_eq!(kept.as_deref(), Some(hole_link.as_str()), "the same curve");
+    }
+}
+
+#[cfg(test)]
+mod hole_hatch_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::Shape;
+    use curva_document::annotation::Annotation;
+
+    #[test]
+    fn a_patterned_room_round_a_core_is_hatched_with_the_core_as_a_loop_of_its_own() {
+        let mut doc = Document::default();
+        for line in [
+            ["0,0", "6000,0"],
+            ["6000,0", "6000,4000"],
+            ["6000,4000", "0,4000"],
+            ["0,4000", "0,0"],
+            ["2000,1000", "4000,1000"],
+            ["4000,1000", "4000,3000"],
+            ["4000,3000", "2000,3000"],
+            ["2000,3000", "2000,1000"],
+        ] {
+            run(&mut doc, &["wall", line[0], line[1], ""]);
+        }
+        run(&mut doc, &["Space", "Point", "1000,2000"]);
+        let loops: Vec<usize> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Hatch(hatch)) => Some(hatch.loops.len()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(loops, vec![2], "the room's outline and the core, one hatch");
     }
 }
