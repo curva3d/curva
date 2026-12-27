@@ -226,3 +226,171 @@ fn the_hand_cut_plan_matches_the_table() {
     let plan = draw_plan(false);
     check_against(&plan.doc, &plan.walls, HAND_CUT_TABLE, HAND_CUT_TOTAL);
 }
+
+// Solids a wall keeps (AddSolids, SubtractSolids): hand-worked in mm. The wall is 8000 long, 300 thick
+// on its centre line (y from -150 to 150) and 3000 high, so 7.2e9 mm³.
+
+/// A wall of 8000 mm on the x axis from `start`, 300 thick and 3000 high, drawn by typed lines.
+fn plain_wall_at(doc: &mut Document, start: f64) -> u64 {
+    doc.set_unit(curva_document::Unit::Millimetres, false);
+    let from = format!("{},0", start);
+    let to = format!("{},0", start + 8000.0);
+    run(doc, &["wall", "height", "3000", &from, &to, ""]);
+    prepare_walls(doc);
+    walls_of(doc)[0]
+}
+
+/// The bodies a wall's built shapes are made of.
+fn built_bodies(doc: &Document, wall: u64) -> Vec<curva_kernel::Body> {
+    doc.state()
+        .objects
+        .iter()
+        .find(|o| o.id == wall)
+        .and_then(|o| o.shape.as_instance())
+        .map(|i| {
+            doc.instance_shapes(&i)
+                .iter()
+                .filter_map(|(s, _)| s.body().cloned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn an_added_solid_that_sticks_out_of_the_wall_top_adds_its_part_above_it() {
+    let mut doc = Document::default();
+    let wall = plain_wall_at(&mut doc, 0.0);
+    // 1000 × 100 × 600 starting 100 below the top: 500 mm of it sticks out, 1000 × 100 × 500 = 5e7 mm³.
+    let block =
+        curva_kernel::Body::cuboid([1000.0, -50.0, 2900.0], [1000.0, 100.0, 600.0]).unwrap();
+    doc.set_solids(
+        wall,
+        curva_document::Recipe::solids(vec![curva_document::LoftInput::Solid {
+            role: curva_document::SolidRole::Added,
+            body: block,
+        }]),
+    );
+    assert!(
+        (volume(&doc, wall) - 7.25e9).abs() < 5e5,
+        "{}",
+        volume(&doc, wall)
+    );
+}
+
+#[test]
+fn a_cut_right_through_the_wall_leaves_two_pieces_with_the_hole_taken_out() {
+    let mut doc = Document::default();
+    let wall = plain_wall_at(&mut doc, 0.0);
+    // 500 mm wide in x, through the whole thickness and height: 500 × 300 × 3000 = 4.5e8 mm³ out.
+    let slot =
+        curva_kernel::Body::cuboid([3000.0, -500.0, -100.0], [500.0, 1000.0, 3200.0]).unwrap();
+    doc.set_solids(
+        wall,
+        curva_document::Recipe::solids(vec![curva_document::LoftInput::Solid {
+            role: curva_document::SolidRole::Cut,
+            body: slot,
+        }]),
+    );
+    assert!(
+        (volume(&doc, wall) - 6.75e9).abs() < 5e5,
+        "{}",
+        volume(&doc, wall)
+    );
+    assert_eq!(built_bodies(&doc, wall).len(), 2, "the wall is two pieces");
+}
+
+#[test]
+fn a_wall_moved_after_a_solid_was_added_takes_the_solid_with_it() {
+    let mut doc = Document::default();
+    let wall = plain_wall_at(&mut doc, 0.0);
+    let block =
+        curva_kernel::Body::cuboid([1000.0, -50.0, 2900.0], [1000.0, 100.0, 600.0]).unwrap();
+    doc.set_solids(
+        wall,
+        curva_document::Recipe::solids(vec![curva_document::LoftInput::Solid {
+            role: curva_document::SolidRole::Added,
+            body: block,
+        }]),
+    );
+    doc.translate(&[wall], [2000.0, 0.0, 0.0]);
+    assert!(
+        (volume(&doc, wall) - 7.25e9).abs() < 5e5,
+        "{}",
+        volume(&doc, wall)
+    );
+    // The kept solid moved 2000 mm: its least x is now 3000.
+    let kept = doc.recipe_of(wall).expect("a record");
+    let curva_document::LoftInput::Solid { body, .. } = &kept.inputs()[0] else {
+        panic!("a solid is kept");
+    };
+    let (least, _) = body.bounds().unwrap();
+    assert!((least[0] - 3000.0).abs() < 1e-6, "{}", least[0]);
+}
+
+#[test]
+fn a_far_wall_keeps_its_solid_volume_as_a_near_one_does() {
+    let mut doc = Document::default();
+    let wall = plain_wall_at(&mut doc, 1_000_000.0);
+    let block =
+        curva_kernel::Body::cuboid([1_001_000.0, -50.0, 2900.0], [1000.0, 100.0, 600.0]).unwrap();
+    doc.set_solids(
+        wall,
+        curva_document::Recipe::solids(vec![curva_document::LoftInput::Solid {
+            role: curva_document::SolidRole::Added,
+            body: block,
+        }]),
+    );
+    assert!(
+        (volume(&doc, wall) - 7.25e9).abs() < 5e5,
+        "{}",
+        volume(&doc, wall)
+    );
+}
+
+#[test]
+fn a_solid_kept_by_a_wall_survives_save_and_reopen() {
+    let mut doc = Document::default();
+    let wall = plain_wall_at(&mut doc, 0.0);
+    let slot =
+        curva_kernel::Body::cuboid([3000.0, -500.0, -100.0], [500.0, 1000.0, 3200.0]).unwrap();
+    doc.set_solids(
+        wall,
+        curva_document::Recipe::solids(vec![curva_document::LoftInput::Solid {
+            role: curva_document::SolidRole::Cut,
+            body: slot,
+        }]),
+    );
+    let folder = std::env::temp_dir().join(format!("curva-solids-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("solids.curva");
+    doc.save(&file).unwrap();
+    let reopened = Document::open(&file).unwrap();
+    let back = walls_of(&reopened)[0];
+    assert!(
+        (volume(&reopened, back) - 6.75e9).abs() < 5e5,
+        "{}",
+        volume(&reopened, back)
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn undoing_the_solid_brings_the_plain_wall_back() {
+    let mut doc = Document::default();
+    let wall = plain_wall_at(&mut doc, 0.0);
+    let block =
+        curva_kernel::Body::cuboid([1000.0, -50.0, 2900.0], [1000.0, 100.0, 600.0]).unwrap();
+    doc.set_solids(
+        wall,
+        curva_document::Recipe::solids(vec![curva_document::LoftInput::Solid {
+            role: curva_document::SolidRole::Added,
+            body: block,
+        }]),
+    );
+    assert!(doc.undo());
+    assert!(
+        (volume(&doc, wall) - 7.2e9).abs() < 5e5,
+        "{}",
+        volume(&doc, wall)
+    );
+}
