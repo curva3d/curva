@@ -23,8 +23,6 @@ pub(super) fn let_go_of_picks(doc: &mut Document, active: &Active) {
     doc.select(&kept);
 }
 
-/// The parts of meshes picked that answer `request`: only the faces for a step that takes
-/// faces (#819), else all of them.
 /// The faces of the selected objects when each is a single-face surface: a surface selected before
 /// the command is its face. `None` when nothing is selected or a selected solid has several faces.
 fn preselected_faces(doc: &Document) -> Option<Vec<curva_document::FacePick>> {
@@ -46,6 +44,8 @@ fn preselected_faces(doc: &Document) -> Option<Vec<curva_document::FacePick>> {
         .collect()
 }
 
+/// The parts of meshes picked that answer `request`: only the faces for a step that takes
+/// faces (#819), else all of them.
 fn parts_for(doc: &Document, request: &Request) -> Vec<curva_document::MeshPick> {
     let mut parts = doc.mesh_part_selection();
     if request.faces_only {
@@ -74,6 +74,7 @@ impl Processor {
             doc.select_faces(&[]);
             self.advance(doc, Some(Answer::Faces(faces)));
         } else if request.kind == Kind::Faces
+            && request.prompt.key == "prompt.slab.surface"
             && let Some(faces) = preselected_faces(doc)
         {
             self.advance(doc, Some(Answer::Faces(faces)));
