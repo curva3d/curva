@@ -123,6 +123,8 @@ pub(crate) struct Aiming<'a> {
     /// Rhino's Planar: the pointer stays level with the last point.
     pub(crate) planar: bool,
     pub(crate) grid_snap: bool,
+    /// The grid snap step in the model's unit, used while grid snap is on.
+    pub(crate) grid_step: f64,
     /// Shift held on a two-corner step: the corners make a square.
     pub(crate) square: bool,
     /// Alt held: no object snaps for the moment.
@@ -187,7 +189,8 @@ pub(crate) fn aim_at(aiming: &Aiming<'_>) -> Option<(Point, Option<SnapHit>)> {
         None => *plane,
     };
     let cursor = camera.plane_point(screen, size, &level)?;
-    let at = constrained(&level, cursor, base, aiming.ortho, aiming.grid_snap);
+    let grid = aiming.grid_snap.then_some(aiming.grid_step);
+    let at = constrained(&level, cursor, base, aiming.ortho, grid);
     Some((
         match base.filter(|_| aiming.square) {
             Some(base) => aiming::squared(plane, base, at),
@@ -374,6 +377,7 @@ impl Curva {
             planar: self.planar,
             square: shift && request.corner,
             grid_snap: self.grid_snap,
+            grid_step: self.doc.grid_snap_step(),
             snaps_off: alt,
             screen,
             size,
@@ -1008,6 +1012,7 @@ mod tests {
                     ortho: false,
                     planar: false,
                     grid_snap: false,
+                    grid_step: 1.0,
                     square: false,
                     snaps_off: false,
                     screen: [screen[0] + 3.0, screen[1] - 2.0],
@@ -1033,6 +1038,7 @@ mod tests {
                 ortho: false,
                 planar: false,
                 grid_snap: false,
+                grid_step: 1.0,
                 square: false,
                 snaps_off: false,
                 screen: end,

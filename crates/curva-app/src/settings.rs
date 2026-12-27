@@ -160,6 +160,54 @@ fn length_display_choice(
     });
 }
 
+/// The grid's snap step, its spacing and how often a major line comes, kept with the file. A
+/// spacing of 0 is automatic, spaced by how far away the view is; a value is stored only once the
+/// user changes it, so a file that never did keeps the usual ones.
+fn grid_rows(ui: &mut egui::Ui, doc: &mut curva_document::Document, say: &Say<'_>) {
+    let stored = {
+        let state = doc.state();
+        (state.grid_snap, state.grid_spacing, state.grid_major)
+    };
+    let usual_major = crate::grid::spacing(doc.state().unit).1;
+    let (mut snap, mut spacing, mut major) = (
+        doc.grid_snap_step(),
+        stored.1.unwrap_or(0.0),
+        stored.2.unwrap_or(usual_major),
+    );
+    ui.horizontal(|ui| {
+        ui.label(say("ui.settings.grid_snap"));
+        ui.add(egui::DragValue::new(&mut snap).range(0.0001..=1_000_000.0));
+    });
+    ui.horizontal(|ui| {
+        ui.label(say("ui.settings.grid_spacing"));
+        ui.add(egui::DragValue::new(&mut spacing).range(0.0..=1_000_000.0));
+    });
+    ui.horizontal(|ui| {
+        ui.label(say("ui.settings.grid_major"));
+        ui.add(egui::DragValue::new(&mut major).range(1..=1000));
+    });
+    let next = (
+        if snap == doc.grid_snap_step() {
+            stored.0
+        } else {
+            Some(snap)
+        },
+        if spacing == stored.1.unwrap_or(0.0) {
+            stored.1
+        } else {
+            (spacing > 0.0).then_some(spacing)
+        },
+        if major == stored.2.unwrap_or(usual_major) {
+            stored.2
+        } else {
+            Some(major)
+        },
+    );
+    if next != stored {
+        doc.set_grid(next.0, next.1, next.2);
+    }
+}
+
 /// How many undo steps are kept at least and how much memory they may take at most, and how
 /// many steps and megabytes are `held` now.
 fn undo_settings(
@@ -287,6 +335,7 @@ impl Curva {
         }
         let display_changed = display != self.doc.state().length_display;
         ui_kit::toggle(ui, &mut settings.grid, say("ui.settings.grid"));
+        grid_rows(ui, &mut self.doc, &say);
         ui_kit::toggle(
             ui,
             &mut settings.descriptions,

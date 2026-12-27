@@ -410,6 +410,7 @@ pub(super) const ORDER: &[&str] = &[
     "Curve",
     "Zoom",
     "Pan",
+    "Grid",
     "NamedView",
     "NamedCPlane",
     "SetDisplayMode",

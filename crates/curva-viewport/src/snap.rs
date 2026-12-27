@@ -30,8 +30,6 @@ const FIRST_REACHES: [f64; 2] = [0.5, 3.0];
 const FIRST_STEP: f64 = 0.05;
 /// How close two curves must come, in millimetres, to count as meeting.
 const MEETING_TOLERANCE: f64 = 1e-3;
-/// The spacing grid snap rounds to, in millimetres.
-const GRID_SNAP: f64 = 1.0;
 /// Steps of the search along a segment; each keeps two thirds of what is left.
 const NEAR_SEARCH_STEPS: usize = 48;
 
@@ -677,7 +675,7 @@ pub fn constrained(
     cursor: Point,
     base: Option<Point>,
     ortho: bool,
-    grid: bool,
+    grid: Option<f64>,
 ) -> Point {
     let local = |p: Point| {
         let offset = sub(p, plane.origin);
@@ -687,12 +685,10 @@ pub fn constrained(
             dot(offset, plane.normal),
         ]
     };
-    let rounded = |value: f64| {
-        if grid {
-            (value / GRID_SNAP).round() * GRID_SNAP
-        } else {
-            value
-        }
+    // Grid snap rounds to the step the file keeps, when it is on.
+    let rounded = |value: f64| match grid {
+        Some(step) => (value / step).round() * step,
+        None => value,
     };
     let at = local(cursor);
     let (x, y) = (rounded(at[0]), rounded(at[1]));

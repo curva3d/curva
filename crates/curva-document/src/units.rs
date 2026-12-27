@@ -45,6 +45,17 @@ impl LengthDisplay {
     }
 }
 
+/// The grid's usual snap step in `unit`: 100 mm, 0.1 m, an inch in inches, and an inch in feet.
+#[must_use]
+pub fn snap_step_of(unit: Unit) -> f64 {
+    match unit {
+        Unit::Millimetres => 100.0,
+        Unit::Metres => 0.1,
+        Unit::Feet => 1.0 / 12.0,
+        Unit::Inches => 1.0,
+    }
+}
+
 /// A length in `unit`, as the model shows it.
 #[must_use]
 pub fn format_length(value: f64, unit: Unit, display: LengthDisplay) -> String {
@@ -261,6 +272,22 @@ const UNITS: [(&[&str], f64); 6] = [
 ];
 
 impl crate::Document {
+    /// The grid's snap step in the model's unit: the file's, or the unit's usual one.
+    #[must_use]
+    pub fn grid_snap_step(&self) -> f64 {
+        self.state
+            .grid_snap
+            .unwrap_or_else(|| snap_step_of(self.state.unit))
+    }
+
+    /// Sets the grid's snap step, spacing and major-line count; `None` takes the unit's usual value
+    /// (spacing `None` is spaced by distance, as before).
+    pub fn set_grid(&mut self, snap: Option<f64>, spacing: Option<f64>, major: Option<i32>) {
+        self.state.grid_snap = snap;
+        self.state.grid_spacing = spacing;
+        self.state.grid_major = major;
+    }
+
     /// Changes the model's unit. With `scale`, everything is resized about the origin to keep
     /// its real size, as Rhino offers; otherwise the numbers stay as they are.
     pub fn set_unit(&mut self, unit: Unit, scale: bool) {

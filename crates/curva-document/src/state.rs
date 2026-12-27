@@ -35,6 +35,17 @@ pub struct State {
     /// How feet and inches are shown; files leave out the usual display.
     #[serde(default, skip_serializing_if = "units::LengthDisplay::is_standard")]
     pub length_display: units::LengthDisplay,
+    /// The grid snap step in the model's unit; `None` takes the unit's usual step. Files leave it
+    /// out when it is the usual one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_snap: Option<f64>,
+    /// The spacing of the drawn grid in the model's unit; `None` spaces it by how far away the view
+    /// is, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_spacing: Option<f64>,
+    /// Every how many lines of the drawn grid a major one comes; `None` takes the unit's usual count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_major: Option<i32>,
     /// The paper sheets, in their order (spec `layouts.md`); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layouts: Vec<layouts::Layout>,
@@ -432,6 +443,9 @@ impl Default for State {
             next_block: 0,
             block_edit: None,
             length_display: units::LengthDisplay::default(),
+            grid_snap: None,
+            grid_spacing: None,
+            grid_major: None,
             layouts: Vec::new(),
             next_layout: 0,
             layout_folders: Vec::new(),

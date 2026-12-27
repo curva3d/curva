@@ -349,7 +349,7 @@ impl Curva {
                 at,
                 Some(drag.from),
                 self.ortho != shift,
-                self.grid_snap,
+                self.grid_snap.then_some(self.doc.grid_snap_step()),
             )
         });
         landing(

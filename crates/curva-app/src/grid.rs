@@ -108,9 +108,13 @@ impl Curva {
             }
             None => palette,
         };
-        let (base, major_every) = spacing(self.doc.state().unit);
-        let spacing = curva_viewport::grid_spacing_for(base, distance);
-        GridLook::new(palette).spaced(spacing, major_every)
+        let state = self.doc.state();
+        let (base, major_every) = spacing(state.unit);
+        // The file's spacing and major lines when it keeps them; otherwise spaced by distance.
+        let spacing = state
+            .grid_spacing
+            .unwrap_or_else(|| curva_viewport::grid_spacing_for(base, distance));
+        GridLook::new(palette).spaced(spacing, state.grid_major.unwrap_or(major_every))
     }
 
     /// Settings → General: the grid's colour in each display mode, with a way back to the

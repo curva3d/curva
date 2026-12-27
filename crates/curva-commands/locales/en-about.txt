@@ -354,6 +354,7 @@ about.Redo = Bring back what was undone
 about.Save = Save the model to its file
 about.SaveAs = Save the model to a new file
 about.Units = Set the unit the model is drawn in
+about.Grid = Set the grid's snap step, spacing and major lines
 about.Open = Open a model from a file
 about.Import = Add a file's contents to this model
 about.Export = Write the model in another file format
