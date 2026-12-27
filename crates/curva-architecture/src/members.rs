@@ -172,23 +172,48 @@ pub(crate) fn rebuild_each(
 ) {
     let grid = crate::member_cuts::BeamGrid::of(doc);
     for &id in ids {
-        let made = doc
-            .opo_object(id)
-            .map(|object| rebuild(id, object, unit, &grid));
-        match made {
-            Some(Ok(made)) => out.push(made),
-            Some(Err(error)) => failed.push((vec![id], error.to_string())),
-            None => {}
+        let Some(object) = doc.opo_object(id) else {
+            continue;
+        };
+        let own = match object.own_profile {
+            None => None,
+            Some(profile) => match doc.own_profile(profile) {
+                Some(found) => Some(found),
+                None => {
+                    let reason = format!("member {id}'s profile is no longer in the document");
+                    failed.push((vec![id], reason));
+                    continue;
+                }
+            },
+        };
+        match rebuild(id, object, unit, &grid, own) {
+            Ok(made) => out.push(made),
+            Err(error) => failed.push((vec![id], error.to_string())),
         }
     }
 }
 
-/// A column's or beam's copy, as the document keeps it.
+/// The solids of a member: its own profile's extrusion when it names one, else OPO's.
+fn member_solids(
+    kind: Kind,
+    own: Option<&curva_document::OwnProfile>,
+    points: [Point; 2],
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Vec<Body>, WallError> {
+    match own {
+        Some(profile) => crate::own_body::solids(profile, points, unit),
+        None => solids(kind, points, values, unit),
+    }
+}
+
+/// A column's or beam's copy, as the document keeps it. `own` is the profile it names, if any.
 fn rebuild(
     id: u64,
     object: &curva_document::opo::OpoObject,
     unit: f64,
     grid: &crate::member_cuts::BeamGrid,
+    own: Option<&curva_document::OwnProfile>,
 ) -> Result<curva_document::opo::Rebuilt, WallError> {
     let kind = if object.opo_type == COLUMN_TYPE {
         Kind::Column
@@ -208,10 +233,11 @@ fn rebuild(
     } else {
         (format!("member {id}"), object.values.clone())
     };
-    let shapes: Vec<curva_document::Shape> = solids(kind, [path[0], path[1]], &values, unit)?
-        .into_iter()
-        .map(curva_document::Shape::Body)
-        .collect();
+    let shapes: Vec<curva_document::Shape> =
+        member_solids(kind, own, [path[0], path[1]], &values, unit)?
+            .into_iter()
+            .map(curva_document::Shape::Body)
+            .collect();
     let plan = if kind == Kind::Beam {
         Some(beam_plan(&shapes))
     } else {

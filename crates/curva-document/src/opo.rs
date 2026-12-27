@@ -410,6 +410,11 @@ impl Document {
             let above = self.state.levels.above(level.id).map(|l| l.elevation);
             text.push_str(&format!("{level:?} {above:?}"));
         }
+        // A column or beam with its own profile is rebuilt when that profile's shape changes.
+        if let Some(profile) = object.own_profile.and_then(|id| self.own_profile(id)) {
+            let shape = serde_json::json!([profile.outline, profile.holes, profile.base]);
+            text.push_str(&shape.to_string());
+        }
         fingerprint(&text)
     }
 

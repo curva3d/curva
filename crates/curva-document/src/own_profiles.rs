@@ -106,6 +106,8 @@ impl Document {
             profile.holes = holes;
             profile.base = base;
         }
+        // The members that name the profile are remade with it, within the same undo step.
+        self.refresh_history();
         self.record_change(before);
         true
     }
