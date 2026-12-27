@@ -7,7 +7,7 @@ pub mod format;
 mod svg;
 pub use svg::write_svg;
 
-use curva_document::drawing::{Colour, Mark, POINTS_PER_MM, Page, pdf_point};
+use curva_document::drawing::{Colour, Mark, POINTS_PER_MM, Page, pdf_point, with_strokes};
 use curva_document::formats::PageInfo;
 use krilla::Data;
 use krilla::Document;
@@ -63,6 +63,7 @@ fn path(contours: &[(&[[f64; 2]], bool)], height: f64) -> Option<Path> {
 fn write_marks(surface: &mut Surface<'_>, marks: &[Mark], font: &Font, height: f64) {
     for mark in marks {
         match mark {
+            Mark::Hatch { .. } => {}
             Mark::Line {
                 points,
                 closed,
@@ -204,7 +205,7 @@ pub fn write_pdf_with(pages: &[Page], info: &PageInfo) -> Result<Vec<u8>, String
         .ok_or_else(|| format!("page {} has no size", page.name))?;
         let mut sheet = document.start_page_with(settings);
         let mut surface = sheet.surface();
-        write_marks(&mut surface, &page.marks, &font, height);
+        write_marks(&mut surface, &with_strokes(&page.marks), &font, height);
         surface.finish();
         sheet.finish();
     }
@@ -257,7 +258,8 @@ mod tests {
             match mark {
                 Mark::Line { source, .. }
                 | Mark::Fill { source, .. }
-                | Mark::Text { source, .. } => *source = Some(n as u64 + 7),
+                | Mark::Text { source, .. }
+                | Mark::Hatch { source, .. } => *source = Some(n as u64 + 7),
             }
         }
         page

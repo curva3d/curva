@@ -137,8 +137,9 @@ pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, rect: egui::Rect) {
         let [r, g, b] = c.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8);
         egui::Color32::from_rgb(r, g, b)
     };
-    for mark in &page.marks {
+    for mark in &curva_document::drawing::with_strokes(&page.marks) {
         match mark {
+            Mark::Hatch { .. } => {}
             Mark::Line {
                 points,
                 closed,

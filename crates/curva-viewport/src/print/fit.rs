@@ -82,6 +82,26 @@ fn fit_mark(mark: &Mark, at: &dyn Fn([f64; 2]) -> [f64; 2], k: f64, widths: bool
             colour: *colour,
             source: *source,
         },
+        Mark::Hatch {
+            rings,
+            pattern,
+            scale,
+            base,
+            colour,
+            width,
+            source,
+        } => Mark::Hatch {
+            rings: rings
+                .iter()
+                .map(|ring| ring.iter().map(|p| at(*p)).collect())
+                .collect(),
+            pattern: pattern.clone(),
+            scale: scale * k,
+            base: at(*base),
+            colour: *colour,
+            width: if widths { width * k } else { *width },
+            source: *source,
+        },
         Mark::Text {
             content,
             origin,

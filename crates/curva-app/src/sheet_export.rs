@@ -62,9 +62,10 @@ pub(crate) fn write_sheets(
 /// The object a mark was drawn from, if any.
 fn source_of(mark: &Mark) -> Option<u64> {
     match mark {
-        Mark::Line { source, .. } | Mark::Fill { source, .. } | Mark::Text { source, .. } => {
-            *source
-        }
+        Mark::Line { source, .. }
+        | Mark::Fill { source, .. }
+        | Mark::Text { source, .. }
+        | Mark::Hatch { source, .. } => *source,
     }
 }
 
@@ -204,8 +205,8 @@ pub(crate) fn sheet_of_page(page: &Page, layer_of: impl Fn(Option<u64>) -> Strin
         name: page.name.clone(),
         width_mm: page.size[0],
         height_mm: page.size[1],
-        marks: page
-            .marks
+        // A hatch is written as its lines until the sheet formats hold hatches (#1603).
+        marks: curva_document::drawing::with_strokes(&page.marks)
             .iter()
             .flat_map(|mark| sheet_marks(mark, &layer_of))
             .collect(),
@@ -260,6 +261,8 @@ fn sheet_marks(mark: &Mark, layer_of: &impl Fn(Option<u64>) -> String) -> Vec<Sh
 fn sheet_mark(mark: &Mark, layer_of: &impl Fn(Option<u64>) -> String) -> Option<SheetMark> {
     Some(match mark {
         Mark::Text { .. } => return None,
+        // Hatches are written as their lines, by `sheet_marks`' caller.
+        Mark::Hatch { .. } => return None,
         Mark::Line {
             points,
             closed,

@@ -461,19 +461,40 @@ impl Document {
         layout
             .details
             .iter()
-            .filter_map(|detail| {
-                let frame = self.state.object(detail.frame)?;
-                let points = frame.curve()?.sample().ok()?;
-                let first = *points.first()?;
-                let (low, high) = points.iter().fold((first, first), |(lo, hi), p| {
-                    (
-                        std::array::from_fn(|k| lo[k].min(p[k])),
-                        std::array::from_fn(|k| hi[k].max(p[k])),
-                    )
-                });
-                Some((detail.clone(), [[low[0], low[1]], [high[0], high[1]]]))
-            })
+            .filter_map(|detail| Some((detail.clone(), self.frame_extent(detail.frame)?)))
             .collect()
+    }
+
+    /// The details of `layout` that cannot be drawn: their frame is gone, or has no width or no height.
+    /// They are left out of the print, and the rest of the sheet prints.
+    #[must_use]
+    pub fn details_left_out(&self, layout: u64) -> usize {
+        let Some(layout) = self.layout(layout) else {
+            return 0;
+        };
+        layout
+            .details
+            .iter()
+            .filter(|detail| match self.frame_extent(detail.frame) {
+                None => true,
+                Some([[x0, y0], [x1, y1]]) => x1 <= x0 || y1 <= y0,
+            })
+            .count()
+    }
+
+    /// The low and high corners of a frame object's outline, or `None` when the object is gone or has
+    /// no outline.
+    fn frame_extent(&self, frame: u64) -> Option<[[f64; 2]; 2]> {
+        let frame = self.state.object(frame)?;
+        let points = frame.curve()?.sample().ok()?;
+        let first = *points.first()?;
+        let (low, high) = points.iter().fold((first, first), |(lo, hi), p| {
+            (
+                std::array::from_fn(|k| lo[k].min(p[k])),
+                std::array::from_fn(|k| hi[k].max(p[k])),
+            )
+        });
+        Some([[low[0], low[1]], [high[0], high[1]]])
     }
 
     /// The detail framed by object `frame`, and the layout it is on.
@@ -774,6 +795,45 @@ mod tests {
         // A detail whose frame is deleted is gone.
         doc.remove(&[frame]);
         assert!(doc.details_on(sheet).is_empty());
+        assert_eq!(doc.details_left_out(sheet), 1);
+    }
+
+    #[test]
+    fn a_detail_with_no_height_is_left_out_and_the_others_still_count() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_space(Some(sheet));
+        let flat = doc.add(Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap());
+        let box_frame = doc.add(
+            Curve::polyline(
+                vec![
+                    [0.0, 10.0, 0.0],
+                    [400.0, 10.0, 0.0],
+                    [400.0, 80.0, 0.0],
+                    [0.0, 80.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        for frame in [flat, box_frame] {
+            doc.add_detail(
+                sheet,
+                Detail {
+                    frame,
+                    projection: "Top".to_owned(),
+                    target: [0.0; 3],
+                    distance: 100.0,
+                    scale: Some(0.02),
+                    display: "Wireframe".to_owned(),
+                    locked: false,
+                    hidden_layers: Vec::new(),
+                    look: None,
+                },
+            );
+        }
+        assert_eq!(doc.details_left_out(sheet), 1);
+        assert_eq!(doc.details_on(sheet).len(), 2);
     }
 
     fn line() -> Curve {

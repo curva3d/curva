@@ -10,7 +10,6 @@ use curva_document::annotation::{Annotation, Text, TextAlign};
 use curva_document::blocks::shape_placed;
 use curva_document::clipping::PlaneCut;
 use curva_document::drawing::Mark;
-use curva_document::hatch::pattern_pieces;
 use curva_document::plan::{
     HatchDef, HatchSpec, Level, LineFamily, PlanData, PlanHatch, ScaleMode, shown_on_plan,
 };
@@ -207,17 +206,15 @@ pub(super) fn region_marks(
                     lines: families.iter().map(opo_line).collect(),
                 };
                 let pattern = pattern_of(&region.hatch.material, &hatch);
-                for (from, to) in pattern_pieces(&pattern, &rings, factor, 0.0, start) {
-                    marks.push(Mark::Line {
-                        points: vec![from, to],
-                        closed: false,
-                        colour: style.colour,
-                        width: super::paper_weights::HATCH_MM,
-                        dashes: Vec::new(),
-                        source: Some(source),
-                        arc: None,
-                    });
-                }
+                marks.push(Mark::Hatch {
+                    rings,
+                    pattern,
+                    scale: factor,
+                    base: start,
+                    colour: style.colour,
+                    width: super::paper_weights::HATCH_MM,
+                    source: Some(source),
+                });
             }
             None => {}
         }

@@ -113,6 +113,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "wall-keyboard" => wall_keyboard(),
         "box-keyboard" => box_keyboard(),
         "held-drag" => held_drag(),
+        "live-drag" => live_drag(),
         "live-boolean" => live_boolean(),
         "sample-sheet" => sample_sheet::sample_sheet(),
         other => {

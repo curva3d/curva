@@ -182,6 +182,21 @@ fn write_outputs(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<St
             Some(&*style),
         )
         .ok_or("a sheet has no page")?;
+        if number == 0 {
+            let mut text = String::new();
+            for mark in &drawing.page.marks {
+                if let curva_document::drawing::Mark::Line {
+                    points,
+                    closed,
+                    width,
+                    ..
+                } = mark
+                {
+                    text.push_str(&format!("{closed} {width:.3} {points:?}\n"));
+                }
+            }
+            std::fs::write(run.folder.join("marks-1-100.txt"), text).map_err(debug_text)?;
+        }
         let bytes = page_png(&drawing.page, DPI)?;
         std::fs::write(
             run.folder.join(format!("sample-sheet-{}.png", number + 1)),
@@ -189,6 +204,19 @@ fn write_outputs(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<St
         )
         .map_err(debug_text)?;
     }
+    let mut listing = String::new();
+    for object in &c.doc.state().objects {
+        let host = match &object.shape {
+            curva_document::Shape::Opo(opo) => format!(
+                "opo {:?} host={:?}",
+                opo.opo_type,
+                opo.host.as_ref().map(|h| h.wall)
+            ),
+            other => format!("{:?}", std::mem::discriminant(other)),
+        };
+        listing.push_str(&format!("{} {}\n", object.id, host));
+    }
+    std::fs::write(run.folder.join("objects.txt"), listing).map_err(debug_text)?;
     curva_3dm::format::write_file(&c.doc, None, &run.folder.join("sample-sheet.3dm"))?;
     verdict(true, format!("{} pictures", sheets.len()))
 }
