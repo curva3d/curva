@@ -64,9 +64,9 @@ mod tests {
 
     #[test]
     fn a_sloped_slab_of_1200_by_150_over_fifty_metres_rising_three_metres() {
-        // The slope length is sqrt(50000^2 + 3000^2) = 50089.9 mm, so the volume is
-        // 1200 x 150 x 50089.9 = 9.016 e6 mm3, and 0.009016 m3.
+        // The slope length is sqrt(50000^2 + 3000^2) = 50089.92 mm, so the volume is
+        // 1200 x 150 x 50089.92 = 9.016186e9 mm3, which is 9.016186 m3.
         let v = sloped_volume(1200.0, 150.0, 50000.0, 3000.0) / 1e9;
-        assert!((v - 0.009016).abs() < 1e-6, "{v}");
+        assert!((v - 9.016186).abs() < 1e-5, "{v}");
     }
 }
