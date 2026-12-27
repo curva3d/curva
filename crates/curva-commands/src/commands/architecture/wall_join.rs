@@ -39,6 +39,7 @@ impl Recipe for WallJoin {
             return Err(Message::new("error.walljoin.not_wall"));
         }
         same_settings(ox, oy)?;
+        same_placement(cx, x, y)?;
         let (Some(px), Some(py)) = (ox.inputs.get(PATH), oy.inputs.get(PATH)) else {
             return Err(Message::new("error.walljoin.not_wall"));
         };
@@ -92,6 +93,28 @@ impl Recipe for WallJoin {
             ..Made::default()
         })
     }
+}
+
+/// The same layer and the same user text: a difference is named, as for the settings, so that
+/// neither wall's layer or text is dropped by the join.
+fn same_placement(cx: &Context<'_>, x: u64, y: u64) -> Result<(), Message> {
+    let find = |id: u64| cx.doc.state().objects.iter().find(|o| o.id == id);
+    let (Some(a), Some(b)) = (find(x), find(y)) else {
+        return Ok(());
+    };
+    if a.layer != b.layer {
+        return Err(Message::with(
+            "error.walljoin.setting",
+            vec!["layer".to_owned()],
+        ));
+    }
+    if a.user_text != b.user_text {
+        return Err(Message::with(
+            "error.walljoin.setting",
+            vec!["user text".to_owned()],
+        ));
+    }
+    Ok(())
 }
 
 /// The same level and the same settings: a difference is named, never picked over.
@@ -227,5 +250,23 @@ mod tests {
         doc.select(&[near, far]);
         processor.submit(&mut doc, "");
         assert_eq!(walls(&doc).len(), 2, "nothing is joined");
+    }
+
+    #[test]
+    fn walls_on_different_layers_are_refused_and_the_layer_is_named() {
+        let mut doc = Document::default();
+        let near = doc.add_opo(
+            OpoObject::new(WALL).with_input(PATH, vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]]),
+        );
+        let far = doc.add_opo(
+            OpoObject::new(WALL).with_input(PATH, vec![[3000.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]),
+        );
+        let other = doc.add_layer("Other".to_owned());
+        doc.move_to_layer(&[far], other);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "walljoin");
+        doc.select(&[near, far]);
+        processor.submit(&mut doc, "");
+        assert_eq!(walls(&doc).len(), 2, "nothing is joined across layers");
     }
 }

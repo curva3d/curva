@@ -236,7 +236,7 @@ impl Curva {
         };
         let millimetres = self.doc.state().unit.millimetres();
         let figures = wall_figures(path, height, millimetres, openings_m2(&self.doc, wall));
-        let say = |key: &str| self.text.render(&Message::new(key));
+        let say = |key: &'static str| -> String { self.text.render(&Message::new(key)) };
         ui_kit::section(ui, say("ui.opo.wall_figures"));
         figure_row(
             ui,

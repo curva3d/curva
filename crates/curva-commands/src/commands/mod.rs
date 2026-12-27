@@ -398,6 +398,7 @@ mod tests {
         "WallSetPath",
         "WallSplit",
         "WallJoin",
+        "SelectSameWalls",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
