@@ -3,3 +3,6 @@
 
 pub mod marks;
 pub mod members;
+//! Walls' lengths and areas are in `quantities::walls`.
+
+pub mod walls;

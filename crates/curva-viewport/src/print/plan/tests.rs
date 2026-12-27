@@ -1520,6 +1520,9 @@ fn parts_with_every_field() -> Parts {
         below: Vec::new(),
         above: Vec::new(),
         texts: vec![Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "UP".to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
