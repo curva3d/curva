@@ -248,10 +248,39 @@ impl Curva {
         let Some(to) = kinds::type_of_label(family, &chosen) else {
             return;
         };
-        self.doc.edit_opo(id, |object| {
+        // Every selected opening of the same family (door or window) takes the kind, in one undo step;
+        // selected openings of the other family are counted and left alone.
+        let door = kinds::is_door_type(&opo.opo_type);
+        let in_family = |t: &str| {
+            if door {
+                kinds::is_door_type(t)
+            } else {
+                kinds::is_window_type(t)
+            }
+        };
+        let mut peers = vec![id];
+        let mut skipped = 0;
+        let selected = self.doc.selection();
+        if selected.contains(&id) {
+            for other in selected.into_iter().filter(|other| *other != id) {
+                match self.doc.opo_object(other) {
+                    Some(o) if in_family(&o.opo_type) => peers.push(other),
+                    Some(o) if kinds::is_opening_type(&o.opo_type) => skipped += 1,
+                    _ => {}
+                }
+            }
+        }
+        self.doc.edit_opos(&peers, |object| {
             let next = kinds::switched(object, to);
             *object = next;
         });
+        if skipped > 0 {
+            let line = self.text.render(&Message::with(
+                "message.openings_skipped",
+                vec![skipped.to_string()],
+            ));
+            self.processor.note(line);
+        }
     }
 
     /// The level a wall or slab is on, and whether a wall reaches the one above; nothing in a model

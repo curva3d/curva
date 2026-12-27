@@ -190,7 +190,12 @@ impl Document {
     /// a slab's boundary and holes, a stair's points), its host (a door's distance along its wall
     /// and the side it opens to), its level and its built copy. The style is not on main yet;
     /// when it lands it is a setting and joins the copied list.
-    pub fn match_properties(&mut self, from: u64, to: &[u64]) -> usize {
+    pub fn match_properties(
+        &mut self,
+        from: u64,
+        to: &[u64],
+        retype: &dyn Fn(&crate::opo::OpoObject, &str) -> Option<crate::opo::OpoObject>,
+    ) -> usize {
         let Some(source) = self.state.object(from).cloned() else {
             return 0;
         };
@@ -207,10 +212,19 @@ impl Document {
                 object.linetype = source.linetype;
                 object.colour = source.colour;
                 object.name.clone_from(&source.name);
-                if let (Some((kind, values)), Shape::Opo(target)) = (&settings, &mut object.shape)
-                    && target.opo_type == *kind
-                {
-                    target.values.clone_from(values);
+                if let Some((kind, values)) = &settings {
+                    // A door or window takes the source's kind first where the caller allows it, then the values.
+                    if let Shape::Opo(target) = &object.shape
+                        && target.opo_type != *kind
+                        && let Some(next) = retype(target, kind)
+                    {
+                        object.shape = Shape::Opo(next);
+                    }
+                    if let Shape::Opo(target) = &mut object.shape
+                        && target.opo_type == *kind
+                    {
+                        target.values.clone_from(values);
+                    }
                 }
                 count += 1;
             }
@@ -381,7 +395,7 @@ mod tests {
         let other_wall =
             doc.add_opo(OpoObject::new("IfcWall").with_value("height", serde_json::json!(2500.0)));
         let door = doc.add_opo(OpoObject::new("door-single-swing"));
-        assert_eq!(doc.match_properties(wall, &[other_wall, door]), 2);
+        assert_eq!(doc.match_properties(wall, &[other_wall, door], &|_, _| None), 2);
         let height = |id: u64| {
             doc.opo_object(id)
                 .and_then(|o| o.values.get("height").cloned())
@@ -409,7 +423,7 @@ mod tests {
         host.swing_flipped = true;
         door.host = Some(host);
         let hosted = doc.add_opo(door);
-        doc.match_properties(source, &[target, hosted]);
+        doc.match_properties(source, &[target, hosted], &|_, _| None);
         let path = |id: u64| doc.opo_object(id).and_then(|o| o.inputs.get(PATH).cloned());
         assert_eq!(
             path(target),

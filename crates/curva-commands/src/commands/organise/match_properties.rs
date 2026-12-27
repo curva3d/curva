@@ -4,11 +4,13 @@ use crate::commands::ask_objects;
 use crate::commands::support::*;
 use crate::{Answer, Command, Message, Step};
 use curva_architecture::doors::{DOOR_TYPE, DoorSize, FIT_WIDTH_MM};
+use curva_architecture::kinds;
 use curva_document::Document;
-use curva_document::opo::PATH;
+use curva_document::opo::{OpoObject, PATH};
 
 /// `MatchProperties`: copies layer, colour, print width, linetype and name from one object to
-/// others: the objects to change, then the one to match.
+/// others: the objects to change, then the one to match. A door or window takes the source's kind
+/// when it is of the same family.
 #[derive(Default)]
 pub struct MatchProperties {
     targets: Vec<u64>,
@@ -27,7 +29,7 @@ impl Command for MatchProperties {
             Some(Answer::Objects(list)) if !list.is_empty() => {
                 let source = list[0];
                 let (fitting, refused) = fitting_targets(doc, source, &self.targets);
-                let count = doc.match_properties(source, &fitting);
+                let count = doc.match_properties(source, &fitting, &same_family_kind);
                 let message = if refused == 0 {
                     Message::with("done.matchproperties", vec![count.to_string()])
                 } else {
@@ -83,6 +85,14 @@ fn fitting_targets(doc: &Document, source: u64, targets: &[u64]) -> (Vec<u64>, u
     (fitting, refused)
 }
 
+/// The kind a door or window takes when it is matched to a source of the same family: the source's
+/// kind, keeping what the two kinds share. A window is never made a door, nor a door a window.
+fn same_family_kind(object: &OpoObject, to: &str) -> Option<OpoObject> {
+    let same = (kinds::is_door_type(&object.opo_type) && kinds::is_door_type(to))
+        || (kinds::is_window_type(&object.opo_type) && kinds::is_window_type(to));
+    same.then(|| kinds::switched(object, to))
+}
+
 /// The length of a path in plan.
 fn path_length(path: &[[f64; 3]]) -> f64 {
     path.windows(2)
@@ -114,6 +124,33 @@ mod tests {
         let long_door = doc.add_opo(hosted(long, 3000.0));
         let source = doc.add_opo(OpoObject::new(DOOR_TYPE));
         (doc, source, narrow_door, long_door, short)
+    }
+
+    #[test]
+    fn a_window_takes_the_kind_of_the_source_window_and_keeps_its_place() {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new("IfcWall").with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]),
+        );
+        let windows = kinds::window_kinds();
+        let (first, second) = (windows[0].opo_type, windows[1].opo_type);
+        let mut target = OpoObject::new(first);
+        target.host = Some(Host::new(wall, 2500.0));
+        let target = doc.add_opo(target);
+        let source = doc.add_opo(OpoObject::new(second));
+        assert_eq!(
+            doc.match_properties(source, &[target], &same_family_kind),
+            1
+        );
+        let after = doc.opo_object(target).expect("the window");
+        assert_eq!(after.opo_type, second);
+        assert_eq!(after.host.map(|h| h.distance), Some(2500.0));
+    }
+
+    #[test]
+    fn a_door_is_never_matched_onto_a_window_kind() {
+        let window = OpoObject::new(kinds::window_kinds()[0].opo_type);
+        assert!(same_family_kind(&window, DOOR_TYPE).is_none());
     }
 
     #[test]
