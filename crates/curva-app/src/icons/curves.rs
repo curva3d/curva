@@ -288,8 +288,8 @@ pub(super) fn curves_4(pen: &Pen<'_>, key: &str) -> bool {
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn curves_5(pen: &Pen<'_>, key: &str) -> bool {
     match key {
-        // A table with numbered rows.
-        "sheetindex" => {
+        // A table with numbered rows; a schedule is the same table.
+        "sheetindex" | "table" => {
             pen.rect(3.0, 3.0, 16.0, 16.0);
             pen.line((3.0, 7.0), (19.0, 7.0));
             pen.line((8.0, 7.0), (8.0, 19.0));

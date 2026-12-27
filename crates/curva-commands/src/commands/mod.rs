@@ -488,6 +488,7 @@ mod tests {
         "DupAnnotationStyle",
         "Import",
         "Text",
+        "Table",
         "ClippingPlane",
         "EnableClippingPlane",
         "DisableClippingPlane",

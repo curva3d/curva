@@ -152,7 +152,7 @@ pub(super) fn object_sum(
     }
     match schedule {
         "walls" => wall_sum(doc, id, opo, per_unit, key),
-        "slabs" => slab_sum(opo, key),
+        "slabs" => slab_sum(opo, key, per_unit),
         "doors" | "windows" => opening_sum(opo, key),
         _ => None,
     }
@@ -176,11 +176,14 @@ fn wall_sum(doc: &Document, wall: u64, opo: &OpoObject, per_unit: f64, key: &str
 }
 
 /// A slab's raw summed value: its footprint's area in square metres, or its volume in cubic metres.
-fn slab_sum(opo: &OpoObject, key: &str) -> Option<f64> {
+fn slab_sum(opo: &OpoObject, key: &str, per_unit: f64) -> Option<f64> {
+    // The outline is kept in the document's units: square millimetres in a millimetre model, so
+    // its area is scaled from them to square metres (`per_unit` is millimetres a unit).
+    let scale = (per_unit / 1000.0).powi(2);
     let footprint = opo
         .inputs
         .get(BOUNDARY)
-        .map(|outline| (stored_area_m2(outline) - hole_areas_m2(opo)).max(0.0));
+        .map(|outline| ((stored_area_m2(outline) - hole_areas_m2(opo)).max(0.0)) * scale);
     match key {
         "area" => footprint,
         "volume" => footprint

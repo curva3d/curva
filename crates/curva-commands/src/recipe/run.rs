@@ -598,9 +598,8 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
                 Edit::Select(ids) => doc.select(&ids),
                 Edit::SelectPieces => doc.select(&[changed.as_slice(), &added].concat()),
-                Edit::Show(ids) => {
-                    doc.show(&ids);
-                }
+                Edit::Show(ids) => doc.show(&ids),
+                edit @ (Edit::UserText(_) | Edit::SetNumbers(_)) => apply_table(doc, &added, edit),
                 Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
                 Edit::LayerSectionStyle(layers, style) => {
                     for layer in layers {
@@ -731,5 +730,26 @@ impl<R: Recipe> RecipeCommand<R> {
             allow_empty: true,
             ..Request::new("prompt.option.name", Kind::Path)
         })
+    }
+}
+
+/// Applies a table's edit: the marks of the objects just made, or the numbers of existing ones.
+fn apply_table(doc: &mut Document, added: &[u64], edit: Edit) {
+    match edit {
+        Edit::UserText(tags) => {
+            for (index, pairs) in tags {
+                if let Some(&id) = added.get(index) {
+                    for (key, value) in &pairs {
+                        doc.set_user_text(&[id], key, value);
+                    }
+                }
+            }
+        }
+        Edit::SetNumbers(numbers) => {
+            for (id, number) in numbers {
+                doc.set_user_text(&[id], curva_document::schedule::NUMBER_KEY, &number);
+            }
+        }
+        _ => {}
     }
 }

@@ -155,6 +155,10 @@ pub enum Edit {
     SelectPieces,
     /// Shows these hidden objects (ShowSelected); others are left as they are.
     Show(Vec<u64>),
+    /// Writes user text onto objects just made, by their place in `add`: a table's marks.
+    UserText(Vec<(usize, Vec<(String, String)>)>),
+    /// Sets the number of existing objects, each by its id, where the number is blank.
+    SetNumbers(Vec<(u64, String)>),
     /// Sets these objects' own section style, or clears it so they take their layer's; for a
     /// clipping plane's rectangle, sets the plane's.
     SectionStyle(Vec<u64>, Option<curva_document::section::SectionStyle>),
