@@ -216,4 +216,37 @@ fn a_stair_is_on_the_current_level_only_when_linked() {
     assert_eq!(linked(Some(7), true), Some(7));
     assert_eq!(linked(Some(7), false), None);
     assert_eq!(linked::<u32>(None, true), None);
+
+    #[test]
+    fn a_width_typed_after_a_stair_is_not_given_to_it() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "stair",
+                "0,0",
+                "4000,0",
+                "",
+                "width",
+                "1200",
+                "0,2000",
+                "4000,2000",
+                "",
+                "",
+            ],
+        );
+        let stairs = stairs(&doc);
+        assert_eq!(stairs.len(), 2);
+        let width = |stair: &OpoObject| stair.values.get("width").and_then(|v| v.as_f64());
+        assert!(
+            width(&stairs[0]).is_some_and(|w| (w - 1.2).abs() > 1e-9),
+            "{:?}",
+            width(&stairs[0])
+        );
+        assert!(
+            width(&stairs[1]).is_some_and(|w| (w - 1.2).abs() < 1e-9),
+            "{:?}",
+            width(&stairs[1])
+        );
+    }
 }
