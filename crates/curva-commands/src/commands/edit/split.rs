@@ -239,6 +239,33 @@ mod tests {
         assert!(doc.state().objects.iter().any(|o| o.id == wall));
     }
 
+    #[test]
+    fn a_door_picked_to_split_is_refused_by_name_and_left_alone() {
+        let mut doc = Document::default();
+        let mut walls = Processor::default();
+        for step in ["wall", "height", "3000", "0,0", "6000,0", ""] {
+            walls.submit(&mut doc, step);
+        }
+        let mut doors = Processor::default();
+        doors.submit(&mut doc, "door");
+        doors.submit(&mut doc, "2000,300");
+        let door = doc.state().objects.last().unwrap().id;
+        let count = doc.state().objects.len();
+        let mut processor = Processor::default();
+        doc.select(&[door]);
+        processor.submit(&mut doc, "split");
+        assert!(!processor.is_running());
+        assert!(
+            processor
+                .log()
+                .last()
+                .unwrap()
+                .contains("Doors and windows")
+        );
+        assert_eq!(doc.state().objects.len(), count);
+        assert!(doc.state().objects.iter().any(|o| o.id == door));
+    }
+
     fn crossing_lines() -> (Document, u64, u64) {
         let mut doc = Document::default();
         let target = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());

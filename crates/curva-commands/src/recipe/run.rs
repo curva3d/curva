@@ -203,8 +203,10 @@ impl<R: Recipe> RecipeCommand<R> {
             let owners = doc.picked_part_owners();
             return Some(self.step(doc, Some(Answer::Objects(owners))));
         }
-        if step.refuses_walls && wall_among(doc, &doc.selection()) {
-            return Some(Step::Failed(Message::new("error.walls_not_split")));
+        if step.refuses_walls
+            && let Some(key) = refusal_among(doc, &doc.selection())
+        {
+            return Some(Step::Failed(Message::new(key)));
         }
         let chosen = self.chosen(doc, step, doc.selection());
         if (step.least..=step.most).contains(&chosen.len()) {
@@ -666,10 +668,10 @@ impl<R: Recipe> RecipeCommand<R> {
                 let Some(step) = step.filter(|s| s.kind == Kind::Objects) else {
                     return ControlFlow::Break(crate::commands::unexpected_step());
                 };
-                if step.refuses_walls && wall_among(doc, &ids) {
-                    return ControlFlow::Break(Step::Failed(Message::new(
-                        "error.walls_not_split",
-                    )));
+                if step.refuses_walls
+                    && let Some(key) = refusal_among(doc, &ids)
+                {
+                    return ControlFlow::Break(Step::Failed(Message::new(key)));
                 }
                 let chosen = self.chosen(doc, &step, ids);
                 if !(step.least..=step.most).contains(&chosen.len()) {
@@ -742,11 +744,22 @@ impl<R: Recipe> RecipeCommand<R> {
     }
 }
 
-/// Whether an OPO object (a wall, a door or another of its kind) is among `ids`: those are not
-/// curves, so a step that refuses walls says so rather than leaving them out.
-fn wall_among(doc: &Document, ids: &[u64]) -> bool {
-    doc.state()
-        .objects
-        .iter()
-        .any(|o| ids.contains(&o.id) && matches!(o.shape, curva_document::Shape::Opo(_)))
+/// The refusal for an OPO object (a wall, a door, a window or another of its kind) among `ids`:
+/// those are not curves, so a step that refuses them says so rather than leaving them out. A wall
+/// takes the wall message; doors and windows (the objects hosted in a wall) take their own.
+fn refusal_among(doc: &Document, ids: &[u64]) -> Option<&'static str> {
+    let mut refusal = None;
+    for object in &doc.state().objects {
+        let curva_document::Shape::Opo(opo) = &object.shape else {
+            continue;
+        };
+        if !ids.contains(&object.id) {
+            continue;
+        }
+        if opo.host.is_none() {
+            return Some("error.walls_not_split");
+        }
+        refusal = Some("error.doors_windows_not_split");
+    }
+    refusal
 }
