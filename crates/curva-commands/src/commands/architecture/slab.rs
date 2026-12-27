@@ -297,7 +297,7 @@ mod tests {
             processor
                 .log()
                 .last()
-                .is_some_and(|line| line.contains("three")),
+                .is_some_and(|line| line.contains("needs at least three")),
             "the reply names the three corners, got {:?}",
             processor.log().last()
         );

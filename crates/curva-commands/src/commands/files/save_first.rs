@@ -1,5 +1,5 @@
 //! `New` and `Open` ask to save first when the model has unsaved changes, as Rhino 8 does
-//! (#996): Yes saves and goes on, No goes on without saving, Cancel keeps the model.
+//! (#996): Save saves and goes on, Don't save goes on without saving, Cancel keeps the model.
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step};
