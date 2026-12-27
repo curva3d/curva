@@ -571,6 +571,7 @@ mod mesh_tests {
 
 #[cfg(test)]
 mod dimension_text_tests {
+    use super::annotation_parts_at;
     use crate::Document;
     use crate::annotation::{Annotation, Dimension, DimensionKind};
 

@@ -43,8 +43,8 @@ impl Curva {
         // rather than fitting every page to nothing.
         let sizeless = drawings
             .iter()
-            .find(|(_, drawing)| !has_size(drawing.page.size))
-            .map(|(name, _)| format!("the sheet {name}"))
+            .find(|(_, drawing, _)| !has_size(drawing.page.size))
+            .map(|(name, _, _)| format!("the sheet {name}"))
             .or_else(|| {
                 job.output
                     .paper
@@ -569,6 +569,8 @@ mod tests {
 
 #[cfg(test)]
 mod message_tests {
+    use super::has_size;
+
     /// A sheet or a paper with no size, or a size that is not a number, is refused, and the English
     /// text names what cannot be drawn to.
     #[test]

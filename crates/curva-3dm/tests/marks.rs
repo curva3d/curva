@@ -55,8 +55,10 @@ fn level_of(state: &State, index: usize) -> LevelMark {
 
 #[test]
 fn a_level_at_3000_mm_comes_back_at_3000_mm_once() {
-    let mut state = State::default();
-    state.unit = Unit::Millimetres;
+    let mut state = State {
+        unit: Unit::Millimetres,
+        ..Default::default()
+    };
     let mark = level_at(3000.0);
     state
         .objects
@@ -75,8 +77,10 @@ fn a_level_at_3000_mm_comes_back_at_3000_mm_once() {
 #[test]
 fn a_level_at_3_m_comes_back_at_3_m_in_a_metre_model() {
     // 3.000 m in a metre model: the height reads 3.0 model units, as it was written.
-    let mut state = State::default();
-    state.unit = Unit::Metres;
+    let mut state = State {
+        unit: Unit::Metres,
+        ..Default::default()
+    };
     state
         .objects
         .push(object(0, Shape::Annotation(Annotation::Level(level_at(3.0)))).into());
@@ -90,8 +94,10 @@ fn a_level_at_3_m_comes_back_at_3_m_in_a_metre_model() {
 /// reading the file back gives one mark, with the drawn copy dropped.
 #[test]
 fn a_level_mark_is_written_with_its_drawn_copy_in_its_own_group_and_comes_back_once() {
-    let mut state = State::default();
-    state.unit = Unit::Millimetres;
+    let mut state = State {
+        unit: Unit::Millimetres,
+        ..Default::default()
+    };
     state
         .objects
         .push(object(0, Shape::Annotation(Annotation::Level(level_at(3000.0)))).into());
@@ -116,8 +122,10 @@ fn a_level_mark_is_written_with_its_drawn_copy_in_its_own_group_and_comes_back_o
 /// its own; reading the file back gives the one mark in the user's group, and no duplicate.
 #[test]
 fn a_mark_in_the_users_group_keeps_it_on_the_point_and_comes_back_once() {
-    let mut state = State::default();
-    state.unit = Unit::Millimetres;
+    let mut state = State {
+        unit: Unit::Millimetres,
+        ..Default::default()
+    };
     state.group_names.insert(5, "Walls".to_owned());
     state.next_group = 6;
     let mut mark = object(0, Shape::Annotation(Annotation::Level(level_at(3000.0))));
@@ -134,8 +142,10 @@ fn a_mark_in_the_users_group_keeps_it_on_the_point_and_comes_back_once() {
 
 #[test]
 fn a_slope_mark_comes_back_with_its_direction_unit_and_value_once() {
-    let mut state = State::default();
-    state.unit = Unit::Millimetres;
+    let mut state = State {
+        unit: Unit::Millimetres,
+        ..Default::default()
+    };
     // Falls 1 over a run of 10 towards the west: 10 %, as a direction of length 1.
     let length = 101.0_f64.sqrt();
     let down = [-10.0 / length, 0.0, -1.0 / length];
@@ -162,8 +172,10 @@ fn a_slope_mark_comes_back_with_its_direction_unit_and_value_once() {
 
 #[test]
 fn a_level_and_a_slope_come_back_as_one_mark_each() {
-    let mut state = State::default();
-    state.unit = Unit::Millimetres;
+    let mut state = State {
+        unit: Unit::Millimetres,
+        ..Default::default()
+    };
     state
         .objects
         .push(object(0, Shape::Annotation(Annotation::Level(level_at(1500.0)))).into());

@@ -698,6 +698,7 @@ mod saved_choice_tests {
             keep_widths: false,
             printer: false,
             each_sheet: false,
+            ..PrintChoices::default()
         }
     }
 
@@ -722,7 +723,15 @@ mod saved_choice_tests {
     /// Known choices, and no paper chosen, say nothing.
     #[test]
     fn known_or_unset_choices_say_nothing() {
-        assert!(PrintPanel::from_choices(&saved("Black", "A3")).notices.is_empty());
-        assert!(PrintPanel::from_choices(&saved("Colour", "")).notices.is_empty());
+        assert!(
+            PrintPanel::from_choices(&saved("Black", "A3"))
+                .notices
+                .is_empty()
+        );
+        assert!(
+            PrintPanel::from_choices(&saved("Colour", ""))
+                .notices
+                .is_empty()
+        );
     }
 }
