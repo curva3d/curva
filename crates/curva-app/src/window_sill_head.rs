@@ -95,7 +95,8 @@ fn grip_frame(doc: &Document, id: u64) -> Option<(Point, [f64; 2], Span)> {
         return None;
     }
     let u = [dx / length, dy / length];
-    let along = host.distance + width / 2.0;
+    // The host distance is in model units; the width is in millimetres, so it is converted.
+    let along = host.distance + width / 2.0 / doc.state().unit.millimetres();
     let base = [a[0] + u[0] * along, a[1] + u[1] * along, a[2]];
     let wall = doc
         .opo_object(host.wall)
@@ -142,7 +143,9 @@ impl Curva {
                 .project(at, size)
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
-        let at_height = |mm: f64| -> Point { [base[0], base[1], base[2] + mm] };
+        // Heights are in millimetres; the drawing is in model units.
+        let per_mm = 1.0 / self.doc.state().unit.millimetres();
+        let at_height = |mm: f64| -> Point { [base[0], base[1], base[2] + mm * per_mm] };
         let taken = taken_points(&self.doc, id, &screen);
         let painter = crate::ui_kit::clipped_painter(ui, rect);
         for grip in [Grip::Sill, Grip::Head] {
@@ -229,13 +232,45 @@ fn clamp_for(grip: Grip, mm: f64, span: Span) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use curva_document::opo::{Host, OpoObject};
+    use curva_architecture::walls::WALL_TYPE;
+    use curva_document::Unit;
+    use curva_document::opo::{Host, OpoObject, PATH};
 
     fn span() -> Span {
         Span {
             sill: 900.0,
             head: 2250.0,
             wall: 3000.0,
+        }
+    }
+
+    /// A 5 m wall in each unit, and a 1 m window at 1 m along it, 0.9 m sill and 1.35 m high.
+    /// Hand-worked in metres: the opening's centre is 1 + 0.5 = 1.5 m along, the sill is 900 mm
+    /// and the head 2250 mm. In feet, 1.5 m is 1.5 x 1000 / 304.8 = 4.92126 ft along, and inches
+    /// use 1.5 x 1000 / 25.4 = 59.0551 in; the host distance and the wall are in those units too.
+    #[test]
+    fn the_window_frame_is_in_model_units_in_every_unit() {
+        for unit in [Unit::Millimetres, Unit::Metres, Unit::Feet, Unit::Inches] {
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            // Model units per metre: 1000 in millimetres, 1 in metres.
+            let per_metre = 1000.0 / unit.millimetres();
+            let wall = doc.add_opo(
+                OpoObject::new(WALL_TYPE)
+                    .with_input(PATH, vec![[0.0; 3], [5.0 * per_metre, 0.0, 0.0]]),
+            );
+            let mut window = OpoObject::new(WINDOW_TYPE).hosted(Host::new(wall, 1.0 * per_metre));
+            window.values.insert("width".to_owned(), json!(1.0));
+            window.values.insert("sill_height".to_owned(), json!(0.9));
+            window.values.insert("height".to_owned(), json!(1.35));
+            let window = doc.add_opo(window);
+            let (base, _, span) = grip_frame(&doc, window).expect("a window in a wall");
+            assert!(
+                (base[0] - 1.5 * per_metre).abs() < 1e-9,
+                "{unit:?}: {base:?}"
+            );
+            assert!((span.sill - 900.0).abs() < 1e-9, "{unit:?}");
+            assert!((span.head - 2250.0).abs() < 1e-9, "{unit:?}");
         }
     }
 
