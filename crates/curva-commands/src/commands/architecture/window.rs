@@ -7,6 +7,7 @@
 //! The window belongs to its wall, as a door does.
 
 use crate::Message;
+use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{door_preview, wall_near};
 use curva_architecture::doors::DoorSize;
@@ -24,6 +25,8 @@ const PANELS: &str = "Panels";
 const OPENS: &str = "Opens";
 const HINGE: &str = "Hinge";
 const FLIP: &str = "Flip";
+/// Each closed upright curve picked gives a window of its shape.
+const FROM_CURVES: &str = "FromCurves";
 /// The shape of the opening (the library's `outline_mode`).
 const SHAPE: &str = "Shape";
 
@@ -49,6 +52,7 @@ impl Recipe for Window {
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
         OptionDef::name(SHAPE, "Rectangle"),
+        OptionDef::act(FROM_CURVES),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -61,12 +65,28 @@ impl Recipe for Window {
         Some(names.iter().map(|&name| name.to_owned()).collect())
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE];
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(FROM_CURVES) {
+            return vec![StepDef::objects("prompt.window.curves").curves()];
+        }
+        let offered = &[
+            WIDTH,
+            HEIGHT,
+            SILL,
+            PANELS,
+            OPENS,
+            HINGE,
+            FLIP,
+            SHAPE,
+            FROM_CURVES,
+        ];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.mode == Some(FROM_CURVES) {
+            return from_curves(cx);
+        }
         let size = size(cx);
         let Some(host) = host(cx, &size) else {
             // Enter with nothing, or a pick far from any wall, says why; only a preview stays silent.
@@ -135,12 +155,17 @@ fn size(cx: &Context<'_>) -> DoorSize {
 /// Where the answer, or the pointer, puts the window: the wall nearest, how far along it, and
 /// which way it faces.
 fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
-    let unit = cx.doc.state().unit.millimetres();
     let (at, typed) = match cx.values.first() {
         Some(Value::Point(p)) => (*p, None),
         Some(Value::Number(n)) => (cx.cursor()?, Some(*n)),
         _ => (cx.cursor()?, None),
     };
+    host_at(cx, at, typed, size)
+}
+
+/// The host for a window at `at` on the nearest wall, `typed` from its nearer end (or along it).
+fn host_at(cx: &Context<'_>, at: Point, typed: Option<f64>, size: &DoorSize) -> Option<Host> {
+    let unit = cx.doc.state().unit.millimetres();
     let pick = wall_near(cx.doc, at, REACH / unit)?;
     let path: &Vec<Point> = cx.doc.opo_object(pick.wall)?.inputs.get(PATH)?;
     let length: f64 = path
@@ -162,6 +187,74 @@ fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
         swing_flipped: (!pick.left) != cx.toggle(FLIP),
         ..Host::new(pick.wall, distance.clamp(margin, length - margin))
     })
+}
+
+/// `FromCurves`: a window of each closed curve's shape, at its place along the nearest wall. Its width
+/// and height are the curve's, and its sill is the curve's lowest point above the ground.
+fn from_curves(cx: &Context<'_>) -> Result<Made, Message> {
+    if cx.previewing {
+        return Ok(Made::default());
+    }
+    if objects(cx, 0).is_empty() {
+        return Err(Message::new("error.window.no_curves"));
+    }
+    let unit = cx.doc.state().unit.millimetres();
+    let mut made = Made::default();
+    for &id in objects(cx, 0) {
+        let Some(curve) = cx
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.shape.curve())
+        else {
+            continue;
+        };
+        let Ok(points) = curve.sample() else {
+            continue;
+        };
+        let (Some(first), Some(last)) = (points.first().copied(), points.last().copied()) else {
+            continue;
+        };
+        // Closed: its ends meet. Its width is across the plane it stands in, its height up.
+        let closed = (first[0] - last[0]).hypot(first[1] - last[1]) < 1e-6
+            && (first[2] - last[2]).abs() < 1e-6;
+        let (mut low, mut high) = (first, first);
+        for p in &points {
+            for k in 0..3 {
+                low[k] = low[k].min(p[k]);
+                high[k] = high[k].max(p[k]);
+            }
+        }
+        let width = (high[0] - low[0]).hypot(high[1] - low[1]);
+        let height = high[2] - low[2];
+        if !closed || width <= 1e-9 || height <= 1e-9 {
+            continue;
+        }
+        // Its size, with the sill at its lowest point, in millimetres.
+        let mut size = size(cx);
+        size.width = Some(width * unit);
+        size.height = Some(height * unit);
+        if let Kind::Window(window) = &mut size.kind {
+            window.sill = Some(low[2] * unit);
+        }
+        // Its middle along the wall, at the bottom of its curve.
+        let at = [(low[0] + high[0]) / 2.0, (low[1] + high[1]) / 2.0, low[2]];
+        let Some(host) = host_at(cx, at, None, &size) else {
+            continue;
+        };
+        crate::commands::arguments::refuse_locked(cx, &[host.wall])?;
+        super::door::check_opening(cx, &host, WINDOW_TYPE, &size)?;
+        let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
+        window.values = size.values();
+        made.add.push(Shape::Opo(window));
+    }
+    if made.add.is_empty() {
+        return Err(Message::new("error.door.no_wall"));
+    }
+    made.message = Some(Message::new("done.window"));
+    Ok(made)
 }
 
 #[cfg(test)]
