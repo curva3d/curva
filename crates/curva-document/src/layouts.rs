@@ -539,6 +539,10 @@ impl Document {
         if !(width > 0.0 && height > 0.0) {
             return false;
         }
+        // A locked layout frame is not resized: the function returns false, and it is counted.
+        if self.count_left(&[frame]).is_empty() {
+            return false;
+        }
         let Some((layout, _)) = self.detail_of(frame) else {
             return false;
         };

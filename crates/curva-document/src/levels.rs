@@ -211,7 +211,7 @@ impl Document {
         let rise = elevation - level.elevation;
         level.elevation = elevation;
         let walls = self.walls_on_level(id);
-        self.translate(&walls, [0.0, 0.0, rise]);
+        self.translate_all(&walls, [0.0, 0.0, rise]);
         true
     }
 
@@ -255,6 +255,10 @@ impl Document {
             .opo_object(id)
             .is_some_and(|o| o.inputs.contains_key(PATH) || o.inputs.contains_key(BOUNDARY));
         if !drawn || level.is_some() != elevation.is_some() {
+            return false;
+        }
+        // A locked or hidden object keeps its level, and the level command says so.
+        if self.count_left(&[id]).is_empty() {
             return false;
         }
         // Offsets are stored in metres.
