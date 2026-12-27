@@ -59,7 +59,7 @@ impl Recipe for MeshSelfIntersect {
             return Err(Message::new("error.meshselfintersect_none"));
         }
         let tolerance = match cx.name(TOLERANCE).as_str() {
-            "Document" => cx.doc.state().unit.tolerance(),
+            "Document" => cx.doc.tolerance(),
             "Zero" => 0.0,
             _ => AUTO,
         };

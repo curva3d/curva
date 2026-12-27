@@ -24,7 +24,7 @@ pub(super) fn meshes<'a>(cx: &'a Context<'_>) -> Vec<(u64, &'a Mesh)> {
 
 /// The length under which an edge counts as short: a tenth of the model's tolerance, as Rhino 8.
 fn short_edge(doc: &Document) -> f64 {
-    doc.state().unit.tolerance() / 10.0
+    doc.tolerance() / 10.0
 }
 
 /// One mesh's report, as Rhino words it: what the mesh is, then "This is a good mesh." or what is

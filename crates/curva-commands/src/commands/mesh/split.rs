@@ -106,7 +106,7 @@ impl Recipe for MeshSplit {
         }
         let options = SplitOptions {
             tolerance: match cx.name(TOLERANCE).as_str() {
-                "Document" => cx.doc.state().unit.tolerance(),
+                "Document" => cx.doc.tolerance(),
                 "Zero" => 0.0,
                 _ => AUTO,
             },

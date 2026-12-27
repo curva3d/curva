@@ -66,7 +66,7 @@ impl Recipe for MeshIntersect {
         }
         let meshes: Vec<_> = meshes.into_iter().map(|(_, _, mesh)| mesh).collect();
         let tolerance = match cx.name(TOLERANCE).as_str() {
-            "Document" => cx.doc.state().unit.tolerance(),
+            "Document" => cx.doc.tolerance(),
             "Zero" => 0.0,
             _ => AUTO,
         };

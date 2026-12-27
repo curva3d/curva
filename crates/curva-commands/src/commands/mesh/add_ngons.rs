@@ -24,7 +24,7 @@ impl Recipe for AddNgonsToMesh {
         if found.is_empty() {
             return Err(Message::new("error.check_no_meshes"));
         }
-        let tolerance = cx.doc.state().unit.tolerance();
+        let tolerance = cx.doc.tolerance();
         let mut made = Made::default();
         let (mut faces, mut ngons) = (0, 0);
         for (id, mesh) in found {

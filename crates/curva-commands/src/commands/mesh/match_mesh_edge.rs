@@ -21,7 +21,7 @@ impl Recipe for MatchMeshEdge {
     const NAME: &'static str = "matchmeshedge";
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let tolerance = cx.doc.state().unit.tolerance();
+        let tolerance = cx.doc.tolerance();
         vec![
             StepDef::objects("prompt.matchmeshedge.objects"),
             StepDef::number("prompt.matchmeshedge.distance")
@@ -34,7 +34,7 @@ impl Recipe for MatchMeshEdge {
         if found.is_empty() {
             return Err(Message::new("error.check_no_meshes"));
         }
-        let distance = number(cx, 1).unwrap_or_else(|| cx.doc.state().unit.tolerance());
+        let distance = number(cx, 1).unwrap_or_else(|| cx.doc.tolerance());
         let chosen: Vec<&Mesh> = found.iter().map(|&(_, mesh)| mesh).collect();
         let matched = Mesh::with_edges_matched_across(&chosen, distance);
         let mut made = Made::default();

@@ -346,7 +346,7 @@ impl Context<'_> {
             | OptionKind::SignedDistance { default }
             | OptionKind::Distances(default) => default,
             OptionKind::Whole { default, .. } => f64::from(default),
-            OptionKind::Tolerance => self.doc.state().unit.tolerance(),
+            OptionKind::Tolerance => self.doc.tolerance(),
             _ => return 0.0,
         };
         // The recipe's starting value from the model, if it gives one, else the option's own.
