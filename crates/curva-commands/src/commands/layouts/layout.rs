@@ -13,8 +13,8 @@ const TITLE_BLOCK: &str = "TitleBlock";
 
 /// The paper sizes as option words: their names without spaces (`A3`, `ANSIB`, `ArchD`).
 fn size_words() -> Vec<&'static str> {
-    const WORDS: [&str; 15] = [
-        "A4", "A3", "A2", "A1", "A0", "ANSIA", "ANSIB", "ANSIC", "ANSID", "ANSIE", "ArchA",
+    const WORDS: [&str; 16] = [
+        "A4", "A3", "A2", "A1", "A0", "A5", "ANSIA", "ANSIB", "ANSIC", "ANSID", "ANSIE", "ArchA",
         "ArchB", "ArchC", "ArchD", "ArchE",
     ];
     WORDS.to_vec()
@@ -34,6 +34,31 @@ pub fn usual_paper(doc: &Document) -> PaperSize {
         .copied()
         .find(|p| p.name == name && p.unit == wanted)
         .unwrap_or(PAPER_SIZES[1])
+}
+
+#[cfg(test)]
+mod size_word_tests {
+    use super::*;
+
+    #[test]
+    fn every_option_word_names_the_paper_at_its_position() {
+        let words = size_words();
+        assert_eq!(
+            words.len(),
+            PAPER_SIZES.len(),
+            "one word for each paper size"
+        );
+        for (word, paper) in words.iter().zip(PAPER_SIZES.iter()) {
+            assert_eq!(*word, paper.name.replace(' ', ""), "word and size match");
+        }
+    }
+
+    #[test]
+    fn a5_is_offered_and_the_usual_sheet_is_still_a3() {
+        assert!(size_words().contains(&"A5"));
+        let metric = curva_document::Document::default();
+        assert_eq!(usual_paper(&metric).name, "A3");
+    }
 }
 
 /// The views of a sheet's details, by how many there are, in Rhino's places: one Top; four as

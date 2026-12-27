@@ -24,8 +24,14 @@ pub struct StepDef {
     /// A number step whose answer is remembered under this name: Enter then gives the last one
     /// (or the starting value), shown in the prompt, as Rhino offers its defaults.
     pub remembered: Option<(&'static str, f64)>,
+    /// Whether the remembered number is a length, kept in millimetres (see
+    /// [`Document::remembered_length`](curva_document::Document::remembered_length)).
+    pub remembered_is_length: bool,
     /// Whether it picks a rectangle's far corner, so the tag shows width × depth.
     pub corner: bool,
+    /// Whether a click on a wall's path line answers it too, at the nearest point on that line.
+    /// Off for steps that take only curves, which then refuse a click on a wall.
+    pub walls: bool,
     /// For objects: which sort it takes.
     pub only: Only,
     /// For objects: how many it needs; with fewer it asks again.
@@ -90,7 +96,9 @@ impl StepDef {
             options: None,
             sets: None,
             remembered: None,
+            remembered_is_length: false,
             corner: false,
+            walls: false,
             only: Only::Any,
             least: 1,
             most: usize::MAX,
@@ -145,6 +153,16 @@ impl StepDef {
     #[must_use]
     pub fn pick(prompt: &'static str) -> Self {
         Self::new(prompt, Kind::PickPart)
+    }
+
+    /// Asks for a spot on a curve or a wall, clicked: a wall answers at the nearest point on its
+    /// path line.
+    #[must_use]
+    pub fn pick_curve_or_wall(prompt: &'static str) -> Self {
+        Self {
+            walls: true,
+            ..Self::new(prompt, Kind::PickPart)
+        }
     }
 
     /// Asks for a position.
@@ -244,6 +262,14 @@ impl StepDef {
         self.remembered = Some((name, starting));
         self.optional = true;
         self
+    }
+
+    /// Remembers the length given under `name`, kept in millimetres so that it reads back as the
+    /// same size in another unit; Enter gives it again, `starting` at first.
+    #[must_use]
+    pub fn remembered_length(mut self, name: &'static str, starting: f64) -> Self {
+        self.remembered_is_length = true;
+        self.remembered(name, starting)
     }
 
     /// Picks a rectangle's far corner: the pointer's tag shows width × depth.
