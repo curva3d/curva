@@ -179,7 +179,7 @@ impl Curva {
         }
         let focus = self.text.render(&Message::new("ui.menu.focus_view"));
         if ui_kit::menu_item(ui, true, focus, Some("Shift+F12")).clicked() {
-            self.ask_focus(true);
+            self.ask_focus(!self.is_focused());
             ui.close();
         }
         let items: [(&str, &str, Option<&str>, bool); 1] =

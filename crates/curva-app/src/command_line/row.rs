@@ -344,7 +344,7 @@ impl Curva {
             .show(&mut inside);
         self.command_field = Some(output.response.id);
         if self.command_line_takes_keys(ui.ctx(), output.response.id) {
-            output.response.request_focus();
+            ui_kit::keep_keys(&output.response);
         }
         done.changed = output.response.changed();
         if filled {

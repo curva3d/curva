@@ -264,7 +264,7 @@ pub(crate) const OPTION_ROW: f32 = OPTION_HEIGHT + CHIP_GAP;
 /// How wide the command line is in the standard arrangement, and the least it goes down to
 /// beside the bars at its ends.
 pub(crate) const COMMAND_WIDTH: f32 = 560.0;
-pub(crate) const COMMAND_LEAST: f32 = 360.0;
+pub(crate) const COMMAND_LEAST: f32 = 330.0;
 /// Narrower than this between the two, it takes a row of its own over them.
 pub(crate) const COMMAND_SQUEEZED: f32 = 260.0;
 /// The least room for typing before a command's options go on a row of their own.
@@ -341,6 +341,8 @@ pub(crate) const FLOATING_STANDARD: egui::Vec2 = egui::vec2(560.0, 460.0);
 /// The sizes Settings and Print open at: names or sheets at the left, the page beside them.
 pub(crate) const SETTINGS_SIZE: egui::Vec2 = egui::vec2(660.0, 520.0);
 pub(crate) const PRINT_SIZE: egui::Vec2 = egui::vec2(720.0, 428.0);
+/// How far down a dialog opens, as a part of the room over and under it: a little above the middle.
+pub(crate) const DIALOG_ABOVE: f32 = 0.4;
 /// How wide the column of sheets is in Print, and the narrowest panel that has it at the left.
 pub(crate) const PRINT_SIDE: f32 = 300.0;
 pub(crate) const PRINT_SIDES_APART: f32 = 18.0;
@@ -452,6 +454,9 @@ pub(crate) const TEXT_BOX: f32 = 260.0;
 /// Colour, Linetype, Print colour, Print width, Section style and New detail on.
 pub(crate) const LAYER_COLUMN_WIDTH: [f32; 10] =
     [134.0, 66.0, 30.0, 34.0, 46.0, 92.0, 88.0, 80.0, 104.0, 84.0];
+/// The standard widths of the Layers table's columns in 0.2.0: name, on, lock, colour, linetype and
+/// print width. A saved width that differs from these was chosen, and is kept.
+pub(crate) const COLUMNS_IN_0_2_0: [f32; 6] = [120.0, 22.0, 26.0, 32.0, 72.0, 64.0];
 /// The least each can be made.
 pub(crate) const LAYER_COLUMN_LEAST: [f32; 10] =
     [80.0, 36.0, 26.0, 26.0, 28.0, 56.0, 46.0, 52.0, 60.0, 30.0];
@@ -500,8 +505,6 @@ pub(crate) const SHEET_GRIP: f32 = 12.0;
 pub(crate) const SHEET_NUMBER_WIDTH: f32 = 52.0;
 /// The size of a view in the unfolded box.
 pub(crate) const VIEW_PICKER_CELL: egui::Vec2 = egui::vec2(58.0, 46.0);
-/// The tallest the page preview is drawn.
-pub(crate) const MOST_PREVIEW_HEIGHT: f32 = 260.0;
 /// The tallest the list of styles grows before it scrolls, so the editing page shows below it.
 pub(crate) const STYLE_LIST_HEIGHT: f32 = 170.0;
 
@@ -539,6 +542,15 @@ pub(crate) const DIMENSION_OFFSET: f32 = 24.0;
 pub(crate) const DIMENSION_TICK: f32 = 4.0;
 /// Below this size on screen an object's handles and dimensions are hidden, in pixels.
 pub(crate) const HANDLES_MIN: f32 = 80.0;
+
+/// The height of a sheet's picture in a row of the Layouts panel, in points.
+pub(crate) const PICTURE_HEIGHT: f32 = 34.0;
+/// The height of a row that holds a sheet's picture.
+pub(crate) const PICTURE_ROW: f32 = 40.0;
+/// The narrowest a sheet's picture is in a row, whatever the sheet's proportions.
+pub(crate) const PICTURE_NARROWEST: f32 = 14.0;
+/// The widest a sheet's picture is in a row, whatever the sheet's proportions.
+pub(crate) const PICTURE_WIDEST: f32 = 60.0;
 /// A segment shorter than this on screen cannot hold its number between its marks, so the number
 /// moves out from the line; in pixels.
 pub(crate) const DIMENSION_LABEL_FIT: f32 = 40.0;

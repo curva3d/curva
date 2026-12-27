@@ -453,6 +453,11 @@ impl Curva {
             let past = fit::past_buttons(titles[index], &widths[index], count, fit.names) / 2.0;
             let at = (left + past, row.min.y, ui_kit::BAR_BUTTON_HEIGHT);
             let place = fit::place(at, &widths[index][..count], fit.names, true);
+            // In a window too narrow for even every group's dots, the last groups are left to the
+            // sheet, which any dots open and which lists them all.
+            if index > 0 && place.span.max + past > row.max.x {
+                break;
+            }
             let names = &shown[index][..count];
             self.bar_group(ui, (BarGroup::Tab(tab), names, fit.names), &place, pressed);
             if let Some(dots) = place.dots {

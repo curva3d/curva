@@ -169,7 +169,6 @@ impl Curva {
             (None, true) => say("ui.clipping.solid_fill"),
             (None, false) => say("ui.layer.section_none"),
         };
-        let patterns = self.doc.state().patterns();
         let width = ui.available_width();
         let id = ("layer section", layer.id);
         ui_kit::dropdown_quiet(ui, id, shown, width, |ui| {
@@ -185,7 +184,7 @@ impl Curva {
                     SectionFill::None
                 };
             }
-            for pattern in &patterns {
+            for pattern in self.doc.state().patterns() {
                 let chosen = hatch.is_some_and(|h| h.pattern == pattern.name);
                 if ui_kit::choice(ui, chosen, &pattern.name).clicked() {
                     let own = style.get_or_insert_with(SectionStyle::default);

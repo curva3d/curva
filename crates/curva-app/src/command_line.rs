@@ -242,7 +242,11 @@ impl Curva {
         if self.settings_ui.capturing.is_some() {
             return;
         }
-        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+        // A text field other than the command line has the keyboard (a layer or layout being renamed):
+        // its Escape leaves the name, and must not also clear the selection or end a command.
+        let typing_elsewhere = ui.ctx().text_edit_focused()
+            && ui.ctx().memory(|memory| memory.focused()) != self.command_field;
+        if !typing_elsewhere && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
             self.escape();
         }
         let keys = &self.settings.keys;

@@ -89,38 +89,10 @@ fn new_failures_log(before: &[u64], failed: &[(Vec<u64>, String)]) -> Option<Str
 }
 
 /// What the objects out of date, and the walls and doors they change, now look like. A wall that
-/// cannot be built, or one of a type the builder does not know, keeps its copy.
-#[must_use]
-pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
-    // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
-    if stale.is_empty() {
-        FAILING.with(|failing| failing.borrow_mut().clear());
-        UNJOINED_BEFORE.with(|before| before.borrow_mut().clear());
-        return Vec::new();
-    }
-    UNJOINED_NOW.with(|now| now.borrow_mut().clear());
-    let mut walls = BTreeSet::new();
-    let (mut floors, mut curtains) = (Vec::new(), Vec::new());
-    for &id in stale {
-        let Some(object) = doc.opo_object(id) else {
-            continue;
-        };
-        match object.host {
-            // A door changes its wall's opening, and the wall its door's lining.
-            Some(host) => {
-                walls.insert(host.wall);
-            }
-            None if object.opo_type == WALL_TYPE => {
-                walls.insert(id);
-            }
-            None if object.opo_type == SLAB_TYPE => floors.push(id),
-            None if object.opo_type == CURTAIN_TYPE => curtains.push(id),
-            None => {}
-        }
-    }
-    // Where the walls stood before, so the walls they met there let go of their corners: their
-    // built copies as built, where they stood (a moved wall's placement has moved already).
-    let was: Vec<Bounds> = walls
+/// Where the walls stood before, so the walls they met there let go of their corners: their built
+/// copies as built, where they stood (a moved wall's placement has moved already).
+fn where_walls_stood(doc: &Document, walls: &BTreeSet<u64>) -> Vec<Bounds> {
+    walls
         .iter()
         .filter_map(|&wall| {
             let built = doc.opo_object(wall)?.built?;
@@ -135,7 +107,53 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
                     )
                 })
         })
-        .collect();
+        .collect()
+}
+
+/// Slabs, furniture and curtain walls, each by its own builder.
+fn rebuild_members(
+    doc: &Document,
+    (floors, furniture, curtains): (&[u64], &[u64], &[u64]),
+    unit: f64,
+    out: &mut Vec<Rebuilt>,
+    failed: &mut Vec<(Vec<u64>, String)>,
+) {
+    slabs::rebuild_each(doc, floors, unit, out, failed);
+    crate::furniture::rebuild_each(doc, furniture, unit, out, failed);
+    curtain_walls::rebuild_each(doc, curtains, unit, out, failed);
+}
+
+/// cannot be built, or one of a type the builder does not know, keeps its copy.
+#[must_use]
+pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
+    // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
+    if stale.is_empty() {
+        FAILING.with(|failing| failing.borrow_mut().clear());
+        UNJOINED_BEFORE.with(|before| before.borrow_mut().clear());
+        return Vec::new();
+    }
+    UNJOINED_NOW.with(|now| now.borrow_mut().clear());
+    let mut walls = BTreeSet::new();
+    let (mut floors, mut furniture, mut curtains) = (Vec::new(), Vec::new(), Vec::new());
+    for &id in stale {
+        let Some(object) = doc.opo_object(id) else {
+            continue;
+        };
+        match object.host {
+            // A door changes its wall's opening, and the wall its door's lining.
+            Some(host) => {
+                walls.insert(host.wall);
+            }
+            None if object.opo_type == WALL_TYPE => {
+                walls.insert(id);
+            }
+            None if object.opo_type == SLAB_TYPE => floors.push(id),
+            None if crate::furniture::is_furniture(&object.opo_type) => furniture.push(id),
+            None if object.opo_type == CURTAIN_TYPE => curtains.push(id),
+            None => {}
+        }
+    }
+    let was = where_walls_stood(doc, &walls);
     let unit = doc.state().unit.millimetres();
     let all = joins::walls(doc);
     let mut failed: Vec<(Vec<u64>, String)> = Vec::new();
@@ -152,8 +170,13 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .flatten()
         .collect();
     report_unjoined();
-    slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
-    curtain_walls::rebuild_each(doc, &curtains, unit, &mut out, &mut failed);
+    rebuild_members(
+        doc,
+        (&floors, &furniture, &curtains),
+        unit,
+        &mut out,
+        &mut failed,
+    );
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
@@ -229,8 +252,12 @@ pub fn door_preview(
 ) -> Result<Vec<Shape>, WallError> {
     let unit = doc.state().unit.millimetres();
     let path = wall_path(doc, wall)?;
-    let frame =
-        host_frame(&path, &door).ok_or_else(|| WallError(format!("no place on wall {wall}")))?;
+    let frame = host_frame(&path, &door).ok_or_else(|| {
+        WallError(
+            "the door doesn't fit there. Pick a point on a wall with enough room for it."
+                .to_owned(),
+        )
+    })?;
     // The walls it meets too, so the corners show joined as they will be.
     let group = joins::groups(
         &joins::walls(doc),
@@ -267,7 +294,7 @@ fn wall_path(doc: &Document, id: u64) -> Result<Vec<Point>, WallError> {
         .and_then(|o| o.inputs.get(PATH))
         .filter(|path| path.len() >= 2)
         .cloned()
-        .ok_or_else(|| WallError(format!("{id} is no wall with a path")))
+        .ok_or_else(|| WallError("that is not a wall with a path. Pick a wall instead.".to_owned()))
 }
 
 /// Walls that meet and the doors in them, built together so OPO joins them; with `new_door` too,
@@ -416,7 +443,12 @@ fn build_piece(runs: &[Run], doors: &[DoorPlacement], idx: &[usize]) -> Result<P
     let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         build_runs(&local_runs, &local_doors, Detail::Medium)
     }))
-    .map_err(|_| WallError("the wall joins could not be worked out".to_owned()))??;
+    .map_err(|_| {
+        WallError(
+            "the walls' corners could not be worked out. Move the walls apart and try again."
+                .to_owned(),
+        )
+    })??;
     // Each run's solids are the pieces of its path at least a millimetre long, in order.
     let mut solids = Vec::with_capacity(local_runs.len());
     let mut at = 0;
@@ -431,7 +463,9 @@ fn build_piece(runs: &[Run], doors: &[DoorPlacement], idx: &[usize]) -> Result<P
     // A wall the joins leave out altogether is a failure, not a wall that is not there.
     for range in &solids {
         if !range.is_empty() && !built.solid_walls.iter().any(|w| range.contains(w)) {
-            return Err(WallError("a wall came out of the joins empty".to_owned()));
+            return Err(WallError(
+                "a wall's corners left it with nothing to draw. Undo the last change.".to_owned(),
+            ));
         }
     }
     Ok(Piece {

@@ -97,6 +97,7 @@ mod selection_menu;
 mod settings;
 mod settings_general;
 mod sheet_export;
+mod sheet_thumbs;
 mod sheets;
 mod sheets_png;
 mod shortcut_profile;
@@ -107,6 +108,7 @@ mod size_dimensions;
 mod sketchup_import;
 mod slab_edit;
 mod start_card;
+mod start_recovery;
 mod status_bar;
 mod style_panel;
 mod styles;
@@ -301,7 +303,7 @@ impl Curva {
         let mut doc = curva_formats::new_document();
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
-        let (settings, command_bar) = settings_and_bar(benchmark);
+        let (settings, command_bar, settings_damaged) = settings_and_bar(benchmark);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
@@ -360,7 +362,7 @@ impl Curva {
             held_aim: None,
             clipboard: Vec::new(),
             clipboard_source: 0,
-            notices: Vec::new(),
+            notices: notices::settings_notice(settings_damaged),
             update: None,
             ghosted: (Vec::new(), Arc::new(Vec::new())),
             agents: Agents::default(),
@@ -382,10 +384,13 @@ impl Curva {
 /// The settings kept, and the command bar open in the specialization they name.
 fn settings_and_bar(
     benchmark: Option<BenchmarkScene>,
-) -> (theme::Settings, command_bar::CommandBar) {
-    let settings = kept(theme::file(), benchmark, theme::Settings::load);
+) -> (theme::Settings, command_bar::CommandBar, bool) {
+    let (settings, damaged) = theme::file()
+        .filter(|_| benchmark.is_none())
+        .map(|file| theme::Settings::load_reporting(&file))
+        .unwrap_or_default();
     let bar = command_bar::CommandBar::opened(settings.specialization);
-    (settings, bar)
+    (settings, bar, damaged)
 }
 
 /// What the user's `file` keeps, read by `load`, or the standard: a benchmark always runs with the
@@ -429,6 +434,10 @@ fn install_renderers(context: &eframe::CreationContext<'_>) {
     let Some(state) = context.wgpu_render_state.as_ref() else {
         return;
     };
+    // The outline pass reads depth in a way OpenGL cannot translate, so it is left out there.
+    curva_viewport::set_outline_support(
+        state.adapter.get_info().backend != eframe::wgpu::Backend::Gl,
+    );
     let renderer = LineRenderer::new(&state.device, state.target_format);
     let mut egui_renderer = state.renderer.write();
     egui_renderer.callback_resources.insert(renderer);
@@ -505,6 +514,8 @@ impl eframe::App for Curva {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.frame_ui(ui, frame);
+        // A frame that got this far is drawn: a failure after it is not a start-up failure.
+        start_recovery::mark_frame_drawn();
     }
 
     /// `--ui-checks` feeds its pointer events here, as the window's own input for the frame.
@@ -642,23 +653,52 @@ fn main() -> Result<(), String> {
     curva_document::log_file::set_log(notices::append_to_log);
     // Print files left by earlier runs are removed; a file a viewer still uses stays.
     printing::clear_old_print_files();
-    let result = run();
+    // A panic while drawing (a graphics driver that refuses a shader, a lost device) is caught
+    // here, so Curva can try the other graphics interfaces, or say what happened.
+    let result = match std::panic::catch_unwind(run) {
+        Ok(result) => result,
+        Err(payload) => Err(payload_text(payload.as_ref())),
+    };
     // A window check that failed ends the run with an error, whatever the window did.
     let result = match result {
         Ok(()) if ui_checks::any_failed() => Err("a window check failed".to_owned()),
         other => other,
     };
+    // Only a failure to draw starts the next graphics interface; any other error is reported as before.
+    if let Err(error) = &result
+        && start_recovery::is_graphics_failure(error)
+        && !start_recovery::frame_drawn()
+    {
+        if let Some(status) = start_recovery::try_next(error) {
+            std::process::exit(status.code().unwrap_or(1));
+        }
+        start_recovery::tell_user_it_cannot_draw();
+    }
     if let Err(error) = &result {
         // Without a console the error would be lost, so it is kept where a user can find it.
+        // Appended, so the lines a graphics retry left in the log stay.
         if let Some(folder) = recovery::app_folder() {
             let _ = std::fs::create_dir_all(&folder);
-            let _ = std::fs::write(
-                folder.join("curva.log"),
-                format!("Curva could not run: {error}\n"),
-            );
+            if let Ok(mut log) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(folder.join("curva.log"))
+            {
+                use std::io::Write;
+                let _ = writeln!(log, "Curva could not run: {error}");
+            }
         }
     }
     result
+}
+
+/// The words of a panic, as text.
+fn payload_text(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|text| (*text).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "a panic with no message".to_owned())
 }
 
 fn run() -> Result<(), String> {

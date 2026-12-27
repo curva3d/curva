@@ -558,7 +558,9 @@ impl Outlines {
                     continue;
                 }
                 // The point of the face under the pointer, as the screen weights it: a face cut
-                // away there is passed over, and the next face behind is taken.
+                // away there is passed over, and the next face behind is taken. A top view has no
+                // perspective, so these weights are exact there; in a perspective view they are an
+                // approximation of the point the ray meets.
                 if !self.cut.is_empty() {
                     let w = barycentric(screen, a, b, c);
                     let at: Point = std::array::from_fn(|i| {
