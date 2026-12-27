@@ -38,6 +38,11 @@ pub fn new_values(
     values
 }
 
+/// Whether a roof's values make it the flat roof: its `form` is `flat`.
+pub fn is_flat(values: &Map<String, Value>) -> bool {
+    values.get("form").and_then(Value::as_str) == Some("flat")
+}
+
 /// The built-in flat roof type, loaded once.
 pub(crate) fn flat_type() -> Result<&'static (Library, Object), WallError> {
     static FLAT: std::sync::OnceLock<(Library, Object)> = std::sync::OnceLock::new();

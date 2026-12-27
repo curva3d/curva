@@ -9,6 +9,7 @@
 //! `objects/roof-pitched` with `opo build`, the way the wall and slab templates are built.
 
 use crate::convert::{self, MM, Report};
+use crate::flat_roofs;
 use crate::roof_overhang;
 use crate::slabs;
 use crate::walls::{Detail, WallError, built_in, cached, failed};
@@ -308,7 +309,11 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         .collect();
     let built = object.values.clone();
     let (eaves, _) = roof_overhang::overhung(corners, &object.values, unit)?;
-    let bodies = solids(corners, &holes, &built, unit)?;
+    let bodies = if flat_roofs::is_flat(&built) {
+        flat_roofs::solids(corners, &holes, &built, unit)?
+    } else {
+        solids(corners, &holes, &built, unit)?
+    };
     let ridges = ridge_edges(&bodies);
     let shapes = bodies.into_iter().map(Shape::Body).collect();
     Ok(Rebuilt {
