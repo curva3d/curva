@@ -314,7 +314,7 @@ impl Curva {
     /// Where the pointer puts a corner in a drag: an object snap in reach (not onto the dragged object
     /// itself), else the plane under the pointer with Ortho from the held corner and grid snap, as
     /// drawing does. Alt turns the snaps off and Shift flips Ortho, for the moment.
-    fn point_under(
+    pub(crate) fn point_under(
         &self,
         ui: &egui::Ui,
         response: &egui::Response,
@@ -446,7 +446,7 @@ impl Curva {
 }
 
 /// The item whose screen point is nearest `at`, if it is within the pick reach.
-fn nearest<T>(items: impl Iterator<Item = (T, [f64; 2])>, at: [f64; 2]) -> Option<T> {
+pub(crate) fn nearest<T>(items: impl Iterator<Item = (T, [f64; 2])>, at: [f64; 2]) -> Option<T> {
     items
         .map(|(item, s)| (item, (s[0] - at[0]).hypot(s[1] - at[1])))
         .filter(|(_, reach)| *reach <= crate::PICK_REACH)
