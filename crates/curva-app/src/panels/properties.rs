@@ -13,6 +13,27 @@ const DETAIL_VIEWS: [&str; 7] = [
     "Perspective",
 ];
 
+/// The display, lock and print rows of a selected detail, under its scale.
+fn detail_switches(
+    ui: &mut egui::Ui,
+    [display, locked, print]: [String; 3],
+    changed: &mut curva_document::layouts::Detail,
+) {
+    ui.label(display);
+    ui_kit::dropdown(ui, "detail display", changed.display.clone(), |ui| {
+        for mode in ["Wireframe", "Shaded", "Ghosted"] {
+            ui_kit::pick(ui, &mut changed.display, mode.to_owned(), mode);
+        }
+    });
+    ui.end_row();
+    ui.label(locked);
+    ui_kit::tick(ui, &mut changed.locked);
+    ui.end_row();
+    ui.label(print);
+    ui_kit::tick(ui, &mut changed.print_frame);
+    ui.end_row();
+}
+
 /// The width and height rows of a selected detail, in millimetres on the sheet: the size it gives when one is typed.
 fn size_rows(
     ui: &mut egui::Ui,
@@ -116,19 +137,15 @@ impl Curva {
                 frame,
             )
             .or(resized);
-            ui.label(say("ui.detail.display"));
-            ui_kit::dropdown(ui, "detail display", changed.display.clone(), |ui| {
-                for mode in ["Wireframe", "Shaded", "Ghosted"] {
-                    ui_kit::pick(ui, &mut changed.display, mode.to_owned(), mode);
-                }
-            });
-            ui.end_row();
-            ui.label(say("ui.detail.locked"));
-            ui_kit::tick(ui, &mut changed.locked);
-            ui.end_row();
-            ui.label(say("ui.detail.print_frame"));
-            ui_kit::tick(ui, &mut changed.print_frame);
-            ui.end_row();
+            detail_switches(
+                ui,
+                [
+                    say("ui.detail.display"),
+                    say("ui.detail.locked"),
+                    say("ui.detail.print_frame"),
+                ],
+                &mut changed,
+            );
         });
         self.commit_detail(frame, &detail, changed, resized);
     }

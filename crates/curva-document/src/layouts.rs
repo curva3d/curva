@@ -724,6 +724,7 @@ mod tests {
                 display: "Shaded".to_owned(),
                 locked: true,
                 hidden_layers: vec![7],
+                print_frame: true,
                 look: None,
             },
         );
