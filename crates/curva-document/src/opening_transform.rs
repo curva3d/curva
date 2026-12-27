@@ -382,7 +382,10 @@ mod tests {
             },
         );
         assert_eq!(left, 0, "the door is in the wall, so none is left behind");
-        let host = doc.opo_object(door).and_then(|o| o.host).expect("still hosted");
+        let host = doc
+            .opo_object(door)
+            .and_then(|o| o.host)
+            .expect("still hosted");
         assert_eq!(host.wall, wall);
         assert!((host.distance - 4000.0).abs() < 1e-6, "{}", host.distance);
     }
