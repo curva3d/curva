@@ -5,15 +5,37 @@ use curva_document::opo::StyleRef;
 use curva_document::{Document, ObjectStyle, Shape};
 use serde_json::{Value, json};
 
-/// The kind of style an object takes from its OPO type; `None` for any other object. A column or
-/// beam takes a named size. Walls, roofs and slabs are not refreshed yet: their arms come with
-/// their own changes, each with its test.
+/// How a kind of style changes the members that take it: a column or beam takes a named size, and a
+/// wall or slab takes the style's layers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Takes {
+    Size,
+    Layers,
+}
+
+/// Every kind of member that follows its style, by OPO type: the kind's name and what it takes.
+/// A new kind is one line here, and its refresh follows from [`refresh_of`].
+const KINDS: &[(&str, &str, Takes)] = &[
+    (crate::members::COLUMN_TYPE, "column", Takes::Size),
+    (crate::members::BEAM_TYPE, "beam", Takes::Size),
+    (crate::walls::WALL_TYPE, "wall", Takes::Layers),
+    (crate::slabs::SLAB_TYPE, "slab", Takes::Layers),
+];
+
+/// The kind of style an object takes from its OPO type; `None` for any other object.
 fn style_kind(opo_type: &str) -> Option<&'static str> {
-    match opo_type {
-        crate::members::COLUMN_TYPE => Some("column"),
-        crate::members::BEAM_TYPE => Some("beam"),
-        _ => None,
-    }
+    KINDS
+        .iter()
+        .find(|(t, _, _)| *t == opo_type)
+        .map(|(_, kind, _)| *kind)
+}
+
+/// What the kind `kind` takes from its style.
+fn takes(kind: &str) -> Option<Takes> {
+    KINDS
+        .iter()
+        .find(|(_, k, _)| *k == kind)
+        .map(|(_, _, takes)| *takes)
 }
 
 /// The styles that the copied shapes take, so a paste into any document can bring them. Shapes that
@@ -88,7 +110,7 @@ fn refresh_of(
     object: &curva_document::opo::OpoObject,
 ) -> Refresh {
     let mut refresh = Refresh::default();
-    if kind == "column" || kind == "beam" {
+    if takes(kind) == Some(Takes::Size) {
         let Some(member) = object.style.as_ref() else {
             return refresh;
         };
@@ -117,6 +139,17 @@ fn refresh_of(
                     size: None,
                 });
             }
+        }
+    }
+    if takes(kind) == Some(Takes::Layers) {
+        let own = if kind == "slab" {
+            crate::slabs::read_style(&object.values).own
+        } else {
+            Default::default()
+        };
+        let layers = crate::slabs::layers_of(record, &own);
+        if object.values.get("layers") != Some(&layers) {
+            refresh.values.push(("layers".to_owned(), layers));
         }
     }
     refresh
@@ -164,6 +197,16 @@ pub fn refresh_members(doc: &mut Document, style: &str) -> usize {
         });
         changed += 1;
     }
+    changed
+}
+
+/// Changes a style with `edit`, and brings every member that uses it up to the style, as one undo
+/// step: one undo takes the edit and every member's change back. Returns how many members changed.
+pub fn change_style(doc: &mut Document, name: &str, edit: impl FnOnce(&mut Document)) -> usize {
+    let before = doc.state().clone();
+    edit(doc);
+    let changed = refresh_members(doc, name);
+    doc.record_change(before);
     changed
 }
 

@@ -173,6 +173,12 @@ pub fn style_layers(
     let Some(style) = styles.iter().find(|s| s.kind == "slab" && &s.name == name) else {
         return Ok(None);
     };
+    Ok(Some(layers_of(style, &settings.own)))
+}
+
+/// The layers a style gives a member, from the inside out: each layer's material, thickness and
+/// function, with the member's own thickness where it has one (metres, by layer id).
+pub fn layers_of(style: &ObjectStyle, own: &crate::slab_layers::Overrides) -> Value {
     let mut layers = Vec::new();
     for layer in &style.layers {
         // A layer added before it has a material gets the neutral one, not an error.
@@ -180,8 +186,7 @@ pub fn style_layers(
             .material
             .clone()
             .unwrap_or_else(|| NEUTRAL_MATERIAL.to_owned());
-        let thickness = settings
-            .own
+        let thickness = own
             .get(&layer.id)
             .copied()
             .unwrap_or(layer.thickness);
@@ -195,7 +200,7 @@ pub fn style_layers(
         }
         layers.push(value);
     }
-    Ok(Some(Value::Array(layers)))
+    Value::Array(layers)
 }
 
 /// OPO's slab for this outline, these holes and these settings.

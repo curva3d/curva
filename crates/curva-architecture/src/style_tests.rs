@@ -588,3 +588,77 @@ fn a_style_rename_to_a_taken_name_is_refused() {
         "Concrete"
     );
 }
+
+fn layered_record(kind: &str, name: &str, thickness: f64) -> curva_document::ObjectStyle {
+    curva_document::ObjectStyle {
+        kind: kind.into(),
+        name: name.into(),
+        sizes: vec![],
+        layers: vec![curva_document::ObjectLayer {
+            id: 1,
+            thickness,
+            function: "structure".into(),
+            core: true,
+            material: Some("brick".into()),
+        }],
+        next_layer_id: 2,
+        extra: Default::default(),
+        values: Default::default(),
+    }
+}
+
+fn layered_member(doc: &mut curva_document::Document, opo_type: &str, style: &str, layers: serde_json::Value) -> u64 {
+    let mut object = curva_document::opo::OpoObject::new(opo_type);
+    object.values.insert("layers".into(), layers);
+    object.style = Some(curva_document::opo::StyleRef {
+        name: style.into(),
+        size: None,
+    });
+    doc.add_opo(object)
+}
+
+#[test]
+fn a_wall_follows_its_style_layers_and_one_undo_takes_the_change_back() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(layered_record("wall", "Brick", 0.2)));
+    let id = layered_member(
+        &mut doc,
+        crate::walls::WALL_TYPE,
+        "Brick",
+        serde_json::json!([{ "material": "brick", "thickness": 0.2, "function": "structure" }]),
+    );
+    let thickness = |doc: &curva_document::Document| {
+        doc.opo_object(id).expect("there").values["layers"][0]["thickness"].as_f64()
+    };
+    let changed = change_style(&mut doc, "Brick", |doc| {
+        doc.edit_object_style("wall", "Brick", |s| s.layers[0].thickness = 0.3);
+    });
+    assert_eq!(changed, 1);
+    assert_eq!(thickness(&doc), Some(0.3));
+    assert!(doc.undo());
+    assert_eq!(thickness(&doc), Some(0.2), "one undo takes the change back");
+}
+
+#[test]
+fn a_slab_keeps_its_own_thickness_when_its_style_changes() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(layered_record("slab", "Floor", 0.2)));
+    let mut object = curva_document::opo::OpoObject::new(crate::slabs::SLAB_TYPE);
+    object
+        .values
+        .insert(crate::slabs::OWN_KEY.into(), serde_json::json!({ "1": 0.25 }));
+    object.style = Some(curva_document::opo::StyleRef {
+        name: "Floor".into(),
+        size: None,
+    });
+    let id = doc.add_opo(object);
+    change_style(&mut doc, "Floor", |doc| {
+        doc.edit_object_style("slab", "Floor", |s| s.layers[0].thickness = 0.3);
+    });
+    let layers = &doc.opo_object(id).expect("there").values["layers"];
+    assert_eq!(
+        layers[0]["thickness"].as_f64(),
+        Some(0.25),
+        "the slab's own thickness stays when the style's layer changes"
+    );
+}

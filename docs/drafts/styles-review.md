@@ -48,3 +48,15 @@ in the size kinds of #1392, but no door, window, stair or space reads them.
 3. **Not checked yet: the order "typed value, then style, then default".** Refresh does not touch walls
    or slabs, so for them nothing decides between a typed value and the style. Columns and beams are
    the only members whose values a refresh changes.
+
+## Status after the core
+
+- Contradiction 1 is fixed: walls and slabs with a style now refresh their `layers` when the style changes
+  (`style/members.rs`, `KINDS` table). A slab keeps its own thicknesses through a refresh (`slabs::layers_of`).
+- Contradiction 2 is fixed in part: `style::change_style(doc, name, edit)` makes a style change and its
+  members' refresh one undo step. No command or panel calls it yet, so the app cannot reach it.
+- Tests added in `style_tests.rs`: a wall follows its style layers with one undo; a slab keeps its own thickness.
+- Not done: Slab style choice (#1418), roofs, railings, curtain walls, doors, windows, stairs, spaces.
+  Their kinds have no entry in `KINDS` yet.
+
+Not compiled here.
