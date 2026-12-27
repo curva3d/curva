@@ -153,3 +153,36 @@ fn a_shape_written_with_rounding_noise_keeps_its_fingerprint() {
         curva_3dm::export::geometry_fingerprint([&moved])
     );
 }
+
+#[test]
+fn the_solids_an_object_keeps_come_back_from_a_file_unchanged() {
+    use curva_document::SolidRole;
+    use curva_kernel::Body;
+    let mut doc = Document::default();
+    doc.set_recording_history(true);
+    let wall = doc.add_body(Body::cuboid([0.0; 3], [4000.0, 300.0, 3000.0]).unwrap());
+    let cut = Body::cuboid([3500.0, -100.0, 1000.0], [500.0, 500.0, 500.0]).unwrap();
+    doc.record_recipe(
+        wall,
+        Recipe::solids(vec![LoftInput::Solid {
+            role: SolidRole::Cut,
+            body: cut.clone(),
+        }]),
+    );
+    let back = through_a_file(&doc, |_| {});
+    let kept: Vec<_> = back
+        .state()
+        .objects
+        .iter()
+        .filter_map(|o| o.recipe.as_ref())
+        .filter(|r| r.is_solids())
+        .collect();
+    assert_eq!(kept.len(), 1, "the wall keeps its solids record");
+    assert_eq!(
+        kept[0].inputs(),
+        &[LoftInput::Solid {
+            role: SolidRole::Cut,
+            body: cut,
+        }][..]
+    );
+}
