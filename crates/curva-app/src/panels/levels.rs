@@ -233,6 +233,7 @@ impl Curva {
         // A refusal or a note is said after the step, so a refused change makes no undo step.
         let mut refused: Option<&'static str> = None;
         let mut same_height: Option<String> = None;
+        let mut kept = 0usize;
         self.undoable(|doc| {
             match change {
                 Change::Current(id) => {
@@ -259,7 +260,8 @@ impl Curva {
                     }
                 }
                 Change::Height(id, height) => {
-                    if doc.set_level_elevation(id, height) {
+                    if let Some(n) = doc.set_level_elevation_settling(id, height) {
+                        kept = n;
                         same_height = doc
                             .state()
                             .levels
@@ -271,11 +273,10 @@ impl Curva {
                         refused = Some("error.level.height");
                     }
                 }
-                Change::Delete(id) => {
-                    if !doc.remove_level(id) {
-                        refused = Some("error.level.delete");
-                    }
-                }
+                Change::Delete(id) => match doc.remove_level_settling(id) {
+                    Some(n) => kept = n,
+                    None => refused = Some("error.level.delete"),
+                },
                 Change::Building(id, building) => {
                     doc.put_level_in_building(id, building);
                 }
@@ -289,6 +290,14 @@ impl Curva {
         });
         if let Some(key) = refused {
             let text = self.text.render(&Message::new(key));
+            self.processor.note(text);
+        }
+        if kept > 0 {
+            // Walls that reached a level now gone, or none above, keep their height.
+            let text = self.text.render(&Message::with(
+                "note.level.kept_heights",
+                vec![kept.to_string()],
+            ));
             self.processor.note(text);
         }
         if let Some(name) = same_height {

@@ -2106,3 +2106,4 @@ error.level.name = A level needs a name that no other level has.
 error.level.delete = This level has walls, objects or sub-levels on it, so it stays. Move them first.
 error.level.height = That is not a height a level can have.
 note.level.same_height = {0} has the same height.
+note.level.kept_heights = {0} wall(s) keep the height they had, as the level they reached is gone or none is above them.

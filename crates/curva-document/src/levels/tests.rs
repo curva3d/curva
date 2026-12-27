@@ -747,3 +747,69 @@ fn isolating_a_sub_level_keeps_it_and_its_parent_shown_and_hides_the_rest() {
     assert!(levels.is_hidden(ground));
     assert!(levels.is_hidden(roof));
 }
+
+/// A first floor at 3 m with a top at 6.5 m, and a wall on it reaching the top: 3.5 m high.
+fn reaching_wall() -> (Document, u64, u64, u64) {
+    let mut doc = Document::default();
+    let first = doc.add_level("First floor", 3000.0).unwrap();
+    let top = doc.add_level("Top", 6500.0).unwrap();
+    let id = doc.add_opo(
+        OpoObject::new("wall").with_input(PATH, vec![[0.0, 0.0, 3000.0], [5000.0, 0.0, 3000.0]]),
+    );
+    assert!(doc.put_on_level(id, Some(first)));
+    doc.edit_opo(id, |w| {
+        w.level = Some(OnLevel {
+            id: first,
+            reaches_above: true,
+        });
+    });
+    (doc, first, top, id)
+}
+
+#[test]
+fn a_wall_reaching_a_level_keeps_its_height_when_that_level_is_deleted_and_undo_brings_it_back() {
+    let (mut doc, _first, top, id) = reaching_wall();
+    let before = doc.state().clone();
+    assert_eq!(doc.remove_level_settling(top), Some(1));
+    let wall = doc.opo_object(id).unwrap();
+    assert!((wall.values["unconnected_height"].as_f64().unwrap() - 3.5).abs() < 1e-9);
+    assert_eq!(wall.values["top_mode"], "unconnected");
+    assert_eq!(wall.level.map(|l| l.reaches_above), Some(false));
+    doc.record_change(before);
+    assert!(doc.undo());
+    assert!(doc.state().levels.get(top).is_some());
+    assert_eq!(
+        doc.opo_object(id).unwrap().level.map(|l| l.reaches_above),
+        Some(true)
+    );
+}
+
+#[test]
+fn a_wall_keeps_its_height_when_its_level_is_moved_above_all_others_and_undo_brings_it_back() {
+    let (mut doc, first, _top, id) = reaching_wall();
+    let before = doc.state().clone();
+    assert_eq!(doc.set_level_elevation_settling(first, 7000.0), Some(1));
+    let wall = doc.opo_object(id).unwrap();
+    assert!((wall.values["unconnected_height"].as_f64().unwrap() - 3.5).abs() < 1e-9);
+    assert_eq!(wall.level.map(|l| l.reaches_above), Some(false));
+    assert_eq!(wall.inputs[PATH][0][2], 7000.0);
+    doc.record_change(before);
+    assert!(doc.undo());
+    assert_eq!(
+        doc.state().levels.get(first).map(|l| l.elevation),
+        Some(3000.0)
+    );
+    assert_eq!(
+        doc.opo_object(id).unwrap().level.map(|l| l.reaches_above),
+        Some(true)
+    );
+}
+
+#[test]
+fn a_wall_still_reaching_a_level_above_follows_it_and_keeps_reaching() {
+    let (mut doc, first, _top, id) = reaching_wall();
+    assert_eq!(doc.set_level_elevation_settling(first, 3200.0), Some(0));
+    let wall = doc.opo_object(id).unwrap();
+    assert!(wall.values.get("unconnected_height").is_none());
+    assert_eq!(wall.level.map(|l| l.reaches_above), Some(true));
+}

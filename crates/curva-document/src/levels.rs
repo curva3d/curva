@@ -181,6 +181,21 @@ fn is_zero(n: &u64) -> bool {
     *n == 0
 }
 
+/// The height a wall reaching a level at `above_mm` has, in millimetres: the level's height, less the
+/// wall's base, plus its offsets. The architecture's own rule (`curva-architecture`'s levels).
+fn reach_height_mm(wall: &OpoObject, above_mm: f64) -> Option<f64> {
+    let base = wall.inputs.get(PATH)?.first()?[2];
+    // The offsets are stored in metres.
+    let offset = |name: &str| {
+        wall.values
+            .get(name)
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.0)
+            * 1000.0
+    };
+    Some(above_mm + offset("top_offset") - base - offset("base_offset"))
+}
+
 /// A building: a name, a base height, and its own levels. Its boundary is an optional closed
 /// curve, by object id, used for drawing and for picking the building a new object goes to.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -568,9 +583,9 @@ impl Document {
             .collect()
     }
 
-    /// Changes a level's height and moves the walls, slabs and plain objects on it; doors follow at
-    /// the next refresh. False when there is no such level or the height is not a number.
-    pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
+    /// Moves the level and the walls, slabs and plain objects on it; doors follow at the next refresh.
+    /// False when there is no such level or the height is not a number.
+    fn set_elevation_only(&mut self, id: u64, elevation: f64) -> bool {
         if !elevation.is_finite() {
             return false;
         }
@@ -620,9 +635,96 @@ impl Document {
         self.translate(&moved, [0.0, 0.0, rise]);
     }
 
+    /// Deletes a level with no walls, slabs or plain objects on it, and no sub-levels. False when it
+    /// has any, or does not exist.
+    pub fn remove_level(&mut self, id: u64) -> bool {
+        self.remove_level_settling(id).is_some()
+    }
+
+    /// Deletes a level as [`Self::remove_level`] does, and returns how many walls that reached it kept
+    /// the height they had, as their own: the level they reached is gone, or none is above them now.
+    /// None when the level is not deleted.
+    pub fn remove_level_settling(&mut self, id: u64) -> Option<usize> {
+        let before = self.reaching_walls();
+        if !self.remove_level_only(id) {
+            return None;
+        }
+        Some(self.settle_reaching_walls(&before))
+    }
+
+    /// Changes a level's height, as [`Self::set_level_elevation_settling`] does, and says nothing
+    /// else. False when there is no such level or the height is not a number.
+    pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
+        self.set_level_elevation_settling(id, elevation).is_some()
+    }
+
+    /// Changes a level's height as [`Self::set_level_elevation`] does, and returns how many walls that
+    /// reached a level above kept the height they had, as their own: the level they reached is gone,
+    /// or none is above them now. None when the height is refused.
+    pub fn set_level_elevation_settling(&mut self, id: u64, elevation: f64) -> Option<usize> {
+        let before = self.reaching_walls();
+        if !self.set_elevation_only(id, elevation) {
+            return None;
+        }
+        Some(self.settle_reaching_walls(&before))
+    }
+
+    /// The walls that reach the level above, each with that level's id and the height the wall has
+    /// now, in millimetres. Taken before a level moves or goes, so a wall can keep it.
+    fn reaching_walls(&self) -> Vec<(u64, u64, f64)> {
+        let unit_mm = self.state.unit.millimetres();
+        let mut found = Vec::new();
+        for level in self.state.levels.all() {
+            for wall in self.walls_on_level(level.id) {
+                let Some(object) = self.opo_object(wall) else {
+                    continue;
+                };
+                let Some(on) = object.level.filter(|on| on.reaches_above) else {
+                    continue;
+                };
+                let Some(above) = self.state.levels.above(on.id) else {
+                    continue;
+                };
+                let Some(height) = reach_height_mm(object, above.elevation * unit_mm) else {
+                    continue;
+                };
+                found.push((wall, above.id, height));
+            }
+        }
+        found
+    }
+
+    /// After a level moved or went: a wall from `before` whose level now has no level above, or whose
+    /// level above went, takes the height it had as its own height and stops reaching. Returns how many.
+    fn settle_reaching_walls(&mut self, before: &[(u64, u64, f64)]) -> usize {
+        let mut kept = 0;
+        for &(wall, target, height) in before {
+            let Some(on) = self.opo_object(wall).and_then(|w| w.level) else {
+                continue;
+            };
+            let target_gone = self.state.levels.get(target).is_none();
+            let none_above = self.state.levels.above(on.id).is_none();
+            if !target_gone && !none_above {
+                continue;
+            }
+            self.edit_opo(wall, |w| {
+                w.values.insert("top_mode".into(), "unconnected".into());
+                // The height is stored in metres.
+                w.values
+                    .insert("unconnected_height".into(), (height / 1000.0).into());
+                w.level = Some(OnLevel {
+                    id: on.id,
+                    reaches_above: false,
+                });
+            });
+            kept += 1;
+        }
+        kept
+    }
+
     /// Deletes a level with no walls, slabs or plain objects on it. When it was the current one, the
     /// next lower level takes its place, or else the lowest left.
-    pub fn remove_level(&mut self, id: u64) -> bool {
+    fn remove_level_only(&mut self, id: u64) -> bool {
         if !self.walls_on_level(id).is_empty() || !self.plain_on_level(id).is_empty() {
             return false;
         }
