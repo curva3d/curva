@@ -3,8 +3,8 @@
 //! A door in its own wall, and two walls joined at an end, are not clashes either.
 
 use crate::Message;
-use crate::recipe::{Context, Edit, Made, Recipe, StepDef, Value};
 use crate::ViewRequest;
+use crate::recipe::{Context, Edit, Made, Recipe, StepDef, Value};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::{Document, Shape};
 use curva_kernel::{Body, Combine, Point};
@@ -45,10 +45,7 @@ fn keep_list(found: &[(f64, u64, u64)], all: &[Solid<'_>]) {
         })
         .collect();
     LIST.with(|list| {
-        *list.borrow_mut() = (!kept.is_empty()).then_some(Pairs {
-            found: kept,
-            at: 0,
-        });
+        *list.borrow_mut() = (!kept.is_empty()).then_some(Pairs { found: kept, at: 0 });
     });
 }
 
@@ -67,8 +64,7 @@ fn step_through(step: isize) -> Made {
         // `count` is never zero: an empty list is not kept.
         pairs.at = (pairs.at as isize + step).rem_euclid(count as isize) as usize;
         let pair = pairs.found[pairs.at].clone();
-        let pad = [0, 1, 2]
-            .map(|k| 0.25 * (pair.hi[k] - pair.lo[k]).max(1.0e-6));
+        let pad = [0, 1, 2].map(|k| 0.25 * (pair.hi[k] - pair.lo[k]).max(1.0e-6));
         let lo = [0, 1, 2].map(|k| pair.lo[k] - pad[k]);
         let hi = [0, 1, 2].map(|k| pair.hi[k] + pad[k]);
         Made {
@@ -396,9 +392,8 @@ impl Recipe for Clash {
         union.sort_unstable();
         union.dedup();
         let all = solids(cx.doc, &union, unit_mm);
-        let (set_a, set_b): (Vec<Solid<'_>>, Vec<Solid<'_>>) = all
-            .into_iter()
-            .partition(|s| first.contains(&s.id));
+        let (set_a, set_b): (Vec<Solid<'_>>, Vec<Solid<'_>>) =
+            all.into_iter().partition(|s| first.contains(&s.id));
         let set_b: Vec<Solid<'_>> = set_b
             .into_iter()
             .filter(|s| second.contains(&s.id))
@@ -530,6 +525,26 @@ mod tests {
         // A Clash that finds nothing clears the list, so Next has nothing to step through.
         keep_list(&[], &all);
         assert!(step_through(1).edits.is_empty());
+    }
+
+    #[test]
+    fn a_deleted_object_leaves_its_pair_to_step_to_without_breaking() {
+        // The pairs are kept when the Clash runs; deleting one of their objects afterwards must
+        // not break Next: the selection keeps only what still exists, and the view still zooms.
+        let a = cube([0.0, 0.0, 0.0], 1000.0);
+        let b = cube([500.0, 0.0, 0.0], 1000.0);
+        let all = [solid(1, &a), solid(2, &b)];
+        keep_list(&[(5.0e8, 1, 2)], &all);
+        let mut doc = curva_document::Document::default();
+        let step = step_through(1);
+        if let Some(Edit::Select(ids)) = step.edits.first() {
+            doc.select(ids);
+        }
+        assert!(
+            doc.selection().is_empty(),
+            "no object in the document has these ids"
+        );
+        assert!(step.view.is_some(), "Next still zooms to the pair's box");
     }
 
     #[test]
