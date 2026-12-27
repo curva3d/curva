@@ -113,6 +113,12 @@ impl Similarity {
         self.scale
     }
 
+    /// Whether it mirrors across a vertical plane: it reflects, and the vertical axis stays as it is.
+    #[must_use]
+    pub fn mirrors_vertically(&self) -> bool {
+        self.reflects() && self.rows[2].iter().zip([0.0, 0.0, 1.0]).all(|(a, b)| (a - b).abs() < 1e-9)
+    }
+
     /// Whether it mirrors: its rows have a negative determinant, as a mirror's do and a turn's do not.
     #[must_use]
     pub fn reflects(&self) -> bool {

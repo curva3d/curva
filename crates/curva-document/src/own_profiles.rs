@@ -617,3 +617,46 @@ mod mirror_transform_tests {
         assert_eq!(twice.values.get("roll").and_then(|v| v.as_f64()), Some(30.0));
     }
 }
+
+#[cfg(test)]
+mod mirror_sloped_tests {
+    use crate::opo::{OpoObject, PATH};
+    use crate::profile_curve::ProfileCurve;
+    use crate::Document;
+    use curva_kernel::Similarity;
+
+    #[test]
+    fn a_sloped_l_beam_mirrors_its_path_profile_justification_and_roll_by_hand() {
+        let mut doc = Document::default();
+        let l = ProfileCurve::from_points(
+            &[[0.0, 0.0], [300.0, 0.0], [300.0, 50.0], [50.0, 50.0], [50.0, 300.0], [0.0, 300.0]],
+            true,
+        )
+        .expect("an L");
+        let original = doc.add_own_profile("L", l, Vec::new(), [0.0, 0.0]).expect("a name");
+        let mut beam = OpoObject::new("IfcBeam")
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 3000.0]]);
+        beam.own_profile = Some(original);
+        beam.values.insert("justification_h".into(), serde_json::json!("left"));
+        beam.values.insert("roll".into(), serde_json::json!(20.0));
+        let id = doc.add_opo(beam);
+
+        // A mirror across the plane x = 0, a vertical plane.
+        doc.transform(&[id], &Similarity::mirror([0.0; 3], [1.0, 0.0, 0.0]));
+        let mirrored = doc.opo_object(id).expect("the beam").clone();
+
+        // The sloped path reflects: its high end goes to x = -3000, z unchanged.
+        assert_eq!(
+            mirrored.inputs.get(PATH).expect("a path"),
+            &vec![[0.0, 0.0, 0.0], [-3000.0, 0.0, 3000.0]]
+        );
+        // The L's outline, by hand: x negated, order reversed (see mirror_tests).
+        let profile = mirrored.own_profile.expect("a profile");
+        assert_ne!(profile, original);
+        let ring = doc.own_profile(profile).expect("the mirrored profile").outline.ring();
+        assert!(ring.contains(&[-50.0, 300.0]) && ring.contains(&[-300.0, 0.0]));
+        // Left becomes right; the roll turns the other way.
+        assert_eq!(mirrored.values.get("justification_h").and_then(|v| v.as_str()), Some("right"));
+        assert_eq!(mirrored.values.get("roll").and_then(|v| v.as_f64()), Some(-20.0));
+    }
+}

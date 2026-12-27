@@ -584,6 +584,20 @@ impl Document {
                     if let Some(&profile) = mirrors.get(&id) {
                         opo.own_profile = Some(profile);
                     }
+                    // Across a vertical plane, a member's left is its right; its centre and its top
+                    // and bottom stay.
+                    if change.mirrors_vertically()
+                        && let Some(h) = opo.values.get("justification_h").and_then(|v| v.as_str())
+                    {
+                        let flipped = match h {
+                            "left" => Some("right"),
+                            "right" => Some("left"),
+                            _ => None,
+                        };
+                        if let Some(flipped) = flipped {
+                            opo.values.insert("justification_h".into(), flipped.into());
+                        }
+                    }
                 }
             }
         }
