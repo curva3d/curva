@@ -1158,3 +1158,141 @@ mod tests {
         assert!(across(&leaning) - across(&upright) > 200.0);
     }
 }
+
+#[cfg(test)]
+mod bay_tests {
+    use super::*;
+
+    fn change(bay: u32, storey: u32, class: &str) -> BayClass {
+        BayClass {
+            bay,
+            storey,
+            class: class.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_changed_cell_is_stored_once_and_read_back_in_order() {
+        let mut values = Map::new();
+        set_bay_classes(
+            &mut values,
+            &[change(2, 0, "spandrel"), change(0, 1, "empty")],
+        );
+        set_bay_classes(&mut values, &[change(2, 0, "empty")]);
+        assert_eq!(
+            bay_classes(&values),
+            vec![change(0, 1, "empty"), change(2, 0, "empty")],
+            "the cell set again is replaced, and the list is in bay order"
+        );
+    }
+
+    #[test]
+    fn each_changed_cell_becomes_an_engine_override_with_its_cell_id() {
+        let mut values = Map::new();
+        set_bay_classes(&mut values, &[change(1, 2, "spandrel")]);
+        assert_eq!(
+            bay_overrides(&values, &[]),
+            json!([{"cell": "c1.2", "cls": "spandrel"}])
+        );
+    }
+
+    #[test]
+    fn a_wall_with_no_changes_passes_an_empty_override_list() {
+        assert_eq!(bay_overrides(&Map::new(), &[]), json!([]));
+    }
+
+    #[test]
+    fn a_choice_past_the_count_stays_stored_but_is_not_handed_to_the_engine() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        // Four bays and three storeys, from the count settings of a straight run.
+        let mut values = Map::new();
+        values.insert("columns_mode".to_owned(), json!("count"));
+        values.insert("columns_count".to_owned(), json!(4));
+        values.insert("rows_mode".to_owned(), json!("count"));
+        values.insert("rows_count".to_owned(), json!(3));
+        set_bay_classes(
+            &mut values,
+            &[change(1, 1, "vision"), change(5, 0, "spandrel")],
+        );
+        let run = vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]];
+        assert_eq!(
+            bay_overrides(&values, &run),
+            json!([{"cell": "c1.1", "cls": "vision"}]),
+            "bay 5 is past the four bays, so the engine does not get it"
+        );
+        assert_eq!(
+            bay_classes(&values).len(),
+            2,
+            "and it is still stored on the wall, so a higher count brings it back"
+        );
+    }
+}
+
+#[cfg(test)]
+mod placing_tests {
+    use super::*;
+
+    /// A straight 6 m wall of one run, in millimetres (the model unit is one millimetre).
+    fn run() -> Vec<Point> {
+        vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]
+    }
+
+    /// Four bays and three storeys, 2.7 m high.
+    fn counted() -> Map<String, Value> {
+        let mut values = Map::new();
+        values.insert("columns_mode".to_owned(), json!("count"));
+        values.insert("columns_count".to_owned(), json!(4));
+        values.insert("rows_mode".to_owned(), json!("count"));
+        values.insert("rows_count".to_owned(), json!(3));
+        values.insert(HEIGHT.to_owned(), json!(2700.0));
+        values
+    }
+
+    #[test]
+    fn a_click_in_count_mode_gives_its_bay_and_storey() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        // 4500 of 6000 along is the fourth quarter's start: bay 3. 1000 up of 2700 is the second
+        // storey of three (900 each): storey 1.
+        assert_eq!(
+            cell_at(&counted(), &run(), 1.0, [4500.0, 0.0, 1000.0]),
+            Ok((3, 1))
+        );
+    }
+
+    #[test]
+    fn a_click_in_size_mode_from_the_start_counts_bays_of_that_size() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut values = Map::new();
+        values.insert("columns_mode".to_owned(), json!("size"));
+        values.insert("columns_anchor".to_owned(), json!("start"));
+        values.insert("column_size".to_owned(), json!(1.5));
+        values.insert("rows_mode".to_owned(), json!("count"));
+        values.insert("rows_count".to_owned(), json!(1));
+        values.insert(HEIGHT.to_owned(), json!(2700.0));
+        assert_eq!(
+            cell_at(&values, &run(), 1.0, [2500.0, 0.0, 100.0]),
+            Ok((1, 0))
+        );
+    }
+
+    #[test]
+    fn a_click_off_the_wall_or_on_an_unknown_grid_is_refused_with_the_reason() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        assert!(cell_at(&counted(), &run(), 1.0, [7000.0, 0.0, 100.0]).is_err());
+        let mut from_centre = counted();
+        from_centre.insert("columns_mode".to_owned(), json!("module"));
+        assert!(cell_at(&from_centre, &run(), 1.0, [100.0, 0.0, 100.0]).is_err());
+        let bent = vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0], [3000.0, 3000.0, 0.0]];
+        assert!(cell_at(&counted(), &bent, 1.0, [100.0, 0.0, 100.0]).is_err());
+    }
+
+    #[test]
+    fn the_count_is_known_only_from_the_settings_that_state_it() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        assert_eq!(bay_counts(&counted(), &run()), (Some(4), Some(3)));
+        assert_eq!(bay_counts(&counted(), &[[0.0, 0.0, 0.0]]), (None, None));
+        let mut module = counted();
+        module.insert("columns_mode".to_owned(), json!("module"));
+        assert_eq!(bay_counts(&module, &run()), (None, Some(3)));
+    }
+}
