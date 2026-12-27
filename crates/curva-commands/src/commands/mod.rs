@@ -324,6 +324,7 @@ mod tests {
     /// For each command that changes geometry, the typed steps that reach its live preview.
     /// A new command must be added here, which is how the preview rule in AGENTS.md is enforced.
     const PREVIEW_STEPS: &[(&str, &[&str])] = &[
+        ("GuideGrid", &["0,0", "0", "2 1000"]),
         ("SubDBox", &["0,0"]),
         ("SubDPlane", &["0,0"]),
         ("SubDSphere", &["0,0"]),
