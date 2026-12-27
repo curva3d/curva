@@ -919,3 +919,34 @@ mod column_extend_tests {
         assert_eq!(values.get("start_extension").and_then(|v| v.as_f64()), Some(0.2));
     }
 }
+
+/// The column with its extension at one end set to `metres` (0 takes it away). None, changing
+/// nothing, for an object that is not a column or a length that is negative or not a number.
+#[must_use]
+pub fn with_column_extension(opo: &OpoObject, end: ColumnEnd, metres: f64) -> Option<OpoObject> {
+    if opo.opo_type != COLUMN_TYPE || !metres.is_finite() || metres < 0.0 {
+        return None;
+    }
+    let mut changed = opo.clone();
+    if metres == 0.0 {
+        changed.values.remove(end.key());
+    } else {
+        changed.values.insert(end.key().into(), serde_json::json!(metres));
+    }
+    Some(changed)
+}
+
+/// The column with both its extensions taken away. None for an object that is not a column, or a
+/// column with neither.
+#[must_use]
+pub fn without_column_extensions(opo: &OpoObject) -> Option<OpoObject> {
+    if opo.opo_type != COLUMN_TYPE
+        || !(opo.values.contains_key("start_extension") || opo.values.contains_key("end_extension"))
+    {
+        return None;
+    }
+    let mut changed = opo.clone();
+    changed.values.remove("start_extension");
+    changed.values.remove("end_extension");
+    Some(changed)
+}
