@@ -128,6 +128,8 @@ impl Made {
 /// A change to objects' state rather than their shapes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
+    /// The objects added become one group named `name`, which records the saved view named `view` as its view.
+    MarkGroup { name: String, view: String },
     /// Locks these objects.
     Lock(Vec<u64>),
     /// Unlocks every locked object.

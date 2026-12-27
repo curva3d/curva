@@ -6,10 +6,11 @@
 
 use crate::Message;
 use crate::commands::annotate::text::usual_height;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
 use curva_document::interior::{InteriorSide, mark_arrow, sides_clockwise};
+use curva_document::interior_views;
 use curva_document::rooms::{Room, level_walls, room_at};
 use curva_document::section_line::{CIRCLE_MM, mark_unit};
 use curva_kernel::{Curve, Point};
@@ -18,6 +19,9 @@ const SIDES: &str = "Sides";
 const DEPTH: &str = "Depth";
 const ALL: &str = "All";
 const NO_ROOM: &str = "error.interior.no_room";
+
+/// The name the mark's group is given.
+const MARK_GROUP: &str = "Interior elevation";
 
 /// The point the first answer gave, if it gave one.
 fn picked(cx: &Context<'_>) -> Option<Point> {
@@ -109,6 +113,16 @@ impl Recipe for InteriorElevation {
             return Err(Message::new(NO_ROOM));
         };
         let sides = chosen(sides_clockwise(&outline), &cx.name(SIDES));
-        Ok(mark(cx, at, &sides))
+        let mut made = mark(cx, at, &sides);
+        let views = interior_views::elevations(cx.doc, &sides);
+        // The mark's group names itself and keeps the first elevation's id; the views are saved with it.
+        if let Some(first) = views.first() {
+            made.edits.push(Edit::MarkGroup {
+                name: MARK_GROUP.to_owned(),
+                view: first.name.clone(),
+            });
+        }
+        made.views = views;
+        Ok(made)
     }
 }

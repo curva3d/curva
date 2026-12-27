@@ -594,6 +594,16 @@ impl<R: Recipe> RecipeCommand<R> {
                         doc.set_layer_section_style(layer, style.clone());
                     }
                 }
+                Edit::MarkGroup { name, view } => {
+                    if !added.is_empty() {
+                        doc.group(&added);
+                        let group = doc.name_groups(&added, &name);
+                        let id = doc.saved_view(&view).map(|v| v.id);
+                        if let (Some(group), Some(id)) = (group, id) {
+                            doc.set_group_view(group, id);
+                        }
+                    }
+                }
                 Edit::Purge(what) => {
                     doc.purge_with(what);
                 }

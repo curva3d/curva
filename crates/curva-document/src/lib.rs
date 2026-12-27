@@ -67,6 +67,7 @@ pub mod section;
 pub mod section_line;
 pub mod section_view;
 pub mod interior;
+pub mod interior_views;
 mod outline_join;
 pub mod rooms;
 pub mod wall_faces;

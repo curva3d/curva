@@ -272,3 +272,17 @@ mod tests {
         assert_eq!(doc.state().objects.len(), 3);
     }
 }
+
+impl crate::Document {
+    /// Records the saved view a mark belongs to, by its id, on the mark's group. Not an undo step of its own: the
+    /// view is kept outside undo, and the link goes with the group.
+    pub fn set_group_view(&mut self, group: u64, view: u64) {
+        self.state.group_views.insert(group, view);
+    }
+
+    /// The id of the saved view a mark belongs to.
+    #[must_use]
+    pub fn view_of_group(&self, group: u64) -> Option<u64> {
+        self.state.group_views.get(&group).copied()
+    }
+}
