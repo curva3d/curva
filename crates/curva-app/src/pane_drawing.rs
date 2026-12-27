@@ -87,6 +87,7 @@ impl Curva {
         let size = pane_size(rect);
         self.paint_sheet_over_details(ui, pane, rect, frame);
         self.paint_page(ui, pane, rect);
+        self.paint_overhead(ui, pane, rect, size);
         self.paint_points(ui, pane, rect, size, &frame.previewed);
         self.paint_grips(ui, pane, rect, size);
         self.paint_neighbour_dimensions(ui, pane, rect, size);
@@ -148,4 +149,67 @@ pub(crate) struct PaneFrame {
     pub(crate) shapes: Arc<Vec<curva_viewport::PlacedShape>>,
     pub(crate) hovered: Hovered,
     pub(crate) aimed: Aimed,
+}
+
+/// The overhead lines of the plan the screen draws over the model, kept until the model, the cut or
+/// the switch changes, so they are not worked out each frame.
+#[derive(Default)]
+pub(crate) struct OverheadOverlay {
+    key: Option<(u64, u64)>,
+    lines: Arc<Vec<Vec<Point>>>,
+}
+
+impl Curva {
+    /// Paints what lies above a plan's cut (slabs, beams and roofs of the storey above) as dashed lines
+    /// over the model, in a top view with the switch on. The vector page draws these itself when the
+    /// `plan_pages` setting is on, so they are not drawn twice then. Painted before grips and
+    /// dimensions, so those lie over them; egui draws them, so they cannot be picked or snapped.
+    pub(crate) fn paint_overhead(&self, ui: &egui::Ui, pane: usize, rect: egui::Rect, size: [f64; 2]) {
+        if self.shows_sheet(pane)
+            || self.panes[pane].view != StandardView::Top
+            || self.settings.plan_pages
+            || !self.pane_shows_above(pane)
+        {
+            return;
+        }
+        let style = self.pane_view_style(pane);
+        if style.drawings.above == curva_document::style::Above::Hide {
+            return;
+        }
+        let state = self.doc.state();
+        let cut = curva_viewport::plan_screen::pane_plan_cut(
+            state.levels.current(),
+            style.drawings.cut.plan_height,
+            state.unit.millimetres(),
+        );
+        let key = (self.doc.identity(), cut.to_bits());
+        let lines = {
+            let mut overlay = self.overhead_overlay.borrow_mut();
+            if overlay.key != Some(key) {
+                overlay.key = Some(key);
+                overlay.lines = Arc::new(curva_viewport::print::overhead_polylines(state, &[], cut));
+            }
+            Arc::clone(&overlay.lines)
+        };
+        let camera = &self.panes[pane].camera;
+        let [red, green, blue] = style.drawings.above_colour.to_f32();
+        let colour = egui::Color32::from_rgba_unmultiplied(
+            (red * 255.0) as u8,
+            (green * 255.0) as u8,
+            (blue * 255.0) as u8,
+            170,
+        );
+        let stroke = egui::Stroke::new(1.0, colour);
+        let painter = ui.painter_at(rect);
+        for line in lines.iter() {
+            let path: Vec<egui::Pos2> = line
+                .iter()
+                .filter_map(|at| camera.project(*at, size))
+                .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
+                .collect();
+            if path.len() >= 2 {
+                painter.extend(egui::Shape::dashed_line(&path, stroke, 9.0, 6.0));
+            }
+        }
+    }
 }

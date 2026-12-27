@@ -69,31 +69,13 @@ pub fn in_storey(low: f64, cut: f64, top: Option<f64>) -> bool {
     low > cut && top.is_none_or(|top| low < top)
 }
 
-/// The overhead lines of a plan: the outline of each slab, beam and roof of the storey above the cut,
-/// as lines of the style's overhead width and colour. Empty for `Above::Hide`.
+/// The outlines of the slabs, beams and roofs of the storey above a plan's cut, in the model's own
+/// points, each edge as a polyline, lifted to its level. Empty when nothing qualifies. Shared by the
+/// page (`plan_overhead`) and the screen's overlay, so both always show the same lines.
 #[must_use]
-pub fn plan_overhead(
-    state: &State,
-    hidden_layers: &[u64],
-    style: &CutStyle,
-    outline_width: f64,
-    cut: f64,
-    project: &dyn Fn(Point) -> Option<[f64; 2]>,
-    colour_mode: PrintColour,
-) -> Vec<Mark> {
-    if style.above == Above::Hide {
-        return Vec::new();
-    }
-    let look = OverheadLook {
-        dashes: match style.above {
-            Above::Dashed => OVERHEAD_DASHES.to_vec(),
-            _ => Vec::new(),
-        },
-        colour: colour_mode.ink(style.above_colour),
-        width: outline_width,
-    };
+pub fn overhead_polylines(state: &State, hidden_layers: &[u64], cut: f64) -> Vec<Vec<Point>> {
     let top = storey_top(state, cut);
-    let mut marks = Vec::new();
+    let mut lines = Vec::new();
     for object in state.objects.iter().filter(|o| o.space.is_none()) {
         if prints(state, object, hidden_layers).is_none() || !overhead_kind(object) {
             continue;
@@ -109,45 +91,52 @@ pub fn plan_overhead(
             continue;
         }
         for mesh in &meshes {
-            overhead_edges(mesh, object.id, &look, project, &mut marks);
+            for edge in &mesh.edges {
+                if edge.len() >= 2 {
+                    lines.push(edge.iter().map(|p| [p[0], p[1], p[2] + lift]).collect());
+                }
+            }
+        }
+    }
+    lines
+}
+
+/// The overhead lines of a plan on paper: `overhead_polylines` through `project`, in the style's
+/// overhead colour and dash. Empty for `Above::Hide`.
+#[must_use]
+pub fn plan_overhead(
+    state: &State,
+    hidden_layers: &[u64],
+    style: &CutStyle,
+    outline_width: f64,
+    cut: f64,
+    project: &dyn Fn(Point) -> Option<[f64; 2]>,
+    colour_mode: PrintColour,
+) -> Vec<Mark> {
+    if style.above == Above::Hide {
+        return Vec::new();
+    }
+    let dashes = match style.above {
+        Above::Dashed => OVERHEAD_DASHES.to_vec(),
+        _ => Vec::new(),
+    };
+    let colour = colour_mode.ink(style.above_colour);
+    let mut marks = Vec::new();
+    for line in overhead_polylines(state, hidden_layers, cut) {
+        let points: Vec<[f64; 2]> = line.iter().filter_map(|p| project(*p)).collect();
+        if points.len() >= 2 {
+            marks.push(Mark::Line {
+                points,
+                closed: false,
+                colour,
+                width: outline_width,
+                dashes: dashes.clone(),
+                source: None,
+                arc: None,
+            });
         }
     }
     marks
-}
-
-/// The look the overhead lines are drawn with.
-struct OverheadLook {
-    dashes: Vec<f64>,
-    colour: [f32; 3],
-    width: f64,
-}
-
-/// Adds the outline of one solid to `marks`: each of its edges, as a line.
-fn overhead_edges(
-    mesh: &curva_kernel::BodyMesh,
-    source: u64,
-    look: &OverheadLook,
-    project: &dyn Fn(Point) -> Option<[f64; 2]>,
-    marks: &mut Vec<Mark>,
-) {
-    for edge in &mesh.edges {
-        if edge.len() < 2 {
-            continue;
-        }
-        let points: Vec<[f64; 2]> = edge.iter().filter_map(|p| project(*p)).collect();
-        if points.len() < 2 {
-            continue;
-        }
-        marks.push(Mark::Line {
-            points,
-            closed: false,
-            colour: look.colour,
-            width: look.width,
-            dashes: look.dashes.clone(),
-            source: Some(source),
-            arc: None,
-        });
-    }
 }
 
 #[cfg(test)]

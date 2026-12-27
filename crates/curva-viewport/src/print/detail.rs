@@ -25,7 +25,7 @@ type Source<'a> = (&'a Object, Option<&'a Layer>);
 mod cut_style;
 mod overhead;
 
-pub use overhead::plan_overhead;
+pub use overhead::{overhead_polylines, plan_overhead};
 
 /// The solids and curves a detail shows, cut by its planes, each with the object it comes from
 /// (in the order `hidden_lines` takes its inputs: solids first). A solid that does not print still

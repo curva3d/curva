@@ -19,7 +19,7 @@ pub const DEFAULT_PRINT_WIDTH: f64 = 0.13;
 mod covers;
 mod detail;
 mod detail_cut;
-pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_overhead, plan_page};
+pub use detail::{CutStyle, PlanKeeper, overhead_polylines, plan_keeper, plan_overhead, plan_page};
 pub mod plan;
 mod raster;
 
