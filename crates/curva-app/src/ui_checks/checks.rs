@@ -26,6 +26,7 @@ mod previews;
 mod print_steps;
 mod printing;
 mod slabs;
+mod smoke;
 mod snapping;
 mod solids;
 mod top_row;
@@ -44,6 +45,7 @@ use plan_hatch::*;
 use previews::*;
 use printing::*;
 use slabs::*;
+use smoke::*;
 use snapping::*;
 use solids::*;
 use top_row::*;
@@ -59,6 +61,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
     Ok(match options.check.as_str() {
         "" | "layouts" => layouts(options),
         "layout-names" => layout_names::layout_names(),
+        "smoke" => startup_smoke(),
         "print-steps" => print_steps::print_steps(),
         "typing" => typing(),
         "top-row" => top_row(),

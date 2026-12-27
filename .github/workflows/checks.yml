@@ -131,6 +131,18 @@ jobs:
       # Every test of every test program shares the machine's cores (.config/nextest.toml), where
       # `cargo test` ran one test program at a time. The same tests run: the next step checks that
       # nextest finds every test `cargo test` would.
+      - name: Start-up smoke check (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # The app starts on a virtual display with Mesa's software renderer, runs an empty start,
+          # the first changes to a model, a sheet, a save and a reopen, then closes. A panic fails it.
+          sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers
+          mkdir -p "$RUNNER_TEMP/smoke"
+          cargo build --locked --profile ci -p curva-app
+          timeout 170 xvfb-run -a -s "-screen 0 1280x800x24" env \
+            VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json LIBGL_ALWAYS_SOFTWARE=1 \
+            target/ci/curva-app --ui-checks "$RUNNER_TEMP/smoke" --check smoke
+
       - name: Tests
         run: cargo nextest run --locked --cargo-profile ci --profile ci
       - name: Same tests as cargo test
