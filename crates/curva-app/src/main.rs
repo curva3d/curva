@@ -29,6 +29,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod agent;
+mod window_icon;
+use window_icon::{read_icon, window_icon};
 mod aiming;
 mod arguments;
 mod arrangement;
@@ -467,31 +469,6 @@ fn starting_panes(doc: &mut Document, benchmark: Option<BenchmarkScene>) -> [Pan
         println!("{summary}");
     }
     panes
-}
-
-/// Curva's icon, for the window's title bar and the task bar.
-const ICON_PNG: &[u8] = include_bytes!("../../../packaging/icons/curva-256.png");
-
-/// The icon as the window wants it, or `None` if it cannot be read, in which case the system's
-/// default icon shows.
-fn window_icon() -> Option<egui::IconData> {
-    read_icon(ICON_PNG)
-}
-
-/// A picture built into Curva, or `None` if it cannot be read.
-fn read_icon(png: &[u8]) -> Option<egui::IconData> {
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
-    decoder.set_transformations(
-        png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
-    );
-    let mut reader = decoder.read_info().ok()?;
-    let mut rgba = vec![0; reader.output_buffer_size()?];
-    let info = reader.next_frame(&mut rgba).ok()?;
-    (info.color_type == png::ColorType::Rgba).then(|| egui::IconData {
-        rgba: rgba[..info.buffer_size()].to_vec(),
-        width: info.width,
-        height: info.height,
-    })
 }
 
 fn egui_wgpu_callback(rect: egui::Rect, drawing: Drawing) -> egui::Shape {
