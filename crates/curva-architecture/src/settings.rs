@@ -8,7 +8,37 @@ use crate::slabs::{SLAB_TYPE, slab_type};
 use crate::walls::{WALL_TYPE, wall_type};
 use crate::windows::{WINDOW_TYPE, window_type, window_type_current};
 
-pub use opo_engine::Parameter;
+/// One setting of an object, for the settings panel: what OPO's engine says of its own objects'
+/// settings, and what Curva says of the objects that are its own.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Parameter {
+    /// The name used in values.
+    pub name: String,
+    /// The label for the user.
+    pub label: String,
+    /// The group in the panel.
+    pub group: String,
+    /// The kind: `length`, `angle`, `number`, `integer`, `boolean`, `choice`, `text`, `material`,
+    /// `colour`, `layers`, `property_set` or `component`.
+    pub kind: String,
+    /// The default value.
+    pub default: serde_json::Value,
+    /// The choices of a `choice` setting.
+    pub options: Vec<String>,
+}
+
+/// The settings of an OPO object, in its order.
+pub(crate) fn declared(object: &opo_engine::Object) -> Vec<Parameter> {
+    let of = |p: opo_engine::Parameter| Parameter {
+        name: p.name,
+        label: p.label,
+        group: p.group,
+        kind: p.kind,
+        default: p.default,
+        options: p.options,
+    };
+    object.parameters().into_iter().map(of).collect()
+}
 
 /// The parameters of a built-in type's newest version, in OPO's order: what a new object is given.
 /// Any other type has the same parameters as [`parameters`].
@@ -19,13 +49,13 @@ pub fn current_parameters(opo_type: &str) -> Vec<Parameter> {
         WINDOW_TYPE => window_type_current(),
         _ => return parameters(opo_type),
     };
-    loaded.map_or_else(|_| Vec::new(), |(_, object)| object.parameters())
+    loaded.map_or_else(|_| Vec::new(), |(_, object)| declared(object))
 }
 
 /// The parameters of the newer slab object, which a new slab is made with: the edge cut among them.
 #[must_use]
 pub fn newer_slab_parameters() -> Vec<Parameter> {
-    crate::slabs::slab_type_newer().map_or_else(|_| Vec::new(), |(_, object)| object.parameters())
+    crate::slabs::slab_type_newer().map_or_else(|_| Vec::new(), |(_, object)| declared(object))
 }
 
 /// The parameters of a built-in type, in OPO's order. Empty for any other type.
@@ -39,7 +69,7 @@ pub fn parameters(opo_type: &str) -> Vec<Parameter> {
         RAMP_TYPE => return crate::ramp_object::parameters(),
         _ => return Vec::new(),
     };
-    loaded.map_or_else(|_| Vec::new(), |(_, object)| object.parameters())
+    loaded.map_or_else(|_| Vec::new(), |(_, object)| declared(object))
 }
 
 #[cfg(test)]

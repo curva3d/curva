@@ -1,109 +1,203 @@
-//! A ramp's plan: the outline of each flight, an arrow up its first run, and its slope in percent.
-//! The outlines and the arrow are drawn in model units; the slope's text is drawn at the document's
-//! annotation text height, which is its size on paper.
+//! A ramp's plan: its outline, a line across at each end of its flights, an arrow along its middle
+//! that points up, and its slope in percent. The text has the height it is given on paper, at any
+//! scale.
 
-use crate::ramp_object::{self, Values};
+use crate::ramp_object::Ramp;
+use crate::ramp_path::{self, Kind, Station};
 use curva_document::annotation::{Text, TextAlign};
 use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole, PlanText};
 use curva_kernel::{Curve, Point};
 
-/// The half angle of the arrow's head, in radians: 30 degrees.
+/// The half angle of the arrow's head.
 const HEAD_ANGLE: f64 = std::f64::consts::FRAC_PI_6;
 
-/// The plan of a ramp with these values along its path: each flight's outline, an arrow up the
-/// first run, and the slope in percent beside it. Values and path are in model units.
+/// The length of the arrow's head, as a part of the ramp's width.
+const HEAD: f64 = 0.25;
+
+/// The room between the arrow and the text beside it, as a part of the ramp's width.
+const TEXT_GAP: f64 = 0.08;
+
+/// The plan of a ramp along its path, both in the model's unit.
 #[must_use]
-pub fn plan_of(values: &Values, path: &[Point], text_height: f64) -> PlanData {
+pub fn plan_of(ramp: &Ramp, path: &[Point], text_height: f64) -> PlanData {
     let mut plan = PlanData::default();
-    let width = ramp_object::number(values, "width").unwrap_or(0.0);
-    let rise = ramp_object::number(values, "rise").unwrap_or(0.0);
-    let (every, landing) = ramp_object::landings_of(values);
-    let footprints = ramp_object::footprints(width, path, every, landing);
-    for quad in &footprints {
-        if let Ok(curve) = Curve::polyline(quad.to_vec(), true) {
-            plan.curves.push(plan_curve(curve, PlanRole::Projected));
+    let half = ramp.width / 2.0;
+    let mut line = |points: Vec<Point>, closed: bool, role: PlanRole| {
+        let flat = points.into_iter().map(|p| [p[0], p[1], 0.0]).collect();
+        if let Ok(curve) = Curve::polyline(flat, closed) {
+            plan.curves.push(PlanCurve {
+                curve,
+                role,
+                category: "ramp".to_owned(),
+                level: Level::Medium,
+                hatch: None,
+            });
+        }
+    };
+    // Points in the same place have no direction to offset them in.
+    let mut path = path.to_vec();
+    path.dedup_by(|a, b| a[0] == b[0] && a[1] == b[1]);
+    if let (Some(mut outline), Some(right)) = (
+        ramp_path::offset(&path, half),
+        ramp_path::offset(&path, -half),
+    ) {
+        outline.extend(right.into_iter().rev());
+        line(outline, true, PlanRole::Projected);
+    }
+    let legs = ramp_path::legs_of(&path, ramp.width);
+    let pieces = ramp.pieces(&path);
+    for pair in pieces.windows(2) {
+        // On the leg of the piece that is not a corner, or of the first of two that are.
+        let of = if pair[0].kind == Kind::Corner {
+            pair[1]
+        } else {
+            pair[0]
+        };
+        if let Some(Station { at, along, across }) = ramp_path::station(&legs, of.middle()) {
+            let by = pair[0].end - of.middle();
+            let p = [at[0] + along[0] * by, at[1] + along[1] * by];
+            let side = |s: f64| [p[0] + across[0] * s, p[1] + across[1] * s, 0.0];
+            line(vec![side(half), side(-half)], false, PlanRole::Projected);
         }
     }
-    for line in ramp_object::landing_lines(width, path, every, landing) {
-        if let Ok(curve) = Curve::polyline(line.to_vec(), false) {
-            plan.curves.push(plan_curve(curve, PlanRole::Projected));
-        }
-    }
-    let Some(first) = footprints.first() else {
+    let Some(top) = ramp_path::station(&legs, ramp_path::drawn_length(&path)) else {
         return plan;
     };
-    let start = mid(first[0], first[3]);
-    let tip = mid(first[1], first[2]);
-    let (dx, dy) = (tip[0] - start[0], tip[1] - start[1]);
-    let length = dx.hypot(dy);
-    if length <= 0.0 {
-        return plan;
-    }
-    let d = [dx / length, dy / length];
-    let head = width / 4.0;
-    let back = |sign: f64| {
-        let (c, s) = ((sign * HEAD_ANGLE).cos(), (sign * HEAD_ANGLE).sin());
-        let r = [d[0] * c - d[1] * s, d[0] * s + d[1] * c];
-        [tip[0] - r[0] * head, tip[1] - r[1] * head, 0.0]
+    let tip = top.at;
+    let back = |angle: f64| {
+        let (sin, cos) = angle.sin_cos();
+        let [x, y, _] = top.along;
+        let length = ramp.width * HEAD;
+        [
+            tip[0] - (x * cos - y * sin) * length,
+            tip[1] - (x * sin + y * cos) * length,
+            0.0,
+        ]
     };
-    if let Ok(curve) = Curve::polyline(vec![start, tip], false) {
-        plan.curves.push(plan_curve(curve, PlanRole::Symbol));
-    }
-    if let Ok(curve) = Curve::polyline(vec![back(1.0), tip, back(-1.0)], false) {
-        plan.curves.push(plan_curve(curve, PlanRole::Symbol));
-    }
-    let run = ramp_object::sloped_of(values, path);
-    let percent = if run > 0.0 { rise / run * 100.0 } else { 0.0 };
-    let side = [-d[1], d[0], 0.0];
-    let origin = [
-        (start[0] + tip[0]) / 2.0 + side[0] * width * 0.75,
-        (start[1] + tip[1]) / 2.0 + side[1] * width * 0.75,
-        0.0,
-    ];
-    plan.texts.push(PlanText {
-        text: Text {
-            content: format!("{percent:.0}%"),
-            origin,
-            x: [1.0, 0.0, 0.0],
-            y: [0.0, 1.0, 0.0],
-            height: text_height,
-            font: None,
-            align: TextAlign::Left,
-            style: 0,
-        },
-        role: PlanRole::Symbol,
-        category: "symbol".to_owned(),
-        level: Level::Medium,
-    });
+    let head = vec![back(HEAD_ANGLE), tip, back(-HEAD_ANGLE)];
+    line(path.clone(), false, PlanRole::Symbol);
+    line(head, false, PlanRole::Symbol);
+    plan.texts.extend(slope_text(ramp, &path, text_height));
     plan
 }
 
-fn mid(a: Point, b: Point) -> Point {
-    [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, 0.0]
+/// The slope in percent, along the middle of the longest flight, readable from the bottom of the
+/// sheet or from its right.
+fn slope_text(ramp: &Ramp, path: &[Point], height: f64) -> Option<PlanText> {
+    let pieces = ramp.pieces(path).into_iter();
+    let flights = pieces.filter(|piece| piece.kind == Kind::Flight);
+    let longest = flights.reduce(|best, next| {
+        let longer = next.length() > best.length() * (1.0 + 1e-9);
+        if longer { next } else { best }
+    })?;
+    let legs = ramp_path::legs_of(path, ramp.width);
+    let middle = ramp_path::station(&legs, longest.middle())?;
+    let [x, y, _] = middle.along;
+    let turned = x < -1e-9 || (x.abs() <= 1e-9 && y < 0.0);
+    let x = if turned { [-x, -y, 0.0] } else { [x, y, 0.0] };
+    let up = [-x[1], x[0], 0.0];
+    let gap = ramp.width * TEXT_GAP;
+    let content = percent_text(ramp.percent(path)?);
+    Some(PlanText {
+        text: Text {
+            content,
+            origin: [middle.at[0] + up[0] * gap, middle.at[1] + up[1] * gap, 0.0],
+            x,
+            y: up,
+            height,
+            font: None,
+            align: TextAlign::Centre,
+            style: 0,
+        },
+        role: PlanRole::Symbol,
+        category: "ramp".to_owned(),
+        level: Level::Medium,
+    })
 }
 
-fn plan_curve(curve: Curve, role: PlanRole) -> PlanCurve {
-    PlanCurve {
-        curve,
-        role,
-        category: "symbol".to_owned(),
-        level: Level::Medium,
-        hatch: None,
-    }
+/// A slope to a tenth of a percent, without the tenth when it is none: `6%`, `8.3%`.
+fn percent_text(percent: f64) -> String {
+    let tenths = (percent * 10.0).round() / 10.0;
+    format!("{tenths}%")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn ramp(landing_every: f64) -> Ramp {
+        Ramp {
+            width: 1200.0,
+            thickness: 150.0,
+            rise: 1000.0,
+            base_offset: 0.0,
+            landing_every,
+            landing_length: 1500.0,
+        }
+    }
+
+    fn drawn(plan: &PlanData, role: PlanRole) -> Vec<Vec<Point>> {
+        let curves = plan.curves.iter().filter(|c| c.role == role);
+        curves
+            .map(|c| c.curve.sample().expect("it samples"))
+            .collect()
+    }
+
     #[test]
-    fn a_ramp_plan_has_an_outline_per_flight_an_arrow_and_its_percent() {
-        let values = ramp_object::new_values(1200.0, 150.0, 3000.0);
-        let path = vec![[0.0, 0.0, 0.0], [50000.0, 0.0, 0.0]];
-        let plan = plan_of(&values, &path, 2.5);
+    fn a_ramp_plan_has_its_outline_an_arrow_and_its_percent() {
+        let path = [[0.0, 0.0, 0.0], [50000.0, 0.0, 0.0]];
+        let ramp = Ramp {
+            rise: 3000.0,
+            ..ramp(0.0)
+        };
+        let plan = plan_of(&ramp, &path, 2.5);
         // One outline, two arrow lines, and the text.
         assert_eq!(plan.curves.len(), 3);
         assert_eq!(plan.texts.len(), 1);
         assert_eq!(plan.texts[0].text.content, "6%");
+    }
+
+    #[test]
+    fn a_landing_has_a_line_across_at_each_end_and_a_corner_as_well() {
+        let path = [[0.0; 3], [14000.0, 0.0, 0.0], [14000.0, 6000.0, 0.0]];
+        // One rest landing on the first leg, and the corner.
+        let plan = plan_of(&ramp(8000.0), &path, 2.5);
+        let lines = drawn(&plan, PlanRole::Projected);
+        assert_eq!(lines.len(), 1 + 4, "the outline and four lines across");
+        for x in [8000.0, 9500.0, 13400.0] {
+            let there = |line: &&Vec<Point>| line.len() == 2 && (line[0][0] - x).abs() < 1e-6;
+            assert_eq!(lines.iter().filter(there).count(), 1, "at {x}: {lines:?}");
+        }
+        let up = |line: &&Vec<Point>| line.len() == 2 && (line[0][1] - 600.0).abs() < 1e-6;
+        let last = lines
+            .iter()
+            .filter(up)
+            .find(|l| (l[1][1] - 600.0).abs() < 1e-6);
+        assert!(last.is_some(), "the second flight starts at 600: {lines:?}");
+    }
+
+    /// The arrow follows the path, and its head is at the top end.
+    #[test]
+    fn the_arrow_points_up_the_ramp() {
+        let path = [[0.0; 3], [10000.0, 0.0, 0.0], [10000.0, 8000.0, 0.0]];
+        let plan = plan_of(&ramp(0.0), &path, 2.5);
+        let arrow = drawn(&plan, PlanRole::Symbol);
+        assert_eq!(arrow[0], path);
+        assert_eq!(arrow[1][1], path[2]);
+        assert!(arrow[1][0][1] < 8000.0 && arrow[1][2][1] < 8000.0);
+    }
+
+    #[test]
+    fn the_percent_reads_from_the_bottom_or_the_right() {
+        for (to, x) in [
+            ([-20000.0, 0.0, 0.0], [1.0, 0.0]),
+            ([0.0, -20000.0, 0.0], [0.0, 1.0]),
+        ] {
+            let plan = plan_of(&ramp(0.0), &[[0.0; 3], to], 2.5);
+            let along = plan.texts[0].text.x;
+            assert!((along[0] - x[0]).abs() < 1e-9 && (along[1] - x[1]).abs() < 1e-9);
+        }
+        assert_eq!(percent_text(8.333), "8.3%");
+        assert_eq!(percent_text(6.0000001), "6%");
     }
 }

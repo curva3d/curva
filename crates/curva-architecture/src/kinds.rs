@@ -5,10 +5,11 @@
 
 use crate::doors::DOOR_TYPE;
 use crate::library_inputs;
+use crate::settings::{self, Parameter};
 use crate::walls::{WallError, built_in};
 use crate::windows::WINDOW_TYPE;
 use curva_document::opo::OpoObject;
-use opo_engine::{Library, Object, Parameter};
+use opo_engine::{Library, Object};
 use std::sync::Mutex;
 
 /// One kind: the label the user sees and its object type.
@@ -215,7 +216,7 @@ pub(crate) fn kind_object(opo_type: &str) -> Result<&'static (Library, Object), 
 /// The parameters of a bundled kind, in the library's order; empty for any other type.
 #[must_use]
 pub fn kind_parameters(opo_type: &str) -> Vec<Parameter> {
-    kind_object(opo_type).map_or_else(|_| Vec::new(), |(_, object)| object.parameters())
+    kind_object(opo_type).map_or_else(|_| Vec::new(), |(_, object)| settings::declared(object))
 }
 
 /// The values every object keeps when its kind changes: its size, its sill and its style.

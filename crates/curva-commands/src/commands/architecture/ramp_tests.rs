@@ -2,7 +2,7 @@
 //! is used. A slope above 12 percent is refused, so no ramp is made.
 
 use crate::commands::run;
-use curva_architecture::ramp_object::{self, RAMP_TYPE};
+use curva_architecture::ramp_object::{RAMP_TYPE, Ramp};
 use curva_document::opo::PATH;
 use curva_document::{Document, Unit};
 
@@ -13,7 +13,7 @@ fn rise_of(doc: &Document) -> Option<f64> {
         .iter()
         .filter_map(|o| doc.opo_object(o.id))
         .find(|o| o.opo_type == RAMP_TYPE)
-        .and_then(|o| ramp_object::number(&o.values, "rise"))
+        .map(|o| Ramp::of(&o.values, 1.0).rise)
 }
 
 #[test]

@@ -5,10 +5,10 @@
 //! writes the change through the ramp's checks as one undo step. A change the checks refuse keeps the last good
 //! path and says why. Esc ends a drag and leaves the ramp as it was.
 
-use crate::ramp_edit::{self, Refusal};
+use crate::ramp_edit::{self, Refusal, Side};
 use crate::wall_edit::{CornerDrag, nearest};
 use crate::*;
-use curva_architecture::ramp_object::{self, MAX_PERCENT};
+use curva_architecture::ramp_object::{self, MAX_PERCENT, Ramp};
 use curva_kernel::Point;
 
 /// What a ramp grip does when dragged.
@@ -18,10 +18,8 @@ pub(crate) enum GripKind {
     Point,
     /// A flight of the path, slid sideways with its ends.
     Flight,
-    /// The right edge of a flight, which sets the width from the right side.
-    Width,
-    /// The left edge of a flight, which sets the width from the left side.
-    WidthLeft,
+    /// One edge of a flight, which sets the width from that side.
+    Width(Side),
     /// Above the top end, which sets the rise.
     Rise,
 }
@@ -41,16 +39,19 @@ pub(crate) struct RampDrag {
     pub(crate) stopped: bool,
 }
 
-/// The message that says why a path change is refused, if it has one to give.
-fn refusal_message(refusal: Refusal) -> Option<Message> {
-    match refusal {
-        Refusal::TooSteep(percent) => Some(Message::with(
+/// The message that says why a change is refused, if it has one to give.
+pub(crate) fn refusal_message(refusal: Refusal) -> Option<Message> {
+    let Refusal::Ramp(refusal) = refusal else {
+        return None;
+    };
+    Some(match refusal {
+        ramp_object::Refusal::TooSteep(percent) => Message::with(
             "warn.ramp.too_steep",
             vec![format!("{percent:.1}"), format!("{MAX_PERCENT:.0}")],
-        )),
-        Refusal::TurnsBack => Some(Message::new("warn.ramp.turns_back")),
-        Refusal::NotARamp | Refusal::NoSuchPoint | Refusal::NoRise => None,
-    }
+        ),
+        ramp_object::Refusal::NoRoomForCorner => Message::new("warn.ramp.no_room"),
+        ramp_object::Refusal::NoSize => Message::new("warn.ramp.no_size"),
+    })
 }
 
 /// The middle of the flight from `a` to `b`, in plan.
@@ -58,12 +59,12 @@ fn midpoint(a: Point, b: Point) -> Point {
     [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, a[2]]
 }
 
-/// The unit normal on the right of the flight that starts at `leg`, in plan: the side a right-hand grip is on.
-fn right_normal(path: &[Point], leg: usize) -> Option<[f64; 2]> {
+/// The unit normal on the left of the flight that starts at `leg`, in plan.
+fn left_normal(path: &[Point], leg: usize) -> Option<[f64; 2]> {
     let (a, b) = (path.get(leg)?, path.get(leg + 1)?);
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let length = dx.hypot(dy);
-    (length > 0.0).then(|| [dy / length, -dx / length])
+    (length > 0.0).then(|| [-dy / length, dx / length])
 }
 
 /// The flight that a width grip sits on: the middle one of the path.
@@ -71,81 +72,54 @@ fn middle_leg(path: &[Point]) -> Option<usize> {
     (path.len() >= 2).then(|| (path.len() - 1) / 2)
 }
 
+/// Where a grip of a ramp is, in the model.
+fn grip_place(ramp: &Ramp, path: &[Point], kind: GripKind, index: usize) -> Option<Point> {
+    let lifted = |p: Point, by: f64| [p[0], p[1], p[2] + ramp.base_offset + by];
+    let middle = || Some(midpoint(*path.get(index)?, *path.get(index + 1)?));
+    Some(match kind {
+        GripKind::Point => lifted(*path.get(index)?, 0.0),
+        GripKind::Flight => lifted(middle()?, 0.0),
+        GripKind::Width(side) => {
+            let (at, n) = (middle()?, left_normal(path, index)?);
+            let by = side.sign() * ramp.width / 2.0;
+            lifted([at[0] + n[0] * by, at[1] + n[1] * by, at[2]], 0.0)
+        }
+        GripKind::Rise => lifted(*path.last()?, ramp.rise),
+    })
+}
+
 impl Curva {
-    /// The selected ramp and its path, when exactly one ramp is selected.
-    fn selected_ramp_path(&self) -> Option<(u64, Vec<Point>)> {
+    /// The selected ramp, its settings and its path, when exactly one ramp is selected.
+    fn selected_ramp(&self) -> Option<(u64, Ramp, Vec<Point>)> {
         let selected = self.doc.selection();
-        let [ramp] = selected.as_slice() else {
+        let [id] = selected.as_slice() else {
             return None;
         };
-        Some((*ramp, ramp_edit::ramp_path(&self.doc, *ramp)?))
-    }
-
-    /// The ramp's width in model units, from its values (stored in millimetres).
-    fn width_model(&self, ramp: u64, unit: f64) -> f64 {
-        self.doc
-            .opo_object(ramp)
-            .and_then(|o| ramp_object::number(&o.values, "width"))
-            .unwrap_or(0.0)
-            / unit
-    }
-
-    /// The ramp's rise in model units, from its values (stored in millimetres).
-    fn rise_model(&self, ramp: u64, unit: f64) -> f64 {
-        self.doc
-            .opo_object(ramp)
-            .and_then(|o| ramp_object::number(&o.values, "rise"))
-            .unwrap_or(0.0)
-            / unit
-    }
-
-    /// The grip's place in model units, for a grip of the ramp's path.
-    fn grip_place(&self, ramp: u64, path: &[Point], kind: GripKind, index: usize) -> Option<Point> {
-        let unit = self.doc.state().unit.millimetres();
-        match kind {
-            GripKind::Point => path.get(index).copied(),
-            GripKind::Flight => Some(midpoint(*path.get(index)?, *path.get(index + 1)?)),
-            GripKind::Width => {
-                let mid = midpoint(*path.get(index)?, *path.get(index + 1)?);
-                let n = right_normal(path, index)?;
-                let half = self.width_model(ramp, unit) / 2.0;
-                Some([mid[0] + n[0] * half, mid[1] + n[1] * half, mid[2]])
-            }
-            GripKind::WidthLeft => {
-                let mid = midpoint(*path.get(index)?, *path.get(index + 1)?);
-                let n = right_normal(path, index)?;
-                let half = self.width_model(ramp, unit) / 2.0;
-                Some([mid[0] - n[0] * half, mid[1] - n[1] * half, mid[2]])
-            }
-            GripKind::Rise => {
-                let end = path.last()?;
-                let base = path.first()?[2];
-                Some([end[0], end[1], base + self.rise_model(ramp, unit)])
-            }
-        }
+        let (ramp, path) = ramp_edit::ramp_of(&self.doc, *id)?;
+        Some((*id, ramp, path))
     }
 
     /// The grips of the selected ramp, in model units, each with its kind and place. A grip being dragged is at
     /// the pointer's place.
     fn ramp_grips_at(&self) -> Vec<(GripKind, usize, Point)> {
-        let Some((ramp, path)) = self.selected_ramp_path() else {
+        let Some((id, ramp, path)) = self.selected_ramp() else {
             return Vec::new();
         };
         let mut places: Vec<(GripKind, usize)> =
             (0..path.len()).map(|i| (GripKind::Point, i)).collect();
         places.extend((0..path.len().saturating_sub(1)).map(|leg| (GripKind::Flight, leg)));
         if let Some(leg) = middle_leg(&path) {
-            places.push((GripKind::Width, leg));
-            places.push((GripKind::WidthLeft, leg));
+            places.push((GripKind::Width(Side::Right), leg));
+            places.push((GripKind::Width(Side::Left), leg));
         }
         places.push((GripKind::Rise, path.len().saturating_sub(1)));
-        let held = self.ramp_drag.filter(|d| d.ramp == ramp);
+        let held = self.ramp_drag.filter(|d| d.ramp == id);
         places
             .into_iter()
             .filter_map(|(kind, index)| {
                 let at = match held {
                     Some(h) if h.kind == kind && h.index == index => Some(h.drag.to),
-                    _ => self.grip_place(ramp, &path, kind, index),
+                    _ => grip_place(&ramp, &path, kind, index),
                 }?;
                 Some((kind, index, at))
             })
@@ -169,9 +143,7 @@ impl Curva {
             };
             match kind {
                 GripKind::Flight => arrows.push(s),
-                GripKind::Point | GripKind::Width | GripKind::WidthLeft | GripKind::Rise => {
-                    corners.push(s)
-                }
+                GripKind::Point | GripKind::Width(_) | GripKind::Rise => corners.push(s),
             }
         }
         Curva::paint_wall_marks(ui, rect, &corners, &arrows);
@@ -180,15 +152,15 @@ impl Curva {
     /// The grip under a screen point, within reach, with its drag started where the grip is.
     fn ramp_grip_at(&self, pane: usize, size: [f64; 2], at: [f64; 2]) -> Option<RampDrag> {
         let camera = self.panes[pane].camera;
-        let (ramp, path) = self.selected_ramp_path()?;
+        let (id, ramp, path) = self.selected_ramp()?;
         let items = self
             .ramp_grips_at()
             .into_iter()
             .filter_map(|(kind, index, p)| camera.project(p, size).map(|s| ((kind, index, p), s)));
         let (kind, index, _) = nearest(items, at)?;
-        let start = self.grip_place(ramp, &path, kind, index)?;
+        let start = grip_place(&ramp, &path, kind, index)?;
         Some(RampDrag {
-            ramp,
+            ramp: id,
             index,
             kind,
             drag: CornerDrag::start(start),
@@ -219,73 +191,37 @@ impl Curva {
 
     /// Holds a rise drag at the steepest slope allowed, and records that it was held.
     fn stop_at_slope(&self, held: &mut RampDrag, at: Point) -> Point {
-        let base = self
-            .selected_ramp_path()
-            .and_then(|(_, path)| path.first().map(|p| p[2]))
-            .unwrap_or(0.0);
-        let Some(max) = ramp_edit::max_rise(&self.doc, held.ramp) else {
+        let Some((ramp, path)) = ramp_edit::ramp_of(&self.doc, held.ramp) else {
             return at;
         };
-        held.stopped = at[2] - base > max;
-        if held.stopped {
-            [at[0], at[1], base + max]
-        } else {
-            at
-        }
+        let top = path.first().map_or(0.0, |p| p[2])
+            + ramp.base_offset
+            + ramp.rise_for(MAX_PERCENT, &path);
+        held.stopped = at[2] > top;
+        [at[0], at[1], at[2].min(top)]
     }
 
     /// Writes the end of a drag through the ramp's checks, and says why a refused change is refused.
     fn finish_ramp_drag(&mut self, held: RampDrag) {
-        let unit = self.doc.state().unit.millimetres();
-        let path = ramp_edit::ramp_path(&self.doc, held.ramp).unwrap_or_default();
-        let delta = [
-            held.drag.to[0] - held.drag.from[0],
-            held.drag.to[1] - held.drag.from[1],
-        ];
+        let Some((ramp, path)) = ramp_edit::ramp_of(&self.doc, held.ramp) else {
+            return;
+        };
+        let (from, to) = (held.drag.from, held.drag.to);
+        let normal = left_normal(&path, held.index).unwrap_or_default();
+        // How far to the left of the flight the grip has gone.
+        let left = (to[0] - from[0]) * normal[0] + (to[1] - from[1]) * normal[1];
+        let doc = &mut self.doc;
         let result = match held.kind {
-            GripKind::Point => {
-                ramp_edit::move_point(&mut self.doc, held.ramp, held.index, held.drag.to)
+            GripKind::Point => ramp_edit::move_point(doc, held.ramp, held.index, to),
+            GripKind::Flight => {
+                let by = [normal[0] * left, normal[1] * left];
+                ramp_edit::slide_flight(doc, held.ramp, held.index, by)
             }
-            GripKind::Flight => match right_normal(&path, held.index) {
-                Some(n) => {
-                    let along = delta[0] * n[0] + delta[1] * n[1];
-                    ramp_edit::slide_flight(
-                        &mut self.doc,
-                        held.ramp,
-                        held.index,
-                        [n[0] * along, n[1] * along, 0.0],
-                    )
-                }
-                None => Err(Refusal::NoSuchPoint),
-            },
-            GripKind::Width => match right_normal(&path, held.index) {
-                Some(n) => {
-                    let grown = 2.0 * (delta[0] * n[0] + delta[1] * n[1]) * unit;
-                    let now = self
-                        .doc
-                        .opo_object(held.ramp)
-                        .and_then(|o| ramp_object::number(&o.values, "width"))
-                        .unwrap_or(0.0);
-                    ramp_edit::set_width_from_right(&mut self.doc, held.ramp, now + grown)
-                }
-                None => Err(Refusal::NoSuchPoint),
-            },
-            GripKind::WidthLeft => match right_normal(&path, held.index) {
-                Some(n) => {
-                    let grown = -2.0 * (delta[0] * n[0] + delta[1] * n[1]) * unit;
-                    let now = self
-                        .doc
-                        .opo_object(held.ramp)
-                        .and_then(|o| ramp_object::number(&o.values, "width"))
-                        .unwrap_or(0.0);
-                    ramp_edit::set_width_from_left(&mut self.doc, held.ramp, now + grown)
-                }
-                None => Err(Refusal::NoSuchPoint),
-            },
-            GripKind::Rise => {
-                let base = path.first().map_or(0.0, |p| p[2]);
-                ramp_edit::set_rise(&mut self.doc, held.ramp, (held.drag.to[2] - base) * unit)
+            GripKind::Width(side) => {
+                let width = ramp.width + side.sign() * left;
+                ramp_edit::set_width(doc, held.ramp, width, side)
             }
+            GripKind::Rise => ramp_edit::set_rise(doc, held.ramp, ramp.rise + to[2] - from[2]),
         };
         if let Some(message) = result.err().and_then(refusal_message) {
             let said = self.text.render(&message);
@@ -348,17 +284,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_refused_steep_path_says_the_percent_and_a_turn_back_says_why() {
-        assert!(refusal_message(Refusal::TooSteep(15.04)).is_some());
-        assert!(refusal_message(Refusal::TurnsBack).is_some());
-        assert!(refusal_message(Refusal::NoSuchPoint).is_none());
-        assert!(refusal_message(Refusal::NoRise).is_none());
+    fn a_refused_change_says_why_unless_there_was_nothing_to_change() {
+        let says = |refusal| refusal_message(Refusal::Ramp(refusal)).is_some();
+        assert!(says(ramp_object::Refusal::TooSteep(15.04)));
+        assert!(says(ramp_object::Refusal::NoRoomForCorner));
+        assert!(says(ramp_object::Refusal::NoSize));
+        assert!(refusal_message(Refusal::NoSuchPart).is_none());
     }
 
     #[test]
-    fn the_right_side_of_a_flight_going_along_x_is_minus_y() {
-        let path = [[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]];
-        assert_eq!(right_normal(&path, 0), Some([0.0, -1.0]));
+    fn the_grips_of_a_flight_going_along_x_are_on_its_edges_and_its_top() {
+        let path = [[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0]];
+        let ramp = Ramp {
+            rise: 500.0,
+            base_offset: 100.0,
+            ..Ramp::of(&Default::default(), 1.0)
+        };
+        let at = |kind, index| grip_place(&ramp, &path, kind, index).expect("a grip");
         assert_eq!(middle_leg(&path), Some(0));
+        assert_eq!(at(GripKind::Width(Side::Left), 0), [5000.0, 600.0, 100.0]);
+        assert_eq!(at(GripKind::Width(Side::Right), 0), [5000.0, -600.0, 100.0]);
+        assert_eq!(at(GripKind::Rise, 1), [10000.0, 0.0, 600.0]);
     }
 }

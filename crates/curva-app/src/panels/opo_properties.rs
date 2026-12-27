@@ -7,6 +7,7 @@ use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group};
 use curva_architecture::library_versions::{self, VERSION_KEY};
+use curva_architecture::ramp_object::RAMP_TYPE;
 use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
@@ -284,7 +285,9 @@ impl Curva {
             return;
         };
         let shapes = part == Part::Shapes;
-        if shapes && chosen.all(|o| o.opo_type == WALL_TYPE || o.opo_type == SLAB_TYPE) {
+        if shapes
+            && chosen.all(|o| [WALL_TYPE, SLAB_TYPE, RAMP_TYPE].contains(&o.opo_type.as_str()))
+        {
             self.wall_level(ui, &chosen);
         }
         let settings = chosen.parameters();
@@ -496,7 +499,7 @@ impl Curva {
             let name = &parameter.name;
             // A library input changed on an object saved before versions moves it to the newest
             // version, keeping the meaning it was drawn with.
-            self.edit_each(&chosen.ids, |object| {
+            let edit = |object: &mut OpoObject| {
                 let library = library_inputs::of(&object.opo_type);
                 if library.iter().any(|input| input.name == name) {
                     library_versions::switch_to_current(&object.opo_type, &mut object.values);
@@ -504,7 +507,20 @@ impl Curva {
                 let own = declared(object).into_iter().find(|p| p.name == *name);
                 let default = own.map_or(Value::Null, |p| p.default);
                 store(&mut object.values, name, value.clone(), &default);
+            };
+            let unit = self.doc.state().unit.millimetres();
+            let refused = chosen.objects.iter().find_map(|object| {
+                let mut object = object.clone();
+                edit(&mut object);
+                ramp_edit::allows(&object, unit).err()
             });
+            match refused.and_then(ramp_grips::refusal_message) {
+                Some(why) => {
+                    let said = self.text.render(&why);
+                    self.processor.note(said);
+                }
+                None => self.edit_each(&chosen.ids, edit),
+            }
         }
     }
 

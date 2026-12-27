@@ -96,7 +96,7 @@ fn levels(pen: &Pen<'_>) {
     pen.dot(2.0, 11.0);
 }
 
-/// A floor seen from above and to one side: its top and the edge of its thickness.
+/// A ramp from the side, with the arrow that points up it in plan.
 fn ramp(pen: &Pen<'_>) {
     pen.path(&[(2.0, 18.0), (20.0, 9.0), (20.0, 12.0), (2.0, 21.0)], true);
     pen.line_in((5.0, 5.0), (5.0, 14.0), pen.stroke());
@@ -104,6 +104,7 @@ fn ramp(pen: &Pen<'_>) {
     pen.line_in((5.0, 5.0), (7.0, 7.0), pen.stroke());
 }
 
+/// A floor seen from above and to one side: its top and the edge of its thickness.
 fn slab(pen: &Pen<'_>) {
     pen.path(&[(2.0, 9.0), (10.0, 5.0), (20.0, 10.0), (12.0, 15.0)], true);
     pen.path(
