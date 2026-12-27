@@ -363,3 +363,30 @@ fn a_wall_turned_and_evenly_scaled_in_another_program_is_still_an_opo_wall() {
     let (walls, doors) = walls_and_doors(&back);
     assert_eq!((walls.len(), doors.len()), (1, 1));
 }
+
+#[test]
+fn a_wall_whose_block_was_edited_in_another_program_stays_as_drawn() {
+    let (doc, _, _) = wall_with_door();
+    let (mut model, _) = curva_3dm::export::export_document(&doc, None);
+    // BlockEdit in Rhino: the definitions' geometry changes, the placements stay.
+    for object in model.objects.iter_mut().filter(|o| o.attributes.mode == 3) {
+        object.geometry = Geometry::Point([1.0, 2.0, 3.0]);
+    }
+    let bytes = curva_3dm::write::write(&model);
+    let (back, report) = curva_3dm::import::open(&curva_3dm::read::read(&bytes).unwrap());
+    let (walls, doors) = walls_and_doors(&back);
+    assert!(walls.is_empty() && doors.is_empty());
+    assert!(
+        report.notes.iter().any(|n| n.contains("block was edited")),
+        "{:?}",
+        report.notes
+    );
+}
+
+#[test]
+fn an_unedited_wall_still_comes_back_as_an_opo_wall_after_the_stamp() {
+    let (doc, _, _) = wall_with_door();
+    let back = through_a_file(&doc, None, |_| {});
+    let (walls, doors) = walls_and_doors(&back);
+    assert_eq!((walls.len(), doors.len()), (1, 1));
+}

@@ -513,6 +513,7 @@ fn geometry_of(
 #[must_use]
 pub fn export_document(doc: &curva_document::Document, only: Option<&[u64]>) -> (Model, Report) {
     let (mut model, report) = export(doc.state(), only);
+    stamp_definitions(&mut model);
     model.document_text.extend(crate::own_record::document_text(
         &crate::own_record::encode(0, &crate::own_record::levels_body(&doc.state().levels)),
     ));
@@ -532,4 +533,46 @@ pub fn export_document(doc: &curva_document::Document, only: Option<&[u64]>) -> 
         })
         .collect();
     (model, report)
+}
+
+/// Each OPO object's instance gets a record of its definition's geometry, so a definition edited in
+/// another program (its block edited, the placement the same) is seen on opening.
+fn stamp_definitions(model: &mut Model) {
+    let stamps: Vec<(usize, u64)> = model
+        .objects
+        .iter()
+        .enumerate()
+        .filter_map(|(i, o)| {
+            let Geometry::Instance { block, .. } = &o.geometry else {
+                return None;
+            };
+            let is_opo = o
+                .attributes
+                .user_text
+                .iter()
+                .any(|(key, _)| key == curva_document::opo::FILE_KEY);
+            let def = model.blocks.iter().find(|b| b.id == *block)?;
+            is_opo.then(|| (i, definition_fingerprint(model, def)))
+        })
+        .collect();
+    for (i, fingerprint) in stamps {
+        let record = crate::own_record::encode(fingerprint, &[]);
+        model.objects[i]
+            .attributes
+            .records
+            .push((crate::own_record::CURVA_CLASS, record));
+    }
+}
+
+/// A fingerprint of a definition's geometry: its members' geometry as text, so any change to a
+/// member's points or kind shows.
+#[must_use]
+pub fn definition_fingerprint(model: &Model, def: &crate::model::Block) -> u64 {
+    let mut text = String::new();
+    for id in &def.objects {
+        if let Some(member) = model.objects.iter().find(|o| o.attributes.id == *id) {
+            text.push_str(&format!("{:?};", member.geometry));
+        }
+    }
+    crate::own_record::fingerprint(text.as_bytes())
 }
