@@ -28,13 +28,14 @@ impl Curva {
         unhatched.dedup();
         self.notice_unhatched(&unhatched);
         let pages: Vec<_> = drawings.into_iter().map(|drawing| drawing.page).collect();
+        let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
         let report = match &job.to {
             PrintTo::Svg(path) => match formats.all().iter().find_map(|f| f.drawing) {
                 Some(write) => {
                     let file = std::path::Path::new(path);
-                    Some(written(write(&pages, file, path), file))
+                    Some(written(write(&pages, file, path, &info), file))
                 }
                 None => Some(Message::with(
                     "error.print_failed",
@@ -44,7 +45,7 @@ impl Curva {
             PrintTo::Pdf(path) => match printer {
                 Some(write) => {
                     let file = std::path::Path::new(path);
-                    Some(written(write(&pages, file, path), file))
+                    Some(written(write(&pages, file, path, &info), file))
                 }
                 None => Some(Message::with(
                     "error.print_failed",
@@ -56,7 +57,7 @@ impl Curva {
                     let file = std::env::temp_dir()
                         .join(format!("curva-print-{}.pdf", std::process::id()));
                     let shown = file.display().to_string();
-                    match write(&pages, &file, &shown) {
+                    match write(&pages, &file, &shown, &info) {
                         // The print command runs on its own thread, and its outcome is reported when it ends.
                         Ok(_) => {
                             self.prints.push(PendingPrint::start(shown, pages.len()));
