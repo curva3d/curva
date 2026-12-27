@@ -11,6 +11,7 @@ pub(crate) mod roof_edge;
 pub(crate) mod roof_explode;
 mod roof_corners;
 mod roof_flat;
+mod roof_from_walls;
 pub(crate) mod roof_opening;
 mod roof_settings;
 pub(crate) mod roof_slope;
