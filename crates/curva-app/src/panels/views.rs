@@ -5,6 +5,12 @@
 use crate::*;
 use eframe::egui;
 
+/// The Views panel's own state: what the search box holds.
+#[derive(Default)]
+pub(crate) struct ViewsUi {
+    pub(crate) search: String,
+}
+
 /// The frame a placed view gets, in sheet units, at the sheet's top left. The person can move or
 /// size it afterwards.
 /// A view dragged by its handle, to a folder's header or to the "No folder" header.
@@ -15,6 +21,13 @@ impl Curva {
     /// own views. A view can be placed only while a sheet is open.
     pub(crate) fn views_list_panel(&mut self, ui: &mut egui::Ui) {
         self.frames.view_pictures.update(ui.ctx(), &self.doc);
+        let hint = self.text.render(&Message::new("ui.views.search"));
+        ui.add(
+            egui::TextEdit::singleline(&mut self.frames.views_ui.search)
+                .hint_text(hint)
+                .desired_width(f32::INFINITY),
+        );
+        let search = self.frames.views_ui.search.trim().to_owned();
         let new_folder = self.text.render(&Message::new("ui.views.new_folder"));
         if ui.button(new_folder).clicked() {
             self.create_folder();
@@ -25,10 +38,23 @@ impl Curva {
             return;
         }
         let sheet = self.doc.space();
-        self.no_folder_group(ui, sheet);
+        self.no_folder_group(ui, sheet, &search);
         for folder in self.doc.view_folders() {
+            // While searching, a folder with no match is left out, as the Layers panel leaves out its layers.
+            if !search.is_empty() && self.matching_views(Some(&folder), &search).is_empty() {
+                continue;
+            }
             self.folder_header(ui, &folder);
-            self.group_rows(ui, Some(&folder), sheet);
+            self.group_rows(ui, Some(&folder), sheet, &search);
+        }
+        if !search.is_empty()
+            && self
+                .doc
+                .views()
+                .iter()
+                .all(|view| !view_matches(view, &search))
+        {
+            ui.label(self.text.render(&Message::new("ui.views.no_match")));
         }
         if sheet.is_none() {
             let text = self.text.render(&Message::new("ui.views.no_sheet"));
@@ -37,23 +63,34 @@ impl Curva {
     }
 
     /// The views in no folder, under a header that takes a view dragged out of a folder.
-    fn no_folder_group(&mut self, ui: &mut egui::Ui, sheet: Option<u64>) {
+    fn no_folder_group(&mut self, ui: &mut egui::Ui, sheet: Option<u64>, search: &str) {
         let label = self.text.render(&Message::new("ui.views.no_folder"));
         let header = ui_kit::list_row(ui, false, true, |ui| {
             ui_kit::row_words(ui, ui_kit::quiet(label));
         });
         self.accept_drop(ui, &header, None);
-        self.group_rows(ui, None, sheet);
+        self.group_rows(ui, None, sheet, search);
+    }
+
+    /// The views in a folder (or in none) that the search matches: a view's name, kind or folder.
+    fn matching_views(&self, folder: Option<&str>, search: &str) -> Vec<(u64, String)> {
+        self.doc
+            .views_in_folder(folder)
+            .into_iter()
+            .filter(|view| view_matches(view, search))
+            .map(|view| (view.id, view.name.clone()))
+            .collect()
     }
 
     /// The views in one folder (or in none), one row each.
-    fn group_rows(&mut self, ui: &mut egui::Ui, folder: Option<&str>, sheet: Option<u64>) {
-        let rows: Vec<(u64, String)> = self
-            .doc
-            .views_in_folder(folder)
-            .iter()
-            .map(|view| (view.id, view.name.clone()))
-            .collect();
+    fn group_rows(
+        &mut self,
+        ui: &mut egui::Ui,
+        folder: Option<&str>,
+        sheet: Option<u64>,
+        search: &str,
+    ) {
+        let rows = self.matching_views(folder, search);
         for (id, name) in rows {
             self.view_row(ui, id, name, sheet);
         }
@@ -445,4 +482,15 @@ fn sheet_label(layout: &curva_document::layouts::Layout) -> String {
         .number()
         .filter(|number| !number.is_empty())
         .map_or_else(|| layout.name.clone(), str::to_owned)
+}
+
+/// Whether a view's name, kind or folder matches the search, as the Layers panel's search does.
+fn view_matches(view: &curva_document::SavedView, search: &str) -> bool {
+    search.is_empty()
+        || super::layer_tools::name_matches(&view.name, search)
+        || super::layer_tools::name_matches(&view.kind, search)
+        || view
+            .folder
+            .as_deref()
+            .is_some_and(|folder| super::layer_tools::name_matches(folder, search))
 }
