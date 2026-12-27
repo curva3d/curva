@@ -457,3 +457,76 @@ mod tests {
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }
+
+/// The key a session's chosen `.dwg` version is remembered under (an index into the years, oldest
+/// first).
+pub const DWG_VERSION_KEY: &str = "dwg.version";
+
+/// The key a session's chosen drawing mode is remembered under: 0 as drawn on the sheet, 1 live
+/// from the model.
+pub const DRAWN_KEY: &str = "export.drawn";
+
+/// The export choices kept in the user's settings: the last `.dwg` version and drawing mode chosen.
+/// They are used when the session has chosen none; a choice made in the session wins over them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct ExportChoices {
+    /// The index of the `.dwg` version: 0 is AutoCAD 2000, and the last is 2018.
+    pub dwg_version: u8,
+    /// Whether a layout is drawn live from the model rather than as it is on its sheet.
+    pub drawn_live: bool,
+}
+
+/// The number of `.dwg` versions the Version option offers.
+const DWG_VERSION_COUNT: u8 = 6;
+
+impl ExportChoices {
+    /// The choices with an unknown `.dwg` version put back to the default, so a damaged settings
+    /// entry falls back rather than failing.
+    #[must_use]
+    pub fn sanitised(self) -> Self {
+        Self {
+            dwg_version: if self.dwg_version < DWG_VERSION_COUNT {
+                self.dwg_version
+            } else {
+                0
+            },
+            ..self
+        }
+    }
+}
+
+#[cfg(test)]
+mod choice_tests {
+    use super::*;
+    use crate::Document;
+
+    #[test]
+    fn the_settings_choice_is_used_until_the_session_chooses_and_a_damaged_one_falls_back() {
+        let mut doc = Document::default();
+        doc.set_export_defaults(ExportChoices {
+            dwg_version: 3,
+            drawn_live: true,
+        });
+        assert_eq!(doc.export_choices().dwg_version, 3);
+        assert!(doc.export_choices().drawn_live);
+        doc.remember(DWG_VERSION_KEY, 1.0);
+        doc.remember(DRAWN_KEY, 0.0);
+        assert_eq!(
+            doc.export_choices().dwg_version,
+            1,
+            "the session's choice wins"
+        );
+        assert!(!doc.export_choices().drawn_live);
+        let mut damaged = Document::default();
+        damaged.set_export_defaults(ExportChoices {
+            dwg_version: 99,
+            drawn_live: false,
+        });
+        assert_eq!(
+            damaged.export_choices().dwg_version,
+            0,
+            "a damaged entry falls back"
+        );
+    }
+}

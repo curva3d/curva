@@ -273,6 +273,8 @@ pub struct Settings {
     pub sketchup: curva_document::formats::SketchUpImport,
     /// Whether those choices are used without showing the SketchUp import dialog.
     pub sketchup_always: bool,
+    /// The last `.dwg` version and drawing mode chosen for export, used when the session has chosen none.
+    pub export: curva_document::formats::ExportChoices,
     /// How large the interface is drawn, in percent: 100 to 200, as Apple's text size.
     pub interface_size: u32,
     /// Firmer edges, nearly solid panels and stronger quiet text, as Apple's Increase contrast.
@@ -310,6 +312,7 @@ impl Default for Settings {
             desktop_offered: false,
             sketchup: curva_document::formats::SketchUpImport::default(),
             sketchup_always: false,
+            export: curva_document::formats::ExportChoices::default(),
             interface_size: 100,
             increased_contrast: false,
             reduce_motion: false,

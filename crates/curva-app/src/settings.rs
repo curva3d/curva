@@ -445,7 +445,10 @@ impl Curva {
             && !self.startup.pictures_run
             && let Some(file) = theme::file()
         {
-            let _ = self.settings.save(&file);
+            // The export choices the session made are kept with the settings.
+            let mut kept = self.settings.clone();
+            kept.export = self.doc.export_choices();
+            let _ = kept.save(&file);
         }
     }
 }

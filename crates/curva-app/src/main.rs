@@ -285,6 +285,7 @@ impl Curva {
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
         let (settings, command_bar) = settings_and_bar(benchmark);
+        doc.set_export_defaults(settings.export);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),

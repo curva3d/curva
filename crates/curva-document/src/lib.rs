@@ -175,6 +175,8 @@ pub struct Document {
     remake_wait: Option<std::time::Duration>,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
     remembered: std::collections::BTreeMap<String, f64>,
+    /// The export choices from the user's settings, used when the session has chosen none.
+    export_defaults: formats::ExportChoices,
     /// Names commands keep for their next runs, like `remembered`.
     remembered_text: std::collections::BTreeMap<String, String>,
     /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
@@ -237,6 +239,26 @@ impl Document {
 
     /// A value a command kept from an earlier run.
     #[must_use]
+    /// Sets the export choices from the user's settings, for the session where none is chosen.
+    pub fn set_export_defaults(&mut self, choices: formats::ExportChoices) {
+        self.export_defaults = choices.sanitised();
+    }
+
+    /// The export choices in force: the session's, where it has chosen, else the settings'.
+    #[must_use]
+    pub fn export_choices(&self) -> formats::ExportChoices {
+        let defaults = self.export_defaults;
+        formats::ExportChoices {
+            dwg_version: self
+                .remembered(formats::DWG_VERSION_KEY)
+                .map_or(defaults.dwg_version, |v| v as u8),
+            drawn_live: self
+                .remembered(formats::DRAWN_KEY)
+                .map_or(defaults.drawn_live, |v| v != 0.0),
+        }
+        .sanitised()
+    }
+
     pub fn remembered(&self, key: &str) -> Option<f64> {
         self.remembered.get(key).copied()
     }

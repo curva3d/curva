@@ -142,14 +142,14 @@ pub struct Export {
 const DWG_YEARS: [&str; 6] = ["2000", "2004", "2007", "2010", "2013", "2018"];
 
 /// The key the chosen `.dwg` version is remembered under for the session.
-const DWG_VERSION_KEY: &str = "dwg.version";
+const DWG_VERSION_KEY: &str = curva_document::formats::DWG_VERSION_KEY;
 
 /// How a DXF or DWG file of an open layout draws it: as drawn on its sheet (the default, Enter), or
 /// live from the model in viewports, as the export has always written it.
 const DRAWN_MODES: [&str; 2] = ["As drawn", "Live model views"];
 
 /// The key the chosen drawing mode is remembered under for the session.
-const DRAWN_KEY: &str = "export.drawn";
+const DRAWN_KEY: &str = curva_document::formats::DRAWN_KEY;
 
 /// `ExportSelected`.
 #[derive(Default)]
@@ -299,7 +299,7 @@ impl Command for Export {
                     }
                     None => return unexpected(),
                 },
-                Some(Answer::Empty) | None => doc.remembered(DRAWN_KEY).is_none_or(|i| i == 0.0),
+                Some(Answer::Empty) | None => !doc.export_choices().drawn_live,
                 Some(_) => return unexpected(),
             };
             return self.then_version(doc, path, as_drawn);

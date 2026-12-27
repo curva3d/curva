@@ -100,7 +100,7 @@ fn read_file(data: &[u8], format: Format, shown: &str) -> Result<crate::Drawing,
 
 /// The remembered number the DWG version is kept under, as the Export command keeps it: the
 /// version's place in `DwgVersion::ALL`.
-pub const DWG_VERSION_KEY: &str = "dwg.version";
+pub const DWG_VERSION_KEY: &str = curva_document::formats::DWG_VERSION_KEY;
 
 /// The model, or the objects in `only`, written to a `.dxf` or `.dwg` file, through a partial
 /// file so a failed write never leaves half a drawing.
@@ -113,9 +113,7 @@ fn export(
 ) -> Result<Done, String> {
     // A `.dwg` is written as the version the Export command remembered (default AutoCAD 2000).
     let version = match format {
-        Format::Dwg => doc
-            .remembered(DWG_VERSION_KEY)
-            .and_then(crate::DwgVersion::from_index)
+        Format::Dwg => crate::DwgVersion::from_index(f64::from(doc.export_choices().dwg_version))
             .unwrap_or_default(),
         Format::Dxf => crate::DwgVersion::default(),
     };
