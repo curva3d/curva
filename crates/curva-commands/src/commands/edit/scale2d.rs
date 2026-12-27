@@ -3,7 +3,9 @@
 //! a first, makes a copy of the objects as they were; after a pair, Enter ends the copies, and
 //! Escape keeps the copies made (measured in Rhino 8, 14 December).
 
-use super::stretch::{Options, moved_rigidly, put, request, stretch_point};
+use super::stretch::{
+    Options, moved_rigidly, opo_stretched, put, request, stretch_point, stretch_report,
+};
 use crate::commands::{
     ask_objects, bodies_of, curves_of, guide, instances_of, objects_or_selection, opened,
     result_bodies, unexpected,
@@ -25,19 +27,13 @@ pub struct Scale2D {
     first: Option<Point>,
     /// The copies placed so far with `Copy`, each from the objects as they were.
     placed: usize,
+    /// The message that ends the command, from the last scaling made.
+    report: Option<Message>,
 }
 
 fn reach(origin: Point, p: Point) -> f64 {
     let offset = sub(p, origin);
     dot(offset, offset).sqrt()
-}
-
-/// The end of the command, with the message of what was scaled.
-fn done(ids: &[u64]) -> Step {
-    Step::Done(Some(Message::with(
-        "done.scale",
-        vec![ids.len().to_string()],
-    )))
 }
 
 fn scaled(
@@ -76,6 +72,8 @@ fn scaled(
             }),
         ));
     }
+    // Walls stretch with their paths, and their heights only where the plane covers the vertical.
+    made.extend(opo_stretched(doc, ids, origin, &[(x, factor), (y, factor)]));
     Ok(made)
 }
 
@@ -126,9 +124,11 @@ impl Scale2D {
         let options = Options::read(doc, PREFIX);
         match changed(doc, ids, origin, factor, options) {
             Ok(made) => {
+                let report = stretch_report(ids, &made);
+                self.report = Some(report.clone());
                 put(doc, made, options.copy);
                 if !options.copy {
-                    return done(ids);
+                    return Step::Done(Some(report));
                 }
                 self.placed += 1;
                 self.ask(doc)
@@ -166,7 +166,9 @@ impl Command for Scale2D {
                 self.origin = Some(origin);
                 self.ask(doc)
             }
-            (Some(_), Some(_), Some(Answer::Empty)) if self.placed > 0 => done(&ids),
+            (Some(_), Some(_), Some(Answer::Empty)) if self.placed > 0 => {
+                Step::Done(self.report.clone())
+            }
             (Some(origin), None, Some(Answer::Number(factor))) => {
                 self.finish(doc, &ids, origin, factor)
             }
