@@ -256,9 +256,7 @@ fn a_roof_from_walls_takes_its_overhang_once_past_the_outer_face() {
         .objects
         .iter()
         .find_map(|o| match &o.shape {
-            curva_document::Shape::Opo(x)
-                if x.opo_type == curva_architecture::roofs::ROOF_TYPE =>
-            {
+            curva_document::Shape::Opo(x) if x.opo_type == curva_architecture::roofs::ROOF_TYPE => {
                 Some(x.clone())
             }
             _ => None,
@@ -591,6 +589,8 @@ fn a_slab_from_a_space_follows_its_wall_moved_500_in_metres() {
         "3.85,2.85",
         "0.5,0",
     );
+}
+
 /// A wall 300 mm thick and the given length, with one door, then lowered to 2 m: returns its
 /// built volume in m³ and how many of its openings are taller than it.
 fn lowered_wall(unit: curva_document::Unit, end: &str, door: &str) -> (f64, usize) {
@@ -656,4 +656,247 @@ fn a_wall_changed_to_a_thicker_type_keeps_its_location_line_and_its_door_distanc
         "the door keeps its distance along the wall"
     );
     assert!(closed(&doc, wall), "the thicker wall still closes");
+}
+
+/// Four 300 mm walls round an 8000 by 6000 mm plan, drawn by typed lines as the tests above do, in millimetres.
+fn drawn_house(doc: &mut Document) {
+    doc.set_unit(curva_document::Unit::Millimetres, false);
+    for (a, b) in [
+        ("0,0", "8000,0"),
+        ("8000,0", "8000,6000"),
+        ("8000,6000", "0,6000"),
+        ("0,6000", "0,0"),
+    ] {
+        run(doc, &["wall", "height", "3000", a, b, ""]);
+    }
+    prepare_walls(doc);
+}
+
+/// Four 300 mm walls round the square from `corners` (typed points), drawn by typed lines.
+fn drawn_court(doc: &mut Document, corners: [&str; 4]) {
+    for i in 0..4 {
+        run(
+            doc,
+            &[
+                "wall",
+                "height",
+                "3000",
+                corners[i],
+                corners[(i + 1) % 4],
+                "",
+            ],
+        );
+    }
+    prepare_walls(doc);
+}
+
+/// Every wall gets the 300 mm layer and the centre location line the outlines are measured from.
+fn prepare_walls(doc: &mut Document) {
+    for wall in walls_of(doc) {
+        set_layers(doc, wall, &[("concrete_block", 0.3, true)]);
+        doc.edit_opo(wall, |w| {
+            w.values
+                .insert("location_line".into(), serde_json::json!("wall_centre"));
+        });
+    }
+}
+
+/// The objects of one OPO type, as their objects.
+fn objects_of(doc: &Document, kind: &str) -> Vec<OpoObject> {
+    doc.state()
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            curva_document::Shape::Opo(x) if x.opo_type == kind => Some(x.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The outline's width and the area of a loop, in millimetres.
+fn width_and_area(loop_: &[[f64; 3]]) -> (f64, f64) {
+    let xs = loop_.iter().map(|p| p[0]);
+    let width = xs.clone().fold(f64::MIN, f64::max) - xs.fold(f64::MAX, f64::min);
+    (width, curva_document::follows_walls::loop_area(loop_))
+}
+
+#[test]
+fn a_slab_with_one_courtyard_keeps_the_house_outline_and_leaves_the_courtyard_open() {
+    let mut doc = Document::default();
+    drawn_house(&mut doc);
+    drawn_court(
+        &mut doc,
+        ["3000,2000", "5000,2000", "5000,4000", "3000,4000"],
+    );
+    // The Courtyard option, a point inside the courtyard, then Enter ends the points.
+    run(
+        &mut doc,
+        &["slab", "FromWalls", "Courtyard", "", "4000,3000", ""],
+    );
+    let slabs = objects_of(&doc, curva_architecture::slabs::SLAB_TYPE);
+    assert_eq!(slabs.len(), 1, "one slab");
+    let slab = &slabs[0];
+    let outline = slab
+        .inputs
+        .get(curva_architecture::slabs::BOUNDARY)
+        .expect("an outline");
+    let (width, _) = width_and_area(outline);
+    assert!(
+        (width - 8300.0).abs() < 1e-3,
+        "the house's outer face, {width}"
+    );
+    let hole = slab
+        .inputs
+        .get(&curva_architecture::slabs::hole(0))
+        .expect("the courtyard's hole");
+    // The courtyard's inner face: 3000 to 5000 on the centre lines, less 150 mm each side, 1700 mm square.
+    assert!(
+        (width_and_area(hole).1 - 2.89e6).abs() < 1.0,
+        "{}",
+        width_and_area(hole).1
+    );
+    assert!(
+        slab.inputs
+            .get(&curva_architecture::slabs::hole(1))
+            .is_none()
+    );
+}
+
+#[test]
+fn a_slab_with_two_courtyards_has_two_holes_and_a_second_click_in_a_loop_takes_it_away() {
+    let mut doc = Document::default();
+    drawn_house(&mut doc);
+    drawn_court(
+        &mut doc,
+        ["3000,2000", "5000,2000", "5000,4000", "3000,4000"],
+    );
+    drawn_court(
+        &mut doc,
+        ["6000,1000", "7000,1000", "7000,2000", "6000,2000"],
+    );
+    run(
+        &mut doc,
+        &[
+            "slab",
+            "FromWalls",
+            "Courtyard",
+            "",
+            "4000,3000",
+            "6500,1500",
+            "",
+        ],
+    );
+    let slab = &objects_of(&doc, curva_architecture::slabs::SLAB_TYPE)[0];
+    let holes: Vec<f64> = (0..)
+        .map_while(|n| slab.inputs.get(&curva_architecture::slabs::hole(n)))
+        .map(|h| width_and_area(h).1)
+        .collect();
+    assert_eq!(holes.len(), 2, "two courtyards, two holes");
+    assert!((holes[0] - 2.89e6).abs() < 1.0, "{holes:?}");
+    assert!((holes[1] - 0.49e6).abs() < 1.0, "{holes:?}");
+
+    // A second typed point in the first courtyard takes it away again.
+    let mut again = Document::default();
+    drawn_house(&mut again);
+    drawn_court(
+        &mut again,
+        ["3000,2000", "5000,2000", "5000,4000", "3000,4000"],
+    );
+    run(
+        &mut again,
+        &[
+            "slab",
+            "FromWalls",
+            "Courtyard",
+            "",
+            "4000,3000",
+            "4000,3000",
+            "",
+        ],
+    );
+    let slab = &objects_of(&again, curva_architecture::slabs::SLAB_TYPE)[0];
+    assert!(
+        slab.inputs
+            .get(&curva_architecture::slabs::hole(0))
+            .is_none()
+    );
+}
+
+#[test]
+fn a_roof_with_one_courtyard_keeps_its_hole_for_the_eaves_to_shrink_when_built() {
+    let mut doc = Document::default();
+    drawn_house(&mut doc);
+    drawn_court(
+        &mut doc,
+        ["3000,2000", "5000,2000", "5000,4000", "3000,4000"],
+    );
+    run(
+        &mut doc,
+        &[
+            "roof",
+            "FromWalls",
+            "Overhang",
+            "500",
+            "Courtyard",
+            "",
+            "4000,3000",
+            "",
+        ],
+    );
+    let roofs = objects_of(&doc, curva_architecture::roofs::ROOF_TYPE);
+    assert_eq!(roofs.len(), 1, "one roof");
+    let hole = roofs[0]
+        .inputs
+        .get(&curva_architecture::slabs::hole(0))
+        .expect("the courtyard's hole");
+    // Stored as the walls give it; the 500 mm eaves shrink it to a 700 mm opening when the roof is built.
+    assert!(
+        (width_and_area(hole).1 - 2.89e6).abs() < 1.0,
+        "{}",
+        width_and_area(hole).1
+    );
+}
+
+#[test]
+fn a_wall_split_after_a_courtyard_keeps_the_slab_outline_and_the_hole_and_takes_the_piece_into_the_record()
+ {
+    let mut doc = Document::default();
+    drawn_house(&mut doc);
+    drawn_court(
+        &mut doc,
+        ["3000,2000", "5000,2000", "5000,4000", "3000,4000"],
+    );
+    run(
+        &mut doc,
+        &["slab", "FromWalls", "Courtyard", "", "4000,3000", ""],
+    );
+    let east = walls_of(&doc)
+        .into_iter()
+        .find(|&w| {
+            doc.opo_object(w)
+                .and_then(|o| o.inputs.get(curva_document::opo::PATH))
+                .and_then(|p| p.first().copied())
+                == Some([8000.0, 0.0, 0.0])
+        })
+        .expect("the east wall");
+    doc.select(&[east]);
+    run(&mut doc, &["wallsplit", "8000,3000"]);
+    let slab = &objects_of(&doc, curva_architecture::slabs::SLAB_TYPE)[0];
+    let (width, _) = width_and_area(
+        slab.inputs
+            .get(curva_architecture::slabs::BOUNDARY)
+            .expect("an outline"),
+    );
+    assert!((width - 8300.0).abs() < 1e-3, "{width}");
+    let hole = slab
+        .inputs
+        .get(&curva_architecture::slabs::hole(0))
+        .expect("the hole stays");
+    assert!((width_and_area(hole).1 - 2.89e6).abs() < 1.0);
+    let record = curva_architecture::slab_walls::record_of(&slab.values).expect("a record");
+    assert_eq!(
+        record.walls.len(),
+        5,
+        "the far half joins the four walls the slab follows"
+    );
 }
