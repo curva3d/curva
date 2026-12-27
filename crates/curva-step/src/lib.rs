@@ -288,6 +288,92 @@ mod tests {
         );
     }
 
+    /// Writes a cube of `side` units into a file, then declares the file's length unit as
+    /// `declared`: `"mm"`, `"m"` or `"in"`. The numbers stay as they were written.
+    fn cube_file_in(name: &str, side: f64, declared: &str) -> std::path::PathBuf {
+        let mut written = Document::default();
+        written.add_body(Body::cuboid([0.0; 3], [side; 3]).unwrap());
+        let path = written_file(name, &written);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mm = "(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.))";
+        let swapped = match declared {
+            "mm" => text.clone(),
+            "m" => text.replace(mm, "(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.))"),
+            "in" => text.replace(
+                mm,
+                "(CONVERSION_BASED_UNIT('INCH',#99902) LENGTH_UNIT() NAMED_UNIT(*))",
+            ),
+            other => panic!("no such unit {other}"),
+        };
+        assert!(
+            declared == "mm" || swapped != text,
+            "the writer's unit line is not as expected"
+        );
+        let swapped = if declared == "in" {
+            // The unit's measure goes in the data section, the last section that ends.
+            let end = swapped.rfind("ENDSEC;").unwrap();
+            format!(
+                "{}#99902=LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(25.4),#99903);\n\
+                 #99903=(LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.));\n{}",
+                &swapped[..end],
+                &swapped[end..]
+            )
+        } else {
+            swapped
+        };
+        std::fs::write(&path, swapped).unwrap();
+        path
+    }
+
+    /// The volume of the one body in `doc`, in cubic model units.
+    fn only_volume(doc: &Document) -> f64 {
+        match &doc.state().objects[0].shape {
+            Shape::Body(b) => b.volume().unwrap(),
+            _ => panic!("a body"),
+        }
+    }
+
+    #[test]
+    fn a_file_in_metres_or_inches_comes_in_at_its_own_size_in_a_mm_model() {
+        // A 2 unit cube: 2 m is 2000 mm, 2 in is 50.8 mm.
+        let path = cube_file_in("two_metres_in_mm.stp", 2.0, "m");
+        let mut doc = Document::default();
+        import(&mut doc, &path, "two_metres_in_mm.stp").unwrap();
+        let v = only_volume(&doc);
+        assert!((v - 8.0e9).abs() / 8.0e9 < 1e-6, "2 m cube in mm: {v}");
+
+        let path = cube_file_in("two_inches_in_mm.stp", 2.0, "in");
+        let mut doc = Document::default();
+        import(&mut doc, &path, "two_inches_in_mm.stp").unwrap();
+        let v = only_volume(&doc);
+        let expected = 50.8_f64.powi(3);
+        assert!(
+            (v - expected).abs() / expected < 1e-6,
+            "2 in cube in mm: {v}"
+        );
+    }
+
+    #[test]
+    fn a_file_in_metres_or_inches_comes_in_at_its_own_size_in_a_metre_model() {
+        let path = cube_file_in("two_inches_in_m.stp", 2.0, "in");
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        import(&mut doc, &path, "two_inches_in_m.stp").unwrap();
+        let v = only_volume(&doc);
+        let expected = 0.0508_f64.powi(3);
+        assert!(
+            (v - expected).abs() / expected < 1e-6,
+            "2 in cube in m: {v}"
+        );
+
+        let path = cube_file_in("two_metres_in_m.stp", 2.0, "m");
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        import(&mut doc, &path, "two_metres_in_m.stp").unwrap();
+        let v = only_volume(&doc);
+        assert!((v - 8.0).abs() < 1e-6, "2 m cube in m: {v}");
+    }
+
     #[test]
     fn a_file_that_is_not_step_is_an_error_that_names_it() {
         let dir = std::env::temp_dir().join(format!("curva-step-bad-{}", std::process::id()));

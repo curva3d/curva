@@ -186,3 +186,21 @@ ENDSEC;\nEND-ISO-10303-21;\n";
         assert_eq!(colours_of(&file).get(&9), Some(&[0.5, 0.25, 0.125]));
     }
 }
+
+#[cfg(test)]
+mod loop_tests {
+    use super::*;
+    use crate::read::read;
+
+    #[test]
+    fn a_surface_style_that_refers_to_itself_gives_no_colour_and_the_file_still_reads() {
+        let text = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4X3_ADD2'));\nENDSEC;\nDATA;\n\
+#7=IFCSURFACESTYLE('st',.BOTH.,(#7));\n\
+#8=IFCPRESENTATIONSTYLEASSIGNMENT((#7));\n\
+#9=IFCEXTRUDEDAREASOLID($,$,$,1.);\n\
+#10=IFCSTYLEDITEM(#9,(#8),$);\n\
+ENDSEC;\nEND-ISO-10303-21;\n";
+        let file = read(text).expect("a file");
+        assert!(!colours_of(&file).contains_key(&9));
+    }
+}

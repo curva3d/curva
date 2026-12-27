@@ -62,10 +62,10 @@ pub fn layer_sets_of(file: &File, to_mm: f64) -> BTreeMap<u32, LayerSet> {
     out
 }
 
-/// The layer set a usage or set names. A usage that refers back to itself is refused past a depth.
 /// How deep usages may refer to usages before the file is taken as broken.
 const MAX_NESTING: usize = 16;
 
+/// The layer set a usage or set names. A usage that refers back to itself is refused past a depth.
 fn layer_set(by_id: &HashMap<u32, &Entity>, id: u32, to_mm: f64, depth: usize) -> Option<LayerSet> {
     if depth > MAX_NESTING {
         return None;
@@ -174,5 +174,25 @@ ENDSEC;\nEND-ISO-10303-21;\n",
         assert_eq!(set.direction, "AXIS2");
         assert!(set.sense_positive);
         assert_eq!(set.offset, -50.0);
+    }
+}
+
+#[cfg(test)]
+mod loop_tests {
+    use crate::read::read;
+
+    #[test]
+    fn a_usage_that_refers_to_itself_is_refused_and_the_file_still_reads() {
+        // #7 names itself as its layer set: the reader gives up past its depth instead of looping.
+        let text = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((),'2;1');\nFILE_NAME('a','',(),(),'','','');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n\
+#1=IFCMATERIAL('Concrete block');\n\
+#3=IFCMATERIALLAYER(#1,200.,.F.,'Core');\n\
+#6=IFCMATERIALLAYERSET((#3),'Wall',$);\n\
+#7=IFCMATERIALLAYERSETUSAGE(#7,.AXIS2.,.POSITIVE.,-50.,$);\n\
+#8=IFCWALL('w',$,'W',$,$,$,$,$,$);\n\
+#9=IFCRELASSOCIATESMATERIAL('r',$,$,$,(#8),#7);\n\
+ENDSEC;\nEND-ISO-10303-21;\n";
+        let file = read(text).expect("reads");
+        assert!(super::layer_sets_of(&file, 1.0).is_empty());
     }
 }
