@@ -150,9 +150,14 @@ fn opening_bodies(doc: &Document, id: u64) -> Vec<Body> {
         .collect()
 }
 
+/// The distance between two points.
+fn dist(a: Point, b: Point) -> f64 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+}
+
 /// The view from the opening's front: right along its first axis, up along its third, looking
 /// out of the side its second axis points away from.
-fn front_view(placement: &Placement) -> View {
+fn front_view(placement: &Placement, reach: f64) -> View {
     let axis = |i: usize| unit([placement[i][0], placement[i][1], placement[i][2]]);
     let right = axis(0);
     let up = axis(2);
@@ -160,7 +165,7 @@ fn front_view(placement: &Placement) -> View {
     let forward = [-normal[0], -normal[1], -normal[2]];
     let origin = [placement[3][0], placement[3][1], placement[3][2]];
     View {
-        eye: std::array::from_fn(|i| origin[i] - forward[i] * 1e9),
+        eye: std::array::from_fn(|i| origin[i] - forward[i] * reach),
         forward,
         right,
         up,
@@ -183,15 +188,21 @@ fn front_lines(doc: &Document, id: u64) -> Option<(Vec<Curve>, [f64; 2])> {
     if bodies.is_empty() {
         return None;
     }
-    let view = front_view(&opening.placement);
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for body in &bodies {
+        let (l, h) = body.bounds().ok()?;
+        for i in 0..3 {
+            lo[i] = lo[i].min(l[i]);
+            hi[i] = hi[i].max(h[i]);
+        }
+    }
+    // The eye stands twice the opening's own diagonal away, out of the way of all of it.
+    let view = front_view(&opening.placement, 2.0 * dist(lo, hi));
     let drawn = hidden_lines(&bodies, &[], &view, Options::default()).ok()?;
     let mut low = [f64::INFINITY; 2];
-    for body in &bodies {
-        let (lo, hi) = body.bounds().ok()?;
-        for corner in corners(lo, hi) {
-            low[0] = low[0].min(dot(corner, view.right));
-            low[1] = low[1].min(dot(corner, view.up));
-        }
+    for corner in corners(lo, hi) {
+        low[0] = low[0].min(dot(corner, view.right));
+        low[1] = low[1].min(dot(corner, view.up));
     }
     Some((drawn.into_iter().map(|line| line.curve).collect(), low))
 }
@@ -555,6 +566,39 @@ impl Document {
             .filter(|(_, d)| d.members.is_empty())
             .map(|(i, _)| i)
             .collect();
+        for i in empty.into_iter().rev() {
+            self.state.opening_drawings.remove(i);
+        }
+    }
+
+    /// Takes the openings among `removed` out of their drawings. A drawing left with none of its
+    /// members goes, with its curves and labels; one with others left is drawn again, so its count
+    /// is right.
+    pub(crate) fn forget_openings(&mut self, removed: &[u64]) {
+        let due: Vec<usize> = self
+            .state
+            .opening_drawings
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| d.members.iter().any(|m| removed.contains(&m.opening)))
+            .map(|(i, _)| i)
+            .collect();
+        for &i in &due {
+            self.state.opening_drawings[i]
+                .members
+                .retain(|m| !removed.contains(&m.opening));
+        }
+        let mut empty = Vec::new();
+        for &i in &due {
+            if self.state.opening_drawings[i].members.is_empty() {
+                let drawing = self.state.opening_drawings[i].clone();
+                self.remove(&drawing.curves);
+                self.remove(&drawing.annotations);
+                empty.push(i);
+            } else {
+                self.redraw_at(i);
+            }
+        }
         for i in empty.into_iter().rev() {
             self.state.opening_drawings.remove(i);
         }

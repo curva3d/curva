@@ -345,10 +345,60 @@ mod tests {
         let door = doc.state().objects.last().unwrap().id;
         elevate(&mut doc, vec![door]);
         let before = doc.state().opening_drawings[0].curves.clone();
-        doc.translate(&[door], [0.0, 0.0, 0.0]);
+        // Along the wall: the opening's own first axis, 500 mm.
+        let placement = doc.opo_object(door).expect("the door").placement;
+        let length =
+            (placement[0][0].powi(2) + placement[0][1].powi(2) + placement[0][2].powi(2)).sqrt();
+        let step = 500.0 / doc.state().unit.millimetres() / length;
+        let by = [
+            placement[0][0] * step,
+            placement[0][1] * step,
+            placement[0][2] * step,
+        ];
+        doc.translate(&[door], by);
+        let moved = doc.opo_object(door).expect("the door").placement[3];
+        assert!(
+            (moved[0] - placement[3][0] - by[0]).abs() < 1e-6,
+            "the door did not move"
+        );
         let drawing = &doc.state().opening_drawings[0];
         assert_ne!(drawing.curves, before, "the drawing was not redrawn");
         assert_eq!(drawing.annotations.len(), 3, "its labels were not redrawn");
+    }
+
+    #[test]
+    fn deleting_an_opening_takes_its_drawing_with_it_and_undo_brings_it_back() {
+        let mut doc = with_door();
+        let door = doc.state().objects.last().unwrap().id;
+        elevate(&mut doc, vec![door]);
+        let curves = doc.state().opening_drawings[0].curves.clone();
+        let before = doc.state().clone();
+        doc.remove(&[door]);
+        assert!(
+            doc.state().opening_drawings.is_empty(),
+            "the drawing stayed"
+        );
+        assert!(
+            doc.state().objects.iter().all(|o| !curves.contains(&o.id)),
+            "its curves stayed"
+        );
+        doc.record_change(before.clone());
+        assert!(doc.undo());
+        assert_eq!(doc.state(), &before);
+    }
+
+    #[test]
+    fn deleting_one_of_two_openings_sharing_a_drawing_only_changes_its_count() {
+        let mut doc = with_door();
+        let door = doc.state().objects.last().unwrap().id;
+        let other = doc.copy(&[door], [0.0, 3000.0, 0.0])[0];
+        elevate(&mut doc, vec![door, other]);
+        assert_eq!(doc.state().opening_drawings.len(), 1);
+        doc.remove(&[door]);
+        let drawings = &doc.state().opening_drawings;
+        assert_eq!(drawings.len(), 1, "the shared drawing went");
+        assert_eq!(drawings[0].members.len(), 1);
+        assert_eq!(drawings[0].members[0].opening, other);
     }
 
     #[test]

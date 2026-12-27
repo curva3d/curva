@@ -504,6 +504,8 @@ impl Document {
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
+        let removed: Vec<u64> = ids.into_iter().collect();
+        self.forget_openings(&removed);
     }
 
     /// Moves objects by a vector.
