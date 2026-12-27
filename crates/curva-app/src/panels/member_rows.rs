@@ -12,6 +12,7 @@ use curva_architecture::member_cuts::{
 use curva_architecture::settings::Parameter;
 use curva_document::opo::{COLUMN_TYPE, OpoObject, PATH};
 use curva_document::quantities::members::{built_volume_m3, own_member_volume_m3};
+use curva_document::Measure;
 use curva_document::units;
 use serde_json::{Value, json};
 
@@ -211,20 +212,28 @@ impl Curva {
             .first()
             .map_or(DEFAULT_DEGREES, |o| cut_degrees(o, end));
         let mut angle_changed = false;
+        let unit = self.doc.state().unit;
+        let varies = self.varies();
+        let angle = Measure::of("angle", unit);
+        let angle_key = ui.scope_id().with(("member cut angle", ids, end));
         ui_kit::field_row(ui, &label, |ui| {
             ui_kit::dropdown(ui, ("member cut", ids, end), shown, |ui| {
                 for word in CUT_WORDS {
                     ui_kit::pick(ui, &mut chosen, Some(word), word);
                 }
             });
-            if shared == Some("angle") {
-                angle_changed = ui
-                    .add(
-                        egui::DragValue::new(&mut degrees)
-                            .range(-89.0..=89.0)
-                            .suffix("°"),
-                    )
-                    .changed();
+            if shared == Some("angle")
+                && let Some(typed) = angle.edit(
+                    ui,
+                    angle_key,
+                    Some(degrees),
+                    varies,
+                    &(-89.0..=89.0),
+                    0.1,
+                )
+            {
+                degrees = typed;
+                angle_changed = true;
             }
         });
         if chosen != shared
