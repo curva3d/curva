@@ -327,6 +327,47 @@ pub(crate) fn result_bodies(made: &[curva_document::Shape]) -> Vec<curva_kernel:
         .collect()
 }
 
+/// The bodies a measuring command measures for chosen objects, each with its object's id: a body's
+/// own, and for a built architecture object (a wall, a door) or a block instance, the solids it
+/// shows. [`bodies_of`] does not look inside an instance, so a built wall was measured as nothing.
+pub(crate) fn measured_bodies(
+    doc: &curva_document::Document,
+    ids: &[u64],
+) -> Vec<(u64, curva_kernel::Body)> {
+    let mut bodies = Vec::new();
+    for object in doc
+        .state()
+        .objects
+        .iter()
+        .filter(|object| ids.contains(&object.id))
+    {
+        if let Some(body) = object.shape.body() {
+            bodies.push((object.id, body.clone()));
+        } else if let Some(instance) = object.shape.as_instance() {
+            for (shape, _) in doc.instance_shapes(&instance) {
+                if let Some(body) = shape.body() {
+                    bodies.push((object.id, body.clone()));
+                }
+            }
+        }
+    }
+    bodies
+}
+
+/// `value` to six significant figures, without trailing zeros, as the measuring commands show it.
+pub(crate) fn figures(value: f64) -> String {
+    if value == 0.0 || !value.is_finite() {
+        return format!("{value}");
+    }
+    let decimals = (5 - value.abs().log10().floor() as i32).max(0) as usize;
+    let text = format!("{value:.decimals$}");
+    if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        text
+    }
+}
+
 /// The surfaces and solids among chosen objects, with their ids.
 pub(crate) fn bodies_of(
     doc: &curva_document::Document,

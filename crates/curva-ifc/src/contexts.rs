@@ -57,6 +57,20 @@ pub(crate) fn representation(
     )
 }
 
+/// A wall whose body is a tessellation (see `Faces`): as [`wall_shape`], with its faces as the body.
+pub(crate) fn faceted_wall_shape(
+    w: &mut Writer,
+    contexts: Contexts,
+    faces: u32,
+    length: f64,
+) -> u32 {
+    let ends = [[0.0, 0.0], [length, 0.0]].map(|p| Arg::Ref(point(w, &p)));
+    let line = w.add("IFCPOLYLINE", &[Arg::List(ends.to_vec())]);
+    let axis = representation(w, contexts.axis, "Axis", "Curve2D", line);
+    let body = representation(w, contexts.body, "Body", "Tessellation", faces);
+    product_definition(w, &[axis, body])
+}
+
 /// A wall's shape: its axis, a line `length` long along the wall's own x, and its body.
 pub(crate) fn wall_shape(w: &mut Writer, contexts: Contexts, body: u32, length: f64) -> u32 {
     let ends = [[0.0, 0.0], [length, 0.0]].map(|p| Arg::Ref(point(w, &p)));

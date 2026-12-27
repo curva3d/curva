@@ -84,6 +84,12 @@ pub(crate) fn chosen_mark_inside(painter: &egui::Painter, rect: egui::Rect, radi
     painter.rect_filled(rect, radius, colours::chosen_fill());
 }
 
+/// `colour` with nothing showing through it.
+pub(crate) fn solid(colour: egui::Color32) -> egui::Color32 {
+    let [r, g, b, _] = colour.to_srgba_unmultiplied();
+    egui::Color32::from_rgb(r, g, b)
+}
+
 /// The wash behind a chosen row of a list or table.
 pub(crate) fn chosen_wash(painter: &egui::Painter, rect: egui::Rect) {
     painter.rect_filled(rect, CONTROL_RADIUS, colours::chosen_fill());

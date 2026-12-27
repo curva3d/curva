@@ -10,6 +10,7 @@ use crate::Working;
 use curva_document::Measure;
 use curva_document::progress::Job;
 
+mod background;
 mod command;
 mod pick;
 mod pieces;
@@ -65,6 +66,8 @@ pub struct RecipeCommand<R: Recipe> {
     chose: Arc<AtomicBool>,
     /// The options for this run only flipped so far ([`OptionKind::ThisRun`]).
     flipped: Vec<&'static str>,
+    /// Why the last answer was refused, shown as the prompt of the step asked again.
+    refusal: Option<Message>,
 }
 
 impl<R: Recipe> RecipeCommand<R> {
@@ -208,6 +211,16 @@ impl<R: Recipe> RecipeCommand<R> {
             return Some(self.step(doc, Some(Answer::Objects(chosen))));
         }
         None
+    }
+
+    /// Asks the step again after an answer was refused, with the reason as its prompt.
+    fn ask_again(&mut self, doc: &mut Document) -> Step {
+        let reason = self.refusal.take();
+        let mut step = self.ask(doc);
+        if let (Some(reason), Step::Ask(request)) = (reason, &mut step) {
+            request.prompt = reason;
+        }
+        step
     }
 
     fn ask(&mut self, doc: &mut Document) -> Step {
@@ -430,42 +443,6 @@ impl<R: Recipe> RecipeCommand<R> {
             Ok(made) => Self::conclude(doc, made, &remembered, &self.chose),
             Err(message) => Step::Failed(message),
         }
-    }
-
-    /// Runs the recipe's background work on its own thread, against a copy of the model. The
-    /// result is put in on the main thread only if the model has not changed since the copy; if
-    /// it has, the result is dropped and the command says so.
-    fn finish_on_work(&mut self, doc: &Document, work: Background) -> Step {
-        let snapshot = doc.snapshot();
-        let copy = snapshot.clone();
-        let values = self.values.clone();
-        let (mode, plane, cursor) = (self.mode, self.plane, self.cursor);
-        let set_aside = self.set_aside.clone().unwrap_or_default();
-        let flipped = self.flipped.clone();
-        let settings = self.settings.clone();
-        let remembered = self.points_to_remember(doc);
-        let chose = Arc::clone(&self.chose);
-        let job = Job::start("job.recipe", Vec::new());
-        let stop = job.clone();
-        Step::Working(Working::spawn(job, move || {
-            let on_copy = copy.document();
-            let stopping = || stop.stopping();
-            let result = work(
-                &context_of::<R>(
-                    &on_copy, &values, &settings, mode, plane, cursor, &set_aside, &flipped,
-                ),
-                &stopping,
-            );
-            Box::new(move |doc: &mut Document| {
-                if !doc.unchanged_since(&snapshot) {
-                    return Step::Dropped(Message::new("error.model_changed"));
-                }
-                match result {
-                    Ok(made) => Self::conclude(doc, made, &remembered, &chose),
-                    Err(message) => Step::Failed(message),
-                }
-            })
-        }))
     }
 
     /// Puts what was made into the model and remembers the answers' points; the step it ends in.
