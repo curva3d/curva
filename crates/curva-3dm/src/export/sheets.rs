@@ -149,6 +149,12 @@ pub(super) fn plain_parts(
             bar.at.x,
             bar.at.y,
         ),
+        Shape::Annotation(Annotation::NorthArrow(arrow)) => (
+            curva_document::sheet::north_arrow_parts(arrow, state),
+            arrow.at.origin,
+            arrow.at.x,
+            arrow.at.y,
+        ),
         Shape::Annotation(Annotation::Table(table)) => (
             curva_document::sheet::table_parts(table, state),
             table.at.origin,

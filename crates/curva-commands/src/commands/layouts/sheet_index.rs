@@ -36,6 +36,8 @@ fn index_at(doc: &Document, at: Point) -> Table {
             say("sheet.heading.number"),
             say("sheet.heading.sheet"),
             say("sheet.heading.title"),
+            say("sheet.heading.scale"),
+            say("sheet.heading.date"),
         ],
         title: Some(say("sheet.index_title")),
         unnamed: Some(say("ui.layout.unnamed")),
@@ -54,7 +56,13 @@ impl Command for SheetIndex {
                 doc.add_annotation(Annotation::Table(index_at(doc, at)));
                 Step::Done(Some(Message::with(
                     "done.sheetindex",
-                    vec![doc.layouts().len().to_string()],
+                    vec![
+                        doc.layouts()
+                            .iter()
+                            .filter(|l| !l.is_template())
+                            .count()
+                            .to_string(),
+                    ],
                 )))
             }
             Some(_) => unexpected(),
@@ -100,7 +108,7 @@ mod tests {
             })
             .expect("a table");
         assert_eq!(table.kind, TableKind::SheetIndex);
-        assert_eq!(table.headings.len(), 3);
+        assert_eq!(table.headings.len(), 5);
         assert_eq!(table_rows(&table, doc.state()).len(), 2);
         run(&mut doc, &["Layout", "", "0"]);
         assert_eq!(

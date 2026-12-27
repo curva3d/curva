@@ -174,7 +174,9 @@ pub(crate) fn has_fields(shape: &Shape) -> bool {
     match shape {
         Shape::Annotation(Annotation::Text(text)) => text.content.contains("%<"),
         Shape::Annotation(Annotation::Leader(leader)) => leader.content.contains("%<"),
-        Shape::Annotation(Annotation::ScaleBar(_) | Annotation::Table(_)) => true,
+        Shape::Annotation(
+            Annotation::ScaleBar(_) | Annotation::NorthArrow(_) | Annotation::Table(_),
+        ) => true,
         _ => false,
     }
 }

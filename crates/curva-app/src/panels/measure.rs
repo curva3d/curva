@@ -85,7 +85,7 @@ mod tests {
             if let Some(reading) = measure.reading(object) {
                 return reading;
             }
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            std::thread::sleep(ui_kit::POLL_FAST);
         }
         panic!("the measurement never finished");
     }

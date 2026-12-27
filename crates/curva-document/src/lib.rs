@@ -58,6 +58,7 @@ mod organise;
 pub mod plan;
 pub mod primitive_sizes;
 mod purge;
+pub mod templates;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 mod repairs;
@@ -131,6 +132,9 @@ struct FileContents {
 
 pub use file_error::FileError;
 use save_problem::save_failure;
+pub use save_problem::{
+    SAVE_DISK_FULL, SAVE_IN_USE, SAVE_NETWORK_LOST, SAVE_READ_ONLY, save_problem_key,
+};
 pub use save_problem::{
     SAVE_DISK_FULL, SAVE_IN_USE, SAVE_NETWORK_LOST, SAVE_READ_ONLY, save_problem_key,
 };
