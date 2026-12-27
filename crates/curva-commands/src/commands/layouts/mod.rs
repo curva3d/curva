@@ -11,11 +11,13 @@ pub(crate) mod new_sheet;
 pub(crate) mod north_arrow;
 pub(crate) mod number_sheets;
 pub(crate) mod print;
+pub(crate) mod replace_title_block;
 pub(crate) mod revision;
 pub(crate) mod scale_bar;
 pub(crate) mod section_style;
 pub(crate) mod sheet_index;
 pub(crate) mod title_block;
+pub use title_block::{Swap as TitleBlockSwap, swap_block as swap_title_block};
 pub(crate) mod use_as_template;
 
 #[cfg(test)]
@@ -53,6 +55,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("ExportPDF", [], false, false, print::ExportPdf),
     listed!("Make2D", [], false, true, make2d::Make2D),
     listed!("TitleBlock", [], false, true, title_block::TitleBlock),
+    listed!(
+        "ReplaceTitleBlock",
+        [],
+        false,
+        true,
+        replace_title_block::ReplaceTitleBlock
+    ),
     listed!("ScaleBar", [], true, true, scale_bar::ScaleBar),
     listed!("NorthArrow", [], true, true, north_arrow::NorthArrow),
     listed!("SheetIndex", [], false, true, sheet_index::SheetIndex),

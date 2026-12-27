@@ -367,6 +367,7 @@ about.ExportPDF = Save sheets or views as a PDF
 about.Make2D = Flat drawings of the model, as views see it
 about.TitleBlock = A border and title block on the open sheet
 about.Callout = A dashed box on this view, with a new view cropped to it
+about.ReplaceTitleBlock = Swaps the title block on this sheet or on all sheets
 about.ScaleBar = A scale bar that follows its detail's scale
 about.SheetIndex = A table of every sheet that keeps itself current
 about.DuplicateLayout = A copy of the sheet's title block and notes, without views

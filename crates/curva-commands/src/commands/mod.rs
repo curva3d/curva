@@ -40,6 +40,7 @@ mod edit;
 mod files;
 mod layouts;
 pub use layouts::layout::{new_sheet, usual_paper};
+pub use layouts::{TitleBlockSwap, swap_title_block};
 pub mod mesh;
 #[cfg(test)]
 mod mesh_subd_harness;
@@ -631,6 +632,7 @@ mod tests {
         "DimVolume",
         "DimArcLength",
         "TitleBlock",
+        "ReplaceTitleBlock",
         "ScaleBar",
         "NorthArrow",
         "SheetIndex",

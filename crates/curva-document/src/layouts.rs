@@ -323,6 +323,17 @@ impl Document {
         true
     }
 
+    /// The office's own title block that new sheets get, by block name; None for the built-in one.
+    #[must_use]
+    pub fn default_title_block(&self) -> Option<&str> {
+        self.state.default_title_block.as_deref()
+    }
+
+    /// Sets the office's title block for new sheets, or None for the built-in one.
+    pub fn set_default_title_block(&mut self, name: Option<String>) {
+        self.state.default_title_block = name;
+    }
+
     /// The layouts, in their order.
     #[must_use]
     pub fn layouts(&self) -> &[Layout] {
