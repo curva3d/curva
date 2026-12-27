@@ -346,6 +346,15 @@ impl Document {
         true
     }
 
+    /// A user's edit of several OPO objects, one undo step for all of them (the caller groups
+    /// it): each is changed as [`Self::change_opo_by_user`] changes one, so a locked or hidden
+    /// object is left as it is.
+    pub fn edit_opos_by_user(&mut self, ids: &[u64], mut edit: impl FnMut(&mut OpoObject)) {
+        for id in ids {
+            self.change_opo_by_user(*id, &mut edit);
+        }
+    }
+
     /// Edits an OPO object's values or host, rebuilds what it changes (its wall and its doors
     /// with it), and records the whole edit as one undo step, if anything changed. An edit of an
     /// id that is no OPO object does nothing. Model-following changes use this, not the user's.

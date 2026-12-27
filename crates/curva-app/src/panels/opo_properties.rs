@@ -434,12 +434,12 @@ impl Curva {
         }
     }
 
-    /// The same change to each of `ids`, as one undo step.
+    /// The same change to each of `ids`, as one undo step. A user's edit: a locked or hidden
+    /// object is left as it is, as it is for every other edit from Properties (before, the
+    /// change reached locked and hidden objects too).
     fn edit_each(&mut self, ids: &[u64], edit: impl Fn(&mut OpoObject)) {
         self.as_one_step(|doc| {
-            for id in ids {
-                doc.edit_opo(*id, &edit);
-            }
+            doc.edit_opos_by_user(ids, &edit);
         });
     }
 

@@ -566,3 +566,28 @@ fn a_door_at_a_corner_slides_away_from_it_along_its_own_run() {
     doc.refresh_history();
     assert_eq!(door_at(&doc, on_second), [4000.0, 450.0, 0.0]);
 }
+
+/// A user's edit of several objects leaves a locked one as it is and changes the open one, as one
+/// undo step; the same edit by the model would change both.
+#[test]
+fn a_users_edit_of_several_objects_leaves_a_locked_one_alone() {
+    let mut doc = Document::default();
+    let open_layer = doc.current_layer();
+    let locked_layer = doc.add_layer("Locked".to_owned());
+    let open = doc.add_opo(crate::opo::OpoObject::new(WALL));
+    doc.set_current_layer(locked_layer);
+    let locked = doc.add_opo(crate::opo::OpoObject::new(WALL));
+    doc.set_current_layer(open_layer);
+    doc.set_layer_locked(locked_layer, true);
+    doc.edit_opos_by_user(&[open, locked], |object| {
+        object.values.insert("base_offset".to_owned(), json!(0.5));
+    });
+    assert_eq!(
+        doc.opo_object(open).unwrap().values.get("base_offset"),
+        Some(&json!(0.5))
+    );
+    assert_eq!(
+        doc.opo_object(locked).unwrap().values.get("base_offset"),
+        None
+    );
+}
