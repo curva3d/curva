@@ -199,13 +199,13 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
             .iter()
             .find(|o| o.id == id)
             .map(|o| &o.shape);
-        let ring = match shape.and_then(|s| s.curve().map(|c| ring(c, tol))) {
-            Some(ring) => ring,
+        let found = match shape.and_then(|s| s.curve().map(|c| ring(c, tol))) {
+            Some(ring) => ring.map(|ring| vec![ring]),
             None => shape
                 .and_then(|s| s.body())
-                .and_then(|body| surface_ring(body, tol)),
+                .and_then(|body| surface_rings(body, tol)),
         };
-        rings.push(ring.ok_or_else(|| Message::new("error.slab.closed"))?);
+        rings.extend(found.ok_or_else(|| Message::new("error.slab.closed"))?);
     }
     // A ring lies in another when its first corner does; picked outlines do not cross.
     let inside: Vec<Vec<usize>> = (0..rings.len())
@@ -251,16 +251,16 @@ fn outline_runs(values: &[Value]) -> Vec<(usize, Vec<Point>)> {
     runs
 }
 
-/// The outline of a flat surface: its edges joined into one closed loop, taken as a curve. A surface
-/// with no single closed loop, such as one with a hole, is refused.
-fn surface_ring(body: &Body, tol: f64) -> Option<Vec<Point>> {
+/// The outlines of a flat surface: each of its closed loops, the outer one and any holes. A surface
+/// with no closed loop is refused.
+fn surface_rings(body: &Body, tol: f64) -> Option<Vec<Vec<Point>>> {
     let edges = body.edge_curves().ok()?;
-    let mut rings: Vec<Vec<Point>> = join(&edges)
+    let rings: Vec<Vec<Point>> = join(&edges)
         .ok()?
         .iter()
         .filter_map(|(_, curve)| ring(curve, tol))
         .collect();
-    (rings.len() == 1).then(|| rings.remove(0))
+    (!rings.is_empty()).then_some(rings)
 }
 
 /// The most divisions a curve is given, so a curve that never comes within `tol` still ends.
@@ -549,6 +549,69 @@ mod tests {
         assert!(
             (volume - drawn_volume).abs() <= drawn_volume * 1e-6,
             "surface slab {volume}, drawn slab {drawn_volume}"
+        );
+    }
+
+    /// A flat surface 6 m by 4 m with a 1 m square hole becomes a slab with the hole out: the
+    /// drawn 6 m by 4 m slab less the hole's share.
+    #[test]
+    fn a_flat_surface_with_a_hole_makes_a_slab_with_the_hole_out() {
+        let mut drawn = Document::default();
+        run(
+            &mut drawn,
+            &["slab", "0,0", "6000,0", "6000,4000", "0,4000", "", ""],
+        );
+        let drawn_id = drawn
+            .state()
+            .objects
+            .iter()
+            .find(|o| drawn.opo_object(o.id).is_some())
+            .expect("the slab")
+            .id;
+        let drawn_volume = slab_volume(&drawn, drawn_id);
+
+        let outer = curva_kernel::Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [6000.0, 0.0, 0.0],
+                [6000.0, 4000.0, 0.0],
+                [0.0, 4000.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap();
+        let hole = curva_kernel::Curve::polyline(
+            vec![
+                [2500.0, 1500.0, 0.0],
+                [3500.0, 1500.0, 0.0],
+                [3500.0, 2500.0, 0.0],
+                [2500.0, 2500.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap();
+        let mut doc = Document::default();
+        let surface = doc.add_body(curva_kernel::Body::planar(&[outer, hole]).unwrap());
+        doc.select(&[surface]);
+        run(&mut doc, &["slab", "Curves", "", ""]);
+        let made = slabs(&doc);
+        assert_eq!(
+            made.len(),
+            1,
+            "the surface with a hole should make one slab"
+        );
+        let id = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| doc.opo_object(o.id).is_some())
+            .expect("the slab")
+            .id;
+        let volume = slab_volume(&doc, id);
+        let expected = drawn_volume * 23.0 / 24.0;
+        assert!(
+            (volume - expected).abs() <= expected * 1e-6,
+            "slab {volume}, expected {expected}: the drawn slab {drawn_volume} less the hole"
         );
     }
 
