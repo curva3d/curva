@@ -342,6 +342,19 @@ fn left_normal(points: &[Point]) -> [f64; 2] {
     [-dy / len, dx / len]
 }
 
+/// The value an angle grip ends at: the value it began at, turned by the pointer's angle since the
+/// drag began, in 15 degree steps unless Alt is held, and kept within the grip's range.
+fn turned_value(first: f64, start: f64, angle: f64, alt: bool, value: &ValueHandle) -> f64 {
+    let turned = (angle - start + 540.0).rem_euclid(360.0) - 180.0;
+    let raw = first + turned;
+    let stepped = if alt {
+        raw
+    } else {
+        (raw / value.step).round() * value.step
+    };
+    stepped.clamp(value.min, value.max)
+}
+
 /// Moves the point `index` of the object's `key` input to `to`, as one undo step. For a path of a
 /// railing or stair, the points mover (the F10 points) does it, so the object is made again from
 /// its path.
@@ -632,9 +645,7 @@ impl Curva {
         Some((centre, per_metre))
     }
 
-    /// Draws an angle grip beside its anchor, and runs its drag: the value follows the pointer's angle
-    /// around the anchor in plan, in 15 degree steps unless Alt is held. It is written as one undo step
-    /// on release.
+    /// Draws an angle grip beside its anchor; its drag turns the value, written once on release.
     fn paint_angle_grip(
         &mut self,
         ui: &egui::Ui,
@@ -657,42 +668,45 @@ impl Curva {
         };
         let centre = anchor_point(points, value.anchor);
         let grip_at = point_along(points, value, unit_mm, value.offset_mm);
-        let (Some(middle), Some(grip)) = (screen(centre), screen(grip_at)) else {
+        let Some(grip) = screen(grip_at) else {
             return;
         };
-        // The angle in plan: the screen's y runs down, plan's y runs up.
-        let angle_of =
-            |pos: egui::Pos2| (-(pos.y - middle.y)).atan2(pos.x - middle.x).to_degrees() as f64;
+        // The angle where the pointer's sight meets the plane through the base, so 3D holds too.
+        let plane = CPlane {
+            origin: centre,
+            ..CPlane::WORLD_XY
+        };
+        let camera = &self.panes[pane].camera;
+        let angle_of = |pos: egui::Pos2| -> Option<f64> {
+            let screen = [(pos.x - rect.min.x) as f64, (pos.y - rect.min.y) as f64];
+            let p = camera.plane_point(screen, size, &plane)?;
+            Some((p[1] - centre[1]).atan2(p[0] - centre[0]).to_degrees())
+        };
         let id = egui::Id::new(("object angle grip", object, index));
         let hit = egui::Rect::from_center_size(grip, egui::vec2(18.0, 18.0));
         let response = ui.interact(hit, id, egui::Sense::drag());
         if response.drag_started()
             && let Some(pos) = response.interact_pointer_pos()
+            && let Some(start) = angle_of(pos)
         {
             self.frames.object_angle_drag = Some(crate::object_handles::AngleDrag {
                 pane,
                 object,
                 index,
-                start: angle_of(pos),
+                start,
                 first: stored,
                 now: stored,
             });
         }
         let alt = ui.input(|i| i.modifiers.alt);
         if let Some(pos) = ui.input(|i| i.pointer.interact_pos())
+            && let Some(angle) = angle_of(pos)
             && let Some(drag) = self.frames.object_angle_drag.as_mut()
             && drag.pane == pane
             && drag.object == object
             && drag.index == index
         {
-            let turned = (angle_of(pos) - drag.start + 540.0).rem_euclid(360.0) - 180.0;
-            let raw = drag.first + turned;
-            let stepped = if alt {
-                raw
-            } else {
-                (raw / value.step).round() * value.step
-            };
-            drag.now = stepped.clamp(value.min, value.max);
+            drag.now = turned_value(drag.first, drag.start, angle, alt, value);
         }
         let painter = grips::handle_painter(ui, rect);
         painter.circle_filled(grip, 5.0, grips::dimension_colour(ui));
@@ -902,5 +916,14 @@ mod tests {
             .expect("top");
         assert!((top[2] - 2.7).abs() < 1e-9);
         assert!(((COLUMN_HEIGHT.read)(object) - 2700.0).abs() < 1e-6);
+    }
+
+    /// An angle grip turns in 15 degree steps, free with Alt, and a drag across 180 degrees turns the
+    /// short way round.
+    #[test]
+    fn an_angle_grip_steps_in_fifteens_unless_alt_is_held() {
+        assert_eq!(turned_value(0.0, 0.0, 20.0, false, &COLUMN_ROLL), 15.0);
+        assert_eq!(turned_value(0.0, 0.0, 20.0, true, &COLUMN_ROLL), 20.0);
+        assert_eq!(turned_value(0.0, 170.0, -170.0, true, &COLUMN_ROLL), 20.0);
     }
 }
