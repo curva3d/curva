@@ -86,6 +86,8 @@ pub enum Refusal {
     NotAnOpoObject,
     /// It holds a value of another kind under this key (a number where a yes or no is).
     OtherKind,
+    /// Its type does not declare this setting, so it is not written.
+    NotDeclared,
 }
 
 /// What a set-all does, or would do: how many objects take the value, and which are refused.
@@ -104,7 +106,20 @@ impl Report {
         let count = |reason| self.refused.iter().filter(|(_, r)| *r == reason).count();
         (count(Refusal::NotAnOpoObject), count(Refusal::OtherKind))
     }
+
+    /// How many were refused because their type does not declare the setting.
+    #[must_use]
+    pub fn not_declared(&self) -> usize {
+        self.refused
+            .iter()
+            .filter(|(_, r)| *r == Refusal::NotDeclared)
+            .count()
+    }
 }
+
+/// The type's default for a setting of an object, or `None` when the object's type does not
+/// declare it. Supplied by the caller, which knows the library.
+pub type DefaultOf<'a> = dyn Fn(&OpoObject) -> Option<Value> + 'a;
 
 /// The kind of a JSON value, so a number and a yes-or-no are not mixed under one key.
 fn kind(value: &Value) -> u8 {
@@ -119,54 +134,75 @@ fn kind(value: &Value) -> u8 {
 }
 
 impl Document {
-    /// What [`Document::set_many_value`] would do, without changing anything.
+    /// What [`Document::set_many_value`] would do, without changing anything. An object takes the
+    /// value only when its type declares the setting (`default_of` gives its default); a value
+    /// equal to that default is not stored, as the Properties panel stores it.
     #[must_use]
     pub fn plan_many_value(
         &self,
         ids: &[u64],
         key: &str,
         value: &Value,
+        default_of: &DefaultOf<'_>,
     ) -> (Report, Vec<(u64, OpoObject)>) {
         let mut report = Report::default();
         let mut changes = Vec::new();
         for &id in ids {
-            match self.opo_object(id) {
-                None => report.refused.push((id, Refusal::NotAnOpoObject)),
-                Some(object)
-                    if object
-                        .values
-                        .get(key)
-                        .is_some_and(|old| kind(old) != kind(value)) =>
-                {
-                    report.refused.push((id, Refusal::OtherKind));
-                }
-                Some(object) => {
-                    let mut object = object.clone();
-                    object.values.insert(key.to_owned(), value.clone());
-                    changes.push((id, object));
-                }
+            let Some(object) = self.opo_object(id) else {
+                report.refused.push((id, Refusal::NotAnOpoObject));
+                continue;
+            };
+            let Some(default) = default_of(object) else {
+                report.refused.push((id, Refusal::NotDeclared));
+                continue;
+            };
+            if object
+                .values
+                .get(key)
+                .is_some_and(|old| kind(old) != kind(value))
+            {
+                report.refused.push((id, Refusal::OtherKind));
+                continue;
             }
+            let mut object = object.clone();
+            if *value == default {
+                object.values.remove(key);
+            } else {
+                object.values.insert(key.to_owned(), value.clone());
+            }
+            changes.push((id, object));
         }
         report.changed = changes.len();
         (report, changes)
     }
 
-    /// Sets `key` to `value` on each selected OPO object, as one undo step. An object is refused,
-    /// and left as it is, when it is not an OPO object, or when it already holds a value of
-    /// another kind under `key`. Nothing changes when nothing is accepted.
-    pub fn set_many_value(&mut self, ids: &[u64], key: &str, value: &Value) -> Report {
+    /// Sets `key` to `value` on each selected OPO object that declares it, as one undo step. The
+    /// others are refused and left as they are, with the reason in the report.
+    pub fn set_many_value(
+        &mut self,
+        ids: &[u64],
+        key: &str,
+        value: &Value,
+        default_of: &DefaultOf<'_>,
+    ) -> Report {
         let before = self.state.clone();
-        let report = self.apply_many_value(ids, key, value);
+        let report = self.apply_many_value(ids, key, value, default_of);
         if self.state != before {
             self.record_change(before);
         }
         report
     }
 
-    /// As [`Document::set_many_value`], without recording an undo step: for a command, whose
-    /// run records its own step once it ends.
-    pub fn apply_many_value(&mut self, ids: &[u64], key: &str, value: &Value) -> Report {
-        let (report, changes) = self.plan_many_value(ids, key, value);
+    /// As [`Document::set_many_value`], without recording an undo step: for a command, whose run
+    /// records its own step once it ends.
+    pub fn apply_many_value(
+        &mut self,
+        ids: &[u64],
+        key: &str,
+        value: &Value,
+        default_of: &DefaultOf<'_>,
+    ) -> Report {
+        let (report, changes) = self.plan_many_value(ids, key, value, default_of);
         for (id, object) in changes {
             self.replace_shape(id, Shape::Opo(object));
         }
@@ -214,6 +250,11 @@ pub fn stored_value(
 
 #[cfg(test)]
 mod tests {
+    /// Every object declares every setting, with no default that a value equals.
+    fn any_default(_: &crate::opo::OpoObject) -> Option<serde_json::Value> {
+        Some(serde_json::Value::Null)
+    }
+
     use super::*;
     use crate::opo::OpoObject;
     use serde_json::json;
@@ -256,7 +297,7 @@ mod tests {
         let mut doc = Document::default();
         let a = doc.add_opo(wall(json!({"thickness": 200.0})));
         let b = doc.add_opo(wall(json!({"thickness": 300.0})));
-        let report = doc.set_many_value(&[a, b], "thickness", &json!(250.0));
+        let report = doc.set_many_value(&[a, b], "thickness", &json!(250.0), &any_default);
         assert_eq!(
             report,
             Report {
@@ -277,7 +318,12 @@ mod tests {
         let wall_id = doc.add_opo(wall(json!({"load_bearing": true})));
         let other = doc.add_opo(wall(json!({"load_bearing": "yes"})));
         let missing = 999_999;
-        let report = doc.set_many_value(&[wall_id, other, missing], "load_bearing", &json!(false));
+        let report = doc.set_many_value(
+            &[wall_id, other, missing],
+            "load_bearing",
+            &json!(false),
+            &any_default,
+        );
         assert_eq!(report.changed, 1);
         assert_eq!(
             report.refused,
@@ -293,7 +339,7 @@ mod tests {
     fn a_plan_changes_nothing() {
         let mut doc = Document::default();
         let a = doc.add_opo(wall(json!({"thickness": 200.0})));
-        let (report, changes) = doc.plan_many_value(&[a], "thickness", &json!(250.0));
+        let (report, changes) = doc.plan_many_value(&[a], "thickness", &json!(250.0), &any_default);
         assert_eq!(report.changed, 1);
         assert_eq!(changes.len(), 1);
         assert_eq!(doc.opo_object(a).unwrap().values["thickness"], json!(200.0));

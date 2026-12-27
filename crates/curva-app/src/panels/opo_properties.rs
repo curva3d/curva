@@ -6,8 +6,8 @@ use crate::panels::setting_units::Measure;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group, Input};
-use curva_architecture::library_versions::{self, VERSION_KEY};
-use curva_architecture::settings::{Parameter, current_parameters, parameters};
+use curva_architecture::library_versions;
+use curva_architecture::settings::{Parameter, declared};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
@@ -82,16 +82,40 @@ fn by_group(mut parameters: Vec<Parameter>) -> Vec<Parameter> {
     parameters
 }
 
-/// The parameters an object declares: the newest version's for an object built with it, the
-/// bundled (older) version's for any other.
-fn declared(opo: &OpoObject) -> Vec<Parameter> {
-    let current =
-        opo.values.get(VERSION_KEY).and_then(Value::as_str) == Some(library_versions::CURRENT);
-    if current {
-        current_parameters(&opo.opo_type)
-    } else {
-        parameters(&opo.opo_type)
-    }
+/// The rows of several objects: each setting every one of them declares, with the value they share
+/// (an object that stores none has its type's default for it) or that they vary in. The row's
+/// label and kind come from the setting's declaration. Layers are not rows.
+fn several_rows(
+    objects: &[&OpoObject],
+) -> Vec<(
+    String,
+    String,
+    String,
+    curva_document::multi_edit::Shared<Value>,
+)> {
+    let declared_by: Vec<Vec<Parameter>> = objects.iter().map(|o| declared(o)).collect();
+    let Some(first) = declared_by.first() else {
+        return Vec::new();
+    };
+    first
+        .iter()
+        .filter(|p| {
+            declared_by
+                .iter()
+                .all(|list| list.iter().any(|q| q.name == p.name))
+        })
+        .filter_map(|p| {
+            let values = objects.iter().zip(&declared_by).map(|(object, list)| {
+                object.values.get(&p.name).cloned().unwrap_or_else(|| {
+                    list.iter()
+                        .find(|q| q.name == p.name)
+                        .map_or(Value::Null, |q| q.default.clone())
+                })
+            });
+            let shared = curva_document::multi_edit::shared(values)?;
+            Some((p.name.clone(), p.label.clone(), p.kind.clone(), shared))
+        })
+        .collect()
 }
 
 /// A group's heading in Properties.
@@ -478,18 +502,13 @@ impl Curva {
     /// object's panel is, and a text setting is typed the same way. A setting the objects differ
     /// in shows "varies" until it is typed. Each typed change is one undo step.
     pub(crate) fn multi_rows(&mut self, ui: &mut egui::Ui, ids: &[u64]) {
-        let (placed, rows, declared_here) = {
+        let (placed, rows) = {
             let objects: Vec<&OpoObject> = ids
                 .iter()
                 .filter_map(|id| self.doc.opo_object(*id))
                 .collect();
-            let declared_here = objects.first().map(|o| declared(o)).unwrap_or_default();
             let placed = curva_document::multi_edit::placement(&self.doc, ids);
-            (
-                placed,
-                curva_document::multi_edit::shared_values(&objects),
-                declared_here,
-            )
+            (placed, several_rows(&objects))
         };
         if let Some(level) = &placed.level {
             let text = match level {
@@ -506,18 +525,12 @@ impl Curva {
             let label = self.text.render(&Message::new("ui.multi.level"));
             ui.label(format!("{label}: {text}"));
         }
-        for (key, value) in rows {
-            // Only the settings the objects declare are rows; an internal key is not one.
-            let Some(parameter) = declared_here.iter().find(|p| p.name == key) else {
-                continue;
-            };
-            let label = parameter.label.clone();
-            let kind = Some(parameter.kind.clone());
+        for (key, label, kind, value) in rows {
             let shown = match &value {
                 curva_document::multi_edit::Shared::Same(v) => v.clone(),
                 curva_document::multi_edit::Shared::Varies => serde_json::Value::Null,
             };
-            self.multi_row(ui, ids, &key, &label, kind.as_deref(), &shown);
+            self.multi_row(ui, ids, &key, &label, Some(&kind), &shown);
         }
     }
 
@@ -537,13 +550,16 @@ impl Curva {
         ui.horizontal(|ui| {
             ui.label(label);
             match kind {
-                Some(kind @ ("length" | "number" | "angle")) => {
+                // A number the objects differ in is not shown as 0: it is a typed row with the word.
+                Some(kind @ ("length" | "number" | "angle")) if shown.is_number() => {
                     let measure = Measure::of(kind, unit);
                     let key_id = ui.make_persistent_id(("multi-number", key));
                     let kept = shown.as_f64().unwrap_or(0.0);
                     if let Some(number) = measure.edit(ui, key_id, kept, &(-1e9..=1e9), 0.01) {
+                        let default_of =
+                            |o: &OpoObject| curva_architecture::settings::default_of(o, key);
                         self.doc
-                            .set_many_value(ids, key, &serde_json::json!(number));
+                            .set_many_value(ids, key, &serde_json::json!(number), &default_of);
                     }
                 }
                 _ => {
@@ -566,7 +582,9 @@ impl Curva {
                             && let Ok(value) =
                                 curva_document::multi_edit::stored_value(k, text.trim(), unit)
                         {
-                            self.doc.set_many_value(ids, key, &value);
+                            let default_of =
+                                |o: &OpoObject| curva_architecture::settings::default_of(o, key);
+                            self.doc.set_many_value(ids, key, &value, &default_of);
                         }
                     }
                 }

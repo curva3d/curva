@@ -545,7 +545,10 @@ impl<R: Recipe> RecipeCommand<R> {
         for edit in made.edits {
             match edit {
                 Edit::SetValues(ids, key, value) => {
-                    doc.apply_many_value(&ids, &key, &value);
+                    let default_of = |opo: &curva_document::opo::OpoObject| {
+                        curva_architecture::settings::default_of(opo, &key)
+                    };
+                    doc.apply_many_value(&ids, &key, &value, &default_of);
                 }
                 Edit::Lock(ids) => {
                     doc.lock(&ids);

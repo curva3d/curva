@@ -11,6 +11,7 @@ use crate::Message;
 use crate::commands::arguments::*;
 use crate::recipe::{Context, Edit, Made, Recipe, StepDef, Value};
 use curva_document::multi_edit::stored_value;
+use curva_document::opo::OpoObject;
 
 /// `SetValue`: one value on several objects, in one undo step.
 #[derive(Default)]
@@ -38,7 +39,7 @@ impl Recipe for SetValue {
         let kinds: BTreeSet<String> = ids
             .iter()
             .filter_map(|id| cx.doc.opo_object(*id))
-            .flat_map(|object| curva_architecture::settings::parameters(&object.opo_type))
+            .flat_map(|object| curva_architecture::settings::declared(object))
             .filter(|parameter| parameter.name == key)
             .map(|parameter| parameter.kind)
             .collect();
@@ -59,7 +60,8 @@ impl Recipe for SetValue {
         };
         let value = stored_value(&kind, typed, unit)
             .map_err(|why| Message::with("error.setvalue.bad_value", vec![why]))?;
-        let (report, _) = cx.doc.plan_many_value(&ids, key, &value);
+        let default_of = |opo: &OpoObject| curva_architecture::settings::default_of(opo, key);
+        let (report, _) = cx.doc.plan_many_value(&ids, key, &value, &default_of);
         let (not_objects, other_kind) = report.refused_counts();
         Ok(Made {
             message: Some(Message::with(
@@ -69,6 +71,7 @@ impl Recipe for SetValue {
                     ids.len().to_string(),
                     not_objects.to_string(),
                     other_kind.to_string(),
+                    report.not_declared().to_string(),
                 ],
             )),
             edits: vec![Edit::SetValues(ids, key.to_owned(), value)],
@@ -102,10 +105,11 @@ mod tests {
         let b = doc.add_opo(wall(2.7));
         doc.select(&[a, b]);
         let unit = doc.state().unit;
-        run(&mut doc, &["SetValue", "unconnected_height", "3000"]);
-        // Typed 3000 in the model's unit: 3000 mm is 3 m, and 3000 m is 3000 m; the stored metres
-        // follow the model's unit, never the typed number alone.
-        let expected = 3000.0 * unit.millimetres() / 1000.0;
+        run(&mut doc, &["SetValue", "unconnected_height", "2500"]);
+        // Typed 2500 in the model's unit: 2500 mm is 2.5 m, and 2500 m is 2500 m; the stored metres
+        // follow the model's unit, never the typed number alone. (2500 is not the 3 m default, so
+        // it is stored.)
+        let expected = 2500.0 * unit.millimetres() / 1000.0;
         assert_eq!(
             doc.opo_object(a).unwrap().values["unconnected_height"],
             json!(expected)
@@ -162,6 +166,41 @@ mod tests {
         );
         assert!(stored_value("boolean", "maybe", Unit::Metres).is_err());
         assert!(stored_value("curve_loop", "1", Unit::Metres).is_err());
+    }
+
+    #[test]
+    fn two_walls_take_a_height_and_a_door_does_not_and_one_undo_takes_both_back() {
+        let mut doc = Document::default();
+        let a = doc.add_opo(wall(0.2));
+        let b = doc.add_opo(wall(0.3));
+        let door = doc.add_opo(OpoObject::new(curva_architecture::doors::DOOR_TYPE));
+        doc.select(&[a, b, door]);
+        let unit = doc.state().unit;
+        run(&mut doc, &["SetValue", "unconnected_height", "2800"]);
+        let expected = 2800.0 * unit.millimetres() / 1000.0;
+        assert_eq!(
+            doc.opo_object(a).unwrap().values["unconnected_height"],
+            json!(expected)
+        );
+        assert_eq!(
+            doc.opo_object(b).unwrap().values["unconnected_height"],
+            json!(expected)
+        );
+        assert!(
+            !doc.opo_object(door)
+                .unwrap()
+                .values
+                .contains_key("unconnected_height")
+        );
+        doc.undo();
+        assert_eq!(
+            doc.opo_object(a).unwrap().values["unconnected_height"],
+            json!(0.2)
+        );
+        assert_eq!(
+            doc.opo_object(b).unwrap().values["unconnected_height"],
+            json!(0.3)
+        );
     }
 
     #[test]
