@@ -321,7 +321,14 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
     squares.extend(crate::roof_square::laid_cuts(&bodies, &skylights));
     let (bodies, missing) =
         crate::roof_square::apply(bodies, &cuts, &skylights, unit).map_err(failed)?;
-    if missing > 0 {
+    // The command bar hears of a rise in the openings off the roof once: when a change makes the number
+    // go up for this roof, not on each rebuild that finds the same number.
+    thread_local! {
+        static OFF_ROOF: std::cell::RefCell<std::collections::HashMap<u64, usize>> =
+            std::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    let before = OFF_ROOF.with(|off| off.borrow_mut().insert(id, missing).unwrap_or(0));
+    if missing > before {
         let text =
             format!("{missing} roof openings no longer lie on the roof, so they are left out");
         curva_document::log_file::say("ui.roof.openings_gone", vec![missing.to_string()], &text);
