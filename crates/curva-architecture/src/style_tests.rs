@@ -750,3 +750,19 @@ fn a_style_value_follows_the_style_unless_the_object_typed_its_own() {
     assert!(doc.undo());
     assert_eq!(frame(&doc, plain), None, "one undo takes the style value back");
 }
+
+#[test]
+fn renaming_a_style_renames_it_on_its_members_in_one_undo_step() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(layered_record("wall", "Brick", 0.2)));
+    let id = layered_member(&mut doc, crate::walls::WALL_TYPE, "Brick", serde_json::json!([]));
+    let name = |doc: &curva_document::Document| {
+        doc.opo_object(id).expect("there").style.as_ref().map(|s| s.name.clone())
+    };
+    let before = doc.state().clone();
+    assert_eq!(rename_style(&mut doc, "wall", "Brick", "Masonry"), Some(1));
+    doc.record_change(before);
+    assert_eq!(name(&doc).as_deref(), Some("Masonry"));
+    assert!(doc.undo());
+    assert_eq!(name(&doc).as_deref(), Some("Brick"), "one undo takes the rename back");
+}
