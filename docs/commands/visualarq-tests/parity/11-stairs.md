@@ -278,10 +278,10 @@ Lines: 83 done, 8 differ, 15 missing, 21 wait on OPO, 10 unsure.
 ## Gap check (check/stairs-gaps, top ebf62c62c)
 
 Still missing, small first:
-- **Spiral stair button:** the spiral is a mode of the Stair command, so there is no button for it. Which button, and whether it starts the mode, is a choice to make. Small.
+- **Spiral stair button:** decided: no button of its own. The spiral is a choice inside Stair, like L and U.
 - **Right-click Properties:** no Properties entry in the right-click menu for a stair (`selection_menu.rs`). Shared with doors, windows, openings and railings. Small to medium.
-- **Spiral comfort and plan:** the walking-line rule and the UP are done; DN from the floor above waits on `check/stairs-plan-labels`, not in this line. Medium.
-- **Free height and slab thickness for the clearance contour:** starting values to try in VisualARQ. Small once the values are known.
+- **Spiral comfort and plan:** the walking-line rule and the UP are done. DN from the floor above is ported to `check/stairs-dn` (`d2cb0fede`), content only.
+- **Clearance contour values:** decided on `check/stairs-clearance` (`b054b86c0`): free height 2000 mm above the walking line, and the slab's own thickness when one is cut for the stair, 200 mm otherwise. Both are our own values, not VisualARQ's.
 
 Waits on OPO: a landing made of steps (the winders, OPO issue 205), and the column and cut lines of the spiral plan, which the lane checks in a picture.
 
