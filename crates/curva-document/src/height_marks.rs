@@ -314,11 +314,12 @@ impl crate::Document {
     ) -> Option<crate::annotation::Text> {
         let content = self.height_words(point, options)?;
         let [x, y] = self.work_plane();
+        let (dx, dy) = number_offset(height);
         Some(crate::annotation::Text {
             heading_rows: 0,
             total_rows: 0,
             content,
-            origin: point,
+            origin: in_plane(point, [x, y], dx, dy),
             x,
             y,
             height,
@@ -502,12 +503,37 @@ mod basement_tests {
 
 /// The symbol's size as a share of the mark's text height: its width and height both.
 const SYMBOL_SHARE: f64 = 0.6;
+/// The gap between the symbol's base and the number, as a share of the text height.
+const GAP_SHARE: f64 = 0.25;
 
-/// Adds a height mark's symbol to what its text draws: a triangle with its tip on the text's
-/// origin, filled for a finished floor and open for a raw one. The symbol is sized from the text's
-/// own height, so it keeps its size on the page at any scale as the text does, and nothing is stored
-/// for it: it is worked out here, each time it is drawn. `drawing` is returned unchanged for an
-/// annotation that is not a mark.
+/// The symbol's size, from the text's height.
+#[must_use]
+pub fn symbol_size(height: f64) -> f64 {
+    height * SYMBOL_SHARE
+}
+
+/// Where the number's origin sits from the mark's point, in the work plane: left of the symbol by
+/// half its size, and above its base by a gap, so the number is clear of the triangle.
+#[must_use]
+pub fn number_offset(height: f64) -> (f64, f64) {
+    (-symbol_size(height) / 2.0, symbol_size(height) + height * GAP_SHARE)
+}
+
+/// The point `u` along the plane's first axis and `v` along its second, from `point`.
+fn in_plane(
+    point: curva_kernel::Point,
+    axes: [curva_kernel::Point; 2],
+    u: f64,
+    v: f64,
+) -> curva_kernel::Point {
+    std::array::from_fn(|i| point[i] + axes[0][i] * u + axes[1][i] * v)
+}
+
+/// Adds a height mark's symbol to what its text draws: a triangle with its tip on the mark's point
+/// and its base above it, filled for a finished floor and open for a raw one. The symbol is worked
+/// out each time it is drawn, from the text's height, so nothing is stored for it and it keeps its
+/// size with the text. The number sits above the base, clear of the triangle. `drawing` is returned
+/// unchanged for an annotation that is not a mark.
 #[must_use]
 pub fn with_symbol(
     drawing: crate::shape::AnnotationDrawing,
@@ -517,15 +543,14 @@ pub fn with_symbol(
     let crate::annotation::Annotation::Text(text) = annotation else {
         return drawing;
     };
-    let Some((_, options)) = read(user_text) else {
+    let Some((point, options)) = read(user_text) else {
         return drawing;
     };
-    let size = text.height * SYMBOL_SHARE;
-    let [tip_x, tip_y, tip_z] = text.origin;
-    let corners = triangle([tip_x, tip_y], size, size);
-    let points: Vec<curva_kernel::Point> = corners[..3]
+    let size = symbol_size(text.height);
+    let axes = [text.x, text.y];
+    let points: Vec<curva_kernel::Point> = triangle([0.0, 0.0], size, size)[..3]
         .iter()
-        .map(|p| [p[0], p[1], tip_z])
+        .map(|p| in_plane(point, axes, p[0], p[1]))
         .collect();
     let Ok(curve) = curva_kernel::Curve::polyline(points, true) else {
         return drawing;
@@ -536,4 +561,66 @@ pub fn with_symbol(
     }
     drawing.lines.push(curve);
     drawing
+}
+
+#[cfg(test)]
+mod symbol_tests {
+    use super::{MarkOptions, model_length, user_text, with_symbol};
+    use crate::Document;
+    use crate::annotation::Annotation;
+
+    /// The mark at 1:`denominator` on a millimetre model: a 3.5 mm text, 3.45 m up.
+    fn check(denominator: f64, filled: bool) {
+        let mut doc = Document::default();
+        let height = model_length(3.5, denominator, 1.0);
+        let size = height * 0.6;
+        let point = [1000.0, 2000.0, 3450.0];
+        let options = MarkOptions {
+            plan: false,
+            absolute: false,
+            decimals: 2,
+            filled,
+            zero: None,
+        };
+        let text = doc
+            .height_mark_text(point, options, height)
+            .expect("a mark");
+        // The number: left of the symbol's centre by half its size, above its base by a gap.
+        let number = [1000.0 - size / 2.0, 2000.0 + size + height * 0.25, 3450.0];
+        for i in 0..3 {
+            assert!((text.origin[i] - number[i]).abs() < 1e-6, "number axis {i}");
+        }
+        let text_map = user_text(point, options).into_iter().collect();
+        let drawing = with_symbol(
+            Default::default(),
+            &Annotation::Text(text.clone()),
+            &text_map,
+        );
+        let triangle = drawing.lines.last().expect("the symbol");
+        let corners = triangle.control_points().expect("a triangle");
+        // The tip is on the point; the base is `size` above it, `size` wide.
+        let expected = [
+            point,
+            [1000.0 - size / 2.0, 2000.0 + size, 3450.0],
+            [1000.0 + size / 2.0, 2000.0 + size, 3450.0],
+        ];
+        for (corner, want) in corners.iter().zip(expected) {
+            for i in 0..3 {
+                assert!((corner[i] - want[i]).abs() < 1e-6, "corner axis {i}");
+            }
+        }
+        // The number is above the base, so it clears the triangle.
+        assert!(text.origin[1] > 2000.0 + size);
+        assert_eq!(drawing.fills.len(), usize::from(filled));
+    }
+
+    #[test]
+    fn at_1_50_the_tip_base_and_number_are_placed_and_a_finished_floor_fills() {
+        check(50.0, true);
+    }
+
+    #[test]
+    fn at_1_100_the_tip_base_and_number_are_placed_and_a_raw_floor_is_open() {
+        check(100.0, false);
+    }
 }
