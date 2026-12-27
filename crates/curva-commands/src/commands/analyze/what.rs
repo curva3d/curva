@@ -125,6 +125,16 @@ fn annotation_described(a: &Annotation, doc: &curva_document::Document) -> Strin
         Annotation::ArcLength(a) => {
             format!("arc length dimension of {}", doc.length_text(a.value()))
         }
+        Annotation::Level(l) => {
+            let places = curva_document::annotation::level_places(
+                doc.state().unit,
+                &curva_document::annotation::standard_styles(false)[1],
+            );
+            format!(
+                "level {}",
+                curva_document::annotation::level_text(l.height(), places)
+            )
+        }
         Annotation::Leader(l) => {
             format!("leader \"{}\"", l.content.replace('\n', " "))
         }

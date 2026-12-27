@@ -1,0 +1,138 @@
+//! Level marks: a point's height above the model's zero, read from the point itself, so the mark
+//! follows when the object the point is tied to moves.
+
+#[allow(clippy::wildcard_imports)]
+use super::*;
+use crate::Unit;
+use crate::units::rounded_text;
+
+/// The length of a level mark's shelf, in arrow sizes from its base.
+const SHELF: f64 = 6.0;
+
+/// A level mark: a triangle whose tip is on a point, a shelf beside it, and its height written
+/// above the shelf. The height is the point's Z in the model's unit, measured from the project
+/// zero, so it is always the model's own number.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LevelMark {
+    /// The point marked. When it is tied to an object, it moves with the object.
+    pub point: Point,
+    /// The direction the shelf and the text run along, of length 1.
+    pub x: Point,
+    /// The direction up from the point to the shelf, of length 1.
+    pub y: Point,
+    /// The annotation style it takes its looks from, by id.
+    #[serde(default)]
+    pub style: u64,
+}
+
+/// The decimal places a level shows: none in millimetres and three in metres (as Rhino's levels),
+/// and the style's linear resolution in other units.
+#[must_use]
+pub fn level_places(unit: Unit, style: &AnnotationStyle) -> usize {
+    match unit {
+        Unit::Millimetres => 0,
+        Unit::Metres => 3,
+        Unit::Feet | Unit::Inches => style.linear_resolution(),
+    }
+}
+
+/// A height as a level shows it: rounded by `units::rounded_text`, with `+` above zero. A height
+/// that rounds to zero, or below it (which shows its own `-`), has no `+`.
+///
+/// Hand-worked example: 3000 mm to no places is `3000`, so `+3000`; 3.0 m to three places is
+/// `3.000`, so `+3.000`; -0.25 m to three places is `-0.250`, which keeps its `-`.
+#[must_use]
+pub fn level_text(height: f64, places: usize) -> String {
+    let shown = rounded_text(height, places);
+    let has_digit = shown.chars().any(|c| c.is_ascii_digit() && c != '0');
+    if has_digit && !shown.starts_with('-') {
+        format!("+{shown}")
+    } else {
+        shown
+    }
+}
+
+impl LevelMark {
+    /// The height it reads, in the model's unit, from the project zero.
+    #[must_use]
+    pub fn height(&self) -> f64 {
+        self.point[2]
+    }
+
+    pub(super) fn transformed(
+        &self,
+        point: &dyn Fn(Point) -> Point,
+        direction: &dyn Fn(Point) -> Point,
+    ) -> Self {
+        Self {
+            point: point(self.point),
+            x: direction(self.x),
+            y: direction(self.y),
+            ..self.clone()
+        }
+    }
+
+    /// Its triangle, shelf and text, with sizes from `style` scaled by `scale`. The text is
+    /// `shown`, and sits on the shelf's start, reading along it.
+    #[must_use]
+    pub fn parts(&self, style: &AnnotationStyle, scale: f64, shown: String) -> DimensionParts {
+        let size = style.arrow_size() * scale;
+        let shoulder = plus(self.point, self.y, size);
+        let left = plus(shoulder, self.x, -size / 2.0);
+        let right = plus(shoulder, self.x, size / 2.0);
+        let shelf_end = plus(left, self.x, SHELF * size);
+        DimensionParts {
+            lines: vec![(left, shelf_end)],
+            arrows: vec![[self.point, left, right]],
+            text: Text {
+                content: shown,
+                origin: plus(left, self.y, style.text_gap() * scale),
+                x: self.x,
+                y: self.y,
+                height: style.text_height * scale,
+                font: style.font.clone(),
+                align: TextAlign::Left,
+                style: self.style,
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_level_reads_its_height_with_a_sign_and_the_units_places() {
+        // 3000 mm in a millimetre model: 0 places, so "3000", with "+" = "+3000".
+        assert_eq!(
+            level_text(3000.0, level_places(Unit::Millimetres, &standard(false))),
+            "+3000"
+        );
+        // 3.0 m in a metre model: 3 places, so "3.000", with "+" = "+3.000".
+        assert_eq!(
+            level_text(3.0, level_places(Unit::Metres, &standard(false))),
+            "+3.000"
+        );
+        // -0.25 m: rounds to -0.250 (a tie would go away from zero), keeps its "-".
+        assert_eq!(level_text(-0.25, 3), "-0.250");
+        // Exactly zero, or rounding to zero, has no sign.
+        assert_eq!(level_text(0.0, 3), "0.000");
+        assert_eq!(level_text(0.4, 0), "0");
+    }
+
+    #[test]
+    fn a_level_height_is_the_points_z() {
+        let mark = LevelMark {
+            point: [4.0, 5.0, 3.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: 0,
+        };
+        assert!((mark.height() - 3.0).abs() < 1e-12);
+    }
+
+    fn standard(imperial: bool) -> AnnotationStyle {
+        standard_styles(imperial).remove(1)
+    }
+}
