@@ -10,7 +10,9 @@ use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::{doors, slabs, walls, windows};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
-use curva_document::schedule::{self, FIELDS_KEY, GROUP_KEY, HEADING_KEY, KINDS_KEY};
+use curva_document::schedule::{
+    self, FIELDS_KEY, GROUP_KEY, HEADING_KEY, KINDS_KEY, LEVEL_FILTER_KEY,
+};
 use curva_document::schedule::{SCHEDULE_KEY, TABLE_KEY, TOTALS_KEY, View};
 
 /// The option that puts a totals line at the foot of the table, on by default.
@@ -19,6 +21,8 @@ const TOTALS: &str = "Totals";
 const HEADING: &str = "Heading";
 /// The option that puts objects of one size and level in one row, with their count and numbers.
 const GROUP: &str = "Group";
+/// The option that lists only the objects on one level, by its name. Empty lists every level.
+const LEVEL: &str = "Level";
 /// The option that gives a number to each listed object that has none. Numbers already given stay.
 const NUMBER: &str = "Number";
 /// The option that names the kind of table. It is asked for first, so the table is not placed and
@@ -67,10 +71,10 @@ fn kind_of(name: &str) -> Kind {
 }
 
 /// The user text that marks a table and keeps its view of the model.
-fn marks(kind: &Kind, list: &str, options: [bool; 3]) -> Vec<(String, String)> {
+fn marks(kind: &Kind, list: &str, options: [bool; 3], level: &str) -> Vec<(String, String)> {
     let flag = |on: bool| String::from(if on { "1" } else { "0" });
     let kinds = format!("{}={}", kind.label, kind.type_key);
-    vec![
+    let mut marks = vec![
         (TABLE_KEY.to_owned(), "1".to_owned()),
         (SCHEDULE_KEY.to_owned(), kind.schedule.to_owned()),
         (KINDS_KEY.to_owned(), kinds),
@@ -78,7 +82,11 @@ fn marks(kind: &Kind, list: &str, options: [bool; 3]) -> Vec<(String, String)> {
         (HEADING_KEY.to_owned(), flag(options[0])),
         (TOTALS_KEY.to_owned(), flag(options[1])),
         (GROUP_KEY.to_owned(), flag(options[2])),
-    ]
+    ];
+    if !level.is_empty() {
+        marks.push((LEVEL_FILTER_KEY.to_owned(), level.to_owned()));
+    }
+    marks
 }
 
 /// The recipe.
@@ -91,6 +99,7 @@ impl Recipe for Table {
         OptionDef::toggle(TOTALS, true),
         OptionDef::toggle(HEADING, true),
         OptionDef::toggle(GROUP, false),
+        OptionDef::name(LEVEL, ""),
         OptionDef::name(NUMBER, "Off"),
         OptionDef::name(KIND, DOORS),
     ];
@@ -102,7 +111,8 @@ impl Recipe for Table {
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::choice("prompt.table.kind", KIND, &KIND_WORDS),
-            StepDef::point("prompt.table.place").offering(&[TOTALS, HEADING, GROUP, NUMBER, KIND]),
+            StepDef::point("prompt.table.place")
+                .offering(&[TOTALS, HEADING, GROUP, LEVEL, NUMBER, KIND]),
         ]
     }
 
@@ -117,10 +127,12 @@ impl Recipe for Table {
         let height = usual_height(cx.doc);
         let kind = kind_of(&cx.name(KIND));
         let (heading, totals, group) = (cx.toggle(HEADING), cx.toggle(TOTALS), cx.toggle(GROUP));
+        let level = cx.name(LEVEL);
         let list = schedule::default_fields(kind.schedule);
         let kinds = format!("{}={}", kind.label, kind.type_key);
         let view = View {
             group,
+            level: &level,
             ..View::default()
         };
         let (content, heading_rows, total_rows) =
@@ -146,7 +158,7 @@ impl Recipe for Table {
         })));
         made.edits.push(Edit::UserText(vec![(
             0,
-            marks(&kind, list, [heading, totals, group]),
+            marks(&kind, list, [heading, totals, group], &level),
         )]));
         let mode = cx.name(NUMBER);
         if mode != "Off" {
@@ -162,5 +174,20 @@ impl Recipe for Table {
             }
         }
         Ok(made)
+    }
+}
+
+#[cfg(test)]
+mod level_tests {
+    use super::marks;
+    use curva_document::schedule::LEVEL_FILTER_KEY;
+
+    #[test]
+    fn a_level_chosen_for_a_table_is_kept_with_it() {
+        let kind = super::kind_of("Doors");
+        let chosen = marks(&kind, "", [true, true, false], "First floor");
+        assert!(chosen.contains(&(LEVEL_FILTER_KEY.to_owned(), "First floor".to_owned())));
+        let all = marks(&kind, "", [true, true, false], "");
+        assert!(!all.iter().any(|(key, _)| key == LEVEL_FILTER_KEY));
     }
 }
