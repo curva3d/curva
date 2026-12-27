@@ -1,4 +1,4 @@
-//! Leves, the named floors of a building (spec `docs/specs/levels.md`, #1258). A level has one
+//! Levels, the named floors of a building (spec `docs/specs/levels.md`, #1258). A level has one
 //! number, its height above the model's zero, in the model's unit. They are part of the model:
 //! saved with it, and undone with it. A model starts with none.
 
