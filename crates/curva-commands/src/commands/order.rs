@@ -188,6 +188,8 @@ pub(super) const ORDER: &[&str] = &[
     "BlockEdit",
     "ExplodeBlock",
     "ReplaceBlock",
+    "RenameBlock",
+    "CountBlock",
     "SelBlockInstanceNamed",
     "Count",
     "ChangeLayer",
