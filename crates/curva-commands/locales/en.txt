@@ -1322,7 +1322,6 @@ prompt.textobject.text = Text to make
 prompt.textobject.font = Name of a font installed on this computer
 prompt.textobject.point = Start of the text
 prompt.textobject.height = Height <10>
-prompt.textobject.height_positive = The height must be more than zero. Height <10>
 done.textobject = Made {0} objects of text.
 files.all_supported = All supported files
 files.curva = Curva model

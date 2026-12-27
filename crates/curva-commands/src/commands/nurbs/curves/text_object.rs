@@ -61,16 +61,9 @@ impl Command for TextObject {
                     ..Request::new("prompt.textobject.height", Kind::Number)
                 })
             }
-            Some(Answer::Number(h)) if h <= 0.0 => {
-                // Refused with its reason, and asked again.
-                Step::Ask(Request {
-                    allow_empty: true,
-                    ..Request::new("prompt.textobject.height_positive", Kind::Number)
-                })
-            }
             Some(Answer::Number(_) | Answer::Empty) => {
                 let height = match answer {
-                    Some(Answer::Number(h)) => h,
+                    Some(Answer::Number(h)) if h > 0.0 => h,
                     _ => 10.0,
                 };
                 let font = curva_kernel::font_bytes(self.font.as_deref());
