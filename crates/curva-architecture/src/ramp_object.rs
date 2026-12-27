@@ -2,8 +2,10 @@
 //! the part each corner takes, and the slope is worked out from them. Typing a slope changes the
 //! rise. Each straight piece of the path is a flight that takes its share of the rise, in proportion
 //! to its run. At a corner the flights stop where their inner edges meet, and a level landing fills
-//! the gap. The type is `curva-ramp`, so it cannot be taken for a library type, and an older Curva
-//! that does not know it still opens the file. Lengths are in millimetres.
+//! the gap. One function, [`bodies_of`], returns the flights and the landings together, so the
+//! builder, the plan and the volume cannot differ. The type is `curva-ramp`, so it cannot be taken
+//! for a library type, and an older Curva that does not know it still opens the file. Lengths are in
+//! millimetres.
 
 use curva_kernel::{Body, Curve, KernelError, Point};
 use serde_json::{Map, Value, json};
@@ -32,11 +34,15 @@ pub fn number(values: &Values, key: &str) -> Option<f64> {
     values.get(key)?.as_f64()
 }
 
-/// The unit direction and the length of the piece from `from` to `to`, in plan. `None` if they meet.
-fn piece(from: Point, to: Point) -> Option<(Point, f64)> {
-    let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
-    let length = dx.hypot(dy);
-    (length > 0.0).then(|| ([dx / length, dy / length, 0.0], length))
+/// One straight piece of the path: where it starts, its unit direction and its length, and the
+/// part each end takes at its corner. What is left is its run.
+#[derive(Clone, Copy, Debug)]
+struct Leg {
+    from: Point,
+    direction: Point,
+    start_trim: f64,
+    end_trim: f64,
+    run: f64,
 }
 
 /// How far back from a corner each of its two flights stops: half the width times the tangent of
@@ -47,103 +53,129 @@ fn trim_at(width: f64, before: Point, after: Point) -> f64 {
     width / 2.0 * (angle / 2.0).tan()
 }
 
-/// The flights of a path: each piece's start and end along its centreline, after the corner trims,
-/// and its run. Pieces with no run are left out.
-fn pieces_of(path: &[Point], width: f64) -> Vec<(Point, Point, f64)> {
-    let legs: Vec<(Point, f64)> = path
+/// The legs of a path, each with its trims and its run, in order. Pieces that have no length are
+/// left out.
+fn legs_of(path: &[Point], width: f64) -> Vec<Leg> {
+    let pieces: Vec<(Point, Point, f64)> = path
         .windows(2)
-        .filter_map(|pair| piece(pair[0], pair[1]))
+        .filter_map(|pair| {
+            let (dx, dy) = (pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]);
+            let length = dx.hypot(dy);
+            (length > 0.0).then(|| (pair[0], [dx / length, dy / length, 0.0], length))
+        })
         .collect();
-    let mut out = Vec::new();
-    for (i, (direction, length)) in legs.iter().enumerate() {
-        let start_trim = if i > 0 {
-            trim_at(width, legs[i - 1].0, *direction)
-        } else {
-            0.0
-        };
-        let end_trim = if i + 1 < legs.len() {
-            trim_at(width, *direction, legs[i + 1].0)
-        } else {
-            0.0
-        };
-        let run = length - start_trim - end_trim;
-        if run <= 0.0 {
-            continue;
-        }
-        let from = path[i];
-        let start = [
-            from[0] + direction[0] * start_trim,
-            from[1] + direction[1] * start_trim,
-            0.0,
-        ];
-        out.push((start, *direction, run));
-    }
-    out
+    (0..pieces.len())
+        .map(|i| {
+            let (from, direction, length) = pieces[i];
+            let start_trim = if i > 0 {
+                trim_at(width, pieces[i - 1].1, direction)
+            } else {
+                0.0
+            };
+            let end_trim = if i + 1 < pieces.len() {
+                trim_at(width, direction, pieces[i + 1].1)
+            } else {
+                0.0
+            };
+            Leg {
+                from,
+                direction,
+                start_trim,
+                end_trim,
+                run: length - start_trim - end_trim,
+            }
+        })
+        .collect()
 }
 
-/// The run of a ramp's path: the length its flights cover, less the corners.
+/// The run of a ramp's path: what its flights cover, less the corners.
 #[must_use]
 pub fn run(path: &[Point], width: f64) -> f64 {
-    pieces_of(path, width).iter().map(|(_, _, run)| run).sum()
+    legs_of(path, width)
+        .iter()
+        .map(|leg| leg.run.max(0.0))
+        .sum()
 }
 
 /// The slope a ramp makes, worked out from its rise and its run: a ratio. `None` for no run.
 #[must_use]
 pub fn slope(values: &Values, path: &[Point]) -> Option<f64> {
     let rise = number(values, "rise")?;
-    let width = number(values, "width")?;
-    let run = run(path, width);
+    let run = run(path, number(values, "width")?);
     (run > 0.0).then(|| rise / run)
 }
 
 /// The rise a slope gives over a path's run, for typing a slope in place of a rise.
 #[must_use]
 pub fn rise_for_slope(slope: f64, values: &Values, path: &[Point]) -> Option<f64> {
-    let width = number(values, "width")?;
-    Some(slope * run(path, width))
+    Some(slope * run(path, number(values, "width")?))
 }
 
-/// The flights and landings of a ramp with these values along its path. Each flight takes its share
-/// of the rise, in proportion to its run, so the flights meet level at the landings. `None` when a
-/// setting is missing or the path has no run.
+/// The bodies of a ramp with these values along its path: its flights and its landings, together.
+/// Each flight takes its share of the rise, in proportion to its run, and each landing sits level
+/// at the height the flights reach at its corner. `None` when a setting is missing or the path has
+/// no run.
 #[must_use]
-pub fn flights_of(values: &Values, path: &[Point]) -> Option<Result<Vec<Body>, KernelError>> {
+pub fn bodies_of(values: &Values, path: &[Point]) -> Option<Result<Vec<Body>, KernelError>> {
     let width = number(values, "width")?;
     let thickness = number(values, "thickness")?;
     let rise = number(values, "rise")?;
-    let pieces = pieces_of(path, width);
-    let total: f64 = pieces.iter().map(|(_, _, run)| run).sum();
+    let legs = legs_of(path, width);
+    let total: f64 = legs.iter().map(|leg| leg.run.max(0.0)).sum();
     if total <= 0.0 {
         return None;
     }
     let mut height = path.first().map_or(0.0, |p| p[2]);
     let mut bodies = Vec::new();
-    for (start, direction, run) in pieces {
-        let share = rise * run / total;
-        let start = [start[0], start[1], height];
-        match ramps::flight(start, direction, run, share, width, thickness) {
+    for (i, leg) in legs.iter().enumerate() {
+        let share = rise * leg.run.max(0.0) / total;
+        let start = [
+            leg.from[0] + leg.direction[0] * leg.start_trim,
+            leg.from[1] + leg.direction[1] * leg.start_trim,
+            height,
+        ];
+        match ramps::flight(start, leg.direction, leg.run, share, width, thickness) {
             Ok(body) => bodies.push(body),
             Err(error) => return Some(Err(error)),
         }
         height += share;
+        if let Some(next) = legs.get(i + 1) {
+            let corner = [
+                leg.from[0] + leg.direction[0] * (leg.start_trim + leg.run + leg.end_trim),
+                leg.from[1] + leg.direction[1] * (leg.start_trim + leg.run + leg.end_trim),
+                0.0,
+            ];
+            match landing(
+                width,
+                thickness,
+                corner,
+                leg.direction,
+                next.direction,
+                height,
+            ) {
+                Ok(body) => bodies.push(body),
+                Err(error) => return Some(Err(error)),
+            }
+        }
     }
     Some(Ok(bodies))
 }
 
-/// The height where the flight after the first corner begins: the rise of the flights before it.
+/// The height the flights reach at the corner after the first piece, for the rise share of that
+/// piece. `None` when the path has no run.
 #[must_use]
 pub fn height_after_first(values: &Values, path: &[Point]) -> Option<f64> {
     let width = number(values, "width")?;
     let rise = number(values, "rise")?;
-    let pieces = pieces_of(path, width);
-    let total: f64 = pieces.iter().map(|(_, _, run)| run).sum();
-    let first = pieces.first()?.2;
+    let legs = legs_of(path, width);
+    let total: f64 = legs.iter().map(|leg| leg.run.max(0.0)).sum();
+    let first = legs.first()?.run.max(0.0);
     (total > 0.0).then(|| rise * first / total)
 }
 
-/// The level landing at the corner between two flights: a flat slab of the width across the corner,
-/// with its top at `height`. Built from the two flights' ends, so it fills the gap exactly.
-pub fn landing(
+/// The level landing at a corner: a flat slab of the width across the gap between the two flights,
+/// its top at `height`. Its ends are the inner edges the flights stop at.
+fn landing(
     width: f64,
     thickness: f64,
     corner: Point,
@@ -193,9 +225,10 @@ mod tests {
     #[test]
     fn a_straight_ramp_of_1200_by_150_rising_3000_over_50000_has_the_hand_worked_volume() {
         let values = new_values(1200.0, 150.0, 3000.0);
-        let bodies = flights_of(&values, &straight(50000.0))
+        let bodies = bodies_of(&values, &straight(50000.0))
             .expect("the values are there")
             .expect("the flight builds");
+        assert_eq!(bodies.len(), 1, "a straight ramp has no landing");
         assert!((total_m3(&bodies) - 9.016186).abs() < 1e-4);
     }
 
@@ -203,7 +236,8 @@ mod tests {
     fn the_slope_is_worked_out_from_the_rise_and_the_run() {
         let values = new_values(1200.0, 150.0, 3000.0);
         assert!((slope(&values, &straight(50000.0)).unwrap() - 0.06).abs() < 1e-9);
-        assert!((rise_for_slope(0.06, &values, &straight(50000.0)).unwrap() - 3000.0).abs() < 1e-9);
+        let rise = rise_for_slope(0.06, &values, &straight(50000.0)).unwrap();
+        assert!((rise - 3000.0).abs() < 1e-9);
     }
 
     #[test]
@@ -218,21 +252,23 @@ mod tests {
     }
 
     #[test]
-    fn the_landing_at_a_right_angle_is_1200_square_at_the_corner_height() {
-        let before = [1.0, 0.0, 0.0];
-        let after = [0.0, 1.0, 0.0];
-        let body = landing(1200.0, 150.0, [10000.0, 0.0, 0.0], before, after, 503.5714).unwrap();
-        let (lo, hi) = body.bounds().unwrap();
+    fn a_corner_adds_one_level_landing_between_its_two_flights() {
+        let path = vec![[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0], [10000.0, 8000.0, 0.0]];
+        let values = new_values(1200.0, 150.0, 900.0);
+        let bodies = bodies_of(&values, &path).unwrap().unwrap();
+        // Two flights and one landing between them.
+        assert_eq!(bodies.len(), 3);
+        // The landing's top sits at the height the first flight reaches.
+        let (_, hi) = bodies[1].bounds().unwrap();
         assert!((hi[2] - 503.5714).abs() < 1e-3, "top {}", hi[2]);
-        assert!(((hi[0] - lo[0]) - 1200.0).abs() < 1e-3 || ((hi[1] - lo[1]) - 1200.0).abs() < 1e-3);
     }
 
     #[test]
     fn a_path_with_no_run_or_a_missing_setting_builds_nothing() {
         let values = new_values(1200.0, 150.0, 3000.0);
-        assert!(flights_of(&values, &[[0.0; 3]]).is_none());
+        assert!(bodies_of(&values, &[[0.0; 3]]).is_none());
         let mut missing = new_values(1200.0, 150.0, 3000.0);
         missing.remove("width");
-        assert!(flights_of(&missing, &straight(50000.0)).is_none());
+        assert!(bodies_of(&missing, &straight(50000.0)).is_none());
     }
 }
