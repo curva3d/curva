@@ -17,6 +17,7 @@ pub(crate) mod lock_swap;
 pub(crate) mod match_properties;
 pub(crate) mod notes;
 pub(crate) mod object_colour;
+pub(crate) mod one_layer;
 pub(crate) mod print_width_command;
 pub(crate) mod purge;
 pub(crate) mod remove_from_group;
@@ -59,6 +60,10 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("ExplodeBlock", [], true, true, explode_block::ExplodeBlock),
     listed!("ReplaceBlock", [], true, true, replace_block::ReplaceBlock),
     listed!("ChangeLayer", [], true, true, change_layer::ChangeLayer),
+    listed!("OneLayerOff", [], true, true, one_layer::OneLayerOff),
+    listed!("OneLayerOn", [], true, true, one_layer::OneLayerOn),
+    listed!("OneLayerLock", [], true, true, one_layer::OneLayerLock),
+    listed!("SetLayerToObject", [], true, true, one_layer::SetLayerToObject),
     listed!(
         "MatchProperties",
         ["matchprop"],
