@@ -105,6 +105,55 @@ const FORMAT: &str = "curva-first-slice";
 /// The entry inside a `.curva` package that holds the model.
 const MODEL_ENTRY: &str = "model.json";
 
+/// The file's contents. Read whole when it can be; otherwise each object is read on its own, and
+/// one that cannot be read is left out and named, so the rest of the model still opens.
+fn read_contents(file: &mut serde_json::Value) -> Result<(FileContents, Vec<String>), FileError> {
+    if let Ok(contents) = FileContents::deserialize(&*file) {
+        return Ok((contents, Vec::new()));
+    }
+    let skipped = drop_unreadable_objects(file);
+    let contents = FileContents::deserialize(&*file).map_err(|e| FileError(e.to_string()))?;
+    Ok((contents, skipped))
+}
+
+/// Takes out of the file each object that cannot be read, and says what it was.
+fn drop_unreadable_objects(file: &mut serde_json::Value) -> Vec<String> {
+    let Some(objects) = file
+        .pointer_mut("/state/objects")
+        .and_then(serde_json::Value::as_array_mut)
+    else {
+        return Vec::new();
+    };
+    let mut skipped = Vec::new();
+    objects.retain(|value| match Object::deserialize(value) {
+        Ok(_) => true,
+        Err(error) => {
+            skipped.push(describe_unreadable(value, &error.to_string()));
+            false
+        }
+    });
+    skipped
+}
+
+/// An object's kind, layer and id as the file gives them, with the reason it could not be read.
+fn describe_unreadable(value: &serde_json::Value, reason: &str) -> String {
+    let kind = match value.get("shape") {
+        Some(serde_json::Value::String(name)) => name.clone(),
+        Some(serde_json::Value::Object(map)) => map.keys().next().cloned().unwrap_or_default(),
+        _ => "unknown".to_owned(),
+    };
+    let text = |key: &str| {
+        value
+            .get(key)
+            .map_or_else(|| "?".to_owned(), ToString::to_string)
+    };
+    format!(
+        "{kind} on layer {}, id {}: {reason}",
+        text("layer"),
+        text("id")
+    )
+}
+
 #[derive(Serialize, Deserialize)]
 struct FileContents {
     format: String,
@@ -137,6 +186,9 @@ struct Step {
 /// An open model.
 #[derive(Debug, Default)]
 pub struct Document {
+    /// The objects that could not be read when the file was opened, each named (kind, layer,
+    /// id, and the reason). The first save asks before writing the model again.
+    skipped_on_open: Vec<String>,
     state: State,
     selection: BTreeSet<u64>,
     /// Earlier states, each with the selection that came with it, newest last.
@@ -662,6 +714,7 @@ impl Document {
         self.write_copy(path)?;
         self.path = Some(path.to_owned());
         self.disk = disk::Stamp::of_file(path);
+        self.skipped_on_open.clear();
         self.mark_saved();
         Ok(())
     }
@@ -704,6 +757,13 @@ impl Document {
         result
     }
 
+    /// The objects that were left out when this model was opened, each named by its kind, layer,
+    /// id and the reason. Empty for a model read whole, and once it has been saved.
+    #[must_use]
+    pub fn skipped_on_open(&self) -> &[String] {
+        &self.skipped_on_open
+    }
+
     /// Reads a document from a file. The undo history starts empty.
     pub fn open(path: &Path) -> Result<Self, FileError> {
         let failed = |e: &dyn std::fmt::Display| FileError(e.to_string());
@@ -728,8 +788,9 @@ impl Document {
             )));
         }
         crate::migrate::upgrade(&mut file).map_err(FileError)?;
-        let contents: FileContents = serde_json::from_value(file).map_err(|e| failed(&e))?;
+        let (contents, skipped_on_open) = read_contents(&mut file)?;
         let mut doc = Self {
+            skipped_on_open,
             state: contents.state,
             views: contents.views,
             cplanes: contents.cplanes,
@@ -1084,5 +1145,38 @@ mod tests {
         doc.save(&file).unwrap();
         assert_eq!(Document::open(&file).unwrap().state().unit, Unit::Metres);
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// A file with one object it cannot read opens with the others, and names that one; a save
+    /// after that clears the list.
+    #[test]
+    fn a_damaged_object_is_left_out_and_named_and_the_rest_open() {
+        let folder = std::env::temp_dir().join(format!("curva-damaged-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut doc = Document::default();
+        doc.add(line(10.0));
+        doc.add(line(20.0));
+        let contents = FileContents {
+            format: FORMAT.to_owned(),
+            version: crate::migrate::CURRENT,
+            state: doc.state().clone(),
+            views: Vec::new(),
+            cplanes: Vec::new(),
+            styles: Vec::new(),
+        };
+        let mut json = serde_json::to_value(&contents).unwrap();
+        json["state"]["objects"][1]["id"] = serde_json::json!("not a number");
+        let damaged = folder.join("damaged.curva");
+        std::fs::write(&damaged, json.to_string()).unwrap();
+
+        let mut opened = Document::open(&damaged).unwrap();
+        assert_eq!(opened.state().objects.len(), 1);
+        let skipped = opened.skipped_on_open();
+        assert_eq!(skipped.len(), 1, "{skipped:?}");
+        assert!(skipped[0].contains("layer 0"), "{skipped:?}");
+        assert!(skipped[0].contains("\"not a number\""), "{skipped:?}");
+
+        opened.save(&folder.join("saved.curva")).unwrap();
+        assert!(opened.skipped_on_open().is_empty());
     }
 }
