@@ -162,12 +162,6 @@ fn sampled_loops(id: u64, regions: &[PlanHatch], cached: bool) -> Samples {
     samples
 }
 
-/// The placed plans of `objects`, drawn on one sheet: one entry for each object, `None` where it has
-/// no plan. A joint between two objects' regions of one material is left out of both outlines, so
-/// two walls that meet read as one region, with no line through the joint. `compare` is given each
-/// object's sampled outline points and says whether its regions take part in that comparison, so
-/// the caller can leave out what the sheet does not show. Every object still gets its own output.
-#[must_use]
 /// Whether a plan cut at `cut` misses a window that runs from `sill` up to `head` (model units): a
 /// window wholly above the cut or wholly below it has no cut lines.
 #[must_use]
@@ -205,7 +199,12 @@ fn opening_out_of_cut(state: &State, object: &Object, cut: Option<f64>) -> bool 
     misses_cut(cut, sill, head)
 }
 
-/// The placed sheet on the plan with no cut: every door and window keeps its lines.
+/// The placed plans of `objects`, drawn on one sheet: one entry for each object, `None` where it has
+/// no plan. A joint between two objects' regions of one material is left out of both outlines, so
+/// two walls that meet read as one region, with no line through the joint. `compare` is given each
+/// object's sampled outline points and says whether its regions take part in that comparison, so
+/// the caller can leave out what the sheet does not show. Every object still gets its own output.
+#[must_use]
 pub fn placed_sheet(
     state: &State,
     shown: Option<u64>,
