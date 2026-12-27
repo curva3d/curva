@@ -45,3 +45,20 @@ returns the cut box where it was.
    build can call them. Recommendation: `curva-architecture`, as a function `solid_difference` and
    `solid_union`, and let `BooleanDifference` call it too.
 3. Order: walls first, then slabs, roofs and columns, one push each.
+
+## Plan and findings (27 December)
+
+Decided by the coordinator: solids stay in model coordinates. Wherever a wall's path moves, the same transform goes to its kept solids. An end or thickness change leaves them in place. A level move moves them up by the same amount.
+
+Pushed in this order, one at a time, each marked unverified until the cloud lane compiles it:
+
+a) The door void in model frame, from `doors::add` (crates/curva-architecture/src/doors.rs), through a small function next to `door_copy` that is shared with the door solids.
+b) Applying the solids to the wall in `rebuild_group` (builder.rs): each added solid cut by the door voids, then joined; cut solids then taken away. Tests: added and cut volumes, and a door overlap that stays open.
+c) The transform on kept solids: move and mirror. Places to check: who calls `copy_transformed` (copying.rs) and who changes a wall's path. The kept copies of curves in `history.rs` (`copy_memory`) show the pattern.
+d) The level: a level move carries its walls' solids up.
+e) AddSolids. f) SubtractSolids. g) ExtractSolids.
+
+Findings that shape this:
+- The wall build is in `walls.rs` (`build_runs_on`). Doors are cut in `build_scene`, from the external `opo_engine` crate (pinned rev 40709fd), so they cannot be applied before the cut without changing the engine.
+- `doors::add` already computes each door's placement matrix (`placement`, doors.rs ~356) and places its solids with `transformed(place)`. A void is an OPO body in the same frame, so it takes the same matrix.
+- The record for kept solids is `LoftInput::Solid` in `history.rs` (pushed as 87dffed05). Saving goes through `curva-3dm`'s recipe export.
