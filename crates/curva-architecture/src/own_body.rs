@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn a_quarter_turn_of_roll_swaps_the_width_and_depth_of_a_bar() {
-        // A 300 × 50 mm bar standing on its base at its centre, rolled 90°: 300 mm along world y.
+        // A 300 × 50 mm bar standing on its base at its centre, rolled 90°: 300 mm along world x, where unrolled it runs along y.
         let bar = OwnProfile {
             id: 2,
             name: "Bar".to_owned(),
