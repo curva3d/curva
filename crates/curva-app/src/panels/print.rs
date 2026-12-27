@@ -49,6 +49,20 @@ impl PrintPanel {
         self.chosen = Some(layouts);
         self.page = 0;
     }
+
+    /// Forgets the ticks, so the next open ticks every sheet again. Called whenever the panel opens.
+    pub(crate) fn reopen(&mut self) {
+        self.chosen = None;
+        self.page = 0;
+    }
+
+    /// The ticked layouts, starting from every sheet in `sheets` until the user changes them, and
+    /// dropping any that no longer exist.
+    pub(crate) fn selection(&mut self, sheets: &[u64]) -> &mut Vec<u64> {
+        let chosen = self.chosen.get_or_insert_with(|| sheets.to_vec());
+        chosen.retain(|id| sheets.contains(id));
+        chosen
+    }
 }
 
 /// The key a model's last PDF is kept under: its file's path, or nothing for an unsaved model.
@@ -201,11 +215,9 @@ impl Curva {
             ui.label(say("error.print_no_layouts"));
             return;
         }
+        let ids: Vec<u64> = layouts.iter().map(|(id, _)| *id).collect();
         let panel = &mut self.print_panel;
-        let chosen = panel
-            .chosen
-            .get_or_insert_with(|| layouts.iter().map(|(id, _)| *id).collect());
-        chosen.retain(|id| layouts.iter().any(|(l, _)| l == id));
+        let chosen = panel.selection(&ids);
         ui_kit::section(ui, say("ui.print.layouts"));
         ui.horizontal(|ui| {
             let all = ui.button(say("ui.print.all"));
@@ -222,7 +234,6 @@ impl Curva {
         layout_ticks(ui, chosen, &layouts);
         ui.separator();
         print_choices(ui, panel, &say);
-        let ids: Vec<u64> = layouts.iter().map(|(id, _)| *id).collect();
         let changed_now = changed_count(&ids, |id| self.doc.sheet_changed_since_print(id));
         ui.horizontal(|ui| {
             let count = self.text.render(&Message::with(
@@ -479,6 +490,41 @@ mod changed_tests {
         );
         assert_eq!(sheets_to_print(&sheets, &ticked, true, changed), vec![2, 4]);
         assert!(sheets_to_print(&sheets, &[], true, changed).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod selection_tests {
+    use super::PrintPanel;
+
+    #[test]
+    fn a_freshly_opened_panel_ticks_every_sheet() {
+        let mut panel = PrintPanel::default();
+        assert_eq!(panel.selection(&[10, 20, 30]), &vec![10, 20, 30]);
+    }
+
+    #[test]
+    fn reopening_after_a_single_sheet_was_printed_ticks_every_sheet_again() {
+        let mut panel = PrintPanel::default();
+        panel.choose(vec![20]);
+        assert_eq!(panel.selection(&[10, 20, 30]), &vec![20]);
+        panel.reopen();
+        assert_eq!(panel.selection(&[10, 20, 30]), &vec![10, 20, 30]);
+    }
+
+    #[test]
+    fn a_sheet_added_after_an_earlier_choice_is_ticked_on_the_next_open() {
+        let mut panel = PrintPanel::default();
+        panel.choose(vec![10, 20]);
+        panel.reopen();
+        assert_eq!(panel.selection(&[10, 20, 30]), &vec![10, 20, 30]);
+    }
+
+    #[test]
+    fn a_deleted_sheet_is_dropped_from_the_ticks() {
+        let mut panel = PrintPanel::default();
+        panel.choose(vec![10, 20, 30]);
+        assert_eq!(panel.selection(&[10, 30]), &vec![10, 30]);
     }
 }
 

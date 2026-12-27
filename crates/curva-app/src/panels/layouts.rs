@@ -537,8 +537,9 @@ impl Curva {
                 self.undoable(|doc| doc.delete_layout_folder(&name));
             }
             Asked::Print(row) => {
-                self.print_panel.choose(layouts_of(&self.doc, &row));
+                // Opening resets the ticks, so the choice is made after it.
                 self.open_piece(crate::layout::Piece::Print);
+                self.print_panel.choose(layouts_of(&self.doc, &row));
             }
             Asked::Move(id, down) => {
                 let mut moved = false;

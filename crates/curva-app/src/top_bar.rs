@@ -336,6 +336,9 @@ impl Curva {
 
     /// Brings a closed or hidden panel piece out, as Settings is.
     pub(crate) fn open_piece(&mut self, piece: layout::Piece) {
+        if piece == layout::Piece::Print {
+            self.print_panel.reopen();
+        }
         let window = self.window_rect;
         self.layout = self.layout.restored(piece, window);
         if let Some(panel) = self.layout.panel_of(piece)
