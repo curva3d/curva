@@ -657,6 +657,27 @@ impl Document {
         self.state.levels.show_all();
     }
 
+    /// An object's height above its level, in the model's unit, whatever it keeps it as: a wall or
+    /// slab keeps it in metres in its own values, a plain object in metres in its level. `None` when
+    /// it stands on no level or there is no such object.
+    #[must_use]
+    pub fn level_offset(&self, id: u64) -> Option<f64> {
+        let object = self.state.objects.iter().find(|o| o.id == id)?;
+        let metres = match &object.shape {
+            Shape::Opo(opo) => {
+                opo.level?;
+                let name = if opo.inputs.contains_key(PATH) {
+                    "base_offset"
+                } else {
+                    "elevation_offset"
+                };
+                opo.values.get(name).and_then(|v| v.as_f64()).unwrap_or(0.0)
+            }
+            _ => object.level?.offset,
+        };
+        Some(metres * 1000.0 / self.state.unit.millimetres())
+    }
+
     /// Puts a wall or slab on a level, or takes it off with `None`, as one undo step. One already on
     /// a level moves to the new one, keeping its offset. One with no level stays where it is: the
     /// difference becomes its offset, and a wall keeps its own height. False when `id` is no object
@@ -729,7 +750,7 @@ impl Document {
                 };
                 Some(ObjectLevel {
                     id: level,
-                    offset: low[2] - elevation,
+                    offset: (low[2] - elevation) * self.state.unit.millimetres() / 1000.0,
                 })
             }
         };

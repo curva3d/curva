@@ -60,8 +60,9 @@ pub struct Object {
 pub struct ObjectLevel {
     /// The level, by id.
     pub id: u64,
-    /// The object's lowest point above the level's elevation. It moves with the level, so this
-    /// stays the same when the level moves.
+    /// The object's lowest point above the level's elevation, in metres as a wall's own offset is,
+    /// so it stays right when the model's unit changes. It moves with the level. Read it through
+    /// [`crate::Document::level_offset`], in the model's unit, and never from here directly.
     pub offset: f64,
 }
 

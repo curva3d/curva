@@ -245,7 +245,7 @@ fn a_plain_object_on_a_level_keeps_its_height_above_it() {
         object_level(&doc, id),
         Some(ObjectLevel {
             id: first,
-            offset: 500.0
+            offset: 0.5
         })
     );
     assert!(
@@ -689,4 +689,49 @@ fn point_in_ring_follows_the_even_odd_rule_and_a_short_ring_holds_nothing() {
     assert!(point_in_ring(&square, [2.0, 2.0]));
     assert!(!point_in_ring(&square, [5.0, 2.0]));
     assert!(!point_in_ring(&[[0.0, 0.0], [1.0, 1.0]], [0.5, 0.5]));
+}
+
+#[test]
+fn a_plain_box_and_a_wall_300_mm_above_their_level_read_the_same_after_saving_and_a_unit_change() {
+    let folder = std::env::temp_dir().join(format!("curva-level-offset-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("offset.curva");
+    let mut doc = Document::default();
+    let ground = doc.add_level("Ground floor", 0.0).unwrap();
+    let boxed = plain_box(&mut doc, 300.0);
+    assert!(doc.put_object_on_level(boxed, Some(ground)));
+    let wall =
+        OpoObject::new("wall").with_input(PATH, vec![[0.0, 0.0, 300.0], [5000.0, 0.0, 300.0]]);
+    let walled = doc.add_opo(wall);
+    assert!(doc.put_on_level(walled, Some(ground)));
+    let near = |v: Option<f64>, want: f64| v.is_some_and(|v| (v - want).abs() < 1e-9);
+    assert!(
+        near(doc.level_offset(boxed), 300.0),
+        "a millimetre model: {:?}",
+        doc.level_offset(boxed)
+    );
+    assert!(
+        near(doc.level_offset(walled), 300.0),
+        "a millimetre model: {:?}",
+        doc.level_offset(walled)
+    );
+    doc.save(&path).unwrap();
+    let mut reopened = Document::open(&path).unwrap();
+    assert!(near(reopened.level_offset(boxed), 300.0), "after reopening");
+    assert!(
+        near(reopened.level_offset(walled), 300.0),
+        "after reopening"
+    );
+    reopened.set_unit(crate::units::Unit::Metres, true);
+    assert!(
+        near(reopened.level_offset(boxed), 0.3),
+        "a metre model: {:?}",
+        reopened.level_offset(boxed)
+    );
+    assert!(
+        near(reopened.level_offset(walled), 0.3),
+        "a metre model: {:?}",
+        reopened.level_offset(walled)
+    );
+    std::fs::remove_dir_all(&folder).unwrap();
 }
