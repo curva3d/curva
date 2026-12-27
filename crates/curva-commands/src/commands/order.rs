@@ -88,6 +88,7 @@ pub(super) const ORDER: &[&str] = &[
     "Cylinder",
     "Cone",
     "TruncatedCone",
+    "TruncatedPyramid",
     "Torus",
     "Tube",
     "Polygon",
@@ -386,6 +387,7 @@ pub(super) const ORDER: &[&str] = &[
     "Leader",
     "Dot",
     "Guide",
+    "GuideGrid",
     "Hatch",
     "SetHatchBasePoint",
     "HatchPatterns",
@@ -420,4 +422,6 @@ pub(super) const ORDER: &[&str] = &[
     "Slab",
     "Window",
     "Levels",
+    "SectionLine",
+    "SectionDraw",
 ];

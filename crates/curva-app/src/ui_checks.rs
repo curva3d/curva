@@ -15,6 +15,7 @@
 //! the clipboard check pastes Curva's own copy, and says so.
 
 mod checks;
+mod held;
 
 use crate::*;
 use curva_viewport::Handle;
@@ -36,6 +37,22 @@ pub(crate) fn file_in_folder(name: &str) -> Option<std::path::PathBuf> {
 /// Whether a check is running (see [`RECORDING`]).
 pub(crate) fn recording() -> bool {
     RECORDING.load(Ordering::Relaxed)
+}
+
+/// Keeps where `what`, a kind of thing and its name, was drawn, for a running check to click it.
+pub(crate) fn note_spot(ctx: &egui::Context, what: (&'static str, &'static str), rect: egui::Rect) {
+    if recording() {
+        ctx.data_mut(|data| data.insert_temp(spot_id(what), rect));
+    }
+}
+
+/// Where something noted with [`note_spot`] was last drawn.
+fn spot_rect(ctx: &egui::Context, what: (&'static str, &'static str)) -> Option<egui::Rect> {
+    ctx.data(|data| data.get_temp(spot_id(what)))
+}
+
+fn spot_id(what: (&'static str, &'static str)) -> egui::Id {
+    egui::Id::unique(("ui-checks-spot", what))
 }
 
 /// Frames a state settles for (panels slide in, the scene draws) before a check looks at it.
@@ -81,8 +98,10 @@ pub(crate) enum Spot {
     Model(usize, [f64; 3]),
     /// An option chip in the command line, by the answer it gives.
     Option(&'static str),
-    /// So far, in points right and down, from the middle of a part of the row along the top.
-    Top(&'static str, f32, f32),
+    /// So far, in points right and down, from the middle of something noted with [`note_spot`]:
+    /// a part of the row along the top ("top"), a command on the bar ("bar") or in its sheet
+    /// ("sheet"), or a group's dots ("dots").
+    Noted(&'static str, &'static str, f32, f32),
     /// A button of the floating Layouts panel's title row.
     Layouts(Target),
     /// The title row of a panel, on its left, where a drag moves the panel.
@@ -127,8 +146,18 @@ pub(crate) enum Step {
     Escape,
     /// Clicks a spot with the primary button. `true` releases in the frame the press is in.
     Click(Spot, bool),
+    /// Clicks a spot with the secondary button.
+    RightClick(Spot),
     /// Drags from one spot to another with a button held.
     Drag(Spot, Spot, egui::PointerButton),
+    /// Presses a button on a spot and keeps it down, with these modifiers held, until a
+    /// [`Step::Release`]. Steps between them see the button held.
+    Press(Spot, egui::PointerButton, egui::Modifiers),
+    /// Moves the held pointer to a spot in steps, the button still down.
+    Move(Spot),
+    /// Releases the held button on the spot it is at, with these modifiers for that frame. The
+    /// modifiers go off after the release.
+    Release(egui::PointerButton, egui::Modifiers),
     /// Moves the pointer onto a spot and rests it there, so it is aimed and drawn.
     Hover(Spot),
     /// Waits this many frames.
@@ -152,6 +181,8 @@ pub(crate) struct UiChecks {
     spent: u32,
     /// Input still to deliver, each with the frames left before it goes.
     timed: Vec<(u32, egui::Event)>,
+    /// Where the pointer is while a button is held by [`Step::Press`], if one is.
+    held: Option<egui::Pos2>,
     /// The Layouts title row and the window's scale, as last logged.
     last_row: Option<egui::Rect>,
     last_scale: Option<(f32, egui::Rect)>,
@@ -178,6 +209,7 @@ impl UiChecks {
             wait: 0,
             spent: 0,
             timed: Vec::new(),
+            held: None,
             last_row: None,
             last_scale: None,
             count: 0,
@@ -320,16 +352,38 @@ impl UiChecks {
 }
 
 fn pointer_button(pos: egui::Pos2, button: egui::PointerButton, pressed: bool) -> egui::Event {
+    pointer_button_with(pos, button, pressed, egui::Modifiers::NONE)
+}
+
+/// A button press or release with `modifiers` held, as the keyboard would hold them.
+fn pointer_button_with(
+    pos: egui::Pos2,
+    button: egui::PointerButton,
+    pressed: bool,
+    modifiers: egui::Modifiers,
+) -> egui::Event {
     egui::Event::PointerButton {
         pos,
         button,
         pressed,
-        modifiers: egui::Modifiers::NONE,
+        modifiers,
     }
+}
+
+/// Set when a check ends with a failure, so the process ends with an error and a run by hand or
+/// in CI is not taken for a pass.
+static ANY_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// Whether a check that ended this run had a failure.
+pub(crate) fn any_failed() -> bool {
+    ANY_FAILED.load(Ordering::Relaxed)
 }
 
 /// Ends the run with its summary line; the window is closed next.
 fn finish(run: &mut UiChecks) {
+    if run.failed > 0 {
+        ANY_FAILED.store(true, Ordering::Relaxed);
+    }
     run.record(&format!(
         "DONE {}: {} passed, {} failed",
         run.name, run.passed, run.failed
@@ -411,8 +465,8 @@ impl Curva {
                     data.get_temp::<egui::Rect>(egui::Id::unique(("ui-checks-option", name)))
                 })
                 .map(|rect| rect.center()),
-            Spot::Top(name, right, down) => ctx
-                .data(|data| data.get_temp::<egui::Rect>(egui::Id::unique(("ui-checks-top", name))))
+            Spot::Noted(kind, name, right, down) => ctx
+                .data(|data| data.get_temp::<egui::Rect>(spot_id((kind, name))))
                 .map(|rect| rect.center() + egui::vec2(right, down)),
             Spot::Layouts(target) => {
                 let (hide, close) =
@@ -505,8 +559,14 @@ impl Curva {
                 run.wait = 3;
                 false
             }
+            Step::RightClick(spot) => self.right_click_step(&ctx, run, spot),
             Step::Click(spot, same_frame) => self.click_step(&ctx, run, spot, same_frame),
             Step::Drag(from, to, button) => self.drag_step(&ctx, run, from, to, button),
+            Step::Press(spot, button, modifiers) => {
+                self.press_step(&ctx, run, spot, button, modifiers)
+            }
+            Step::Move(spot) => self.move_step(&ctx, run, spot),
+            Step::Release(button, modifiers) => self.release_step(run, button, modifiers),
             Step::Hover(spot) => self.hover_step(&ctx, run, spot),
             Step::Wait(frames) => {
                 run.wait = frames;
@@ -580,6 +640,25 @@ impl Curva {
                 true
             }
         }
+    }
+
+    fn right_click_step(&mut self, ctx: &egui::Context, run: &mut UiChecks, spot: Spot) -> bool {
+        let Some(at) = self.resolve(ctx, spot) else {
+            run.report(
+                true,
+                "right-click",
+                Err(format!("{spot:?} is not on screen")),
+            );
+            return true;
+        };
+        let button = egui::PointerButton::Secondary;
+        run.timed.extend([
+            (0, egui::Event::PointerMoved(at)),
+            (HOVER, pointer_button(at, button, true)),
+            (HOVER + 1, pointer_button(at, button, false)),
+        ]);
+        run.wait = HOVER + 1 + AFTER;
+        false
     }
 
     /// A drag from one spot to another, with the button held.

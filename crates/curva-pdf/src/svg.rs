@@ -3,7 +3,7 @@
 //! paths (even–odd, so inner outlines are holes). The page's upward Y becomes SVG's downward one.
 //! Written directly, as the spec decided: the format is a few kinds of element.
 
-use curva_document::drawing::{Colour, Mark, Page};
+use curva_document::drawing::{Colour, Mark, Page, with_strokes};
 use std::fmt::Write as _;
 
 /// The width a hairline is drawn at, in millimetres, as the PDF draws it (a quarter point).
@@ -77,8 +77,9 @@ pub fn write_svg(page: &Page) -> String {
         svg,
         r#"<g fill="none" stroke-linecap="round" stroke-linejoin="round">"#
     );
-    for mark in &page.marks {
+    for mark in &with_strokes(&page.marks) {
         match mark {
+            Mark::Hatch { .. } | Mark::Text { .. } => {}
             Mark::Line {
                 points,
                 closed,
@@ -145,6 +146,7 @@ mod tests {
                     width: 0.5,
                     dashes: vec![2.0, 1.0],
                     source: None,
+                    arc: None,
                 },
                 Mark::Line {
                     points: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]],
@@ -153,6 +155,7 @@ mod tests {
                     width: 0.0,
                     dashes: Vec::new(),
                     source: None,
+                    arc: None,
                 },
                 Mark::Fill {
                     contours: vec![

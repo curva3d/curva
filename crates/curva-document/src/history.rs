@@ -2,11 +2,14 @@
 //! curve from a curve (mirror, offset), a mesh from a surface or solid (Rhino's `Mesh`, #335).
 
 use crate::network::network_families;
+use crate::record_surfaces::{curves_in, linked};
 use crate::{Document, Shape};
 use curva_kernel::{Body, Curve, Point, Similarity, sub, unit};
 use serde::{Deserialize, Serialize};
 
 pub use crate::extrude::ExtrudeOptions;
+mod hatch;
+pub use hatch::{HATCH, HatchOptions};
 
 /// How an object was made from another.
 /// The maker of a mirror image of a curve, and the options it takes (`MirrorOptions`).
@@ -23,6 +26,8 @@ pub const REVOLVE: &str = "revolve";
 pub const SWEEP1: &str = "sweep1";
 /// The maker of a surface or solid pulled from curves in a straight line (`ExtrudeOptions`).
 pub const EXTRUDE: &str = "extrude";
+/// The maker of a surface patched through a closed boundary (`PatchOptions`).
+pub const PATCH: &str = "patch";
 /// The maker of a surface swept along two rails through cross sections; it takes no options.
 pub const SWEEP2: &str = "sweep2";
 /// The maker of a planar surface or solid from closed curves, with the curves inside them as
@@ -133,16 +138,6 @@ pub enum LoftInput {
     Copied(Curve),
 }
 
-/// The linked inputs for the ids, in order.
-pub(crate) fn linked(inputs: &[u64]) -> Vec<LoftInput> {
-    inputs.iter().map(|id| LoftInput::Linked(*id)).collect()
-}
-
-/// The curves of the shapes, if they are all curves.
-pub(crate) fn curves_in(inputs: &[&Shape]) -> Option<Vec<Curve>> {
-    inputs.iter().map(|shape| shape.curve().cloned()).collect()
-}
-
 impl Recipe {
     /// A mirror image of the curve `source`.
     #[must_use]
@@ -237,15 +232,17 @@ impl Recipe {
                 | SWEEP2
                 | PLANAR
                 | NETWORK
+                | PATCH
+                | HATCH
         ) && self.version <= VERSION
     }
 
-    fn options_as<T: serde::de::DeserializeOwned>(&self) -> Option<T> {
+    pub(crate) fn options_as<T: serde::de::DeserializeOwned>(&self) -> Option<T> {
         serde_json::from_value(self.options.clone()).ok()
     }
 
     /// The same recipe with other inputs, for a loft; other recipes are unchanged.
-    fn with_inputs(&self, inputs: Vec<LoftInput>) -> Self {
+    pub(crate) fn with_inputs(&self, inputs: Vec<LoftInput>) -> Self {
         if self.is_loft() {
             Self {
                 inputs,
@@ -267,7 +264,7 @@ impl Recipe {
             REVOLVE => source
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
-            LOFT | SWEEP1 | EXTRUDE | SWEEP2 | PLANAR | NETWORK => source
+            LOFT | SWEEP1 | EXTRUDE | SWEEP2 | PLANAR | NETWORK | PATCH | HATCH => source
                 .curve()
                 .is_some_and(|c| !matches!(c, Curve::Point { .. })),
             _ => source.body().is_some(),
@@ -275,15 +272,18 @@ impl Recipe {
     }
 
     /// The object made from its sources, in order, if it can be made.
-    fn make(&self, inputs: &[&Shape]) -> Option<Shape> {
+    pub(crate) fn make(&self, inputs: &[&Shape]) -> Option<Shape> {
         if !self.is_known() {
             return None;
         }
         if matches!(
             self.maker.as_str(),
-            LOFT | SWEEP1 | EXTRUDE | REVOLVE | SWEEP2 | PLANAR | NETWORK
+            LOFT | SWEEP1 | EXTRUDE | REVOLVE | SWEEP2 | PLANAR | NETWORK | HATCH
         ) {
             return self.make_from_curves(inputs);
+        }
+        if self.maker == PATCH {
+            return self.make_patch_from(inputs);
         }
         let source = inputs.first()?;
         match self.maker.as_str() {
@@ -350,6 +350,7 @@ impl Recipe {
                 let curves = curves_in(inputs)?;
                 Some(Shape::Body(Body::planar(&curves).ok()?))
             }
+            HATCH => Some(hatch::made(curves_in(inputs)?, &self.options_as()?)),
             SWEEP2 => {
                 let curves = curves_in(inputs)?;
                 let (rail_a, rest) = curves.split_first()?;
@@ -716,7 +717,7 @@ type Resolved = (
 /// The inputs of a recipe as they are now: the linked objects still in the model (`held`), and
 /// for a deleted loft curve, the copy kept from the last shape it was made from (`converted`).
 /// `None` when a linked input is gone and cannot be kept.
-fn resolve_inputs(
+pub(crate) fn resolve_inputs(
     state: &crate::State,
     recipe: &Recipe,
     kept: &[Option<std::sync::Arc<crate::Object>>],
@@ -771,7 +772,7 @@ fn same_inputs(
 }
 
 /// The shapes a recipe is made from: the held objects' shapes, and the copies of deleted curves.
-fn input_shapes(
+pub(crate) fn input_shapes(
     recipe: &Recipe,
     held: &[Option<std::sync::Arc<crate::Object>>],
 ) -> Option<Vec<Shape>> {
@@ -1295,6 +1296,24 @@ mod extrude_tests {
             distance,
             direction: [0.0, 0.0, 1.0],
         }
+    }
+
+    #[test]
+    fn a_typed_extrusion_height_remakes_it_from_its_record() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let curve = doc.add(square());
+        let recipe = Recipe::extrude(&[curve], &options(5.0));
+        let shape = recipe.make(&[&Shape::Curve(square())]).unwrap();
+        let solid = doc.add_shape(shape);
+        doc.record_recipe(solid, recipe);
+        let (start, end, mm) = doc.extrusion_height_line(solid).unwrap();
+        assert!((end[2] - start[2] - 5.0).abs() < 1e-6 && (mm - 5.0).abs() < 1e-6);
+        assert!(doc.set_extrude_distance(solid, 9.0));
+        let body = doc.state().objects.iter().find(|o| o.id == solid).unwrap();
+        let (low, high) = body.shape.body().unwrap().bounds().unwrap();
+        assert!((low[2] - 0.0).abs() < 1e-6 && (high[2] - 9.0).abs() < 1e-6);
+        assert_eq!(doc.recipe_of(solid).unwrap().extrude_distance(), Some(9.0));
     }
 
     #[test]

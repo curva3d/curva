@@ -95,6 +95,177 @@ fn a_wall_object_is_built_with_the_opening_of_its_door() {
 }
 
 #[test]
+fn built_copies_are_named_by_kind_and_number() {
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    doc.add_opo(OpoObject::new(crate::windows::WINDOW_TYPE).hosted(Host::new(wall, 3500.0)));
+    doc.refresh_history();
+    let names: Vec<&str> = doc.state().blocks.iter().map(|b| b.name.as_str()).collect();
+    assert!(names.contains(&"Door 1"), "{names:?}");
+    assert!(names.contains(&"Window 1"), "{names:?}");
+    assert!(names.iter().all(|n| !n.starts_with("OPO ")), "{names:?}");
+}
+
+#[test]
+fn a_users_own_door_block_keeps_its_name_and_identical_doors_share_one_block() {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    doc.define_block("Door 1".to_owned(), [0.0; 3], &[]);
+    let wall = doc.add_opo(OpoObject::new(WALL_TYPE).with_input(PATH, ALONG_X.to_vec()));
+    doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1500.0)));
+    doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 3500.0)));
+    doc.refresh_history();
+    let names: Vec<&str> = doc.state().blocks.iter().map(|b| b.name.as_str()).collect();
+    assert!(
+        names.contains(&"Door 1"),
+        "the user's block keeps its name: {names:?}"
+    );
+    assert_eq!(
+        names.iter().filter(|n| n.starts_with("Door")).count(),
+        2,
+        "two doors, one shared built copy, named after the user's: {names:?}"
+    );
+    assert!(names.contains(&"Door 2"), "{names:?}");
+}
+
+#[test]
+fn an_old_door_keeps_its_shape_when_switched_to_the_newest_version() {
+    let (mut doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let door = doors[0];
+    // Saved before versions: no `object_version`, so the bundled object builds it.
+    let before = solids(&doc, door);
+    let volume_before = volume(&before);
+    doc.edit_opo(door, |o| {
+        crate::library_versions::switch_to_current(DOOR_TYPE, &mut o.values);
+    });
+    let after = solids(&doc, door);
+    // Part by part, each box to 0.01 mm on every axis; every part that moves is listed.
+    let boxes = |parts: &[Shape]| parts.iter().filter_map(Shape::bounds).collect::<Vec<_>>();
+    let (before_boxes, after_boxes) = (boxes(&before), boxes(&after));
+    assert_eq!(before_boxes.len(), after_boxes.len(), "the same parts");
+    // Part 1 is the leaf with its hardware. Its lowest point is 1 mm below the floor in the old
+    // object and on the floor in 0.11.1. No 0.11.1 input brings it back: `floor_gap` and
+    // `bottom_gap` default to 7 mm in both, and the rebate and clear outlines have the same 1 mm
+    // reach below the floor in both. The cause is not traced yet, so only that one 1 mm, on the
+    // leaf's low side, is allowed (1 mm and the 0.01 mm allowance); every other side of every part
+    // stays within 0.01 mm.
+    const LEAF: usize = 1;
+    let mut moved = Vec::new();
+    for (i, ((lo, hi), (alo, ahi))) in before_boxes.iter().zip(&after_boxes).enumerate() {
+        for k in 0..3 {
+            let low = (lo[k] - alo[k]).abs();
+            let high = (hi[k] - ahi[k]).abs();
+            let low_limit = if i == LEAF && k == 2 { 1.01 } else { 0.01 };
+            if low >= low_limit || high >= 0.01 {
+                moved.push(format!(
+                    "part {i}: {lo:?}..{hi:?} became {alo:?}..{ahi:?} (axis {k})"
+                ));
+                break;
+            }
+        }
+    }
+    assert!(moved.is_empty(), "{}", moved.join("\n"));
+    // The one known difference: the leaf's underside below the floor is measured from its own
+    // shape. It may be at most 1 mm deep, and only the old object has it. Every other volume must
+    // match to 1e-6 of the whole door.
+    let (sink_before, depth_before) = below_floor(leaf_of(&before));
+    let (sink_after, depth_after) = below_floor(leaf_of(&after));
+    assert!(
+        depth_before >= -1.01,
+        "the sink is at most 1 mm: {depth_before}"
+    );
+    assert!(
+        depth_after >= -0.01,
+        "the new leaf does not sink: {depth_after}"
+    );
+    assert!(sink_after.abs() < 1e-6 * volume_before, "{sink_after}");
+    let volume_after = volume(&after);
+    assert!(
+        ((volume_before - volume_after) - sink_before).abs() < 1e-6 * volume_before,
+        "{volume_before} against {volume_after}, leaf sink {sink_before}"
+    );
+}
+
+/// The door's leaf: part 1 of the door's solids.
+fn leaf_of(shapes: &[Shape]) -> &curva_kernel::Body {
+    shapes
+        .iter()
+        .filter_map(Shape::body)
+        .nth(1)
+        .expect("the leaf is part 1")
+}
+
+/// Volume and lowest z of the part of `leaf` below the floor (z = 0), cut by a sheet on the floor.
+/// A leaf that does not reach below the floor gives zero volume.
+fn below_floor(leaf: &curva_kernel::Body) -> (f64, f64) {
+    let sheet = curva_kernel::Body::extruded(
+        &[curva_kernel::Curve::line([-1e4, -1000.0, 0.0], [1e4, -1000.0, 0.0]).unwrap()],
+        [0.0, 1.0, 0.0],
+        2000.0,
+        false,
+    )
+    .unwrap();
+    let below_piece = |part: &curva_kernel::Body| {
+        let (lo, hi) = part.bounds().unwrap();
+        (hi[2] <= 1e-6 && lo[2] < -1e-6).then(|| (part.volume().unwrap(), lo[2]))
+    };
+    match leaf.split_by(&sheet).unwrap() {
+        Some((a, b)) => below_piece(&a)
+            .or_else(|| below_piece(&b))
+            .unwrap_or((0.0, 0.0)),
+        None => (0.0, 0.0),
+    }
+}
+
+#[test]
+fn an_old_door_opens_unchanged_and_stays_the_old_object_when_its_width_changes() {
+    let (mut doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let door = doors[0];
+    // Opened as saved: no `object_version`, so it is built from the bundled old object.
+    let opened = solids(&doc, door);
+    let first = bounds(&opened);
+    assert!(
+        doc.opo_object(door)
+            .unwrap()
+            .values
+            .get(crate::library_versions::VERSION_KEY)
+            .is_none(),
+        "a saved old door keeps no version"
+    );
+    // Its width changes: it stays the old object, so no version is written, and it grows.
+    doc.edit_opo(door, |o| {
+        o.values
+            .insert("nominal_width".into(), serde_json::json!(1200.0));
+    });
+    assert!(
+        doc.opo_object(door)
+            .unwrap()
+            .values
+            .get(crate::library_versions::VERSION_KEY)
+            .is_none(),
+        "a width change does not switch the object"
+    );
+    let resized = bounds(&solids(&doc, door));
+    let (grew, was) = (resized.1[0] - resized.0[0], first.1[0] - first.0[0]);
+    assert!(grew > was + 100.0, "the door grows: {was} became {grew}");
+}
+
+#[test]
 fn doors_alike_share_one_built_copy() {
     let (doc, _, doors) = house(
         Unit::Millimetres,
@@ -1142,4 +1313,33 @@ fn a_raised_wall_keeps_its_doors_plan_symbol_where_the_opening_is() {
             && (before.1[1] - after.1[1]).abs() < 0.01,
         "{before:?} vs {after:?}"
     );
+}
+
+/// A window in the first wall, at `distance` in the model's unit: its middle is that distance.
+fn window_middle_along_wall(unit: Unit, path: Vec<Point>, distance: f64) -> f64 {
+    use crate::windows::WINDOW_TYPE;
+    let mut doc = Document::default();
+    doc.set_unit(unit, false);
+    doc.set_opo_builder(Some(rebuild));
+    let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, path);
+    wall.values = WallSettings::default().values();
+    let wall = doc.add_opo(wall);
+    let window = doc.add_opo(OpoObject::new(WINDOW_TYPE).hosted(Host::new(wall, distance)));
+    doc.refresh_history();
+    let (lo, hi) = bounds(&solids(&doc, window));
+    (lo[0] + hi[0]) / 2.0
+}
+
+#[test]
+fn a_window_in_a_millimetre_model_has_its_middle_at_the_host_distance() {
+    let path = vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]];
+    let middle = window_middle_along_wall(Unit::Millimetres, path, 2500.0);
+    assert!((middle - 2500.0).abs() < 1.0, "{middle}");
+}
+
+#[test]
+fn a_window_in_a_metre_model_has_its_middle_at_the_host_distance() {
+    let path = vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]];
+    let middle = window_middle_along_wall(Unit::Metres, path, 2.5);
+    assert!((middle - 2.5).abs() < 1e-3, "{middle}");
 }

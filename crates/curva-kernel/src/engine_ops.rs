@@ -274,6 +274,17 @@ impl Body {
         if self.wholly_beside(at, normal)? {
             return Ok(Vec::new());
         }
+        // Flat solids are cut face by face here, which the engine does slowly on big models.
+        if let Some(pieces) = self.section_flat(at, normal)? {
+            return crate::join_all(&pieces);
+        }
+        self.section_by_engine(at, normal)
+    }
+
+    /// The section made by the engine face by face, for any solid. Used by [`Body::section`]
+    /// when the solid is not flat-sided, and by the comparison tests.
+    #[doc(hidden)]
+    pub fn section_by_engine(&self, at: Point, normal: Point) -> Result<Vec<Curve>, KernelError> {
         let (body, order) = self.engine_with_order()?;
         let mut pieces = Vec::new();
         for face in 0..order.faces.len() {
@@ -884,6 +895,36 @@ mod tests {
         // A section by a plane clear of it is empty, by one through it is not.
         assert!(cube.section([0.0, 0.0, 12.0], up).unwrap().is_empty());
         assert!(!cube.section([0.0, 0.0, 5.0], up).unwrap().is_empty());
+    }
+
+    /// #193: a cylinder of radius 180 and height 3000, cut at z = 1200. Made at the origin it must
+    /// cut to its circle; moved by (-1800, -1800, -300) it must still do so, about its moved axis.
+    /// Engine: the solidcore pinned on `main`. It must be run again on the engine of #1432
+    /// (solidcore a087a7da2) once that lands, since the cut depends on the engine.
+    #[test]
+    fn a_cut_of_a_moved_cylinder_of_radius_180_lies_on_its_moved_circle_193() {
+        let base = crate::Curve::circle([0.0; 3], 180.0).unwrap();
+        let made =
+            Body::extruded(std::slice::from_ref(&base), [0.0, 0.0, 1.0], 3000.0, true).unwrap();
+        let at_origin = made.section([0.0, 0.0, 1200.0], [0.0, 0.0, 1.0]).unwrap();
+        assert_eq!(at_origin.len(), 1);
+        for p in at_origin[0].sample().unwrap() {
+            let off = (p[0] * p[0] + p[1] * p[1]).sqrt();
+            assert!(
+                (off - 180.0).abs() < 1e-3,
+                "at origin: {p:?} is {off} from the axis"
+            );
+        }
+        let moved = made.translated([-1800.0, -1800.0, -300.0]);
+        let cut = moved.section([0.0, 0.0, 1200.0], [0.0, 0.0, 1.0]).unwrap();
+        assert_eq!(cut.len(), 1);
+        for p in cut[0].sample().unwrap() {
+            let off = ((p[0] + 1800.0).powi(2) + (p[1] + 1800.0).powi(2)).sqrt();
+            assert!(
+                (off - 180.0).abs() < 1e-3,
+                "moved: {p:?} is {off} from the axis"
+            );
+        }
     }
 
     #[test]

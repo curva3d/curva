@@ -82,6 +82,7 @@ pub(super) fn bring_in(
     detail_layers_in(model, state, &look, &came);
     blocks_in(model, state, report, &look, came.definitions);
     opo_in(model, state, report, look.scale, &came.object_numbers);
+    super::recipes::recipes_in(model, state, report, &came.object_numbers);
     // A name the model's groups already have goes to the model's group; the file's takes the
     // next free numbered name.
     state.settle_group_names(&look.group_ids);
@@ -703,9 +704,14 @@ fn opo_in(
         let wall = (kept.wall.as_deref())
             .and_then(|wall| numbers.get(&Uuid::parse(wall)))
             .copied();
-        let Some(slot) =
-            (numbers.get(&a.id)).and_then(|id| state.objects.iter_mut().find(|o| o.id == *id))
-        else {
+        let Some(id) = numbers.get(&a.id).copied() else {
+            continue;
+        };
+        if let Some(note) = drawn::note(state, wall, id, &kept.key) {
+            report.notes.push(note);
+            continue;
+        }
+        let Some(slot) = state.objects.iter_mut().find(|o| o.id == id) else {
             continue;
         };
         let Shape::Instance(instance) = slot.shape else {

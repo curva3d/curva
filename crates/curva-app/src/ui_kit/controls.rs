@@ -66,7 +66,8 @@ pub(crate) fn toggle_when(
     on: &mut bool,
     text: impl Into<egui::WidgetText>,
 ) -> egui::Response {
-    ui.add_enabled_ui(enabled, |ui| toggle(ui, on, text)).inner
+    // Not in a place of its own, so that it wraps in a row like any other chip.
+    ui.add_enabled(enabled, |ui: &mut egui::Ui| toggle(ui, on, text))
 }
 
 /// A chip's ground: filled when on; the hover or rest colour when off.
@@ -87,17 +88,62 @@ pub(crate) fn chip_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> 
     .inner
 }
 
-/// A small button, for an answer a click gives, such as a command's
-/// options.
-pub(crate) fn option_chip(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
-    // Outlined and neutral: the accent marks only what is chosen (owner, 23 November 2026).
-    ui.add(
-        egui::Button::new(egui::RichText::new(text))
-            .small()
-            .corner_radius(CHIP_RADIUS)
-            .fill(egui::Color32::TRANSPARENT)
-            .stroke(egui::Stroke::new(LINE, colours::edge())),
-    )
+/// A run of chips on one row that never wraps, for a bar that fits them. Returns how wide it is.
+pub(crate) fn chip_line(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) -> f32 {
+    let row = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = CHIP_GAP;
+        add(ui);
+    });
+    row.response.rect.width()
+}
+
+/// Controls on one row with nothing between them but what they bring.
+pub(crate) fn close_line(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        add(ui);
+    });
+}
+
+/// What a click on `opener`, in a bar low in the window, opens above it, `width` wide.
+pub(crate) fn popup_above(opener: &egui::Response, width: f32, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Popup::menu(opener)
+        .align(egui::RectAlign::TOP_START)
+        .gap(super::MENU_GAP)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_width(width);
+            super::scroll_list(ui, super::SHEET_TALLEST, add);
+        });
+}
+
+/// What a click on `opener` opens under it, as wide as a menu.
+pub(crate) fn popup_below(opener: &egui::Response, add: &mut dyn FnMut(&mut egui::Ui)) {
+    egui::Popup::menu(opener)
+        .gap(super::MENU_GAP)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_width(super::MENU_WIDTH);
+            super::scroll_list(ui, super::SHEET_TALLEST, add);
+        });
+}
+
+/// What `opener` opens above it when it was just `asked`; asking again, a
+/// click elsewhere or Escape closes it.
+pub(crate) fn popup_above_when(
+    opener: &egui::Response,
+    asked: bool,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    egui::Popup::from_response(opener)
+        .open_memory(asked.then_some(egui::SetOpenCommand::Toggle))
+        .align(egui::RectAlign::TOP_START)
+        .gap(super::MENU_GAP)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_width(super::MENU_WIDTH);
+            super::scroll_list(ui, super::SHEET_TALLEST, add);
+        });
 }
 
 /// A tab among others: lit when it is the one showing.
@@ -259,7 +305,7 @@ pub(crate) fn opener(ui: &mut egui::Ui, prefix: &str, name: &str) -> egui::Respo
 /// the pointer and the name on hover. Draws the name instead where there is no icon yet.
 pub(crate) fn icon_button(ui: &mut egui::Ui, name: &str, size: f32, hint: &str) -> egui::Response {
     if !crate::icons::has(name) {
-        return ui.button(name).on_hover_text(hint);
+        return super::described(ui.button(name), || hint.to_owned().into());
     }
     let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::click());
     if response.hovered() {
@@ -269,7 +315,7 @@ pub(crate) fn icon_button(ui: &mut egui::Ui, name: &str, size: f32, hint: &str) 
     crate::icons::paint(ui.painter(), rect.shrink(size * 0.15), name);
     // Named for screen readers by what it does, as its tooltip says.
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, hint));
-    response.on_hover_text(hint)
+    super::described(response, || hint.to_owned().into())
 }
 
 /// A small control drawn as a mark, such as a panel's hide or close: a clickable area at `rect`
@@ -280,7 +326,7 @@ pub(crate) fn mark_button(
     ui: &egui::Ui,
     rect: egui::Rect,
     id: impl std::hash::Hash + std::fmt::Debug,
-    hint: String,
+    about: super::Description,
     near: bool,
     mark: impl FnOnce(&egui::Painter, egui::Pos2, egui::Stroke),
 ) -> egui::Response {
@@ -290,7 +336,7 @@ pub(crate) fn mark_button(
     if shown <= 0.0 {
         return response;
     }
-    let response = response.on_hover_text(hint);
+    let response = super::described(response, || about);
     let stroke = colours::mark(MARK, response.hovered());
     let stroke = egui::Stroke::new(stroke.width, stroke.color.gamma_multiply(shown));
     mark(ui.painter(), rect.center(), stroke);
@@ -361,7 +407,8 @@ pub(crate) fn either(ui: &mut egui::Ui, on: &mut bool, words: [String; 2]) -> bo
 
 /// A thin upright line between groups of controls in a row, such as the command groups.
 pub(crate) fn divider(ui: &mut egui::Ui) {
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(13.0, ROW), egui::Sense::hover());
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(super::DIVIDER_ROOM, ROW), egui::Sense::hover());
     ui.painter().vline(
         rect.center().x,
         rect.shrink2(egui::vec2(0.0, 3.0)).y_range(),
