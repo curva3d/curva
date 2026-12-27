@@ -401,6 +401,7 @@ impl Document {
     /// when moved on their own, and built copies out of date are rebuilt with the builder.
     pub(crate) fn refresh_opo(&mut self) {
         self.follow_hosts();
+        self.sync_shaft_holes();
         self.refresh_hole_links();
         self.rebuild_opo();
         self.drop_unused_built_copies();

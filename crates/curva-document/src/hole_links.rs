@@ -21,7 +21,7 @@ fn hole_key(n: usize) -> String {
 
 /// The corners of a closed polyline curve, without its repeated last point, or `None` when
 /// `curve` is not one with at least three corners.
-fn closed_corners(curve: &curva_kernel::Curve) -> Option<Vec<Point>> {
+pub(crate) fn closed_corners(curve: &curva_kernel::Curve) -> Option<Vec<Point>> {
     let mut points = match (curve.control_points(), curve.is_closed()) {
         (Ok(points), Ok(true)) => points,
         _ => return None,
@@ -57,7 +57,7 @@ fn crosses(a: Point, b: Point, c: Point, d: Point) -> bool {
 }
 
 /// Whether a hole's `ring` lies in the slab's `outline`: every corner inside and no edge crossing.
-fn fits(outline: &[Point], ring: &[Point]) -> bool {
+pub(crate) fn fits(outline: &[Point], ring: &[Point]) -> bool {
     if outline.len() < 3 || !ring.iter().all(|p| inside(outline, *p)) {
         return false;
     }

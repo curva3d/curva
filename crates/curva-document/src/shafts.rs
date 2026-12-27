@@ -28,6 +28,157 @@ pub fn parse_span(text: &str) -> Option<(f64, f64)> {
     (parts.next().is_none() && base.is_finite() && top.is_finite() && base < top).then_some((base, top))
 }
 
+/// The user text key of a slab's span: its bottom and top faces in metres, as [`format_span`]
+/// writes them. The slab's own build sets it with [`Document::set_slab_span`].
+pub const SLAB_SPAN_KEY: &str = ".curva.slab_span";
+
+/// The user text key of the shafts that make holes in a slab: their curve ids, by the sync.
+pub const SLAB_SHAFTS_KEY: &str = ".curva.slab_shafts";
+
+/// The input key of a slab's hole number `n` (see `curva_architecture::slabs::hole`).
+fn hole_input(n: usize) -> String {
+    format!("hole {n}")
+}
+
+/// A shaft as the sync reads it: its curve, its corners and its span in metres.
+struct Shaft {
+    id: u64,
+    ring: Vec<curva_kernel::Point>,
+    base: f64,
+    top: f64,
+}
+
+impl crate::Document {
+    /// Marks closed curve `curve` as a shaft from `base` to `top` metres. False when the curve is
+    /// not there or the span is not one `base < top`.
+    pub fn set_shaft(&mut self, curve: u64, base: f64, top: f64) -> bool {
+        if base >= top || !base.is_finite() || !top.is_finite() {
+            return false;
+        }
+        let Some(object) = self.state.object_mut(curve) else {
+            return false;
+        };
+        std::sync::Arc::make_mut(object)
+            .user_text
+            .insert(SHAFT_KEY.to_owned(), format_span(base, top));
+        self.refresh_opo();
+        true
+    }
+
+    /// Sets the span of slab `slab`: its bottom and top faces in metres. False when there is no
+    /// such object or the span is not one `bottom < top`.
+    pub fn set_slab_span(&mut self, slab: u64, bottom: f64, top: f64) -> bool {
+        if bottom >= top || !bottom.is_finite() || !top.is_finite() {
+            return false;
+        }
+        let Some(object) = self.state.object_mut(slab) else {
+            return false;
+        };
+        std::sync::Arc::make_mut(object)
+            .user_text
+            .insert(SLAB_SPAN_KEY.to_owned(), format_span(bottom, top));
+        self.refresh_opo();
+        true
+    }
+
+    /// Makes each slab's shaft holes: one for each shaft that reaches the slab's span and fits in
+    /// its outline. A hole made by a shaft that no longer does is taken out, so deleting a shaft,
+    /// or moving it or the slab out of reach, closes the hole. Holes made from curves stay as
+    /// they are. A slab with no span has no shaft holes.
+    pub(crate) fn sync_shaft_holes(&mut self) {
+        let shafts: Vec<Shaft> = self
+            .state
+            .objects
+            .iter()
+            .filter_map(|o| {
+                let (base, top) = parse_span(o.user_text.get(SHAFT_KEY)?)?;
+                let crate::Shape::Curve(curve) = &o.shape else {
+                    return None;
+                };
+                Some(Shaft {
+                    id: o.id,
+                    ring: crate::hole_links::closed_corners(curve)?,
+                    base,
+                    top,
+                })
+            })
+            .collect();
+        for index in 0..self.state.objects.len() {
+            let object = &self.state.objects[index];
+            let crate::Shape::Opo(slab) = &object.shape else {
+                continue;
+            };
+            let outline = slab.inputs.get(crate::opo::BOUNDARY).cloned().unwrap_or_default();
+            let span = object
+                .user_text
+                .get(SLAB_SPAN_KEY)
+                .and_then(|text| parse_span(text));
+            let previous: Vec<u64> = object
+                .user_text
+                .get(SLAB_SHAFTS_KEY)
+                .map(|text| text.split_whitespace().filter_map(|s| s.parse().ok()).collect())
+                .unwrap_or_default();
+            let count = (0..)
+                .take_while(|n| slab.inputs.contains_key(&hole_input(*n)))
+                .count();
+            let old: Vec<(Option<u64>, Vec<curva_kernel::Point>)> = (0..count)
+                .map(|n| {
+                    (
+                        slab.hole_curves.get(n).copied().flatten(),
+                        slab.inputs[&hole_input(n)].clone(),
+                    )
+                })
+                .collect();
+            let desired: Vec<&Shaft> = match span {
+                Some((bottom, face)) => shafts
+                    .iter()
+                    .filter(|s| {
+                        reaches(s.base, s.top, bottom, face)
+                            && crate::hole_links::fits(&outline, &s.ring)
+                    })
+                    .collect(),
+                None => Vec::new(),
+            };
+            let mut entries: Vec<(Option<u64>, Vec<curva_kernel::Point>)> = old
+                .iter()
+                .filter(|(link, _)| !link.is_some_and(|c| previous.contains(&c)))
+                .cloned()
+                .collect();
+            entries.extend(desired.iter().map(|s| (Some(s.id), s.ring.clone())));
+            let ids: Vec<u64> = desired.iter().map(|s| s.id).collect();
+            let text = ids
+                .iter()
+                .map(u64::to_string)
+                .collect::<Vec<_>>()
+                .join(" ");
+            let was = object.user_text.get(SLAB_SHAFTS_KEY).cloned().unwrap_or_default();
+            if entries == old && text == was {
+                continue;
+            }
+            let object = std::sync::Arc::make_mut(&mut self.state.objects[index]);
+            if let crate::Shape::Opo(slab) = &mut object.shape {
+                for n in 0..count {
+                    slab.inputs.remove(&hole_input(n));
+                }
+                for (n, (_, ring)) in entries.iter().enumerate() {
+                    slab.inputs.insert(hole_input(n), ring.clone());
+                }
+                let links: Vec<Option<u64>> = entries.iter().map(|(link, _)| *link).collect();
+                slab.hole_curves = if links.iter().all(Option::is_none) {
+                    Vec::new()
+                } else {
+                    links
+                };
+            }
+            if text.is_empty() {
+                object.user_text.remove(SLAB_SHAFTS_KEY);
+            } else {
+                object.user_text.insert(SLAB_SHAFTS_KEY.to_owned(), text);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{format_span, parse_span, reaches};
@@ -49,5 +200,62 @@ mod tests {
         assert!(reaches(0.0, 6.0, 5.8, 6.0));
         // A shaft from 3.2 m to 6 m only touches the first slab's top face: not cut.
         assert!(!reaches(3.2, 6.0, 0.0, 0.2));
+    }
+}
+
+#[cfg(test)]
+mod document_tests {
+    use crate::Document;
+    use crate::opo::{BOUNDARY, OpoObject};
+    use curva_kernel::Curve;
+
+    /// A 6 m by 4 m slab outline in millimetres, and a 2 m by 3 m shaft inside it, from 0 to 6 m.
+    fn slab_and_shaft(doc: &mut Document, bottom: f64) -> u64 {
+        let outline = vec![
+            [0.0, 0.0, 0.0],
+            [6000.0, 0.0, 0.0],
+            [6000.0, 4000.0, 0.0],
+            [0.0, 4000.0, 0.0],
+        ];
+        let slab = doc.add_opo(OpoObject::new("IfcSlab").with_input(BOUNDARY, outline));
+        assert!(doc.set_slab_span(slab, bottom, bottom + 0.2));
+        slab
+    }
+
+    #[test]
+    fn a_shaft_cuts_each_slab_it_reaches_and_closes_when_it_goes() {
+        let mut doc = Document::default();
+        let slabs: Vec<u64> = [0.0, 3.0, 6.0]
+            .into_iter()
+            .map(|bottom| slab_and_shaft(&mut doc, bottom))
+            .collect();
+        let shaft = doc.add(
+            Curve::polyline(
+                vec![
+                    [1000.0, 500.0, 0.0],
+                    [3000.0, 500.0, 0.0],
+                    [3000.0, 3500.0, 0.0],
+                    [1000.0, 3500.0, 0.0],
+                ],
+                true,
+            )
+            .expect("a closed polyline"),
+        );
+        assert!(doc.set_shaft(shaft, 0.0, 6.0));
+        let holes = |doc: &Document, id: u64| {
+            doc.opo_object(id)
+                .map(|o| o.inputs.keys().filter(|k| k.starts_with("hole ")).count())
+                .unwrap_or(0)
+        };
+        // From 0 to 6 m the shaft reaches the slabs at 0 and 3 m; the slab at 6 m only has its
+        // face at the shaft's top, so it is not cut.
+        assert_eq!(holes(&doc, slabs[0]), 1);
+        assert_eq!(holes(&doc, slabs[1]), 1);
+        assert_eq!(holes(&doc, slabs[2]), 0);
+        // Deleting the shaft closes its holes.
+        doc.remove(&[shaft]);
+        doc.refresh_opo();
+        assert_eq!(holes(&doc, slabs[0]), 0);
+        assert_eq!(holes(&doc, slabs[1]), 0);
     }
 }
