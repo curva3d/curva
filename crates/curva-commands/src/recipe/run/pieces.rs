@@ -20,7 +20,11 @@ pub(super) fn piece_looks(doc: &Document, made: &Made) -> Vec<Option<Look>> {
     let split = |from: u64| {
         made.replace.iter().any(|(id, _)| *id == from)
             || (made.remove.contains(&from)
-                && made.derived.iter().filter(|d| d.from == from).count() > 1)
+                && (made.derived.iter().filter(|d| d.from == from).count() > 1
+                    // An OPO object taken apart (Explode) keeps its look even as one solid.
+                    || objects
+                        .iter()
+                        .any(|o| o.id == from && matches!(o.shape, Shape::Opo(_)))))
     };
     made.derived
         .iter()
