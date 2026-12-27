@@ -126,7 +126,14 @@ pub(crate) fn file(
             walls: &s.walls,
         })
         .collect();
-    curva_ifc::storeys_view_with_solids(&built.name, &built.time_stamp, &storeys, &slabs, &proxies, &members)
+    curva_ifc::storeys_view_with_solids(
+        &built.name,
+        &built.time_stamp,
+        &storeys,
+        &slabs,
+        &proxies,
+        &members,
+    )
 }
 
 #[cfg(test)]

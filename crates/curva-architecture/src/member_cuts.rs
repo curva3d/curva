@@ -287,7 +287,11 @@ mod cut_tests {
             .opo_object(id)
             .and_then(|o| o.inputs.get(PATH))
             .expect("a beam");
-        corner_cuts(doc, Some(id), &[path[0], path[1]].map(|p| p.map(|v| v * 1000.0)))
+        corner_cuts(
+            doc,
+            Some(id),
+            &[path[0], path[1]].map(|p| p.map(|v| v * 1000.0)),
+        )
     }
 
     fn move_to(doc: &mut Document, id: u64, a: Point, b: Point) {

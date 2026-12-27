@@ -243,7 +243,10 @@ mod tests {
         assert!(!text.contains("=IFCARBITRARYCLOSEDPROFILEDEF("), "{text}");
         // The export report names the member that was left out, and why.
         assert_eq!(left_out.len(), 1, "{left_out:?}");
-        assert!(left_out[0].starts_with(&format!("member {bad}:")), "{left_out:?}");
+        assert!(
+            left_out[0].starts_with(&format!("member {bad}:")),
+            "{left_out:?}"
+        );
         assert!(left_out[0].contains("profile_kind"), "{left_out:?}");
         assert!(left_out[0].contains("left out"), "{left_out:?}");
     }
