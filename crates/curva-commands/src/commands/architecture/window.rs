@@ -61,21 +61,28 @@ impl Recipe for Window {
         Some(names.iter().map(|&name| name.to_owned()).collect())
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        let values = cx.values;
+        // One step for each window placed so far; an Enter after a window ends the command, and
+        // each click places the next window with the same settings.
+        let mut steps: Vec<StepDef> = (0..values.len())
+            .map(|_| StepDef::point_or_number("prompt.window.place"))
+            .collect();
+        if matches!(values.last(), Some(Value::Empty)) {
+            return steps;
+        }
         let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE];
-        vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
+        steps.push(StepDef::point_or_number("prompt.window.place").offering(offered));
+        steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let size = size(cx);
-        let Some(host) = host(cx, &size) else {
-            return if cx.previewing || cx.values.is_empty() {
-                Ok(Made::default())
-            } else {
-                Err(Message::new("error.door.no_wall"))
-            };
-        };
         if cx.previewing {
+            // The window being placed follows the pointer: its answer is not made yet.
+            let size = size(cx);
+            let Some(host) = host(cx, &size, None) else {
+                return Ok(Made::default());
+            };
             let add = door_preview(cx.doc, host.wall, host, size)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
             return Ok(Made {
@@ -83,10 +90,26 @@ impl Recipe for Window {
                 ..Made::default()
             });
         }
-        let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
-        window.values = size.values();
+        let mut add = Vec::new();
+        for (index, answer) in cx.values.iter().enumerate() {
+            if !matches!(answer, Value::Point(_) | Value::Number(_)) {
+                continue;
+            }
+            // Each window is made with the options as they stood when its answer was given.
+            let placed = cx.placed(index);
+            let size = self::size(&placed);
+            let Some(host) = host(&placed, &size, Some(answer)) else {
+                return Err(Message::new("error.door.no_wall"));
+            };
+            let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
+            window.values = size.values();
+            add.push(Shape::Opo(window));
+        }
+        if add.is_empty() {
+            return Ok(Made::default());
+        }
         Ok(Made {
-            add: vec![Shape::Opo(window)],
+            add,
             message: Some(Message::new("done.window")),
             ..Made::default()
         })
@@ -131,9 +154,9 @@ fn size(cx: &Context<'_>) -> DoorSize {
 
 /// Where the answer, or the pointer, puts the window: the wall nearest, how far along it, and
 /// which way it faces.
-fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
+fn host(cx: &Context<'_>, size: &DoorSize, answer: Option<&Value>) -> Option<Host> {
     let unit = cx.doc.state().unit.millimetres();
-    let (at, typed) = match cx.values.first() {
+    let (at, typed) = match answer {
         Some(Value::Point(p)) => (*p, None),
         Some(Value::Number(n)) => (cx.cursor()?, Some(*n)),
         _ => (cx.cursor()?, None),
@@ -186,7 +209,7 @@ mod tests {
     #[test]
     fn a_click_by_a_wall_puts_a_window_in_it() {
         let mut doc = with_wall();
-        let processor = run(&mut doc, &["window", "2000,300"]);
+        let processor = run(&mut doc, &["window", "2000,300", ""]);
         assert!(!processor.is_running());
         let window = last(&doc);
         assert_eq!(window.opo_type, "window-casement");
@@ -206,7 +229,7 @@ mod tests {
             &mut doc,
             &[
                 "window", "width", "1800", "sill", "1000", "panels", "3", "opens", "fixed", "flip",
-                "yes", "4900,300",
+                "yes", "4900,300", "",
             ],
         );
         let window = last(&doc);
@@ -224,7 +247,7 @@ mod tests {
     #[test]
     fn a_moved_window_slides_along_its_wall_and_keeps_its_sill() {
         let mut doc = with_wall();
-        run(&mut doc, &["window", "2000,300"]);
+        run(&mut doc, &["window", "2000,300", ""]);
         let id = doc.state().objects.last().expect("the window").id;
         doc.select(&[id]);
         run(&mut doc, &["move", "0,0", "500,700"]);
@@ -237,7 +260,7 @@ mod tests {
     #[test]
     fn away_from_walls_nothing_is_placed() {
         let mut doc = with_wall();
-        run(&mut doc, &["window", "2000,3000"]);
+        run(&mut doc, &["window", "2000,3000", ""]);
         assert_eq!(doc.state().objects.len(), 1);
     }
 
@@ -252,6 +275,46 @@ mod tests {
             doc.state().objects.len(),
             1,
             "the preview changed the model"
+        );
+    }
+}
+
+#[cfg(test)]
+mod repeat_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+
+    /// A document with one wall along x, 5000 long, drawn with the Wall command.
+    fn with_wall() -> Document {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        doc
+    }
+
+    #[test]
+    fn a_width_typed_after_a_window_is_not_given_to_it() {
+        let mut doc = with_wall();
+        run(
+            &mut doc,
+            &["window", "2000,300", "", "width", "1200", "3000,300", ""],
+        );
+        let windows: Vec<OpoObject> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|o| o.host.is_some())
+            .cloned()
+            .collect();
+        assert_eq!(windows.len(), 2);
+        assert_ne!(
+            windows[0].values.get("width").and_then(|v| v.as_f64()),
+            Some(1.2)
+        );
+        assert_eq!(
+            windows[1].values.get("width").and_then(|v| v.as_f64()),
+            Some(1.2)
         );
     }
 }
