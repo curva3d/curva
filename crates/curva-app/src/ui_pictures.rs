@@ -39,6 +39,7 @@ const STATES: &[&str] = &[
     "19-detail-selected",
     "18-mesh-preview",
     "27-door-slide",
+    "34-wall-thickness",
 ];
 
 /// Where the pictures go and how far along they are.
@@ -199,6 +200,9 @@ impl Curva {
             "25-layers" => self.picture_layers(),
             "24-properties-command" => self.processor.submit(&mut self.doc, "Fillet"),
             "27-door-slide" => self.picture_door_slide(),
+            "34-wall-thickness" => {
+                self.picture_turn_object(curva_architecture::walls::WALL_TYPE, true, false)
+            }
             _ => {}
         }
     }
@@ -259,6 +263,22 @@ impl Curva {
             ids.extend(objects.iter().take(12).map(|o| o.id));
         }
         self.doc.select(&ids);
+    }
+
+    /// A wall of its own in an empty model, selected and zoomed to, with the gumball off, so the
+    /// thickness grips and the flip arrow show.
+    fn picture_turn_object(&mut self, opo_type: &str, path: bool, gumball: bool) {
+        self.layout = layout::Layout::default();
+        self.doc = curva_document::Document::default();
+        let mut object = curva_document::opo::OpoObject::new(opo_type);
+        if path {
+            object = object.with_input("path", vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+        }
+        let id = self.doc.add_opo(object);
+        self.doc.refresh_history();
+        self.doc.select(&[id]);
+        self.processor.submit(&mut self.doc, "ZoomSelected");
+        self.gumball_on = gumball;
     }
 
     /// A door of its own in a wall, selected, so its slide grip shows.
