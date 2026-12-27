@@ -2,9 +2,12 @@
 //! The generic list leaves these two out. Each change is one undo step.
 
 use curva_architecture::convert::MM;
+use curva_architecture::railing_gaps::gaps_from_values;
 use curva_architecture::railings::RAILING_TYPE;
 use curva_document::Document;
 use curva_document::opo::OpoObject;
+use curva_document::units::{LengthDisplay, format_length};
+use curva_document::Unit;
 use serde_json::{Value, json};
 
 /// The settings a railing shows in its rows, which the generic list leaves out.
@@ -110,6 +113,35 @@ pub(crate) fn set_railing_size(doc: &mut Document, id: u64, key: &str, mm: f64) 
         railing.values.insert(key.to_owned(), json!(mm / 1000.0));
     });
     true
+}
+
+/// A railing's gaps as the Properties panel lists them: each one's start, its width, and whether
+/// it is a gate, in the model's `unit`. Read from the railing's values; nothing is changed here.
+pub(crate) fn gap_lines(values: &serde_json::Map<String, Value>, unit: Unit) -> Vec<String> {
+    let display = LengthDisplay::default();
+    gaps_from_values(values, unit.millimetres())
+        .into_iter()
+        .map(|gap| {
+            let kind = if gap.gate.is_some() { "gate" } else { "gap" };
+            let start = format_length(gap.from, unit, display);
+            let width = format_length(gap.to - gap.from, unit, display);
+            format!("{kind}: from {start}, width {width}")
+        })
+        .collect()
+}
+
+impl crate::Curva {
+    /// The railing's gaps, one line each, in the model's unit.
+    pub(crate) fn gap_rows(&mut self, ui: &mut eframe::egui::Ui, railing: &OpoObject) {
+        let lines = gap_lines(&railing.values, self.doc.state().unit);
+        if lines.is_empty() {
+            return;
+        }
+        ui.label("Gaps");
+        for line in lines {
+            ui.label(line);
+        }
+    }
 }
 
 impl crate::Curva {
@@ -448,5 +480,32 @@ mod tests {
         );
         assert!(!set_railing_size(&mut doc, id, "post_size", 0.0));
         assert!(!set_railing_size(&mut doc, 999_999, "height", 900.0));
+    }
+}
+
+#[cfg(test)]
+mod gap_line_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_gate_in_a_metre_model_is_listed_in_metres() {
+        let mut values = serde_json::Map::new();
+        values.insert("gaps".into(), json!([[1.0, 2.0, 1, 0, 0]]));
+        assert_eq!(
+            gap_lines(&values, Unit::Metres),
+            vec!["gate: from 1.000 m, width 1.000 m".to_owned()]
+        );
+    }
+
+    #[test]
+    fn a_plain_gap_in_a_millimetre_model_is_listed_in_millimetres() {
+        // The gap is kept in metres: 1 to 2 m is 1000 to 2000 mm in a millimetre model.
+        let mut values = serde_json::Map::new();
+        values.insert("gaps".into(), json!([[1.0, 2.0, 0, 0, 0]]));
+        assert_eq!(
+            gap_lines(&values, Unit::Millimetres),
+            vec!["gap: from 1000.000 mm, width 1000.000 mm".to_owned()]
+        );
     }
 }

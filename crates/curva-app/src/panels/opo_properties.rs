@@ -143,6 +143,7 @@ impl Curva {
         }
         if opo.opo_type == RAILING_TYPE {
             self.railing_size_rows(ui, id, opo);
+            self.gap_rows(ui, opo);
             if opo.on_slab.as_ref().is_some_and(|s| s.lost) {
                 ui.label(self.text.render(&Message::new("ui.opo.lost_side")));
                 let pick = self.text.render(&Message::new("ui.opo.pick_side"));
