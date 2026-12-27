@@ -85,7 +85,11 @@ impl Document {
             after: after.clone(),
         };
         self.views[index].hidden_layers = after;
-        let mut step = self.step(self.state().clone(), self.selection.clone());
+        let mut step = self.step(
+            self.state().clone(),
+            self.styles.clone(),
+            self.selection.clone(),
+        );
         step.view_layers = Some(change);
         self.undo.push(step);
         self.redo.clear();
