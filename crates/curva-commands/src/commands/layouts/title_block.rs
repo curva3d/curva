@@ -318,6 +318,13 @@ pub(crate) fn add_default_block(doc: &mut Document, layout: u64, name: &str) -> 
     if doc.definition_named(name).is_none() {
         return false;
     }
+    if doc
+        .layout(layout)
+        .is_some_and(|l| !l.user_text.contains_key("Title"))
+    {
+        let title = shown_name(doc, layout);
+        doc.set_layout_text(layout, "Title", &title);
+    }
     let [w, _] = doc.layout(layout).map_or([0.0, 0.0], |l| l.size);
     let [_, right, bottom, _] = doc.sheet_margins(layout);
     let Some(ids) = place_block(doc, name, [w - right, bottom]) else {
@@ -778,6 +785,12 @@ mod default_block_tests {
         assert!(texts(&doc).contains(
             &"%<DocumentText(\"Project\")>% | %<LayoutUserText(\"Number\")>% | -".to_owned()
         ));
+        let sheet = doc.space().expect("the new sheet");
+        assert!(
+            doc.layout(sheet)
+                .is_some_and(|l| l.user_text.contains_key("Title")),
+            "a sheet placed with the office block has its Title, as the sheet index reads it"
+        );
         doc.set_default_title_block(Some("Gone".to_owned()));
         run(&mut doc, &["Layout", "", "0", ""]);
         assert!(texts(&doc).contains(&"%<LayoutUserText(\"Number\")>%".to_owned()));
