@@ -10,8 +10,9 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
     ids.iter().copied().collect()
 }
 
-#[cfg(test)]
 mod bulk_tests;
+#[cfg(test)]
+pub mod callout;
 
 mod edges;
 pub use edges::{EdgePick, FacePick};
@@ -63,11 +64,11 @@ pub mod plan;
 pub mod primitive_sizes;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
+pub mod interior;
 pub mod progress;
 mod repairs;
 pub mod section;
 pub mod section_line;
-pub mod interior;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
