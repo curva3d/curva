@@ -28,23 +28,31 @@ pub enum Value {
 /// One entity: its number, its kind (such as `IFCWALL`), its arguments and the line it starts on.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entity {
+    /// Its number, as `#n` names it.
     pub id: u32,
+    /// Its kind, in capitals (`IFCWALL`).
     pub kind: String,
+    /// Its arguments, in order.
     pub args: Vec<Value>,
+    /// The line it starts on, from 1.
     pub line: usize,
 }
 
 /// A read file: its schema (`IFC2X3`, `IFC4`, `IFC4X3_ADD2`...) and its entities, in file order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct File {
+    /// The schema name from the header, such as `IFC4`.
     pub schema: String,
+    /// Every entity of the data section, in file order.
     pub entities: Vec<Entity>,
 }
 
 /// Why a file could not be read, and on which line.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReadError {
+    /// The line the broken statement starts on, from 1.
     pub line: usize,
+    /// What is wrong with it.
     pub message: String,
 }
 
@@ -81,9 +89,8 @@ pub fn read(text: &str) -> Result<File, ReadError> {
         p.expect_word("ENDSEC")?;
         p.expect_byte(b';')?;
     }
+    // The data section opens as `DATA;` (ISO 10303-21 section 8.2), with no arguments.
     p.expect_word("DATA")?;
-    p.expect_byte(b'(')?;
-    p.expect_byte(b')')?;
     p.expect_byte(b';')?;
     loop {
         p.skip_space();
@@ -283,33 +290,69 @@ impl Parser<'_> {
         }
     }
 
-    /// A string: `''` is one quote, and `\X2\...\X0\` and `\X\hh` are decoded to characters.
+    /// A string: `''` is one quote, and the escapes (see `escape`) are decoded to characters.
     fn text(&mut self) -> Result<Value, ReadError> {
         self.bump();
         let mut out = String::new();
+        // Plain bytes gather here until an escape or the end, so a UTF-8 character written as is
+        // comes out whole.
+        let mut plain: Vec<u8> = Vec::new();
         loop {
             match self.bump() {
                 None => return Err(self.error("a string is not closed")),
                 Some(b'\'') => {
                     if self.peek_byte() == Some(b'\'') {
                         self.bump();
-                        out.push('\'');
+                        plain.push(b'\'');
                     } else {
+                        out.push_str(&String::from_utf8_lossy(&plain));
                         return Ok(Value::Text(out));
                     }
                 }
-                Some(b'\\') if self.bytes[self.at..].starts_with(b"X2\\") => {
-                    self.at += 3;
-                    self.utf16_run(&mut out)?;
+                Some(b'\\') => {
+                    out.push_str(&String::from_utf8_lossy(&std::mem::take(&mut plain)));
+                    self.escape(&mut out)?;
                 }
-                Some(b'\\') if self.bytes[self.at..].starts_with(b"X\\") => {
-                    self.at += 2;
-                    let hex = self.take_hex(2)?;
-                    out.push(char::from(hex as u8));
-                }
-                Some(b) => out.push_str(&String::from_utf8_lossy(&[b])),
+                Some(b) => plain.push(b),
             }
         }
+    }
+
+    /// One escape after its backslash: `\X2\` (UTF-16 units), `\X4\` (code points), `\X\hh`
+    /// (one byte) and `\S\c` (a byte with its top bit set). Any other backslash is kept as it is.
+    fn escape(&mut self, out: &mut String) -> Result<(), ReadError> {
+        if self.bytes[self.at..].starts_with(b"X2\\") {
+            self.at += 3;
+            self.utf16_run(out)
+        } else if self.bytes[self.at..].starts_with(b"X4\\") {
+            self.at += 3;
+            self.code_point_run(out)
+        } else if self.bytes[self.at..].starts_with(b"X\\") {
+            self.at += 2;
+            let hex = self.take_hex(2)?;
+            out.push(char::from(hex as u8));
+            Ok(())
+        } else if self.bytes[self.at..].starts_with(b"S\\") {
+            self.at += 2;
+            let Some(b) = self.bump() else {
+                return Err(self.error("a \\S\\ escape has no character after it"));
+            };
+            out.push(char::from(b | 0x80));
+            Ok(())
+        } else {
+            out.push('\\');
+            Ok(())
+        }
+    }
+
+    /// Eight hex digits per code point, until `\X0\`.
+    fn code_point_run(&mut self, out: &mut String) -> Result<(), ReadError> {
+        while !self.bytes[self.at..].starts_with(b"\\X0\\") {
+            let code = self.take_hex(8)?;
+            out.push(char::from_u32(code).unwrap_or('\u{fffd}'));
+        }
+        self.at += 4;
+        Ok(())
     }
 
     /// Four hex digits per UTF-16 unit, until `\X0\`.
@@ -404,8 +447,79 @@ mod tests {
         let file = read(&text).expect("a file");
         assert_eq!(
             file.entities[0].args,
-            vec![Value::Text("\u{e9}\u{e9}".into())]
+            // \X2\00C9 is capital E with acute (U+00C9), then 00E9 is e with acute.
+            vec![Value::Text("\u{c9}\u{e9}".into())]
         );
+    }
+
+    #[test]
+    fn a_comment_between_statements_is_skipped() {
+        let text = FILE.replace(
+            "#2=IFCWALL",
+            "/* a note, with 'quotes' and #9=NOT(a statement) */\n#2=IFCWALL",
+        );
+        let file = read(&text).expect("a file");
+        assert_eq!(file.entities.len(), 2);
+        assert_eq!(file.entities[1].kind, "IFCWALL");
+    }
+
+    #[test]
+    fn the_shift_and_code_point_escapes_are_decoded() {
+        // \S\A is A with its top bit set: capital A with acute, U+00C1 (ISO 10303-21, 6.4.3).
+        let shifted = FILE.replace("It''s", "\\S\\A");
+        assert_eq!(
+            read(&shifted).expect("a file").entities[0].args,
+            vec![Value::Text("\u{c1}".into())]
+        );
+        // \X4\ takes eight hex digits per code point: U+1F600 is one character, not two.
+        let code_point = FILE.replace("It''s", "\\X4\\0001F600\\X0\\");
+        assert_eq!(
+            read(&code_point).expect("a file").entities[0].args,
+            vec![Value::Text("\u{1f600}".into())]
+        );
+    }
+
+    #[test]
+    fn a_character_written_as_is_in_utf8_comes_out_whole() {
+        let text = FILE.replace("It''s", "caf\u{e9}");
+        assert_eq!(
+            read(&text).expect("a file").entities[0].args,
+            vec![Value::Text("caf\u{e9}".into())]
+        );
+    }
+
+    #[test]
+    fn every_entity_of_a_curva_export_reads_back_with_its_count_and_kind() {
+        let cube = curva_kernel::Body::cuboid([10.0, 0.0, 0.0], [10.0; 3]).unwrap();
+        let text = crate::solid::solids_view(
+            "Model",
+            "2026-12-27T00:00:00",
+            &[("Cube", &cube), ("Other", &cube)],
+            1.0,
+        )
+        .unwrap();
+        let read_back = read(&text).expect("Curva's own file reads");
+        // Counted from the text itself, one `#n=KIND(` per statement, not by the reader.
+        let mut written: std::collections::BTreeMap<String, usize> = Default::default();
+        for line in text.lines() {
+            let Some((_, after)) = line.strip_prefix('#').and_then(|r| r.split_once('=')) else {
+                continue;
+            };
+            let kind: String = after
+                .chars()
+                .take_while(char::is_ascii_alphanumeric)
+                .collect();
+            *written.entry(kind).or_default() += 1;
+        }
+        let mut read_kinds: std::collections::BTreeMap<String, usize> = Default::default();
+        for entity in &read_back.entities {
+            *read_kinds.entry(entity.kind.clone()).or_default() += 1;
+        }
+        assert!(
+            written.values().sum::<usize>() > 0,
+            "the export has entities"
+        );
+        assert_eq!(read_kinds, written);
     }
 
     #[test]
