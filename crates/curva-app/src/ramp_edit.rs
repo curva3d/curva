@@ -88,6 +88,38 @@ fn write(
     Ok(())
 }
 
+/// Sets a flight's length in millimetres by moving one of its ends along the flight, as one undo step. The end
+/// that moves is the start when `near` is 0, else the end, as a typed size moves a polyline's segment.
+///
+/// # Errors
+/// [`Refusal::NoSuchPoint`] for no flight `leg` or a length not above zero, or the refusal of the checks.
+pub(crate) fn set_flight_length(
+    doc: &mut Document,
+    ramp: u64,
+    leg: usize,
+    mm: f64,
+    near: usize,
+) -> Result<(), Refusal> {
+    let unit = doc.state().unit.millimetres();
+    let mut path = ramp_path(doc, ramp).ok_or(Refusal::NotARamp)?;
+    if leg + 1 >= path.len() || !mm.is_finite() || mm <= 0.0 {
+        return Err(Refusal::NoSuchPoint);
+    }
+    let (moving, fixed) = if near == 0 {
+        (leg, leg + 1)
+    } else {
+        (leg + 1, leg)
+    };
+    let delta: [f64; 3] = std::array::from_fn(|k| path[moving][k] - path[fixed][k]);
+    let len = delta.iter().map(|d| d * d).sum::<f64>().sqrt();
+    if len <= f64::EPSILON {
+        return Err(Refusal::NoSuchPoint);
+    }
+    let scale = mm / unit / len;
+    path[moving] = std::array::from_fn(|k| path[fixed][k] + delta[k] * scale);
+    set_path(doc, ramp, path)
+}
+
 /// Sets a ramp's rise, in millimetres, as one undo step, once the change passes the checks.
 ///
 /// # Errors
@@ -342,6 +374,40 @@ mod tests {
         assert_eq!(set_width_from_right(&mut doc, ramp, 1500.0), Ok(()));
         let moved = ramp_path(&doc, ramp).expect("a path");
         assert!((moved[0][1] + 0.15).abs() < 1e-9, "{moved:?}");
+    }
+
+    #[test]
+    fn a_typed_flight_length_moves_one_end_and_the_steep_one_is_refused() {
+        let mut doc = Document::default();
+        let ramp = ramp_on(
+            &mut doc,
+            vec![[0.0; 3], [20000.0, 0.0, 0.0], [20000.0, 20000.0, 0.0]],
+        );
+        assert_eq!(set_flight_length(&mut doc, ramp, 0, 15000.0, 1), Ok(()));
+        assert_eq!(
+            ramp_path(&doc, ramp).expect("a path")[1],
+            [15000.0, 0.0, 0.0]
+        );
+        // Shortening the rise's run to 2000 mm at 3000 mm rise is far above the steepest allowed.
+        let result = set_flight_length(&mut doc, ramp, 0, 2000.0, 1);
+        assert!(matches!(result, Err(Refusal::TooSteep(_))));
+        assert_eq!(
+            ramp_path(&doc, ramp).expect("a path")[1],
+            [15000.0, 0.0, 0.0]
+        );
+    }
+
+    #[test]
+    fn a_typed_flight_length_in_metres_is_in_metres() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let ramp = ramp_on(
+            &mut doc,
+            vec![[0.0; 3], [20.0, 0.0, 0.0], [20.0, 20.0, 0.0]],
+        );
+        assert_eq!(set_flight_length(&mut doc, ramp, 0, 15000.0, 1), Ok(()));
+        let moved = ramp_path(&doc, ramp).expect("a path");
+        assert!((moved[1][0] - 15.0).abs() < 1e-9, "{moved:?}");
     }
 
     #[test]
