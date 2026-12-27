@@ -1,13 +1,14 @@
-//! Revision clouds (check/revisions step 2): a cloud drawn round a box on a sheet, with a small
-//! triangle carrying its revision's number. A cloud belongs to the revision it was drawn for, and
-//! an issued revision takes no new clouds. Clouds on a view, and clouds drawn round points, come
-//! later.
+//! Revision clouds: a cloud drawn round a box or round points, with a small triangle carrying its
+//! revision's number. Each cloud is one annotation object, of the kind `Cloud`, on its sheet. A
+//! cloud belongs to the revision it was drawn for, and an issued revision takes no new clouds.
 
 use crate::Document;
 use crate::State;
 use crate::annotation::{Annotation, Text, TextAlign};
 use crate::doc_revisions::DocRevision;
+use crate::shape::AnnotationDrawing;
 use curva_kernel::{Curve, KernelError, Point};
+use serde::{Deserialize, Serialize};
 
 /// The size of one scallop as a share of the box's smaller side, and its least size in paper units.
 const SCALLOP_SHARE: f64 = 0.08;
@@ -15,10 +16,127 @@ const MIN_SCALLOP: f64 = 1.0;
 /// The triangle's side, as a number of scallops.
 const TRIANGLE_SCALLOPS: f64 = 4.0;
 
+/// A revision cloud as drawn: its points in order, the number of its revision, and the style of
+/// its number.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CloudMark {
+    /// The corners, in order; the cloud closes back to the first.
+    pub points: Vec<[f64; 2]>,
+    /// The revision's number, shown in the triangle.
+    pub number: String,
+    /// The annotation style the number is drawn in.
+    pub style: u64,
+}
+
+/// The parts a cloud draws: its scallops, its triangle, and the number in the triangle.
+pub(crate) struct CloudParts {
+    pub arcs: Vec<Curve>,
+    pub triangle: Curve,
+    pub text: Text,
+}
+
+/// The parts of a cloud round `points`, in order, with its number.
+///
+/// # Errors
+/// Returns the plain-words reason when the outline or the triangle cannot be made.
+pub(crate) fn cloud_parts(
+    points: &[[f64; 2]],
+    number: &str,
+    style: u64,
+) -> Result<CloudParts, String> {
+    let low = [
+        points.iter().map(|p| p[0]).fold(f64::MAX, f64::min),
+        points.iter().map(|p| p[1]).fold(f64::MAX, f64::min),
+    ];
+    let high = [
+        points.iter().map(|p| p[0]).fold(f64::MIN, f64::max),
+        points.iter().map(|p| p[1]).fold(f64::MIN, f64::max),
+    ];
+    let scallop = ((high[0] - low[0]).min(high[1] - low[1]) * SCALLOP_SHARE).max(MIN_SCALLOP);
+    let arcs = polygon_outline(points, scallop).map_err(|_| "The cloud could not be drawn.")?;
+    // The triangle sits just above the top right corner, with the number in it.
+    let size = scallop * TRIANGLE_SCALLOPS;
+    let base = high[1] + scallop;
+    let triangle = Curve::polyline(
+        vec![
+            p3([high[0] - size, base]),
+            p3([high[0], base]),
+            p3([high[0] - size / 2.0, base + size * 0.87]),
+        ],
+        true,
+    )
+    .map_err(|_| "The cloud's triangle could not be drawn.")?;
+    let text = Text {
+        content: number.to_owned(),
+        origin: p3([high[0] - size / 2.0, base + size * 0.35]),
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        height: size * 0.4,
+        font: None,
+        align: TextAlign::Centre,
+        style,
+    };
+    Ok(CloudParts {
+        arcs,
+        triangle,
+        text,
+    })
+}
+
+impl CloudMark {
+    /// The cloud moved by a transform: its points go through it, and the number keeps its style.
+    #[must_use]
+    pub fn placed(&self, m: &[[f64; 4]; 4]) -> Self {
+        let points = self
+            .points
+            .iter()
+            .map(|p| {
+                let q: Point = std::array::from_fn(|k| p[0] * m[0][k] + p[1] * m[1][k] + m[3][k]);
+                [q[0], q[1]]
+            })
+            .collect();
+        Self {
+            points,
+            number: self.number.clone(),
+            style: self.style,
+        }
+    }
+}
+
+/// The curves of a cloud's outline and triangle, for picking and outlines.
+#[must_use]
+pub fn cloud_curves(mark: &CloudMark) -> Vec<Curve> {
+    match cloud_parts(&mark.points, &mark.number, mark.style) {
+        Ok(parts) => {
+            let mut curves = parts.arcs;
+            curves.push(parts.triangle);
+            curves
+        }
+        Err(_) => Vec::new(),
+    }
+}
+
+/// What a cloud draws on its sheet: its arcs, its triangle and the number in the triangle.
+#[must_use]
+pub fn cloud_drawing(mark: &CloudMark) -> AnnotationDrawing {
+    let Ok(parts) = cloud_parts(&mark.points, &mark.number, mark.style) else {
+        return AnnotationDrawing::default();
+    };
+    let fills = crate::shape::text_glyphs(&parts.text);
+    // The arcs are one curve, so a DXF writes the outline as one polyline with its arcs.
+    let outline = match Curve::compound(parts.arcs.clone()) {
+        Ok(curve) => vec![curve],
+        Err(_) => parts.arcs,
+    };
+    let mut lines = outline;
+    lines.push(parts.triangle);
+    lines.extend(fills.iter().flatten().cloned());
+    AnnotationDrawing { lines, fills }
+}
+
 impl Document {
     /// Draws a revision cloud round the box `low` to `high` on the sheet `layout`, for the revision
-    /// `number`, which must be in the list and not issued. Returns the cloud's group id; the group
-    /// holds the cloud, its triangle and the number.
+    /// `number`, which must be in the list and not issued. Returns the cloud's object id.
     ///
     /// # Errors
     /// Returns the plain-words reason when the sheet or the revision is missing, the revision is
@@ -38,8 +156,7 @@ impl Document {
     }
 
     /// Draws a revision cloud round a closed outline of points on the sheet `layout`, in order, for
-    /// the revision `number` (in the list and not issued). Returns the cloud's group id; the group
-    /// holds the cloud, its triangle and the number.
+    /// the revision `number` (in the list and not issued). Returns the cloud's object id.
     ///
     /// # Errors
     /// Returns the plain-words reason when the sheet or the revision is missing, the revision is
@@ -72,60 +189,26 @@ impl Document {
         }) {
             return Err("Two corners of the cloud are the same point.".to_owned());
         }
-        let low = [
-            points.iter().map(|p| p[0]).fold(f64::MAX, f64::min),
-            points.iter().map(|p| p[1]).fold(f64::MAX, f64::min),
-        ];
-        let high = [
-            points.iter().map(|p| p[0]).fold(f64::MIN, f64::max),
-            points.iter().map(|p| p[1]).fold(f64::MIN, f64::max),
-        ];
-        let scallop = ((high[0] - low[0]).min(high[1] - low[1]) * SCALLOP_SHARE).max(MIN_SCALLOP);
-        let arcs = polygon_outline(points, scallop)
-            .map_err(|_| "The cloud could not be drawn.".to_owned())?;
-        let cloud =
-            Curve::compound(arcs).map_err(|_| "The cloud could not be drawn.".to_owned())?;
-        // The triangle sits just above the top right corner, with the number in it.
-        let size = scallop * TRIANGLE_SCALLOPS;
-        let base = high[1] + scallop;
-        let triangle = Curve::polyline(
-            vec![
-                p3([high[0] - size, base]),
-                p3([high[0], base]),
-                p3([high[0] - size / 2.0, base + size * 0.87]),
-            ],
-            true,
-        )
-        .map_err(|_| "The cloud's triangle could not be drawn.".to_owned())?;
         let style = self.current_annotation_style();
+        let mark = CloudMark {
+            points: points.to_vec(),
+            number: number.to_owned(),
+            style,
+        };
+        cloud_parts(&mark.points, &mark.number, style)?;
         let before = self.space;
         self.space = Some(layout);
-        let ids = vec![
-            self.add(cloud),
-            self.add(triangle),
-            self.add_annotation(Annotation::Text(Text {
-                content: number.to_owned(),
-                origin: p3([high[0] - size / 2.0, base + size * 0.35]),
-                x: [1.0, 0.0, 0.0],
-                y: [0.0, 1.0, 0.0],
-                height: size * 0.4,
-                font: None,
-                align: TextAlign::Centre,
-                style,
-            })),
-        ];
+        let id = self.add_annotation(Annotation::Cloud(mark));
         self.space = before;
-        let group = self.group(&ids);
-        self.name_group(group, &format!("Revision cloud {number}"));
-        self.state.revision_clouds.insert(group, number.to_owned());
+        self.state.revision_clouds.insert(id, number.to_owned());
         self.refresh_sheet_revisions(layout);
-        Ok(group)
+        Ok(id)
     }
 
-    /// The revision a cloud belongs to, by its group id.
+    /// The revision a cloud belongs to, by its object id.
     #[must_use]
-    pub fn revision_of_cloud(&self, group: u64) -> Option<&str> {
-        self.state.revision_clouds.get(&group).map(String::as_str)
+    pub fn revision_of_cloud(&self, id: u64) -> Option<&str> {
+        self.state.revision_clouds.get(&id).map(String::as_str)
     }
 
     /// Ticks a revision for a sheet by hand, or takes the tick away. A ticked revision shows in the
@@ -183,8 +266,8 @@ impl Document {
     }
 
     /// Brings a sheet up to date with its revisions: its title block's `Revision` text is its latest
-    /// revision, and with the hide switch on, the clouds of older revisions are hidden (their objects
-    /// marked hidden, which every view and print respects).
+    /// revision, and with the hide switch on, the clouds of older revisions are hidden (marked
+    /// hidden, which every view and print respects).
     pub(crate) fn refresh_sheet_revisions(&mut self, layout: u64) {
         let latest = sheet_latest(&self.state, layout).map(|r| r.number.clone());
         let latest_place = latest.as_ref().and_then(|number| {
@@ -198,22 +281,22 @@ impl Document {
             .state
             .revision_clouds
             .iter()
-            .filter_map(|(group, number)| {
+            .filter_map(|(id, number)| {
                 let place = self
                     .state
                     .document_revisions
                     .iter()
                     .position(|r| &r.number == number)?;
-                Some((*group, place))
+                Some((*id, place))
             })
             .collect();
-        for (group, place) in places {
+        for (id, place) in places {
             let hidden = hide && latest_place.is_some_and(|latest| place < latest);
             for object in self
                 .state
                 .objects
                 .iter_mut()
-                .filter(|o| o.group == Some(group) && o.space == Some(layout))
+                .filter(|o| o.id == id && o.space == Some(layout))
             {
                 object.hidden = hidden;
             }
@@ -234,11 +317,11 @@ pub fn sheet_revision_rows(state: &State, layout: u64) -> Vec<&DocRevision> {
     let clouded: std::collections::BTreeSet<&str> = state
         .revision_clouds
         .iter()
-        .filter(|(group, _)| {
+        .filter(|(id, _)| {
             state
                 .objects
                 .iter()
-                .any(|o| o.group == Some(**group) && o.space == Some(layout))
+                .any(|o| o.id == **id && o.space == Some(layout))
         })
         .map(|(_, number)| number.as_str())
         .collect();
@@ -303,30 +386,56 @@ fn polygon_outline(points: &[[f64; 2]], scallop: f64) -> Result<Vec<Curve>, Kern
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Shape;
     use crate::layouts::paper_size;
 
     fn sheet(doc: &mut Document) -> u64 {
         doc.add_layout("S1".to_owned(), paper_size("A3").unwrap(), true)
     }
 
+    fn object(doc: &Document, id: u64) -> &crate::Object {
+        doc.state().objects.iter().find(|o| o.id == id).unwrap()
+    }
+
     #[test]
-    fn a_cloud_is_drawn_on_its_sheet_with_a_triangle_and_the_number() {
+    fn a_cloud_is_one_annotation_on_its_sheet() {
         let mut doc = Document::default();
         doc.add_document_revision("A", "2026-12-01", "First")
             .unwrap();
         let layout = sheet(&mut doc);
-        let group = doc
+        let id = doc
             .add_revision_cloud(layout, [0.0, 0.0], [100.0, 50.0], "A")
             .unwrap();
-        assert_eq!(doc.revision_of_cloud(group), Some("A"));
-        let members: Vec<_> = doc
-            .state()
-            .objects
-            .iter()
-            .filter(|o| o.group == Some(group))
-            .collect();
-        assert_eq!(members.len(), 3, "the cloud, the triangle and the number");
-        assert!(members.iter().all(|o| o.space == Some(layout)));
+        assert_eq!(doc.revision_of_cloud(id), Some("A"));
+        let found = object(&doc, id);
+        assert_eq!(found.space, Some(layout));
+        assert!(matches!(
+            found.shape,
+            Shape::Annotation(Annotation::Cloud(_))
+        ));
+    }
+
+    #[test]
+    fn the_triangle_and_the_number_sit_by_position() {
+        // A box 100 wide and 50 high has a scallop of 4, so the triangle stands on y = 54 with its
+        // right corner at x = 100, and the number is centred 8 in from there, 5.6 above its base.
+        let style = 0;
+        let parts = cloud_parts(
+            &[[0.0, 0.0], [100.0, 0.0], [100.0, 50.0], [0.0, 50.0]],
+            "A",
+            style,
+        )
+        .unwrap();
+        // 100 at a scallop of 4 is 13 half circles, 50 is 6: two of each side.
+        assert_eq!(parts.arcs.len(), 2 * 13 + 2 * 6);
+        let Curve::Polyline { points, .. } = &parts.triangle else {
+            panic!("the triangle is not a polyline");
+        };
+        assert!(points.contains(&[100.0, 54.0, 0.0]), "{points:?}");
+        assert!(points.contains(&[84.0, 54.0, 0.0]), "{points:?}");
+        assert_eq!(parts.text.content, "A");
+        assert!((parts.text.origin[0] - 92.0).abs() < 1e-9);
+        assert!((parts.text.origin[1] - 59.6).abs() < 1e-9);
     }
 
     #[test]
@@ -412,18 +521,11 @@ mod tests {
         let new = doc
             .add_revision_cloud(layout, [20.0, 0.0], [30.0, 10.0], "B")
             .unwrap();
-        let hidden = |doc: &Document, group: u64| {
-            doc.state()
-                .objects
-                .iter()
-                .filter(|o| o.group == Some(group))
-                .all(|o| o.hidden)
-        };
         assert!(doc.set_hide_old_clouds(layout, true));
-        assert!(hidden(&doc, old));
-        assert!(!hidden(&doc, new));
+        assert!(object(&doc, old).hidden);
+        assert!(!object(&doc, new).hidden);
         doc.set_hide_old_clouds(layout, false);
-        assert!(!hidden(&doc, old));
+        assert!(!object(&doc, old).hidden);
     }
 
     #[test]

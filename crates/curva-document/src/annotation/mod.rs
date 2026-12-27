@@ -55,6 +55,8 @@ pub enum Annotation {
     NorthArrow(crate::sheet::NorthArrow),
     /// A table on a sheet: the sheet index or a revision table (spec `layouts.md` §4).
     Table(crate::sheet::Table),
+    /// A revision cloud on a sheet: its points, its revision's number and its number's style.
+    Cloud(crate::revision_cloud::CloudMark),
 }
 
 impl Annotation {
@@ -130,6 +132,7 @@ impl Annotation {
         };
         match self {
             Self::Text(t) => Self::Text(t.placed(m)),
+            Self::Cloud(c) => Self::Cloud(c.placed(m)),
             Self::Dimension(d) => Self::Dimension(d.placed(m)),
             Self::Radial(r) => Self::Radial(r.transformed(&point, &direction)),
             Self::Angle(a) => Self::Angle(a.transformed(&point, &direction)),
@@ -185,6 +188,7 @@ impl Annotation {
             Self::ScaleBar(b) => b.at.style,
             Self::NorthArrow(b) => b.at.style,
             Self::Table(t) => t.at.style,
+            Self::Cloud(c) => c.style,
             Self::Dot(_) | Self::Hatch(_) => 0,
         }
     }

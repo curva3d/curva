@@ -941,3 +941,32 @@ mod chain_tests {
         assert!((polyline.vertices[1].bulge - (quarter / 4.0).tan()).abs() < 1e-9);
     }
 }
+
+#[cfg(test)]
+mod cloud_tests {
+    use super::*;
+    use curva_document::layouts::paper_size;
+
+    /// A revision cloud on a sheet exports as one polyline with bulges, its arcs in it, not as
+    /// loose arcs.
+    #[test]
+    fn a_revision_cloud_exports_as_one_polyline_with_its_arcs() {
+        let mut doc = Document::default();
+        doc.add_document_revision("A", "", "").unwrap();
+        let layout = doc.add_layout("S1".to_owned(), paper_size("A3").unwrap(), true);
+        let cloud = doc
+            .add_revision_cloud(layout, [0.0, 0.0], [100.0, 50.0], "A")
+            .unwrap();
+        let (bytes, _) =
+            export_as(&doc, Some(&[cloud]), Format::Dxf, DwgVersion::Acad2018).unwrap();
+        let cad = read(&bytes, Format::Dxf).unwrap();
+        let arcs_in_one = cad
+            .entities()
+            .filter(|e| {
+                matches!(e, EntityType::LwPolyline(p)
+                    if p.is_closed && p.vertices.iter().filter(|v| v.bulge.abs() > 1e-9).count() == 38)
+            })
+            .count();
+        assert_eq!(arcs_in_one, 1, "one closed polyline with the 38 scallops");
+    }
+}

@@ -630,6 +630,7 @@ fn faces(annotation: &Annotation, view: &View) -> bool {
         Annotation::ScaleBar(b) => (b.at.x, b.at.y),
         Annotation::NorthArrow(b) => (b.at.x, b.at.y),
         Annotation::Table(t) => (t.at.x, t.at.y),
+        Annotation::Cloud(c) => c.points.first().map_or((0.0, 0.0), |p| (p[0], p[1])),
         Annotation::Dot(_) => return true,
     };
     let n = cross(plane.0, plane.1);

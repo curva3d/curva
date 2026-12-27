@@ -217,6 +217,7 @@ pub fn annotation_curves(annotation: &crate::annotation::Annotation) -> Vec<Curv
         crate::annotation::Annotation::Hatch(h) => h.loops.clone(),
         crate::annotation::Annotation::ScaleBar(b) => crate::sheet::outline(&b.at, 25.0, 2.0),
         crate::annotation::Annotation::NorthArrow(a) => crate::sheet::outline(&a.at, 25.0, 2.0),
+        crate::annotation::Annotation::Cloud(c) => crate::revision_cloud::cloud_curves(c),
         crate::annotation::Annotation::Table(t) => {
             let wide = t.width.map_or(30.0, |w| w / t.at.height.max(1e-12));
             crate::sheet::outline(
@@ -284,6 +285,7 @@ pub fn annotation_drawing_in(
         Annotation::ScaleBar(b) => return crate::sheet::scale_bar_drawing(b, state, space),
         Annotation::NorthArrow(a) => return crate::sheet::north_arrow_drawing(a, state),
         Annotation::Table(t) => return crate::sheet::table_drawing(t, state),
+        Annotation::Cloud(c) => return crate::revision_cloud::cloud_drawing(c),
         _ => {}
     }
     let Some(parts) = annotation_parts_in(annotation, state, space, details) else {
@@ -358,7 +360,8 @@ pub fn annotation_parts_in(
         | Annotation::Hatch(_)
         | Annotation::ScaleBar(_)
         | Annotation::NorthArrow(_)
-        | Annotation::Table(_) => {
+        | Annotation::Table(_)
+        | Annotation::Cloud(_) => {
             return None;
         }
         Annotation::Dimension(d) => {
