@@ -305,6 +305,7 @@ error.bad_count = The number of copies must be a whole number, 0 or more.
 error.too_many_copies = That would make too many copies.
 prompt.explode.objects = Select objects to explode, then press Enter
 done.explode = Exploded into {0} objects.
+done.explode.solids = Exploded {0} objects into {1} solids.
 error.nothing_to_explode = None of those can be broken into parts.
 prompt.split.objects = Select objects to split (curves, surfaces, polysurfaces), then press Enter
 prompt.split.cutters = Select cutting curves, then press Enter

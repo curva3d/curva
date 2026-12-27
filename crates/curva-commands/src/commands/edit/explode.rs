@@ -1,10 +1,13 @@
 //! `Explode`, as in Rhino: breaks joined curves and polylines back into separate curves, a
 //! polysurface into its faces (#850), and a
-//! mesh into its pieces that share no point (#414).
+//! mesh into its pieces that share no point (#414). An OPO object (a wall, slab, door or window)
+//! becomes plain solids, one per part of its built copy; a wall takes its hosted doors and windows
+//! along, since they cannot stand without it.
 
 use crate::Message;
 use crate::recipe::{Context, Derived, Edit, Made, Recipe, StepDef, Value};
-use curva_document::Shape;
+use curva_architecture::walls::WALL_TYPE;
+use curva_document::{Document, Shape};
 
 /// The recipe.
 #[derive(Default)]
@@ -22,12 +25,29 @@ impl Recipe for Explode {
             return Ok(Made::default());
         };
         let mut made = Made::default();
+        let mut opo_count = 0;
         for object in &cx.doc.state().objects {
-            if !chosen.contains(&object.id) {
+            if !chosen.contains(&object.id) || made.remove.contains(&object.id) {
+                continue;
+            }
+            // An OPO object opens into the plain solids of its built copy, placed as it stands. A
+            // wall takes its hosted openings along, unless they were opened already.
+            if let Shape::Opo(opo) = &object.shape {
+                if opo_apart(cx.doc, object.id, &mut made) {
+                    opo_count += 1;
+                    if opo.opo_type == WALL_TYPE {
+                        for opening in cx.doc.hosted_by(object.id) {
+                            if !made.remove.contains(&opening)
+                                && opo_apart(cx.doc, opening, &mut made)
+                            {
+                                opo_count += 1;
+                            }
+                        }
+                    }
+                }
                 continue;
             }
             // An instance opens into its definition's objects, placed (one level), as in Rhino.
-            // An OPO object opens into its built copy's plain solids and curves.
             if let Some(instance) = object.shape.as_instance() {
                 let Some(definition) = cx
                     .doc
@@ -83,12 +103,41 @@ impl Recipe for Explode {
             return Err(Message::new("error.nothing_to_explode"));
         }
         made.edits.push(Edit::SelectPieces);
-        made.message = Some(Message::with(
-            "done.explode",
-            vec![made.derived.len().to_string()],
-        ));
+        made.message = Some(if opo_count > 0 {
+            Message::with(
+                "done.explode.solids",
+                vec![opo_count.to_string(), made.derived.len().to_string()],
+            )
+        } else {
+            Message::with("done.explode", vec![made.derived.len().to_string()])
+        });
         Ok(made)
     }
+}
+
+/// Takes an OPO object apart into the plain solids of its built copy, one per part, each placed as
+/// the object stands. Returns false when the object has no built copy yet, so nothing is taken.
+fn opo_apart(doc: &Document, id: u64, made: &mut Made) -> bool {
+    let Some(object) = doc.opo_object(id) else {
+        return false;
+    };
+    let Some(built) = object.built else {
+        return false;
+    };
+    let Some(definition) = doc.definitions().iter().find(|d| d.id == built) else {
+        return false;
+    };
+    made.remove.push(id);
+    for part in &definition.objects {
+        if let Some(shape) = curva_document::blocks::shape_placed(&part.shape, &object.placement) {
+            made.derived.push(Derived {
+                shape,
+                from: id,
+                history: None,
+            });
+        }
+    }
+    true
 }
 
 /// A polysurface apart into its faces, each a surface of its own; a surface of one face stays
