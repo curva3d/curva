@@ -185,10 +185,28 @@ impl Curva {
         let moving = ui.input(|input| {
             input.pointer.any_down() || input.smooth_scroll_delta != egui::Vec2::ZERO
         });
-        if !moving || self.detail_locked(frame) {
+        let locked = self.detail_locked(frame);
+        self.say_locked_once(ui, frame, moving && locked);
+        if !moving || locked {
             self.keep_detail_view(frame);
         }
         Some((DETAIL_PANE, shown, response))
+    }
+
+    /// A locked detail keeps its view. When the person moves it, the command line says so; it says so once
+    /// for each movement, and again after the pointer and the wheel are still.
+    fn say_locked_once(&mut self, ui: &egui::Ui, frame: u64, moved: bool) {
+        let key = ui.id().with(("locked detail said", frame));
+        if !moved {
+            ui.data_mut(|data| data.remove::<bool>(key));
+            return;
+        }
+        if ui.data(|data| data.get_temp::<bool>(key)).unwrap_or(false) {
+            return;
+        }
+        ui.data_mut(|data| data.insert_temp(key, true));
+        let line = self.text.render(&Message::new("ui.detail.locked_moved"));
+        self.processor.note(line);
     }
 
     /// Whether a detail's view cannot move.

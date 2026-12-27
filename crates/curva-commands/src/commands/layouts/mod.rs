@@ -8,6 +8,8 @@ pub(crate) mod layout;
 pub(crate) mod layouts_panel;
 pub(crate) mod make2d;
 pub(crate) mod new_sheet;
+pub(crate) mod north_arrow;
+pub(crate) mod number_sheets;
 pub(crate) mod print;
 pub(crate) mod revision;
 pub(crate) mod scale_bar;
@@ -49,7 +51,9 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Make2D", [], false, true, make2d::Make2D),
     listed!("TitleBlock", [], false, true, title_block::TitleBlock),
     listed!("ScaleBar", [], true, true, scale_bar::ScaleBar),
+    listed!("NorthArrow", [], true, true, north_arrow::NorthArrow),
     listed!("SheetIndex", [], false, true, sheet_index::SheetIndex),
+    listed!("NumberSheets", [], false, true, number_sheets::NumberSheets),
     listed!("Revision", [], false, true, revision::Revision),
     listed!(
         "ClippingPlane",
@@ -86,9 +90,11 @@ pub(crate) const TAB: &[&str] = &[
     "Detail",
     "TitleBlock",
     "ScaleBar",
+    "NorthArrow",
     "SheetIndex",
     "Revision",
     "CopyLayout",
+    "NumberSheets",
     "Make2D",
     "Print",
     "ExportPDF",

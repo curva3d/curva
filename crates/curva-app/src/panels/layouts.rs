@@ -40,6 +40,8 @@ struct Renaming {
     row: Row,
     number: String,
     name: String,
+    /// The sheet's title, as the title block and the sheet index show it.
+    title: String,
     begun: bool,
     entered: bool,
 }
@@ -356,6 +358,13 @@ impl Curva {
         let room = ui.available_width();
         let field = ui_kit::field(&mut renaming.name).desired_width(room);
         let field = ui.add(field);
+        if matches!(row, Row::Layout(_)) {
+            let hint = self.text.render(&Message::new("ui.layouts.title"));
+            let title = ui_kit::field(&mut renaming.title)
+                .hint_text(hint)
+                .desired_width(room);
+            fields.push(ui.add(title));
+        }
         if !std::mem::replace(&mut renaming.begun, true) {
             field.request_focus();
             return Some(false);
@@ -518,20 +527,31 @@ impl Curva {
 
     /// Starts renaming `row` in place.
     fn rename_row(&mut self, row: Row) {
-        let (number, name) = match &row {
+        let (number, name, title) = match &row {
             Row::Layout(id) => self.doc.layout(*id).map_or_else(Default::default, |l| {
-                (l.number().unwrap_or_default().to_owned(), l.name.clone())
+                (
+                    l.number().unwrap_or_default().to_owned(),
+                    l.name.clone(),
+                    l.user_text.get("Title").cloned().unwrap_or_default(),
+                )
             }),
-            Row::Folder(name) => (String::new(), name.clone()),
+            Row::Folder(name) => (String::new(), name.clone(), String::new()),
         };
         self.frames.layouts_ui.picked = Some(row.clone());
         self.frames.layouts_ui.renaming = Some(Renaming {
             row,
             number,
             name,
+            title,
             begun: false,
             entered: false,
         });
+    }
+
+    /// Puts a note on the command line for something a row could not do.
+    fn say_note(&mut self, key: &'static str, args: Vec<String>) {
+        let line = self.text.render(&Message::with(key, args));
+        self.processor.note(line);
     }
 
     /// Gives the row being renamed what was typed. A layout's name must be its own and not empty:
@@ -554,14 +574,22 @@ impl Curva {
                     }
                     return;
                 }
+                let number = done.number.trim().to_owned();
                 self.undoable(|doc| {
                     doc.rename_layout(*id, done.name.trim().to_owned());
-                    doc.set_layout_text(*id, NUMBER, done.number.trim());
+                    doc.set_layout_text(*id, NUMBER, &number);
+                    doc.set_layout_text(*id, "Title", done.title.trim());
                 });
+                if self.doc.number_taken(*id) {
+                    self.say_note("error.layout_number_taken", vec![number]);
+                }
             }
             Row::Folder(old) => {
                 let mut renamed = false;
                 self.undoable(|doc| renamed = doc.rename_layout_folder(old, &done.name));
+                if !renamed && done.name.trim() != old.as_str() {
+                    self.say_note("error.layout_folder_name", Vec::new());
+                }
                 if renamed {
                     let name = done.name.trim().to_owned();
                     if self.frames.layouts_ui.shut.remove(old) {
