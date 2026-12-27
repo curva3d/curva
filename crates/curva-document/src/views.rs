@@ -132,13 +132,26 @@ impl Document {
     /// Sets a 2D saved view's scale, the ratio its sheets show it at; None takes it away. False when no view has
     /// that id.
     pub fn set_view_scale(&mut self, id: u64, scale: Option<f64>) -> bool {
-        match self.views.iter_mut().find(|v| v.id == id) {
-            Some(view) => {
-                view.scale = scale;
-                true
+        let Some(view) = self.views.iter_mut().find(|v| v.id == id) else {
+            return false;
+        };
+        view.scale = scale;
+        // A detail that shows the view takes its scale, so its sheet's scale bar and scale text follow it.
+        let frames: Vec<u64> = self
+            .state
+            .detail_views
+            .iter()
+            .filter(|(_, held)| **held == id)
+            .map(|(frame, _)| *frame)
+            .collect();
+        for layout in &mut self.state.layouts {
+            for detail in &mut layout.details {
+                if frames.contains(&detail.frame) {
+                    detail.scale = scale;
+                }
             }
-            None => false,
         }
+        true
     }
 
     /// Forgets a saved view. Returns false if there was none with that name.
@@ -344,6 +357,29 @@ mod tests {
         let id = doc.saved_view("Plan").unwrap().id;
         assert!(doc.set_view_scale(id, Some(50.0)));
         assert_eq!(doc.view_by_id(id).unwrap().scale, Some(50.0));
+        // A detail showing the view follows its scale.
+        let sheet = doc.add_layout(
+            "Sheet".to_owned(),
+            crate::layouts::paper_size("A3").unwrap(),
+            true,
+        );
+        doc.add_detail(
+            sheet,
+            crate::layouts::Detail {
+                frame: 7,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 10.0,
+                scale: Some(0.02),
+                display: "Shaded".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
+        );
+        doc.state.detail_views.insert(7, id);
+        assert!(doc.set_view_scale(id, Some(100.0)));
+        assert_eq!(doc.layout(sheet).unwrap().details[0].scale, Some(100.0));
         assert!(doc.set_view_scale(id, None));
         assert_eq!(doc.view_by_id(id).unwrap().scale, None);
         assert!(!doc.set_view_scale(9_999, Some(10.0)));
