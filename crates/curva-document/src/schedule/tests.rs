@@ -865,3 +865,121 @@ fn a_table_that_carries_on_finds_its_cells_by_the_lines_it_shows() {
     assert_ne!(target, first);
     assert!(doc.table_cell_words(table, 1, 0).is_some_and(|words| !words.is_empty()));
 }
+
+#[test]
+fn a_level_table_lists_its_doors_when_the_level_column_is_hidden() {
+    use crate::levels::OnLevel;
+    use crate::opo::OpoObject;
+    let mut doc = Document::default();
+    let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+    let upper = doc.add_level("Upper", 3000.0).expect("a level");
+    for level in [ground, upper] {
+        let id = doc.add_opo(OpoObject::new("door-single-swing"));
+        doc.edit_opo(id, |door| {
+            door.level = Some(OnLevel {
+                id: level,
+                reaches_above: false,
+            });
+        });
+    }
+    // The Level column is not in the list, yet the table still lists the level's own doors.
+    let table = place_table(&mut doc, "Doors=door-single-swing", "doors", "name,count");
+    doc.set_user_text(&[table], super::LEVEL_FILTER_KEY, "Ground floor");
+    doc.refresh_schedules();
+    let text = content_of(&doc, table);
+    assert_eq!(text.lines().count(), 3, "a heading, one door and the totals line: {text}");
+}
+
+#[test]
+fn a_room_table_follows_a_moved_room_edge_and_a_room_that_goes() {
+    // A room is a curve marked with its outline's id: the table follows the outline and the room.
+    let mut doc = Document::default();
+    let outline = doc.add_shape(Shape::Curve(
+        Curve::polyline(
+            vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0], [0.0, 3000.0, 0.0]],
+            true,
+        )
+        .expect("a room outline"),
+    ));
+    let room = doc.add_shape(Shape::Curve(
+        Curve::polyline(vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], false).expect("a curve"),
+    ));
+    doc.set_user_text(&[room], super::listing::ROOM_KEY, "1");
+    doc.set_user_text(&[room], super::listing::ROOM_OUTLINE_KEY, &outline.to_string());
+    let table = place_table(&mut doc, "Rooms=room", "rooms", "name,area");
+    doc.refresh_schedules();
+    assert!(content_of(&doc, table).contains("12.00"), "{}", content_of(&doc, table));
+    doc.remove(&[room]);
+    doc.refresh_schedules();
+    assert!(!content_of(&doc, table).contains("12.00"));
+}
+
+#[test]
+fn the_csv_style_sets_the_separator_and_the_decimal_mark_and_a_clash_becomes_a_semicolon() {
+    use super::{CsvStyle, table_csv_with};
+    let mut doc = Document::default();
+    add_wall(&mut doc, 3000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.refresh_schedules();
+    let marks = doc
+        .state()
+        .objects
+        .iter()
+        .find(|object| object.id == table)
+        .map(|object| object.user_text.clone())
+        .unwrap_or_default();
+    let semicolon = CsvStyle {
+        separator: ';',
+        decimal_comma: true,
+        with_units: true,
+    };
+    let (csv, notice) = table_csv_with(&doc, &marks, semicolon).expect("a table");
+    assert!(notice.is_none());
+    assert!(csv.contains(";3,000;"), "{csv}");
+    let clash = CsvStyle {
+        separator: ',',
+        decimal_comma: true,
+        with_units: true,
+    };
+    let (csv, notice) = table_csv_with(&doc, &marks, clash).expect("a table");
+    assert!(notice.is_some());
+    assert!(csv.contains(";3,000;"), "{csv}");
+}
+
+#[test]
+fn a_table_makes_parts_as_its_rows_grow_and_removes_its_own_empty_ones_when_they_shrink() {
+    use super::PART_MADE_KEY;
+    let mut doc = Document::default();
+    let mut walls: Vec<u64> = (0..6)
+        .map(|n| add_wall(&mut doc, 1000.0 + 100.0 * n as f64))
+        .collect();
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length");
+    doc.set_table_rows(table, 2);
+    doc.refresh_schedules();
+    let tables = |doc: &Document| {
+        doc.state()
+            .objects
+            .iter()
+            .filter(|object| object.user_text.contains_key(TABLE_KEY))
+            .count()
+    };
+    assert_eq!(tables(&doc), 3, "six rows at two a part: three parts");
+
+    walls.push(add_wall(&mut doc, 2000.0));
+    walls.push(add_wall(&mut doc, 2100.0));
+    doc.refresh_schedules();
+    assert_eq!(tables(&doc), 4, "eight rows make a fourth part beside the last");
+
+    let gone = walls.split_off(4);
+    doc.remove(&gone);
+    doc.refresh_schedules();
+    assert_eq!(tables(&doc), 2, "four rows: the empty parts Curva made are removed");
+    let made = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|object| object.user_text.contains_key(PART_MADE_KEY))
+        .count();
+    assert_eq!(made, 1, "only the part beside the first is left, and Curva made it");
+    assert!(doc.state().objects.iter().any(|o| o.id == table), "the table a person placed is kept");
+}

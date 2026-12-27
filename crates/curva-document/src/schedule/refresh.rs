@@ -1,6 +1,12 @@
 //! The table refresh: brings each table's lines up to date with the document, and batches edits.
 
 use super::*;
+use crate::annotation::Text;
+
+/// The user text key a part Curva made is marked with, so that only Curva's own parts are removed.
+pub const PART_MADE_KEY: &str = ".curva.va.table.made_part";
+/// The gap between a table and the part Curva makes beside it, in text heights.
+pub const PART_GAP_HEIGHTS: f64 = 2.0;
 
 thread_local! {
     /// How many times the tables were brought up to date on this thread, for the tests to count.
@@ -27,6 +33,11 @@ impl Document {
     /// whose lines, heading or totals changed. A text with no table mark is left alone.
     pub(crate) fn refresh_schedules(&mut self) {
         BUILDS.with(|builds| builds.set(builds.get() + 1));
+        // The parts are made or removed first, with the tables held, so that their own changes do
+        // not bring the tables up to date again.
+        let outer = std::mem::replace(&mut self.schedules_held, true);
+        self.refresh_parts();
+        self.schedules_held = outer;
         let updates: Vec<TableUpdate> = self
             .state
             .objects
@@ -75,6 +86,119 @@ impl Document {
                     .saturating_sub(table.heading_rows + table.total_rows),
         )
     }
+    /// The user text of the object `id`, when it is a table.
+    fn marks_of_table(&self, id: u64) -> Option<BTreeMap<String, String>> {
+        self.state
+            .objects
+            .iter()
+            .find(|object| object.id == id && object.user_text.contains_key(TABLE_KEY))
+            .map(|object| object.user_text.clone())
+    }
+
+    /// The data rows a table's schedule has in all, from its first row, its heading and totals left out.
+    fn all_data_rows(&self, marks: &BTreeMap<String, String>) -> usize {
+        let Some(mut settings) = Settings::of(marks) else {
+            return 0;
+        };
+        settings.from = 0;
+        settings.rows = 0;
+        let all = lines(self, &settings);
+        all.cells.len() - all.heading_rows - all.total_rows
+    }
+
+    /// Makes the parts a long table needs and removes the ones it no longer needs, for each table
+    /// that shows a set number of rows (its rows per part). A part Curva made goes beside the last
+    /// part when rows are left over, and an empty one Curva made is removed; a part a person placed
+    /// is never removed, and a table's own first part is always the one a person placed.
+    fn refresh_parts(&mut self) {
+        let roots: Vec<u64> = self
+            .state
+            .objects
+            .iter()
+            .filter(|object| {
+                object.user_text.contains_key(TABLE_KEY)
+                    && !object.user_text.contains_key(CONTINUES_KEY)
+                    && object
+                        .user_text
+                        .get(PAGE_ROWS_KEY)
+                        .and_then(|rows| rows.parse::<usize>().ok())
+                        .is_some_and(|rows| rows > 0)
+            })
+            .map(|object| object.id)
+            .collect();
+        for root in roots {
+            let Some(root_marks) = self.marks_of_table(root) else {
+                continue;
+            };
+            let total = self.all_data_rows(&root_marks);
+            let mut chain = vec![root];
+            loop {
+                let Some(&last) = chain.last() else {
+                    break;
+                };
+                let Some(end) = self.part_end(last, 0) else {
+                    break;
+                };
+                if end < total && chain.len() < 64 {
+                    let Some(placed) = self.place_part(root, last, &root_marks) else {
+                        break;
+                    };
+                    chain.push(placed);
+                    continue;
+                }
+                // Shrinks: a trailing part Curva made that shows no rows goes.
+                let start = self
+                    .marks_of_table(last)
+                    .map_or(0, |marks| self.continued_start(&marks, 0));
+                let made = self.state.objects.iter().any(|object| {
+                    object.id == last && object.user_text.contains_key(PART_MADE_KEY)
+                });
+                if chain.len() > 1 && start >= total && made {
+                    self.remove(&[last]);
+                    chain.pop();
+                    continue;
+                }
+                break;
+            }
+        }
+    }
+
+    /// Places a new part beside `last` in the table `root`'s chain, with the root's marks and a mark
+    /// that Curva made it. None when `last` is not a text.
+    fn place_part(
+        &mut self,
+        root: u64,
+        last: u64,
+        root_marks: &BTreeMap<String, String>,
+    ) -> Option<u64> {
+        let root_text = match self.state.objects.iter().find(|o| o.id == root)?.shape.clone() {
+            Shape::Annotation(Annotation::Text(text)) => text,
+            _ => return None,
+        };
+        let last_text = match self.state.objects.iter().find(|o| o.id == last)?.shape.clone() {
+            Shape::Annotation(Annotation::Text(text)) => text,
+            _ => return None,
+        };
+        let width: f64 = root_text.columns.iter().map(|column| column.width).sum();
+        let step = width + PART_GAP_HEIGHTS * last_text.height;
+        let origin = [0, 1, 2].map(|i| last_text.origin[i] + last_text.x[i] * step);
+        let part = Annotation::Text(Text {
+            content: String::new(),
+            origin,
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            ..last_text
+        });
+        let id = self.add_shape(Shape::Annotation(part));
+        for (key, value) in root_marks {
+            self.set_user_text(&[id], key, value);
+        }
+        self.set_user_text(&[id], CONTINUES_KEY, &last.to_string());
+        self.set_user_text(&[id], PART_MADE_KEY, "1");
+        Some(id)
+    }
+
     /// Runs several edits as one: the tables are brought up to date once, when the last of them is
     /// made, and only if one of them touched a table.
     pub fn batch_edits<R>(&mut self, edits: impl FnOnce(&mut Document) -> R) -> R {
@@ -114,9 +238,25 @@ impl Document {
         if self.state.levels != before.levels {
             return true;
         }
+        // A room is a curve, not an object of a kind: a room table follows the rooms and the
+        // outlines they name, so a moved edge, a deleted room or a renamed one brings it up to date.
+        let rooms_listed = kinds.contains("room");
+        let room_outlines: std::collections::HashSet<u64> = if rooms_listed {
+            self.state
+                .objects
+                .iter()
+                .filter(|object| object.user_text.contains_key(ROOM_KEY))
+                .filter_map(|object| object.user_text.get(ROOM_OUTLINE_KEY)?.parse().ok())
+                .collect()
+        } else {
+            std::collections::HashSet::new()
+        };
         let relevant = |object: &std::sync::Arc<crate::Object>| {
             is_table(object)
                 || matches!(&object.shape, Shape::Opo(opo) if kinds.contains(&opo.opo_type))
+                || (rooms_listed
+                    && (object.user_text.contains_key(ROOM_KEY)
+                        || room_outlines.contains(&object.id)))
         };
         let earlier: std::collections::HashMap<u64, &std::sync::Arc<crate::Object>> = before
             .objects

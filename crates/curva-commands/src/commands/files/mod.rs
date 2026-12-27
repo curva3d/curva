@@ -17,7 +17,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Open", [], false, false, open::Open),
     listed!("Import", [], false, true, import_export::Import),
     listed!("Export", [], false, false, import_export::Export),
-    listed!("ExportTable", [], false, false, table_export::ExportTable),
+    listed!("TableExport", ["ExportTable"], false, false, table_export::TableExport),
     listed!(
         "ExportSelected",
         [],

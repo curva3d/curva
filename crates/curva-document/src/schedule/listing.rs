@@ -137,7 +137,7 @@ pub(super) fn table_rows(
             .collect();
         return finish_rows(rows, fields, view);
     }
-    let level_at = fields.iter().position(|field| field.key == "level");
+    // A row is listed on its object's own level, so a hidden Level column changes nothing.
     let rows: Vec<TableRow> = doc
         .state()
         .objects
@@ -146,7 +146,7 @@ pub(super) fn table_rows(
             Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
                 let row = object_row(doc, object, opo, schedule, fields, per_unit);
                 let on_view =
-                    view.level.is_empty() || level_at.is_some_and(|at| row.cells[at] == view.level);
+                    view.level.is_empty() || level_name(doc, opo.level.as_ref().map(|l| l.id)) == view.level;
                 on_view.then_some(row)
             }
             _ => None,
@@ -166,15 +166,15 @@ pub(super) const ROOM_LEVEL_KEY: &str = ".curva.va.space.level";
 
 /// The rows of a room schedule: one per room, on the view's level, in the document's order.
 fn room_rows(doc: &Document, fields: &[&Field], view: &View<'_>, per_unit: f64) -> Vec<TableRow> {
-    let level_at = fields.iter().position(|field| field.key == "level");
     doc.state()
         .objects
         .iter()
         .filter(|object| object.user_text.contains_key(ROOM_KEY))
-        .map(|object| room_row(doc, object, fields, per_unit))
-        .filter(|row| {
-            view.level.is_empty() || level_at.is_some_and(|at| row.cells[at] == view.level)
+        .filter(|object| {
+            view.level.is_empty()
+                || object.user_text.get(ROOM_LEVEL_KEY).map(String::as_str) == Some(view.level)
         })
+        .map(|object| room_row(doc, object, fields, per_unit))
         .collect()
 }
 
