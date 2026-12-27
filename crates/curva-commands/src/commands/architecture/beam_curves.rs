@@ -22,7 +22,11 @@ impl Recipe for BeamFromCurves {
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::objects("prompt.beamfromcurves.curves").curves()]
+        vec![
+            StepDef::objects("prompt.beamfromcurves.curves")
+                .curves()
+                .offering(&["Style", "Size"]),
+        ]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
