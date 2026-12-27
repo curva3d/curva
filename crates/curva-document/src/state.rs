@@ -638,3 +638,30 @@ mod index_tests {
         assert!(doc.state().object(9999).is_none());
     }
 }
+
+/// Reads a group's views as one id (files saved before a group could have more) or as a list.
+fn views_from_one_or_many<'de, D>(
+    deserializer: D,
+) -> Result<std::collections::BTreeMap<u64, Vec<u64>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany {
+        One(u64),
+        Many(Vec<u64>),
+    }
+    let map: std::collections::BTreeMap<u64, OneOrMany> =
+        std::collections::BTreeMap::deserialize(deserializer)?;
+    Ok(map
+        .into_iter()
+        .map(|(group, views)| {
+            let views = match views {
+                OneOrMany::One(view) => vec![view],
+                OneOrMany::Many(views) => views,
+            };
+            (group, views)
+        })
+        .collect())
+}

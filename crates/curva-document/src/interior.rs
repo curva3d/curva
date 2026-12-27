@@ -38,6 +38,47 @@ impl InteriorSide {
     }
 }
 
+/// A straight wall's piece is at least this many times the length of the shortest piece of an arc it
+/// runs into, so it is told from the arc's short pieces.
+const LONG_TIMES: f64 = 4.0;
+
+/// The straight sides in one run of segments, as first and last segment. A run that bends gently all
+/// along is one straight side. A bent run is an arc, except for a straight wall at either end of it that
+/// runs into the arc without a corner: that end segment is long where the arc's pieces are short, so it is
+/// a side of its own.
+fn straight_ends(
+    run: &[usize],
+    bend: &dyn Fn(usize) -> f64,
+    length: &dyn Fn(usize) -> f64,
+) -> Vec<(usize, usize)> {
+    let (Some(&first), Some(&last)) = (run.first(), run.last()) else {
+        return Vec::new();
+    };
+    let bent: f64 = run.iter().skip(1).map(|&i| bend(i).abs()).sum();
+    if bent < STRAIGHT_DEG {
+        return vec![(first, last)];
+    }
+    if run.len() < 2 {
+        return Vec::new();
+    }
+    let shortest = run.iter().map(|&i| length(i)).fold(f64::MAX, f64::min);
+    let long = |i: usize| shortest > 0.0 && length(i) >= LONG_TIMES * shortest;
+    let mut sides = Vec::new();
+    if long(first) {
+        sides.push((first, first));
+    }
+    if long(last) {
+        sides.push((last, last));
+    }
+    sides
+}
+
+/// An outline bends by more than this (degrees) at a corner, where a side ends.
+const CORNER_DEG: f64 = 15.0;
+/// A run of an outline between corners is a straight side when it bends by less than this in all
+/// (degrees); more is an arc, which gets no view.
+const STRAIGHT_DEG: f64 = 2.0;
+
 /// The signed area of an outline in plan: positive when it runs counter-clockwise seen from above.
 fn signed_area(room: &[Point]) -> f64 {
     let n = room.len();
@@ -62,9 +103,40 @@ pub fn sides_clockwise(room: &[Point]) -> Vec<InteriorSide> {
     // and its left when it runs clockwise.
     let turn = if signed_area(room) >= 0.0 { 1.0 } else { -1.0 };
     let n = room.len();
-    let mut sides: Vec<InteriorSide> = (0..n)
-        .filter_map(|i| {
-            let (a, b) = (room[i], room[(i + 1) % n]);
+    let start = |i: usize| room[i % n];
+    let end = |i: usize| room[(i + 1) % n];
+    let heading = |i: usize| {
+        let (a, b) = (start(i), end(i));
+        (b[1] - a[1]).atan2(b[0] - a[0])
+    };
+    // The bend into segment `i` from the one before it, in degrees, from -180 to 180.
+    let bend = |i: usize| {
+        let d = (heading(i) - heading(i + n - 1)).to_degrees();
+        (d + 540.0).rem_euclid(360.0) - 180.0
+    };
+    let corner = |i: usize| bend(i).abs() > CORNER_DEG;
+    // Runs of segments between corners. An arc is a run that bends gently all along, so it is no side;
+    // a straight side may be split by a point that does not bend, and stays one side.
+    let first = (0..n).find(|&i| corner(i)).unwrap_or(0);
+    let mut runs: Vec<Vec<usize>> = Vec::new();
+    for k in 0..n {
+        let i = (first + k) % n;
+        if k == 0 || corner(i) {
+            runs.push(Vec::new());
+        }
+        if let Some(run) = runs.last_mut() {
+            run.push(i);
+        }
+    }
+    let length_of = |i: usize| {
+        let (a, b) = (start(i), end(i));
+        (b[0] - a[0]).hypot(b[1] - a[1])
+    };
+    let mut sides: Vec<InteriorSide> = runs
+        .iter()
+        .flat_map(|run| straight_ends(run, &bend, &length_of))
+        .filter_map(|(first_segment, last_segment)| {
+            let (a, b) = (start(first_segment), end(last_segment));
             let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
             let length = dx.hypot(dy);
             if length <= 0.0 {
@@ -274,5 +346,103 @@ mod tests {
     #[test]
     fn an_outline_of_fewer_than_three_points_has_no_sides() {
         assert!(sides_clockwise(&[[0.0; 3], [1.0, 0.0, 0.0]]).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod arc_side_tests {
+    use super::*;
+
+    /// A 4000 by 3000 room whose east side is a 16-segment arc from the bottom corner to the top one,
+    /// bulging east: the arc's centre is 1000 west of the wall line, so it meets both walls at a corner.
+    fn room_with_an_arc_east() -> Vec<Point> {
+        let centre = [3000.0, 1500.0];
+        let radius = (1000.0f64.powi(2) + 1500.0f64.powi(2)).sqrt();
+        let half = (1500.0f64).atan2(1000.0);
+        let mut room = vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+        for k in 1..16 {
+            let a = -half + 2.0 * half * k as f64 / 16.0;
+            room.push([
+                centre[0] + radius * a.cos(),
+                centre[1] + radius * a.sin(),
+                0.0,
+            ]);
+        }
+        room.push([4000.0, 3000.0, 0.0]);
+        room.push([0.0, 3000.0, 0.0]);
+        room
+    }
+
+    /// The arc is no side: the room has three straight sides, lettered A (north, 4000), B (south,
+    /// 4000) and C (west, 3000). The sixteen small pieces of the arc get no letter.
+    #[test]
+    fn an_arc_side_gets_no_view_and_the_straight_sides_keep_their_letters() {
+        let sides = sides_clockwise(&room_with_an_arc_east());
+        let lengths: Vec<(String, f64)> = sides
+            .iter()
+            .map(|s| (s.reference.clone(), s.length().round()))
+            .collect();
+        assert_eq!(
+            lengths,
+            vec![
+                ("A".to_owned(), 4000.0),
+                ("B".to_owned(), 4000.0),
+                ("C".to_owned(), 3000.0),
+            ]
+        );
+    }
+
+    /// A straight side with a point on it that does not bend stays one side, not two.
+    #[test]
+    fn a_straight_side_with_a_point_on_it_is_still_one_side() {
+        let room = vec![
+            [0.0, 0.0, 0.0],
+            [2000.0, 0.0, 0.0],
+            [4000.0, 0.0, 0.0],
+            [4000.0, 3000.0, 0.0],
+            [0.0, 3000.0, 0.0],
+        ];
+        let sides = sides_clockwise(&room);
+        assert_eq!(sides.len(), 4);
+        assert!(sides.iter().any(|s| (s.length() - 4000.0).abs() < 1e-6));
+    }
+
+    /// A 3000 straight bottom wall runs into a semicircular arc east of it, with no corner where they
+    /// meet (the arc leaves the wall's line), and the arc comes back to a straight top wall, also with no
+    /// corner. The room is three straight sides with letters: A top, B bottom and C west, each 3000.
+    /// The straight bottom wall keeps its letter; the arc gets none.
+    #[test]
+    fn a_straight_wall_running_into_an_arc_without_a_corner_keeps_its_letter() {
+        let centre = [3000.0, 1500.0];
+        let radius = 1500.0;
+        let mut room = vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]];
+        for k in 1..16 {
+            let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * k as f64 / 16.0;
+            room.push([
+                centre[0] + radius * a.cos(),
+                centre[1] + radius * a.sin(),
+                0.0,
+            ]);
+        }
+        room.push([3000.0, 3000.0, 0.0]);
+        room.push([0.0, 3000.0, 0.0]);
+        let sides = sides_clockwise(&room);
+        let lengths: Vec<(String, f64)> = sides
+            .iter()
+            .map(|s| (s.reference.clone(), s.length().round()))
+            .collect();
+        assert_eq!(
+            lengths,
+            vec![
+                ("A".to_owned(), 3000.0),
+                ("B".to_owned(), 3000.0),
+                ("C".to_owned(), 3000.0),
+            ]
+        );
+        let bottom = sides.iter().find(|s| s.reference == "B").expect("B");
+        assert!(
+            bottom.inward[1] > 0.5,
+            "the bottom wall looks north into the room"
+        );
     }
 }

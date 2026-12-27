@@ -148,6 +148,7 @@ pub fn cut_of_path(points: &[Point], flip: bool, depth: f64) -> Option<SectionCu
 /// A section view's saved record. Its camera is worked out from its line, so it keeps the cut's view.
 fn section_view_record(name: String, cut: &SectionCut) -> SavedView {
     SavedView {
+        crop: None,
         id: 0,
         name,
         kind: SECTION_KIND.to_owned(),

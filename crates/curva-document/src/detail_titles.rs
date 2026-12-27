@@ -123,6 +123,7 @@ mod tests {
 
     fn detail(frame: u64, scale: Option<f64>) -> Detail {
         Detail {
+            crop: None,
             frame,
             projection: "Top".to_owned(),
             target: [0.0; 3],
@@ -157,6 +158,7 @@ mod tests {
     fn the_view_name_and_the_scale_follow_and_a_typed_number_wins() {
         let (mut doc, sheet) = sheet_with_two_details();
         doc.save_view(crate::SavedView {
+            crop: None,
             id: 0,
             look: None,
             display: None,

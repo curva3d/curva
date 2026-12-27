@@ -66,7 +66,7 @@ pub fn level_walls(doc: &Document, level: Option<u64>) -> Vec<WallLine> {
 }
 
 /// The footprints of one wall object: none unless it has a path.
-fn wall_lines(object: &OpoObject, per_unit: f64) -> Vec<WallLine> {
+pub(crate) fn wall_lines(object: &OpoObject, per_unit: f64) -> Vec<WallLine> {
     let Some(path) = object.inputs.get(PATH) else {
         return Vec::new();
     };
@@ -533,6 +533,17 @@ mod tests {
         .expect("a column");
         let (_, holes) = closed(room_at(&walls, &[column], [1000.0, 1500.0, 0.0]));
         assert_eq!(holes.len(), 1);
+    }
+
+    #[test]
+    fn a_room_with_a_gap_is_open_and_the_gap_is_at_its_opening() {
+        let walls = walls_of_box(4000.0, 3000.0, 200.0, Some(0));
+        match room_at(&walls, &[], [2000.0, 1500.0, 0.0]) {
+            Some(Room::Open { gap: Some([a, b]) }) => {
+                assert!(a[1] < 500.0 && b[1] < 500.0, "{a:?} {b:?}");
+            }
+            other => panic!("an open room with its gap, not {other:?}"),
+        }
     }
 
     #[test]

@@ -82,6 +82,10 @@ pub struct SavedView {
     /// For a section view, its cut as it was last worked out: kept for when its line has gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section_cut: Option<crate::section_view::SectionCut>,
+    /// The part of the view shown, in its own plane, in millimetres; `None` shows the whole view, as before
+    /// crops were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<ViewCrop>,
 }
 
 impl Document {
@@ -439,6 +443,7 @@ mod tests {
             crop: None,
             look: None,
             display: None,
+            crop: None,
             name: name.to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -474,6 +479,7 @@ mod tests {
         doc.add_detail(
             sheet,
             crate::layouts::Detail {
+                crop: None,
                 frame: 7,
                 projection: "Top".to_owned(),
                 target: [0.0; 3],
@@ -588,6 +594,7 @@ mod opened_tests {
             crop: None,
             look: None,
             display: None,
+            crop: None,
             name: name.to_owned(),
             kind: kind.to_owned(),
             target: [0.0; 3],

@@ -621,6 +621,9 @@ fn intersect(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
 /// A sheet's page, as [`layout_drawing`], with each plan's cut lines drawn in the view's cut style
 /// when a view is given. The same view gives the same cut lines on the screen and on paper (live-plans
 /// spec §1).
+/// A sheet's page, as [`layout_drawing`], with each plan's cut lines drawn in the view's cut style
+/// when a view is given. The same view gives the same cut lines on the screen and on paper (live-plans
+/// spec §1).
 #[must_use]
 pub fn layout_drawing_styled(
     doc: &Document,
@@ -631,7 +634,7 @@ pub fn layout_drawing_styled(
 ) -> Option<LayoutDrawing> {
     let sheet = doc.layout(layout)?;
     let to_mm = sheet.unit.millimetres();
-    let model_mm = state.unit.millimetres();
+    let model_mm = doc.state().unit.millimetres();
     let mut marks = Vec::new();
     let mut unhatched = Vec::new();
     for (detail, [low, high]) in doc.details_on(layout) {
@@ -949,6 +952,7 @@ mod tests {
         doc.add_detail(
             sheet,
             curva_document::layouts::Detail {
+                crop: None,
                 frame,
                 projection: "Top".to_owned(),
                 target: [0.0; 3],

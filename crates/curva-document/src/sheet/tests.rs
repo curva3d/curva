@@ -42,6 +42,7 @@ fn a_scale_bar_follows_its_details_scale() {
     doc.add_detail(
         sheet,
         crate::layouts::Detail {
+            crop: None,
             frame,
             projection: "Top".to_owned(),
             target: [0.0; 3],
@@ -134,6 +135,7 @@ fn detail_at(doc: &mut Document, sheet: u64, low: f64, scale: f64) {
     doc.add_detail(
         sheet,
         crate::layouts::Detail {
+            crop: None,
             frame,
             projection: "Top".to_owned(),
             target: [0.0; 3],

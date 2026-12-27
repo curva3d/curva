@@ -69,7 +69,17 @@ pub fn regions(
         return Err(RegionError::Outside);
     }
     let wanted: Vec<Vec<bool>> = inside.iter().map(|(_, s)| s.clone()).collect();
-    let pieces = cut_where_crossing(curves);
+    // Every curve cut where the others cross it.
+    let mut pieces = Vec::new();
+    for (i, curve) in curves.iter().enumerate() {
+        let mut cuts = Vec::new();
+        for (j, other) in curves.iter().enumerate() {
+            if i != j {
+                cuts.extend(crossings(curve, other).unwrap_or_default());
+            }
+        }
+        pieces.extend(curve.cut_at(&cuts).unwrap_or_else(|_| vec![curve.clone()]));
+    }
     let size = rings
         .iter()
         .flatten()
@@ -86,7 +96,25 @@ pub fn regions(
         let held = |p: [f64; 2]| region.contains(&signature(p));
         let edges: Vec<Curve> = pieces
             .iter()
-            .filter(|piece| is_edge(piece, &held, (origin, x, y), nudge))
+            .filter(|piece| {
+                let Ok(points) = piece.sample() else {
+                    return false;
+                };
+                // The middle of the piece's middle segment, so that a piece of two points is
+                // tested at its own middle, not at an end where both sides meet.
+                let k = (points.len() - 1) / 2;
+                let (a, b) = (points[k], points[k + 1]);
+                let m = [
+                    (a[0] + b[0]) / 2.0,
+                    (a[1] + b[1]) / 2.0,
+                    (a[2] + b[2]) / 2.0,
+                ];
+                let along = flat(sub(b, a), [0.0; 3], x, y);
+                let n = (along[0].hypot(along[1])).max(1e-12);
+                let side = [-along[1] / n * nudge, along[0] / n * nudge];
+                let at = flat(m, origin, x, y);
+                held([at[0] + side[0], at[1] + side[1]]) != held([at[0] - side[0], at[1] - side[1]])
+            })
             .cloned()
             .collect();
         let joined = join_all(&edges).map_err(|_| RegionError::Join)?;
@@ -99,48 +127,6 @@ pub fn regions(
         });
     }
     Ok(found)
-}
-
-/// Every curve cut where the others cross it, as its pieces.
-fn cut_where_crossing(curves: &[Curve]) -> Vec<Curve> {
-    let mut pieces = Vec::new();
-    for (i, curve) in curves.iter().enumerate() {
-        let mut cuts = Vec::new();
-        for (j, other) in curves.iter().enumerate() {
-            if i != j {
-                cuts.extend(crossings(curve, other).unwrap_or_default());
-            }
-        }
-        pieces.extend(curve.cut_at(&cuts).unwrap_or_else(|_| vec![curve.clone()]));
-    }
-    pieces
-}
-
-/// Whether a piece separates a held region from the outside: the membership either side of its
-/// middle differs.
-fn is_edge(
-    piece: &Curve,
-    held: &dyn Fn([f64; 2]) -> bool,
-    (origin, x, y): (Point, Point, Point),
-    nudge: f64,
-) -> bool {
-    let Ok(points) = piece.sample() else {
-        return false;
-    };
-    // The middle of the piece's middle segment, so that a piece of two points is tested at its
-    // own middle, not at an end where both sides meet.
-    let k = (points.len() - 1) / 2;
-    let (a, b) = (points[k], points[k + 1]);
-    let m = [
-        (a[0] + b[0]) / 2.0,
-        (a[1] + b[1]) / 2.0,
-        (a[2] + b[2]) / 2.0,
-    ];
-    let along = flat(sub(b, a), [0.0; 3], x, y);
-    let n = (along[0].hypot(along[1])).max(1e-12);
-    let side = [-along[1] / n * nudge, along[0] / n * nudge];
-    let at = flat(m, origin, x, y);
-    held([at[0] + side[0], at[1] + side[1]]) != held([at[0] - side[0], at[1] - side[1]])
 }
 
 /// The outline of the face that holds the flat point `at`, with the holes in it: of the outlines

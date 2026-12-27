@@ -616,6 +616,21 @@ impl<R: Recipe> RecipeCommand<R> {
                         doc.set_layer_section_style(layer, style.clone());
                     }
                 }
+                Edit::MarkGroup { name, views } => {
+                    if !added.is_empty() {
+                        doc.group(&added);
+                        let group = doc.name_groups(&added, &name);
+                        let ids: Vec<u64> = views
+                            .iter()
+                            .filter_map(|view| doc.saved_view(view).map(|v| v.id))
+                            .collect();
+                        if let Some(group) = group {
+                            for id in ids {
+                                doc.add_group_view(group, id);
+                            }
+                        }
+                    }
+                }
                 Edit::Purge(what) => {
                     doc.purge_with(what);
                 }

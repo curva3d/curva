@@ -124,6 +124,7 @@ fn a_copied_frame_gets_its_detail_view_on_its_sheet() {
     doc.add_detail(
         sheet,
         Detail {
+            crop: None,
             frame,
             projection: "Front".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -226,6 +227,7 @@ fn a_copied_layout_keeps_its_details_on_the_copied_frames() {
     doc.add_detail(
         sheet,
         Detail {
+            crop: None,
             frame,
             projection: "Top".to_owned(),
             target: [0.0; 3],

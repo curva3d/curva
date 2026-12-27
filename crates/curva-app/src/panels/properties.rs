@@ -16,6 +16,7 @@ impl Curva {
         // and its lock can change.
         let changed = if detail.locked {
             curva_document::layouts::Detail {
+                crop: None,
                 display: changed.display,
                 locked: changed.locked,
                 ..detail.clone()

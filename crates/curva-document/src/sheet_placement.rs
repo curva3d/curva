@@ -51,6 +51,7 @@ impl Document {
         self.add_new_detail(
             layout,
             Detail {
+                crop: None,
                 frame,
                 projection: saved.kind.clone(),
                 target: saved.target,
@@ -100,6 +101,7 @@ impl Document {
         self.add_new_detail(
             layout,
             Detail {
+                crop: None,
                 frame,
                 projection: saved.kind.clone(),
                 target: saved.target,
@@ -187,6 +189,7 @@ mod tests {
 
     fn view(doc: &mut Document, name: &str) -> u64 {
         doc.save_view(SavedView {
+            crop: None,
             id: 0,
             name: name.to_owned(),
             kind: "Top".to_owned(),
