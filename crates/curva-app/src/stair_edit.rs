@@ -57,7 +57,15 @@ pub(crate) fn preview(doc: &Document, id: u64, from: Point, to: Point) -> (Vec<C
     };
     let lines = Curve::polyline(path.clone(), false).into_iter().collect();
     let unit = doc.state().unit.millimetres();
-    let solids = stairs::solids(&stair.opo_type, path, &stair.values, unit).unwrap_or_default();
+    // A path the stair cannot be built on keeps the stair it was before the drag, which was built;
+    // the stair does not vanish while it is dragged.
+    let solids = stairs::solids(&stair.opo_type, path, &stair.values, unit)
+        .or_else(|_| {
+            let before = doc.opo_object(id)?;
+            let kept = before.inputs.get(PATH)?;
+            stairs::solids(&before.opo_type, kept, &before.values, unit)
+        })
+        .unwrap_or_default();
     (lines, solids)
 }
 
