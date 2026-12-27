@@ -128,8 +128,21 @@ fn refresh_of(
                 if follows("depth") && object.values.get("depth") != Some(&depth) {
                     refresh.values.push(("depth".to_owned(), depth));
                 }
+                // The profile, material and thicknesses follow the same rule as width and depth: a
+                // value the member holds from the earlier style follows, and one the user typed stays.
+                let earlier_taken = previous.map(|prev| {
+                    let prev_size = prev.sizes.iter().find(|z| z.name == size_name);
+                    crate::members::taken_from_style(prev, prev_size)
+                });
                 for (key, value) in crate::members::taken_from_style(record, Some(size)) {
-                    if object.values.get(&key) != Some(&value) {
+                    let follows = match &earlier_taken {
+                        None => true,
+                        Some(was) => match was.get(&key) {
+                            Some(was) => object.values.get(&key) == Some(was),
+                            None => object.values.get(&key).is_none(),
+                        },
+                    };
+                    if follows && object.values.get(&key) != Some(&value) {
                         refresh.values.push((key, value));
                     }
                 }
