@@ -13,6 +13,16 @@ impl Document {
         self.copy_with(ids, |shape| shape.translated(by))
     }
 
+    /// Adds the copy of object `from` as `shape` on `layer`. A copy of an object that does not move with
+    /// its level is one that does not either: the switch is carried over.
+    fn copy_of(&mut self, from: u64, shape: Shape, layer: u64) -> u64 {
+        let to = self.add_shape_on(shape, Some(layer));
+        if !self.state.levels.moves_with_level(from) {
+            self.state.levels.set_moves_with_level(to, false);
+        }
+        to
+    }
+
     /// Adds copies of objects, changed by `change`, and gives loft copies their memory (#loft
     /// memory). Returns the new ids.
     fn copy_with(&mut self, ids: &[u64], change: impl Fn(&Shape) -> Shape) -> Vec<u64> {
@@ -27,7 +37,7 @@ impl Document {
         let originals: Vec<u64> = copies.iter().map(|(id, ..)| *id).collect();
         let new: Vec<u64> = copies
             .into_iter()
-            .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
+            .map(|(from, shape, layer)| self.copy_of(from, shape, layer))
             .collect();
         self.copy_memory(&originals, &new, &change);
         self.copy_details(&originals, &new);
