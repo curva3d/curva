@@ -35,9 +35,31 @@ enum Blending {
     Global,
 }
 
+/// How the frames that carry a cross section along the rail are turned, as Rhino's `FrameStyle`
+/// offers them (`docs.mcneel.com/rhino/8/help/en-us/commands/sweep1.htm`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FrameStyle {
+    /// The cross section rotates to keep its angle to the rail: frames that turn as little as
+    /// they can (rotation-minimising). Rhino's default.
+    Freeform,
+    /// Frames built from a fixed direction, so the cross section keeps its angle to that
+    /// direction rather than to the rail. `None` takes Rhino's default direction: the plane's
+    /// normal when the rail is flat, else world Z.
+    Roadlike(Option<Point>),
+}
+
+/// Frames along `rail` in `style`, at `FRAMES + 1` even steps of its parameter, with those
+/// parameters.
+fn frames(rail: &Spline, style: FrameStyle) -> Result<Vec<(f64, Frame)>, KernelError> {
+    match style {
+        FrameStyle::Freeform => freeform_frames(rail),
+        FrameStyle::Roadlike(axis) => roadlike_frames(rail, axis),
+    }
+}
+
 /// Frames along `rail` that turn as little as they can (rotation-minimising, by double
-/// reflection), at `FRAMES + 1` even steps of its parameter, with those parameters.
-fn frames(rail: &Spline) -> Result<Vec<(f64, Frame)>, KernelError> {
+/// reflection).
+fn freeform_frames(rail: &Spline) -> Result<Vec<(f64, Frame)>, KernelError> {
     let (start, end) = rail.domain();
     let tangent = |u: f64| unit(rail.derivative(u)).ok_or_else(|| bad("the rail stops turning"));
     let t0 = tangent(start)?;
@@ -88,6 +110,82 @@ fn frames(rail: &Spline) -> Result<Vec<(f64, Frame)>, KernelError> {
         ));
     }
     Ok(out)
+}
+
+/// Frames along `rail` built from a fixed direction, `axis`: frame x across the rail is square
+/// to the tangent and to `axis`, so the cross section keeps its angle to `axis` as it travels
+/// (Rhino's Roadlike). Where the rail runs along `axis`, the frame keeps the direction across
+/// it that it had before, since there is no other.
+fn roadlike_frames(rail: &Spline, axis: Option<Point>) -> Result<Vec<(f64, Frame)>, KernelError> {
+    let fixed = match axis {
+        Some(axis) => unit(axis).ok_or_else(|| bad("the roadlike axis has no length"))?,
+        None => default_roadlike_axis(rail),
+    };
+    let (start, end) = rail.domain();
+    let tangent = |u: f64| unit(rail.derivative(u)).ok_or_else(|| bad("the rail stops turning"));
+    let mut out: Vec<(f64, Frame)> = Vec::with_capacity(FRAMES + 1);
+    for k in 0..=FRAMES {
+        let u = start + (end - start) * k as f64 / FRAMES as f64;
+        let at = rail.point(u);
+        let t = tangent(u)?;
+        let across = unit(cross(t, fixed))
+            .or_else(|| out.last().map(|(_, f)| f.axes[1]))
+            .or_else(|| {
+                let pick = if t[0].abs() < 0.9 {
+                    [1.0, 0.0, 0.0]
+                } else {
+                    [0.0, 1.0, 0.0]
+                };
+                unit(cross(t, pick))
+            })
+            .ok_or_else(|| bad("the rail has no direction"))?;
+        let across = unit(sub(across, t.map(|v| v * dot(across, t)))).unwrap_or(across);
+        out.push((
+            u,
+            Frame {
+                at,
+                axes: [t, across, cross(t, across)],
+            },
+        ));
+    }
+    Ok(out)
+}
+
+/// Rhino's default axis for `Roadlike`: square to a flat rail's plane, else world Z.
+fn default_roadlike_axis(rail: &Spline) -> Point {
+    let (start, end) = rail.domain();
+    let points: Vec<Point> = (0..=16)
+        .map(|k| rail.point(start + (end - start) * k as f64 / 16.0))
+        .collect();
+    let origin = points[0];
+    let far = |points: &[Point]| -> Option<Point> {
+        points
+            .iter()
+            .map(|p| sub(*p, origin))
+            .max_by(|a, b| dot(*a, *a).total_cmp(&dot(*b, *b)))
+            .filter(|d| dot(*d, *d) > 1e-24)
+    };
+    let Some(a) = far(&points) else {
+        return [0.0, 0.0, 1.0];
+    };
+    // The point whose line from the origin leaves `a`'s the farthest.
+    let Some(across) = points
+        .iter()
+        .map(|p| sub(*p, origin))
+        .max_by(|u, v| {
+            let su = dot(cross(a, *u), cross(a, *u));
+            let sv = dot(cross(a, *v), cross(a, *v));
+            su.total_cmp(&sv)
+        })
+        .and_then(|b| unit(cross(a, b)))
+    else {
+        return [0.0, 0.0, 1.0];
+    };
+    let size = dot(a, a).sqrt();
+    let flat = points
+        .iter()
+        .all(|p| dot(sub(*p, origin), across).abs() <= 1e-6 * size);
+    if flat { across } else { [0.0, 0.0, 1.0] }
 }
 
 /// The frame at parameter `u`, from the nearest worked out.
@@ -144,21 +242,21 @@ impl Body {
     /// rail through every section, each held where it lies and the shape blending from one to
     /// the next; a rail of straight pieces swept piece by piece, meeting in mitres.
     pub fn swept_along(sections: &[Curve], rail: &Curve) -> Result<Self, KernelError> {
-        Self::swept_along_blended(sections, rail, false, Blending::Smooth)
+        Self::swept_along_styled(sections, rail, false, false, FrameStyle::Freeform)
     }
 
     /// The sections swept along `rail` as Rhino's Sweep1 with `GlobalShapeBlending=Yes`: the
     /// shape goes straight from one cross section to the next, so two cross sections make an
     /// even taper from the first to the second.
     pub fn swept_along_globally(sections: &[Curve], rail: &Curve) -> Result<Self, KernelError> {
-        Self::swept_along_blended(sections, rail, false, Blending::Global)
+        Self::swept_along_styled(sections, rail, false, true, FrameStyle::Freeform)
     }
 
     /// The sections swept along `rail` as Rhino's closed Sweep1: the shape continues past the
     /// last section round to the first one's shape at the rail's end, so the surface closes
     /// when the first section lies at the rail's start.
     pub fn swept_along_closed(sections: &[Curve], rail: &Curve) -> Result<Self, KernelError> {
-        Self::swept_along_blended(sections, rail, true, Blending::Smooth)
+        Self::swept_along_styled(sections, rail, true, false, FrameStyle::Freeform)
     }
 
     /// Sweep1 with Rhino's `Closed` and `GlobalShapeBlending` options, either or both.
@@ -168,21 +266,34 @@ impl Body {
         closed: bool,
         globally: bool,
     ) -> Result<Self, KernelError> {
+        Self::swept_along_styled(sections, rail, closed, globally, FrameStyle::Freeform)
+    }
+
+    /// Sweep1 with Rhino's `Closed`, `GlobalShapeBlending` and `FrameStyle` options: `frames`
+    /// says how the cross sections are turned as they travel along the rail.
+    pub fn swept_along_styled(
+        sections: &[Curve],
+        rail: &Curve,
+        closed: bool,
+        globally: bool,
+        frames: FrameStyle,
+    ) -> Result<Self, KernelError> {
         let blending = if globally {
             Blending::Global
         } else {
             Blending::Smooth
         };
-        Self::swept_along_blended(sections, rail, closed, blending)
+        Self::swept_along_blended(sections, rail, closed, blending, frames)
     }
 
     /// The sections swept along `rail`, closed or not, the shape between two cross sections
-    /// changing by `blending`.
+    /// changing by `blending`, the frames turned by `style`.
     fn swept_along_blended(
         sections: &[Curve],
         rail: &Curve,
         closed: bool,
         blending: Blending,
+        style: FrameStyle,
     ) -> Result<Self, KernelError> {
         if sections.is_empty() {
             return Err(bad("there is no cross section to sweep"));
@@ -197,7 +308,7 @@ impl Body {
             return mitred(section, &points);
         }
         let spline = Spline::of(rail)?.clamped()?;
-        let frames = frames(&spline)?;
+        let turned = frames(&spline, style)?;
         let (start, end) = spline.domain();
         let mut placed: Vec<(f64, &Curve)> = sections
             .iter()
@@ -213,8 +324,8 @@ impl Body {
                 return Err(bad("a closed sweep needs room past the last cross section"));
             }
             let first_at = station(&spline, &sections[0])?;
-            let from = frame_at(&frames, first_at);
-            let to = frame_at(&frames, end);
+            let from = frame_at(&turned, first_at);
+            let to = frame_at(&turned, end);
             Some(moved_between(&sections[0], &from, &to)?)
         } else {
             None
@@ -223,6 +334,20 @@ impl Body {
             placed.push((end, closing));
         }
         if let [(at, section)] = placed[..] {
+            if style != FrameStyle::Freeform {
+                // Roadlike: the one section is held where it lies and carried by the roadlike
+                // frames, along the whole rail, or only from its start to a section part way
+                // along it, as Rhino sweeps one section only that far (#665).
+                if at - start > 1e-6 * (end - start)
+                    && end - at > 1e-6 * (end - start)
+                    && let Some((before, _)) = spline.split(at)
+                {
+                    let part = [(station(&before, section)?, section)];
+                    let part_frames = frames(&before, style)?;
+                    return blended(&part, &before, &part_frames, blending);
+                }
+                return blended(&placed, &spline, &turned, blending);
+            }
             // One section part way along: Rhino sweeps it only from the rail's start to where it
             // lies (#665), so the rail is cut there and swept from the section back.
             if at - start > 1e-6 * (end - start)
@@ -234,11 +359,11 @@ impl Body {
             }
             // At either end: carried to the rail's start along the turning frames, then swept
             // exactly along the whole rail.
-            let (from, to) = (frame_at(&frames, at), frame_at(&frames, start));
+            let (from, to) = (frame_at(&turned, at), frame_at(&turned, start));
             let moved = moved_between(section, &from, &to)?;
             return Self::swept(&[moved], rail, false);
         }
-        blended(&placed, &spline, &frames, blending)
+        blended(&placed, &spline, &turned, blending)
     }
 }
 
@@ -758,5 +883,112 @@ mod tests {
         let global = Body::swept_along_globally(std::slice::from_ref(&section), &rail).unwrap();
         let smooth = Body::swept_along(&[section], &rail).unwrap();
         assert!((global.area().unwrap() - smooth.area().unwrap()).abs() < 1e-9);
+    }
+
+    /// A rail that climbs while it turns in plan, for the frame style tests.
+    fn climbing_rail() -> Curve {
+        Curve::interpolated(
+            vec![
+                [0.0, 0.0, 0.0],
+                [2.0, 0.0, 0.5],
+                [3.0, 1.5, 1.5],
+                [1.5, 3.0, 3.0],
+                [0.0, 3.0, 4.5],
+            ],
+            false,
+        )
+        .unwrap()
+    }
+
+    /// An upright square standing on the rail's start, across it: its sides stay parallel to
+    /// world Z and to the ground. Its shape would show any twist of the frames.
+    fn upright_square() -> Curve {
+        Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0],
+                [0.0, 1.0, 1.0],
+                [0.0, 1.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap()
+    }
+
+    /// On a flat rail, Rhino's default Roadlike axis (the plane's normal) turns the section just
+    /// as Freeform does: the frames move alike, though their axes are written another way round.
+    #[test]
+    fn roadlike_and_freeform_agree_on_a_flat_rail() {
+        let rail = Curve::circle([0.0; 3], 5.0).unwrap();
+        let section = Curve::line([5.0, 0.0, 0.0], [5.0, 0.0, 1.0]).unwrap();
+        let free = Body::swept_along(std::slice::from_ref(&section), &rail).unwrap();
+        let road = Body::swept_along_styled(
+            &[section],
+            &rail,
+            false,
+            false,
+            crate::FrameStyle::Roadlike(None),
+        )
+        .unwrap();
+        let (a, b) = (free.bounds().unwrap(), road.bounds().unwrap());
+        for k in 0..3 {
+            assert!((a.0[k] - b.0[k]).abs() < 1e-6 && (a.1[k] - b.1[k]).abs() < 1e-6);
+        }
+    }
+
+    /// With Roadlike and Rhino's default axis on a rail that is not flat (world Z), the frame's
+    /// across direction stays level: square to world Z at every place along the rail.
+    #[test]
+    fn roadlike_frames_keep_their_across_direction_square_to_the_axis() {
+        let rail = climbing_rail();
+        let spline = crate::Spline::of(&rail).unwrap().clamped().unwrap();
+        let road = super::frames(&spline, crate::FrameStyle::Roadlike(None)).unwrap();
+        for (_, f) in &road {
+            assert!(
+                f.axes[1][2].abs() < 1e-9,
+                "the across direction left the ground: {:?}",
+                f.axes[1]
+            );
+        }
+        // A named axis gives frames square to it instead.
+        let axis = [0.0, 1.0, 0.0];
+        let named = super::frames(&spline, crate::FrameStyle::Roadlike(Some(axis))).unwrap();
+        for (_, f) in &named {
+            assert!(crate::dot(f.axes[1], axis).abs() < 1e-9);
+        }
+        // Freeform lets the across direction tilt with the climbing rail.
+        let free = super::frames(&spline, crate::FrameStyle::Freeform).unwrap();
+        assert!(
+            free.iter().any(|(_, f)| f.axes[1][2].abs() > 1e-2),
+            "freeform frames should tilt along a climbing rail"
+        );
+    }
+
+    /// Roadlike changes the surface of a non-flat rail: an upright square swept along a climbing
+    /// rail stays upright, while Freeform lets it turn with the rail.
+    #[test]
+    fn roadlike_and_freeform_differ_on_a_climbing_rail() {
+        let rail = climbing_rail();
+        let section = upright_square();
+        let free = Body::swept_along(std::slice::from_ref(&section), &rail).unwrap();
+        let road = Body::swept_along_styled(
+            &[section],
+            &rail,
+            false,
+            false,
+            crate::FrameStyle::Roadlike(None),
+        )
+        .unwrap();
+        assert!(road.area().unwrap() > 0.0);
+        let (a, b) = (
+            free.mesh().unwrap().positions,
+            road.mesh().unwrap().positions,
+        );
+        let moved = a
+            .iter()
+            .zip(&b)
+            .filter(|(p, q)| crate::gap(**p, **q) > 1e-3)
+            .count();
+        assert!(moved > 0, "the two frame styles made the same surface");
     }
 }
