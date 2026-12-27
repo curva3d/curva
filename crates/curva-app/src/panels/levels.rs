@@ -35,18 +35,7 @@ impl Curva {
             .levels
             .highest_first()
             .iter()
-            .map(|l| {
-                let mut counts = [0usize; 3];
-                for id in self.doc.walls_on_level(l.id) {
-                    let kind = match self.doc.opo_object(id) {
-                        Some(o) if curva_architecture::stairs::is_stair(&o.opo_type) => 2,
-                        Some(o) if o.inputs.contains_key(curva_document::opo::BOUNDARY) => 1,
-                        _ => 0,
-                    };
-                    counts[kind] += 1;
-                }
-                (l.id, l.name.clone(), l.elevation, counts)
-            })
+            .map(|l| (l.id, l.name.clone(), l.elevation, self.kind_counts(l.id)))
             .collect();
         let mut change = None;
         for (id, name, elevation, counts) in &rows {
@@ -112,6 +101,20 @@ impl Curva {
                 doc.refresh_history();
             });
         }
+    }
+
+    /// What stands on a level, counted by kind: walls, slabs and stairs.
+    fn kind_counts(&self, level: u64) -> [usize; 3] {
+        let mut counts = [0usize; 3];
+        for id in self.doc.walls_on_level(level) {
+            let kind = match self.doc.opo_object(id) {
+                Some(o) if curva_architecture::stairs::is_stair(&o.opo_type) => 2,
+                Some(o) if o.inputs.contains_key(curva_document::opo::BOUNDARY) => 1,
+                _ => 0,
+            };
+            counts[kind] += 1;
+        }
+        counts
     }
 
     /// What blocks a level's deletion, counted by kind: "3 walls, 2 slabs and 1 stair on this level."
