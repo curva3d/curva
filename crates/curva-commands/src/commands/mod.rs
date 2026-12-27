@@ -415,6 +415,8 @@ mod tests {
 
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
+        // A copy of a sheet has nothing in the model to preview: it copies the sheet, not the model.
+        "DuplicateLayout",
         "WallFromCurves",
         "SectionDraw",
         "WallSetPath",
@@ -502,6 +504,8 @@ mod tests {
         "SetUserText",
         "SetDocumentUserText",
         "SetLayoutUserText",
+        "UseAsTemplate",
+        "NewLayoutFromTemplate",
         "Revision",
         "Notes",
         "Purge",
@@ -638,7 +642,9 @@ mod tests {
         "DimArcLength",
         "TitleBlock",
         "ScaleBar",
+        "NorthArrow",
         "SheetIndex",
+        "NumberSheets",
         "DimRadius",
         "DimDiameter",
         "DimOrdinate",

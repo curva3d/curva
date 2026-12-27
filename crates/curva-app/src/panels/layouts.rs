@@ -34,6 +34,8 @@ pub(crate) struct LayoutsUi {
     clicked_again: Option<(u64, f64)>,
     /// The folders folded shut.
     shut: BTreeSet<String>,
+    /// The small pictures of the sheets.
+    thumbs: crate::sheet_thumbs::Thumbnails,
 }
 
 /// A row being renamed: its number and name so far, and whether its name was given the keyboard
@@ -42,6 +44,8 @@ struct Renaming {
     row: Row,
     number: String,
     name: String,
+    /// The sheet's title, as the title block and the sheet index show it.
+    title: String,
     begun: bool,
     entered: bool,
 }
@@ -53,6 +57,9 @@ struct Dragged(u64);
 enum Asked {
     Open(Option<u64>),
     Copy(u64),
+    Duplicate(u64),
+    UseAsTemplate(u64),
+    NewSheet(String),
     Delete(Row),
     /// The row's layouts, ticked in the Print panel.
     Print(Row),
@@ -78,6 +85,7 @@ impl LayoutsUi {
 impl Curva {
     /// The Layouts panel's contents.
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
+        self.frames.layouts_ui.thumbs.update(ui.ctx(), &self.doc);
         self.new_sheet_window(ui.ctx());
         let mut asked = self.layouts_toolbar(ui);
         asked = asked.or_else(|| self.rename_asked(ui));
@@ -102,8 +110,38 @@ impl Curva {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let picked = self.frames.layouts_ui.picked.clone();
         let (mut asked, mut new_layout) = (None, false);
+        let templates: Vec<String> = self
+            .doc
+            .templates()
+            .iter()
+            .map(|l| l.name.clone())
+            .collect();
         ui.horizontal(|ui| {
             ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| {
+                ui.menu_button(say("ui.layouts.from_template"), |ui| {
+                    for name in &templates {
+                        if ui_kit::menu_item(ui, true, name.clone(), None).clicked() {
+                            asked = Some(Asked::NewSheet(name.clone()));
+                            ui.close();
+                        }
+                    }
+                    if !templates.is_empty() {
+                        ui.separator();
+                    }
+                    for paper in ["A4", "A3", "A2", "A1", "A0"] {
+                        if ui_kit::menu_item(ui, true, paper.to_owned(), None).clicked() {
+                            asked = Some(Asked::NewSheet(paper.to_owned()));
+                            ui.close();
+                        }
+                    }
+                });
+                ui.menu_button(say("ui.layouts.pictures"), |ui| {
+                    let shown = self.frames.layouts_ui.thumbs.shows(&self.doc);
+                    if ui_kit::menu_choice(ui, shown, &say("ui.layouts.pictures_show")).clicked() {
+                        self.frames.layouts_ui.thumbs.set_shown(!shown);
+                        ui.close();
+                    }
+                });
                 let mut tool = |icon: &str, hint: String| {
                     ui_kit::icon_button(ui, icon, ui_kit::TOOL_BUTTON, &hint).clicked()
                 };
@@ -234,6 +272,14 @@ impl Curva {
     fn layout_row(&mut self, ui: &mut egui::Ui, layout: &Layout, index: usize) -> Option<Asked> {
         let row = Row::Layout(layout.id);
         let title = sheets::layout_title(&self.text, layout, index);
+        let title = if layout.is_template() {
+            format!(
+                "{title} · {}",
+                self.text.render(&Message::new("ui.layouts.template_mark"))
+            )
+        } else {
+            title
+        };
         let number = layout
             .number()
             .map_or_else(|| (index + 1).to_string(), str::to_owned);
@@ -248,6 +294,7 @@ impl Curva {
         let response = ui_kit::list_row(ui, picked, open, |ui| {
             ui_kit::tight(ui);
             ui.add_space(indent);
+            self.frames.layouts_ui.thumbs.paint(ui, &self.doc, layout);
             let grip = ui.scope_id().with(("layout grip", layout.id));
             ui.dnd_drag_source(grip, Dragged(layout.id), |ui| {
                 ui_kit::drag_grip(ui, ui_kit::SHEET_GRIP, ui_kit::ROW)
@@ -325,6 +372,13 @@ impl Curva {
         let room = ui.available_width();
         let field = ui_kit::field(&mut renaming.name).desired_width(room);
         let field = ui.add(field);
+        if matches!(row, Row::Layout(_)) {
+            let hint = self.text.render(&Message::new("ui.layouts.title"));
+            let title = ui_kit::field(&mut renaming.title)
+                .hint_text(hint)
+                .desired_width(room);
+            fields.push(ui.add(title));
+        }
         if !std::mem::replace(&mut renaming.begun, true) {
             field.request_focus();
             return Some(false);
@@ -346,10 +400,17 @@ impl Curva {
         let id = layout.id;
         let mut asked = None;
         response.context_menu(|ui| {
+            if ui_kit::menu_choice(ui, layout.is_template(), &say("ui.layouts.use_as_template"))
+                .clicked()
+            {
+                asked = Some(Asked::UseAsTemplate(layout.id));
+                ui.close();
+            }
             let plain = [
                 ("ui.layouts.open", Asked::Open(Some(id))),
                 ("ui.layouts.rename", Asked::Rename(Row::Layout(id))),
                 ("ui.layouts.copy", Asked::Copy(id)),
+                ("ui.layouts.duplicate", Asked::Duplicate(id)),
                 ("ui.layouts.print", Asked::Print(Row::Layout(id))),
             ];
             for (key, does) in plain {
@@ -412,6 +473,22 @@ impl Curva {
                 self.go_to_space(Some(id));
                 self.processor.submit(&mut self.doc, "CopyLayout");
             }
+            Asked::NewSheet(name) => {
+                self.stop_command();
+                self.processor
+                    .submit(&mut self.doc, "NewLayoutFromTemplate");
+                self.processor.submit(&mut self.doc, &name);
+            }
+            Asked::UseAsTemplate(id) => {
+                self.stop_command();
+                self.go_to_space(Some(id));
+                self.processor.submit(&mut self.doc, "UseAsTemplate");
+            }
+            Asked::Duplicate(id) => {
+                self.stop_command();
+                self.go_to_space(Some(id));
+                self.processor.submit(&mut self.doc, "DuplicateLayout");
+            }
             Asked::Delete(Row::Layout(id)) => {
                 if self.open_layout() == Some(id) {
                     self.go_to_space(None);
@@ -464,20 +541,31 @@ impl Curva {
 
     /// Starts renaming `row` in place.
     fn rename_row(&mut self, row: Row) {
-        let (number, name) = match &row {
+        let (number, name, title) = match &row {
             Row::Layout(id) => self.doc.layout(*id).map_or_else(Default::default, |l| {
-                (l.number().unwrap_or_default().to_owned(), l.name.clone())
+                (
+                    l.number().unwrap_or_default().to_owned(),
+                    l.name.clone(),
+                    l.user_text.get("Title").cloned().unwrap_or_default(),
+                )
             }),
-            Row::Folder(name) => (String::new(), name.clone()),
+            Row::Folder(name) => (String::new(), name.clone(), String::new()),
         };
         self.frames.layouts_ui.picked = Some(row.clone());
         self.frames.layouts_ui.renaming = Some(Renaming {
             row,
             number,
             name,
+            title,
             begun: false,
             entered: false,
         });
+    }
+
+    /// Puts a note on the command line for something a row could not do.
+    fn say_note(&mut self, key: &'static str, args: Vec<String>) {
+        let line = self.text.render(&Message::with(key, args));
+        self.processor.note(line);
     }
 
     /// Gives the row being renamed what was typed. A layout's name must be its own and not empty:
@@ -500,14 +588,22 @@ impl Curva {
                     }
                     return;
                 }
+                let number = done.number.trim().to_owned();
                 self.undoable(|doc| {
                     doc.rename_layout(*id, done.name.trim().to_owned());
-                    doc.set_layout_text(*id, NUMBER, done.number.trim());
+                    doc.set_layout_text(*id, NUMBER, &number);
+                    doc.set_layout_text(*id, "Title", done.title.trim());
                 });
+                if self.doc.number_taken(*id) {
+                    self.say_note("error.layout_number_taken", vec![number]);
+                }
             }
             Row::Folder(old) => {
                 let mut renamed = false;
                 self.undoable(|doc| renamed = doc.rename_layout_folder(old, &done.name));
+                if !renamed && done.name.trim() != old.as_str() {
+                    self.say_note("error.layout_folder_name", Vec::new());
+                }
                 if renamed {
                     let name = done.name.trim().to_owned();
                     if self.frames.layouts_ui.shut.remove(old) {

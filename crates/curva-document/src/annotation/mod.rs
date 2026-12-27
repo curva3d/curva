@@ -49,6 +49,8 @@ pub enum Annotation {
     Hatch(Hatch),
     /// A scale bar for a detail view (spec `layouts.md` §4).
     ScaleBar(crate::sheet::ScaleBar),
+    /// A north arrow on a sheet, turned by the project's north and the detail beside it.
+    NorthArrow(crate::sheet::NorthArrow),
     /// A table on a sheet: the sheet index or a revision table (spec `layouts.md` §4).
     Table(crate::sheet::Table),
 }
@@ -75,6 +77,7 @@ impl Annotation {
                 &|d| d,
             )),
             Self::ScaleBar(b) => Self::ScaleBar(b.with_at(b.at.translated(by), 1.0)),
+            Self::NorthArrow(b) => Self::NorthArrow(b.with_at(b.at.translated(by), 1.0)),
             Self::Table(t) => Self::Table(t.with_at(t.at.translated(by), 1.0)),
         }
     }
@@ -105,6 +108,9 @@ impl Annotation {
                 &direction,
             )),
             Self::ScaleBar(b) => Self::ScaleBar(b.with_at(b.at.mapped(change), change.factor())),
+            Self::NorthArrow(b) => {
+                Self::NorthArrow(b.with_at(b.at.mapped(change), change.factor()))
+            }
             Self::Table(t) => Self::Table(t.with_at(t.at.mapped(change), change.factor())),
         }
     }
@@ -150,6 +156,11 @@ impl Annotation {
                 let stretch = at.height / b.at.height.max(1e-12);
                 Self::ScaleBar(b.with_at(at, stretch))
             }
+            Self::NorthArrow(b) => {
+                let at = b.at.placed(m);
+                let stretch = at.height / b.at.height.max(1e-12);
+                Self::NorthArrow(b.with_at(at, stretch))
+            }
             Self::Table(t) => {
                 let at = t.at.placed(m);
                 let stretch = at.height / t.at.height.max(1e-12);
@@ -170,6 +181,7 @@ impl Annotation {
             Self::ArcLength(a) => a.style,
             Self::Leader(l) => l.style,
             Self::ScaleBar(b) => b.at.style,
+            Self::NorthArrow(b) => b.at.style,
             Self::Table(t) => t.at.style,
             Self::Dot(_) | Self::Hatch(_) => 0,
         }
@@ -186,6 +198,7 @@ impl Annotation {
             Self::ArcLength(a) => a.style = style,
             Self::Leader(l) => l.style = style,
             Self::ScaleBar(b) => b.at.style = style,
+            Self::NorthArrow(b) => b.at.style = style,
             Self::Table(t) => t.at.style = style,
             Self::Dot(_) | Self::Hatch(_) => {}
         }
@@ -200,6 +213,7 @@ impl Annotation {
             | Self::Dot(_)
             | Self::Hatch(_)
             | Self::ScaleBar(_)
+            | Self::NorthArrow(_)
             | Self::Table(_) => None,
             Self::Dimension(d) => Some(&d.text),
             Self::Radial(r) => Some(&r.text),
@@ -219,6 +233,7 @@ impl Annotation {
             | Self::Dot(_)
             | Self::Hatch(_)
             | Self::ScaleBar(_)
+            | Self::NorthArrow(_)
             | Self::Table(_) => {}
             Self::Dimension(d) => d.text = text,
             Self::Radial(r) => r.text = text,

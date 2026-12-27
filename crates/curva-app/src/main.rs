@@ -89,6 +89,7 @@ mod selection_filter;
 mod selection_menu;
 mod settings;
 mod sheet_export;
+mod sheet_thumbs;
 mod sheets;
 mod sheets_png;
 mod shortcut_profile;
