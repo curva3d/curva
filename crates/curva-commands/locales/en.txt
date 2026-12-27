@@ -969,6 +969,7 @@ ui.update.done = Updated to Curva {0}. See what is new.
 ui.wall_not_rebuilt = A wall or door could not be rebuilt, so it still shows its old shape. Details are in the log file.
 ui.wall_corners_not_joined = Some walls cross, and their corners could not be joined, so they are built plain. Details are in the log file.
 ui.dimension_tie_lost = A dimension was tied to a wall or object that is gone, so its end stays where it was and is no longer tied. Details are in the log file.
+ui.mark_tie_lost = This mark is no longer tied to its face.
 ui.bevy.failed = The graphics card refused to draw the views' surfaces ({0}), so only lines are shown. Restarting Curva may help; this is also written in curva.log.
 ui.assistant.connect = Connect an account, a local model, or an API key.
 ui.assistant.chatgpt = ChatGPT

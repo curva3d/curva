@@ -377,7 +377,7 @@ impl Document {
     /// moved the same way moves whole, its line and text with them; otherwise only its points
     /// move.
     pub(crate) fn refresh_ties(&mut self) {
-        let mut lost = 0;
+        let (mut lost, mut marks) = (0, 0);
         for index in 0..self.state.objects.len() {
             let object = &self.state.objects[index];
             if object.ties.iter().all(Option::is_none) {
@@ -386,6 +386,7 @@ impl Document {
             let Shape::Annotation(annotation) = &object.shape else {
                 continue;
             };
+            let mark = is_mark(annotation);
             let points = tied_points(annotation);
             let mut ties = object.ties.clone();
             ties.resize(points.len(), None);
@@ -393,7 +394,10 @@ impl Document {
             for (slot, tie) in ties.iter_mut().enumerate() {
                 if let Some(held) = *tie {
                     let now = self.tie_point(&held);
-                    lost += usize::from(now.is_none());
+                    if now.is_none() {
+                        lost += usize::from(!mark);
+                        marks += usize::from(mark);
+                    }
                     (*tie, moved[slot]) = follow(held, points[slot], now);
                     if let Some(kept) = *tie {
                         *tie = Some(self.reposed_tie(kept));
@@ -427,17 +431,36 @@ impl Document {
             }
             object.ties = ties;
         }
-        if lost > 0 {
-            let log =
-                format!("{lost} dimension end(s) lost their tie: the object or place is gone");
-            crate::log_file::say(TIE_LOST, vec![lost.to_string()], &log);
-        }
+        say_lost(lost, marks);
+    }
+}
+
+/// Whether `annotation` is a mark (a level or a slope mark), as opposed to a dimension.
+fn is_mark(annotation: &Annotation) -> bool {
+    matches!(annotation, Annotation::Level(_) | Annotation::Slope(_))
+}
+
+/// Writes the notices for lost ties: one for the dimension ends that lost theirs, one for the
+/// marks that lost their tie to their face. Each is written only when there is one to say.
+pub(crate) fn say_lost(dimensions: usize, marks: usize) {
+    if dimensions > 0 {
+        let log =
+            format!("{dimensions} dimension end(s) lost their tie: the object or place is gone");
+        crate::log_file::say(TIE_LOST, vec![dimensions.to_string()], &log);
+    }
+    if marks > 0 {
+        let log = format!("{marks} mark(s) lost their tie to their face");
+        crate::log_file::say(MARK_TIE_LOST, vec![marks.to_string()], &log);
     }
 }
 
 /// The notice, as a catalogue key, that a dimension's tied end lost its object (it stays where it
 /// was, untied), in `curva-commands`' catalogue.
 pub const TIE_LOST: &str = "ui.dimension_tie_lost";
+
+/// The notice, as a catalogue key, that a mark is no longer tied to its face (it stays where it
+/// was, untied). A mark is not a dimension, so it does not get the dimension notice.
+pub const MARK_TIE_LOST: &str = "ui.mark_tie_lost";
 
 #[cfg(test)]
 mod moved_tie_tests;

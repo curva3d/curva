@@ -2,7 +2,7 @@
 //! so a rebuild that renumbers the faces still finds the tied one, and a tie whose face is gone
 //! is untied (with the notice `refresh_ties` gives).
 
-use super::{Place, TIE_LOST, Tie, tied_points, with_tied_points};
+use super::{Place, Tie, is_mark, say_lost, tied_points, with_tied_points};
 use crate::Document;
 use crate::Object;
 use crate::Shape;
@@ -183,12 +183,13 @@ impl Document {
     /// solid that was not copied is dropped, with the notice a tie whose object is gone gets. Other
     /// ties are not given to copies, as before. `made` pairs each original with its copy.
     pub(crate) fn copy_face_ties(&mut self, made: &[(u64, u64)], map: &dyn Fn(Point) -> Point) {
-        let mut lost = 0;
+        let (mut lost, mut marks) = (0, 0);
         for &(original, copy) in made {
             let Some(source) = self.state.object(original) else {
                 continue;
             };
             let ties = source.ties.clone();
+            let mark = matches!(&source.shape, Shape::Annotation(a) if is_mark(a));
             if ties.iter().all(Option::is_none) {
                 continue;
             }
@@ -201,7 +202,7 @@ impl Document {
                         .find(|(old, _)| *old == tie.object)
                         .map(|(_, new)| *new);
                     if solid.is_none() {
-                        lost += 1;
+                        if mark { marks += 1 } else { lost += 1 }
                     }
                     solid.map(|solid| Tie {
                         object: solid,
@@ -213,11 +214,7 @@ impl Document {
             }
             self.set_ties(copy, kept);
         }
-        if lost > 0 {
-            let log =
-                format!("{lost} dimension end(s) lost their tie: the object or place is gone");
-            crate::log_file::say(TIE_LOST, vec![lost.to_string()], &log);
-        }
+        say_lost(lost, marks);
     }
 
     /// Carries the face ties to the solids in `moved` through a move or turn, which `map` makes
@@ -238,6 +235,93 @@ impl Document {
                     tie.at = map(tie.at);
                     tie.face = tie.face.map(|pose| carried_pose(pose, map));
                 }
+            }
+        }
+    }
+}
+
+/// A mark whose face tie is to a face that was picked: the mark's object, the slot of its tied
+/// point, and the solid and face it is on, as the solid is before the picked points move.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PickedFaceMark {
+    mark: u64,
+    slot: usize,
+    solid: u64,
+    face: usize,
+}
+
+impl Document {
+    /// The marks tied to a face among `picked` (object id and face number), found on the solids as
+    /// they are now, so before picked points move. Only marks (level and slope marks) are found;
+    /// dimensions and other ties are left as they are.
+    pub(crate) fn picked_face_marks(&self, picked: &[(u64, usize)]) -> Vec<PickedFaceMark> {
+        let mut found = Vec::new();
+        for object in &self.state.objects {
+            let Shape::Annotation(annotation) = &object.shape else {
+                continue;
+            };
+            if !is_mark(annotation) {
+                continue;
+            }
+            for (slot, tie) in object.ties.iter().enumerate() {
+                let Some(tie) = *tie else {
+                    continue;
+                };
+                if tie.place != Place::Face {
+                    continue;
+                }
+                let Some(Shape::Body(body)) = self.state.object(tie.object).map(|o| &o.shape)
+                else {
+                    continue;
+                };
+                let Some(face) = face_of_tie(body, &tie) else {
+                    continue;
+                };
+                if picked.contains(&(tie.object, face)) {
+                    found.push(PickedFaceMark {
+                        mark: object.id,
+                        slot,
+                        solid: tie.object,
+                        face,
+                    });
+                }
+            }
+        }
+        found
+    }
+
+    /// Moves each mark in `marks` with its face, after the picked points of its solid moved by
+    /// `change`: the mark's tied point and its tie go through `change`, and the tie's pose is the
+    /// face's pose on the solid as it is now. Other marks are not touched.
+    pub(crate) fn carry_picked_face_marks(
+        &mut self,
+        marks: &[PickedFaceMark],
+        change: &dyn Fn(Point) -> Point,
+    ) {
+        for held in marks {
+            let Some(Shape::Body(body)) = self.state.object(held.solid).map(|o| &o.shape) else {
+                continue;
+            };
+            let Some(pose) = face_pose(body, held.face) else {
+                continue;
+            };
+            let Some(object) = self.state.object_mut(held.mark) else {
+                continue;
+            };
+            let object = std::sync::Arc::make_mut(object);
+            let Shape::Annotation(annotation) = &object.shape else {
+                continue;
+            };
+            let mut points = tied_points(annotation);
+            let Some(point) = points.get_mut(held.slot) else {
+                continue;
+            };
+            *point = change(*point);
+            let changed = with_tied_points(annotation, &points);
+            object.shape = Shape::Annotation(changed);
+            if let Some(Some(tie)) = object.ties.get_mut(held.slot) {
+                tie.at = change(tie.at);
+                tie.face = Some(pose);
             }
         }
     }

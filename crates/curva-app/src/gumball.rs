@@ -409,11 +409,8 @@ impl Curva {
     pub(crate) fn apply_gumball(&mut self, change: GumballChange) {
         let before = self.doc.state().clone();
         if self.doc.has_picked_parts() {
-            match self.doc.picked_parts_reshaped(|p| change.moved_point(p)) {
-                Ok(made) => {
-                    for (id, shape) in made {
-                        self.doc.replace_moved_shape(id, shape);
-                    }
+            match self.doc.move_picked_parts(&|p| change.moved_point(p)) {
+                Ok(()) => {
                     self.doc.refresh_history();
                     self.doc.record_change(before);
                 }

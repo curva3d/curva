@@ -55,7 +55,10 @@ fn a_face_tie_with_no_face_at_its_centre_is_untied_with_the_notice() {
     doc.refresh_history();
     assert!(doc.ties_of(level).iter().all(Option::is_none));
     let said = crate::log_file::take_said();
-    assert!(said.iter().any(|(key, _)| *key == TIE_LOST), "{said:?}");
+    assert!(
+        said.iter().any(|(key, _)| *key == MARK_TIE_LOST),
+        "{said:?}"
+    );
 }
 
 #[test]
@@ -156,14 +159,14 @@ fn tied_to_top(doc: &mut Document) -> (u64, u64) {
 }
 
 /// The slope mark `slope` keeps its tie to a top face of `solid`, the mark sits at `expected`,
-/// and the face it finds has its normal up at height 2.
+/// and the face it finds has its normal up at the height of `expected`.
 fn assert_on_top_face(doc: &Document, solid: u64, slope: u64, expected: Point) {
     let tie = doc.ties_of(slope)[0].expect("the mark keeps its tie");
     let body = body_of(doc, solid);
     let face = face_of_tie(&body, &tie).expect("the tie finds a face");
     let pose = face_pose(&body, face).unwrap();
     assert!(
-        (pose.direction[2] - 1.0).abs() < 1e-6 && (pose.centre[2] - 2.0).abs() < 1e-6,
+        (pose.direction[2] - 1.0).abs() < 1e-6 && (pose.centre[2] - expected[2]).abs() < 1e-6,
         "the tie is on another face: {pose:?}"
     );
     let Shape::Annotation(Annotation::Slope(mark)) = &doc.state().object(slope).unwrap().shape
@@ -229,7 +232,10 @@ fn a_slope_mark_is_untied_with_the_notice_when_its_face_moves_as_a_part() {
     doc.refresh_history();
     assert!(doc.ties_of(slope).iter().all(Option::is_none));
     let said = crate::log_file::take_said();
-    assert!(said.iter().any(|(key, _)| *key == TIE_LOST), "{said:?}");
+    assert!(
+        said.iter().any(|(key, _)| *key == MARK_TIE_LOST),
+        "{said:?}"
+    );
 }
 
 #[test]
@@ -258,7 +264,10 @@ fn a_copied_slope_mark_without_its_solid_is_untied_with_the_notice() {
             .all(|id| doc.ties_of(*id).iter().all(Option::is_none))
     );
     let said = crate::log_file::take_said();
-    assert!(said.iter().any(|(key, _)| *key == TIE_LOST), "{said:?}");
+    assert!(
+        said.iter().any(|(key, _)| *key == MARK_TIE_LOST),
+        "{said:?}"
+    );
 }
 
 #[test]
@@ -283,4 +292,52 @@ fn a_slope_mark_on_a_face_stays_on_it_through_a_mirror_in_place() {
     doc.transform(&[solid], &mirror);
     doc.refresh_history();
     assert_on_top_face(&doc, solid, slope, [-2.0, 1.5, 2.0]);
+}
+
+/// The face of `body` whose outward direction points along `axis` in `sign` (1 or -1).
+fn face_facing(body: &curva_kernel::Body, axis: usize, sign: f64) -> usize {
+    (0..body.face_count().unwrap())
+        .find(|&face| {
+            face_pose(body, face).is_some_and(|pose| (pose.direction[axis] - sign).abs() < 1e-6)
+        })
+        .expect("the box has a face that way")
+}
+
+#[test]
+fn a_mark_on_a_picked_face_goes_with_that_face() {
+    // The top face is picked and its corners move up 5 mm: the box is 4 by 3 by 7, so its volume
+    // is 4 x 3 x 7 = 84. The top face's centre (2, 1.5, 2) goes to (2, 1.5, 7), and the slope mark
+    // that was on it at (2, 1.5, 2) goes there too, still on the top face.
+    let mut doc = Document::default();
+    let (solid, slope) = tied_to_top(&mut doc);
+    let top = top_face(&body_of(&doc, solid));
+    doc.select_faces(&[(solid, top)]);
+    doc.move_picked_parts(&|p| [p[0], p[1], p[2] + 5.0])
+        .unwrap();
+    doc.refresh_history();
+    assert!((body_of(&doc, solid).volume().unwrap() - 84.0).abs() < 1e-6);
+    assert_on_top_face(&doc, solid, slope, [2.0, 1.5, 7.0]);
+}
+
+#[test]
+fn a_mark_on_a_face_that_did_not_move_keeps_its_pose() {
+    // The right face (x = 4) is picked and its corners move 1 mm along x: the box is 5 by 3 by 2,
+    // so its volume is 30. The top face was not picked, and its centre is now (2.5, 1.5, 2). The
+    // solid's centroid is (2.5, 1.5, 1), so the top face's centre is still 1 above it, as the tie
+    // kept it, and the mark stays at (2, 1.5, 2) on the top face with no notice.
+    let mut doc = Document::default();
+    let (solid, slope) = tied_to_top(&mut doc);
+    let right = face_facing(&body_of(&doc, solid), 0, 1.0);
+    doc.select_faces(&[(solid, right)]);
+    let _ = crate::log_file::take_said();
+    doc.move_picked_parts(&|p| [p[0] + 1.0, p[1], p[2]])
+        .unwrap();
+    doc.refresh_history();
+    assert!((body_of(&doc, solid).volume().unwrap() - 30.0).abs() < 1e-6);
+    assert_on_top_face(&doc, solid, slope, [2.0, 1.5, 2.0]);
+    let said = crate::log_file::take_said();
+    assert!(
+        said.iter().all(|(key, _)| *key != MARK_TIE_LOST),
+        "{said:?}"
+    );
 }
