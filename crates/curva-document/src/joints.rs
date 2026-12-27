@@ -75,3 +75,46 @@ pub fn clear_joint(values: &mut Map<String, Value>, end: usize) {
         }
     }
 }
+
+impl crate::Document {
+    /// Takes off the joints that name one of `gone`, when those beams are removed. A beam left
+    /// behind is then not held to a partner that is no longer there, and the cut kept aside under
+    /// the joint comes back.
+    pub(crate) fn forget_joints(&mut self, gone: &std::collections::BTreeSet<u64>) {
+        for object in &mut self.state.objects {
+            let crate::Shape::Opo(opo) = &mut object.shape else {
+                continue;
+            };
+            for end in 0..2 {
+                if joints_of(&opo.values)[end].is_some_and(|record| gone.contains(&record.with)) {
+                    clear_joint(&mut opo.values, end);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod forget_tests {
+    use crate::Document;
+    use crate::joints::{Joint, JointRecord, joints_of, set_joint};
+    use crate::opo::{OpoObject, PATH};
+
+    #[test]
+    fn removing_a_partner_takes_its_joint_off_the_beam_left_behind() {
+        let mut doc = Document::default();
+        let a = doc.add_opo(
+            OpoObject::new("IfcBeam").with_input(PATH, vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]]),
+        );
+        let b = doc.add_opo(
+            OpoObject::new("IfcBeam")
+                .with_input(PATH, vec![[1000.0, 0.0, 0.0], [1000.0, -1000.0, 0.0]]),
+        );
+        doc.edit_opo(a, |o| {
+            set_joint(&mut o.values, 1, JointRecord { with: b, kind: Joint::Mitre, butted: false });
+        });
+        doc.remove(&[b]);
+        let left = doc.opo_object(a).expect("a is still there");
+        assert!(joints_of(&left.values)[1].is_none(), "no joint names the removed beam");
+    }
+}

@@ -533,6 +533,7 @@ impl Document {
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
+        self.forget_joints(&ids);
         self.follow_covers();
     }
 

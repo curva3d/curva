@@ -382,6 +382,10 @@ impl Curva {
                 object.values.insert("show_in_plan".into(), json!(shown));
             });
         }
+        // Cuts and joints are for beams only: BeamCut and JoinBeams refuse a column.
+        if opo.opo_type == curva_document::opo::COLUMN_TYPE {
+            return;
+        }
         let path: [curva_kernel::Point; 2] = match opo.inputs.get(PATH).map(Vec::as_slice) {
             Some([a, b]) => [*a, *b],
             _ => return,
