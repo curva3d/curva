@@ -551,18 +551,32 @@ mod tests {
     fn a_thousand_boxes_are_checked_quickly() {
         // A 10 x 10 x 10 grid of 1 m boxes, 2 m apart: none touch. One extra box, 500 mm into the
         // first, overlaps it by 500 x 1000 x 1000 mm³ = 5e8 mm³ and nothing else.
-        let mut bodies: Vec<Body> = (0..1000)
+        // One body serves every grid box: only the planted box's solid differs, so the check
+        // is timed on the boxes, as the solids are placed by their bounds.
+        let base = cube([0.0, 0.0, 0.0], 1000.0);
+        let planted = cube([500.0, 0.0, 0.0], 1000.0);
+        let base_bounds = base.bounds().expect("bounds");
+        let base_volume = base.volume().expect("volume");
+        let mut all: Vec<Solid<'_>> = (0..1000)
             .map(|n| {
                 let at = [n % 10, (n / 10) % 10, n / 100].map(|k| 2000.0 * k as f64);
-                cube(at, 1000.0)
+                let (lo, hi) = base_bounds;
+                Solid {
+                    id: n as u64 + 1,
+                    body: &base,
+                    bounds: (
+                        [0, 1, 2].map(|k| lo[k] + at[k]),
+                        [0, 1, 2].map(|k| hi[k] + at[k]),
+                    ),
+                    volume: base_volume,
+                    wall: false,
+                    path: None,
+                    thickness: 0.0,
+                    host: None,
+                }
             })
             .collect();
-        bodies.push(cube([500.0, 0.0, 0.0], 1000.0));
-        let all: Vec<Solid<'_>> = bodies
-            .iter()
-            .enumerate()
-            .map(|(i, body)| solid(i as u64 + 1, body))
-            .collect();
+        all.push(solid(1001, &planted));
         let start = std::time::Instant::now();
         let found = clashes_between(&all, &all, 1.0);
         let elapsed = start.elapsed();
