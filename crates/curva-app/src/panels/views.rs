@@ -232,10 +232,14 @@ impl Curva {
     /// Places a view on the sheet in the first free space that holds it, at its own scale, as one undo step. The
     /// model's size is not known yet, so its frame takes the default size. If there is no room, the command line says so.
     fn place_view(&mut self, view: u64, name: &str, sheet: u64) {
+        let shows = self
+            .doc
+            .view_by_id(view)
+            .and_then(|saved| model_bounds(&self.doc).map(|bounds| model_shown_by(bounds, saved)));
         let mut placed = false;
         self.undoable(|doc| {
             placed = doc
-                .place_view_in_free_space(view, sheet, None, None)
+                .place_view_in_free_space(view, sheet, None, shows)
                 .is_ok();
         });
         if placed {
@@ -350,6 +354,52 @@ impl Curva {
         let line = self.text.render(&Message::with(key, args));
         self.processor.note(line);
     }
+}
+
+/// The lowest and highest corners of the model: the objects that are on no sheet, or None when there are none.
+fn model_bounds(
+    doc: &curva_document::Document,
+) -> Option<(curva_kernel::Point, curva_kernel::Point)> {
+    let mut found: Option<(curva_kernel::Point, curva_kernel::Point)> = None;
+    for (low, high) in doc
+        .state()
+        .objects
+        .iter()
+        .filter(|object| object.space.is_none())
+        .filter_map(|object| object.shape.bounds())
+    {
+        found = Some(match found {
+            None => (low, high),
+            Some((a, b)) => (
+                std::array::from_fn(|k| a[k].min(low[k])),
+                std::array::from_fn(|k| b[k].max(high[k])),
+            ),
+        });
+    }
+    found
+}
+
+/// How much of the model between `bounds` a flat view shows about its middle, in model units, across and up the
+/// paper. The view's own middle is its target.
+fn model_shown_by(
+    bounds: (curva_kernel::Point, curva_kernel::Point),
+    view: &curva_document::SavedView,
+) -> [f64; 2] {
+    let camera = curva_viewport::Camera::from_saved(view);
+    let [right, up] = camera.across();
+    let (low, high) = bounds;
+    let mut half = [0.0f64; 2];
+    for corner in 0..8 {
+        let from: curva_kernel::Point = std::array::from_fn(|k| {
+            let side = if corner >> k & 1 == 0 { low } else { high };
+            side[k] - camera.target[k]
+        });
+        for (reach, along) in half.iter_mut().zip([right, up]) {
+            let across: f64 = (0..3).map(|k| from[k] * along[k]).sum();
+            *reach = reach.max(across.abs());
+        }
+    }
+    half.map(|reach| 2.0 * reach)
 }
 
 /// A sheet by its number, or its name when it has none.
