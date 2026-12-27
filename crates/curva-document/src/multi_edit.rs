@@ -38,7 +38,7 @@ pub fn shared_values(objects: &[&OpoObject]) -> Vec<(String, Shared<Value>)> {
     let Some(first) = objects.first() else {
         return Vec::new();
     };
-    first
+    let mut rows: Vec<(String, Shared<Value>)> = first
         .values
         .keys()
         .filter_map(|key| {
@@ -46,7 +46,9 @@ pub fn shared_values(objects: &[&OpoObject]) -> Vec<(String, Shared<Value>)> {
             let value = shared(all?.into_iter().cloned())?;
             Some((key.clone(), value))
         })
-        .collect()
+        .collect();
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    rows
 }
 
 /// The placement rows several objects share. The layer shows when the objects are all on one
