@@ -27,11 +27,16 @@ impl Command for MatchProperties {
             Some(Answer::Objects(list)) if !list.is_empty() => {
                 let source = list[0];
                 let (fitting, refused) = fitting_targets(doc, source, &self.targets);
+                let before = doc.state().clone();
                 let count = doc.match_properties(source, &fitting);
                 let settings = matched_settings(doc, source);
                 doc.match_settings(&fitting, &settings, &|object: &OpoObject, key: &str| {
                     curva_architecture::settings::default_of(object, key)
                 });
+                // The matching is one undo step: the document's own changes are not recorded.
+                if doc.state() != &before {
+                    doc.record_change(before);
+                }
                 let message = if refused == 0 {
                     Message::with("done.matchproperties", vec![count.to_string()])
                 } else {
@@ -218,6 +223,47 @@ mod tests {
                 .values
                 .contains_key("unconnected_height")
         );
+    }
+
+    #[test]
+    fn a_wall_matched_to_a_wall_takes_the_layers_it_stores() {
+        let mut doc = Document::default();
+        let mut object = OpoObject::new(curva_architecture::walls::WALL_TYPE)
+            .with_input(PATH, vec![[0.0; 3], [800.0, 0.0, 0.0]]);
+        let layers = serde_json::json!([{"name": "Brick", "thickness": 0.1}]);
+        object.values.insert("layers".into(), layers.clone());
+        let source = doc.add_opo(object);
+        let target = wall_with_height(&mut doc, 0.0, 6000.0, None);
+        match_onto(&mut doc, source, target);
+        assert_eq!(doc.opo_object(target).unwrap().values["layers"], layers);
+    }
+
+    #[test]
+    fn matching_is_one_undo_step_and_one_undo_takes_all_of_it_back() {
+        let mut doc = Document::default();
+        let source = wall_with_height(&mut doc, 0.0, 800.0, Some(2.8));
+        let target = wall_with_height(&mut doc, 0.0, 6000.0, None);
+        let other = wall_with_height(&mut doc, 0.0, 3000.0, None);
+        let mark = doc.undo_mark();
+        let mut command = MatchProperties {
+            targets: vec![target, other],
+        };
+        let _ = command.step(&mut doc, Some(Answer::Objects(vec![source])));
+        assert_eq!(doc.undo_mark(), mark + 1);
+        assert!(doc.undo());
+        assert!(
+            !doc.opo_object(target)
+                .unwrap()
+                .values
+                .contains_key("unconnected_height")
+        );
+        assert!(
+            !doc.opo_object(other)
+                .unwrap()
+                .values
+                .contains_key("unconnected_height")
+        );
+        assert_eq!(doc.undo_mark(), mark);
     }
 
     #[test]
