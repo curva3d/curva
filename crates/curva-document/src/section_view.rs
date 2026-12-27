@@ -1,9 +1,13 @@
 //! Section views: the 2D cut each section line makes. A section view is a saved view of kind `Section`
-//! whose viewpoint is its section line (see [`Viewpoint::Section`]). Its direction, cut and depth are
-//! worked out from the line each time, so moving or turning the line updates the view. A view is named
-//! by its line's reference, so renaming either renames the other. Deleting the line leaves the view with
-//! the cut it had last. Deleting the view leaves the line, which can make it again. A view whose line has
-//! gone, and which kept no cut, is not shown; undoing a line's creation takes its viewpoint with it.
+//! whose viewpoint is its section line (see [`Viewpoint::Section`]). Its direction, cut and depth are worked
+//! out from the line each time, so moving or turning the line updates the view. A view is named by its
+//! line's reference, so renaming either renames the other. Deleting the line leaves the view with the cut it
+//! had last. Deleting the view leaves the line, which can make it again. A view whose line has gone, and
+//! which kept no cut, is not shown; undoing a line's creation takes its viewpoint with it.
+//!
+//! A line of jogs is one cut of several stretches: each piece parallel to the first piece cuts its own
+//! stretch, placed along the first piece's direction where the piece lies, and the connecting pieces at
+//! right angles cut nothing. A piece at another angle is refused when the line is drawn.
 
 use crate::viewpoints::Viewpoint;
 use crate::{Document, SavedView};
@@ -13,15 +17,29 @@ use serde::{Deserialize, Serialize};
 /// The kind a section view has in the saved views.
 pub const SECTION_KIND: &str = "Section";
 
-/// A section's cut: the vertical plane through a section line, the side it keeps and how far it sees.
+/// One piece's stretch of a cut: where it lies along the cut's direction, and how far it stands from the
+/// cut's origin line towards the side kept.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Stretch {
+    /// Where the piece starts along the cut's direction.
+    pub from: f64,
+    /// Where the piece ends along the cut's direction.
+    pub to: f64,
+    /// How far the piece stands from the origin line, towards the side kept.
+    pub offset: f64,
+}
+
+/// A section's cut: the stretches of its pieces, the side it keeps and how far it sees.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SectionCut {
-    /// The start of the cut along the first piece's direction, in plan (z is 0).
-    pub start: Point,
-    /// The end of the cut along the first piece's direction, in plan (z is 0).
-    pub end: Point,
+    /// The first piece's start, in plan (z is 0): the origin of the cut's direction.
+    pub origin: Point,
+    /// The first piece's direction, of length 1, in plan (z is 0).
+    pub along: Point,
     /// The horizontal direction the view looks in, of length 1: the side the line looks to.
     pub keep: Point,
+    /// The stretches the pieces cut, in the order the pieces are drawn.
+    pub stretches: Vec<Stretch>,
     /// How far the view sees from the line, in model units.
     pub depth: f64,
 }
@@ -35,14 +53,37 @@ impl SectionCut {
         [forward, [forward[1], -forward[0], 0.0], [0.0, 0.0, 1.0]]
     }
 
-    /// Whether the cut keeps the point `p`: ahead of the line within the depth, and between the cut's ends.
+    /// The point the view looks at: the middle of the cut along its direction, on the origin line.
+    #[must_use]
+    pub fn target(&self) -> Point {
+        let low = self
+            .stretches
+            .iter()
+            .map(|stretch| stretch.from)
+            .fold(f64::INFINITY, f64::min);
+        let high = self
+            .stretches
+            .iter()
+            .map(|stretch| stretch.to)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let middle = (low + high) / 2.0;
+        [
+            self.origin[0] + self.along[0] * middle,
+            self.origin[1] + self.along[1] * middle,
+            0.0,
+        ]
+    }
+
+    /// Whether the cut keeps the point `p`: within the depth ahead of a piece, and along that piece's stretch.
     #[must_use]
     pub fn keeps(&self, p: Point) -> bool {
-        let (ux, uy, length) = along_line(self.start, self.end);
-        let (dx, dy) = (p[0] - self.start[0], p[1] - self.start[1]);
-        let ahead = dx * self.keep[0] + dy * self.keep[1];
-        let beside = dx * ux + dy * uy;
-        (0.0..=self.depth).contains(&ahead) && (0.0..=length).contains(&beside)
+        let (dx, dy) = (p[0] - self.origin[0], p[1] - self.origin[1]);
+        let along = dx * self.along[0] + dy * self.along[1];
+        let side = dx * self.keep[0] + dy * self.keep[1];
+        self.stretches.iter().any(|stretch| {
+            let ahead = side - stretch.offset;
+            (stretch.from..=stretch.to).contains(&along) && (0.0..=self.depth).contains(&ahead)
+        })
     }
 }
 
@@ -57,9 +98,12 @@ fn along_line(start: Point, end: Point) -> (f64, f64, f64) {
     }
 }
 
-/// The cut a section line's path makes. Its direction is the first piece's, and its extent is the whole
-/// path's along that direction, so a line with jogs gives one straight cut and no slanted one. The side is
-/// the left of the first piece as it runs; a flip turns it. None for a path with no length.
+/// How far off parallel or a right angle a piece may be, as a sine or cosine: about half a degree.
+const ANGLE_TOLERANCE: f64 = 0.0087;
+
+/// The cut a section line's path makes. Its direction is the first piece's. Each piece parallel to it cuts
+/// its own stretch; a connecting piece at a right angle cuts nothing. The side is the left of the first piece
+/// as it runs; a flip turns it. None for a path with no length, or with no piece parallel to the first.
 #[must_use]
 pub fn cut_of_path(points: &[Point], flip: bool, depth: f64) -> Option<SectionCut> {
     let first = *points.first()?;
@@ -68,44 +112,46 @@ pub fn cut_of_path(points: &[Point], flip: bool, depth: f64) -> Option<SectionCu
     if length <= 0.0 {
         return None;
     }
-    let (mut low, mut high) = (0.0_f64, 0.0_f64);
-    for p in points {
-        let along = (p[0] - first[0]) * ux + (p[1] - first[1]) * uy;
-        low = low.min(along);
-        high = high.max(along);
-    }
     let sign = if flip { -1.0 } else { 1.0 };
+    let keep = [sign * -uy, sign * ux, 0.0];
+    let mut stretches = Vec::new();
+    for pair in points.windows(2) {
+        let (dx, dy) = (pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]);
+        let piece = (dx * dx + dy * dy).sqrt();
+        if piece <= 0.0 {
+            continue;
+        }
+        let across = (ux * dy - uy * dx).abs();
+        if across > ANGLE_TOLERANCE * piece {
+            continue;
+        }
+        let along = |p: Point| (p[0] - first[0]) * ux + (p[1] - first[1]) * uy;
+        let (a, b) = (along(pair[0]), along(pair[1]));
+        stretches.push(Stretch {
+            from: a.min(b),
+            to: a.max(b),
+            offset: (pair[0][0] - first[0]) * keep[0] + (pair[0][1] - first[1]) * keep[1],
+        });
+    }
+    if stretches.is_empty() {
+        return None;
+    }
     Some(SectionCut {
-        start: [first[0] + ux * low, first[1] + uy * low, 0.0],
-        end: [first[0] + ux * high, first[1] + uy * high, 0.0],
-        keep: [sign * -uy, sign * ux, 0.0],
+        origin: [first[0], first[1], 0.0],
+        along: [ux, uy, 0.0],
+        keep,
+        stretches,
         depth,
     })
 }
 
-/// Sets a section view's camera to its cut, so a sheet showing it draws the cut as it lies.
-fn set_camera_to_cut(view: &mut SavedView, cut: &SectionCut) {
-    view.target = [
-        (cut.start[0] + cut.end[0]) / 2.0,
-        (cut.start[1] + cut.end[1]) / 2.0,
-        0.0,
-    ];
-    view.distance = cut.depth;
-    view.axes = Some(cut.axes());
-}
-
-/// A section view's saved record. Its cut is worked out from its line, so it keeps none until its line goes.
-fn section_view_record(name: String, cut: SectionCut) -> SavedView {
-    let middle = [
-        (cut.start[0] + cut.end[0]) / 2.0,
-        (cut.start[1] + cut.end[1]) / 2.0,
-        0.0,
-    ];
+/// A section view's saved record. Its camera is worked out from its line, so it keeps the cut's view.
+fn section_view_record(name: String, cut: &SectionCut) -> SavedView {
     SavedView {
         id: 0,
         name,
         kind: SECTION_KIND.to_owned(),
-        target: middle,
+        target: cut.target(),
         yaw: 0.0,
         pitch: 0.0,
         distance: cut.depth,
@@ -124,7 +170,23 @@ fn section_view_record(name: String, cut: SectionCut) -> SavedView {
     }
 }
 
+/// Sets a section view's camera to its cut, so a sheet showing it draws the cut as it lies.
+fn set_camera_to_cut(view: &mut SavedView, cut: &SectionCut) {
+    view.target = cut.target();
+    view.distance = cut.depth;
+    view.axes = Some(cut.axes());
+}
+
 impl Document {
+    /// The section views, oldest first.
+    #[must_use]
+    pub fn section_views(&self) -> Vec<&SavedView> {
+        self.views()
+            .iter()
+            .filter(|view| view.kind == SECTION_KIND && self.section_cut_of(view).is_some())
+            .collect()
+    }
+
     /// The section line a saved view follows, if it is a section view whose viewpoint is a section line.
     fn section_line_of(&self, view: &SavedView) -> Option<u64> {
         if view.kind != SECTION_KIND {
@@ -162,22 +224,13 @@ impl Document {
             let settings = self.section_line_settings(line)?;
             self.live_cut(line, settings.flip, settings.depth)
         });
-        live.or(view.section_cut)
+        live.or_else(|| view.section_cut.clone())
     }
 
     /// Whether the Views panel shows a view: every view except a section view with nothing to cut.
     #[must_use]
     pub fn shows_view(&self, view: &SavedView) -> bool {
         view.kind != SECTION_KIND || self.section_cut_of(view).is_some()
-    }
-
-    /// The section views that make a cut, oldest first.
-    #[must_use]
-    pub fn section_views(&self) -> Vec<&SavedView> {
-        self.views()
-            .iter()
-            .filter(|view| view.kind == SECTION_KIND && self.section_cut_of(view).is_some())
-            .collect()
     }
 
     /// Makes the section view of a section line, named by its reference. Returns false when `line` is no
@@ -194,13 +247,13 @@ impl Document {
                 return false;
             }
         }
-        // A view left behind by an undone line has no line now; its name is free for the new one.
-        self.delete_view(&settings.reference);
         let Some(cut) = self.live_cut(line, settings.flip, settings.depth) else {
             return false;
         };
+        // A view left behind by an undone line has no line now; its name is free for the new one.
+        self.delete_view(&settings.reference);
         let name = settings.reference;
-        self.save_view(section_view_record(name.clone(), cut));
+        self.save_view(section_view_record(name.clone(), &cut));
         let Some(id) = self.saved_view(&name).map(|view| view.id) else {
             return false;
         };
@@ -287,12 +340,12 @@ mod tests {
     use super::*;
     use curva_kernel::Curve;
 
-    /// A two-room house cut by a section line across x = 5, from y = -2 to y = 12, looking west (its left
-    /// as it runs north). With a depth of 10, the west wall at x = 1 is seen; the east wall at x = 9 is not.
+    /// A two-room house cut by a section line across x = 5, from y = -2 to y = 5, looking west (its left as
+    /// it runs north). With a depth of 10, the window at (1, 2) is seen; the window at (1, 9) is not.
     fn house() -> (Document, u64) {
         let mut doc = Document::default();
         let line = doc
-            .add_section_line(vec![[5.0, -2.0, 0.0], [5.0, 12.0, 0.0]], 10.0, "A")
+            .add_section_line(vec![[5.0, -2.0, 0.0], [5.0, 5.0, 0.0]], 10.0, "A")
             .expect("a line");
         (doc, line)
     }
@@ -307,17 +360,14 @@ mod tests {
         let (mut doc, line) = house();
         assert!(doc.add_section_view(line));
         let cut = cut(&doc, "A");
-        assert!(
-            cut.keeps([1.0, 5.0, 0.0]),
-            "the west wall, within the depth"
-        );
-        assert!(!cut.keeps([9.0, 5.0, 0.0]), "the east wall, the other side");
-        assert!(!cut.keeps([-20.0, 5.0, 0.0]), "beyond the depth");
-        assert!(!cut.keeps([1.0, 20.0, 0.0]), "beyond the line's end");
+        assert!(cut.keeps([1.0, 2.0, 0.0]), "the window within the depth");
+        assert!(!cut.keeps([9.0, 2.0, 0.0]), "the east wall, the other side");
+        assert!(!cut.keeps([-20.0, 2.0, 0.0]), "beyond the depth");
+        assert!(!cut.keeps([1.0, 9.0, 0.0]), "beyond the line's end");
     }
 
     #[test]
-    fn a_jogged_line_cuts_straight_along_its_first_piece() {
+    fn a_jogged_line_cuts_one_stretch_per_parallel_piece() {
         let points = [
             [0.0, 0.0, 0.0],
             [0.0, 10.0, 0.0],
@@ -326,8 +376,43 @@ mod tests {
         ];
         let cut = cut_of_path(&points, false, 5.0).expect("a cut");
         assert_eq!(cut.keep, [-1.0, 0.0, 0.0]);
-        assert_eq!(cut.start, [0.0, 0.0, 0.0]);
-        assert_eq!(cut.end, [0.0, 20.0, 0.0]);
+        assert_eq!(cut.stretches.len(), 2, "the connecting piece cuts nothing");
+        assert_eq!(cut.stretches[1].from, 10.0);
+        assert_eq!(cut.stretches[1].to, 20.0);
+        assert!(cut.keeps([-1.0, 15.0, 0.0]), "the second piece's stretch");
+        assert!(cut.keeps([-1.0, 5.0, 0.0]), "the first piece's stretch");
+    }
+
+    #[test]
+    fn a_jog_carries_the_cut_on_to_the_window_beyond_the_first_piece() {
+        let (mut doc, line) = house();
+        doc.add_section_view(line);
+        assert!(
+            !cut(&doc, "A").keeps([1.0, 9.0, 0.0]),
+            "before the jog, the window at 9 is out of reach"
+        );
+        let before = doc.state().clone();
+        doc.remove(&[line]);
+        doc.record_change(before);
+        let jogged = doc
+            .add_section_line(
+                vec![
+                    [5.0, -2.0, 0.0],
+                    [5.0, 5.0, 0.0],
+                    [9.0, 5.0, 0.0],
+                    [9.0, 12.0, 0.0],
+                ],
+                10.0,
+                "B",
+            )
+            .expect("a jogged line");
+        assert!(doc.add_section_view(jogged));
+        let after = cut(&doc, "B");
+        assert!(
+            after.keeps([1.0, 9.0, 0.0]),
+            "after the jog, the window at 9 is cut"
+        );
+        assert!(after.keeps([1.0, 2.0, 0.0]), "and the window at 2 still is");
     }
 
     #[test]
@@ -337,8 +422,8 @@ mod tests {
         let before = cut(&doc, "A");
         assert!(doc.flip_section_line(line));
         let after = cut(&doc, "A");
-        assert!(after.keeps([9.0, 5.0, 0.0]), "the east wall now");
-        assert!(!after.keeps([1.0, 5.0, 0.0]), "not the west wall");
+        assert!(after.keeps([9.0, 2.0, 0.0]), "the east wall now");
+        assert!(!after.keeps([1.0, 2.0, 0.0]), "not the west wall");
         assert_eq!(
             before.axes()[1],
             after.axes()[1].map(|v| -v),
@@ -353,11 +438,11 @@ mod tests {
         doc.translate(&[line], [3.0, 0.0, 0.0]);
         let moved = cut(&doc, "A");
         assert!(
-            moved.keeps([4.0, 5.0, 0.0]),
-            "the wall the line now stands beside"
+            moved.keeps([4.0, 2.0, 0.0]),
+            "the window the line now stands beside"
         );
         assert!(
-            !moved.keeps([-3.0, 5.0, 0.0]),
+            !moved.keeps([-3.0, 2.0, 0.0]),
             "beyond the depth from the moved line"
         );
     }
@@ -395,6 +480,57 @@ mod tests {
     }
 
     #[test]
+    fn creating_a_line_with_its_view_is_one_undo_step() {
+        let mut doc = Document::default();
+        let before = doc.state().clone();
+        let line = doc
+            .add_section_line(vec![[5.0, -2.0, 0.0], [5.0, 5.0, 0.0]], 10.0, "A")
+            .expect("a line");
+        assert!(doc.add_section_view(line));
+        doc.record_change(before);
+        assert!(doc.undo());
+        assert!(
+            doc.section_views().is_empty(),
+            "the view goes with its line"
+        );
+        assert!(doc.redo());
+        assert_eq!(doc.section_views().len(), 1, "and comes back with it");
+    }
+
+    #[test]
+    fn a_new_line_takes_the_name_an_undone_line_left_free() {
+        let (mut doc, line) = house();
+        doc.add_section_view(line);
+        let id = doc.saved_view("A").expect("a view").id;
+        doc.set_viewpoint(id, None);
+        doc.remove(&[line]);
+        let again = doc
+            .add_section_line(vec![[5.0, -2.0, 0.0], [5.0, 5.0, 0.0]], 10.0, "A")
+            .expect("a line");
+        assert!(doc.add_section_view(again));
+        assert_eq!(doc.section_views().len(), 1);
+    }
+
+    #[test]
+    fn a_removed_line_leaves_its_view_showing_its_last_cut() {
+        let (mut doc, line) = house();
+        doc.add_section_view(line);
+        let before = doc.state().clone();
+        doc.translate(&[line], [3.0, 0.0, 0.0]);
+        doc.record_change(before);
+        let moved = cut(&doc, "A");
+        doc.remove(&[line]);
+        let view = doc.saved_view("A").expect("a view");
+        assert_eq!(
+            view.target,
+            [8.0, 1.5, 0.0],
+            "the camera stays at the last cut"
+        );
+        assert_eq!(view.distance, 10.0);
+        assert_eq!(doc.section_cut_of(view), Some(moved));
+    }
+
+    #[test]
     fn a_view_whose_line_was_never_kept_is_not_shown() {
         let (mut doc, line) = house();
         doc.add_section_view(line);
@@ -418,56 +554,5 @@ mod tests {
         assert_eq!(doc.section_line(copy).unwrap().reference, "B");
         assert!(doc.saved_view("B").is_some());
         assert_eq!(doc.section_views().len(), 2);
-    }
-
-    #[test]
-    fn creating_a_line_with_its_view_is_one_undo_step() {
-        let mut doc = Document::default();
-        let before = doc.state().clone();
-        let line = doc
-            .add_section_line(vec![[5.0, -2.0, 0.0], [5.0, 12.0, 0.0]], 10.0, "A")
-            .expect("a line");
-        assert!(doc.add_section_view(line));
-        doc.record_change(before);
-        assert!(doc.undo());
-        assert!(
-            doc.section_views().is_empty(),
-            "the view goes with its line"
-        );
-        assert!(doc.redo());
-        assert_eq!(doc.section_views().len(), 1, "and comes back with it");
-    }
-
-    #[test]
-    fn a_new_line_takes_the_name_an_undone_line_left_free() {
-        let (mut doc, line) = house();
-        doc.add_section_view(line);
-        let id = doc.saved_view("A").expect("a view").id;
-        doc.set_viewpoint(id, None);
-        doc.remove(&[line]);
-        let again = doc
-            .add_section_line(vec![[5.0, -2.0, 0.0], [5.0, 12.0, 0.0]], 10.0, "A")
-            .expect("a line");
-        assert!(doc.add_section_view(again));
-        assert_eq!(doc.section_views().len(), 1);
-    }
-
-    #[test]
-    fn a_removed_line_leaves_its_view_showing_its_last_cut() {
-        let (mut doc, line) = house();
-        doc.add_section_view(line);
-        let before = doc.state().clone();
-        doc.translate(&[line], [3.0, 0.0, 0.0]);
-        doc.record_change(before);
-        let moved = cut(&doc, "A");
-        doc.remove(&[line]);
-        let view = doc.saved_view("A").expect("a view");
-        assert_eq!(
-            view.target,
-            [8.0, 5.0, 0.0],
-            "the camera stays at the last cut"
-        );
-        assert_eq!(view.distance, 10.0);
-        assert_eq!(doc.section_cut_of(view), Some(moved));
     }
 }
