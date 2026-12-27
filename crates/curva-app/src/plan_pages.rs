@@ -808,26 +808,32 @@ mod tests {
                 )
             };
             let _ = kinds;
+            let per_source = |marks: &[curva_document::drawing::Mark]| {
+                let mut map: std::collections::BTreeMap<u64, (usize, f64)> = Default::default();
+                for mark in curva_document::drawing::with_strokes(marks) {
+                    if let curva_document::drawing::Mark::Line {
+                        points,
+                        source: Some(s),
+                        ..
+                    } = mark
+                    {
+                        if s == frame {
+                            continue;
+                        }
+                        let len: f64 = points
+                            .windows(2)
+                            .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+                            .sum();
+                        let e = map.entry(s).or_default();
+                        e.0 += 1;
+                        e.1 += len;
+                    }
+                }
+                map
+            };
+            let printed_raw = printed.clone();
             let printed_kinds = kinds(&printed);
             let printed = page_items(&printed, frame);
-
-            // The screen's page of the same cut, in millimetres of the model (1 unit = 1 mm).
-            let state = doc.state();
-            let project = |p: curva_kernel::Point| Some([p[0], p[1]]);
-            let mut keeper = plan_keeper(state);
-            let screen = plan_page(
-                &mut keeper,
-                state,
-                1000.0,
-                &[],
-                &project,
-                None,
-                denominator,
-                PrintColour::Display,
-                None,
-            );
-            let screen_kinds = kinds(&screen);
-            let screen = page_items(&screen, frame);
 
             // Where the detail's camera puts a model point on the sheet, as printing does.
             let (detail, [low, high]) = doc.details_on(sheet).remove(0);
@@ -842,13 +848,32 @@ mod tests {
                     .map(|[x, y]| [corner[0] + x, corner[1] - y])
                     .unwrap()
             };
+            // The screen's page of the same cut, placed on the sheet by the same camera as printing.
+            let state = doc.state();
+            let project = |p: curva_kernel::Point| Some(on_paper([p[0], p[1]]));
+            let mut keeper = plan_keeper(state);
+            let screen = plan_page(
+                &mut keeper,
+                state,
+                1000.0,
+                &[],
+                &project,
+                None,
+                denominator,
+                PrintColour::Display,
+                None,
+            );
+            let screen_kinds = kinds(&screen);
+            let screen_raw = screen.clone();
+            let screen = page_items(&screen, frame);
+
             assert_eq!(
                 printed.len(),
                 screen.len(),
                 "1:{denominator}: item count, printed {printed_kinds:?} screen {screen_kinds:?}"
             );
             for (points, width, dashes) in &screen {
-                let expected: Vec<[f64; 2]> = points.iter().map(|&q| on_paper(q)).collect();
+                let expected: Vec<[f64; 2]> = points.clone();
                 let found = printed.iter().any(|(got, w, d)| {
                     w == width
                         && d == dashes
