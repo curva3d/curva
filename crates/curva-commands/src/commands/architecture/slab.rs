@@ -351,7 +351,7 @@ fn corners_since_enter(values: &[Value]) -> Vec<Point> {
 
 /// The corners of a closed flat curve, the last not repeating the first. A polyline's own corners
 /// are kept; any other curve, such as an arc or a spline, is divided within `tol` of it.
-fn ring(curve: &Curve, tol: f64) -> Option<Vec<Point>> {
+pub(super) fn ring(curve: &Curve, tol: f64) -> Option<Vec<Point>> {
     let Curve::Polyline { points, closed } = curve else {
         return divided_ring(curve, tol);
     };

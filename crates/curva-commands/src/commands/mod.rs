@@ -417,6 +417,8 @@ mod tests {
     const NOTHING_TO_PREVIEW: &[&str] = &[
         "WallFromCurves",
         "WallFromSolid",
+        "SlabAdd",
+        "SlabSubtract",
         "SectionDraw",
         "WallSetPath",
         "ApplyMesh",
