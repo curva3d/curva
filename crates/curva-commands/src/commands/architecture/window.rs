@@ -301,110 +301,29 @@ fn from_curve(
     points: &[Point],
     unit: f64,
 ) -> Result<(OpoObject, Host, DoorSize, bool), &'static str> {
-    let (Some(&first), Some(&last)) = (points.first(), points.last()) else {
-        return Err("not a curve");
-    };
-    // Closed: its ends meet.
-    if (first[0] - last[0]).hypot(first[1] - last[1]) > 1e-6 || (first[2] - last[2]).abs() > 1e-6 {
-        return Err("not closed");
-    }
-    let (mut low, mut high) = (first, first);
-    for p in points {
-        for k in 0..3 {
-            low[k] = low[k].min(p[k]);
-            high[k] = high[k].max(p[k]);
-        }
-    }
-    let height = high[2] - low[2];
-    if height <= 1e-9 {
-        return Err("flat");
-    }
-    // Upright: its footprint on the ground is a line, so the plane it stands in is vertical.
-    let farthest = |from: Point| -> Point {
-        let mut best = from;
-        let mut best_distance = -1.0;
-        for p in points {
-            let d = (p[0] - from[0]).hypot(p[1] - from[1]);
-            if d > best_distance {
-                best_distance = d;
-                best = *p;
-            }
-        }
-        best
-    };
-    let a = farthest(first);
-    let b = farthest(a);
-    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-    let width = dx.hypot(dy);
-    if width <= 1e-9 {
-        return Err("not upright");
-    }
-    let (ux, uy) = (dx / width, dy / width);
-    if points
-        .iter()
-        .any(|p| ((p[0] - a[0]) * uy - (p[1] - a[1]) * ux).abs() > 1e-4 * width.max(height))
-    {
-        return Err("not upright");
-    }
-    // Along its wall: its footprint runs the way the wall does, within about ten degrees.
-    let at = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, low[2]];
-    let Some(pick) = wall_near(cx.doc, at, REACH / unit) else {
-        return Err("no wall near it");
-    };
-    let path = cx
-        .doc
-        .opo_object(pick.wall)
-        .and_then(|wall| wall.inputs.get(PATH))
-        .ok_or("no wall near it")?;
-    let (Some(w0), Some(w1)) = (path.first(), path.last()) else {
-        return Err("no wall near it");
-    };
-    let (wx, wy) = (w1[0] - w0[0], w1[1] - w0[1]);
-    let wall_length = wx.hypot(wy);
-    if wall_length <= 1e-9 || (ux * wy - uy * wx).abs() / wall_length > 0.1736 {
-        return Err("not along its wall");
-    }
+    let outline = super::door::curve_outline(cx, points, unit)?;
     // Its sill, above the wall's floor, in millimetres; a curve below the floor is no window.
-    let sill = low[2] - w0[2];
+    let sill = outline.low - outline.floor;
     if sill < -1e-9 {
         return Err("below its wall's floor");
     }
-    // Rectangle or round, by where the curve's points lie in its own plane.
-    let project = |p: &Point| ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy, p[2]);
-    let tolerance = 0.01 * width.max(height);
-    let rectangle = points.iter().all(|p| {
-        let (u, z) = project(p);
-        [
-            u.abs(),
-            (u - width).abs(),
-            (z - low[2]).abs(),
-            (z - high[2]).abs(),
-        ]
-        .into_iter()
-        .fold(f64::INFINITY, f64::min)
-            <= tolerance
-    });
-    let round = !rectangle
-        && points.iter().all(|p| {
-            let (u, z) = project(p);
-            let x = (u - width / 2.0) / (width / 2.0);
-            let y = (z - (low[2] + high[2]) / 2.0) / (height / 2.0);
-            (x * x + y * y - 1.0).abs() <= 0.05
-        });
-    let shape = if round { "round" } else { "rectangle" };
+    let shape = if outline.round && !outline.rectangle {
+        "round"
+    } else {
+        "rectangle"
+    };
     let mut size = size(cx);
-    size.width = Some(width * unit);
-    size.height = Some(height * unit);
+    size.width = Some(outline.width * unit);
+    size.height = Some(outline.height * unit);
     if let Kind::Window(window) = &mut size.kind {
         window.sill = Some(sill * unit);
     }
     size.choices =
         library_inputs::picked_values(WINDOW_TYPE, &[("outline_mode", shape.to_owned())]);
-    let at = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, low[2]];
-    let host = host_at(cx, at, None, &size).ok_or("no wall near it")?;
+    let host = host_at(cx, outline.at, None, &size).ok_or("no wall near it")?;
     let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
     window.values = size.values();
-    Ok((window, host, size, !rectangle && !round))
+    Ok((window, host, size, !outline.rectangle && !outline.round))
 }
 
 #[cfg(test)]
