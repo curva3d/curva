@@ -384,4 +384,29 @@ mod tests {
         assert_eq!(metres("rail_stop_end"), Some(0.0));
         assert!(metres("height").is_none(), "only what was set is kept");
     }
+
+    #[test]
+    fn a_railing_whose_height_changes_is_made_again_with_the_new_shape() {
+        let mut doc = Document::default();
+        let id = doc.add_opo(OpoObject::new(RAILING_TYPE).with_input(PATH, path(0.0)));
+        let top = |made: &[Rebuilt]| {
+            made.iter()
+                .filter_map(|r| r.shapes.as_ref())
+                .flatten()
+                .filter_map(|shape| shape.bounds())
+                .map(|(_, high)| high[2])
+                .fold(f64::MIN, f64::max)
+        };
+        let before = crate::builder::rebuild(&doc, &[id]);
+        doc.edit_opo(id, |object| {
+            object.values.insert("height".to_owned(), json!(1.2));
+        });
+        let after = crate::builder::rebuild(&doc, &[id]);
+        assert!(
+            top(&after) > top(&before) + 0.1,
+            "before {} after {}",
+            top(&before),
+            top(&after)
+        );
+    }
 }
