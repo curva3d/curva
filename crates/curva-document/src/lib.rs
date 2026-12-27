@@ -70,6 +70,8 @@ pub mod progress;
 mod repairs;
 pub mod section;
 pub mod section_line;
+pub mod interior;
+pub mod interior;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
