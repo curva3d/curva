@@ -170,13 +170,7 @@ impl Curva {
         let axes = self.gumball_axes(&selection, centre);
         // The scale squares sit on the selection's box, in the frame, on each axis's negative side,
         // as in Rhino 8 (#693).
-        let extent = self.outlines.bounds_of(&selection).and_then(|(low, high)| {
-            crate::gumball_frame::offsets(
-                crate::gumball_frame::box_corners(low, high),
-                centre,
-                &axes,
-            )
-        });
+        let extent = self.selection_box(&selection, centre, &axes);
         Some(Gumball {
             centre,
             extent,

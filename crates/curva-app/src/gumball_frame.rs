@@ -8,6 +8,7 @@
 
 use crate::*;
 use curva_document::GumballAlignment;
+use curva_document::annotation::Annotation;
 use curva_kernel::Curve;
 
 /// The world's axes, as the gumball draws them when aligned to World.
@@ -175,12 +176,22 @@ pub(crate) fn box_corners(low: Point, high: Point) -> [Point; 8] {
     })
 }
 
-/// Whether an OPO type is one whose frame runs along its path: walls, beams, stairs, railings and
-/// curtain walls.
+/// Whether an OPO type is one whose frame runs along its path: walls (`IfcWall`), beams
+/// (`IfcBeam`), curtain walls (`IfcCurtainWall`), stair flights and straight, L-shaped or walkline
+/// stairs (`stair-…`), and railings (`railing…`).
 fn runs_along_path(opo_type: &str) -> bool {
-    ["wall", "beam", "stair", "rail", "curtain"]
-        .iter()
-        .any(|word| opo_type.contains(word))
+    matches!(opo_type, "IfcWall" | "IfcBeam" | "IfcCurtainWall")
+        || opo_type.starts_with("stair")
+        || opo_type.starts_with("railing")
+}
+
+/// A note's frame: its X and Y directions on its plane, its Z their cross product. `None` for the
+/// other annotations, which the gumball leaves to the construction plane.
+fn text_frame(annotation: &Annotation) -> Option<[Point; 3]> {
+    let Annotation::Text(text) = annotation else {
+        return None;
+    };
+    frame_from(text.x, cross(text.x, text.y))
 }
 
 impl Curva {
@@ -234,6 +245,10 @@ impl Curva {
                         centre,
                     );
                 }
+                // A column (`IfcColumn`) stands on its own turn, whatever its outline.
+                if opo.opo_type == "IfcColumn" {
+                    return turn_frame(&opo.placement);
+                }
                 match opo.inputs.get(curva_document::opo::PATH) {
                     Some(path) if runs_along_path(&opo.opo_type) => {
                         nearest_segment_frame(path, centre)
@@ -244,8 +259,32 @@ impl Curva {
             }
             Shape::Instance(instance) => placement_frame(&instance.placement),
             Shape::Curve(curve) => curve_frame(curve),
-            Shape::Body(_) | Shape::Annotation(_) | Shape::Mesh(_) | Shape::SubD(_) => None,
+            Shape::Annotation(annotation) => text_frame(annotation),
+            Shape::Body(_) | Shape::Mesh(_) | Shape::SubD(_) => None,
         }
+    }
+
+    /// The offsets from `centre` along `axes` of the selection's own box: measured from the points
+    /// its objects are drawn with, so a turned wall's box is its own. A selection with no drawn
+    /// points falls back to the corners of its world box.
+    pub(crate) fn selection_box(
+        &self,
+        selection: &[u64],
+        centre: Point,
+        axes: &[Point; 3],
+    ) -> Option<(Point, Point)> {
+        let points: Vec<Point> = self
+            .outlines
+            .objects
+            .iter()
+            .filter(|(id, _)| selection.contains(id))
+            .flat_map(|(_, points)| points.iter().copied())
+            .collect();
+        if !points.is_empty() {
+            return offsets(points, centre, axes);
+        }
+        let (low, high) = self.outlines.bounds_of(selection)?;
+        offsets(box_corners(low, high), centre, axes)
     }
 }
 
@@ -293,6 +332,23 @@ mod tests {
         assert!(flat_frame(&bent).is_some(), "three points are always flat");
         let warped = [[0.0; 3], [4.0, 0.0, 0.0], [4.0, 3.0, 0.0], [0.0, 3.0, 2.0]];
         assert!(flat_frame(&warped).is_none(), "a warped quad is not flat");
+    }
+
+    #[test]
+    fn the_type_names_of_walls_stairs_railings_and_beams_run_along_their_path() {
+        for name in [
+            "IfcWall",
+            "IfcBeam",
+            "IfcCurtainWall",
+            "stair-straight",
+            "stair-flight",
+            "railing-guard",
+        ] {
+            assert!(runs_along_path(name), "{name}");
+        }
+        for name in ["IfcSlab", "IfcRoof", "IfcColumn", "door-single-swing"] {
+            assert!(!runs_along_path(name), "{name}");
+        }
     }
 
     #[test]
