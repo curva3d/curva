@@ -1369,9 +1369,12 @@ ui.layouts.folder_keeps = Its layouts stay, in no folder
 prompt.detail.corner = First corner of the detail
 prompt.detail.other_corner = Other corner
 prompt.detail.which = Details to change
+prompt.align.first = Point on the detail to keep, then Horizontal, Vertical or Both
+prompt.align.second = Point on the detail to move
 prompt.detail.scale = Scale (1:50, 2:1, 1/4" = 1'-0" or 1" = 20')
 done.detail = Detail added at {0}.
 done.detail_locked = {0} details locked.
+done.align_details = Details aligned.
 done.detail_unlocked = {0} details unlocked.
 done.detail_scaled = Details set to {0}.
 done.detail_sized = {0} details resized.
@@ -1381,6 +1384,9 @@ error.detail_size = A size must be a positive number.
 error.detail_no_layout = Open a layout to put a detail on.
 error.detail_corners = The corners must differ in both directions.
 error.detail_none_picked = None of those is a detail.
+error.align_need_point = Pick a point on the detail to move, or on the one to keep.
+error.align_no_detail = That point is not on a detail on this sheet.
+error.align_same_detail = Pick a point on the other detail.
 error.detail_scale = {0} is not a scale; type it as 1:50, 2:1, 1/4" = 1'-0" or 1" = 20'.
 done.detail_perspective = Perspective detail added.
 ui.detail = Detail

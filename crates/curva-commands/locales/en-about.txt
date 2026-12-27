@@ -372,6 +372,7 @@ about.DuplicateLayout = A copy of the sheet with its title block and annotation,
 about.UseAsTemplate = Marks the sheet as a template, or unmarks it; one undo takes it back
 about.NewLayoutFromTemplate = A new sheet from a template, or from an ISO paper size typed by name
 about.NumberSheets = Number all sheets at once, from a prefix and a first number
+about.AlignDetails = Line a point in one detail up with a point in another
 about.Revision = Add a row to the sheet's revision table
 about.Text = Write text in the model or on a sheet
 about.Dim = A dimension across or up

@@ -50,3 +50,10 @@ Branch `check/sheet-daily`, from `check/layouts-gaps` 347528525. Read by hand, n
 1. Align two details so their plans line up (item 1).
 2. Change a sheet's paper after it is made, with the title block following (item 4).
 3. Dimension through a detail reads the real length on the sheet (item 3).
+
+## Update: what was written after the first pass
+
+- **Aligning details (item 1):** done in code. `crates/curva-document/src/layouts/arrange.rs` (`align_details`, `Alignment`) and the command `AlignDetails` in `crates/curva-commands/src/commands/layouts/align_details.rs`, registered in `layouts/mod.rs`, `commands/mod.rs`, `order.rs`, with its locale keys, about line and reference row. **For the build to check:** the command's two tests, the icon (none was added: the icon lookup for a new command is not found by reading, so check how neighbours get theirs), and that `sweep_tests.rs` has no list that must include `AlignDetails`.
+- **Paper size changed afterwards (item 2):** the function `change_sheet_size_keeping_details` is written with tests, but **no command or Properties control calls it**, and the title block is not moved (its position is computed from the sheet size when it has no stored corner). **For the build to check:** the title block's stored corner, and wiring into the sheet Properties row and the `Layout` command.
+- **Sheet dimension through a detail (item 3):** not confirmed. The read did not find the sheet dimension length code. **For the build to check:** what length a dimension on a sheet reports when its points are on a detail, and whether it divides by the detail's scale (1:50 with 5000 mm should read 100 mm on paper).
+- **Pan at a scale (item 4):** not read.
