@@ -21,8 +21,8 @@ fn read_thickness_mm(o: &OpoObject) -> f64 {
     thickness_mm(&layers(o))
 }
 
-/// Writes a slab's total thickness: the core layer takes the difference, and never goes below
-/// 10 mm, so a finish keeps its own thickness.
+/// Writes a slab's total thickness: the core layer takes the difference, so a finish keeps its own
+/// thickness. A value that would leave the core under 10 mm is refused: the layers stay as they were.
 fn write_thickness_mm(o: &mut OpoObject, mm: f64) {
     let mut layers = layers(o);
     let total = thickness_mm(&layers);
@@ -33,7 +33,10 @@ fn write_thickness_mm(o: &mut OpoObject, mm: f64) {
         return;
     };
     let current = core.get("thickness").and_then(Value::as_f64).unwrap_or(0.0);
-    let next = (current + (mm - total) / 1000.0).max(0.01);
+    let next = current + (mm - total) / 1000.0;
+    if next < 0.01 {
+        return;
+    }
     core["thickness"] = json!(next);
     o.values.insert("layers".to_owned(), Value::Array(layers));
 }
@@ -79,6 +82,14 @@ mod tests {
         let core = layers(&s)[0]["thickness"].as_f64().unwrap_or(0.0);
         assert!((core - 0.3).abs() < 1e-9);
         assert!((read_thickness_mm(&s) - 300.0).abs() < 1e-6);
+    }
+
+    /// A typed slab thickness that would leave no core is refused, and the layers are kept.
+    #[test]
+    fn a_thickness_that_would_leave_no_core_is_refused() {
+        let mut s = slab(0.2);
+        write_thickness_mm(&mut s, 5.0);
+        assert!((layers(&s)[0]["thickness"].as_f64().unwrap_or(0.0) - 0.2).abs() < 1e-9);
     }
 
     /// A finish keeps its own thickness: with 30 mm of finish on the core, the core takes the
