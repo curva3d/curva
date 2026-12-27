@@ -13,6 +13,9 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
         "wallsplit" => wall_split(pen),
+        "walljoin" => wall_join(pen),
+        "walltrim" => wall_trim(pen),
+        "wallextendto" => wall_extend_to(pen),
         "levels" => levels(pen),
         _ => return false,
     }
@@ -92,6 +95,25 @@ fn wall_set_path(pen: &Pen<'_>) {
 fn wall_split(pen: &Pen<'_>) {
     pen.line_in((2.0, 11.0), (20.0, 11.0), pen.stroke());
     pen.line_in((11.0, 6.0), (11.0, 16.0), pen.stroke());
+}
+
+/// A wall joined to another at its middle, the two meeting.
+fn wall_join(pen: &Pen<'_>) {
+    pen.line_in((4.0, 11.0), (18.0, 11.0), pen.stroke());
+    pen.line_in((11.0, 4.0), (11.0, 18.0), pen.stroke());
+}
+
+/// A wall with a gap cut in it by a line across it.
+fn wall_trim(pen: &Pen<'_>) {
+    pen.line_in((2.0, 11.0), (8.0, 11.0), pen.stroke());
+    pen.line_in((14.0, 11.0), (20.0, 11.0), pen.stroke());
+    pen.line_in((11.0, 4.0), (11.0, 18.0), pen.stroke());
+}
+
+/// A wall reaching a line at its end.
+fn wall_extend_to(pen: &Pen<'_>) {
+    pen.line_in((2.0, 11.0), (20.0, 11.0), pen.stroke());
+    pen.line_in((20.0, 4.0), (20.0, 18.0), pen.stroke());
 }
 
 /// Three floors seen from the side, the current one marked.
