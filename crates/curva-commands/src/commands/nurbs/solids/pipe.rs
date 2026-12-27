@@ -103,11 +103,14 @@ impl Recipe for Pipe {
     }
 
     /// An inner radius must be more than zero and less than the outer one; otherwise it is
-    /// asked again.
-    fn accepts(&self, cx: &Context<'_>) -> bool {
+    /// An inner radius must be more than zero and less than the outer one; otherwise it is
+    /// refused with the reason, and asked again.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
         match (cx.values.len(), radii(cx)) {
-            (3, Some((outer, Some(inner)))) => inner > 0.0 && inner < outer,
-            _ => true,
+            (3, Some((outer, Some(inner)))) if !(inner > 0.0 && inner < outer) => {
+                Err(Message::new("error.pipe.inner_radius"))
+            }
+            _ => Ok(()),
         }
     }
 
@@ -201,6 +204,14 @@ mod tests {
         selected_rail(&mut doc);
         let processor = run(&mut doc, &["pipe", "t", "2", "3"]);
         assert!(processor.is_running());
+        // The step is asked again with the reason as its prompt, not with the old question.
+        assert!(
+            processor
+                .prompt()
+                .is_some_and(|prompt| prompt.contains("inner")),
+            "{:?}",
+            processor.prompt()
+        );
     }
 
     #[test]

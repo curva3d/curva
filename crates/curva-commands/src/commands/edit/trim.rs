@@ -130,14 +130,19 @@ impl Recipe for Trim {
         steps
     }
 
-    /// A click trims only where it lands on a crossed curve; anything else asks again.
-    fn accepts(&self, cx: &Context<'_>) -> bool {
+    /// A click trims only where it lands on a crossed curve; anything else is refused with the
+    /// reason, and asked again.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
         match cx.values.last() {
             Some(Value::Point(at)) if cx.values.len() > 1 => {
-                matches!(self.cut_under(cx, cx.doc, *at), Ok(Some(_)))
+                if matches!(self.cut_under(cx, cx.doc, *at), Ok(Some(_))) {
+                    Ok(())
+                } else {
+                    Err(Message::new("error.trim.not_crossed"))
+                }
             }
-            Some(Value::Objects(_) | Value::Empty) => true,
-            _ => false,
+            Some(Value::Objects(_) | Value::Empty) => Ok(()),
+            _ => Err(Message::new("error.trim.not_crossed")),
         }
     }
 

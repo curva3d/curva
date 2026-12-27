@@ -64,7 +64,7 @@ impl Document {
             Grouping::Folder => self.view_folders(),
             Grouping::Kind | Grouping::Level => Vec::new(),
         };
-        for view in self.views() {
+        for view in self.views().iter().filter(|v| self.shows_view(v)) {
             let key = key_of(view);
             if !keys.contains(&key) {
                 keys.push(key);

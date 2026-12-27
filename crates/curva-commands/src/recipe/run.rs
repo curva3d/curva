@@ -64,6 +64,8 @@ pub struct RecipeCommand<R: Recipe> {
     chose: Arc<AtomicBool>,
     /// The options for this run only flipped so far ([`OptionKind::ThisRun`]).
     flipped: Vec<&'static str>,
+    /// Why the last answer was refused, shown as the prompt of the step asked again.
+    refusal: Option<Message>,
 }
 
 impl<R: Recipe> RecipeCommand<R> {
@@ -206,6 +208,16 @@ impl<R: Recipe> RecipeCommand<R> {
             return Some(self.step(doc, Some(Answer::Objects(chosen))));
         }
         None
+    }
+
+    /// Asks the step again after an answer was refused, with the reason as its prompt.
+    fn ask_again(&mut self, doc: &mut Document) -> Step {
+        let reason = self.refusal.take();
+        let mut step = self.ask(doc);
+        if let (Some(reason), Step::Ask(request)) = (reason, &mut step) {
+            request.prompt = reason;
+        }
+        step
     }
 
     fn ask(&mut self, doc: &mut Document) -> Step {

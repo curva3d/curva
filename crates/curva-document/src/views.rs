@@ -79,6 +79,9 @@ pub struct SavedView {
     /// from details; files leave it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display: Option<String>,
+    /// For a section view, its cut as it was last worked out: kept for when its line has gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section_cut: Option<crate::section_view::SectionCut>,
 }
 
 impl Document {
@@ -444,6 +447,7 @@ mod tests {
             distance,
             axes: None,
             parallel: false,
+            section_cut: None,
             lens: None,
             style: None,
             hidden_layers: None,
@@ -592,6 +596,7 @@ mod opened_tests {
             distance: 1.0,
             axes: None,
             parallel: kind != "Perspective",
+            section_cut: None,
             lens: None,
             style: None,
             hidden_layers: None,

@@ -91,6 +91,7 @@ mod selection_menu;
 mod settings;
 mod sheet_export;
 mod sheet_drop;
+mod sheet_export;
 mod sheet_thumbs;
 mod sheets;
 mod sheets_png;

@@ -70,6 +70,7 @@ pub mod progress;
 mod repairs;
 pub mod section;
 pub mod section_line;
+pub mod section_view;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
@@ -582,6 +583,7 @@ impl Document {
     /// Removes objects by id.
     pub fn remove(&mut self, ids: &[u64]) {
         let ids = id_set(ids);
+        self.keep_section_cuts(&ids.iter().copied().collect::<Vec<u64>>());
         self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
         self.state
             .objects
@@ -679,6 +681,7 @@ impl Document {
         let step = self.step(before, self.selection.clone());
         self.undo.push(step);
         self.redo.clear();
+        self.refresh_section_views();
         self.trim_undo();
         self.sync_mark_crops_in(&groups);
     }
@@ -706,6 +709,7 @@ impl Document {
         let groups = callout::changed_groups(&now, &self.state);
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
+        self.refresh_section_views();
         self.redo.push(step);
         self.drop_missing_selection();
         self.sync_mark_crops_in(&groups);
@@ -724,6 +728,7 @@ impl Document {
         let groups = callout::changed_groups(&now, &self.state);
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
+        self.refresh_section_views();
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();
