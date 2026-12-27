@@ -635,7 +635,16 @@ impl Document {
             .filter(|o| earlier.get(&o.id) != Some(&&o.shape))
             .map(|o| o.id)
             .collect();
-        let step = self.step(before, styles, self.selection.clone());
+        // Without the selection from before the change, undo selects what was selected that existed
+        // before it: never an object the undo takes away.
+        let existing: BTreeSet<u64> = earlier.keys().copied().collect();
+        let selection: BTreeSet<u64> = self
+            .selection
+            .iter()
+            .copied()
+            .filter(|id| existing.contains(id))
+            .collect();
+        let step = self.step(before, styles, selection);
         self.undo.push(step);
         self.redo.clear();
         self.trim_undo();
@@ -1139,6 +1148,28 @@ mod tests {
         assert_eq!(doc.selection(), vec![line]);
         assert!(doc.redo());
         assert!(doc.selection().is_empty());
+    }
+
+    #[test]
+    fn a_plain_change_never_leaves_undo_selecting_what_it_removed() {
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        let before = doc.state().clone();
+        let added = doc.add(Curve::line([0.0; 3], [0.0, 1.0, 0.0]).unwrap());
+        doc.select(&[added]);
+        doc.record_change(before);
+        assert!(doc.undo());
+        assert!(
+            !doc.selection().contains(&added),
+            "an undone object is not selected"
+        );
+        assert!(doc.redo());
+        assert_eq!(
+            doc.selection(),
+            vec![added],
+            "redo selects what was there after"
+        );
     }
 
     #[test]
