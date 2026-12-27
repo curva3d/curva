@@ -413,9 +413,9 @@ fn a_table_that_carries_on_keeps_the_heading_and_leaves_out_the_rows_above() {
     // The heading is the same; the first row is left out, and the totals line stays at the end.
     assert_eq!(carried.lines().next(), all.lines().next());
     assert_eq!(carried.lines().count() + 1, all.lines().count());
-    // The totals line sums the rows the table shows: all three walls, 6 m, and the two carried, 5 m.
+    // The totals line sums the whole table, 6 m, on the carried part too.
     assert!(all.lines().last().is_some_and(|line| line.contains("6.000")));
-    assert!(carried.lines().last().is_some_and(|line| line.contains("5.000")));
+    assert_eq!(carried.lines().last(), all.lines().last());
     doc.set_table_from(table, 0);
     assert_eq!(content_of(&doc, table), all);
 }
@@ -481,20 +481,21 @@ fn a_second_sheet_carries_on_from_the_last_row_the_first_one_shows_and_follows_i
     doc.set_table_rows(first, 2);
     doc.refresh_schedules();
     let shown = content_of(&doc, first);
-    // Heading, the first two walls, and their totals of 3 m.
-    assert_eq!(shown.lines().count(), 4);
-    assert!(shown.lines().last().is_some_and(|line| line.contains("3.000")));
+    // Heading and the first two walls: a part that is not the last one has no totals line.
+    assert_eq!(shown.lines().count(), 3);
     let second = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
     doc.set_user_text(&[second], super::CONTINUES_KEY, &first.to_string());
     doc.refresh_schedules();
-    // The heading, then the third wall alone, and its own totals of 3 m.
+    // The heading, then the third wall alone, and the totals of the whole table, 6 m.
     let rest = content_of(&doc, second);
     assert_eq!(rest.lines().count(), 3);
     assert!(rest.lines().nth(1).is_some_and(|line| line.contains("3.000")));
-    // The first sheet shows all its rows: nothing is left for the second, which keeps its heading.
+    assert!(rest.lines().last().is_some_and(|line| line.contains("6.000")));
+    // The first sheet shows all its rows: nothing is left for the second, which keeps its heading
+    // and the totals line.
     doc.set_table_rows(first, 0);
     doc.refresh_schedules();
-    assert_eq!(content_of(&doc, second).lines().count(), 1);
+    assert_eq!(content_of(&doc, second).lines().count(), 2);
 }
 
 #[test]
@@ -522,4 +523,29 @@ fn a_name_or_number_typed_into_a_cell_goes_to_its_object_and_the_rest_is_refused
     grouped_doc.set_user_text(&[joined], super::GROUP_KEY, "1");
     grouped_doc.refresh_schedules();
     assert_eq!(grouped_doc.set_table_cell(joined, 1, 0, "x"), Err(super::CELL_JOINED));
+}
+
+#[test]
+fn a_cell_wraps_at_words_inside_its_column_in_a_millimetre_and_a_metre_model() {
+    // A character is 0.6 of the text height wide: 150 mm at 250 mm, or 0.15 m at 0.25 m.
+    let words = ["Party", "wall", "north"];
+    assert_eq!(super::wrap_text("Party wall north", Some(1000.0), 150.0), words);
+    assert_eq!(super::wrap_text("Party wall north", Some(1.0), 0.15), words);
+    // A word wider than the column breaks across lines: 20 characters in 6 gives 6, 6, 6 and 2.
+    assert_eq!(
+        super::wrap_text("Supercalifragilistic", Some(1000.0), 150.0),
+        ["Superc", "alifra", "gilist", "ic"]
+    );
+    // The row takes three lines, and the cell that is one line leaves the rest of its column empty.
+    let row = vec![vec!["Party wall north".to_owned(), "5".to_owned()]];
+    let wrapped = super::wrap_cells(&row, &[Some(1000.0), None], 150.0);
+    assert_eq!(
+        wrapped,
+        vec![
+            vec!["Party".to_owned(), "5".to_owned()],
+            vec!["wall".to_owned(), String::new()],
+            vec!["north".to_owned(), String::new()],
+        ]
+    );
+    assert_eq!(super::wrap_cells(&row, &[Some(1.0), None], 0.15), wrapped);
 }

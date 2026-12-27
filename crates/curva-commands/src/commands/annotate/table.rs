@@ -530,6 +530,10 @@ impl Recipe for ContinueTable {
             total_rows: 0,
         })));
         made.edits.push(Edit::UserText(vec![(0, marks)]));
+        let shows_all = schedule::Settings::of(&object.user_text).is_some_and(|s| s.rows == 0);
+        if shows_all {
+            made.message = Some(Message::new("done.tablecontinue.set_rows"));
+        }
         Ok(made)
     }
 }

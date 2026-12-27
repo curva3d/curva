@@ -398,6 +398,8 @@ pub struct Settings<'a> {
     pub from: usize,
     /// How many rows the table shows from its first row; zero for all of them.
     pub rows: usize,
+    /// The widths the table's columns are set to by hand, one for each shown column; empty if none.
+    pub widths: Vec<Option<f64>>,
     pub view: View<'a>,
 }
 
@@ -421,6 +423,10 @@ impl<'a> Settings<'a> {
             totals: marks.get(TOTALS_KEY).is_none_or(|on| on != "0"),
             from: text_of(marks, FROM_KEY).parse().unwrap_or(0),
             rows: text_of(marks, PAGE_ROWS_KEY).parse().unwrap_or(0),
+            widths: match text_of(marks, WIDTHS_KEY) {
+                "" => Vec::new(),
+                text => text.split(',').map(|width| width.parse::<f64>().ok()).collect(),
+            },
             titles: text_of(marks, TITLES_KEY),
             view: View {
                 level: text_of(marks, LEVEL_FILTER_KEY),
@@ -452,6 +458,7 @@ pub fn lines(doc: &Document, settings: &Settings<'_>) -> Lines {
     let types = types_of(settings.kinds);
     let rows = tagged_rows(doc, &types, settings.schedule, &fields, &settings.view);
     let heading_rows = usize::from(settings.heading);
+    let everything: Vec<Vec<String>> = rows.iter().map(|(_, cells)| cells.clone()).collect();
     let shown: Vec<Tagged> = rows
         .into_iter()
         .skip(settings.from)
@@ -459,8 +466,10 @@ pub fn lines(doc: &Document, settings: &Settings<'_>) -> Lines {
         .collect();
     let objects: Vec<Option<u64>> = shown.iter().map(|(id, _)| *id).collect();
     let shown: Vec<Vec<String>> = shown.into_iter().map(|(_, cells)| cells).collect();
-    let total_rows = usize::from(settings.totals && !shown.is_empty());
-    let totals_line = (total_rows == 1).then(|| totals_row(&fields, &shown));
+    // Only the last part of a table shows its totals line, and it sums the whole table.
+    let last = settings.rows == 0;
+    let total_rows = usize::from(settings.totals && last && !everything.is_empty());
+    let totals_line = (total_rows == 1).then(|| totals_row(&fields, &everything));
     let mut cells: Vec<Vec<String>> = Vec::new();
     if settings.heading {
         cells.push(
@@ -508,6 +517,7 @@ pub fn words(
         totals,
         from: 0,
         rows: 0,
+        widths: Vec::new(),
         titles: "",
         view: *view,
     };
@@ -918,7 +928,71 @@ impl Document {
         Some(start + table.cells.len().saturating_sub(table.heading_rows + table.total_rows))
     }
 
-    /// The object a cell of a table is typed into, and the key it is typed into: `name` or `number`.
+    /// The lines a cell takes in a column of `width` when a character is `char_width` wide: words go on a
+/// line while they fit, and a word wider than the column breaks across lines. A column with no width
+/// takes its text as one line.
+#[must_use]
+pub fn wrap_text(text: &str, width: Option<f64>, char_width: f64) -> Vec<String> {
+    let Some(width) = width else {
+        return vec![text.to_owned()];
+    };
+    let fits = ((width / char_width).floor() as usize).max(1);
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let mut rest: Vec<char> = word.chars().collect();
+        loop {
+            let used = line.chars().count();
+            if used > 0 && used + 1 + rest.len() <= fits {
+                line.push(' ');
+                line.extend(rest);
+                break;
+            }
+            if used == 0 && rest.len() <= fits {
+                line.extend(rest);
+                break;
+            }
+            if used > 0 {
+                lines.push(std::mem::take(&mut line));
+                continue;
+            }
+            lines.push(rest[..fits].iter().collect());
+            rest.drain(..fits);
+        }
+    }
+    if !line.is_empty() || lines.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+/// The lines of a table with each cell wrapped in its column: a line takes as many lines as its
+/// tallest cell, and a cell with fewer leaves the rest of its column empty.
+#[must_use]
+pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], char_width: f64) -> Vec<Vec<String>> {
+    let mut out = Vec::new();
+    for line in cells {
+        let wrapped: Vec<Vec<String>> = line
+            .iter()
+            .enumerate()
+            .map(|(column, cell)| {
+                wrap_text(cell, widths.get(column).copied().flatten(), char_width)
+            })
+            .collect();
+        let count = wrapped.iter().map(Vec::len).max().unwrap_or(1);
+        for k in 0..count {
+            out.push(
+                wrapped
+                    .iter()
+                    .map(|cell| cell.get(k).cloned().unwrap_or_default())
+                    .collect(),
+            );
+        }
+    }
+    out
+}
+
+/// The object a cell of a table is typed into, and the key it is typed into: `name` or `number`.
     /// `line` counts the table's lines as the drawing has them, its heading first. Refused with the
     /// locale key of the reason: the cell is worked out from the model, or its line is several objects.
     pub fn cell_target(&self, table: u64, line: usize, column: usize) -> Result<(u64, &'static str), &'static str> {
@@ -1175,10 +1249,17 @@ impl Document {
         let mut settings = Settings::of(&object.user_text)?;
         settings.from = self.continued_start(&object.user_text, 0);
         let table = lines(self, &settings);
-        let words = joined(&table.cells);
+        let char_width = 0.6 * text.height;
+        let tail_at = table.cells.len() - table.total_rows;
+        let head = wrap_cells(&table.cells[..table.heading_rows], &settings.widths, char_width);
+        let body = wrap_cells(&table.cells[table.heading_rows..tail_at], &settings.widths, char_width);
+        let tail = wrap_cells(&table.cells[tail_at..], &settings.widths, char_width);
+        let heading_rows = head.len();
+        let total_rows = tail.len();
+        let words = joined(&head.into_iter().chain(body).chain(tail).collect::<Vec<_>>());
         if text.content == words
-            && text.heading_rows == table.heading_rows
-            && text.total_rows == table.total_rows
+            && text.heading_rows == heading_rows
+            && text.total_rows == total_rows
             && !text.columns.is_empty()
         {
             return None;
@@ -1193,8 +1274,8 @@ impl Document {
             index,
             words,
             columns,
-            heading_rows: table.heading_rows,
-            total_rows: table.total_rows,
+            heading_rows,
+            total_rows,
         })
     }
 }
