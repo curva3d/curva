@@ -81,6 +81,18 @@ impl Levels {
         Some(id)
     }
 
+    /// Sets the cut height of a level; returns false when there is no level with that id. Used when
+    /// a file's levels are added to a document, so their cut heights come with them.
+    pub fn set_cut_height(&mut self, id: u64, cut_height: f64) -> bool {
+        match self.list.iter_mut().find(|level| level.id == id) {
+            Some(level) => {
+                level.cut_height = cut_height;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Whether the model has never had a level, so that files can leave all this out.
     #[must_use]
     pub fn is_unused(&self) -> bool {
