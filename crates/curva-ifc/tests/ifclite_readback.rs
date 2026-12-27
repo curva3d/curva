@@ -23,6 +23,7 @@ fn building() -> Building {
             thickness: 230.0,
             is_external: Some(true),
             footprint: None,
+            faces: None,
             layers: Vec::new(),
             load_bearing: None,
             layer_offset: None,

@@ -5,7 +5,7 @@
 //! Written without a build (the holding rule): it is checked only when it compiles and its tests
 //! run.
 
-use crate::convert::MM;
+use crate::convert::{self, MM};
 use crate::doors::{self, DoorSize};
 use crate::kinds::{is_opening_type, is_window_type};
 use crate::levels::values_on_level;
@@ -14,7 +14,7 @@ use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, faile
 use crate::windows::{Kind, Opens};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
-use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Proxy, Slab, Wall, Window};
+use curva_ifc::{Building, Faces, Footprint, Layer, Nurbs, Opening, Proxy, Slab, Wall, Window};
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
@@ -33,6 +33,19 @@ pub fn building(
     doors: &[DoorPlacement],
     detail: Detail,
 ) -> Result<Building, WallError> {
+    building_with_skips(name, storey, time_stamp, runs, doors, detail).map(|(built, _)| built)
+}
+
+/// As [`building`], and the walls it leaves out, each named with its reason: a wall whose body
+/// cannot be written does not stop the others.
+fn building_with_skips(
+    name: &str,
+    storey: &str,
+    time_stamp: &str,
+    runs: &[Run],
+    doors: &[DoorPlacement],
+    detail: Detail,
+) -> Result<(Building, Vec<String>), WallError> {
     let (paths, bases, counted, lifts) = walls::pieces(runs);
     let (library, wall) = walls::wall_type()?;
     let evaluated = paths
@@ -52,6 +65,7 @@ pub fn building(
     let mut built = Vec::new();
     // The layer sets of walls that have a type of their own, in the order they first appear.
     let mut own_types: Vec<Value> = Vec::new();
+    let mut skipped = Vec::new();
     for (k, piece) in counted.iter().enumerate() {
         let Some((i, a, b, _flip)) = *piece else {
             continue;
@@ -60,7 +74,13 @@ pub fn building(
             .walls
             .get(i)
             .ok_or_else(|| WallError("a wall is missing from the scene".into()))?;
-        let (footprint, direction) = footprint_of(&object.body, a, b)?;
+        let (footprint, faces, height, lift) = match outline_or_faces(&object.body, a, b) {
+            Ok(written) => written,
+            Err(error) => {
+                skipped.push(format!("wall {}: {error}, so it is left out", k + 1));
+                continue;
+            }
+        };
         // The wall type's own total (OPO's `sum(layers.thickness)`, metres), not the footprint's
         // width: a mitred corner, a T or a curve would make that width wrong.
         let thickness = evaluated[i]
@@ -76,23 +96,25 @@ pub fn building(
             type_name: wall_type_name(values, &mut own_types),
             start: [a[0] * MM, a[1] * MM],
             end: [b[0] * MM, b[1] * MM],
-            base: bases[i] + lifts[i],
-            height: direction[2] * MM,
+            base: bases[i] + lifts[i] + lift,
+            height,
             thickness,
             openings,
             is_external: values.get("is_external").and_then(Value::as_bool),
-            footprint: Some(footprint),
+            footprint,
+            faces,
             layers: wall_layers(values),
             load_bearing: values.get("load_bearing").and_then(Value::as_bool),
             layer_offset: layer_offset(values, thickness),
         });
     }
-    Ok(Building {
+    let building = Building {
         name: name.into(),
         storey: storey.into(),
         walls: built,
         time_stamp: time_stamp.into(),
-    })
+    };
+    Ok((building, skipped))
 }
 
 /// One OPO curve in the wall's own plan frame, in millimetres: x along the wall from its drawn start
@@ -296,9 +318,9 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         on,
         slabs,
         proxies,
-        left_out,
+        mut left_out,
     } = exported(doc);
-    let built = building(
+    let (built, skipped) = building_with_skips(
         "Curva model",
         "Ground floor",
         time_stamp,
@@ -306,6 +328,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         &doors,
         Detail::default(),
     )?;
+    left_out.extend(skipped);
     let state = doc.state();
     let unit = state.unit.millimetres();
     let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs, proxies);
@@ -489,6 +512,65 @@ fn wall_type_name(values: &Map<String, Value>, own: &mut Vec<Value>) -> String {
     format!("{} (custom {})", walls::WALL_TYPE_NAME, n + 1)
 }
 
+/// How a wall's body is written: a plain extrusion as its outline (with its height), any other body
+/// as its faces, in the wall's own frame (with its height and the lift of its lowest corner). A body
+/// that cannot be written is an error for that wall alone.
+fn outline_or_faces(
+    body: &OpoBody,
+    a: [f64; 2],
+    b: [f64; 2],
+) -> Result<(Option<Footprint>, Option<Faces>, f64, f64), WallError> {
+    match footprint_of(body, a, b) {
+        Ok((footprint, direction)) => Ok((Some(footprint), None, direction[2] * MM, 0.0)),
+        Err(_) => {
+            let (faces, height, lift) = faces_of(body, a, b)?;
+            Ok((None, Some(faces), height, lift))
+        }
+    }
+}
+
+/// A wall that is not one plain extrusion, as faces in its own frame, in millimetres: x along the
+/// wall from `a` (metres) toward `b`, y to its left, z up from its lowest corner. Returns the faces,
+/// the height, and the lift of the lowest corner above the wall's base.
+fn faces_of(body: &OpoBody, a: [f64; 2], b: [f64; 2]) -> Result<(Faces, f64, f64), WallError> {
+    let solid = convert::body(body, &mut convert::Report::default())
+        .map_err(|e| WallError(e.0))?
+        .ok_or_else(|| WallError("its body is empty".into()))?;
+    let mesh = solid.mesh().map_err(|e| WallError(e.0))?;
+    let lo = mesh
+        .positions
+        .iter()
+        .map(|p| p[2])
+        .fold(f64::INFINITY, f64::min);
+    let hi = mesh
+        .positions
+        .iter()
+        .map(|p| p[2])
+        .fold(f64::NEG_INFINITY, f64::max);
+    if !lo.is_finite() || !hi.is_finite() || hi <= lo {
+        return Err(WallError("its body has no height".into()));
+    }
+    let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+    let u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    let points = mesh
+        .positions
+        .iter()
+        .map(|p| {
+            let (dx, dy) = (p[0] - a[0], p[1] - a[1]);
+            [
+                (dx * u[0] + dy * u[1]) * MM,
+                (dy * u[0] - dx * u[1]) * MM,
+                (p[2] - lo) * MM,
+            ]
+        })
+        .collect();
+    let faces = Faces {
+        points,
+        triangles: mesh.triangles.clone(),
+    };
+    Ok((faces, (hi - lo) * MM, lo * MM))
+}
+
 fn footprint_of(
     body: &OpoBody,
     a: [f64; 2],
@@ -525,6 +607,38 @@ mod tests {
     use crate::walls::WallSettings;
     use crate::windows::WINDOW_TYPE;
     use geo::{Area, BooleanOps, Coord, LineString, Polygon};
+
+    /// A wall whose body cannot be written is left out and named, and the other walls still come
+    /// out: the file is not refused for one wall.
+    #[test]
+    fn a_wall_that_cannot_be_written_is_left_out_and_named_and_the_rest_come_out() {
+        let mut flat = Map::new();
+        flat.insert("unconnected_height".into(), serde_json::json!(0.0));
+        let runs = [
+            (
+                vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+                settings(),
+                Map::new(),
+            ),
+            (
+                vec![[0.0, 3000.0, 0.0], [5000.0, 3000.0, 0.0]],
+                settings(),
+                flat,
+            ),
+        ];
+        let (built, skipped) = building_with_skips(
+            "House",
+            "Ground floor",
+            "2026-12-27T00:00:00",
+            &runs,
+            &[],
+            Detail::default(),
+        )
+        .expect("the file is built");
+        assert_eq!(built.walls.len(), 1, "{:?}", built.walls.len());
+        assert_eq!(skipped.len(), 1, "{skipped:?}");
+        assert!(skipped[0].starts_with("wall 2:"), "{skipped:?}");
+    }
 
     /// Each wall names its library type when it has that type's layers, the default wall type
     /// when it has no layers, and its own type when its layers were changed by hand. The file

@@ -17,6 +17,10 @@ use curva_kernel::Point;
 /// The alignments, as the command lists them.
 const ALIGNMENTS: [&str; 3] = ["Left", "Centre", "Right"];
 
+/// The mode that makes curtain walls from picked surfaces, and the option that keeps or takes away the surfaces.
+pub(super) const FROM_SURFACES: &str = "FromSurfaces";
+pub(super) const DELETE_INPUT: &str = "DeleteInput";
+
 /// The spacing of the mullions along the wall, and the row height up it, as the options name them.
 const ACROSS: &str = "Across";
 const UP: &str = "Up";
@@ -49,6 +53,8 @@ impl Recipe for CurtainWall {
         OptionDef::name(PANEL, "Front"),
         OptionDef::number(LEAN, 0.0),
         OptionDef::toggle(TO_ABOVE, true),
+        OptionDef::mode(FROM_SURFACES),
+        OptionDef::toggle(DELETE_INPUT, false),
         OptionDef::undo(),
     ];
 
@@ -63,6 +69,11 @@ impl Recipe for CurtainWall {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(FROM_SURFACES) {
+            return vec![
+                StepDef::objects("prompt.curtainwall.surfaces").offering(&[DELETE_INPUT, "Undo"]),
+            ];
+        }
         let mut steps = point_run(cx, "prompt.curtain.start", "prompt.curtain.next", 2);
         // Enter after one corner is accepted, so `make` can say why no wall was made.
         if cx.values.iter().filter(|v| v.point().is_some()).count() == 1
@@ -74,7 +85,17 @@ impl Recipe for CurtainWall {
             *last = last.clone().offering(&with_above(
                 cx,
                 &[
-                    HEIGHT, ALIGNMENT, OFFSET, ACROSS, UP, COLUMNS, ROWS, ANCHOR, PANEL, LEAN,
+                    HEIGHT,
+                    ALIGNMENT,
+                    OFFSET,
+                    ACROSS,
+                    UP,
+                    COLUMNS,
+                    ROWS,
+                    ANCHOR,
+                    PANEL,
+                    LEAN,
+                    FROM_SURFACES,
                     "Undo",
                 ],
             ));
@@ -83,6 +104,9 @@ impl Recipe for CurtainWall {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.mode == Some(FROM_SURFACES) {
+            return super::curtain_from_surface::make(cx);
+        }
         let mut points = run_points(cx);
         if points.len() < 2 {
             // One corner is not a wall yet; the preview shows nothing until the line is drawn.
@@ -133,7 +157,7 @@ impl Recipe for CurtainWall {
 
 /// The settings the options ask for: the alignment, the glass offset, the height and the mullion
 /// spacing across and up, in millimetres. A spacing the person typed wins; otherwise the default.
-fn settings(cx: &Context<'_>, unit: f64) -> curva_architecture::slabs::Values {
+pub(super) fn settings(cx: &Context<'_>, unit: f64) -> curva_architecture::slabs::Values {
     let across = cx.number(ACROSS) * unit;
     let up = cx.number(UP) * unit;
     let mut values = curtain_walls::settings(

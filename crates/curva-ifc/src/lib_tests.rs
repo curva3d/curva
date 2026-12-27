@@ -18,6 +18,7 @@ fn sample() -> Building {
             thickness: 230.0,
             is_external: Some(true),
             footprint: None,
+            faces: None,
             layers: Vec::new(),
             load_bearing: None,
             layer_offset: None,
@@ -287,4 +288,110 @@ fn an_unknown_external_flag_writes_no_property_set() {
     assert!(!text.contains("'IsExternal'"), "{text}");
     assert!(!text.contains("'Pset_WallCommon'"), "{text}");
     assert!(!text.contains("'Pset_DoorCommon'"), "{text}");
+}
+
+/// A wall whose body is faces (a mitred corner, say) is written as an IfcWall with a triangulated
+/// face set for its body, and the file reads back with that body's volume: a box 2000 long, 230
+/// thick and 2700 high, to the mm³.
+#[test]
+fn a_wall_with_faces_is_written_as_its_faces_and_reads_back_to_its_volume() {
+    let points = vec![
+        [0.0, -115.0, 0.0],
+        [2000.0, -115.0, 0.0],
+        [2000.0, 115.0, 0.0],
+        [0.0, 115.0, 0.0],
+        [0.0, -115.0, 2700.0],
+        [2000.0, -115.0, 2700.0],
+        [2000.0, 115.0, 2700.0],
+        [0.0, 115.0, 2700.0],
+    ];
+    // Twelve triangles, each seen from outside as counter-clockwise.
+    let triangles = vec![
+        [0, 2, 1],
+        [0, 3, 2],
+        [4, 5, 6],
+        [4, 6, 7],
+        [0, 1, 5],
+        [0, 5, 4],
+        [3, 7, 6],
+        [3, 6, 2],
+        [0, 4, 7],
+        [0, 7, 3],
+        [1, 2, 6],
+        [1, 6, 5],
+    ];
+    let wall = Wall {
+        name: "Wall 1".into(),
+        type_name: "Wall".into(),
+        start: [0.0, 0.0],
+        end: [2000.0, 0.0],
+        base: 0.0,
+        height: 2700.0,
+        thickness: 230.0,
+        openings: Vec::new(),
+        is_external: None,
+        footprint: None,
+        faces: Some(Faces { points, triangles }),
+        layers: Vec::new(),
+        load_bearing: None,
+        layer_offset: None,
+    };
+    let building = Building {
+        name: "House".into(),
+        storey: "Ground floor".into(),
+        walls: vec![wall],
+        time_stamp: "2026-12-27T00:00:00".into(),
+    };
+    let text = reference_view(&building);
+    let file = crate::read::read(&text).expect("reads back");
+    assert_eq!(
+        file.entities.iter().filter(|e| e.kind == "IFCWALL").count(),
+        1
+    );
+    let face_set = file
+        .entities
+        .iter()
+        .find(|e| e.kind == "IFCTRIANGULATEDFACESET")
+        .expect("a face set");
+    let by_id: std::collections::HashMap<u32, &crate::read::Entity> =
+        file.entities.iter().map(|e| (e.id, e)).collect();
+    let corners = by_id[&reference(&face_set.args[0])];
+    let coords: Vec<[f64; 3]> = items(&corners.args[0])
+        .iter()
+        .map(|p| {
+            let v: Vec<f64> = items(p).iter().map(number).collect();
+            [v[0], v[1], v[2]]
+        })
+        .collect();
+    let mut volume = 0.0;
+    for tri in items(&face_set.args[3]) {
+        let idx: Vec<usize> = items(tri).iter().map(|i| number(i) as usize - 1).collect();
+        let (a, b, c) = (coords[idx[0]], coords[idx[1]], coords[idx[2]]);
+        volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+            + a[2] * (b[0] * c[1] - b[1] * c[0]))
+            / 6.0;
+    }
+    assert!((volume - 2000.0 * 230.0 * 2700.0).abs() < 1.0, "{volume}");
+}
+
+fn reference(v: &crate::read::Value) -> u32 {
+    match v {
+        crate::read::Value::Ref(id) => *id,
+        other => panic!("not a reference: {other:?}"),
+    }
+}
+
+fn items(v: &crate::read::Value) -> &[crate::read::Value] {
+    match v {
+        crate::read::Value::List(items) => items,
+        other => panic!("not a list: {other:?}"),
+    }
+}
+
+fn number(v: &crate::read::Value) -> f64 {
+    match v {
+        crate::read::Value::Real(x) => *x,
+        crate::read::Value::Int(x) => *x as f64,
+        other => panic!("not a number: {other:?}"),
+    }
 }
