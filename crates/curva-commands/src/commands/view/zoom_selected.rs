@@ -33,6 +33,8 @@ mod tests {
     #[test]
     fn asks_for_the_view() {
         let mut doc = Document::default();
+        let id = doc.add(curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.select(&[id]);
         let mut processor = run(&mut doc, &["zs"]);
         assert_eq!(
             processor.take_view_request(),

@@ -636,8 +636,10 @@ mod tests {
         let wall = doc.add_opo(OpoObject::new("IfcWall"));
         run(&mut doc, &["SelDoor"]);
         assert_eq!(doc.selection(), [door]);
+        doc.select(&[]);
         run(&mut doc, &["SelStair"]);
         assert!(doc.selection().contains(&stair) && !doc.selection().contains(&wall));
+        doc.select(&[]);
         run(&mut doc, &["SelWindowObject"]);
         assert!(doc.selection().contains(&window) && !doc.selection().contains(&door));
     }
