@@ -11,6 +11,7 @@
 
 use crate::Message;
 use super::tangent_arc::tangent_arc;
+use crate::commands::circle_through;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_kernel::{Curve, KernelError, Point, cross, dot, sub, unit};
@@ -148,12 +149,18 @@ impl Walk {
     /// points. A straight line when they lie in a line.
     fn through_to(&mut self, p: Point, last: Point, through: Point) {
         let turning = unit(cross(sub(through, last), sub(p, last)));
-        let centre = circumcentre(last, through, p);
-        let (Some(turning), Some(centre), Some(x)) = (
-            turning,
-            centre,
-            centre.and_then(|c| unit(sub(last, c))),
-        ) else {
+        let Some(turning) = turning else {
+            self.line_to(p, last);
+            return;
+        };
+        // The plane of the three points, from the first chord and the turning normal.
+        let Some(u) = unit(sub(through, last)) else {
+            self.line_to(p, last);
+            return;
+        };
+        let plane = [u, cross(turning, u)];
+        let centre = circle_through(last, through, p, plane).map(|(c, _)| c);
+        let Some((centre, x)) = centre.and_then(|c| unit(sub(last, c)).map(|x| (c, x))) else {
             self.line_to(p, last);
             return;
         };
@@ -162,8 +169,8 @@ impl Walk {
         self.push_arc(centre, last, p, x, turning);
     }
 
-    /// `Center`: the arc from `last` about `centre` to the point `p` in its direction, turning
-    /// anticlockwise about the plane's `normal`; the end is set on the radius through `last`.
+    /// `Center`: the arc from `last` about `centre` to the point `p` in its direction, the shorter
+    /// way round from `last`, the way the pointer turns; the end is set on the radius through `last`.
     fn centre_to(&mut self, p: Point, last: Point, centre: Point, normal: Point) {
         let radius = dot(sub(last, centre), sub(last, centre)).sqrt();
         let (Some(x), Some(toward)) = (unit(sub(last, centre)), unit(sub(p, centre))) else {
@@ -171,7 +178,14 @@ impl Walk {
             return;
         };
         let end: Point = std::array::from_fn(|i| centre[i] + toward[i] * radius);
-        self.push_arc(centre, last, end, x, normal);
+        // Arcs turn anticlockwise about their turning direction: flip it when the pointer turns
+        // the other way, so the shorter sweep from `last` is the one taken.
+        let turning = if dot(cross(x, toward), normal) < 0.0 {
+            std::array::from_fn(|i| -normal[i])
+        } else {
+            normal
+        };
+        self.push_arc(centre, last, end, x, turning);
     }
 
     fn line_to(&mut self, p: Point, last: Point) {
@@ -204,20 +218,6 @@ impl Walk {
             && (self.pending == Pending::Direction
                 || (self.tangent.is_none() && self.turn.is_none()))
     }
-}
-
-/// The centre of the circle through three points, in their plane; `None` when they lie in a line.
-fn circumcentre(a: Point, b: Point, c: Point) -> Option<Point> {
-    let u = sub(b, a);
-    let v = sub(c, a);
-    let w = cross(u, v);
-    let ww = dot(w, w);
-    if ww < 1e-18 {
-        return None;
-    }
-    let t: Point = std::array::from_fn(|i| dot(u, u) * v[i] - dot(v, v) * u[i]);
-    let offset = cross(t, w);
-    Some(std::array::from_fn(|i| a[i] + offset[i] / (2.0 * ww)))
 }
 
 /// The path the answers make, read in order: each point is an arc when its mode is `Arc`.
@@ -587,6 +587,14 @@ mod through_and_centre_tests {
         // From (0,0) about (0,5) to (5,5): a quarter turn of radius 5, anticlockwise.
         let mut doc = Document::default();
         run(&mut doc, &["polyline", "0,0", "arc", "center", "0,5", "5,5", ""]);
+        assert!((length(&doc) - 5.0 * std::f64::consts::FRAC_PI_2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn centre_arc_takes_the_shorter_way_the_pointer_turns() {
+        // From (0,0) about (0,5) to (-5,5): the pointer turns clockwise, a quarter turn.
+        let mut doc = Document::default();
+        run(&mut doc, &["polyline", "0,0", "arc", "center", "0,5", "-5,5", ""]);
         assert!((length(&doc) - 5.0 * std::f64::consts::FRAC_PI_2).abs() < 1e-6);
     }
 }
