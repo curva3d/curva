@@ -129,6 +129,9 @@ impl Document {
             font: None,
             align: TextAlign::Left,
             style: self.current_annotation_style(),
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
         })
     }
 
