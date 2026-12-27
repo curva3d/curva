@@ -43,3 +43,34 @@ impl Curva {
         Arc::clone(cached)
     }
 }
+
+/// `ids` without the objects `hidden` lists, which is sorted, as a pane's list is. Every pick a
+/// pane makes goes through this, so a hidden object cannot be picked in that pane.
+pub(crate) fn without_hidden(ids: Vec<u64>, hidden: &[u64]) -> Vec<u64> {
+    if hidden.is_empty() {
+        return ids;
+    }
+    ids.into_iter()
+        .filter(|id| hidden.binary_search(id).is_err())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_hidden;
+
+    #[test]
+    fn a_hidden_object_is_taken_out_and_the_rest_stay() {
+        assert_eq!(without_hidden(vec![3, 5, 9], &[5]), vec![3, 9]);
+    }
+
+    #[test]
+    fn nothing_hidden_changes_nothing() {
+        assert_eq!(without_hidden(vec![3, 5, 9], &[]), vec![3, 5, 9]);
+    }
+
+    #[test]
+    fn a_hidden_object_not_picked_stays_out_and_an_unknown_one_is_harmless() {
+        assert_eq!(without_hidden(vec![3], &[5, 8]), vec![3]);
+    }
+}

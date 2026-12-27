@@ -142,7 +142,8 @@ impl Curva {
     }
 
     /// `ids` with the objects the filter leaves out taken away.
-    pub(crate) fn filtered_picks(&self, ids: Vec<u64>) -> Vec<u64> {
+    pub(crate) fn filtered_picks(&self, ids: Vec<u64>, hidden: &[u64]) -> Vec<u64> {
+        let ids = crate::pane_hidden::without_hidden(ids, hidden);
         let filter = self.pick_filter;
         if filter.disable {
             return ids;
