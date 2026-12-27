@@ -434,6 +434,64 @@ impl Curva {
         drawn
     }
 
+    /// A door's or window's library inputs, in their groups: Shape is open, the others are folded
+    /// behind a More switch with how many rows they hold. Returns the names drawn here, so the
+    /// settings list does not draw them again. Nothing for a type with no library inputs.
+    fn library_rows(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        opo: &OpoObject,
+        declared: &[Parameter],
+    ) -> Vec<String> {
+        let names: Vec<&str> = declared.iter().map(|p| p.name.as_str()).collect();
+        let rows = library_inputs::shown(&opo.opo_type, &names);
+        let mut drawn = Vec::new();
+        for group in [
+            Group::Shape,
+            Group::Frame,
+            Group::Glass,
+            Group::Drawing,
+            Group::More,
+        ] {
+            let members: Vec<&Input> = rows.iter().filter(|row| row.group == group).collect();
+            if members.is_empty() {
+                continue;
+            }
+            let title = group_title(group);
+            let open = if group.folded() {
+                let key = ui.make_persistent_id(("library-group", id, title));
+                let mut open = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
+                let words = if open {
+                    self.text.render(&Message::new("ui.style.less"))
+                } else {
+                    self.text.render(&Message::with(
+                        "ui.style.more",
+                        vec![members.len().to_string()],
+                    ))
+                };
+                if ui_kit::section_with_more(ui, title, Some(words)) {
+                    open = !open;
+                    ui.data_mut(|d| d.insert_temp(key, open));
+                }
+                open
+            } else {
+                ui_kit::section(ui, title);
+                true
+            };
+            for row in members {
+                drawn.push(row.name.to_owned());
+                if !open {
+                    continue;
+                }
+                if let Some(parameter) = declared.iter().find(|p| p.name == row.name) {
+                    self.opo_setting(ui, id, opo, parameter);
+                }
+            }
+        }
+        drawn
+    }
+
     /// The level a wall or slab is on, and whether a wall reaches the one above; nothing in a model
     /// with no levels.
     fn wall_level(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
