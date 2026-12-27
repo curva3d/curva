@@ -15,6 +15,9 @@ use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::Measure;
 use curva_document::levels::Levels;
 use curva_document::opo::OpoObject;
+use curva_document::opo::PATH;
+use curva_document::quantities::members::own_member_volume_m3;
+use curva_document::units::{Unit, format_volume};
 use serde_json::Value;
 use serde_json::json;
 use std::ops::RangeInclusive;
@@ -138,6 +141,9 @@ impl Curva {
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
+        }
+        if member_profile::is_member(opo) {
+            self.member_volume_row(ui, opo);
         }
         let declared = declared(opo);
         let drawn = self.library_rows(ui, id, opo, &declared);
@@ -350,6 +356,25 @@ impl Curva {
             }
         });
         self.commit_setting(id, opo, parameter, value, &current);
+    }
+
+    /// A column's or beam's volume, when it stands on a profile the designer drew: its profile's
+    /// area times its path's length, read-only. Nothing for a library profile.
+    fn member_volume_row(&mut self, ui: &mut egui::Ui, opo: &OpoObject) {
+        let Some(profile) = opo.own_profile.and_then(|id| self.doc.own_profile(id)) else {
+            return;
+        };
+        let Some(path) = opo.inputs.get(PATH) else {
+            return;
+        };
+        let millimetres = self.doc.state().unit.millimetres();
+        // The volume in cubic metres, shown in metres whatever the model's unit.
+        let volume = own_member_volume_m3(profile, path, millimetres);
+        let shown = format_volume(volume, Unit::Metres);
+        let line = self
+            .text
+            .render(&Message::with("ui.properties.volume", vec![shown]));
+        ui.label(line);
     }
 
     /// A column's or beam's profile: the library's profiles and the document's own, in one list.

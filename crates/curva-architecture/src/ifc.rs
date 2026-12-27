@@ -200,7 +200,7 @@ fn exported(doc: &Document) -> Exported {
                 }
             }
             Shape::Opo(o) if o.opo_type == COLUMN_TYPE || o.opo_type == BEAM_TYPE => {
-                match crate::ifc_members::member_of(o, id, unit) {
+                match crate::ifc_members::member_of(o, id, unit, doc) {
                     Ok(member) => members.push((o.level.map(|l| l.id), member)),
                     Err(e) => left_out.push(format!("member {id}: {e}, so it is left out")),
                 }
