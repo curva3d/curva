@@ -2249,4 +2249,5 @@ done.beam = Made a beam.
 prompt.beamfromcurves.curves = Pick the lines and polylines to make beams along
 error.beamfromcurves.none = No picked curve is a line or a polyline, so no beam is made.
 done.beamfromcurves = {0} beams made. {1} curves could not be beams and were left out.
+done.beamfromcurves.curved = {0} beams made. {1} curves left out: a beam follows a straight line or a polyline, and the library cannot sweep a profile along a curve yet.
 done.renumber = {0} members numbered; equal members share a mark.

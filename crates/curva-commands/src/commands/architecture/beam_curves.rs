@@ -59,7 +59,11 @@ impl Recipe for BeamFromCurves {
             add,
             message: (!cx.previewing).then(|| {
                 Message::with(
-                    "done.beamfromcurves",
+                    if left_out > 0 {
+                        "done.beamfromcurves.curved"
+                    } else {
+                        "done.beamfromcurves"
+                    },
                     vec![beams.to_string(), left_out.to_string()],
                 )
             }),
