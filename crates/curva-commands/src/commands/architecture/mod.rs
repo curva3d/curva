@@ -13,7 +13,7 @@ pub(crate) mod window;
 pub(crate) use door::Door;
 pub(crate) use editing::{SlabAdd, SlabSubtract, WallReverse};
 pub(crate) use levels::Levels;
-pub(crate) use slab::{Slab, SlabFromCurves};
+pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
 pub(crate) use wall_path::WallSetPath;
 pub(crate) use wall_shapes::{WallFromCurves, WallRectangle};
@@ -28,7 +28,6 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("WallFromCurves", [], true, WallFromCurves),
     recipe!("Door", [], true, Door),
     recipe!("Slab", [], true, Slab),
-    recipe!("SlabFromCurves", [], true, SlabFromCurves),
     recipe!("SlabAdd", [], true, SlabAdd),
     recipe!("SlabSubtract", [], true, SlabSubtract),
     recipe!("WallReverse", [], true, WallReverse),
