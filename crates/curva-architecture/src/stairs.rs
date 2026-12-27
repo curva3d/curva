@@ -447,7 +447,100 @@ pub fn plan_curves(
             });
         }
     }
+    stop_railings_at_break(&mut plan, path.first().copied().unwrap_or([0.0; 3]));
     Ok(plan)
+}
+
+/// Stops the stair's railing lines in plan at its break line: each railing line keeps the part on
+/// the side of the break line where the stair starts, and the part past it is cut off. The break
+/// line is OPO's `break_line`, taken from its first point to its last (a straight stair's break is
+/// that line; a bent one is approximated by its chord). Left alone when there is no break line.
+fn stop_railings_at_break(plan: &mut Vec<PlanCurve>, start: Point) {
+    let Some(brk) = plan.iter().find(|c| c.category == "break_line") else {
+        return;
+    };
+    let Ok(points) = brk.curve.sample() else {
+        return;
+    };
+    let (Some(a), Some(b)) = (points.first(), points.last()) else {
+        return;
+    };
+    let (a, b) = ([a[0], a[1]], [b[0], b[1]]);
+    let side = |p: Point| (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+    let keep_sign = side(start).signum();
+    plan.retain_mut(|curve| {
+        if curve.category != "railing_line" {
+            return true;
+        }
+        let Ok(pts) = curve.curve.sample() else {
+            return true;
+        };
+        let mut kept: Vec<Point> = Vec::new();
+        for (i, p) in pts.iter().enumerate() {
+            let s = side(*p);
+            if s * keep_sign < 0.0 {
+                // Past the break line: the crossing from the last kept point ends the piece.
+                if let Some(prev) = i.checked_sub(1).map(|j| pts[j]) {
+                    let (s0, s1) = (side(prev), s);
+                    let t = s0 / (s0 - s1);
+                    kept.push(std::array::from_fn(|k| prev[k] + (p[k] - prev[k]) * t));
+                }
+                break;
+            }
+            kept.push(*p);
+        }
+        match Curve::polyline(kept, false) {
+            Ok(cut) => {
+                curve.curve = cut;
+                true
+            }
+            // Nothing of the line is left on the stair's side: the line goes.
+            Err(_) => false,
+        }
+    });
+}
+
+#[cfg(test)]
+mod railing_stop_tests {
+    use super::*;
+    use curva_document::plan::PlanRole;
+
+    fn plan_line(category: &str, from: Point, to: Point) -> PlanCurve {
+        PlanCurve {
+            curve: Curve::polyline(vec![from, to], false).expect("a line"),
+            role: PlanRole::Symbol,
+            category: category.to_owned(),
+            level: Level::Medium,
+            hatch: None,
+        }
+    }
+
+    #[test]
+    fn a_railing_line_stops_at_the_break_line_on_the_side_past_the_stair_start() {
+        // A break line across the stair at x 1500 mm; the stair starts at x 0; the railing runs 0 to 3000 mm.
+        let mut plan = vec![
+            plan_line("break_line", [1500.0, -500.0, 0.0], [1500.0, 500.0, 0.0]),
+            plan_line("railing_line", [0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]),
+        ];
+        stop_railings_at_break(&mut plan, [0.0, 0.0, 0.0]);
+        let rail = plan
+            .iter()
+            .find(|c| c.category == "railing_line")
+            .expect("the railing line is kept");
+        let pts = rail.curve.sample().expect("points");
+        let last = pts[pts.len() - 1];
+        assert!((last[0] - 1500.0).abs() < 1e-6, "stops at {last:?}");
+    }
+
+    #[test]
+    fn a_railing_line_entirely_past_the_break_line_is_removed() {
+        let mut plan = vec![
+            plan_line("break_line", [1500.0, -500.0, 0.0], [1500.0, 500.0, 0.0]),
+            plan_line("railing_line", [2000.0, 0.0, 0.0], [3000.0, 0.0, 0.0]),
+        ];
+        stop_railings_at_break(&mut plan, [0.0, 0.0, 0.0]);
+        assert!(plan.iter().all(|c| c.category != "railing_line"));
+    }
 }
 
 /// The height on paper of a stair's plan text, in millimetres.
