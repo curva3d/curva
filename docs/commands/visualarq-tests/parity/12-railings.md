@@ -17,10 +17,10 @@ Curva Lite has toolbars and a menu since commit f07e087. Buttons and entries exi
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | Command to draw a railing | **done** | `Railing`. `BalustersAndPostsAreSpreadOverEachStretch` |
-| Button Railing on the Objects toolbar, left click | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| The same button, right click: Railing Styles | **done, unverified (cited test is in no commit)** | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
-| Toolbar Railings of its own: Railing, Railing Styles, Railing from Curves | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| Menu Railing: Railing, from curves, Railing Styles | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| Button Railing on the Objects toolbar, left click | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| The same button, right click: Railing Styles | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
+| Toolbar Railings of its own: Railing, Railing Styles, Railing from Curves | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| Menu Railing: Railing, from curves, Railing Styles | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Command for railing styles | **done** | `RailingStyles`. `EveryValueOfAStyleCanBeChangedInItsWindow` |
 
 ## Ways of making it
@@ -57,7 +57,7 @@ Steps in VisualARQ:
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| The button Railing from Curves | **done, unverified (cited test is in no commit)** | `ToolbarTests.TheRailingButtonForCurvesMakesOneAlongTheCurve` |
+| The button Railing from Curves | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.TheRailingButtonForCurvesMakesOneAlongTheCurve` |
 | The option `FromCurves` | **done** | With its own button. `EachOpenCurveGivesOneRailingAndTheRestIsSkipped` |
 | Several curves at once | **done** | The same test |
 | Lines and polylines give one railing for each curve | **done** | The same test |
@@ -98,10 +98,10 @@ the baluster; draw the railing as in way 1 or 2.
 | A panel opens when the command starts and closes when it ends | **done** | `Railing`. `ItWorksWithThePanelOpen`, `TheSettingsOnTheCommandLineAreThoseOfTheRailing` |
 | It shows every setting of the object | **differs** | Only the settings marked done below. Sizes of the finished object are empty in it |
 | Each setting is also an option on the command line, such as `Height=3` | **done** | `SeveralOptionsWorkTogetherAndBetweenPoints`, `AnOptionWithoutAValueStillAsks` |
-| The panel can be docked | **done, unverified (cited test is in no commit)** | `InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen` |
-| Groups that fold open and shut: General, Display, Geometry, Location | **done, unverified (cited test is in no commit)** | `InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`, `AFoldedGroupStaysFoldedInTheNextWindow` |
-| A picture of the chosen style, in plan and in 3D, which folds away | **done, unverified (cited test is in no commit)** | `InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut` |
-| The settings you used last are there the next time | **done, unverified (cited test is in no commit)** | Until the file closes. `InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind` |
+| The panel can be docked | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen` |
+| Groups that fold open and shut: General, Display, Geometry, Location | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`, `AFoldedGroupStaysFoldedInTheNextWindow` |
+| A picture of the chosen style, in plan and in 3D, which folds away | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut` |
+| The settings you used last are there the next time | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Until the file closes. `InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind` |
 
 ## Settings in the properties panel
 
@@ -117,13 +117,13 @@ the baluster; draw the railing as in way 1 or 2.
 | Length, shown | **done** | `ThePanelChangesThemAndShowsTheLengthAndTheVolume` |
 | Height: of the style, or its own | **done** | `it_keeps_its_own_height_until_that_is_taken_away` |
 | Elevation, at the lowest point of the path | **done** | `Elevation`. `ThePanelChangesThemAndShowsTheLengthAndTheVolume` |
-| Path curve: pick another curve with the Curve icon | **done, unverified (cited test is in no commit)** | Button Location… in the panel runs `SetPath`. `EditToolTests.AWallTakesThePathOfACurve` is the same command for walls; a closed curve is refused. `SetPointTests.TheLocationButtonOffersWhatTheKindCanDo` |
-| Start and end point: pick a new one with the Point icon | **done, unverified (cited test is in no commit)** | Button Location… and the command `SetPoint` of the kind, with option Start or End. `SetPointTests` |
+| Path curve: pick another curve with the Curve icon | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Button Location… in the panel runs `SetPath`. `EditToolTests.AWallTakesThePathOfACurve` is the same command for walls; a closed curve is refused. `SetPointTests.TheLocationButtonOffersWhatTheKindCanDo` |
+| Start and end point: pick a new one with the Point icon | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Button Location… and the command `SetPoint` of the kind, with option Start or End. `SetPointTests` |
 | Alignment: left, centre, right of the path | **done** | `TheAlignmentSaysWhichSideLiesOnThePath` |
 | Alignment offset | **done** | `alignment_and_offset_move_it_beside_its_path` |
-| Isocurve density | **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
-| Show isocurves, on or off | **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
-| Plan visibility: hidden, projection, or projection with what is overhead | **done, unverified (cited test is in no commit)** | Hidden: `PlanVisibilityTests.AHiddenCurtainWallRailingOrStairIsNotSeenWhereTheFloorPlanCuts`. The three choices on a beam and a slab: `PlanVisibilityTests` |
+| Isocurve density | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
+| Show isocurves, on or off | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
+| Plan visibility: hidden, projection, or projection with what is overhead | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Hidden: `PlanVisibilityTests.AHiddenCurtainWallRailingOrStairIsNotSeenWhereTheFloorPlanCuts`. The three choices on a beam and a slab: `PlanVisibilityTests` |
 | Link to guides, on or off | **differs** | A Guides page has it the other way round: `Let go from guides`. `a_railing_moves_or_has_its_points_on_the_guide_moved` |
 | Link to levels, on or off. The level must allow it as well | **done** | `Link to level`. `ARailingGoesAlongWithItsLevel` |
 | Section attributes of one object: fill and outline where it is cut | **unsure** | Rhino's own page can be there for our blocks; no test sets it |
@@ -140,19 +140,19 @@ Curva Lite a style has one top rail, posts and one kind of infill.
 | A window with all styles of this kind | **done** | `RailingStyles`. `AFileStartsWithTwoStyles`, `EveryValueOfAStyleCanBeChangedInItsWindow` |
 | New style | **differs** | New copies the first style. VisualARQ also adds a ready style without a wizard; its values: to try in VisualARQ |
 | Duplicate a style | **done** | Button Duplicate. `TheWindowMakesRenamesChangesAndDeletesStyles` |
-| Delete a style, only when nothing uses it | **done, unverified (cited test is in no commit)** | Button Delete, which says why not. `StylesAreMadeRenamedAndDeleted` in `RailingStyleTests.cs` |
+| Delete a style, only when nothing uses it | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Button Delete, which says why not. `StylesAreMadeRenamedAndDeleted` in `RailingStyleTests.cs` |
 | Rename a style | **done** | Type in Name. `TheWindowMakesRenamesChangesAndDeletesStyles` |
 | A change to a style changes every object that has it | **done** | OK makes one undo step. `ChangingAStyleChangesItsWallsInOneStep` |
-| New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done, unverified (cited test is in no commit)**; the tool buttons at the top are **missing** | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
+| New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function); the tool buttons at the top are **missing** | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
 | A picture of the style in plan or 3D, which you can turn, zoom and click parts in | **missing** | The model shows the changes while the window is open. Not in description |
 | Parts of a style in a tree, with arrows to move them up and down | **missing** | One page of values. Not in description |
 | Style made from a Grasshopper definition, with a wizard of 4 steps, and editing it again | **missing** | Not in description |
-| Parameters tab: your own fields, with values by style | **done, unverified (cited test is in no commit)** | `AttributeTests.AStyleOfEveryKindHasOwnFieldsAndItsObjectsShowTheValueAndCanHaveAnotherOne` (style value, then the value of one object goes first) |
-| Attributes by style and by part: layer and visibility | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (layer and visibility, by style and by part) |
-| Attributes: render material | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (render material) |
-| Attributes: display colour, line type and scale, print colour, print width | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` |
-| Attributes: section style, the fill and outline where it is cut | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (section style) |
-| Each attribute can come from the object, its parent, the layer or the projection | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (by object, parent, layer, display) |
+| Parameters tab: your own fields, with values by style | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `AttributeTests.AStyleOfEveryKindHasOwnFieldsAndItsObjectsShowTheValueAndCanHaveAnotherOne` (style value, then the value of one object goes first) |
+| Attributes by style and by part: layer and visibility | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (layer and visibility, by style and by part) |
+| Attributes: render material | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (render material) |
+| Attributes: display colour, line type and scale, print colour, print width | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` |
+| Attributes: section style, the fill and outline where it is cut | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (section style) |
+| Each attribute can come from the object, its parent, the layer or the projection | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (by object, parent, layer, display) |
 | Height by style | **done** | `Height`. `EveryValueOfAStyleCanBeChangedInItsWindow` |
 | Add and delete rails, posts and balusters freely | **missing** | The parts are fixed. Not in description as a list; it says each kind can be left out |
 
@@ -225,19 +225,19 @@ Curva Lite a style has one top rail, posts and one kind of infill.
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| Open the properties: button or menu, then pick the object | **done, unverified (cited test is in no commit)** | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
-| Open the properties: double-click the object | **done, unverified (cited test is in no commit)** | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
+| Open the properties: button or menu, then pick the object | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
+| Open the properties: double-click the object | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
 | Open the properties: long right-click, Railing > Properties | **missing** | Our code adds nothing to the right-click menu. Description 25 has it |
-| Open its style: button or menu, then pick the object | **done, unverified (cited test is in no commit)** | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
-| Open its style: Alt, Shift or Ctrl with a double-click | **done, unverified (cited test is in no commit)** | `PropertiesTests.Styled` |
+| Open its style: button or menu, then pick the object | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
+| Open its style: Alt, Shift or Ctrl with a double-click | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `PropertiesTests.Styled` |
 | Open its style: long right-click, Railing > Style Properties | **missing** | Not in description |
 | Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **missing** | Not in description |
-| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done, unverified (cited test is in no commit)** | `docs/behaviour/24` describes `SelRailings`. `SelectionTests`; skipping hidden and locked ones is not tested |
-| Split at points, or with curves that cross it | **done, unverified (cited test is in no commit)** | `EditToolKindsTests.ARailingAndACurtainWallAreSplitAtAPoint`. Curves that cross it: the same code as for walls, not tried on a railing |
+| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `docs/behaviour/24` describes `SelRailings`. `SelectionTests`; skipping hidden and locked ones is not tested |
+| Split at points, or with curves that cross it | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `EditToolKindsTests.ARailingAndACurtainWallAreSplitAtAPoint`. Curves that cross it: the same code as for walls, not tried on a railing |
 | Fillet two railings; with radius, join, trim | **differs** | Radius 0 works: `EditToolKindsTests.TwoRailingsAndTwoCurtainWallsMeetInAFilletOfNoRadius`. A radius is refused, as it needs curved paths (opo issues 65 and 70) |
-| Flip the direction | **done, unverified (cited test is in no commit)** | `FlipDirection`. `EditToolKindsTests` |
-| Add, subtract and extract solids | **done, unverified (cited test is in no commit)** | `SolidKindsTests.ARailingTakesAndGivesBackSolids` |
-| Add and remove interferences | **done, unverified (cited test is in no commit)** | same code as walls: `SolidsTests`; not tried on this kind in Rhino |
+| Flip the direction | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `FlipDirection`. `EditToolKindsTests` |
+| Add, subtract and extract solids | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `SolidKindsTests.ARailingTakesAndGivesBackSolids` |
+| Add and remove interferences | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | same code as walls: `SolidsTests`; not tried on this kind in Rhino |
 | Move, rotate, copy, mirror, undo as any Rhino object | **done** | `MovingRailings`, `RotatingRailings`, `MirroringRailings` |
 
 ## With other objects

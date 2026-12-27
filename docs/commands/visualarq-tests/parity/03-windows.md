@@ -26,9 +26,9 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 4. Click the side it opens to. The help says this step is left out when inserting "with the offset option"; no such option was seen (tried).
 5. Go on with the next window. Enter or Esc ends.
 
-- In a wall — **done, unverified (cited test is in no commit)** (`WindowTests.AWindowSnapsIntoAWallAndCutsItsHole`, `TheSecondClickSetsTheSideItOpensTo`)
-- Standing free — **done, unverified (cited test is in no commit)** (`WindowTests.AwayFromWallsItStandsFreeAndCutsNothing`)
-- Preview with the hole — **done, unverified (cited test is in no commit)** (`WindowTests.ThePreviewShowsTheWindowAndItsHole`)
+- In a wall — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`WindowTests.AWindowSnapsIntoAWallAndCutsItsHole`, `TheSecondClickSetsTheSideItOpensTo`)
+- Standing free — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`WindowTests.AwayFromWallsItStandsFreeAndCutsNothing`)
+- Preview with the hole — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`WindowTests.ThePreviewShowsTheWindowAndItsHole`)
 - The second point for a window in a wall — **differs**: ours does not ask for it
 - In a curtain wall — **missing**. Listed under "Later"
 - In a slab — **missing**. Works from a level curve once the style goes into slabs, which is off at first (tried). Description 29
@@ -51,24 +51,24 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 | `FromCurves` | off | none | **missing** |
 | Offset | no such option (tried) | none | **done**: nothing to make |
 | Style | its template decides | one leaf with hinges at the side | **differs**: own styles, which the plan wants |
-| Size | the first size of the style, 900 x 1000 mm (tried) | 900 x 1000 mm. An emptied box gives the size of the style, 1200 x 1350 mm from OPO | **done, unverified (cited test is in no commit)** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`) |
+| Size | the first size of the style, 900 x 1000 mm (tried) | 900 x 1000 mm. An emptied box gives the size of the style, 1200 x 1350 mm from OPO | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`) |
 | Cut depth | Auto; also None or a depth (tried) | auto, None or a depth | **done** |
 | Alignment | Center (tried) | Centre | **done** |
 | Alignment offset | 0 (tried) | 0 | **done** |
 | Horizontal alignment | Center (tried) | Centre | **done** |
 | Vertical alignment | Bottom (tried) | Bottom | **done** |
-| Elevation | 1000 mm, from the base of the wall (tried) | 1000 mm | **done, unverified (cited test is in no commit)** (`WindowTests.TheFirstOneStartsAtOneMetreAndTheNextKeepsTheTypedElevation`, `GoingOnTests.NewObjectsStartWithTheseSizes`) |
+| Elevation | 1000 mm, from the base of the wall (tried) | 1000 mm | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`WindowTests.TheFirstOneStartsAtOneMetreAndTheNextKeepsTheTypedElevation`, `GoingOnTests.NewObjectsStartWithTheseSizes`) |
 | Maximum aperture | 50% (tried) | no setting | **missing** |
 | Aperture | 0% (tried) | no setting | **missing** |
 | Plan cut elevation | By level; also at the middle (tried) | none | **done** (`plan_cuts.rs`) |
-| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done, unverified (cited test is in no commit)** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
-| Last used values come back for the next command | yes | yes, until the file closes | **done, unverified (cited test is in no commit)** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
+| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
+| Last used values come back for the next command | yes | yes, until the file closes | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
 
 ## The insert dialog
 
-- Opens with the command and closes with it — **done, unverified (cited test is in no commit)** (`WindowTests.ItWorksWithThePanelOpen`)
-- Dockable, with groups that fold — **done, unverified (cited test is in no commit)** (`InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen`, `TheSettingsAreInFourGroupsInTheSameOrder`)
-- Preview of the style in plan and 3D — **done, unverified (cited test is in no commit)** (`InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`)
+- Opens with the command and closes with it — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`WindowTests.ItWorksWithThePanelOpen`)
+- Dockable, with groups that fold — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen`, `TheSettingsAreInFourGroupsInTheSameOrder`)
+- Preview of the style in plan and 3D — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`)
 - Profile: a list of the sizes of the style, with "Other" to type a size — **missing**: ours has width and height, empty for those of the style. Not in description
 
 ## Settings in the properties panel
@@ -83,7 +83,7 @@ Tests: `WindowTests.ThePanelChangesWindows`.
 
 ### Display
 
-- Isocurves — **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
+- Isocurves — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
 - Plan visibility: hidden, projection, projection with what is overhead — **done** (`plan_visibility.rs`). Starts as projection (tried). Description 31
 - Plan cut elevation: at the cut of the level, at the middle of the window, or a height. With it a high window shows in plan — **done** (`plan_cuts.rs`). Not in description
 
@@ -104,13 +104,13 @@ Tests: `WindowTests.ThePanelChangesWindows`.
 
 ### Opening
 
-- Opening side — **done, unverified (cited test is in no commit)** (`DoorSideTests`, `windows.rs a_leaf_opens_to_the_side_the_user_chose_with_its_hinges_where_they_are`)
+- Opening side — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DoorSideTests`, `windows.rs a_leaf_opens_to_the_side_the_user_chose_with_its_hinges_where_they_are`)
 - Maximum aperture — **waits on OPO** (library 133: no value for it in window-casement; request text in target\opo-request-doors.md)
 - Aperture — **waits on OPO** (library 133): no leaf that is open in 3D. In plan it could be there without it
 
 ### Other pages
 
-- Link to levels — **done, unverified (cited test is in no commit)** (`WindowSharingTests.AWindowGoesAlongWithItsLevel`)
+- Link to levels — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`WindowSharingTests.AWindowGoesAlongWithItsLevel`)
 - Link to guides — **differs**: switched on the other way round (`Let go from guides`)
 - Own parameters, IFC tag — **partly** (own parameters: `field_kinds.rs`; IFC tag still missing) (`docs/behaviour/32-own-fields.md`, `33-export.md`)
 
@@ -120,7 +120,7 @@ Window `WindowStyles`. Tests: `WindowStyleTests`.
 
 ### The window
 
-- List of styles; new, duplicate, rename, delete — **done, unverified (cited test is in no commit)** (`WindowStyleTests.AStyleInUseCannotBeDeletedAndANewNameGoesToItsWindows`)
+- List of styles; new, duplicate, rename, delete — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`WindowStyleTests.AStyleInUseCannotBeDeletedAndANewNameGoesToItsWindows`)
 - New asks in steps for the parts and sizes — **missing**
 - New from a Grasshopper definition — **missing**. Not in description
 - Parts are added and deleted in a tree with a right-click menu or buttons — **missing**
@@ -131,8 +131,8 @@ Window `WindowStyles`. Tests: `WindowStyleTests`.
 
 ### The style
 
-- Opens at the side — **done, unverified (cited test is in no commit)**: each leaf, with its hinges at the start or end (`WindowViewTests.EachWayOfOpeningShowsInAPlanDrawing`)
-- Sliding sideways — **done, unverified (cited test is in no commit)**: `leaves_can_slide_or_hang_at_the_top_or_the_bottom`, `WindowKindTests`
+- Opens at the side — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function): each leaf, with its hinges at the start or end (`WindowViewTests.EachWayOfOpeningShowsInAPlanDrawing`)
+- Sliding sideways — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function): `leaves_can_slide_or_hang_at_the_top_or_the_bottom`, `WindowKindTests`
 - Sliding leaves in one line — **waits on OPO**. Library issue 158
 - Hung: sliding up and down — **waits on OPO** (library 148)
 - Awning: hinges level, opening from the bottom up — **done**: `an_awning_and_a_hopper_are_hinged_at_opposite_edges`
@@ -185,18 +185,18 @@ Window `WindowStyles`. Tests: `WindowStyleTests`.
 
 ## Control points and arrows
 
-- Opening side — **done, unverified (cited test is in no commit)** (`WindowTests.ItHasTheControlPointsOfItsBaseAndItsOpeningSide`)
+- Opening side — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`WindowTests.ItHasTheControlPointsOfItsBaseAndItsOpeningSide`)
 - Left, center and right of the base — **done** (same)
-- Drag the window itself along its wall or to another — **done, unverified (cited test is in no commit)** (`WindowTests.EverythingInTheTableOfDoorsIsTrueForWindows`)
+- Drag the window itself along its wall or to another — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`WindowTests.EverythingInTheTableOfDoorsIsTrueForWindows`)
 
 ## Edits and other commands
 
-- Everything doors do: move, copy, mirror, scale, delete, explode — **done, unverified (cited test is in no commit)** (`WindowTests.EverythingInTheTableOfDoorsIsTrueForWindows`, `AMirroredWindowIsItsMirrorImage`)
+- Everything doors do: move, copy, mirror, scale, delete, explode — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`WindowTests.EverythingInTheTableOfDoorsIsTrueForWindows`, `AMirroredWindowIsItsMirrorImage`)
 - A free window can be turned any way in 3D — **differs**: ours stays upright
 - Flip — **done** (core `edit_tools.rs`)
-- Opening array — **done, unverified (cited test is in no commit)** (`HoleStyleTests.OpeningArrayCopiesAlongTheWallInOneUndoStep`)
+- Opening array — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`HoleStyleTests.OpeningArrayCopiesAlongTheWallInOneUndoStep`)
 - Add, subtract and extract solids; interferences — **missing**
-- Select all windows, same style — **done, unverified (cited test is in no commit)** (`SelectionTests.SelWindowsSelectsOnlyWindows`)
+- Select all windows, same style — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SelectionTests.SelWindowsSelectsOnlyWindows`)
 
 ## With other objects
 
@@ -206,12 +206,12 @@ Window `WindowStyles`. Tests: `WindowStyleTests`.
 
 ## In plans, sections and drawings
 
-- Frame, glass, sills and swing in a plan drawing — **done, unverified (cited test is in no commit)** (`WindowViewTests.APlanDrawingShowsTheFrameTheGlassTheSillsAndTheWayItOpens`)
-- Cut in a floor plan with the swing — **done, unverified (cited test is in no commit)** (`WindowViewTests.AFloorPlanCutsItAndShowsTheSwing`)
+- Frame, glass, sills and swing in a plan drawing — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`WindowViewTests.APlanDrawingShowsTheFrameTheGlassTheSillsAndTheWayItOpens`)
+- Cut in a floor plan with the swing — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`WindowViewTests.AFloorPlanCutsItAndShowsTheSwing`)
 - Swing at its maximum aperture — **waits on OPO** (library 133). Ours has one swing, as nine straight lines (library 137)
 - A window above the cut, dashed or cut at its own height — **missing**: the wall shows whole there (`WindowViewTests.AWindowBelowTheCutLeavesTheWallWhole`)
-- Section and section drawing — **done, unverified (cited test is in no commit)** (`WindowViewTests.ASectionDrawingShowsTheFrameTheLeafAndTheGlass`)
-- Elevation drawing with sizes — **done, unverified (cited test is in no commit)** (`OpeningElevationTests.ItShowsTheSizesAndHowItOpens`)
+- Section and section drawing — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`WindowViewTests.ASectionDrawingShowsTheFrameTheLeafAndTheGlass`)
+- Elevation drawing with sizes — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`OpeningElevationTests.ItShowsTheSizesAndHowItOpens`)
 
 ## Missing, in order of importance for an architect
 

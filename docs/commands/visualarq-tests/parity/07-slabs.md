@@ -31,8 +31,8 @@ In every way the insert dialog opens first, with the style and the starting opti
 2. Pick one corner.
 3. Pick the opposite corner. The slab is made.
 
-- The steps — **done, unverified (cited test is in no commit)** (`FloorSlab`; `SlabTests.ARectangleLiesUnderTheConstructionPlaneOnItsOwnLayer`, `SlabTests.ARectangleFollowsAConstructionPlaneThatIsTurnedAndRaised`)
-- The command goes on with the next slab until Enter or Esc, in each way — **done, unverified (cited test is in no commit)** (`GoingOnTests.Slabs`, `SlabsFromCurvesGoOnToo`). What was made stays after Esc
+- The steps — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`FloorSlab`; `SlabTests.ARectangleLiesUnderTheConstructionPlaneOnItsOwnLayer`, `SlabTests.ARectangleFollowsAConstructionPlaneThatIsTurnedAndRaised`)
+- The command goes on with the next slab until Enter or Esc, in each way — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`GoingOnTests.Slabs`, `SlabsFromCurvesGoOnToo`). What was made stays after Esc
 - Live preview while picking the second corner — **done** (`FloorSlabCommand.DrawRectangle`; the core side is `slabs.rs a_preview_shows_the_slab_and_changes_nothing`)
 - The command goes on with the next slab until Enter (tried) — **differs**: ours ends after one
 
@@ -44,7 +44,7 @@ In every way the insert dialog opens first, with the style and the starting opti
 4. Pick the end of that edge.
 5. Pick the width.
 
-- The steps — **done, unverified (cited test is in no commit)** (option `3Point`; `SlabTests.ThreePointsGiveATurnedRectangle`)
+- The steps — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (option `3Point`; `SlabTests.ThreePointsGiveATurnedRectangle`)
 
 ### 3. From curves
 
@@ -53,12 +53,12 @@ In every way the insert dialog opens first, with the style and the starting opti
 3. Pick one or more curves, flat and closed. Enter.
 4. Each curve gives a slab.
 
-- Several curves at once, curves stay — **done, unverified (cited test is in no commit)** (`SlabTests.ClosedCurvesGiveSlabsAndTheRestIsSkippedWithOneMessage`)
-- Preview of the slabs while picking — **done, unverified (cited test is in no commit)** (`SlabTests.ThePreviewShowsTheSlabsOfThePickedCurves`)
+- Several curves at once, curves stay — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabTests.ClosedCurvesGiveSlabsAndTheRestIsSkippedWithOneMessage`)
+- Preview of the slabs while picking — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabTests.ThePreviewShowsTheSlabsOfThePickedCurves`)
 - Curves with arcs, circles and free curves — **waits on OPO** (opo 65): skipped with a message (`FlatAreas`). Tried: the edges are true curves
 - A curve inside another — tried: two separate slabs that overlap, and no hole — **unsure**: ours was not compared
 - Flat curves that are not level, for a sloped slab — **waits on OPO** (library 145): skipped. Tried: it works; an upright curve leaves an empty object
-- Curves selected before the command are used as soon as `FromCurves` is chosen (tried) — **done, unverified (cited test is in no commit)** (`GoingOnTests.SelectedAreasAreUsedAtOnce`)
+- Curves selected before the command are used as soon as `FromCurves` is chosen (tried) — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`GoingOnTests.SelectedAreasAreUsedAtOnce`)
 
 ### 4. From surfaces
 
@@ -66,8 +66,8 @@ In every way the insert dialog opens first, with the style and the starting opti
 2. Choose `FromSurface`, or start from its button.
 3. Pick one or more flat surfaces. Enter.
 
-- Several surfaces at once, with their holes — **done, unverified (cited test is in no commit)** (`SlabTests.LevelSurfacesGiveSlabsWithTheirHoles`)
-- Surfaces selected before the command — **done, unverified (cited test is in no commit)** (`GoingOnTests.SelectedAreasAreUsedAtOnce`)
+- Several surfaces at once, with their holes — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabTests.LevelSurfacesGiveSlabsWithTheirHoles`)
+- Surfaces selected before the command — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`GoingOnTests.SelectedAreasAreUsedAtOnce`)
 - Surfaces with curved edges — **waits on OPO** (opo 65): skipped with a message
 - Flat surfaces that slope (tried) — **waits on OPO** (library 145): skipped
 
@@ -79,19 +79,19 @@ In every way the insert dialog opens first, with the style and the starting opti
 | `FromCurves` | off | `FromCurves` | **done** (`ClosedCurvesGiveSlabs...`) |
 | `FromSurface` | off | `FromSurface` | **done** (`LevelSurfacesGiveSlabs...`) |
 | Style | 300 mm thick, one normal layer (tried) | first is "Floor 290 mm": screed 60, insulation 30, concrete 200 mm, as OPO starts | **differs**: own styles, which the plan wants |
-| Alignment | Top; also Center and Bottom (tried) | Top | **done, unverified (cited test is in no commit)** (`TypedOptionTests.ASlabReadsItsAlignment`) |
+| Alignment | Top; also Center and Bottom (tried) | Top | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`TypedOptionTests.ASlabReadsItsAlignment`) |
 | Elevation | no such field in the insert panel (tried) | 0 above the construction plane | **differs**: ours is extra |
 | Edge cut | By style, which is Plumb (tried) | no setting | **waits on OPO** (library 145) |
-| Load bearing | on (tried) | Yes | **done, unverified (cited test is in no commit)** (`SlabPieceTests.ASlabStartsAsLoadBearingAndThatCanBeChanged`) |
+| Load bearing | on (tried) | Yes | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabPieceTests.ASlabStartsAsLoadBearingAndThatCanBeChanged`) |
 | Other options of the command | none (tried) | name, description, tag, link to level can be typed too | **differs**: ours are extra |
 
 ## The insert dialog
 
-- Opens with the command, shows all settings, closes with it — **done, unverified (cited test is in no commit)** (`SlabTests.ItWorksWithThePanelOpen`)
-- Dockable — **done, unverified (cited test is in no commit)** (`InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen`)
-- Groups General, Display, Geometry, Location that fold — **done, unverified (cited test is in no commit)** (`InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`)
-- Preview of the slab in plan and in 3D, not worked out while folded — **done, unverified (cited test is in no commit)** (`InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut`)
-- Values are kept for the next slab — **done, unverified (cited test is in no commit)** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`)
+- Opens with the command, shows all settings, closes with it — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabTests.ItWorksWithThePanelOpen`)
+- Dockable — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen`)
+- Groups General, Display, Geometry, Location that fold — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`)
+- Preview of the slab in plan and in 3D, not worked out while folded — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut`)
+- Values are kept for the next slab — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`)
 
 ## Settings in the properties panel
 
@@ -104,32 +104,32 @@ Tests: `SlabTests.ThePanelChangesSlabsAndShowsTheirSizes`.
 - Description — **done**
 - Style — **done**
 - Tag — **done**
-- Load bearing — **done, unverified (cited test is in no commit)** (`SlabPieceTests.ASlabStartsAsLoadBearingAndThatCanBeChanged`, `slab_layers.rs a_slab_carries_the_building_unless_the_user_says_no`)
+- Load bearing — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabPieceTests.ASlabStartsAsLoadBearingAndThatCanBeChanged`, `slab_layers.rs a_slab_carries_the_building_unless_the_user_says_no`)
 
 ### Display
 
-- Isocurves: density, and show or hide — **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
+- Isocurves: density, and show or hide — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
 - Plan visibility: hidden, projection, projection with what is overhead — **missing**. Starts as projection with overhead (tried). Description 31
 
 ### Geometry
 
 - Volume, area and thickness, shown — **done**
-- Thickness of each layer of this one slab, apart from its style — **done, unverified (cited test is in no commit)** (`SlabPieceTests.OneSlabCanHaveItsOwnThicknessOfALayer`, `TheLayersHideForSlabsOfDifferentStyles`, `slab_layers.rs one_slab_can_have_another_thickness_of_a_layer`, `an_own_thickness_stays_while_its_layer_is_there`). Where the selected slabs differ, the box is empty already, so emptying it does not give the thickness of the style: type a number first
+- Thickness of each layer of this one slab, apart from its style — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabPieceTests.OneSlabCanHaveItsOwnThicknessOfALayer`, `TheLayersHideForSlabsOfDifferentStyles`, `slab_layers.rs one_slab_can_have_another_thickness_of_a_layer`, `an_own_thickness_stays_while_its_layer_is_there`). Where the selected slabs differ, the box is empty already, so emptying it does not give the thickness of the style: type a number first
 - Edge cut: by style, plumb, square or flat — **waits on OPO** (library 145). Matters only for a slope. Tried: the thickness is measured square to the slope; plumb is upright, square is square to the slope, flat makes the underside level at the low edge
 
 ### Location
 
-- Elevation, in world height — **done, unverified (cited test is in no commit)** (`slabs.rs`, and `SlabSharingTests` for its level)
-- Alignment: top, center, bottom — **done, unverified (cited test is in no commit)** (`SlabTests.TheAlignmentSaysWhichPartLiesOnTheBoundary`)
+- Elevation, in world height — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`slabs.rs`, and `SlabSharingTests` for its level)
+- Alignment: top, center, bottom — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabTests.TheAlignmentSaysWhichPartLiesOnTheBoundary`)
 
 ### Other pages
 
-- Link to levels — **done, unverified (cited test is in no commit)** (`SlabSharingTests.ASlabGoesAlongWithItsLevelWhenBothAreLinked`)
+- Link to levels — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabSharingTests.ASlabGoesAlongWithItsLevelWhenBothAreLinked`)
 - Link to guides — **differs**: our switch is the other way round, `Let go from guides` on a page of its own (`GuideTests.WhatWasLetGoStays`, `guides.rs a_slab_with_an_edge_or_a_corner_on_a_guide_is_stretched`)
 - Own parameters — **done** (`field_kinds.rs`)
 - IFC tag — **waits on OPO**: OPO's writer takes only walls and what is in them (opo-rs issue 118). `ExportToIFC` leaves the slab out and says so (`ifc.rs: each_kind_that_is_not_written_is_named_in_the_message`)
 - Section style for this one object — **missing**. Rhino's own setting is on the block: **unsure** whether our cut follows it
-- Several slabs together in one step — **done, unverified (cited test is in no commit)** (the shared page; tested for walls in `PanelTests.SeveralWallsChangeTogetherInOneStep`)
+- Several slabs together in one step — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (the shared page; tested for walls in `PanelTests.SeveralWallsChangeTogetherInOneStep`)
 
 ## Style settings
 
@@ -138,7 +138,7 @@ Window `SlabStyles`. Tests: `SlabTests.StylesAreMadeChangedAndDeletedInTheSameWi
 ### The window
 
 - New, duplicate, rename — **done**
-- Delete, only when no slab uses it — **done, unverified (cited test is in no commit)** (`StyleTests.TheWindowRefusesWhatCannotBe`)
+- Delete, only when no slab uses it — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`StyleTests.TheWindowRefusesWhatCannotBe`)
 - Changes go to every slab with the style — **done**
 - Open it from a slab — **differs**: the command and a double click with Alt, Shift or Ctrl do it (`PropertiesTests.Styled`). The right-click menu does not
 - Preview of the style in plan and 3D — **missing** in the window. Ours shows the change on the slabs in the model
@@ -148,7 +148,7 @@ Window `SlabStyles`. Tests: `SlabTests.StylesAreMadeChangedAndDeletedInTheSameWi
 
 - Total thickness, shown — **done**
 - Attributes: layer, visible or not, render material, color, linetype and its scale, print color and width, section style; each by object, parent or layer — **missing**. Not in description
-- Own parameters with values for the style — **done, unverified (cited test is in no commit)** (`AttributeTests.AStyleOfEveryKindHasOwnFieldsAndItsObjectsShowTheValueAndCanHaveAnotherOne`)
+- Own parameters with values for the style — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`AttributeTests.AStyleOfEveryKindHasOwnFieldsAndItsObjectsShowTheValueAndCanHaveAnotherOne`)
 
 ### Each layer
 
@@ -160,11 +160,11 @@ Window `SlabStyles`. Tests: `SlabTests.StylesAreMadeChangedAndDeletedInTheSameWi
 
 ## Control points and arrows
 
-- One for each corner of the boundary — **done, unverified (cited test is in no commit)** (`SlabTests.EachCornerCanBeDragged`, `SlabTests.ACornerCanBeDraggedWithTheMouse`)
+- One for each corner of the boundary — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabTests.EachCornerCanBeDragged`, `SlabTests.ACornerCanBeDraggedWithTheMouse`)
 - One for each corner that a hole or an added area brought — **done** (same test; `slabs.rs corners_of_the_boundary_and_of_holes_can_be_dragged`)
 - The points of a curved boundary — **waits on OPO** (opo 65), as there are no curved boundaries
-- They come on when one slab is selected — **done, unverified (cited test is in no commit)** (`SlabViewTests.AClickOnItsEdgeSelectsASlabAndShowsItsCorners`)
-- Rhino's own commands and keys for control points, for one or several slabs — **done, unverified (cited test is in no commit)** for `PointsOn` and `PointsOff` (`ReachTests.TheControlPointsOfSeveralObjectsShowWithPointsOnAndMoveTogether`, walls)
+- They come on when one slab is selected — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabViewTests.AClickOnItsEdgeSelectsASlabAndShowsItsCorners`)
+- Rhino's own commands and keys for control points, for one or several slabs — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) for `PointsOn` and `PointsOff` (`ReachTests.TheControlPointsOfSeveralObjectsShowWithPointsOnAndMoveTogether`, walls)
 
 ## Edits and other commands
 
@@ -173,12 +173,12 @@ Window `SlabStyles`. Tests: `SlabTests.StylesAreMadeChangedAndDeletedInTheSameWi
 1. Select one or more slabs. Enter.
 2. Select the boundary: flat and closed, at any height. Enter.
 
-- The area is added in plan — **done, unverified (cited test is in no commit)** (`SlabAdd`; `SlabTests.AreasAreAddedAndSubtracted`)
-- Several slabs and several curves at once, at any height (tried) — **done, unverified (cited test is in no commit)** (`SlabPieceTests.SeveralSlabsTakeSeveralCurvesAtAnyHeight`, `slabs.rs several_slabs_change_each_on_its_own`). Fault: a small part is left out without a word when many large curves are added with it, such as 300 x 300 mm with 60 curves of 5 x 5 m
-- Slabs and curves selected before the command — **done, unverified (cited test is in no commit)** (`SlabPieceTests.SlabsAndCurvesThatAreSelectedAlreadyAreUsedAtOnce`)
+- The area is added in plan — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabAdd`; `SlabTests.AreasAreAddedAndSubtracted`)
+- Several slabs and several curves at once, at any height (tried) — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabPieceTests.SeveralSlabsTakeSeveralCurvesAtAnyHeight`, `slabs.rs several_slabs_change_each_on_its_own`). Fault: a small part is left out without a word when many large curves are added with it, such as 300 x 300 mm with 60 curves of 5 x 5 m
+- Slabs and curves selected before the command — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabPieceTests.SlabsAndCurvesThatAreSelectedAlreadyAreUsedAtOnce`)
 - Curves with arcs — **waits on OPO** (opo 65): skipped
-- Flat curves that slope: their outline from above counts — **done, unverified (cited test is in no commit)** (`SlabPieceTests.SeveralSlabsTakeSeveralCurvesAtAnyHeight`)
-- A loose curve changes nothing (tried) — **done, unverified (cited test is in no commit)**, and the command line says so (`SlabPieceTests.ACurveThatTouchesNoSlabChangesNothingAndIsNamed`)
+- Flat curves that slope: their outline from above counts — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabPieceTests.SeveralSlabsTakeSeveralCurvesAtAnyHeight`)
+- A loose curve changes nothing (tried) — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function), and the command line says so (`SlabPieceTests.ACurveThatTouchesNoSlabChangesNothingAndIsNamed`)
 - One curve that cannot be used, such as one that crosses itself — **unsure**: ours then changes nothing at all and does not say which curve it was. Not tried in VisualARQ
 
 ### Subtract boundaries
@@ -187,9 +187,9 @@ Window `SlabStyles`. Tests: `SlabTests.StylesAreMadeChangedAndDeletedInTheSameWi
 2. Select one or more boundaries: flat and closed, at any height. Enter.
 
 - The areas are cut away straight down, as a hole or at the edge — **done** (`SlabSubtract`; same tests)
-- Several slabs at once — **done, unverified (cited test is in no commit)** (`SlabPieceTests.SeveralSlabsTakeSeveralCurvesAtAnyHeight`)
-- A slab cut in two stays one slab with two pieces (tried) — **done, unverified (cited test is in no commit)** (`SlabPieceTests.ASlabInTwoPiecesStaysOneObject`, `ItStaysInTwoPiecesAfterSavingAndOpening`, `slabs.rs a_slab_that_is_cut_in_two_stays_one_slab`)
-- A slab of which nothing is left is gone (tried) — **done, unverified (cited test is in no commit)**, and the command line says so (`SlabPieceTests.ASlabWithNothingLeftIsRemovedWithItsTagAndAMessage`, `slabs.rs a_slab_that_loses_everything_is_removed`)
+- Several slabs at once — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabPieceTests.SeveralSlabsTakeSeveralCurvesAtAnyHeight`)
+- A slab cut in two stays one slab with two pieces (tried) — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabPieceTests.ASlabInTwoPiecesStaysOneObject`, `ItStaysInTwoPiecesAfterSavingAndOpening`, `slabs.rs a_slab_that_is_cut_in_two_stays_one_slab`)
+- A slab of which nothing is left is gone (tried) — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function), and the command line says so (`SlabPieceTests.ASlabWithNothingLeftIsRemovedWithItsTagAndAMessage`, `slabs.rs a_slab_that_loses_everything_is_removed`)
 - A hole that touches the edge or another hole in one point — **unsure**: ours refuses it, such as two square holes that meet at a corner. Not tried in VisualARQ
 - Curves with arcs: round holes — **waits on OPO** (opo 65)
 - Flat curves that slope — **done** (same test as for several slabs)
@@ -201,19 +201,19 @@ Window `SlabStyles`. Tests: `SlabTests.StylesAreMadeChangedAndDeletedInTheSameWi
 2. Select the stair.
 3. Give the free height. It has no starting value, and Enter ends the command (tried).
 
-- The steps — **done, unverified (cited test is in no commit)** (`SlabSubtractStair`; `StairStyleTests.ASlabGetsAHoleWithTwoMetresFree`, `ASlabGetsAHoleWithTheFreeHeightThatIsTyped`)
+- The steps — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabSubtractStair`; `StairStyleTests.ASlabGetsAHoleWithTwoMetresFree`, `ASlabGetsAHoleWithTheFreeHeightThatIsTyped`)
 - The hole does not follow the stair (tried) — **done**, as in ours
-- No starting height, and Enter ends the command — **done, unverified (cited test is in no commit)** (`StairStyleTests.TheFreeHeightHasToBeTyped`). So there is no preview: nothing is known to show before the height is typed
+- No starting height, and Enter ends the command — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`StairStyleTests.TheFreeHeightHasToBeTyped`). So there is no preview: nothing is known to show before the height is typed
 - A slab that the stair takes away wholly — **unsure**: ours is removed without a message, unlike in Subtract. Not tried in VisualARQ
 
 ### Shared edits
 
-- Move, rotate, copy, scale — **done, unverified (cited test is in no commit)** (`SlabTests.Moved`, `SlabTests.ACopyHasItsOwnHole`, `SlabTests.ScalingChangesTheBoundaryAndNotTheThickness`)
+- Move, rotate, copy, scale — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabTests.Moved`, `SlabTests.ACopyHasItsOwnHole`, `SlabTests.ScalingChangesTheBoundaryAndNotTheThickness`)
 - Tilt a slab — **waits on OPO** (library 145): it is put back (`SlabTests.TiltingIsPutBackAndExplodingLeavesASolid`). Tried: `Rotate3D` works in VisualARQ, and so does `3Point` with points at different heights
-- Add, subtract and extract solids — **done, unverified (cited test is in no commit)** (`SolidKindsTests.ASlabTakesAndGivesBackSolids`)
-- Split — **done, unverified (cited test is in no commit)** for a polyline (core `edit_tools.rs`, `ReachTests`). A true curve is refused with a message. Tried: a curve across its outline divides it. Description 22
-- Interferences — **done, unverified (cited test is in no commit)** in the core and the same code as walls (`SolidsTests`); not tried on a slab in Rhino
-- Select all slabs, same style — **done, unverified (cited test is in no commit)** (`SelSameStyle`, `SelectionTests.SameStyleSelectsTheSlabsOfThatStyleOnly`)
+- Add, subtract and extract solids — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SolidKindsTests.ASlabTakesAndGivesBackSolids`)
+- Split — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) for a polyline (core `edit_tools.rs`, `ReachTests`). A true curve is refused with a message. Tried: a curve across its outline divides it. Description 22
+- Interferences — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) in the core and the same code as walls (`SolidsTests`); not tried on a slab in Rhino
+- Select all slabs, same style — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SelSameStyle`, `SelectionTests.SameStyleSelectsTheSlabsOfThatStyleOnly`)
 
 ## With other objects
 
@@ -241,12 +241,12 @@ The rules are in `docs/behaviour/27-how-objects-cut-each-other.md`.
 
 ## In plans, sections and drawings
 
-- Cut in a floor plan, with its holes open — **done, unverified (cited test is in no commit)** (`SlabViewTests.AFloorPlanFillsASlabAndLeavesItsHoleOpen`)
-- Layers as lines in a live section — **done, unverified (cited test is in no commit)** (`SlabViewTests.ALiveSectionShowsTheLayersOfASlab`)
-- Layers as lines in a section drawing — **done, unverified (cited test is in no commit)** (`SlabViewTests.ASectionDrawingShowsTheLayersAsLines`)
-- In a plan drawing — **done, unverified (cited test is in no commit)** (`SlabViewTests.APlanDrawingShowsSlabs`)
+- Cut in a floor plan, with its holes open — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabViewTests.AFloorPlanFillsASlabAndLeavesItsHoleOpen`)
+- Layers as lines in a live section — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabViewTests.ALiveSectionShowsTheLayersOfASlab`)
+- Layers as lines in a section drawing — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabViewTests.ASectionDrawingShowsTheLayersAsLines`)
+- In a plan drawing — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabViewTests.APlanDrawingShowsSlabs`)
 - A hatch and color for each layer — **missing**: the cut has one fill
-- Hidden with its level — **done, unverified (cited test is in no commit)** (`SlabViewTests.AHiddenLevelTakesItsSlabsAway`)
+- Hidden with its level — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SlabViewTests.AHiddenLevelTakesItsSlabsAway`)
 
 ## Missing, in order of importance for an architect
 

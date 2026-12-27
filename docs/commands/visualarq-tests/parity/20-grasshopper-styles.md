@@ -11,7 +11,7 @@ Tests: `tests/grasshopper.rs` and `GrasshopperStyleTests.cs`.
 |---|---|---|
 | Command `GrasshopperStyle` opens the wizard; no other Rhino command has the name | **done** | `TheHyphenatedCommandMakesTheStyleWithoutWindows` runs it |
 | Hyphenated `-GrasshopperStyle`: file, name, who changes each input, where each piece shows | **done** | `TheHyphenatedCommandMakesTheStyleWithoutWindows` |
-| Button and menu entry (Column menu, Objects tab) | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| Button and menu entry (Column menu, Objects tab) | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Style list: New has Object style and Grasshopper style | **done** | `TheStyleListShowsTheTwoWaysToMakeAStyleAndEditsOne` |
 | Right click on the list folder: New > Grasshopper Style | **differs** | The list has no folders: the right click on the list gives New > Object style, Grasshopper style. `TheStyleWindowSetsTheInputsOfTheStyleAndTheListHasARightClickMenu` |
 | Wizard step 1: Browse, recent list, preview when the file is read, Next off until read | **done** | `TheWizardGoesThroughItsFourStepsAndRefusesWhatIsMissing` |

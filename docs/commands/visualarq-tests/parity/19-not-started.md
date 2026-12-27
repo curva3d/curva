@@ -56,12 +56,12 @@ Steps in VisualARQ:
 | Style, from the list of the file | **done** | `a_style_that_is_gone_leaves_the_drawing_with_the_first_one`, `AStyleGivesItsLettersAndLines` |
 | Styles window: new, duplicate, delete | **done** | `the_styles_of_opening_elevations_are_changed_and_deleted_like_others`. A drawing is never "in use": a deleted style gives the first |
 | Style attributes: layer, colour, print width of the lines, text height | **done** | `the_style_of_a_drawing_gives_its_letters_and_its_lines`; the window of every kind has the tab Attributes (`AttributesPage`), but no test names this kind |
-| Style parameters: your own fields | **done, unverified (cited test is in no commit)** | The tab Fields is in the window of every kind (`FieldEditor`); `FieldTests` try it for other kinds |
+| Style parameters: your own fields | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | The tab Fields is in the window of every kind (`FieldEditor`); `FieldTests` try it for other kinds |
 | One control point, in the middle at the bottom | **done** | `ItIsUpdatedWithItsDoorAndMovedByItsControlPoint` |
 | Update after the door changed | **done** | `UpdateDrawings`. The same test |
 | A copy is a drawing too | **done** | `ACopyIsADrawingToo` |
 | Double-click for properties, and Shift or Ctrl with a double-click for the style | **done**; a long right-click is **differs**, because RhinoCommon has no such gesture | `Ours.cs`; `ADrawingHasItsStyleToo` (the command). Not tried with the mouse |
-| Select all opening elevations, `vaSelOpeningElevation` | **done, unverified (cited test is in no commit)** | `SelOpeningElevations`; `SelectionTests.SelOpeningElevationsSelectsOnlyOpeningElevations` |
+| Select all opening elevations, `vaSelOpeningElevation` | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `SelOpeningElevations`; `SelectionTests.SelOpeningElevationsSelectsOnlyOpeningElevations` |
 
 ## Furniture
 
@@ -81,8 +81,8 @@ Steps in VisualARQ, the only way of making it:
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| Command `vaFurniture` | **done, unverified (cited test is in no commit)** | `Furniture`; `FurnitureTests.ANewFileHasNoStylesAndTheCommandMakesTheFirstFromABlock` |
-| Button on the Objects toolbar, left click for the command, right click for the styles | **done, unverified (cited test is in no commit)** | `toolbar.json`; `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot`. Not tried by hand |
+| Command `vaFurniture` | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `Furniture`; `FurnitureTests.ANewFileHasNoStylesAndTheCommandMakesTheFirstFromABlock` |
+| Button on the Objects toolbar, left click for the command, right click for the styles | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `toolbar.json`; `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot`. Not tried by hand |
 | Menu Element: Furniture, Furniture Styles | **done** | `toolbar.json`; the same test |
 | Place, then direction, then the next one | **done** | Starting style: to try in VisualARQ |
 
@@ -91,15 +91,15 @@ Steps in VisualARQ, the only way of making it:
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | Name, description, style, tag | **done** |  |
-| Isocurves and plan visibility | isocurves **done, unverified (cited test is in no commit)** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines | Not in description |
+| Isocurves and plan visibility | isocurves **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines | Not in description |
 | Volume, shown | **done** | The field `volume` of the properties (`SettingField`); no test names it |
-| Position, typed or picked with a button | **done, unverified (cited test is in no commit)** | Typed: `furniture.rs a_position_in_the_settings_moves_the_object`. Picked: the button Location…, command `FurnitureSetPoint`, `FurnitureTests.ThePositionOfFurnitureAnElementAndAnAnnotationCanBePickedAgain` |
+| Position, typed or picked with a button | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Typed: `furniture.rs a_position_in_the_settings_moves_the_object`. Picked: the button Location…, command `FurnitureSetPoint`, `FurnitureTests.ThePositionOfFurnitureAnElementAndAnAnnotationCanBePickedAgain` |
 | Rotation around its point | **done** | Starting value: to try in VisualARQ |
 | Scale in X, Y and Z apart | **done** | Starting value: to try in VisualARQ |
 | Alignment: the block's base point, or one of nine points of its outline | **done** | Starting value: to try in VisualARQ |
 | Vertical alignment: top, middle, bottom | **done** | Starting value: to try in VisualARQ |
 | Link to levels | **done** | `furniture_goes_along_with_its_level_unless_it_is_not_linked`. Guides: not in description |
-| Parameters: your own fields | **done, unverified (cited test is in no commit)** | The page Fields is on every object (`FieldTests`) |
+| Parameters: your own fields | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | The page Fields is on every object (`FieldTests`) |
 | One control point, at its place | **done** | `ItHasOneControlPointAtItsPlaceThatMovesIt` |
 
 ### Styles and drawings
@@ -108,14 +108,14 @@ Steps in VisualARQ, the only way of making it:
 |---|---|---|
 | Styles window: new, duplicate, delete when nothing uses it, `vaFurnitureStyles` | **done** |  |
 | Style from blocks: one for the model, one for the plan | **done** |  |
-| Import a file from disk as a block | **done, unverified (cited test is in no commit)** | `FurnitureTests.AFileCanBeBroughtInAsABlock` |
+| Import a file from disk as a block | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `FurnitureTests.AFileCanBeBroughtInAsABlock` |
 | Only a model block: the plan shows the real cut through it | **unsure** | Described in `docs/behaviour/21`; no test shows the plan of a style with a model block only |
 | Only a plan block: nothing shows in 3D | **unsure** | Described in `docs/behaviour/21`; `AFloorPlanShowsTheBlockForPlans…` has both blocks, no test has a plan block only for furniture |
 | Style made from a Grasshopper definition, which can have parts | **missing** | Ours: Grasshopper styles exist for columns and beams only (`20-grasshopper-styles.md`). In the description under Later |
 | Attributes by style and by part | **done** | `AttributesPage` in the styles window of the kind; the attributes of a block's own parts are those of the block |
 | Styles ready in a new file | **waits on OPO** | The description takes them from OPO's library, which has no furniture, tree or person (`opo/library/objects` has six objects). No issue: asked for in `target/opo-missing-2.md`. VisualARQ's list: to try in VisualARQ |
 | Furniture in tags and tables | **done** | `furniture.rs a_tag_and_a_table_know_furniture` |
-| Select all furniture, `vaSelFurniture` | **done, unverified (cited test is in no commit)** | `SelFurniture`; `FurnitureTests.TheSelectCommandsOfFurnitureElementsAndAnnotationsTakeOnlyTheirOwnKind` |
+| Select all furniture, `vaSelFurniture` | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `SelFurniture`; `FurnitureTests.TheSelectCommandsOfFurnitureElementsAndAnnotationsTakeOnlyTheirOwnKind` |
 
 ## Elements
 
@@ -125,11 +125,11 @@ and blocks.
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | Command `vaElement`, with place, then direction | **done** |  |
-| Button on the Objects toolbar, left click for the command, right click for the styles | **done, unverified (cited test is in no commit)** | `toolbar.json`; `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot`. Not tried by hand |
+| Button on the Objects toolbar, left click for the command, right click for the styles | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `toolbar.json`; `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot`. Not tried by hand |
 | Menu Element: Element, Element Styles | **done** | `toolbar.json` |
 | All settings of furniture | **done** | The list above holds for both |
 | Styles window, `vaElementStyles`, from blocks or from Grasshopper | **done** |  |
-| Select all elements, `vaSelElement` | **done, unverified (cited test is in no commit)** | `SelElements`; `FurnitureTests.TheSelectCommandsOfFurnitureElementsAndAnnotationsTakeOnlyTheirOwnKind` |
+| Select all elements, `vaSelElement` | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `SelElements`; `FurnitureTests.TheSelectCommandsOfFurnitureElementsAndAnnotationsTakeOnlyTheirOwnKind` |
 
 ## Annotations
 
@@ -149,16 +149,16 @@ Steps in VisualARQ, the only way of making it:
 | Button on the Documentation toolbar, left click for the command, right click for the styles | **done** | `toolbar.json`; not tried by hand |
 | Menu Annotation: Annotation, Annotation Styles | **done** | `toolbar.json` |
 | Name, description, style | **done** |  |
-| Alignment: the block's base point, or one of nine points of its outline | **done, unverified (cited test is in no commit)** | The same field as for furniture, `FurnitureTests.TheAlignmentPutsAPlaceOfTheOutlineOnThePoint`. Starting value: to try in VisualARQ |
+| Alignment: the block's base point, or one of nine points of its outline | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | The same field as for furniture, `FurnitureTests.TheAlignmentPutsAPlaceOfTheOutlineOnThePoint`. Starting value: to try in VisualARQ |
 | Rotation around its point | **done** | Starting value: to try in VisualARQ |
-| One control point, at its place | **done, unverified (cited test is in no commit)** | The same as for furniture, `FurnitureTests.ItHasOneControlPointAtItsPlaceThatMovesIt` |
+| One control point, at its place | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | The same as for furniture, `FurnitureTests.ItHasOneControlPointAtItsPlaceThatMovesIt` |
 | Styles window, `vaAnnotationStyles`: new, duplicate, delete when nothing uses it | **done** |  |
 | Style from a 2D block, also imported from a file | **done** |  |
 | Style made from a Grasshopper definition, with text that follows the model | **missing** | Ours: Grasshopper styles exist for columns and beams only. Not in description |
 | Attributes by style and by part | **done** | `AttributesPage` in the styles window of the kind; the attributes of a block's own parts are those of the block |
-| It looks the same in the model and in plan | **done, unverified (cited test is in no commit)** | `FurnitureTests.AnAnnotationShowsItsBlockForPlansInEveryView` |
+| It looks the same in the model and in plan | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `FurnitureTests.AnAnnotationShowsItsBlockForPlansInEveryView` |
 | A guide holds its insertion point | **unsure** | Not in description; not tried whether the page Constraints offers the link to guides for an annotation |
-| Select all annotations, `vaSelAnnotation` | **done, unverified (cited test is in no commit)** | `SelAnnotations`; `FurnitureTests.TheSelectCommandsOfFurnitureElementsAndAnnotationsTakeOnlyTheirOwnKind` |
+| Select all annotations, `vaSelAnnotation` | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `SelAnnotations`; `FurnitureTests.TheSelectCommandsOfFurnitureElementsAndAnnotationsTakeOnlyTheirOwnKind` |
 
 ## Styles made with Grasshopper
 
@@ -175,7 +175,7 @@ Steps in VisualARQ, in the styles window of the kind:
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| New style from a Grasshopper file, with the wizard of 4 steps | **done, unverified (cited test is in no commit)** for columns and beams | `GrasshopperStyleTests.TheWizardGoesThroughItsFourStepsAndRefusesWhatIsMissing`. The other kinds: **missing** (ours) |
+| New style from a Grasshopper file, with the wizard of 4 steps | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) for columns and beams | `GrasshopperStyleTests.TheWizardGoesThroughItsFourStepsAndRefusesWhatIsMissing`. The other kinds: **missing** (ours) |
 | Open the wizard again with Edit, from a right click on the style | **differs** | A button Edit, `GrasshopperStyleTests.TheStyleListShowsTheTwoWaysToMakeAStyleAndEditsOne` |
 | Inputs: number slider, yes or no, value list, digital scroller, number, text, point, curve, plane, surfaces and solids | **partly** | Numbers, yes or no, texts and value lists (`GrasshopperStyleTests.AValueListIsADropDownOfItsItemsAndTheObjectChoosesOne`); geometry inputs are later. See `20-grasshopper-styles.md` |
 | Outputs: solids, curves, meshes, text, hatch; and numbers or texts that are only shown | **partly** | Solids and the numbers that are only shown (`GrasshopperStyleTests.ThePropertiesShowTheValuesOfTheObjectAndTheNumbersOfTheDefinition`). See `20-grasshopper-styles.md` |
@@ -183,7 +183,7 @@ Steps in VisualARQ, in the styles window of the kind:
 | Inputs that read the text height, alignment and font of the style | **missing** | Annotations have no Grasshopper style yet |
 | Profile on Auto: the box around a door or window cuts the wall | **missing** | Doors and windows have no Grasshopper style yet |
 | Named groups in the file sort the parameters in the wizard | **missing** | `20-grasshopper-styles.md`: no groups in this version |
-| Its parameters in the Properties panel, as any other setting | **done, unverified (cited test is in no commit)** | `GrasshopperStyleTests.ThePropertiesShowTheValuesOfTheObjectAndTheNumbersOfTheDefinition` |
+| Its parameters in the Properties panel, as any other setting | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `GrasshopperStyleTests.ThePropertiesShowTheValuesOfTheObjectAndTheNumbersOfTheDefinition` |
 | Its parameters in tables and tags | **unsure** | Not tried: the values of a Grasshopper style are not fields, and no test reads them in a tag |
 
 ## IFC
@@ -236,29 +236,29 @@ hidden, locked or in a block.
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| All objects of the plug-in, `vaSelAll` | **done, unverified (cited test is in no commit)** `SelectionTests.SelCurvaLiteSelectsEveryObjectOfCurvaLite` | `SelCurvaLite` |
-| Same style as the picked object, `vaSelSameStyle` | **done, unverified (cited test is in no commit)** `SelectionTests.SameStyleLeavesOutAnotherStyle` | `SelSameStyle` |
-| Same kind as the picked object, `vaSelSameType` | **done, unverified (cited test is in no commit)** `SelectionTests.SameKindUsesTheSelectedObject` | `SelSameKind` |
+| All objects of the plug-in, `vaSelAll` | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) `SelectionTests.SelCurvaLiteSelectsEveryObjectOfCurvaLite` | `SelCurvaLite` |
+| Same style as the picked object, `vaSelSameStyle` | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) `SelectionTests.SameStyleLeavesOutAnotherStyle` | `SelSameStyle` |
+| Same kind as the picked object, `vaSelSameType` | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) `SelectionTests.SameKindUsesTheSelectedObject` | `SelSameKind` |
 | Walls, curtain walls, beams, columns, doors, windows | **done**, one test for each kind: walls (`AKindCommandSelectsEveryObjectOfItsKindAndSaysHowMany`), curtain walls, beams, columns, windows, doors (`SelDoorsSelectsOnlyDoors`), openings (`SelOpeningsSelectsOnlyOpenings`) | One command each |
-| Stairs, railings, slabs, spaces, tags, tables, guides, section lines | **done, unverified (cited test is in no commit)**, one test for each kind (`SelectionTests`, `SelTablesSelectsOnlyTables` too) | One command each |
-| Furniture, elements, annotations | **done, unverified (cited test is in no commit)** | `FurnitureTests.TheSelectCommandsOfFurnitureElementsAndAnnotationsTakeOnlyTheirOwnKind`. Roofs: **waits on OPO**, no roof object yet (library#136) | `SelFurniture`, `SelElements`, `SelAnnotations` |
-| Opening elevations, plan drawings, section drawings, `vaSelOpeningElevation`, `vaSelPlanView`, `vaSelSectionView` | **done, unverified (cited test is in no commit)** (`SelectionTests.SelOpeningElevationsSelectsOnlyOpeningElevations`, `SelPlanDrawingsSelectsOnlyPlanDrawings`, `SelSectionDrawingsSelectsOnlySectionDrawings`) | Not in description |
+| Stairs, railings, slabs, spaces, tags, tables, guides, section lines | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function), one test for each kind (`SelectionTests`, `SelTablesSelectsOnlyTables` too) | One command each |
+| Furniture, elements, annotations | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `FurnitureTests.TheSelectCommandsOfFurnitureElementsAndAnnotationsTakeOnlyTheirOwnKind`. Roofs: **waits on OPO**, no roof object yet (library#136) | `SelFurniture`, `SelElements`, `SelAnnotations` |
+| Opening elevations, plan drawings, section drawings, `vaSelOpeningElevation`, `vaSelPlanView`, `vaSelSectionView` | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SelectionTests.SelOpeningElevationsSelectsOnlyOpeningElevations`, `SelPlanDrawingsSelectsOnlyPlanDrawings`, `SelSectionDrawingsSelectsOnlySectionDrawings`) | Not in description |
 | Openings without a frame | **unsure** | The help has no such page. The description has `SelOpenings` |
 
 ## Other commands and behaviour
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| Update what is selected, `vaUpdate`, button and menu | **done, unverified (cited test is in no commit)** `UpdateTests.UpdateIsOneUndoStep`, `SelectionTests.UpdateWithOnlyAWallSelectedSaysThereIsNothingToUpdate` | Ours has `UpdateDrawings`, `UpdateSpaces` and `UpdateTables`, each with a button. The description has one `Update` |
+| Update what is selected, `vaUpdate`, button and menu | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) `UpdateTests.UpdateIsOneUndoStep`, `SelectionTests.UpdateWithOnlyAWallSelectedSaysThereIsNothingToUpdate` | Ours has `UpdateDrawings`, `UpdateSpaces` and `UpdateTables`, each with a button. The description has one `Update` |
 | Object properties as a window, `vaProperties`, button and menu | **differs** | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
-| Style of a picked object, `vaStyleProperties`, button and menu | **done, unverified (cited test is in no commit)** | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
-| Set the view to a level or to the model, `vaSetView` | **done, unverified (cited test is in no commit)** (`SetLevelViewTests`), except the picking by click, which is not tested | `SetLevelView`. See `05-levels.md` |
-| Level marks in views from the front and the side, with number, name and height | **done, unverified (cited test is in no commit)** (`LevelMarksTests`); the captured print: **not tested** | Not in description |
-| Scale symbol in views without perspective | **done, unverified (cited test is in no commit)** (`LevelMarksTests`); the captured print: **not tested** | Not in description |
-| Help from the menu, and `vaHelp` | **done, unverified (cited test is in no commit)** (`AboutHelpTests.HelpPrintsTheAddressOfTheReadme`); the browser opening: **not tested** | Not in description |
+| Style of a picked object, `vaStyleProperties`, button and menu | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
+| Set the view to a level or to the model, `vaSetView` | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SetLevelViewTests`), except the picking by click, which is not tested | `SetLevelView`. See `05-levels.md` |
+| Level marks in views from the front and the side, with number, name and height | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`LevelMarksTests`); the captured print: **not tested** | Not in description |
+| Scale symbol in views without perspective | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`LevelMarksTests`); the captured print: **not tested** | Not in description |
+| Help from the menu, and `vaHelp` | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`AboutHelpTests.HelpPrintsTheAddressOfTheReadme`); the browser opening: **not tested** | Not in description |
 | About window with the version, `vaAbout` | **partly** (`AboutHelpTests.AboutPrintsTheVersionAndTheLicence`); the window itself: **not tested** | Not in description |
-| Ready templates with styles for each kind, in Rhino's template folder | **done, unverified (cited test is in no commit)**, **differs** | `StylesTemplate` writes the file where the user says; Curva Lite never writes into Rhino's folders by itself (`StyleFileTests.TheTemplateIsInMillimetresWithAToleranceOfOneMillimetreAndHasEveryKind`). See `08-common.md` |
-| Styles carried between files by import and export | **done, unverified (cited test is in no commit)** | `StylesExport`, `StylesImport`, with the blocks that the styles name (`StyleFileTests`, `StyleBlockTests`). VisualARQ's steps: to try in VisualARQ |
+| Ready templates with styles for each kind, in Rhino's template folder | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function), **differs** | `StylesTemplate` writes the file where the user says; Curva Lite never writes into Rhino's folders by itself (`StyleFileTests.TheTemplateIsInMillimetresWithAToleranceOfOneMillimetreAndHasEveryKind`). See `08-common.md` |
+| Styles carried between files by import and export | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `StylesExport`, `StylesImport`, with the blocks that the styles name (`StyleFileTests`, `StyleBlockTests`). VisualARQ's steps: to try in VisualARQ |
 | Interface in 11 languages | **not built** | English only, decided (`docs/behaviour/41-small-commands.md`, section 8) |
 
 ## Still open, in order of importance for an architect

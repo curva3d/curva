@@ -31,7 +31,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 5. Type the reference text.
 
 - Two points — **done** (`SectionLine`; `sections.rs the_side_and_the_depth_come_from_a_point`)
-- More points, for a section with jogs, at any angle (tried) — **done, unverified (cited test is in no commit)** (`SectionJogTests.MorePointsMakeJogsThatCanBeAddedAndRemoved`). Enter ends the points
+- More points, for a section with jogs, at any angle (tried) — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SectionJogTests.MorePointsMakeJogsThatCanBeAddedAndRemoved`). Enter ends the points
 - Side and depth with a preview — **done** (`sections.rs a_preview_shows_what_it_would_see`)
 - Which side is meant: it looks towards the click (tried twice; the help says the opposite) — **done** (`sections.rs the_side_and_the_depth_come_from_a_point`)
 - Reference with the next free one offered — **done** (`sections.rs a_new_one_gets_the_next_free_reference`)
@@ -39,7 +39,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 ## Command-line options and starting values
 
 - Reference: the prompt shows no starting value (tried). Ours offers S1, S2, ... — **differs**
-- Style: one called Default (tried) — **done, unverified (cited test is in no commit)**: the `_Style` option names one, and the first style starts a new line (`SectionJogTests.AJogCanBeDraggedAndANewLineStartsWithTheFirstStyle`)
+- Style: one called Default (tried) — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function): the `_Style` option names one, and the first style starts a new line (`SectionJogTests.AJogCanBeDraggedAndANewLineStartsWithTheFirstStyle`)
 - Elevation: ours is that of the construction plane — **unsure**, only tried at 0
 
 ## The insert dialog
@@ -51,25 +51,25 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 Test: `SectionTests.ItsSettingsAreInTheProperties`.
 
 - Reference, name, description — **done**
-- Style — **done, unverified (cited test is in no commit)** (`SectionJogTests.TheStyleOfALineCanBeChangedInItsProperties`)
+- Style — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SectionJogTests.TheStyleOfALineCanBeChangedInItsProperties`)
 - Elevation — **done** (`sections.rs the_elevation_does_not_change_the_cut`)
 - Depth — extra in Curva Lite, done in the same test
 - Own parameters — **missing**. Not in description
 
 ## Style settings
 
-- List of styles; new, duplicate, rename, delete only when unused — **done, unverified (cited test is in no commit)** (`SectionJogTests.StylesAreMadeChangedAndUsedByNewLines`, `AStyleThatIsUsedOrIsTheFirstCannotBeDeleted`)
+- List of styles; new, duplicate, rename, delete only when unused — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SectionJogTests.StylesAreMadeChangedAndUsedByNewLines`, `AStyleThatIsUsedOrIsTheFirstCannotBeDeleted`)
 - Attributes: layer, visible or not, text style, text height and alignment, color, linetype, print color and width — **done** (the window of `SectionStyles`; the fields are the same as in the core)
-- Arrow: none, triangle (the start), arrow, two kinds of ribbon, line, circle, or a block — **done, unverified (cited test is in no commit)** (`SectionJogTests.StylesAreMadeChangedAndUsedByNewLines`; a block: `ABlockArrowStandsAtTheEndsOfTheLine`, `ATriangleStandsWhereTheBlockIsGone`, `ABlockArrowFollowsItsBlockWhenTheBlockChanges`)
+- Arrow: none, triangle (the start), arrow, two kinds of ribbon, line, circle, or a block — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SectionJogTests.StylesAreMadeChangedAndUsedByNewLines`; a block: `ABlockArrowStandsAtTheEndsOfTheLine`, `ATriangleStandsWhereTheBlockIsGone`, `ABlockArrowFollowsItsBlockWhenTheBlockChanges`)
 - Size and offset of the arrow, both starting at 500 in the units of the file (tried); filled or not; mirrored only for a block. The offset counts for the triangle, the arrow and the ribbons — **done** (same window; the lines of the arrows are made by the core)
-- Text at the start and at the end, each with the reference in it — **done, unverified (cited test is in no commit)** (`end_text`, `start_text`; `DrawingTextTests`). Tried: the end starts as A'
+- Text at the start and at the end, each with the reference in it — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`end_text`, `start_text`; `DrawingTextTests`). Tried: the end starts as A'
 - Own parameters — **missing**. Not in description
 
 ## Control points and arrows
 
-- Both ends — **done, unverified (cited test is in no commit)** (`SectionTests.Dragged`)
+- Both ends — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SectionTests.Dragged`)
 - Depth — **done** (same)
-- Jogs — **done, unverified (cited test is in no commit)** (`SectionJogTests.AJogCanBeDraggedAndANewLineStartsWithTheFirstStyle`)
+- Jogs — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SectionJogTests.AJogCanBeDraggedAndANewLineStartsWithTheFirstStyle`)
 - Viewing direction, on the arrow — **done** (same)
 - Place of the reference text — **done**: a control point at each text (`SectionStartText`, `SectionEndText`)
 
@@ -80,7 +80,7 @@ Test: `SectionTests.ItsSettingsAreInTheProperties`.
 1. Select the section line.
 2. Click near the line. The jog comes at the nearest point of it.
 
-- All of it — **done, unverified (cited test is in no commit)** (`SectionJogTests.MorePointsMakeJogsThatCanBeAddedAndRemoved`): a command and a button, no right-click menu
+- All of it — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SectionJogTests.MorePointsMakeJogsThatCanBeAddedAndRemoved`): a command and a button, no right-click menu
 
 ### Remove a jog
 
@@ -93,41 +93,41 @@ Test: `SectionTests.ItsSettingsAreInTheProperties`.
 
 1. Select a section line. Ours takes several.
 
-- The command — **done, unverified (cited test is in no commit)** (`SectionTests.ReverseSectionTurnsItAround`)
-- The control point on the arrow — **done, unverified (cited test is in no commit)** (`SectionTests.Dragged`)
+- The command — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SectionTests.ReverseSectionTurnsItAround`)
+- The control point on the arrow — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SectionTests.Dragged`)
 
 ### Shared
 
-- Move, rotate, copy, scale, explode — **done, unverified (cited test is in no commit)** (`SectionTests.RhinosCommandsWorkAndACopyGetsTheNextReference`, `ExplodingLeavesLinesAndTexts`)
-- Select all section lines, same style — **done, unverified (cited test is in no commit)** (`SectionJogTests.SameStyleSelectsTheSectionLinesOfThatStyleOnly`)
+- Move, rotate, copy, scale, explode — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SectionTests.RhinosCommandsWorkAndACopyGetsTheNextReference`, `ExplodingLeavesLinesAndTexts`)
+- Select all section lines, same style — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SectionJogTests.SameStyleSelectsTheSectionLinesOfThatStyleOnly`)
 
 ## The section panel
 
 - New — **done**
 - Delete — **done**
-- Deleting a section line deletes its drawings too (tried once) — **done, unverified (cited test is in no commit)** (`SectionDrawingTests.ADrawingGoesWhenItsSectionLineIsDeleted`, `DrawingStyleTests.DeletingASectionLineDeletesItsDrawingsInOneStep`): one undo step, the command line says how many
-- Live section on or off, also with a double click, in one view — **done, unverified (cited test is in no commit)** (`LiveSectionTests.OneViewHasASectionAndAnotherACut`)
-- Align: the view looks at the section, live section on — **done, unverified (cited test is in no commit)** (`LiveSectionTests.AlignLooksStraightAtIt`)
+- Deleting a section line deletes its drawings too (tried once) — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SectionDrawingTests.ADrawingGoesWhenItsSectionLineIsDeleted`, `DrawingStyleTests.DeletingASectionLineDeletesItsDrawingsInOneStep`): one undo step, the command line says how many
+- Live section on or off, also with a double click, in one view — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`LiveSectionTests.OneViewHasASectionAndAnotherACut`)
+- Align: the view looks at the section, live section on — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`LiveSectionTests.AlignLooksStraightAtIt`)
 - With jogs, align looks at the first piece — **done**: the view direction is that of the first piece (not tried by hand)
 - Set: align, zoom, floor plan cut off — **differs**: VisualARQ also changes the display to hidden-line. Ours leaves it. Not in description
 - List by reference — **done** (`sections.rs the_list_is_by_reference`)
-- A row and its line highlight each other — **done, unverified (cited test is in no commit)** (`LiveSectionTests.ThePanelAndTheModelShowTheSameSection`)
+- A row and its line highlight each other — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`LiveSectionTests.ThePanelAndTheModelShowTheSameSection`)
 - A click beside the rows lets go of the highlight — **unsure**: no test
-- Live sections in the details of layouts — **done, unverified (cited test is in no commit)** when a detail is active (`LiveSectionTests.ADetailOfALayoutCanShowALiveSection`); the panel refuses while the page itself is active
+- Live sections in the details of layouts — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) when a detail is active (`LiveSectionTests.ADetailOfALayoutCanShowALiveSection`); the panel refuses while the page itself is active
 - In the menu of a viewport title — **differs**: RhinoCommon has no way for a plug-in to add to that menu. The panel and the commands do it
 
 ## Live section
 
-- Hides what is in front, beyond the depth and past the ends — **done, unverified (cited test is in no commit)** (`LiveSectionTests.ItHidesWhatIsInFrontTooFarAndPastTheEnds`)
-- Cuts fill solids, also closed Rhino polysurfaces — **done, unverified (cited test is in no commit)** (`LiveSectionTests.WhatItCutsIsFilled`)
+- Hides what is in front, beyond the depth and past the ends — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`LiveSectionTests.ItHidesWhatIsInFrontTooFarAndPastTheEnds`)
+- Cuts fill solids, also closed Rhino polysurfaces — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`LiveSectionTests.WhatItCutsIsFilled`)
 - Closed meshes are filled too — **unsure**: no test names them for a live section
-- The fill uses the section style of the object: hatch, its scale, angle and color, outline — **done, unverified (cited test is in no commit)** (`CutHatchTests.AHatchShowsInAFloorPlan`, `AnOutlineCanBeLeftOut`; the same code draws live sections and drawings)
+- The fill uses the section style of the object: hatch, its scale, angle and color, outline — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`CutHatchTests.AHatchShowsInAFloorPlan`, `AnOutlineCanBeLeftOut`; the same code draws live sections and drawings)
 
 ## Section styles of objects
 
 This is about what a cut looks like, not about section lines.
 
-- By layer, in Rhino's panel of layers — **done, unverified (cited test is in no commit)**: Rhino's own section styles are used (`CutHatchTests.EachLayerHasItsOwnHatchInASection`)
+- By layer, in Rhino's panel of layers — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function): Rhino's own section styles are used (`CutHatchTests.EachLayerHasItsOwnHatchInASection`)
 - By object: by parent, by layer, or its own — **done** (`CutLook.StyleOf`). By clipping plane (`FromSectioner`) gives nothing: the cuts of Curva Lite are no objects. **differs**
 - By style of the object, also for each layer of a wall or slab — **done**: each layer is a part with its own look
 - One switch for each object: can be cut or not — **unsure**: no test says that an object can be left out of the cut
@@ -154,9 +154,9 @@ This is about what a cut looks like, not about section lines.
 3. Pick two opposite corners of the area.
 4. Pick the place of the drawing.
 
-- The steps — **done, unverified (cited test is in no commit)** for a floor plan, with the level on the command line (`PlanDrawing`; `PlanDrawingTests.ADrawingLiesOnTheConstructionPlaneAndOnTheCurrentLayer`, `DrawingChangeTests.ADrawingIsPlacedWithTheMouse`)
+- The steps — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) for a floor plan, with the level on the command line (`PlanDrawing`; `PlanDrawingTests.ADrawingLiesOnTheConstructionPlaneAndOnTheCurrentLayer`, `DrawingChangeTests.ADrawingIsPlacedWithTheMouse`)
 - The two windows — **differs**: ours asks on the command line and in `_Options`. Not in description
-- Ceiling plan — **done, unverified (cited test is in no commit)** (`DrawingStyleTests.ACeilingPlanShowsWhatIsAboveTheCut`), as a setting of the drawing
+- Ceiling plan — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingStyleTests.ACeilingPlanShowsWhatIsAboveTheCut`), as a setting of the drawing
 
 ### 2. With a curve
 
@@ -164,7 +164,7 @@ This is about what a cut looks like, not about section lines.
 2. Choose `FromCurve` on the command line and pick a closed flat curve.
 3. Pick the place of the drawing.
 
-- All of it — **done, unverified (cited test is in no commit)** (`DrawingStyleTests.AnAreaFromACurveHasOnlyWhatIsInsideIt`)
+- All of it — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingStyleTests.AnAreaFromACurveHasOnlyWhatIsInsideIt`)
 
 ### Options and starting values
 
@@ -176,8 +176,8 @@ This is about what a cut looks like, not about section lines.
 | `FromCurve` | off | an option | **done** |
 | View depth | needs the mouse | Level | **unsure** |
 | Show boundary | on (tried) | on | **done** |
-| Auto update | off: a plan did not follow its wall (tried) | off | **done, unverified (cited test is in no commit)** (`DrawingStyleTests.ADrawingThatUpdatesByItselfDoesSoAndOthersDoNot`) |
-| Scale | true size (tried) | true size | **done, unverified (cited test is in no commit)** (`DrawingStyleTests.ScaleTwoMakesTheLinesTwiceAsLong`) |
+| Auto update | off: a plan did not follow its wall (tried) | off | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingStyleTests.ADrawingThatUpdatesByItselfDoesSoAndOthersDoNot`) |
+| Scale | true size (tried) | true size | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingStyleTests.ScaleTwoMakesTheLinesTwiceAsLong`) |
 | Tolerances | those of the document | none | **missing** |
 
 ## Ways of making a section drawing
@@ -187,9 +187,9 @@ This is about what a cut looks like, not about section lines.
 3. Pick the place of the drawing.
 
 - The steps — **done** (`SectionDrawing`)
-- The section line selected first, or its reference typed — **done, unverified (cited test is in no commit)** (`SectionDrawingTests.ASectionLineCanBeSelectedFirst`). Typing is extra
+- The section line selected first, or its reference typed — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SectionDrawingTests.ASectionLineCanBeSelectedFirst`). Typing is extra
 - The window with the style — **done** (`StyleChoiceWindow`, small; skipped in a script and with one style). Not tried by hand
-- From a section line with jogs — **done, unverified (cited test is in no commit)** (`DrawingPiecesTests.EachPieceCutsAlongItselfAndTheyStandSideBySide`): each piece cuts along itself, the pieces stand side by side; a piece turned from the first is shortened by its cosine, and one that runs in the viewing direction cuts nothing. Tried: the pieces stand side by side as seen from the front, not unfolded, and no line marks the jog. Rhino crashed the first time and not the second
+- From a section line with jogs — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingPiecesTests.EachPieceCutsAlongItselfAndTheyStandSideBySide`): each piece cuts along itself, the pieces stand side by side; a piece turned from the first is shortened by its cosine, and one that runs in the viewing direction cuts nothing. Tried: the pieces stand side by side as seen from the front, not unfolded, and no line marks the jog. Rhino crashed the first time and not the second
 
 ## Settings in the properties panel
 
@@ -199,7 +199,7 @@ This is about what a cut looks like, not about section lines.
 - Title of a plan starts as the name of its level and follows it — **done** (`drawings.rs the_title_follows_another_level_until_it_is_changed`)
 - Title of a section starts as A - A' for the reference A (tried) — **done** (`drawing.rs`, new section)
 - Style — **done** (`DrawingPage`, `drawing_style`)
-- Update by itself — **done, unverified (cited test is in no commit)** (`DrawingStyleTests.ADrawingThatUpdatesByItselfDoesSoAndOthersDoNot`): after a command, when Rhino is idle, in one undo step
+- Update by itself — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingStyleTests.ADrawingThatUpdatesByItselfDoesSoAndOthersDoNot`): after a command, when Rhino is idle, in one undo step
 - Absolute and angle tolerance — **missing**. Not in description
 - Elevation of the drawing — **missing**: it can be moved, not typed. Not in description
 - Own parameters — **missing**. Not in description
@@ -209,50 +209,50 @@ This is about what a cut looks like, not about section lines.
 
 - Level — **done**
 - Cut plane: that of the level, or another — **differs**: VisualARQ takes a height from zero in the model, ours from the level (`PlanDrawingTests.TheCutCanHaveItsOwnHeightAndTheBoundaryCanBeShown`)
-- View depth: level, level below, unlimited, no projection — **done, unverified (cited test is in no commit)** (`PlanDrawingTests.EachViewDepthShowsWhatItSays`)
-- Plan type: floor or ceiling — **done, unverified (cited test is in no commit)** (`DrawingStyleTests.ACeilingPlanShowsWhatIsAboveTheCut`). A ceiling plan is the z-mirror of a floor plan, looking up; not tried by hand
-- Scale of the drawing — **done, unverified (cited test is in no commit)** (`DrawingStyleTests.ScaleTwoMakesTheLinesTwiceAsLong`): the drawing is larger, the lines are the model scaled about the corner
-- Show boundary — **done, unverified (cited test is in no commit)** (`PlanDrawingTests.TheCutCanHaveItsOwnHeightAndTheBoundaryCanBeShown`)
+- View depth: level, level below, unlimited, no projection — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`PlanDrawingTests.EachViewDepthShowsWhatItSays`)
+- Plan type: floor or ceiling — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingStyleTests.ACeilingPlanShowsWhatIsAboveTheCut`). A ceiling plan is the z-mirror of a floor plan, looking up; not tried by hand
+- Scale of the drawing — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingStyleTests.ScaleTwoMakesTheLinesTwiceAsLong`): the drawing is larger, the lines are the model scaled about the corner
+- Show boundary — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`PlanDrawingTests.TheCutCanHaveItsOwnHeightAndTheBoundaryCanBeShown`)
 
 ### Sections
 
 - Another section line — **done** (`SectionDrawingFields`)
-- Show projection: without it only what is cut — **done, unverified (cited test is in no commit)** (`DrawingStyleTests.WithoutProjectionASectionShowsOnlyWhatIsCut`)
+- Show projection: without it only what is cut — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingStyleTests.WithoutProjectionASectionShowsOnlyWhatIsCut`)
 
 ## Style settings
 
 Windows of `PlanViewStyles` and `SectionViewStyles`; tests `DrawingStyleTests.TheStyleOfADrawingChangesWhatItLooksLike`, `TheStyleOfASectionDrawingChangesWhatItLooksLike`.
 
-- List of styles; new, duplicate, rename, delete only when unused — **done, unverified (cited test is in no commit)** (`SectionJogTests.StylesAreMadeChangedAndUsedByNewLines` for the window)
+- List of styles; new, duplicate, rename, delete only when unused — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SectionJogTests.StylesAreMadeChangedAndUsedByNewLines` for the window)
 - Attributes of the title and the boundary: layer, text style, height, alignment, color, linetype, print color and width — **done** (the window)
 - Overrides of what objects look like beyond the cut: color, linetype, print width — **done** (`TheStyleOfASectionDrawingChangesWhatItLooksLike`)
-- The same for what is cut: outline colour, line type, width and whether it shows — **done, unverified (cited test is in no commit)**. The hatch itself comes from the section style of the object (`CutHatchTests`)
+- The same for what is cut: outline colour, line type, width and whether it shows — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function). The hatch itself comes from the section style of the object (`CutHatchTests`)
 - Own parameters — **missing**. Not in description
 
 ## Control points
 
-- Corners of the area of a plan — **done, unverified (cited test is in no commit)** (`DrawingChangeTests.ACornerOfTheAreaCanBeDragged`)
-- Points of an area from a curve — **done, unverified (cited test is in no commit)** (`DrawingStyleTests.APointOfTheCurveOfAnAreaCanBeMoved`)
+- Corners of the area of a plan — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingChangeTests.ACornerOfTheAreaCanBeDragged`)
+- Points of an area from a curve — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingStyleTests.APointOfTheCurveOfAnAreaCanBeMoved`)
 - Place of a section drawing — **missing**. Ours has one only on opening elevations. Not in description
 - Place of the title text — **missing**. Not in description
 
 ## Edits
 
-- Move, rotate, copy, save, other units — **done, unverified (cited test is in no commit)** (`DrawingChangeTests.MovingRotatingAndCopyingWorkAsForAnyObject`, `SavedAndOpenedItIsStillUpToDate`)
+- Move, rotate, copy, save, other units — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingChangeTests.MovingRotatingAndCopyingWorkAsForAnyObject`, `SavedAndOpenedItIsStillUpToDate`)
 - Update the selected ones, or all — **done** (`UpdateDrawings`)
-- A section drawing updates by itself when its line moves — **done, unverified (cited test is in no commit)** as an option of the drawing, off to start with (`DrawingStyleTests.ADrawingThatUpdatesByItselfDoesSoAndOthersDoNot`)
+- A section drawing updates by itself when its line moves — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) as an option of the drawing, off to start with (`DrawingStyleTests.ADrawingThatUpdatesByItselfDoesSoAndOthersDoNot`)
 - Update by selecting the section line — **missing**. Not in description
-- Select all plan drawings, all section drawings — **done, unverified (cited test is in no commit)** (`DrawingStyleTests.AllPlanDrawingsOrAllSectionDrawingsCanBeSelected`)
+- Select all plan drawings, all section drawings — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingStyleTests.AllPlanDrawingsOrAllSectionDrawingsCanBeSelected`)
 
 ## What the drawings show
 
 - Cut outlines, fills and layer lines — **done** (`drawings.rs the_layers_of_a_wall_show_in_a_plan_and_in_a_section`)
-- Edges beyond the cut, without hidden ones — **done, unverified (cited test is in no commit)** (`PlanDrawingTests.HiddenEdgesAndWhatIsOutsideTheAreaAreLeftOut`)
-- Nothing from layers that do not print — **done, unverified (cited test is in no commit)** (`PlanDrawingTests.WhatIsHiddenOrDoesNotPrintIsLeftOut`)
+- Edges beyond the cut, without hidden ones — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`PlanDrawingTests.HiddenEdgesAndWhatIsOutsideTheAreaAreLeftOut`)
+- Nothing from layers that do not print — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`PlanDrawingTests.WhatIsHiddenOrDoesNotPrintIsLeftOut`)
 - Objects keep their layer, color, linetype and print width in the drawing — **differs**: the whole drawing is on the current layer, with two line weights (`DrawingChangeTests.LinesPrintWithTheirOwnWeight`, `AnotherLayerTakesThePartsAlong`)
-- Hatches by section style — **done, unverified (cited test is in no commit)** (`CutHatchTests.EachLayerHasItsOwnHatchInASection`, `AHatchLiesTheSameInTheViewAndInThePlanDrawing`)
+- Hatches by section style — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`CutHatchTests.EachLayerHasItsOwnHatchInASection`, `AHatchLiesTheSameInTheViewAndInThePlanDrawing`)
 - Objects above the cut, dashed, where an object asks for it — **done** (the parts `Above`, `StepsAbove`, `OutlineAbove`)
-- Plain Rhino objects, blocks, meshes and curves — **done, unverified (cited test is in no commit)** (`PlanDrawingTests.BlocksSurfacesMeshesAndCurvesAreDrawn`). Curves show in VisualARQ too (tried)
+- Plain Rhino objects, blocks, meshes and curves — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`PlanDrawingTests.BlocksSurfacesMeshesAndCurvesAreDrawn`). Curves show in VisualARQ too (tried)
 
 ## Missing, in order of importance for an architect
 

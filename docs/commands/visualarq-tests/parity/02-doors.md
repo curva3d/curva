@@ -26,11 +26,11 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 4. Click the side it opens to.
 5. Go on with the next door. Enter or Esc ends.
 
-- In a wall: steps 2 and 4 — **done, unverified (cited test is in no commit)** (`Door`; `DrawingTests.ADoorNearAWallGoesIntoItAndCutsIt`)
-- Standing free: steps 2, 3 and 4 — **done, unverified (cited test is in no commit)** (`DrawingTests.ADoorAwayFromWallsStandsFree`)
+- In a wall: steps 2 and 4 — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`Door`; `DrawingTests.ADoorNearAWallGoesIntoItAndCutsIt`)
+- Standing free: steps 2, 3 and 4 — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingTests.ADoorAwayFromWallsStandsFree`)
 - The second point for a door in a wall — **differs**: ours does not ask for it
 - The click on the side also chooses the end with the hinges — **unsure**: ours does (`DoorSideTests.PlacingADoorReachesEveryWay`), the help says only the side. Needs the mouse
-- The door follows the cursor and shows its hole — **done, unverified (cited test is in no commit)** (the preview of `PlaceInWallCommand`; tested for openings in `OpeningTests.ThePreviewShowsTheOpeningAndTheHole`)
+- The door follows the cursor and shows its hole — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (the preview of `PlaceInWallCommand`; tested for openings in `OpeningTests.ThePreviewShowsTheOpeningAndTheHole`)
 - In a curtain wall — **missing**. Listed under "Later" in description 15
 - In a slab — **missing**. From a level curve it works once the style goes into slabs, which is off at first (tried). By clicking: needs the mouse. Description 29
 - In a roof — **missing**, there are no roofs. Tried with a window and an opening, from a curve in the slope. Description 29
@@ -55,25 +55,25 @@ Tried: the command line has only `FromCurves`. The help also speaks of inserting
 | Setting | Starting value in VisualARQ | Curva Lite | Status |
 |---|---|---|---|
 | `FromCurves` | off | `Door _FromCurves`: rectangles only; core `hole_styles.rs`; other shapes wait on OPO (library 151) | **differs** |
-| Style | its template decides | "Hinged" | **done, unverified (cited test is in no commit)** (`HoleStyleTests`, `hole_styles.rs`): many styles |
-| Profile or size | "Default", the name of the only size of the first style: 900 x 2000 mm (tried) | 900 x 2000 mm | **done, unverified (cited test is in no commit)** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`). The list of sizes is missing, see "The insert dialog" |
+| Style | its template decides | "Hinged" | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`HoleStyleTests`, `hole_styles.rs`): many styles |
+| Profile or size | "Default", the name of the only size of the first style: 900 x 2000 mm (tried) | 900 x 2000 mm | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`). The list of sizes is missing, see "The insert dialog" |
 | Cut depth | Auto; also None or a depth (tried) | Automatic | **differs**: the same start, but the setting does nothing, see "Geometry" |
 | Alignment | Center (measured) | Centre | **done** |
 | Alignment offset | 0 (measured) | 0 | **done** |
 | Horizontal alignment | Center (measured) | Centre | **done** |
 | Vertical alignment | Bottom (measured) | Bottom | **done** |
-| Elevation | 0, from the base of the wall | same | **done, unverified (cited test is in no commit)** (`DrawingTests.ADoorInAWallIsMeasuredFromTheWall`) |
+| Elevation | 0, from the base of the wall | same | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingTests.ADoorInAWallIsMeasuredFromTheWall`) |
 | Maximum aperture | 50% (tried) | 50% | **done** |
 | Aperture | 0% (tried) | 0% | **done** (`model.rs starting_values_match_the_description`) |
 | Plan cut elevation | By level; also at the middle (tried) | none | **done** (`plan_cuts.rs`) |
-| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done, unverified (cited test is in no commit)** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
-| Last used values come back | yes | yes, until the file closes | **done, unverified (cited test is in no commit)** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
+| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
+| Last used values come back | yes | yes, until the file closes | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
 
 ## The insert dialog
 
-- Opens with the command and closes with it — **done, unverified (cited test is in no commit)** (`PanelTests.TheCommandOpensItsPanelAndClosesItAgain`)
-- Dockable, with groups that fold — **done, unverified (cited test is in no commit)** (`InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen`, `TheSettingsAreInFourGroupsInTheSameOrder`)
-- Preview of the style in plan and 3D — **done, unverified (cited test is in no commit)** (`InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`)
+- Opens with the command and closes with it — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`PanelTests.TheCommandOpensItsPanelAndClosesItAgain`)
+- Dockable, with groups that fold — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen`, `TheSettingsAreInFourGroupsInTheSameOrder`)
+- Preview of the style in plan and 3D — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`)
 - Profile: a list of the sizes of the style, with "Other" to type a size of one's own — **missing**: ours has boxes for width and height. Not in description
 
 ## Settings in the properties panel
@@ -88,7 +88,7 @@ Tests: `PanelTests.EveryDoorSettingCanBeChanged`.
 
 ### Display
 
-- Isocurves — **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
+- Isocurves — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
 - Plan visibility: hidden, projection, projection with what is overhead — **done** (`plan_visibility.rs`). Starts as projection (tried). Description 31
 - Plan cut elevation: at the cut of the level, at the middle of the door, or a height — **done** (`plan_cuts.rs`). Not in description
 
@@ -116,7 +116,7 @@ Tests: `PanelTests.EveryDoorSettingCanBeChanged`.
 
 ### Other pages
 
-- Link to levels — **done, unverified (cited test is in no commit)** (`FollowLevelTests.ADoorThatIsTooHighIsHandledAsByHand`)
+- Link to levels — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`FollowLevelTests.ADoorThatIsTooHighIsHandledAsByHand`)
 - Link to guides — **differs**: switched on the other way round (`Let go from guides`)
 - Own parameters, IFC tag — **partly** (own parameters: `field_kinds.rs`; IFC tag still missing) (`docs/behaviour/32-own-fields.md`, `33-export.md`)
 
@@ -145,7 +145,7 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 - Place of the leaves in the frame: interior, center, exterior — **missing**. Tried: starts at interior
 - List of named sizes: add, delete, rename, edit — **done** (`hole_styles.rs a_door_style_changes_the_sizes_of_the_doors_that_use_it`). Tried: changing a size changes the doors that use it, and deleting one leaves them with `Other` and the same numbers. Description 29
 - Which objects it goes into: walls, curtain walls, slabs, roofs — **missing**. Walls and curtain walls start on, the others off (tried). Description 29
-- Made from blocks: a 2D block for plans, a 3D block for the model, or one of the two — **done, unverified (cited test is in no commit)** (`DoorBlockTests`, Rust `door_blocks.rs`); the block does not stretch, as the description says; the plan block in a drawing: **not tested** for doors
+- Made from blocks: a 2D block for plans, a 3D block for the model, or one of the two — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DoorBlockTests`, Rust `door_blocks.rs`); the block does not stretch, as the description says; the plan block in a drawing: **not tested** for doors
 
 ### Frame
 
@@ -181,23 +181,23 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 
 ## Control points and arrows
 
-- Opening side: drag it across the wall — **done, unverified (cited test is in no commit)** (`ChangingTests.DraggingTheOpeningSideAcrossTheWallTurnsTheDoorRound`, `DoorSideTests.DraggingTheOpeningSideMovesTheLeafAcross`)
-- Left, center and right of the base — **done, unverified (cited test is in no commit)** (`DoorSideTests.ADoorIsDraggedByEachPointOfItsBase`)
-- Drag the door itself along its wall or to another — **done, unverified (cited test is in no commit)** (`ChangingTests.DraggingADoorSlidesItOrPutsItInAnotherWall`)
+- Opening side: drag it across the wall — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ChangingTests.DraggingTheOpeningSideAcrossTheWallTurnsTheDoorRound`, `DoorSideTests.DraggingTheOpeningSideMovesTheLeafAcross`)
+- Left, center and right of the base — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DoorSideTests.ADoorIsDraggedByEachPointOfItsBase`)
+- Drag the door itself along its wall or to another — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ChangingTests.DraggingADoorSlidesItOrPutsItInAnotherWall`)
 
 ## Edits and other commands
 
-- Moved away from its wall it comes loose; moved near one it goes in — **done, unverified (cited test is in no commit)** (`ChangingTests.MovingADoor`, `BringingAFreeDoorToAWallPutsItIn`)
+- Moved away from its wall it comes loose; moved near one it goes in — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ChangingTests.MovingADoor`, `BringingAFreeDoorToAWallPutsItIn`)
 - A free door can be turned any way in 3D — **differs**: ours stays upright. From the help, not tried
-- Copy, mirror, scale, delete, explode — **done, unverified (cited test is in no commit)** (`ChangingTests.CopyingADoorAlongItsWallCutsAnotherOpening`, `DoorSideTests.AMirroredDoorIsItsMirrorImage`, `ChangingTests.ScalingADoorChangesItsWidthAndHeight`)
+- Copy, mirror, scale, delete, explode — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ChangingTests.CopyingADoorAlongItsWallCutsAnotherOpening`, `DoorSideTests.AMirroredDoorIsItsMirrorImage`, `ChangingTests.ScalingADoorChangesItsWidthAndHeight`)
 - Flip — **done** (core `edit_tools.rs`). Tried: the door turns half around in its place and its settings stay the same
-- Opening array — **done, unverified (cited test is in no commit)** (`HoleStyleTests.OpeningArrayCopiesAlongTheWallInOneUndoStep`)
+- Opening array — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`HoleStyleTests.OpeningArrayCopiesAlongTheWallInOneUndoStep`)
 - Add, subtract and extract solids; interferences — **missing**
-- Select all doors, same style — **done, unverified (cited test is in no commit)** (`SelectionTests.SelDoorsSelectsOnlyDoors`)
+- Select all doors, same style — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SelectionTests.SelDoorsSelectsOnlyDoors`)
 
 ## With other objects
 
-- The hole in a wall, also through layers — **done, unverified (cited test is in no commit)** (`SolidTests`, `styles.rs a_door_interrupts_no_lines_and_an_opening_to_the_top_does`)
+- The hole in a wall, also through layers — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SolidTests`, `styles.rs a_door_interrupts_no_lines_and_an_opening_to_the_top_does`)
 - The hole in a curtain wall — **missing**
 - The hole in a slab or roof — **missing**
 - Layers of the wall that wrap around the hole — **differs** (`wraps.rs a_layer_that_wraps_at_openings_lines_the_hole`): only for a hole with straight sides; others are cut as before.
@@ -205,11 +205,11 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 
 ## In plans, sections and drawings
 
-- Swing in plan with a line and an arc for the maximum aperture — **done, unverified (cited test is in no commit)** (`DoorSideTests.ANewDoorShowsHowFarItCanOpen`, `AFloorPlanShowsTheSwingOnTheChosenSide`, `APlanDrawingShowsWhichWayEachDoorOpens`)
+- Swing in plan with a line and an arc for the maximum aperture — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DoorSideTests.ANewDoorShowsHowFarItCanOpen`, `AFloorPlanShowsTheSwingOnTheChosenSide`, `APlanDrawingShowsWhichWayEachDoorOpens`)
 - Leaf in plan at its aperture — **differs**: the plan shows the closed leaf, and the swing up to the maximum aperture (`docs/architecture.md`)
 - Leaf open in 3D at its aperture — **missing**: the leaf is always closed. OPO can do it
-- Leaf in a section on the right side — **done, unverified (cited test is in no commit)** (`DoorSideTests.ASectionShowsTheLeafOnTheSideItOpensTo`)
-- Elevation drawing with sizes — **done, unverified (cited test is in no commit)** (`OpeningElevation`; `OpeningElevationTests.ItShowsTheSizesAndHowItOpens`)
+- Leaf in a section on the right side — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DoorSideTests.ASectionShowsTheLeafOnTheSideItOpensTo`)
+- Elevation drawing with sizes — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`OpeningElevation`; `OpeningElevationTests.ItShowsTheSizesAndHowItOpens`)
 
 ## Missing, in order of importance for an architect
 

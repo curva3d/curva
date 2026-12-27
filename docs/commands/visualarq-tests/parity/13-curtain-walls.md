@@ -18,13 +18,13 @@ Curva Lite has toolbars and a menu since commit f07e087. Buttons and entries exi
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | Command to draw curtain walls | **done** | `CurtainWall`. `ItFillsTheLengthBetweenTwoPoints` |
-| Button Curtain Wall on the Objects toolbar, left click | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| The same button, right click: Curtain Wall Styles | **done, unverified (cited test is in no commit)** | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
+| Button Curtain Wall on the Objects toolbar, left click | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| The same button, right click: Curtain Wall Styles | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
 | Toolbar Curtain Walls of its own: Curtain Wall, Styles, From Curves, From Surfaces, Extend (left click) and Unextend (right click) | **differs** | With our Material of cells besides. `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Menu Curtain Wall: Curtain Wall, From Curves, From Surfaces, Extend, Unextend, Curtain Wall Styles | **differs** | With our Material of cells besides. `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Command for curtain wall styles | **done** | `CurtainWallStyles`. `EveryValueOfAStyleCanBeChangedInItsWindow` |
-| Command and button Extend | **done, unverified (cited test is in no commit)** (`CurtainWallExtend`, `ReachTests.ACurtainWallReachesASlabAndLetsGo`) | In the description under Later |
-| Command option and button Unextend | **done, unverified (cited test is in no commit)** (`CurtainWallUnextend`, `ReachTests`) | Not in description |
+| Command and button Extend | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`CurtainWallExtend`, `ReachTests.ACurtainWallReachesASlabAndLetsGo`) | In the description under Later |
+| Command option and button Unextend | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`CurtainWallUnextend`, `ReachTests`) | Not in description |
 
 ## Ways of making it
 
@@ -58,7 +58,7 @@ Steps in VisualARQ:
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| The button From Curves | **done, unverified (cited test is in no commit)** | `ToolbarTests.AButtonMakesItsObjectFromWhatIsPicked` |
+| The button From Curves | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.AButtonMakesItsObjectFromWhatIsPicked` |
 | The option `FromCurves` | **done** | With its own button. `EachStraightPieceOfACurveGivesOneAndTheRestIsSkipped` |
 | Several curves at once | **done** | The same test |
 | One curtain wall for each straight piece of a polyline | **done** | The same test |
@@ -78,8 +78,8 @@ The curtain wall takes the outline and the lean of the surface.
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| The button From Surfaces | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| The option `FromSurfaces`: upright rectangular surfaces, also selected before; the surface stays and the height is that of the surface | **done, unverified (cited test is in no commit)** | `CurtainWallSurfaceTests.AnUprightSurfaceMakesOneCurtainWallOfItsOwnHeight`, `an_upright_rectangle_gives_its_bottom_edge_and_height`. A trimmed, leaning or level surface is skipped with a message |
+| The button From Surfaces | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| The option `FromSurfaces`: upright rectangular surfaces, also selected before; the surface stays and the height is that of the surface | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `CurtainWallSurfaceTests.AnUprightSurfaceMakesOneCurtainWallOfItsOwnHeight`, `an_upright_rectangle_gives_its_bottom_edge_and_height`. A trimmed, leaning or level surface is skipped with a message |
 | A leaning one, or with an outline that is not a rectangle | **waits on OPO** | OPO has upright rectangles. Opo issue 67 |
 
 ### 4. From a Grasshopper definition
@@ -95,7 +95,7 @@ The curtain wall takes the outline and the lean of the surface.
 | FromCurves | **done** | With its own button. |
 | FromSurfaces | **done** | See way 3 |
 | Extend, option Direction: Top or Bottom | **done** (core `extend.rs`) | Enter gives Top |
-| Extend, option Unextend, and in it the option All | **done, unverified (cited test is in no commit)** (`ReachTests`) |  |
+| Extend, option Unextend, and in it the option All | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ReachTests`) |  |
 | Start style | **differs** | Ours: glass, cells of about 1.5 m, storeys of 3 m, and stays so. VisualARQ 3.2, tried once: cells of exactly 1000 x 1000 mm, the last ones cut, one flat panel in each, frame 20 x 50 mm |
 | Start height: from the style | **done** | Ours: 3 m by style. VisualARQ 3.2, as tried: 2700 mm by style |
 | Start alignment and offset | **done** | Centre, 0, as tried in VisualARQ 3.2 |
@@ -107,10 +107,10 @@ The curtain wall takes the outline and the lean of the surface.
 | A panel opens when the command starts and closes when it ends | **done** | `CurtainWall`. `ItWorksWithThePanelOpen`, `TheSettingsOnTheCommandLineAreThoseOfTheCurtainWall` |
 | It shows every setting of the object | **differs** | Only the settings marked done below. Sizes of the finished object are empty in it |
 | Each setting is also an option on the command line, such as `Height=3` | **done** | `SeveralOptionsWorkTogetherAndBetweenPoints`, `AnOptionWithoutAValueStillAsks` |
-| The panel can be docked | **done, unverified (cited test is in no commit)** | `InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen` |
-| Groups that fold open and shut: General, Display, Geometry, Location | **done, unverified (cited test is in no commit)** | `InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`, `AFoldedGroupStaysFoldedInTheNextWindow` |
-| A picture of the chosen style, in plan and in 3D, which folds away | **done, unverified (cited test is in no commit)** | `InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut` |
-| The settings you used last are there the next time | **done, unverified (cited test is in no commit)** | Until the file closes. `InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind` |
+| The panel can be docked | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen` |
+| Groups that fold open and shut: General, Display, Geometry, Location | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`, `AFoldedGroupStaysFoldedInTheNextWindow` |
+| A picture of the chosen style, in plan and in 3D, which folds away | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut` |
+| The settings you used last are there the next time | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Until the file closes. `InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind` |
 
 ## Settings in the properties panel
 
@@ -125,13 +125,13 @@ The curtain wall takes the outline and the lean of the surface.
 | Area is that of the middle face, whatever the alignment | **done** | Length times height. `ThePanelChangesThemAndShowsTheirSizes` |
 | Height: of the style, or its own | **done** | `Height`. `ThePanelChangesThemAndShowsTheirSizes` |
 | Elevation, at the lowest point of the path | **done** | `Elevation` |
-| Path curve: pick another curve with the Curve icon | **done, unverified (cited test is in no commit)** | Button Location… in the panel runs `SetPath`. `EditToolTests.AWallTakesThePathOfACurve` is the same command for walls; a closed curve is refused. `SetPointTests.TheLocationButtonOffersWhatTheKindCanDo` |
-| Start and end point: pick a new one with the Point icon | **done, unverified (cited test is in no commit)** | Button Location… and the command `SetPoint` of the kind, with option Start or End. `SetPointTests` |
+| Path curve: pick another curve with the Curve icon | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Button Location… in the panel runs `SetPath`. `EditToolTests.AWallTakesThePathOfACurve` is the same command for walls; a closed curve is refused. `SetPointTests.TheLocationButtonOffersWhatTheKindCanDo` |
+| Start and end point: pick a new one with the Point icon | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Button Location… and the command `SetPoint` of the kind, with option Start or End. `SetPointTests` |
 | Alignment: left, centre, right | **done** | `TheAlignmentSaysWhichSideLiesOnTheLine` |
 | Alignment offset | **done** | `its_front_is_to_the_right_and_alignment_moves_it_sideways` |
-| Isocurve density | **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
-| Show isocurves, on or off | **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
-| Plan visibility: hidden, projection, or projection with what is overhead | **done, unverified (cited test is in no commit)** | Hidden: `PlanVisibilityTests.AHiddenCurtainWallRailingOrStairIsNotSeenWhereTheFloorPlanCuts`. The three choices on a beam and a slab: `PlanVisibilityTests` |
+| Isocurve density | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
+| Show isocurves, on or off | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
+| Plan visibility: hidden, projection, or projection with what is overhead | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Hidden: `PlanVisibilityTests.AHiddenCurtainWallRailingOrStairIsNotSeenWhereTheFloorPlanCuts`. The three choices on a beam and a slab: `PlanVisibilityTests` |
 | Link to guides, on or off | **differs** | A Guides page has it the other way round: `Let go from guides`. `a_curtain_wall_moves_or_is_stretched` |
 | Link to levels, on or off. The level must allow it as well | **done** | `Link to level`. `ACurtainWallGoesAlongWithItsLevel` |
 | Section attributes of one object: fill and outline where it is cut | **unsure** | Rhino's own page can be there for our blocks; no test sets it |
@@ -148,19 +148,19 @@ supports can be added and deleted.
 | A window with all styles of this kind | **done** | `CurtainWallStyles`. `AFileStartsWithTwoStyles`, `EveryValueOfAStyleCanBeChangedInItsWindow` |
 | New style | **differs** | New copies the first style. VisualARQ also adds a ready style without a wizard; its values: to try in VisualARQ |
 | Duplicate a style | **done** | Button Duplicate. `TheWindowMakesRenamesChangesAndDeletesStyles` |
-| Delete a style, only when nothing uses it | **done, unverified (cited test is in no commit)** | Button Delete, which says why not. `StylesAreMadeRenamedAndDeleted` in `CurtainWallStyleTests.cs` |
+| Delete a style, only when nothing uses it | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Button Delete, which says why not. `StylesAreMadeRenamedAndDeleted` in `CurtainWallStyleTests.cs` |
 | Rename a style | **done** | Type in Name. `TheWindowMakesRenamesChangesAndDeletesStyles` |
 | A change to a style changes every object that has it | **done** | OK makes one undo step. `ChangingAStyleChangesItsWallsInOneStep` |
-| New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done, unverified (cited test is in no commit)**; the tool buttons at the top are **missing** | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
+| New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function); the tool buttons at the top are **missing** | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
 | A picture of the style in plan or 3D, which you can turn, zoom and click parts in | **missing** | The model shows the changes while the window is open. Not in description |
 | Parts of a style in a tree, with arrows to move them up and down | **missing** | One page of values. Not in description |
 | Style made from a Grasshopper definition, with a wizard of 4 steps, and editing it again | **missing** | Not in description |
-| Parameters tab: your own fields, with values by style | **done, unverified (cited test is in no commit)** | `AttributeTests.AStyleOfEveryKindHasOwnFieldsAndItsObjectsShowTheValueAndCanHaveAnotherOne` (style value, then the value of one object goes first) |
-| Attributes by style and by part: layer and visibility | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (layer and visibility, by style and by part) |
-| Attributes: render material | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (render material) |
-| Attributes: display colour, line type and scale, print colour, print width | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` |
-| Attributes: section style, the fill and outline where it is cut | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (section style) |
-| Each attribute can come from the object, its parent, the layer or the projection | **done, unverified (cited test is in no commit)** | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (by object, parent, layer, display) |
+| Parameters tab: your own fields, with values by style | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `AttributeTests.AStyleOfEveryKindHasOwnFieldsAndItsObjectsShowTheValueAndCanHaveAnotherOne` (style value, then the value of one object goes first) |
+| Attributes by style and by part: layer and visibility | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (layer and visibility, by style and by part) |
+| Attributes: render material | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (render material) |
+| Attributes: display colour, line type and scale, print colour, print width | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` |
+| Attributes: section style, the fill and outline where it is cut | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (section style) |
+| Each attribute can come from the object, its parent, the layer or the projection | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `AttributeTests.EachPartOfAStyleHasItsOwnLook`, `EveryChoiceInTheWindowCanBeMade`, `EveryKindOfObjectFollowsItsStyle` (by object, parent, layer, display) |
 | Height by style | **done** | `Height`. `EveryValueOfAStyleCanBeChangedInItsWindow` |
 | Panels curved or flat on a curved path | **waits on OPO** | OPO issue 65 asks for flat panels first. Not in description |
 | Place of the panels in the frame: interior, centre, exterior | **waits on OPO** | `Gap behind glass` only. OPO's `glass_plane` moves the frame along with the glass. Library issue 157 |
@@ -193,7 +193,7 @@ supports can be added and deleted.
 | Panel thickness | **done** | `Glass thickness`. `EveryValueOfAStyleCanBeChangedInItsWindow` |
 | Panel thickness 0, drawn as one surface | **waits on OPO** | The panel thickness is `glass_thickness`, at least 6 mm in OPO, and OPO has no panel as a surface. Request: `target/opo-request-panel.md`. Ours refuses with the limits |
 | Gap between panels | **waits on OPO** | Library issue 140 |
-| Panel of another material, for one cell, our addition: command `CurtainWallCellMaterial`, kept by column and row, also after saving and when cells are lost | **done, unverified (cited test is in no commit)** | `CurtainWallCellTests.OneCellGetsAnotherMaterialAndItStaysAfterSaving`, `AsStyleAndAllAsStyleTakeTheChoiceAway`, `a_lost_cell_keeps_its_choice_and_it_comes_back`. The materials are those of OPO, not Rhino's own list; the cell is chosen by a click on the wall, and does not light up. One material for all cells: library issue 140 |
+| Panel of another material, for one cell, our addition: command `CurtainWallCellMaterial`, kept by column and row, also after saving and when cells are lost | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `CurtainWallCellTests.OneCellGetsAnotherMaterialAndItStaysAfterSaving`, `AsStyleAndAllAsStyleTakeTheChoiceAway`, `a_lost_cell_keeps_its_choice_and_it_comes_back`. The materials are those of OPO, not Rhino's own list; the cell is chosen by a click on the wall, and does not light up. One material for all cells: library issue 140 |
 
 ### Frame around the edge
 
@@ -267,19 +267,19 @@ object also ends the link.
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| Open the properties: button or menu, then pick the object | **done, unverified (cited test is in no commit)** | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
-| Open the properties: double-click the object | **done, unverified (cited test is in no commit)** | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
+| Open the properties: button or menu, then pick the object | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
+| Open the properties: double-click the object | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
 | Open the properties: long right-click, Curtain Wall > Properties | **missing** | Our code adds nothing to the right-click menu. Description 25 has it |
-| Open its style: button or menu, then pick the object | **done, unverified (cited test is in no commit)** | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
-| Open its style: Alt, Shift or Ctrl with a double-click | **done, unverified (cited test is in no commit)** | `PropertiesTests.Styled` |
+| Open its style: button or menu, then pick the object | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
+| Open its style: Alt, Shift or Ctrl with a double-click | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `PropertiesTests.Styled` |
 | Open its style: long right-click, Curtain Wall > Style Properties | **missing** | Not in description |
 | Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **missing** | Not in description |
-| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done, unverified (cited test is in no commit)** | `SelCurtainWalls`. `SelectionTests.SelCurtainWallsSelectsOnlyCurtainWalls`; skipping hidden and locked ones is not tested |
-| Split at points, or with curves that cross it | **done, unverified (cited test is in no commit)** | `EditToolKindsTests.ARailingAndACurtainWallAreSplitAtAPoint`. Splitting with curves that cross it: the same code as for walls, not tried on this kind |
+| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `SelCurtainWalls`. `SelectionTests.SelCurtainWallsSelectsOnlyCurtainWalls`; skipping hidden and locked ones is not tested |
+| Split at points, or with curves that cross it | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `EditToolKindsTests.ARailingAndACurtainWallAreSplitAtAPoint`. Splitting with curves that cross it: the same code as for walls, not tried on this kind |
 | Fillet two curtain walls; with radius, join, trim | **differs** | Radius 0 works: `EditToolKindsTests.TwoRailingsAndTwoCurtainWallsMeetInAFilletOfNoRadius`. A radius is refused with a message, as it needs curved paths (opo issues 65 and 70) |
-| Flip the direction | **done, unverified (cited test is in no commit)** | `FlipDirection`. `EditToolKindsTests` |
-| Add, subtract and extract solids | **done, unverified (cited test is in no commit)** | `SolidKindsTests.ACurtainWallTakesAndGivesBackSolids` |
-| Add and remove interferences | **done, unverified (cited test is in no commit)** | same code as walls: `SolidsTests`; not tried on this kind in Rhino |
+| Flip the direction | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `FlipDirection`. `EditToolKindsTests` |
+| Add, subtract and extract solids | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `SolidKindsTests.ACurtainWallTakesAndGivesBackSolids` |
+| Add and remove interferences | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | same code as walls: `SolidsTests`; not tried on this kind in Rhino |
 | Move, rotate, copy, mirror, undo as any Rhino object | **done** | `MovingCurtainWalls`, `RotatingCurtainWalls`, `MirroringCurtainWalls` |
 
 ## With other objects

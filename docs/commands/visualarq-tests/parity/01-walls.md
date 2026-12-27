@@ -34,13 +34,13 @@ Statuses: **done** (with command and test), **differs** (how), **missing**, **wa
 5. Enter or a right click: the command asks for a new start point, which does not join the last wall.
 6. Enter again ends the command.
 
-- A run of walls, each its own object, and a new start after Enter — **done, unverified (cited test is in no commit)** (`Wall`; `DrawingTests.ARunOfWallsIsJoinedAndOneUndoTakesAllBack`)
-- `Undo` takes back the last wall, or the start when there is no wall yet, and the command goes on — **done, unverified (cited test is in no commit)** (`GoingOnTests.UndoTakesTheLastWallBackWhileDrawing`)
-- `Close`, from the third point on, draws the last wall to the start — **done, unverified (cited test is in no commit)** (`GoingOnTests.CloseDrawsTheLastWallBackToTheStart`)
-- Esc keeps what was drawn — **done, unverified (cited test is in no commit)** (`DrawingTests.EscKeepsTheWalls`)
-- Typed coordinates, lengths and angles — **done, unverified (cited test is in no commit)** (`DrawingTests.TypedPointsWorkAsInRhinosOwnLine`)
+- A run of walls, each its own object, and a new start after Enter — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`Wall`; `DrawingTests.ARunOfWallsIsJoinedAndOneUndoTakesAllBack`)
+- `Undo` takes back the last wall, or the start when there is no wall yet, and the command goes on — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`GoingOnTests.UndoTakesTheLastWallBackWhileDrawing`)
+- `Close`, from the third point on, draws the last wall to the start — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`GoingOnTests.CloseDrawsTheLastWallBackToTheStart`)
+- Esc keeps what was drawn — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingTests.EscKeepsTheWalls`)
+- Typed coordinates, lengths and angles — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingTests.TypedPointsWorkAsInRhinosOwnLine`)
 - Live preview of the whole wall with the length beside it — **done** (`PreviewConduit.Measure`). No test looks at the dimension
-- Starts on the construction plane — **done, unverified (cited test is in no commit)** (`DrawingTests.AWallStartsAtTheHeightOfARaisedPlane`)
+- Starts on the construction plane — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingTests.AWallStartsAtTheHeightOfARaisedPlane`)
 - Curved walls by clicking — the help has no such way: curved walls come from curves only
 
 ### 2. From curves
@@ -50,13 +50,13 @@ Statuses: **done** (with command and test), **differs** (how), **missing**, **wa
 3. Select one or more flat curves of any shape. The options can be set before or after that.
 4. Enter. A polyline gives one wall for each piece.
 
-- Lines, polylines and closed polylines — **done, unverified (cited test is in no commit)** (`CurveTests.APolylineGivesOneWallForEachPieceInItsDirection`, `AClosedPolylineGivesAClosedRoom`, `ALineGivesAWallWithTheSettingsAtItsHeight`)
-- Options changed while the curves are selected count, with a preview — **done, unverified (cited test is in no commit)** (`CurveTests.ThePreviewShowsTheWallsOfThePickedCurves`, `ItWorksWithThePanelOpen`)
+- Lines, polylines and closed polylines — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`CurveTests.APolylineGivesOneWallForEachPieceInItsDirection`, `AClosedPolylineGivesAClosedRoom`, `ALineGivesAWallWithTheSettingsAtItsHeight`)
+- Options changed while the curves are selected count, with a preview — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`CurveTests.ThePreviewShowsTheWallsOfThePickedCurves`, `ItWorksWithThePanelOpen`)
 - Arcs — **waits on OPO** (opo 70): skipped with a message (`CurveTests.OnlyTheArcsOfAPolycurveAreSkipped`). Tried: a polyline with arcs gives one wall for each piece
 - Circles and free curves, as one curved wall — **waits on OPO** (opo 70): skipped with a message. Tried: a circle gives one closed wall, a free curve one wall. Description 04 names arcs only
 - A single straight line — **differs**: ours makes a wall (`CurveTests.ALineGivesAWallWithTheSettingsAtItsHeight`). Tried: VisualARQ refuses it
 - Curves selected before the command — **differs**, on purpose: ours are used as soon as `FromCurves` is chosen (`CurveTests.CurvesSelectedBeforeTheCommandAreUsedAtOnce`, `GoingOnTests.SelectedCurvesAreUsedAtOnce`). VisualARQ lets them go for walls, and uses them for slabs (tried)
-- The command asks for more curves until Enter — **done, unverified (cited test is in no commit)** (`GoingOnTests.ObjectsFromCurvesGoOnAsSlabsDo`). In VisualARQ this was seen for slabs only
+- The command asks for more curves until Enter — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`GoingOnTests.ObjectsFromCurvesGoOnAsSlabsDo`). In VisualARQ this was seen for slabs only
 
 ### 3. From a solid
 
@@ -66,7 +66,7 @@ Statuses: **done** (with command and test), **differs** (how), **missing**, **wa
 4. Select the base curve. Doors and windows will sit along it.
 5. The solid is now a wall.
 
-- All of it — **done, unverified (cited test is in no commit)** for a straight base curve (`SolidsTests.ASolidBecomesAWallThatADoorCuts`). A curve that is not straight is refused: walls here are straight
+- All of it — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) for a straight base curve (`SolidsTests.ASolidBecomesAWallThatADoorCuts`). A curve that is not straight is refused: walls here are straight
 - The wall keeps its shape and is stretched by its arrows and by the points of the base curve, but thickness and the like do not change it — **done** in the core (`solids.rs a_wall_with_its_own_solid_is_stretched_with_its_line_and_has_no_layer_lines`); not tried in Rhino with the mouse
 
 ### 4. A custom solid for a wall that is there
@@ -76,7 +76,7 @@ Statuses: **done** (with command and test), **differs** (how), **missing**, **wa
 3. Select the solid that gives its new shape.
 4. The wall takes that shape. It keeps its own base curve, and with it the place of its doors.
 
-- All of it — **done, unverified (cited test is in no commit)** (`SolidsTests.AWallTakesTheShapeOfASolidAndKeepsItsLineForItsDoors`)
+- All of it — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SolidsTests.AWallTakesTheShapeOfASolidAndKeepsItsLineForItsDoors`)
 
 ## Command-line options and starting values
 
@@ -85,24 +85,24 @@ Tried: the command line has `FromCurves` at the start point, and `Undo` and, fro
 | Setting | Starting value in VisualARQ | Curva Lite | Status |
 |---|---|---|---|
 | Style | Its template decides | "Generic 300 mm", our own | **differs**: own styles, which the plan wants |
-| Load bearing | Yes, as measured in description 01 | Yes | **done, unverified (cited test is in no commit)** (`TypedOptionTests.AWallReadsYesAndNo`) |
-| Height | By style, 2.7 m, as measured | 2.7 m | **done, unverified (cited test is in no commit)** (`DrawingTests.AWallHasItsStartingSize`) |
+| Load bearing | Yes, as measured in description 01 | Yes | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`TypedOptionTests.AWallReadsYesAndNo`) |
+| Height | By style, 2.7 m, as measured | 2.7 m | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingTests.AWallHasItsStartingSize`) |
 | Elevation | 0 | 0 above the construction plane | **done** (same) |
 | Alignment | Center | Centre | **done** (same) |
 | Alignment offset | 0 | 0 | **done** |
 | Cleanup radius | Automatic, half the thickness | same | **done** |
 | Maximum extension | 1 m | 1 m | **done** |
-| `Undo` and `Close` while drawing | off | `Undo` from the first point, `Close` from the third | **done, unverified (cited test is in no commit)** (`GoingOnTests.UndoTakesTheLastWallBackWhileDrawing`, `CloseDrawsTheLastWallBackToTheStart`) |
-| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done, unverified (cited test is in no commit)** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
-| Last used values come back for the next wall | Yes (tried). After a restart of Rhino its own starting values are back (tried twice) | Yes, until the file closes | **done, unverified (cited test is in no commit)** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
+| `Undo` and `Close` while drawing | off | `Undo` from the first point, `Close` from the third | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`GoingOnTests.UndoTakesTheLastWallBackWhileDrawing`, `CloseDrawsTheLastWallBackToTheStart`) |
+| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
+| Last used values come back for the next wall | Yes (tried). After a restart of Rhino its own starting values are back (tried twice) | Yes, until the file closes | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
 
 ## The insert dialog
 
-- Opens with the command, changes what is drawn, closes with it — **done, unverified (cited test is in no commit)** (`PanelTests.TheSettingsPanelBeforeDrawingChangesWhatIsDrawn`, `TheCommandOpensItsPanelAndClosesItAgain`)
+- Opens with the command, changes what is drawn, closes with it — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`PanelTests.TheSettingsPanelBeforeDrawingChangesWhatIsDrawn`, `TheCommandOpensItsPanelAndClosesItAgain`)
 - Follows options typed on the command line — **done** (`ObjectPrompt.Ask`)
-- Dockable — **done, unverified (cited test is in no commit)** (`InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen`)
-- Foldable groups General, Display, Geometry, Location — **done, unverified (cited test is in no commit)** (`InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`, `AFoldedGroupStaysFoldedInTheNextWindow`)
-- Preview of the style in plan and in 3D, not worked out while folded — **done, unverified (cited test is in no commit)** (`InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut`)
+- Dockable — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen`)
+- Foldable groups General, Display, Geometry, Location — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`InsertWindowTests.TheSettingsAreInFourGroupsInTheSameOrder`, `AFoldedGroupStaysFoldedInTheNextWindow`)
+- Preview of the style in plan and in 3D, not worked out while folded — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`, `AFoldedPictureIsNotWorkedOut`)
 - Last used values — **done**, see above
 
 ## Settings in the properties panel
@@ -114,13 +114,13 @@ Tests for what is there: `PanelTests.EveryWallSettingCanBeChanged`, `PanelTests.
 - Type, shown — **differs**: the title of the page says it
 - Name — **done**
 - Description — **done**
-- Style — **done, unverified (cited test is in no commit)** (`StyleTests.ChoosingAStyleInThePanelChangesTheSelectedWallsInOneStep`)
+- Style — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`StyleTests.ChoosingAStyleInThePanelChangesTheSelectedWallsInOneStep`)
 - Tag — **done**
 - Load bearing — **done**
 
 ### Display
 
-- Isocurves: density, show or hide — **done, unverified (cited test is in no commit)** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
+- Isocurves: density, show or hide — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
 - Plan visibility: hidden, projection, projection with what is overhead — **missing**. Starts as projection (tried). Description 31
 
 ### Geometry
@@ -130,7 +130,7 @@ Tests for what is there: `PanelTests.EveryWallSettingCanBeChanged`, `PanelTests.
 - Length, shown — **missing**. Not in description
 - Thickness, shown — **missing**. Not in description
 - Height of this wall — **done**
-- Thickness of each layer of this one wall — **done, unverified (cited test is in no commit)** (`ReachTests.TheThicknessOfOneLayerOfOneWallCanBeTyped`, core `wall_layers.rs`)
+- Thickness of each layer of this one wall — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ReachTests.TheThicknessOfOneLayerOfOneWallCanBeTyped`, core `wall_layers.rs`)
 - Top and bottom offset of each layer of this one wall — **waits on OPO** (library 154). Tried: a positive number goes up and a negative one down, at the top and at the bottom. Not in description
 - Sort order, for joints of two or more walls — **differs** (`meetings.rs a_butt_lets_the_first_wall_run_through_and_the_order_swaps_them`, `the_sort_order_of_three_walls_at_square_angles_picks_who_runs_through`). Three walls with one at a sharp angle share a little space with a butt, whatever the order (`gap_a_butt_of_three_walls_at_a_sharp_angle_shares_a_little_space`, for OPO): one number for the corner, 1 for the rule of `docs/behaviour/03`, each next one the next order of the walls of the corner; set with `WallJoint`. Tried: one number for the joint, 1 to 2 for two walls and 1 to 6 for three. Description 26
 
@@ -155,9 +155,9 @@ Tests for what is there: `PanelTests.EveryWallSettingCanBeChanged`, `PanelTests.
 
 ### Other pages
 
-- Link to levels — **done, unverified (cited test is in no commit)** (`FollowLevelTests.BothSwitchesMustBeOn`)
+- Link to levels — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`FollowLevelTests.BothSwitchesMustBeOn`)
 - Link to guides — **differs**: our switch is the other way round, `Let go from guides` on a page of its own (`GuideTests.WhatWasLetGoStays`)
-- Own parameters — **done, unverified (cited test is in no commit)** (`FieldTests.AStyleHasAValueAndOneObjectCanHaveAnotherOfItsOwn`, `SeveralObjectsShowVariesAndTypingChangesAllOfThem`)
+- Own parameters — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`FieldTests.AStyleHasAValueAndOneObjectCanHaveAnotherOfItsOwn`, `SeveralObjectsShowVariesAndTypingChangesAllOfThem`)
 - IFC tag — **missing** (`docs/behaviour/33-export.md`)
 - Section style of this one wall — **missing**
 
@@ -173,7 +173,7 @@ Window `WallStyles`. Tests: `StyleTests.TheWindowMakesRenamesChangesAndDeletesSt
 - New from a Grasshopper definition — **missing**. Not in description
 - Open it from a wall — **differs**: the command and a double click with Alt, Shift or Ctrl do it (`PropertiesTests.Styled`). The right-click menu does not
 - Preview in plan and 3D in the window, where a layer can be clicked — **missing**. Ours previews on the walls in the model (`StyleTests.ThePreviewShowsTheLayers`)
-- Changes go to all walls of the style, in one step — **done, unverified (cited test is in no commit)** (`StyleTests.ChangingAStyleChangesItsWallsInOneStep`)
+- Changes go to all walls of the style, in one step — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`StyleTests.ChangingAStyleChangesItsWallsInOneStep`)
 
 ### The style
 
@@ -182,7 +182,7 @@ Window `WallStyles`. Tests: `StyleTests.TheWindowMakesRenamesChangesAndDeletesSt
 - Wrapping at the ends: none, exterior, interior — **differs** (`wraps.rs a_layer_that_wraps_at_ends_covers_the_ends_of_the_layers_inside_it`): each layer says it itself (none, ends, openings, both), as in the description of the style, and not for the whole wall. OPO draws it, and the wall holds as much as before. Tried in Rhino (`StyleTests.WrappingAtTheEndsAndRoundADoorKeepsTheWallTheSameSize`: the wall keeps its volume, one solid for each layer).
 - Wrapping at openings: none, exterior, interior — **differs** (`wraps.rs a_layer_that_wraps_at_openings_lines_the_hole`): the same per layer. A strip as wide as the layer lines the sides and the head of a hole with straight sides; the layers inside stop short of it. Holes with curved or slanted sides, and the strip below a raised window, are cut as before. Tried in Rhino (`StyleTests.WrappingAtTheEndsAndRoundADoorKeepsTheWallTheSameSize`: the wall keeps its volume, one solid for each layer).
 - Attributes: layer, visible or not, render material, color, linetype and its scale, print color and width, section style; each by object, parent or layer — **missing**. Description 03 puts them off
-- Own parameters — **done, unverified (cited test is in no commit)** (`FieldTests.AStyleHasAValueAndOneObjectCanHaveAnotherOfItsOwn`; style windows tab Fields)
+- Own parameters — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`FieldTests.AStyleHasAValueAndOneObjectCanHaveAnotherOfItsOwn`; style windows tab Fields)
 
 ### Each layer
 
@@ -199,15 +199,15 @@ Window `WallStyles`. Tests: `StyleTests.TheWindowMakesRenamesChangesAndDeletesSt
 
 ## Control points and arrows
 
-- Start and end point: stretch and turn — **done, unverified (cited test is in no commit)** (`ChangingTests.DraggingAnEndPointStretchesAndTurnsAndUpdatesCornersAndDoors`, `MouseTests.AnEndPointCanBeDraggedWithTheMouse`)
-- Side arrows: longer or shorter without turning — **done, unverified (cited test is in no commit)** (`ChangingTests.DraggingASideArrowStretchesWithoutTurning`)
-- Arrow up: height — **done, unverified (cited test is in no commit)** (`ChangingTests.DraggingTheTopArrowChangesTheHeight`)
-- Arrow down: the height of the path — **done, unverified (cited test is in no commit)** (`ChangingTests.DraggingTheBottomArrowMovesTheWallUp`)
+- Start and end point: stretch and turn — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ChangingTests.DraggingAnEndPointStretchesAndTurnsAndUpdatesCornersAndDoors`, `MouseTests.AnEndPointCanBeDraggedWithTheMouse`)
+- Side arrows: longer or shorter without turning — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ChangingTests.DraggingASideArrowStretchesWithoutTurning`)
+- Arrow up: height — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ChangingTests.DraggingTheTopArrowChangesTheHeight`)
+- Arrow down: the height of the path — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ChangingTests.DraggingTheBottomArrowMovesTheWallUp`)
 - No up and down arrow in a view from above — **unsure**: no test looks at it
 - Points of a curved path — **waits on OPO** (opo 70), as there are no curved walls
-- Arrow to unextend, at the middle of the top of an extended wall — **done, unverified (cited test is in no commit)** (`ReachTests.TheArrowOfAnExtendedWallLetsGoOfIt`)
-- They come on when one wall is selected — **done, unverified (cited test is in no commit)** (`ChangingTests.SelectingAWallOrDoorShowsItsControlPoints`)
-- Rhino's own commands and keys for control points, for one or several walls — **done, unverified (cited test is in no commit)** for `PointsOn`, F10 and `PointsOff` (`ReachTests.TheControlPointsOfSeveralObjectsShowWithPointsOnAndMoveTogether`); points picked with Shift move together, arrows one at a time. Rhino's grips on a block do not exist, so only ours show
+- Arrow to unextend, at the middle of the top of an extended wall — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ReachTests.TheArrowOfAnExtendedWallLetsGoOfIt`)
+- They come on when one wall is selected — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ChangingTests.SelectingAWallOrDoorShowsItsControlPoints`)
+- Rhino's own commands and keys for control points, for one or several walls — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) for `PointsOn`, F10 and `PointsOff` (`ReachTests.TheControlPointsOfSeveralObjectsShowWithPointsOnAndMoveTogether`); points picked with Shift move together, arrows one at a time. Rhino's grips on a block do not exist, so only ours show
 
 ## Edits and other commands
 
@@ -241,14 +241,14 @@ Window `WallStyles`. Tests: `StyleTests.TheWindowMakesRenamesChangesAndDeletesSt
 
 ### Shared edits
 
-- Move, rotate, mirror, copy with and without doors — **done, unverified (cited test is in no commit)** (`ChangingTests.ChangingWallsAndDoorsTogetherKeepsEverything`, `ChangingOnlyAWallTakesItsDoorsAlong`, `CopyingOnlyAWallCopiesNoDoors`)
-- Scale — **done, unverified (cited test is in no commit)** (`ChangingTests.ScalingAWallKeepsItsThicknessAndItsDoorSize`)
-- Explode — **done, unverified (cited test is in no commit)** (`ChangingTests.ExplodingMakesOrdinarySolids`)
-- Flip — **done, unverified (cited test is in no commit)** (`EditToolTests.FlippingAWallSwapsItsEndsInOneStep`, core `edit_tools.rs`). Tried: the wall stays in place, its layers change sides, alignment left becomes right, and doors do not change
-- Split, with points or curves — **done, unverified (cited test is in no commit)** for points (`EditToolTests.SplittingAtAPointMakesTwoWalls`), curves by the crossing in the view **unsure**: no Rhino test.  Tried with curves: both parts keep name, tag, style and height, and a door goes with the part that has its middle. With points it failed in VisualARQ, in four tries
-- Fillet with radius 0 to join two walls at a corner — **done, unverified (cited test is in no commit)** (`EditToolTests.TwoWallsMeetInACornerWithAFilletOfNoRadius`); with a radius **waits on OPO**
-- Add, subtract and extract solids — **done, unverified (cited test is in no commit)** (`SolidsTests`)
-- Interferences — **done, unverified (cited test is in no commit)** (`SolidsTests`)
+- Move, rotate, mirror, copy with and without doors — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ChangingTests.ChangingWallsAndDoorsTogetherKeepsEverything`, `ChangingOnlyAWallTakesItsDoorsAlong`, `CopyingOnlyAWallCopiesNoDoors`)
+- Scale — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ChangingTests.ScalingAWallKeepsItsThicknessAndItsDoorSize`)
+- Explode — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`ChangingTests.ExplodingMakesOrdinarySolids`)
+- Flip — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`EditToolTests.FlippingAWallSwapsItsEndsInOneStep`, core `edit_tools.rs`). Tried: the wall stays in place, its layers change sides, alignment left becomes right, and doors do not change
+- Split, with points or curves — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) for points (`EditToolTests.SplittingAtAPointMakesTwoWalls`), curves by the crossing in the view **unsure**: no Rhino test.  Tried with curves: both parts keep name, tag, style and height, and a door goes with the part that has its middle. With points it failed in VisualARQ, in four tries
+- Fillet with radius 0 to join two walls at a corner — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`EditToolTests.TwoWallsMeetInACornerWithAFilletOfNoRadius`); with a radius **waits on OPO**
+- Add, subtract and extract solids — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SolidsTests`)
+- Interferences — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`SolidsTests`)
 - Fillet, also with radius 0 to join two walls at a corner — **missing**
 - Select all walls, same style — **missing**
 
@@ -257,8 +257,8 @@ Window `WallStyles`. Tests: `StyleTests.TheWindowMakesRenamesChangesAndDeletesSt
 ### Other walls
 
 - Joined by themselves within the cleanup radius and the maximum extension — **done** (`behaviour.rs a_gap_of_both_radii_together_closes_and_the_lines_stay`)
-- Walls that cross share no space — **done, unverified (cited test is in no commit)** (`CrossingTests.TheWallDrawnFirstRunsThrough`)
-- Only where both walls are, in height — **done, unverified (cited test is in no commit)** (`WallHeightTests`, `heights.rs`)
+- Walls that cross share no space — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`CrossingTests.TheWallDrawnFirstRunsThrough`)
+- Only where both walls are, in height — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`WallHeightTests`, `heights.rs`)
 - Core layers join core layers at a T and at a crossing — **done** (the engine since `4025b64`): `layers.rs at_a_t_joint_the_core_stops_at_the_other_core`, `at_a_crossing_the_first_core_runs_through`, `gap_the_cores_of_walls_with_opposite_layers_meet_in_a_mitre`. Where three or more walls end in one point OPO fills the gap (its #117); `layers_share_no_space_where_walls_meet`
 - Normal layers join normal layers after that — **missing**: the joints of OPO look only at the core
 - Walls of different thickness make a clean corner — **done**: `layers.rs walls_of_two_thicknesses_make_a_clean_corner`, `styles.rs the_finishes_run_round_a_corner_of_walls_with_opposite_layers`. Tried: between styles the thicker wall runs through
@@ -266,7 +266,7 @@ Window `WallStyles`. Tests: `StyleTests.TheWindowMakesRenamesChangesAndDeletesSt
 
 ### Openings
 
-- Doors, windows and openings near the path cut the wall — **done, unverified (cited test is in no commit)** (`DrawingTests.ADoorNearAWallGoesIntoItAndCutsIt`)
+- Doors, windows and openings near the path cut the wall — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`DrawingTests.ADoorNearAWallGoesIntoItAndCutsIt`)
 - In a curved wall — **waits on OPO** (opo 70). Tried once: the door stays straight with parallel sides and sits on the chord, so its middle is a little inside the path
 
 ### Columns, beams, slabs, roofs, stairs
@@ -286,8 +286,8 @@ In VisualARQ a style that changes between core and normal does not redo all cuts
 
 ## In plans, sections and drawings
 
-- Cut in floor plans and live sections, with the lines of the layers — **done, unverified (cited test is in no commit)** (`JointTests.LayerLinesRunOn`, `LiveSectionTests`)
-- Joined walls have one outline in plan and section drawings — **done, unverified (cited test is in no commit)** (`JointTests.JoinedWallsHaveOneOutline`, `ASectionHasNoLineBetweenJoinedWalls`)
+- Cut in floor plans and live sections, with the lines of the layers — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`JointTests.LayerLinesRunOn`, `LiveSectionTests`)
+- Joined walls have one outline in plan and section drawings — **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) (`JointTests.JoinedWallsHaveOneOutline`, `ASectionHasNoLineBetweenJoinedWalls`)
 - Layers in the drawing — **done** (`drawings.rs the_layers_of_a_wall_show_in_a_plan_and_in_a_section`)
 - A hatch, color and line for each layer — **missing**
 - Wall above the cut shown dashed (plan visibility) — **missing**

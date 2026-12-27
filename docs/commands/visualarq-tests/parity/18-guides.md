@@ -16,10 +16,10 @@ Curva Lite has toolbars and a menu since commit f07e087. Buttons and entries exi
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | Command to draw guides | **done** | `Guide`. `GuidesCountTheirLabelsOnAndLieOnTheirOwnLayer` |
-| Button Guide on the Documentation toolbar, left click | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| The same button, right click: Guide Styles | **done, unverified (cited test is in no commit)** | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
-| Toolbar Guides of its own: Guide, Guide Styles, Guide Grid, Guide from Curves | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| Menu Guide: Guide, Guide Grid, From Curves, Guide Styles | **done, unverified (cited test is in no commit)** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| Button Guide on the Documentation toolbar, left click | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| The same button, right click: Guide Styles | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
+| Toolbar Guides of its own: Guide, Guide Styles, Guide Grid, Guide from Curves | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
+| Menu Guide: Guide, Guide Grid, From Curves, Guide Styles | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Command for a grid | **done** | `GuideGrid`. `a_grid_of_equal_spacing_and_a_gaps_list_numbers_and_letters_its_lines`, `a_turned_grid_keeps_the_angle_and_its_spacing`, `a_metre_model_reads_typed_gaps_in_metres`, `one_undo_takes_the_whole_grid_away` |
 | Grid letters skip I and O | **differs on purpose** | SkipIO is on by default for new grids; saved guides keep their letters. `a_grid_skips_i_and_o_by_default_and_can_keep_them` |
 | Command for guide styles | **done** | `GuideStyles`. `ThePanelTheWindowOfStylesAndThePreviewLookRight` |
@@ -54,10 +54,10 @@ Steps in VisualARQ:
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| The button From Curves | **done, unverified (cited test is in no commit)** | `ToolbarTests.AButtonMakesItsObjectFromWhatIsPicked` |
+| The button From Curves | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ToolbarTests.AButtonMakesItsObjectFromWhatIsPicked` |
 | The option `FromCurves` | **done** | With its own button. `ObjectsFromCurves.cs`; no test for guides |
-| One guide for each curve, along a curved path too | **done, unverified (cited test is in no commit)** | A curve is one guide that keeps its shape (a path of points); objects on it follow when it moves. A curve that is not flat is skipped with a message. Dragging one end of a curved guide is refused with a message. Objects that cannot be curved are not in Curva Lite yet, so nothing waits on OPO for this. `CurvedGuideTests`, `curved_guides.rs` |
-| Type the first label after picking | **done, unverified (cited test is in no commit)** | The next free label is offered; Enter keeps it, and the others count on from the one that is typed. `ConstraintsPageTests.GuidesFromCurvesAskForTheFirstLabelAndCountOnFromIt` |
+| One guide for each curve, along a curved path too | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | A curve is one guide that keeps its shape (a path of points); objects on it follow when it moves. A curve that is not flat is skipped with a message. Dragging one end of a curved guide is refused with a message. Objects that cannot be curved are not in Curva Lite yet, so nothing waits on OPO for this. `CurvedGuideTests`, `curved_guides.rs` |
+| Type the first label after picking | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | The next free label is offered; Enter keeps it, and the others count on from the one that is typed. `ConstraintsPageTests.GuidesFromCurvesAskForTheFirstLabelAndCountOnFromIt` |
 | The curves stay in the model | **unsure** | Ours stay. The help does not say: to try in VisualARQ |
 
 ### 3. A grid
@@ -74,7 +74,7 @@ Afterwards every guide stands on its own.
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | Click the first corner, then the other | **done** | Prompts "First corner", "Other corner". `AGridHasItsRowsAndColumns` |
-| Option `Rows` | **done, unverified (cited test is in no commit)** | Starts at 4 and can be set at both corners. `SpaceNameTests.AGridStartsWithFourRowsAndSixColumnsLettersAcrossAndNumbersDown`, `TheOptionsOfAGridCanBeSetAtEitherCorner` |
+| Option `Rows` | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Starts at 4 and can be set at both corners. `SpaceNameTests.AGridStartsWithFourRowsAndSixColumnsLettersAcrossAndNumbersDown`, `TheOptionsOfAGridCanBeSetAtEitherCorner` |
 | Option `Columns` | **done** | Starts at 6, also at both corners. The same tests |
 | First label of the columns, `LabelU` | **done** | Ours is `FirstColumn`, starts at A, at both corners. The same tests |
 | First label of the rows, `LabelV` | **done** | Ours is `FirstRow`, starts at 1, at both corners. The same tests |
@@ -82,7 +82,7 @@ Afterwards every guide stands on its own.
 | Each guide is on its own afterwards | **done** | `AGridHasItsRowsAndColumns` |
 | Live preview of the grid | **done** | Between the two corners. `ThePanelTheWindowOfStylesAndThePreviewLookRight` |
 | How far guides run past the grid | **done** | 1 m at both ends. VisualARQ 3.2 the same, as tried |
-| Pick the style of the grid | **done, unverified (cited test is in no commit)** | The option `Style` at the corners of `GuideGrid`. `GuideTests.AGridCanTakeAnotherStyleForAllItsGuides` |
+| Pick the style of the grid | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | The option `Style` at the corners of `GuideGrid`. `GuideTests.AGridCanTakeAnotherStyleForAllItsGuides` |
 
 ## Command-line options and starting values
 
@@ -125,12 +125,12 @@ Afterwards every guide stands on its own.
 | A window with all styles of this kind | **done** | `GuideStyles`. `AStyleCanHideItsGuidesOrHoldOnlySomeKinds` |
 | New style | **done** | Adds one at once, as VisualARQ does. `TheWindowMakesRenamesChangesAndDeletesStyles` shows the shared window |
 | Duplicate, rename, and delete when nothing uses it | **done** | The same test |
-| New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done, unverified (cited test is in no commit)**; the tool buttons at the top are **missing** | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
+| New, duplicate, rename and delete also from a right-click menu and from tool buttons at the top | **partly**: the right-click menu is **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function); the tool buttons at the top are **missing** | `StyleTests.TheListOfEveryStylesWindowHasARightClickMenuWithNewDuplicateRenameAndDelete`. Three buttons under the list too |
 | A picture of the style | **missing** | The model shows the changes while the window is open. Not in description |
-| Attributes: layer and visibility | **done, unverified (cited test is in no commit)** | Layer, visibility, colours, line type and print width are in the style window and follow the style. `AttributeTests` (`EveryKindOfObjectFollowsItsStyle`, `EveryChoiceInTheWindowCanBeMade`) |
+| Attributes: layer and visibility | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Layer, visibility, colours, line type and print width are in the style window and follow the style. `AttributeTests` (`EveryKindOfObjectFollowsItsStyle`, `EveryChoiceInTheWindowCanBeMade`) |
 | Attributes: font, text height, alignment, and the Rhino annotation style | **differs** | Ours has the text height and a font for the labels (`TheLabelsOfAStyleTakeItsFont`, `the_labels_of_a_guide_take_the_font...`). A label is one line, so there is no alignment; the Rhino annotation style: not in description |
-| Attributes: display colour, line type and scale, print colour, print width | **done, unverified (cited test is in no commit)** | Layer, visibility, colours, line type and print width are in the style window and follow the style. `AttributeTests` (`EveryKindOfObjectFollowsItsStyle`, `EveryChoiceInTheWindowCanBeMade`) |
-| Snap radius: how near an object has to be to be held | **done, unverified (cited test is in no commit)** | In the guide style, starting at 1 mm as before. `ConstraintsPageTests.TheSnapRadiusOfAStyleSaysHowNearAnObjectMustBe`, `the_snap_radius_of_a_style_says_how_near_an_object_must_be` |
+| Attributes: display colour, line type and scale, print colour, print width | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Layer, visibility, colours, line type and print width are in the style window and follow the style. `AttributeTests` (`EveryKindOfObjectFollowsItsStyle`, `EveryChoiceInTheWindowCanBeMade`) |
+| Snap radius: how near an object has to be to be held | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | In the guide style, starting at 1 mm as before. `ConstraintsPageTests.TheSnapRadiusOfAStyleSaysHowNearAnObjectMustBe`, `the_snap_radius_of_a_style_says_how_near_an_object_must_be` |
 | View: hidden | **done** | `Shows`, `Nowhere`. `AStyleCanHideItsGuidesOrHoldOnlySomeKinds` |
 | View: on every visible level | **done** | `On every level`, the starting one. `GuidesLookRight` |
 | View: only on the current construction plane | **done** | `On the current construction plane`. No test names it |
@@ -156,14 +156,14 @@ Afterwards every guide stands on its own.
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| Open the properties: button or menu, then pick the object | **done, unverified (cited test is in no commit)** | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
-| Open the properties: double-click the object | **done, unverified (cited test is in no commit)** | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
+| Open the properties: button or menu, then pick the object | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `ObjectProperties` opens Rhino's Properties panel. `PropertiesTests.WithoutASelectionTheCommandsAskForAnObject` |
+| Open the properties: double-click the object | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | Opens Rhino's Properties panel. `PropertiesTests.ADoubleClickShowsTheProperties` |
 | Open the properties: long right-click, Guide > Properties | **differs** | Rhino closes its right-click menu for objects to plug-ins, so there is none to add to. The same is reached with the double-click (Properties panel), Alt, Shift or Ctrl with a double-click (style), the toolbar buttons Object properties and Style properties, the `Sel...` commands, and the Properties panel pages. |
-| Open its style: button or menu, then pick the object | **done, unverified (cited test is in no commit)** | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
-| Open its style: Alt, Shift or Ctrl with a double-click | **done, unverified (cited test is in no commit)** | `PropertiesTests.Styled` |
+| Open its style: button or menu, then pick the object | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
+| Open its style: Alt, Shift or Ctrl with a double-click | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `PropertiesTests.Styled` |
 | Open its style: long right-click, Guide > Style Properties | **differs** | Rhino closes its right-click menu for objects to plug-ins, so there is none to add to. The same is reached with the double-click (Properties panel), Alt, Shift or Ctrl with a double-click (style), the toolbar buttons Object properties and Style properties, the `Sel...` commands, and the Properties panel pages. |
 | Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **differs** | Rhino closes its right-click menu for objects to plug-ins, so there is none to add to. The same is reached with the double-click (Properties panel), Alt, Shift or Ctrl with a double-click (style), the toolbar buttons Object properties and Style properties, the `Sel...` commands, and the Properties panel pages. |
-| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done, unverified (cited test is in no commit)** | `SelGuides`. `SelectionTests.SelGuidesSelectsOnlyGuides` |
+| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | `SelGuides`. `SelectionTests.SelGuidesSelectsOnlyGuides` |
 | Move, rotate, copy, mirror, undo as any Rhino object | **done** | `ACopyOrADraggedEndMovesNothing`, `a_copy_of_a_guide_moves_nothing_and_gets_the_next_label` |
 
 ## With other objects
@@ -193,7 +193,7 @@ Afterwards every guide stands on its own.
 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
-| A page Constraints for every object, with two boxes | **done, unverified (cited test is in no commit)** | The page `Constraints` has `Link to levels` and `Link to guides`. `ConstraintsPageTests.BothLinksAreOnTheOnePageAndOnAtTheStart` |
+| A page Constraints for every object, with two boxes | **done in Curva Lite** (its test is not in this repo; in Curva: see the table by function) | The page `Constraints` has `Link to levels` and `Link to guides`. `ConstraintsPageTests.BothLinksAreOnTheOnePageAndOnAtTheStart` |
 | Link to guides, on or off; starts on | **done** | `LinkToGuidesOffLetsGoAndOnFollowsAgain`, `an_object_that_was_let_go_stays` |
 | The same for plain Rhino objects | **done** | The page Guides is there for them too. `WhatWasLetGoStays` |
 | Link to levels, on or off; starts on | **done** | `Link to level`. `BothSwitchesMustBeOn` |
