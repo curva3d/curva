@@ -228,6 +228,22 @@ mod tests {
     }
 
     #[test]
+    fn a_second_door_keeps_the_hinge_and_side_last_set() {
+        let mut doc = with_wall();
+        run(
+            &mut doc,
+            &["door", "hinge", "right", "opens", "out", "2000,300"],
+        );
+        run(&mut doc, &["door", "1000,300"]);
+        let id = doc.state().objects.last().expect("an object").id;
+        let host = doc
+            .opo_object(id)
+            .and_then(|x| x.host)
+            .expect("a door in a wall");
+        assert!(host.hinge_flipped && host.swing_flipped, "{host:?}");
+    }
+
+    #[test]
     fn away_from_walls_nothing_is_placed() {
         let mut doc = with_wall();
         run(&mut doc, &["door", "2000,3000"]);
