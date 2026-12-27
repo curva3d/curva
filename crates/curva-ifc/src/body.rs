@@ -296,3 +296,32 @@ ENDSEC;\nEND-ISO-10303-21;\n";
         );
     }
 }
+
+/// The ids of the representation items of a product, in file order.
+#[must_use]
+pub fn item_ids_of(lookup: &Lookup, product: &Entity) -> Vec<u32> {
+    let Some(Value::Ref(shape)) = product.args.get(6) else {
+        return Vec::new();
+    };
+    let Ok(shape) = lookup.get(*shape) else {
+        return Vec::new();
+    };
+    let Some(Value::List(reps)) = shape.args.get(2) else {
+        return Vec::new();
+    };
+    reps.iter()
+        .filter_map(|rep| match rep {
+            Value::Ref(id) => lookup.get(*id).ok(),
+            _ => None,
+        })
+        .filter_map(|rep| match rep.args.get(3) {
+            Some(Value::List(items)) => Some(items),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|item| match item {
+            Value::Ref(id) => Some(*id),
+            _ => None,
+        })
+        .collect()
+}

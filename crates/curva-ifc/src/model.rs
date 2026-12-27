@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 const MAX_NESTING: u32 = 64;
 
 /// IFC product kinds the survey counts. An object of another kind is not a product here.
-const PRODUCTS: &[&str] = &[
+pub(crate) const PRODUCTS: &[&str] = &[
     "IFCWALL",
     "IFCWALLSTANDARDCASE",
     "IFCSLAB",
@@ -52,6 +52,12 @@ impl Frame {
         y: [0.0, 1.0, 0.0],
         z: [0.0, 0.0, 1.0],
     };
+
+    /// The point `p`, given in this frame, in the frame this one sits in.
+    #[must_use]
+    pub fn apply(&self, p: [f64; 3]) -> [f64; 3] {
+        add(self.origin, in_parent(self, p))
+    }
 
     /// This frame, given in the frame `parent` (its origin and axes are in `parent`'s terms).
     #[must_use]
@@ -275,7 +281,7 @@ pub fn survey(file: &File) -> Survey {
 }
 
 /// The frame of a product's placement, or the reason it is left out.
-fn product_frame(lookup: &Lookup, entity: &Entity) -> Result<Frame, String> {
+pub(crate) fn product_frame(lookup: &Lookup, entity: &Entity) -> Result<Frame, String> {
     if entity.kind == "IFCOPENINGELEMENT" {
         return Err("an opening, cut into its host".to_owned());
     }

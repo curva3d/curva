@@ -12,6 +12,7 @@ pub mod attributes;
 pub mod body;
 mod contexts;
 mod guid;
+pub mod import;
 mod layers;
 pub mod levels;
 pub mod model;
