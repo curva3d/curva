@@ -21,6 +21,7 @@ mod borrowed;
 mod part_moves;
 pub use part_moves::CornerPick;
 mod extrude;
+mod extrude_height;
 mod grips;
 mod history;
 mod identity;
@@ -55,6 +56,7 @@ pub mod meshing;
 pub mod opo;
 mod organise;
 pub mod plan;
+pub mod primitive_sizes;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
@@ -82,6 +84,7 @@ pub use history::{
 pub use network::network_families;
 pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
+mod copying;
 mod groups;
 mod linetype;
 mod object;
@@ -532,79 +535,6 @@ impl Document {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = object.shape.mapped(change);
                 object.recipe = None;
-            }
-        }
-    }
-
-    /// Adds turned, mirrored or resized copies of objects and returns the new ids.
-    pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.mapped(change), |p| change.point(p))
-    }
-
-    /// Adds moved copies of objects and returns the new ids.
-    pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
-        self.copy_with(
-            ids,
-            |shape| shape.translated(by),
-            |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]],
-        )
-    }
-
-    /// Adds copies of objects, changed by `change` (and their points by `move_point`), and gives
-    /// loft copies their memory (#loft memory) and a copied room space its own outline (#spaces).
-    /// Returns the new ids.
-    fn copy_with(
-        &mut self,
-        ids: &[u64],
-        change: impl Fn(&Shape) -> Shape,
-        move_point: impl Fn(Point) -> Point,
-    ) -> Vec<u64> {
-        let ids = id_set(ids);
-        let copies: Vec<(u64, Shape, u64)> = self
-            .state
-            .objects
-            .iter()
-            .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.id, change(&object.shape), object.layer))
-            .collect();
-        let originals: Vec<u64> = copies.iter().map(|(id, ..)| *id).collect();
-        let new: Vec<u64> = copies
-            .into_iter()
-            .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect();
-        self.copy_memory(&originals, &new, &change);
-        self.copy_details(&originals, &new);
-        self.remap_spaces(&originals, &new, &change, &move_point);
-        new
-    }
-
-    /// Gives each copy what its original has that the copy does not get from its shape: name,
-    /// colour, line type, print width and user text. A door or window copied with its wall is
-    /// hosted by the copy of that wall; one copied alone stays in the wall it was in.
-    fn copy_details(&mut self, originals: &[u64], copies: &[u64]) {
-        let pairs: Vec<(u64, u64)> = originals
-            .iter()
-            .copied()
-            .zip(copies.iter().copied())
-            .collect();
-        for &(original, copy) in &pairs {
-            let Some(source) = self.state.object(original).cloned() else {
-                continue;
-            };
-            let Some(object) = self.state.object_mut(copy) else {
-                continue;
-            };
-            let object = std::sync::Arc::make_mut(object);
-            object.name.clone_from(&source.name);
-            object.colour = source.colour;
-            object.linetype = source.linetype;
-            object.print_width = source.print_width;
-            object.user_text.clone_from(&source.user_text);
-            if let Shape::Opo(opo) = &mut object.shape
-                && let Some(host) = opo.host.as_mut()
-                && let Some((_, wall)) = pairs.iter().find(|(old, _)| *old == host.wall)
-            {
-                host.wall = *wall;
             }
         }
     }
