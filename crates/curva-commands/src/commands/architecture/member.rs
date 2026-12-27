@@ -70,37 +70,37 @@ pub struct Column;
 pub struct Beam;
 
 const COLUMN_OPTIONS: &[OptionDef] = &[
-    OptionDef::name(PROFILE, "Rectangle"),
-    OptionDef::name(SECTION, ""),
     OptionDef::distance(WIDTH, COLUMN_SIZE, false),
     OptionDef::distance(DEPTH, COLUMN_SIZE, false),
     OptionDef::distance(HEIGHT, COLUMN_HEIGHT, false),
-    OptionDef::distance(ELEVATION, 0.0, true),
-    OptionDef::toggle(TO_LEVEL_ABOVE, true),
     OptionDef::name(JUSTIFICATION, "Centre"),
-    OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(MIRROR, false),
+    OptionDef::signed_distance(OFFSET_X, 0.0),
+    OptionDef::signed_distance(OFFSET_Y, 0.0),
+    OptionDef::distance(ELEVATION, 0.0, true),
+    OptionDef::name(PROFILE, "Rectangle"),
+    OptionDef::name(SECTION, ""),
+    OptionDef::toggle(TO_LEVEL_ABOVE, true),
+    OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::toggle(COVERED, false),
     OptionDef::distance(EXTENSION, 0.0, true),
-    OptionDef::signed_distance(OFFSET_X, 0.0),
-    OptionDef::signed_distance(OFFSET_Y, 0.0),
     OptionDef::undo(),
 ];
 
 /// The options of a beam, shared by `Beam` and `BeamFromCurves`.
 pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
-    OptionDef::name(PROFILE, "Rectangle"),
-    OptionDef::name(SECTION, ""),
     OptionDef::distance(WIDTH, BEAM_SIZE, false),
     OptionDef::distance(DEPTH, BEAM_SIZE, false),
     OptionDef::name(JUSTIFICATION, "Centre"),
-    OptionDef::distance(ELEVATION, 0.0, true),
-    OptionDef::number(ROLL, 0.0),
-    OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::toggle(MIRROR, false),
     OptionDef::signed_distance(OFFSET_X, 0.0),
     OptionDef::signed_distance(OFFSET_Y, 0.0),
+    OptionDef::distance(ELEVATION, 0.0, true),
+    OptionDef::name(PROFILE, "Rectangle"),
+    OptionDef::name(SECTION, ""),
+    OptionDef::number(ROLL, 0.0),
+    OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::undo(),
 ];
 
