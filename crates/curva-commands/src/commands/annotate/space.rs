@@ -110,13 +110,14 @@ impl Recipe for Space {
         let way = StepDef::choice("prompt.space.way", WAY_OPTION, &WAY_WORDS);
         match cx.name(WAY_OPTION).as_str() {
             POINT => {
-                let mut steps = vec![way];
-                steps.extend(point_run(
-                    cx,
-                    "prompt.space.point",
-                    "prompt.space.point_more",
-                    1,
-                ));
+                // point_run makes one step per answer given so far, so the answer to the way
+                // takes the place of the step it made for itself.
+                let mut steps = point_run(cx, "prompt.space.point", "prompt.space.point_more", 1);
+                if cx.values.is_empty() {
+                    steps.insert(0, way);
+                } else {
+                    steps[0] = way;
+                }
                 steps
             }
             ALL => vec![way],
