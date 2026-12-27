@@ -291,22 +291,6 @@ impl Curva {
         self.gumball_on = false;
     }
 
-    /// A wall of its own in an empty model, selected and zoomed to, with the gumball off, so the
-    /// thickness grips and the flip arrow show.
-    fn picture_turn_object(&mut self, opo_type: &str, path: bool, gumball: bool) {
-        self.layout = layout::Layout::default();
-        self.doc = curva_document::Document::default();
-        let mut object = curva_document::opo::OpoObject::new(opo_type);
-        if path {
-            object = object.with_input("path", vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
-        }
-        let id = self.doc.add_opo(object);
-        self.doc.refresh_history();
-        self.doc.select(&[id]);
-        self.processor.submit(&mut self.doc, "ZoomSelected");
-        self.gumball_on = gumball;
-    }
-
     /// A door of its own in a wall, selected, so its slide grip shows.
     fn picture_door_slide(&mut self) {
         self.layout = layout::Layout::default();
