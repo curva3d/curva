@@ -180,13 +180,16 @@ impl SectionLine {
         if doc.section_reference_taken(&reference, u64::MAX) {
             return Step::Failed(Message::with("error.sectionline.taken", vec![reference]));
         }
-        // The depth is remembered only now that the line is made: a cancelled command keeps none.
-        if let Some(mm) = self.depth_mm {
-            doc.remember(DEPTH_KEY, mm);
-        }
-        let depth = shown_depth(doc);
+        // The typed depth is remembered only once the line is made: a failed or cancelled one keeps none.
+        let depth = match self.depth_mm {
+            Some(mm) => mm / unit_mm(doc),
+            None => shown_depth(doc),
+        };
         match doc.add_section_line(self.points.clone(), depth, &reference) {
             Some(object) => {
+                if let Some(mm) = self.depth_mm {
+                    doc.remember(DEPTH_KEY, mm);
+                }
                 if self.flip {
                     doc.flip_section_line(object);
                 }
