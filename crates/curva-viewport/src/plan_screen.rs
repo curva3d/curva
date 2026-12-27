@@ -26,7 +26,16 @@ fn screen_object(source: Option<u64>) -> u32 {
 #[must_use]
 pub fn page_vertices(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -> Vec<Vertex> {
     let mut vertices = Vec::new();
-    for mark in marks {
+    // A hatch is one item on the page; its lines are made here, for the screen only.
+    let hatch_lines: Vec<Mark> = marks
+        .iter()
+        .filter(|mark| matches!(mark, Mark::Hatch { .. }))
+        .flat_map(Mark::strokes)
+        .collect();
+    let lines = marks
+        .iter()
+        .filter(|mark| !matches!(mark, Mark::Hatch { .. }));
+    for mark in lines.chain(hatch_lines.iter()) {
         let Mark::Line {
             points,
             closed,

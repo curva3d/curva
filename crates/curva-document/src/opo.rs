@@ -530,6 +530,22 @@ impl Document {
             .map(|d| d.id)
     }
 
+    /// The name a built copy's block takes: its kind (Wall, Door, Window, as the key starts) and
+    /// a number, so that a drawing lists "Door 2" rather than a fingerprint.
+    fn copy_name(&self, key: &str) -> String {
+        let word = key.split(' ').next().unwrap_or("Part");
+        let mut kind: String = word.chars().take(1).flat_map(char::to_uppercase).collect();
+        kind.push_str(&word.chars().skip(1).collect::<String>());
+        let mut number = 1;
+        loop {
+            let name = format!("{kind} {number}");
+            if !self.state.blocks.iter().any(|d| d.name == name) {
+                return name;
+            }
+            number += 1;
+        }
+    }
+
     /// Keeps `shapes` as the built copy under `key`, in place of one kept before. Returns its
     /// definition id.
     fn keep_built_copy(
@@ -555,9 +571,10 @@ impl Document {
         }
         let id = self.state.next_block;
         self.state.next_block += 1;
+        let name = self.copy_name(key);
         self.state.blocks.push(BlockDefinition {
             id,
-            name: format!("OPO {key}"),
+            name,
             objects,
             linked: None,
             description: String::new(),
