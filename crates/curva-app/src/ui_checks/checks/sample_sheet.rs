@@ -131,6 +131,7 @@ fn add_sheets(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<Strin
                 locked: false,
                 hidden_layers: Vec::new(),
                 look: None,
+                print_frame: true,
             },
         );
         c.doc.set_space(None);
