@@ -146,9 +146,10 @@ pub(crate) fn field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
 
 /// Gives a text field the keyboard for as long as it is shown. It asks only when the field hasn't
 /// got it: egui restarts the system's text entry at each ask, so one in every frame kept Curva
-/// drawing without a pause and left no turn for the mouse and the keys.
+/// drawing without a pause and left no turn for the mouse and the keys. The memory is asked, as
+/// `Response::has_focus` is false for as long as the window itself is not in front.
 pub(crate) fn keep_keys(field: &egui::Response) {
-    if !field.has_focus() {
+    if !field.ctx.memory(|memory| memory.has_focus(field.id)) {
         field.request_focus();
     }
 }
@@ -178,19 +179,22 @@ mod tests {
 
     #[test]
     fn a_field_that_keeps_the_keyboard_does_not_restart_text_entry_in_every_frame() {
-        let ctx = egui::Context::default();
-        let mut words = String::new();
-        let mut restarts = Vec::new();
-        for _ in 0..4 {
-            let input = egui::RawInput {
-                focused: true,
-                ..Default::default()
-            };
-            let output = ctx.run_ui(input, |ui| keep_keys(&ui.add(field(&mut words))));
-            let ime = output.platform_output.ime;
-            restarts.push(ime.map(|ime| ime.should_interrupt_composition));
-            output.drop_without_applying_deltas();
+        // In front, and behind another window.
+        for focused in [true, false] {
+            let ctx = egui::Context::default();
+            let mut words = String::new();
+            let mut restarts = Vec::new();
+            for _ in 0..4 {
+                let input = egui::RawInput {
+                    focused,
+                    ..Default::default()
+                };
+                let output = ctx.run_ui(input, |ui| keep_keys(&ui.add(field(&mut words))));
+                let ime = output.platform_output.ime.as_ref();
+                restarts.push(ime.is_some_and(|ime| ime.should_interrupt_composition));
+                output.drop_without_applying_deltas();
+            }
+            assert_eq!(restarts[2..], [false, false], "in front: {focused}");
         }
-        assert_eq!(restarts[2..], [Some(false), Some(false)]);
     }
 }
