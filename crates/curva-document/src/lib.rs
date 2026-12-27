@@ -563,6 +563,22 @@ impl Document {
         self.selection.iter().copied().collect()
     }
 
+    /// The selected objects that may move: hidden objects and those on a locked layer never do.
+    #[must_use]
+    pub fn movable_selection(&self) -> Vec<u64> {
+        self.selection
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.state
+                    .objects
+                    .iter()
+                    .find(|object| object.id == *id)
+                    .is_some_and(|object| !object.hidden && !self.state.layer_locked(object.layer))
+            })
+            .collect()
+    }
+
     /// Replaces the selection, ignoring ids that do not exist.
     pub fn select(&mut self, ids: &[u64]) {
         let old = std::mem::take(&mut self.selection);

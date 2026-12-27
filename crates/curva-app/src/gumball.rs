@@ -410,7 +410,8 @@ impl Curva {
             }
             return;
         }
-        let selection = self.doc.selection();
+        // Hidden objects and those on locked layers never move.
+        let selection = self.doc.movable_selection();
         match change {
             // Live booleans' inputs move with them, so they stay live.
             GumballChange::Move(by) => self
@@ -455,7 +456,7 @@ impl Curva {
 
     /// The selected objects and their shapes.
     pub(crate) fn selected_shapes(&self) -> Vec<(u64, Shape)> {
-        let selection = self.doc.selection();
+        let selection = self.doc.movable_selection();
         self.doc
             .state()
             .objects
