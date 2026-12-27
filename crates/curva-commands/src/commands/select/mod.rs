@@ -6,6 +6,7 @@ pub(crate) mod invert;
 pub(crate) mod isolate;
 pub(crate) mod sel_all;
 pub(crate) mod sel_arc;
+pub(crate) mod sel_bad;
 pub(crate) mod sel_block_instance_named;
 pub(crate) mod sel_body;
 pub(crate) mod sel_boundary;
@@ -61,6 +62,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SelDup", [], false, sel_dup::SelDup),
     recipe!("SelDupAll", [], false, sel_dup::SelDupAll),
     listed!("SelLast", [], false, false, sel_last::SelLast),
+    listed!("SelBadObjects", [], false, false, sel_bad::SelBadObjects),
     listed!("SelPrev", [], false, false, sel_prev::SelPrev),
     listed!("SelFilter", [], false, false, sel_filter::SelFilter),
     listed!(
