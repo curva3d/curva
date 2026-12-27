@@ -2,7 +2,8 @@
 //! those of one sheet's views, with the objects that have it. A type's name is the name the schedules
 //! show for an object; an object with no name has the empty name.
 
-use crate::schedule::{main_sizes, prefix_of, schedule_of_type};
+use crate::opo::OpoObject;
+use crate::schedule::{NUMBER_KEY, main_sizes, prefix_of, schedule_of_type};
 use curva_kernel::Curve;
 use crate::{Document, Shape};
 use std::collections::BTreeMap;
@@ -100,6 +101,8 @@ pub struct LegendRow {
     pub count: usize,
     /// The main sizes, as (schedule key, cell), taken from the type's first object.
     pub sizes: Vec<(&'static str, String)>,
+    /// A wall's layers from outside to inside, as (thickness in millimetres, material); empty for others.
+    pub layers: Vec<(f64, String)>,
 }
 
 /// The legend's rows: the walls, doors and windows in use (see `types_in_use`), each with its mark and
@@ -115,22 +118,36 @@ pub fn rows(doc: &Document, only: Option<&[u64]>) -> Vec<LegendRow> {
         let prefix = prefix_of(schedule);
         let number = numbers.entry(prefix).or_insert(0);
         *number += 1;
-        let sizes = doc
+        let first = doc
             .state()
             .objects
             .iter()
-            .find(|object| object.id == found.objects[0])
+            .find(|object| object.id == found.objects[0]);
+        let sizes = first
             .and_then(|object| match &object.shape {
                 Shape::Opo(opo) => Some(main_sizes(doc, object, opo)),
                 _ => None,
             })
             .unwrap_or_default();
+        let layers = first
+            .and_then(|object| match &object.shape {
+                Shape::Opo(opo) => Some(layers_of(opo)),
+                _ => None,
+            })
+            .unwrap_or_default();
+        // The mark the type's first object has, when one is set; otherwise the number in its order.
+        let mark = first
+            .and_then(|object| object.user_text.get(NUMBER_KEY))
+            .filter(|mark| !mark.is_empty())
+            .cloned()
+            .unwrap_or_else(|| format!("{prefix}{number}"));
         out.push(LegendRow {
-            mark: format!("{prefix}{number}"),
+            mark,
             opo_type: found.opo_type,
             name: found.name,
             count: found.objects.len(),
             sizes,
+            layers,
         });
     }
     out
@@ -156,7 +173,7 @@ mod row_tests {
         let mut doc = Document::default();
         doc.add_opo(wall(3000.0));
         doc.add_opo(wall(2000.0));
-        doc.add_opo(OpoObject::new("door-single-swing"));
+        let door = doc.add_opo(OpoObject::new("door-single-swing"));
         let listed = rows(&doc, None);
         assert_eq!(listed.len(), 2);
         assert_eq!(listed[0].mark, "WL1");
@@ -165,14 +182,39 @@ mod row_tests {
         assert_eq!(listed[1].mark, "D1");
         assert_eq!(listed[1].count, 1);
         assert_eq!(listed[1].sizes.len(), 2);
+        // A type whose object has a mark set shows that mark instead.
+        doc.set_user_text(&[door], crate::schedule::NUMBER_KEY, "D7");
+        assert_eq!(rows(&doc, None)[1].mark, "D7");
     }
+}
+
+/// The layers of a wall as (thickness in millimetres, material), from its values; the stored
+/// thicknesses are in metres.
+fn layers_of(opo: &OpoObject) -> Vec<(f64, String)> {
+    opo.values
+        .get("layers")
+        .and_then(serde_json::Value::as_array)
+        .map_or_else(Vec::new, |layers| {
+            layers
+                .iter()
+                .filter_map(|layer| {
+                    let metres = layer.get("thickness")?.as_f64()?;
+                    let material = layer
+                        .get("material")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or_default();
+                    Some((metres * 1000.0, material.to_owned()))
+                })
+                .collect()
+        })
 }
 
 /// The sketch's wall piece, in millimetres: a metre long, with the type's thickness across, or 200 mm
 /// when the type has no layers to give one.
 const SKETCH_WALL_LENGTH_MM: f64 = 1000.0;
 const SKETCH_WALL_THICKNESS_MM: f64 = 200.0;
-/// The door and window sketches' sizes when the type gives none: 900 by 2100, and 1200 by 1200 (mm).
+/// The door and window sketches' sizes when neither the type nor the object gives one: 900 by 2100,
+/// and 1200 by 1200 (mm).
 const SKETCH_DOOR_MM: [f64; 2] = [900.0, 2100.0];
 const SKETCH_WINDOW_MM: [f64; 2] = [1200.0, 1200.0];
 
@@ -188,29 +230,61 @@ fn size_of(row: &LegendRow, key: &str, default: f64, per_unit: f64) -> f64 {
     mm / per_unit
 }
 
-/// A closed rectangle from the origin, `width` along x and `height` up y.
-fn rectangle(width: f64, height: f64) -> Option<Curve> {
+/// A closed rectangle with its lower corner at (`x`, `y`), `width` along x and `height` up y.
+fn rectangle_at(x: f64, y: f64, width: f64, height: f64) -> Option<Curve> {
     Curve::polyline(
         vec![
-            [0.0, 0.0, 0.0],
-            [width, 0.0, 0.0],
-            [width, height, 0.0],
-            [0.0, height, 0.0],
+            [x, y, 0.0],
+            [x + width, y, 0.0],
+            [x + width, y + height, 0.0],
+            [x, y + height, 0.0],
         ],
         true,
     )
     .ok()
 }
 
-/// The sketch of a legend row in the model's units, at the origin. A wall is a piece of its type in
-/// plan: its length across the x axis and its thickness up y. A door is its elevation with a line down
-/// its middle for the leaf; a window is its elevation with a line across its middle.
+/// The sketch of a legend row in the model's units, with the material of each piece (empty for a
+/// piece with none). A wall is a piece of its type in plan: one rectangle a metre long for each layer,
+/// from outside to inside, stacked up y; a wall with no layers is one piece of its thickness. A door
+/// is its elevation with a line down its middle for the leaf; a window its elevation with a line across
+/// its middle. The materials are for the caller to give each piece its hatch.
+#[must_use]
+pub fn sketch_layers(row: &LegendRow, per_unit: f64) -> Vec<(Curve, String)> {
+    if row.opo_type == "IfcWall" {
+        let length = SKETCH_WALL_LENGTH_MM / per_unit;
+        if row.layers.is_empty() {
+            let thickness = size_of(row, "thickness", SKETCH_WALL_THICKNESS_MM, per_unit);
+            return rectangle_at(0.0, 0.0, length, thickness)
+                .map(|curve| (curve, String::new()))
+                .into_iter()
+                .collect();
+        }
+        let mut y = 0.0;
+        let mut pieces = Vec::new();
+        for (mm, material) in &row.layers {
+            let thickness = mm / per_unit;
+            if let Some(curve) = rectangle_at(0.0, y, length, thickness) {
+                pieces.push((curve, material.clone()));
+            }
+            y += thickness;
+        }
+        return pieces;
+    }
+    sketch(row, per_unit)
+        .into_iter()
+        .map(|curve| (curve, String::new()))
+        .collect()
+}
+
+/// The sketch's curves alone, as `sketch_layers` draws them.
 #[must_use]
 pub fn sketch(row: &LegendRow, per_unit: f64) -> Vec<Curve> {
     if row.opo_type == "IfcWall" {
-        let length = SKETCH_WALL_LENGTH_MM / per_unit;
-        let thickness = size_of(row, "thickness", SKETCH_WALL_THICKNESS_MM, per_unit);
-        return rectangle(length, thickness).into_iter().collect();
+        return sketch_layers(row, per_unit)
+            .into_iter()
+            .map(|(curve, _)| curve)
+            .collect();
     }
     let (default, is_door) = match schedule_of_type(&row.opo_type) {
         Some("doors") => (SKETCH_DOOR_MM, true),
@@ -219,7 +293,7 @@ pub fn sketch(row: &LegendRow, per_unit: f64) -> Vec<Curve> {
     };
     let width = size_of(row, "width", default[0], per_unit);
     let height = size_of(row, "height", default[1], per_unit);
-    let mut lines: Vec<Curve> = rectangle(width, height).into_iter().collect();
+    let mut lines: Vec<Curve> = rectangle_at(0.0, 0.0, width, height).into_iter().collect();
     let divider = if is_door {
         vec![[width / 2.0, 0.0, 0.0], [width / 2.0, height, 0.0]]
     } else {
@@ -231,7 +305,7 @@ pub fn sketch(row: &LegendRow, per_unit: f64) -> Vec<Curve> {
 
 #[cfg(test)]
 mod sketch_tests {
-    use super::{LegendRow, sketch};
+    use super::{LegendRow, sketch, sketch_layers};
     use curva_kernel::Point;
 
     fn row(opo_type: &str, sizes: Vec<(&'static str, String)>) -> LegendRow {
@@ -241,6 +315,7 @@ mod sketch_tests {
             name: String::new(),
             count: 1,
             sizes,
+            layers: Vec::new(),
         }
     }
 
@@ -255,6 +330,19 @@ mod sketch_tests {
         let metres: Vec<Point> = vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.24, 0.0], [0.0, 0.24, 0.0]];
         let drawn = sketch(&wall, 1000.0);
         assert!(drawn[0].control_points().is_ok_and(|points| points.starts_with(&metres)));
+    }
+
+    #[test]
+    fn a_layered_wall_is_one_piece_per_layer_from_outside_in_with_its_material() {
+        // Plaster 100 mm, then brick 140 mm: stacked up y, 1000 mm long, the plaster first.
+        let mut wall = row("IfcWall", Vec::new());
+        wall.layers = vec![(100.0, "plaster".to_owned()), (140.0, "brick".to_owned())];
+        let pieces = sketch_layers(&wall, 1.0);
+        assert_eq!(pieces.len(), 2);
+        assert_eq!(pieces[0].1, "plaster");
+        assert_eq!(pieces[1].1, "brick");
+        let brick: Vec<Point> = vec![[0.0, 100.0, 0.0], [1000.0, 100.0, 0.0], [1000.0, 240.0, 0.0], [0.0, 240.0, 0.0]];
+        assert!(pieces[1].0.control_points().is_ok_and(|points| points.starts_with(&brick)));
     }
 
     #[test]
