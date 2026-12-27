@@ -119,6 +119,15 @@ impl Curva {
             }
         }
         Curva::paint_wall_marks(ui, rect, &corners, &arrows);
+        if let Some((at, label)) = self.width_readout(pane, size, rect) {
+            ui.painter_at(rect).text(
+                at,
+                egui::Align2::LEFT_BOTTOM,
+                label,
+                egui::FontId::proportional(12.0),
+                ui.visuals().text_color(),
+            );
+        }
     }
 
     /// The table grip under a screen point, within reach, with its drag started where the grip is.
@@ -137,6 +146,83 @@ impl Curva {
         })
     }
 
+    /// The width a column drag would set, in millimetres, shown beside its grip, or the digits typed so far.
+    fn width_readout(
+        &self,
+        pane: usize,
+        size: [f64; 2],
+        rect: egui::Rect,
+    ) -> Option<(egui::Pos2, String)> {
+        let held = self.table_drag?;
+        let TableGrip::Column(k) = held.grip else {
+            return None;
+        };
+        let (table, edges) = self.selected_table().filter(|t| t.0 == held.table)?;
+        let per_mm = self.doc.state().unit.millimetres();
+        let least = self.doc.table_min_column_width(table, k);
+        let width = along(edges.top[k], held.drag.to, edges.across).max(least);
+        let label = if self.table_typed.is_empty() {
+            format!("{:.0} mm", width * per_mm)
+        } else {
+            format!("{} mm", self.table_typed)
+        };
+        let s = self.panes[pane].camera.project(held.drag.to, size)?;
+        Some((rect.min + egui::vec2(s[0] as f32, s[1] as f32), label))
+    }
+
+    /// Takes what is typed during a column drag: digits and a point make the width in millimetres, Backspace takes
+    /// one back, and Enter sets the column to that width. A width below the least is refused with its reason and
+    /// the drag goes on. True when the typing took the event.
+    fn typed_width(&mut self, ui: &egui::Ui, held: &mut TableDrag) -> bool {
+        let TableGrip::Column(k) = held.grip else {
+            return false;
+        };
+        let typed: String = ui.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|event| match event {
+                    egui::Event::Text(text) => Some(text.clone()),
+                    _ => None,
+                })
+                .flat_map(|text| text.chars().collect::<Vec<char>>())
+                .filter(|c| c.is_ascii_digit() || *c == '.')
+                .collect()
+        });
+        self.table_typed.push_str(&typed);
+        if ui.input(|i| i.key_pressed(egui::Key::Backspace)) {
+            self.table_typed.pop();
+        }
+        if !ui.input(|i| i.key_pressed(egui::Key::Enter)) || self.table_typed.is_empty() {
+            return false;
+        }
+        let Some((table, _)) = self.selected_table().filter(|t| t.0 == held.table) else {
+            return false;
+        };
+        let per_mm = self.doc.state().unit.millimetres();
+        let Ok(mm) = self.table_typed.parse::<f64>() else {
+            self.table_typed.clear();
+            self.table_drag = Some(*held);
+            return true;
+        };
+        let width = mm / per_mm;
+        let least = self.doc.table_min_column_width(table, k);
+        if width < least {
+            let said = self.text.render(&Message::with(
+                "warn.table.too_narrow",
+                vec![format!("{:.0}", least * per_mm)],
+            ));
+            self.processor.note(said);
+            self.table_typed.clear();
+            self.table_drag = Some(*held);
+            return true;
+        }
+        if let Some(key) = self.shown_key(table, k) {
+            self.table_undo_step(|doc| doc.set_table_width(table, &key, width));
+        }
+        self.table_typed.clear();
+        true
+    }
+
     /// The key of the `k`th shown column of a table.
     fn shown_key(&self, table: u64, k: usize) -> Option<String> {
         self.doc
@@ -148,7 +234,7 @@ impl Curva {
     }
 
     /// Makes one edit as one undo step.
-    fn table_undo_step(&mut self, edit: impl FnOnce(&mut Document)) {
+    pub(crate) fn table_undo_step(&mut self, edit: impl FnOnce(&mut Document)) {
         let mark = self.doc.undo_mark();
         let before = self.doc.state().clone();
         edit(&mut self.doc);
@@ -190,6 +276,9 @@ impl Curva {
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 return true;
             }
+            if self.typed_width(ui, &mut held) {
+                return true;
+            }
             if let Some(at) = self.point_under(ui, response, pane, size, &held.drag) {
                 held.drag.drag_to(at);
             }
@@ -208,6 +297,7 @@ impl Curva {
         if response.drag_started()
             && let Some(held) = press.and_then(|p| self.table_grip_at(pane, size, local(p)))
         {
+            self.table_typed.clear();
             self.table_drag = Some(held);
             return true;
         }

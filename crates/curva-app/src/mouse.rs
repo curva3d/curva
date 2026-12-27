@@ -445,6 +445,11 @@ impl Curva {
         // Double-clicking a note edits it in place; double-clicking a detail works in it, and
         // beside it leaves it. The double-click's second press is let go here, so it is not left
         // under way for a selection box to stretch from (#1003).
+        if self.table_cell_double_click(pane, response, size) {
+            self.active = pane;
+            self.panes[pane].gestures.drop_press();
+            return;
+        }
         if self.text_double_click(pane, response, size) {
             self.active = pane;
             self.panes[pane].gestures.drop_press();
