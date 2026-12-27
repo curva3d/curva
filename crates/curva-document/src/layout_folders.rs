@@ -390,3 +390,33 @@ mod order_tests {
         assert_eq!(&order[0..2], &[ids[1], ids[2]]);
     }
 }
+
+impl Document {
+    /// Places several sheets in a folder, or none, before `before` (or at the end), keeping their order as given.
+    pub fn place_layouts(&mut self, ids: &[u64], folder: Option<&str>, before: Option<u64>) {
+        for id in ids {
+            self.place_layout(*id, folder, before);
+        }
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    use crate::Document;
+    use crate::layouts::paper_size;
+
+    #[test]
+    fn several_chosen_sheets_move_to_one_folder_in_their_order() {
+        let mut doc = Document::default();
+        let ids: Vec<u64> = (0..3)
+            .map(|_| doc.add_layout(String::new(), paper_size("A3").unwrap(), true))
+            .collect();
+        doc.place_layouts(&[ids[0], ids[2]], Some("Plans"), None);
+        for id in [ids[0], ids[2]] {
+            assert_eq!(doc.layout(id).and_then(|l| l.folder()), Some("Plans"));
+        }
+        assert_eq!(doc.layout(ids[1]).and_then(|l| l.folder()), None);
+        let order = doc.panel_order();
+        assert_eq!(&order[1..], &[ids[0], ids[2]]);
+    }
+}

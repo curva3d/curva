@@ -543,7 +543,19 @@ impl Curva {
             Asked::Rename(row) => self.rename_row(row),
             Asked::Renamed => self.renamed_row(),
             Asked::Place(id, folder, before) => {
-                self.undoable(|doc| doc.place_layout(id, folder.as_deref(), before));
+                // A sheet dragged from the chosen set takes the whole set, in panel order, unless the target is in it.
+                let chosen = self.frames.layouts_ui.chosen.clone();
+                let moving: Vec<u64> =
+                    if chosen.contains(&id) && !before.is_some_and(|b| chosen.contains(&b)) {
+                        self.doc
+                            .panel_order()
+                            .into_iter()
+                            .filter(|s| chosen.contains(s))
+                            .collect()
+                    } else {
+                        vec![id]
+                    };
+                self.undoable(|doc| doc.place_layouts(&moving, folder.as_deref(), before));
             }
             Asked::Resize(id, size, unit) => {
                 self.undoable(|doc| doc.resize_layout(id, size, unit));
