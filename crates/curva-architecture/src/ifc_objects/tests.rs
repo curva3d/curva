@@ -270,10 +270,7 @@ fn a_door_goes_to_the_wall_the_file_names_even_when_another_wall_is_nearer() {
     let mut simplified = BTreeMap::new();
     let made = hosted_opening(&mut doc, &door, &walls, &ids, &wall_items, &mut simplified)
         .expect("the door is hosted");
-    let host = doc
-        .opo_object(made)
-        .and_then(|o| o.host.clone())
-        .expect("a host");
+    let host = doc.opo_object(made).and_then(|o| o.host).expect("a host");
     assert_eq!(host.wall, 10, "the wall the file names, not the nearest");
     assert!((host.distance - 1450.0).abs() < 1e-9, "{}", host.distance);
 }
