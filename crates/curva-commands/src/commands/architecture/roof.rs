@@ -707,3 +707,47 @@ mod roof_text_tests {
         assert_eq!(roofs[0].values["tag"], "R1");
     }
 }
+
+#[cfg(test)]
+mod roof_level_link_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+
+    fn roofs(doc: &Document) -> Vec<OpoObject> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|o| o.opo_type == "IfcRoof")
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn a_roof_is_linked_to_its_level_unless_the_link_is_turned_off() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).unwrap();
+        run(
+            &mut doc,
+            &["roof", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        assert_eq!(roofs(&doc)[0].level.map(|l| l.id), Some(ground));
+
+        let mut off = Document::default();
+        off.add_level("Ground floor", 0.0).unwrap();
+        run(
+            &mut off,
+            &[
+                "roof",
+                "linktolevels",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        assert!(roofs(&off)[0].level.is_none());
+    }
+}
