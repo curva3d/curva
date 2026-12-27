@@ -2,7 +2,9 @@
 //! along it, already cut in; a click places it. A typed number places it that far from the nearer
 //! end of the wall under the pointer. It faces the side of the wall the pointer is on, `Flip` the
 //! other side. Options: `Width`, `Height` and `Sill` (above the wall's base), `Panels` side by
-//! side, `Opens` (how they open) and `Hinge`.
+//! side, `Opens` (how they open) and `Hinge`. `Bar rows`, `Bar columns`, `Inside sill`, `Outside
+//! sill`, `Inner projection`, `Outer projection` and `Plan angle` are the library's glazing bars,
+//! sill boards and plan opening, kept only where they differ from the type's.
 //!
 //! The window belongs to its wall, as a door does.
 
@@ -16,6 +18,7 @@ use curva_architecture::windows::{Kind, Opens, WINDOW_TYPE, Window as Shaped};
 use curva_document::Shape;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
+use serde_json::json;
 
 const WIDTH: &str = "Width";
 const HEIGHT: &str = "Height";
@@ -26,6 +29,17 @@ const HINGE: &str = "Hinge";
 const FLIP: &str = "Flip";
 /// The shape of the opening (the library's `outline_mode`).
 const SHAPE: &str = "Shape";
+/// The glazing bars down and across, per panel (the library's `bar_rows` and `bar_columns`).
+const BAR_ROWS: &str = "Bar rows";
+const BAR_COLUMNS: &str = "Bar columns";
+/// The sill boards inside and outside (the library's `interior_sill` and `exterior_sill`).
+const INSIDE_SILL: &str = "Inside sill";
+const OUTSIDE_SILL: &str = "Outside sill";
+/// How far the inside and outside sills project beyond the wall face, in millimetres.
+const INNER_PROJECTION: &str = "Inner projection";
+const OUTER_PROJECTION: &str = "Outer projection";
+/// The plan opening angle, in degrees (the library's `opening_angle`).
+const PLAN_ANGLE: &str = "Plan angle";
 
 /// The window type's own width, height and sill, in millimetres, and its number of panels.
 const TYPE_SIZE: [f64; 3] = [1200.0, 1350.0, 900.0];
@@ -49,6 +63,13 @@ impl Recipe for Window {
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
         OptionDef::name(SHAPE, "Rectangle"),
+        OptionDef::whole(BAR_ROWS, 0, 0, 8),
+        OptionDef::whole(BAR_COLUMNS, 0, 0, 8),
+        OptionDef::toggle(INSIDE_SILL, false),
+        OptionDef::toggle(OUTSIDE_SILL, false),
+        OptionDef::size(INNER_PROJECTION, 0.0, true),
+        OptionDef::size(OUTER_PROJECTION, 0.0, true),
+        OptionDef::number(PLAN_ANGLE, 90.0),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -62,7 +83,23 @@ impl Recipe for Window {
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE];
+        let offered = &[
+            WIDTH,
+            HEIGHT,
+            SILL,
+            PANELS,
+            OPENS,
+            HINGE,
+            FLIP,
+            SHAPE,
+            BAR_ROWS,
+            BAR_COLUMNS,
+            INSIDE_SILL,
+            OUTSIDE_SILL,
+            INNER_PROJECTION,
+            OUTER_PROJECTION,
+            PLAN_ANGLE,
+        ];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
     }
 
@@ -126,15 +163,37 @@ fn size(cx: &Context<'_>) -> DoorSize {
             opens: Some(opens),
         }),
         // A new window is the newest version, with the shape the option makes.
-        choices: library_inputs::picked_values(
-            WINDOW_TYPE,
-            &[(
-                "outline_mode",
-                library_inputs::value_of_label(&cx.name(SHAPE)),
-            )],
-        ),
+        choices: window_choices(cx),
         version: Some(library_versions::CURRENT.to_owned()),
     }
+}
+
+/// What the options make of the window besides its size: its shape, its glazing bars, sill
+/// boards, sill projections and plan angle, in the library's units (counts, flags, metres and
+/// degrees), each kept only where it differs from the type's.
+fn window_choices(cx: &Context<'_>) -> serde_json::Map<String, serde_json::Value> {
+    let mm_per_unit = cx.doc.state().unit.millimetres();
+    let metres = |option: &str| cx.number(option) * mm_per_unit / 1000.0;
+    let mut choices = library_inputs::picked_values(
+        WINDOW_TYPE,
+        &[(
+            "outline_mode",
+            library_inputs::value_of_label(&cx.name(SHAPE)),
+        )],
+    );
+    choices.extend(library_inputs::set_values(
+        WINDOW_TYPE,
+        &[
+            ("bar_rows", json!(cx.number(BAR_ROWS).round() as u64)),
+            ("bar_columns", json!(cx.number(BAR_COLUMNS).round() as u64)),
+            ("interior_sill", json!(cx.toggle(INSIDE_SILL))),
+            ("exterior_sill", json!(cx.toggle(OUTSIDE_SILL))),
+            ("inner_sill_projection", json!(metres(INNER_PROJECTION))),
+            ("outer_sill_projection", json!(metres(OUTER_PROJECTION))),
+            ("opening_angle", json!(cx.number(PLAN_ANGLE))),
+        ],
+    ));
+    choices
 }
 
 /// Where the answer, or the pointer, puts the window: the wall nearest, how far along it, and
