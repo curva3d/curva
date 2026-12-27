@@ -568,3 +568,9 @@ pub(crate) const ARROW_OUT: f32 = 36.0;
 
 /// How far the rotate handle stands from the insertion point on screen, in pixels.
 pub(crate) const ROTATE_RADIUS: f32 = 90.0;
+
+/// How far a movable handle steps at a time, in pixels.
+pub(crate) const HANDLE_STEP: f32 = 4.0;
+
+/// The least screen distance, in pixels, between a wall's handle and any other handle of the wall.
+pub(crate) const WALL_HANDLE_GAP: f32 = 24.0;

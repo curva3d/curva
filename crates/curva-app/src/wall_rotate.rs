@@ -7,7 +7,7 @@
 
 use crate::handle_layout::{self, Handle};
 use crate::rotate_grip::{PlanView, turn_drag, turn_handle};
-use crate::ui_kit::ROTATE_RADIUS;
+use crate::ui_kit::{ROTATE_RADIUS, WALL_HANDLE_GAP};
 use crate::wall_edit::{corners, move_corner_in_doc, walls};
 use crate::wall_handles;
 use crate::*;
@@ -25,9 +25,6 @@ pub(crate) const LOCKED: &str = "error.wallrotate.locked";
 
 /// The handle sits this many degrees from the wall's direction, on the side away from the flip arrow.
 const SIDE_TURN: f64 = -90.0;
-
-/// The least screen distance, in pixels, between the handle and any other handle of the wall.
-const GAP: f32 = 24.0;
 
 /// A turn smaller than this is no turn at all, in degrees.
 const NO_TURN: f64 = 1e-9;
@@ -231,7 +228,7 @@ impl Curva {
                 .map(Handle::fixed),
         );
         handles.push(Handle::movable(centre + side * ROTATE_RADIUS));
-        handle_layout::settle(&mut handles, side, GAP);
+        handle_layout::settle(&mut handles, side, WALL_HANDLE_GAP);
         handles.last().map_or(centre, |h| h.at)
     }
 

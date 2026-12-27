@@ -2,10 +2,8 @@
 //! it. A handle that may move is pushed out along a side until it is clear of every handle listed
 //! before it, so the one listed last is the one that moves out of the way.
 
+use crate::ui_kit::HANDLE_STEP;
 use eframe::egui;
-
-/// How far a movable handle steps at a time, in pixels.
-const STEP: f32 = 4.0;
 
 /// The most steps a handle takes, so one that can never get clear does not loop for ever.
 const MAX_STEPS: usize = 200;
@@ -35,7 +33,7 @@ pub(crate) fn settle(handles: &mut [Handle], side: egui::Vec2, gap: f32) {
     if side.length() <= f32::EPSILON {
         return;
     }
-    let step = side.normalized() * STEP;
+    let step = side.normalized() * HANDLE_STEP;
     let mut placed: Vec<egui::Pos2> = Vec::with_capacity(handles.len());
     for handle in handles.iter_mut() {
         if handle.movable {
