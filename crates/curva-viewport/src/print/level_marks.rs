@@ -36,6 +36,7 @@ pub fn add_level_marks(
     height_at: &dyn Fn(f64) -> Option<f64>,
     frame: [[f64; 2]; 2],
     model_mm: f64,
+    cut: Option<(f64, f64)>,
     marks: &mut Vec<Mark>,
 ) {
     let (low, high) = (frame[0], frame[1]);
@@ -60,8 +61,44 @@ pub fn add_level_marks(
         .and_then(height_at)
         .filter(|y| inside(*y))
     {
-        marks.push(line(vec![[low[0], ground], [high[0], ground]], GROUND_MM));
+        // The ground runs across the frame, except where the building's own cut lies on it.
+        for (from, to) in ground_runs(low[0], high[0], cut) {
+            marks.push(line(vec![[from, ground], [to, ground]], GROUND_MM));
+        }
     }
+}
+
+/// The stretches of the ground between `left` and `right` that the cut `span` does not cover.
+fn ground_runs(left: f64, right: f64, span: Option<(f64, f64)>) -> Vec<(f64, f64)> {
+    let Some((cut_left, cut_right)) = span else {
+        return vec![(left, right)];
+    };
+    let mut runs = Vec::new();
+    if cut_left > left {
+        runs.push((left, cut_left.min(right)));
+    }
+    if cut_right < right {
+        runs.push((cut_right.max(left), right));
+    }
+    runs
+}
+
+/// The horizontal span of the cut fills on the paper, or `None` when there is no cut.
+#[must_use]
+pub fn cut_span(marks: &[Mark]) -> Option<(f64, f64)> {
+    marks
+        .iter()
+        .flat_map(|mark| {
+            let xs: Vec<f64> = match mark {
+                Mark::Fill { contours, .. } => contours.iter().flatten().map(|p| p[0]).collect(),
+                _ => Vec::new(),
+            };
+            xs
+        })
+        .fold(None, |span, x| match span {
+            None => Some((x, x)),
+            Some((lo, hi)) => Some((lo.min(x), hi.max(x))),
+        })
 }
 
 /// The elevation of the ground: 0 when a level is there, else the lowest level's.
@@ -141,6 +178,7 @@ mod tests {
             &height,
             [[0.0, 0.0], [100.0, 100.0]],
             1000.0,
+            None,
             &mut marks,
         );
         assert_eq!(texts(&marks), vec!["Level 1  +3.000", "Level 2  +6.000"]);
@@ -166,6 +204,7 @@ mod tests {
             &height,
             [[0.0, 0.0], [100.0, 100.0]],
             1000.0,
+            None,
             &mut marks,
         );
         assert!(
@@ -183,6 +222,7 @@ mod tests {
             &height,
             [[0.0, 0.0], [100.0, 100.0]],
             1000.0,
+            None,
             &mut marks,
         );
         let ground = marks
@@ -202,5 +242,31 @@ mod tests {
             Some(3.0)
         );
         assert_eq!(ground_height(&[]), None);
+    }
+}
+
+#[cfg(test)]
+mod ground_tests {
+    use super::*;
+
+    #[test]
+    fn the_ground_stops_where_the_cut_lies_on_it() {
+        assert_eq!(
+            ground_runs(0.0, 100.0, Some((30.0, 60.0))),
+            vec![(0.0, 30.0), (60.0, 100.0)]
+        );
+        assert_eq!(ground_runs(0.0, 100.0, None), vec![(0.0, 100.0)]);
+        assert!(ground_runs(0.0, 100.0, Some((-5.0, 120.0))).is_empty());
+    }
+
+    #[test]
+    fn the_cut_span_is_the_fills_horizontal_reach() {
+        let fill = Mark::Fill {
+            contours: vec![vec![[30.0, 0.0], [60.0, 5.0], [45.0, 9.0]]],
+            colour: [0.5; 3],
+            source: None,
+        };
+        assert_eq!(cut_span(&[fill]), Some((30.0, 60.0)));
+        assert_eq!(cut_span(&[]), None);
     }
 }

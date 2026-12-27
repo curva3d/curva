@@ -500,6 +500,7 @@ pub fn layout_drawing_styled(
             ]),
             cuts: &[],
         };
+        let first = marks.len();
         unhatched.extend(detail::detail_marks(
             doc,
             &detail,
@@ -511,8 +512,9 @@ pub fn layout_drawing_styled(
             &mut marks,
         ));
         // Elevations and sections: each level inside the frame is marked at its side, and an
-        // elevation gets the ground line across it.
+        // elevation gets the ground line across it, stopped where a section's cut lies on it.
         if matches!(detail.projection.as_str(), "Front" | "Right") {
+            let cut = level_marks::cut_span(&marks[first..]);
             let levels: Vec<(String, f64)> = state
                 .levels
                 .highest_first()
@@ -526,7 +528,7 @@ pub fn layout_drawing_styled(
                 [low[0] * to_mm, low[1] * to_mm],
                 [high[0] * to_mm, high[1] * to_mm],
             ];
-            level_marks::add_level_marks(&levels, &height_at, frame, model_mm, &mut marks);
+            level_marks::add_level_marks(&levels, &height_at, frame, model_mm, cut, &mut marks);
         }
     }
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
