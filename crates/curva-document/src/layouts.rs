@@ -710,6 +710,7 @@ pub enum NameProblem {
 }
 
 mod arrange;
+pub use arrange::Alignment;
 #[cfg(test)]
 mod sheet_links;
 mod tests;
