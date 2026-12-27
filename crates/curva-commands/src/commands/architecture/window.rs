@@ -10,6 +10,7 @@ use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{door_preview, wall_near};
 use curva_architecture::doors::DoorSize;
+use curva_architecture::kinds;
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
 use curva_architecture::windows::{Kind, Opens, WINDOW_TYPE, Window as Shaped};
@@ -18,6 +19,8 @@ use curva_document::named_sizes::SizeKind;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
 
+/// The kind of window: the library's own object for it (casement, fixed, sliding and so on).
+const KIND: &str = "Kind";
 const SIZE: &str = "Size";
 const OTHER: &str = "Other";
 const WIDTH: &str = "Width";
@@ -44,6 +47,7 @@ pub struct Window;
 impl Recipe for Window {
     const NAME: &'static str = "window";
     const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::name(KIND, "Casement"),
         OptionDef::name(SIZE, OTHER),
         OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
         OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
@@ -60,6 +64,7 @@ impl Recipe for Window {
             OPENS => &["Fixed", "Side", "TiltTurn"],
             HINGE => &["Left", "Right"],
             SHAPE => return library_inputs::choice_labels("outline_mode"),
+            KIND => return Some(kinds::offered_labels(kinds::window_kinds())),
             SIZE => return Some(size_labels(cx)),
             _ => return None,
         };
@@ -67,7 +72,9 @@ impl Recipe for Window {
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[SIZE, WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE];
+        let offered = &[
+            KIND, SIZE, WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE,
+        ];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
     }
 
@@ -88,7 +95,8 @@ impl Recipe for Window {
                 ..Made::default()
             });
         }
-        let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
+        let opo_type = size.opo_type.as_deref().unwrap_or(WINDOW_TYPE);
+        let mut window = OpoObject::new(opo_type).hosted(host);
         window.values = size.values();
         Ok(Made {
             add: vec![Shape::Opo(window)],
@@ -137,8 +145,10 @@ fn size(cx: &Context<'_>) -> DoorSize {
         "tiltturn" => Opens::TiltTurn,
         _ => Opens::Side,
     };
+    let kind = kinds::type_of_label(kinds::window_kinds(), &cx.name(KIND)).unwrap_or(WINDOW_TYPE);
     DoorSize {
-        opo_type: None,
+        // A window of another kind is that kind's own object.
+        opo_type: (kind != WINDOW_TYPE).then(|| kind.to_owned()),
         width: own(width_mm, TYPE_SIZE[0]),
         height: own(height_mm, TYPE_SIZE[1]),
         kind: Kind::Window(Shaped {
@@ -212,6 +222,14 @@ mod tests {
 
     fn host(doc: &Document) -> Host {
         last(doc).host.expect("in a wall")
+    }
+
+    #[test]
+    fn a_window_kind_fixed_places_a_fixed_window() {
+        let mut doc = with_wall();
+        run(&mut doc, &["window", "kind", "fixed", "2000,300"]);
+        let window = doc.state().objects.last().unwrap().id;
+        assert_eq!(doc.opo_object(window).unwrap().opo_type, "window-fixed");
     }
 
     #[test]

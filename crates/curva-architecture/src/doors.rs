@@ -131,8 +131,10 @@ impl DoorSize {
     /// The size the values of an object of type `opo_type` give: a door's or a window's.
     #[must_use]
     pub fn of(opo_type: &str, values: &Map<String, serde_json::Value>) -> Self {
-        if opo_type == WINDOW_TYPE {
-            windows::size_from_values(values)
+        if kinds::is_window_type(opo_type) {
+            let mut size = windows::size_from_values(values);
+            size.opo_type = (opo_type != WINDOW_TYPE).then(|| opo_type.to_owned());
+            size
         } else {
             // A door of another kind keeps its object, so it is built from that kind's file.
             let mut size = Self::from_values(values);
@@ -268,7 +270,8 @@ pub(crate) fn evaluate(
         let opo_type = match (&door.size.kind, door.size.opo_type.as_deref()) {
             (Kind::Door, Some(kind)) => kind,
             (Kind::Door, None) => DOOR_TYPE,
-            (Kind::Window(_), _) => WINDOW_TYPE,
+            (Kind::Window(_), Some(kind)) => kind,
+            (Kind::Window(_), None) => WINDOW_TYPE,
         };
         let mut values = door.values();
         library_versions::keep_old_meaning(opo_type, &mut values);
@@ -279,6 +282,7 @@ pub(crate) fn evaluate(
             (Kind::Door, _, Some(kind)) => kinds::kind_object(kind)?,
             (Kind::Door, true, None) => door_type_current()?,
             (Kind::Door, false, None) => door_type()?,
+            (Kind::Window(_), _, Some(kind)) => kinds::kind_object(kind)?,
             (Kind::Window(_), true, _) => windows::window_type_current()?,
             (Kind::Window(_), false, _) => window_type()?,
         };
