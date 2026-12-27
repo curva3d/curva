@@ -159,12 +159,7 @@ fn column_divider(
 
 impl Curva {
     /// The layers as a table with a header row whose dividers size each column.
-    pub(super) fn layer_table(
-        &mut self,
-        ui: &mut egui::Ui,
-        layers: &[curva_document::Layer],
-        current: u64,
-    ) {
+    pub(super) fn layer_table(&mut self, ui: &mut egui::Ui, current: u64) {
         let id = ui.scope_id().with("layer table");
         // What each column's widest cell measured last frame, for fitting a column to it.
         let widest_id = id.with("widest");
@@ -174,14 +169,8 @@ impl Curva {
         ui_kit::rows_together(ui);
         let top = ui.cursor().min;
         self.layer_header(ui, &mut table, &last_widest);
-        // What the rows look up about layers (a parent's visibility, lock and parent), without
-        // copying the whole model every frame: that took most of a frame on large files.
-        let state = curva_document::State {
-            layers: layers.to_vec(),
-            ..curva_document::State::default()
-        };
-        let sorted = self.sorted_layers(layers);
-        let rows = self.listed_layers(&sorted);
+        let cache = self.layer_cache();
+        let rows = self.listed_layers(&cache.sorted, &cache.with_objects);
         table.listed = rows.iter().map(|(layer, ..)| layer.id).collect();
         for (layer, depth, has_sublayers) in rows {
             let listed = row::Listed {
@@ -189,7 +178,7 @@ impl Curva {
                 depth,
                 has_sublayers,
             };
-            self.layer_row(ui, &mut table, &listed, &state);
+            self.layer_row(ui, &mut table, &listed, &cache.state);
         }
         // Clear of the last row, for the bar that scrolls the columns.
         ui.add_space(ui_kit::ROW_GAP + ui_kit::SIDE_SCROLL);
@@ -198,17 +187,45 @@ impl Curva {
         ui.data_mut(|d| d.insert_temp(widest_id, table.widest));
     }
 
-    /// The layers in the order of the heading clicked, or the list's own.
-    fn sorted_layers(&self, layers: &[curva_document::Layer]) -> Vec<curva_document::Layer> {
-        let mut sorted = layers.to_vec();
-        if let Some((column, down)) = self.frames.layers_ui.sort {
+    /// The layer table's inputs from the model. Made again only when the model's revision or the
+    /// sort has changed since the last frame, so a frame with no change copies nothing.
+    fn layer_cache(&mut self) -> std::sync::Arc<super::layer_tools::LayerCache> {
+        let revision = self.doc.revision();
+        let sort = self.frames.layers_ui.sort;
+        if let Some(cache) = &self.frames.layers_ui.cache
+            && cache.revision == revision
+            && cache.sort == sort
+        {
+            return cache.clone();
+        }
+        let state = curva_document::State {
+            layers: self.doc.layers().to_vec(),
+            ..curva_document::State::default()
+        };
+        let mut sorted = state.layers.clone();
+        if let Some((column, down)) = sort {
             let patterns = self.doc.state();
             sorted.sort_by(|a, b| {
                 let order = cells::order(column, a, b, patterns);
                 if down { order.reverse() } else { order }
             });
         }
-        sorted
+        let with_objects = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.layer)
+            .collect();
+        let cache = std::sync::Arc::new(super::layer_tools::LayerCache {
+            revision,
+            sort,
+            state,
+            sorted,
+            with_objects,
+        });
+        self.frames.layers_ui.cache = Some(cache.clone());
+        cache
     }
 
     /// The rows to show, each with its depth and whether it has sublayers: the search and the
@@ -216,10 +233,10 @@ impl Curva {
     fn listed_layers<'a>(
         &self,
         layers: &'a [curva_document::Layer],
+        with_objects: &std::collections::HashSet<u64>,
     ) -> Vec<(&'a curva_document::Layer, usize, bool)> {
         let search = &self.frames.layers_ui.search;
         let filter = self.frames.layers_ui.filter;
-        let with_objects: HashSet<u64> = self.doc.state().objects.iter().map(|o| o.layer).collect();
         let picked = &self.frames.layers_ui.picked;
         tree_rows(layers)
             .into_iter()
