@@ -38,6 +38,8 @@ fn layer(id: u64, name: &str, colour: [f32; 3]) -> Layer {
         parent: None,
         collapsed: false,
         section: None,
+        print_colour: None,
+        off_in_new_details: false,
     }
 }
 
@@ -55,6 +57,7 @@ pub fn sample() -> State {
     state.layers[1].locked = false;
     state.layers[2].visible = false;
     state.layers[2].print_width = Some(0.35);
+    state.layers[2].print_colour = Some([0.0, 0.0, 1.0]);
     // A sublayer (spec `sublayers.md`): Rhino's nested layer, both ways.
     state.layers[2].parent = Some(1);
     let circle = Curve::circle([0.0; 3], 2.0).unwrap();
@@ -234,6 +237,7 @@ fn a_curva_model_comes_back_the_same() {
         assert_eq!(a.visible, b.visible, "{}", a.name);
         assert_eq!(a.locked, b.locked, "{}", a.name);
         assert_eq!(a.print_width, b.print_width, "{}", a.name);
+        assert_eq!(a.print_colour, b.print_colour, "{}", a.name);
         for k in 0..3 {
             assert!((a.colour[k] - b.colour[k]).abs() < 0.01, "{}", a.name);
         }
@@ -770,6 +774,7 @@ fn linear_dimensions_come_back_measuring_the_same() {
         y: [0.0, 1.0, 0.0],
         style: 0,
         text: text.map(str::to_owned),
+        text_offset: None,
     };
     let dims = [
         dim(DimensionKind::Horizontal, [60.0, 30.0, 0.0], None),
@@ -928,6 +933,7 @@ fn dimensions_go_out_as_rhino_keeps_them() {
             y,
             style: 0,
             text: None,
+            text_offset: None,
         }),
         Annotation::Radial(radial(false, None)),
         Annotation::Radial(radial(true, None)),
@@ -1607,7 +1613,11 @@ fn annotation_styles_go_out_and_come_back_with_their_looks() {
     use curva_document::annotation::{
         Annotation, AnnotationStyle, Dimension, DimensionKind, Text, TextAlign, standard_styles,
     };
-    let mut state = State::default();
+    // Sizes as the style gives them on paper, as before the drawing scale; the scale has its own tests.
+    let mut state = State {
+        annotation_scale: 1.0,
+        ..State::default()
+    };
     let mut styles = standard_styles(false);
     styles.push(AnnotationStyle {
         id: 40,
@@ -1631,6 +1641,7 @@ fn annotation_styles_go_out_and_come_back_with_their_looks() {
         y: [0.0, 1.0, 0.0],
         style: 40,
         text: None,
+        text_offset: None,
     };
     let note = |height: f64, align| Text {
         content: "Kitchen".to_owned(),

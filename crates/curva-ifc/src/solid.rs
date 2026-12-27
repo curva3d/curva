@@ -68,10 +68,8 @@ fn triangulated_face_set(w: &mut Writer, mesh: &BodyMesh, to_mm: f64) -> u32 {
         &[
             Arg::Ref(coords),
             Arg::Nil,
-            Arg::Typed(
-                "IFCBOOLEAN",
-                Box::new(Arg::Enum(if closed { "T" } else { "F" })),
-            ),
+            // Closed is a plain logical (.T. or .F.) in IFC 4.3, not a typed IFCBOOLEAN(.T.).
+            Arg::Enum(if closed { "T" } else { "F" }),
             Arg::List(indices),
             Arg::Nil,
         ],
@@ -102,6 +100,56 @@ fn is_closed(mesh: &BodyMesh) -> bool {
         }
     }
     !uses.is_empty() && uses.values().all(|&n| n == 2)
+}
+
+/// A solid written in a building file as an IfcBuildingElementProxy: its name, its description (the
+/// layer it is on), and its body in model units; `to_mm` is millimetres per model unit.
+#[derive(Clone)]
+pub struct Proxy {
+    /// The object's name, as the file shows it.
+    pub name: String,
+    /// What the object is on, such as its layer's path.
+    pub description: String,
+    /// The solid.
+    pub body: Body,
+    /// Millimetres per model unit.
+    pub to_mm: f64,
+}
+
+/// Writes each proxy into a storey at `placement` and returns the ids of those written. A body
+/// that cannot be meshed is left out here; the caller has said so before.
+pub(crate) fn write_proxies(
+    w: &mut Writer,
+    ids: &mut Ids,
+    contexts: Contexts,
+    placement: u32,
+    proxies: &[Proxy],
+) -> Vec<u32> {
+    let mut written = Vec::with_capacity(proxies.len());
+    for proxy in proxies {
+        let Ok(rep) = solid_shape(w, contexts, &proxy.body, proxy.to_mm) else {
+            continue;
+        };
+        let at = product_placement(w, placement, [0.0; 3]);
+        let shape = product_definition(w, &[rep]);
+        let g = ids.next();
+        let id = w.add(
+            "IFCBUILDINGELEMENTPROXY",
+            &[
+                Arg::Text(g),
+                Arg::Nil,
+                Arg::Text(proxy.name.clone()),
+                Arg::Text(proxy.description.clone()),
+                Arg::Nil,
+                Arg::Ref(at),
+                Arg::Ref(shape),
+                Arg::Nil,
+                Arg::Nil,
+            ],
+        );
+        written.push(id);
+    }
+    written
 }
 
 /// A file of solids, one IfcBuildingElementProxy each with its name, in one storey, for the
@@ -187,11 +235,11 @@ mod tests {
             .lines()
             .find(|l| l.contains("IFCTRIANGULATEDFACESET"))
             .expect("a face set");
-        let closed = face.contains("IFCBOOLEAN(.T.)");
+        let closed = face.contains(",.T.,");
         let start = face
-            .find("),((")
-            .map(|i| i + 3)
-            .or_else(|| face.find("),(("))
+            .find(",((")
+            .map(|i| i + 2)
+            .or_else(|| face.find(",(("))
             .expect("indices");
         let indices = &face[start..face.rfind("),$)").unwrap_or(face.len())];
         let triangles: Vec<[usize; 3]> = indices
@@ -241,6 +289,13 @@ mod tests {
         );
         assert!(text.contains("FILE_SCHEMA(('IFC4X3_ADD2'));"));
         assert!(text.contains("'Cube'"));
+        // Closed is a plain logical, .T. (the validator rejects it typed as IFCBOOLEAN(.T.)).
+        let face = text
+            .lines()
+            .find(|l| l.contains("IFCTRIANGULATEDFACESET"))
+            .expect("a face set");
+        assert!(face.contains(",.T.,"), "{face}");
+        assert!(!face.contains("IFCBOOLEAN"), "{face}");
     }
 
     #[test]

@@ -6,8 +6,8 @@
 //! compared with where the surface's own slope would carry it. Depth values in a perspective or
 //! flat view change evenly across any flat surface on screen, so a flat surface seen at however
 //! steep an angle never counts; a jump well past the slope does. The outline is drawn on the near
-//! side of the jump, two pixels wide (the default line's width), so it sits on the object, not on
-//! what is behind it.
+//! side of the jump, as wide as the view's style says, so it sits on the object, not on what is
+//! behind it.
 //! (Depth discontinuities as outlines: Saito and Takahashi, "Comprehensible rendering of 3-D
 //! shapes", SIGGRAPH 1990.)
 
@@ -88,9 +88,9 @@ fn outline_at(p: vec2<i32>, wide: i32) -> bool {
 
 @fragment fn fragment_main(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let p = vec2<i32>(at.xy);
-    // How many pixels wide the outlines are, in the look's alpha: two, as wide as the default
-    // line, for Shaded; three for the Massing display mode's profiles (#551).
-    let wide = clamp(i32(look.colour.a + 0.5), 2, MOST_PIXELS);
+    // How many pixels wide the outlines are, in the look's alpha: one for Shaded, two, as wide as
+    // the default line, for most; three for the Massing display mode's profiles (#551).
+    let wide = clamp(i32(look.colour.a + 0.5), 1, MOST_PIXELS);
     if (outline_at(p, wide)) { return vec4<f32>(look.colour.rgb, 1.0); }
     // Smooth edges (spec `display-pipeline.md` §2.5): a pixel beside the outline takes a little
     // of its ink, and more in the notch of a step, where it touches the outline on two sides, so
@@ -134,7 +134,7 @@ pub(crate) fn kind_mark(kind: crate::FaceKind) -> f32 {
     }
 }
 
-/// How the outlines draw: their ink, how many pixels wide (two to
+/// How the outlines draw: their ink, how many pixels wide (one to
 /// [`crate::MOST_OUTLINE_PIXELS`]), and how thick for surfaces and solids, meshes and SubDs
 /// ([`crate::OutlineLook::kinds`]).
 pub(crate) type Ink = ([f32; 3], u32, [f32; 3]);

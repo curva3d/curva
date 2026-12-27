@@ -30,6 +30,8 @@ impl Colour {
     pub const WHITE: Self = Self([255, 255, 255]);
     /// The near-black of edges drawn over shaded faces.
     pub const EDGE: Self = Self([20, 20, 26]);
+    /// The dark grey of Shaded's thin edges.
+    pub const SOFT_EDGE: Self = Self([44, 46, 54]);
 
     /// Red, green and blue from 0 to 1.
     #[must_use]

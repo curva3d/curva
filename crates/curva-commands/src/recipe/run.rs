@@ -7,13 +7,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::Working;
+use curva_document::Measure;
 use curva_document::progress::Job;
 
 mod command;
+mod pick;
 mod pieces;
 mod preview;
 
-use pieces::{add_derived, piece_looks};
+use pieces::{add_derived, group_runs, piece_looks};
 
 /// A preview made, with the answers and mode it was made from.
 type Shown = std::cell::RefCell<Option<(Preview, Made)>>;
@@ -29,41 +31,18 @@ type Preview = (
     Option<Point>,
 );
 
-/// The context a recipe makes from, for the answers and the run's settings.
-fn context_of<'a, R: Recipe>(
-    doc: &'a Document,
-    values: &'a [Value],
-    mode: Option<&'static str>,
-    plane: Option<[Point; 2]>,
-    cursor: Option<Point>,
-    set_aside: &'a [u64],
-    flipped: &'a [&'static str],
-) -> Context<'a> {
-    Context {
-        doc,
-        values,
-        mode,
-        command: R::NAME,
-        options: R::OPTIONS,
-        plane,
-        held: None,
-        previewing: false,
-        answered: values.len(),
-        cursor,
-        set_aside,
-        flipped,
-        default_number: R::default_number,
-    }
-}
-
 /// Runs a [`Recipe`] as a [`Command`].
 #[derive(Default)]
 pub struct RecipeCommand<R: Recipe> {
     recipe: R,
     values: Vec<Value>,
+    /// The settings each of `values` was given with, kept in step with it.
+    settings: Vec<Settings>,
     mode: Option<&'static str>,
     /// Waiting for a number option's new value.
     typing_option: Option<&'static str>,
+    /// Waiting for the pick that fills this option (see [`OptionKind::Pick`]).
+    picking: Option<&'static str>,
     /// Whether the number being typed is the second of a two-length option's.
     typing_second: bool,
     /// What the second is offered as: the first, when one was just typed.
@@ -89,10 +68,40 @@ pub struct RecipeCommand<R: Recipe> {
 }
 
 impl<R: Recipe> RecipeCommand<R> {
+    /// The settings as they stand now: the mode, and each option's value (toggles and numbers).
+    fn snapshot(&self, doc: &Document) -> Settings {
+        let cx = self.context(doc, &self.values);
+        let options = R::OPTIONS
+            .iter()
+            .filter_map(|def| match def.kind {
+                OptionKind::Toggle(_) | OptionKind::ThisRun(_) => {
+                    let yes = cx.toggle(def.name);
+                    Some((def.name, if yes { "Yes" } else { "No" }.to_owned()))
+                }
+                OptionKind::Number(_)
+                | OptionKind::Whole { .. }
+                | OptionKind::Distance { .. }
+                | OptionKind::SignedDistance { .. }
+                | OptionKind::Tolerance => Some((def.name, cx.number(def.name).to_string())),
+                OptionKind::Distances(_) => {
+                    let (first, second) = (cx.number(def.name), cx.second_number(def.name));
+                    Some((def.name, format!("{first},{second}")))
+                }
+                OptionKind::Name(_) | OptionKind::Flip(..) => Some((def.name, cx.name(def.name))),
+                _ => None,
+            })
+            .collect();
+        Settings {
+            mode: self.mode,
+            options,
+        }
+    }
+
     fn context<'a>(&'a self, doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         context_of::<R>(
             doc,
             values,
+            &self.settings,
             self.mode,
             self.plane,
             self.cursor,
@@ -148,6 +157,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     OptionKind::Name(_) | OptionKind::Flip(..) => {
                         format!("{}={}", o.name, cx.name(o.name))
                     }
+                    OptionKind::Pick { .. } => o.name.to_owned(),
                     OptionKind::Mode
                     | OptionKind::Finish
                     | OptionKind::Undo
@@ -364,7 +374,18 @@ impl<R: Recipe> RecipeCommand<R> {
             return Step::Failed(message);
         }
         let memory = self.context(doc, &self.values).memory_key(option);
-        doc.remember(&memory, value);
+        let kept = if matches!(
+            option.kind,
+            OptionKind::Distance {
+                millimetres: true,
+                ..
+            }
+        ) {
+            value * doc.state().unit.millimetres()
+        } else {
+            value
+        };
+        doc.remember(&memory, kept);
         // One number for a two-length option is both.
         if matches!(option.kind, OptionKind::Distances(_)) {
             doc.remember(&second_key(&memory), value);
@@ -421,6 +442,7 @@ impl<R: Recipe> RecipeCommand<R> {
         let (mode, plane, cursor) = (self.mode, self.plane, self.cursor);
         let set_aside = self.set_aside.clone().unwrap_or_default();
         let flipped = self.flipped.clone();
+        let settings = self.settings.clone();
         let remembered = self.points_to_remember(doc);
         let chose = Arc::clone(&self.chose);
         let job = Job::start("job.recipe", Vec::new());
@@ -429,7 +451,9 @@ impl<R: Recipe> RecipeCommand<R> {
             let on_copy = copy.document();
             let stopping = || stop.stopping();
             let result = work(
-                &context_of::<R>(&on_copy, &values, mode, plane, cursor, &set_aside, &flipped),
+                &context_of::<R>(
+                    &on_copy, &values, &settings, mode, plane, cursor, &set_aside, &flipped,
+                ),
                 &stopping,
             );
             Box::new(move |doc: &mut Document| {
@@ -668,97 +692,44 @@ impl<R: Recipe> RecipeCommand<R> {
         })
     }
 
-    fn choose_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
-        match R::OPTIONS.iter().find(|o| o.name == name).map(|o| o.kind) {
-            Some(OptionKind::Toggle(_)) => {
-                let now = self.context(doc, &self.values).toggle(name);
-                doc.remember(&key(R::NAME, name), f64::from(u8::from(!now)));
-                self.ask(doc)
-            }
-            Some(OptionKind::Flip(first, second)) => {
-                let now = self.context(doc, &self.values).name(name);
-                let next = if now == first { second } else { first };
-                doc.remember_text(&key(R::NAME, name), next);
-                self.ask(doc)
-            }
-            Some(OptionKind::ThisRun(_)) => {
-                match self.flipped.iter().position(|f| *f == name) {
-                    Some(at) => _ = self.flipped.remove(at),
-                    None => self.flipped.push(name),
-                }
-                self.ask(doc)
-            }
-            Some(
-                OptionKind::Number(_)
-                | OptionKind::Whole { .. }
-                | OptionKind::Distance { .. }
-                | OptionKind::SignedDistance { .. }
-                | OptionKind::Tolerance,
-            ) => {
-                self.typing_option = Some(name);
-                let value = self.context(doc, &self.values).number(name);
-                Step::Ask(Request {
-                    prompt: Message::with(
-                        "prompt.option.number",
-                        vec![name.to_owned(), value.to_string()],
-                    ),
-                    allow_empty: true,
-                    ..Request::new("prompt.option.number", Kind::Number)
-                })
-            }
-            Some(OptionKind::Distances(_)) => self.ask_length(doc, name, false),
-            Some(OptionKind::Name(_)) => {
-                self.typing_option = Some(name);
-                let value = self.context(doc, &self.values).name(name);
-                Step::Ask(Request {
-                    prompt: Message::with("prompt.option.name", vec![name.to_owned(), value]),
-                    allow_empty: true,
-                    ..Request::new("prompt.option.name", Kind::Path)
-                })
-            }
-            Some(OptionKind::Mode) => {
-                self.mode = Some(name);
-                self.ask(doc)
-            }
-            Some(OptionKind::Finish) => {
-                self.mode = Some(name);
-                if let Err(message) = self.recipe.check(&self.context(doc, &self.values)) {
-                    return Step::Failed(message);
-                }
-                self.finish(doc)
-            }
-            Some(OptionKind::Undo) => {
-                self.values.pop();
-                self.ask(doc)
-            }
-            Some(OptionKind::Act) => {
-                self.values.push(Value::Word(name));
-                self.ask(doc)
-            }
-            Some(OptionKind::Last) => match remembered_point(doc, &key(R::NAME, name)) {
-                Some(point) => self.step(doc, Some(Answer::Point(point))),
-                None => self.ask(doc),
-            },
-            Some(OptionKind::LastLine) => {
-                if let Some(line) = remembered_line(doc, &key(R::NAME, name)) {
-                    self.values.extend(line.map(Value::Point));
-                }
-                self.ask(doc)
-            }
-            None => crate::commands::unexpected_step(),
+    /// Asks for a number to set the option to.
+    /// What a number option's value is measured in, written after it in the prompt: a length is in
+    /// the model's unit, as the wall's Height is, and any other number has none.
+    fn value_suffix(doc: &Document, name: &str) -> &'static str {
+        let length = R::OPTIONS
+            .iter()
+            .any(|o| o.name == name && o.kind.is_length());
+        if length {
+            Measure::length(doc.state().unit).suffix()
+        } else {
+            ""
         }
     }
-}
 
-/// Puts runs of `added` in new groups, these many in each.
-fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
-    let mut rest = added;
-    for &count in counts {
-        let (group, after) = rest.split_at(count.min(rest.len()));
-        // Rhino leaves one object on its own out of any group.
-        if group.len() > 1 {
-            doc.group(group);
-        }
-        rest = after;
+    fn ask_number_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
+        self.typing_option = Some(name);
+        let value = self.context(doc, &self.values).number(name);
+        Step::Ask(Request {
+            prompt: Message::with(
+                "prompt.option.number",
+                vec![
+                    name.to_owned(),
+                    format!("{value}{}", Self::value_suffix(doc, name)),
+                ],
+            ),
+            allow_empty: true,
+            ..Request::new("prompt.option.number", Kind::Number)
+        })
+    }
+
+    /// Asks for a name to set the option to.
+    fn ask_name_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
+        self.typing_option = Some(name);
+        let value = self.context(doc, &self.values).name(name);
+        Step::Ask(Request {
+            prompt: Message::with("prompt.option.name", vec![name.to_owned(), value]),
+            allow_empty: true,
+            ..Request::new("prompt.option.name", Kind::Path)
+        })
     }
 }

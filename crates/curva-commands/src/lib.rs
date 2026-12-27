@@ -12,7 +12,7 @@ mod working;
 use curva_document::Document;
 use curva_kernel::{Curve, Point};
 
-pub use processor::Processor;
+pub use processor::{HistoryLine, Processor};
 pub use text::Translations;
 pub use working::{Finish, Working};
 
@@ -149,9 +149,14 @@ pub const PAT_FILES: FileFormat = ("files.pat", &["pat"]);
 pub enum PrintTo {
     /// A PDF file at this location, every page in it.
     Pdf(String),
+    /// One PDF file per sheet, in this folder, each named after its sheet's number and name.
+    PdfEachSheet(String),
     /// SVG files at this location: one for one page; for more, one each, named after their
     /// layouts beside it.
     Svg(String),
+    /// A DXF or DWG file at this location, the layouts as drawn on their sheets (its format is the
+    /// file's extension); the export's "As drawn" choice.
+    Sheets(String),
     /// The system's printer, through its print command.
     Printer,
 }
@@ -548,6 +553,13 @@ pub trait Command {
     /// construction lines. It must not change anything.
     fn preview(&self, _doc: &Document, _live: &Live) -> Vec<Curve> {
         Vec::new()
+    }
+
+    /// What Escape does while the command asks for a pick that answers one of its options: goes
+    /// back to the options, changing nothing, and gives the step that asks for them. `None` (the
+    /// default) when Escape ends the command instead.
+    fn escape_back(&mut self, _doc: &mut Document) -> Option<Step> {
+        None
     }
 
     /// Whether, when the command is ended with Escape, what it has already put in the model
