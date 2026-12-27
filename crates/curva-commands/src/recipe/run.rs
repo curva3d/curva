@@ -631,6 +631,14 @@ impl<R: Recipe> RecipeCommand<R> {
         {
             return Some(self.ask(doc));
         }
+        // A point the command cannot use is refused with its reason, and not taken.
+        if let Some(Answer::Point(at)) = *answer
+            && let Err(message) = self
+                .recipe
+                .check_point(&self.context(doc, &self.values), at)
+        {
+            return Some(Step::Refused(message));
+        }
         // A word picked at a choice step sets its name option and answers the step.
         if let Some(Answer::Option(word)) = answer
             && let Some((option, words)) = self

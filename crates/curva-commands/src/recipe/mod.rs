@@ -511,6 +511,12 @@ pub trait Recipe: Default + 'static {
     ///
     /// # Errors
     /// A message saying why nothing can be made from these answers.
+    /// Whether a point picked for the current step is one the command can use. When not, the
+    /// message says why and the same step asks again. Every point is usable by default.
+    fn check_point(&self, _cx: &Context<'_>, _at: Point) -> Result<(), Message> {
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message>;
 
     /// The same work as [`Recipe::make`], for a slow recipe to run on its own thread against a

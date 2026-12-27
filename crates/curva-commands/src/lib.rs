@@ -340,6 +340,9 @@ pub enum Step {
     Done(Option<Message>),
     /// It could not continue; its changes are discarded.
     Failed(Message),
+    /// The point picked is one the step cannot use: the message says why, the same question is
+    /// asked again, and nothing is taken.
+    Refused(Message),
     /// It finished by asking the interface to change a view.
     View(ViewRequest),
     /// It is working on its own thread; its next step comes when the work is done (#480).
