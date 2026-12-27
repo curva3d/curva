@@ -27,11 +27,11 @@ impl Command for BlockEdit {
             return Step::Failed(Message::new("error.not_instance"));
         };
         match doc.start_block_edit(instance) {
-            Some(editing) => {
+            Ok(editing) => {
                 doc.select(&editing);
                 Step::Done(Some(Message::new("done.blockedit_started")))
             }
-            None => Step::Failed(Message::new("error.not_instance")),
+            Err(key) => Step::Failed(Message::new(key)),
         }
     }
 }

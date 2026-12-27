@@ -1264,6 +1264,7 @@ error.blockedit.refused = A part of the block cannot be placed back, so nothing 
 error.not_instance = That is not a block instance.
 prompt.explodeblock.objects = Select block instances to explode, then press Enter
 done.explodeblock = Exploded {0} block instances.
+error.explodeblock.partial = Exploded {0} of {1} block instances. The others have a part that cannot be placed, so they are unchanged.
 prompt.replaceblock.objects = Select block instances to replace, then press Enter
 prompt.replaceblock.name = Name of the block to use instead
 done.replaceblock = Replaced {0} block instances.
