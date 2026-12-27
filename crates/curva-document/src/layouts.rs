@@ -553,9 +553,13 @@ impl Document {
         if !(width > 0.0 && height > 0.0) {
             return false;
         }
-        let Some((layout, _)) = self.detail_of(frame) else {
+        let Some((layout, detail)) = self.detail_of(frame) else {
             return false;
         };
+        // A locked detail keeps its size.
+        if detail.locked {
+            return false;
+        }
         let Some((_, [low, _])) = self
             .details_on(layout)
             .into_iter()

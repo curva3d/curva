@@ -74,12 +74,26 @@ impl Detail {
             self.stage = Stage::ScaleOf(frames);
             return Step::Failed(Message::with("error.detail_scale", vec![text]));
         };
+        let mut set = 0;
+        let mut locked = 0;
         for frame in &frames {
-            doc.change_detail(*frame, |d| {
-                if d.is_flat() {
-                    d.scale = Some(scale);
-                }
-            });
+            let Some((_, detail)) = doc.detail_of(*frame) else {
+                continue;
+            };
+            if detail.locked {
+                locked += 1;
+            } else if detail.is_flat() {
+                doc.change_detail(*frame, |d| d.scale = Some(scale));
+                set += 1;
+            }
+        }
+        // Nothing set is a refusal with its reason, not a success.
+        if set == 0 {
+            return Step::Failed(Message::new(if locked > 0 {
+                "error.detail_locked"
+            } else {
+                "error.detail_not_plan"
+            }));
         }
         Step::Done(Some(Message::with(
             "done.detail_scaled",
@@ -106,6 +120,17 @@ impl Detail {
             .iter()
             .filter(|frame| doc.resize_detail(**frame, width, height))
             .count();
+        // Nothing resized: say why, rather than "0 details resized".
+        if sized == 0 {
+            let locked = frames
+                .iter()
+                .any(|frame| doc.detail_of(*frame).is_some_and(|(_, d)| d.locked));
+            return Step::Failed(Message::new(if locked {
+                "error.detail_locked"
+            } else {
+                "error.detail_size"
+            }));
+        }
         Step::Done(Some(Message::with(
             "done.detail_sized",
             vec![sized.to_string()],

@@ -18,6 +18,9 @@ pub(crate) mod sheet_index;
 pub(crate) mod title_block;
 pub(crate) mod use_as_template;
 
+#[cfg(test)]
+mod sweep_tests;
+
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
 /// place in it.
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
