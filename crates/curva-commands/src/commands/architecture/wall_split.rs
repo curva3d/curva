@@ -66,11 +66,7 @@ impl Recipe for WallSplit {
         if object.opo_type != WALL_TYPE {
             return Err(not_wall());
         }
-        let path: Vec<Point> = object
-            .inputs
-            .get(PATH)
-            .cloned()
-            .ok_or_else(not_wall)?;
+        let path: Vec<Point> = object.inputs.get(PATH).cloned().ok_or_else(not_wall)?;
         let unit = cx.doc.state().unit.millimetres();
         let cuts = cuts(cx, &path, unit)?;
         if cuts.is_empty() {
@@ -406,9 +402,7 @@ mod tests {
     }
 
     fn host_of(doc: &Document, id: u64) -> Host {
-        doc.opo_object(id)
-            .and_then(|o| o.host)
-            .expect("a host")
+        doc.opo_object(id).and_then(|o| o.host).expect("a host")
     }
 
     #[test]

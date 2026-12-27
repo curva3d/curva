@@ -14,6 +14,9 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallsetpath" => wall_set_path(pen),
         "curtainwall" => curtain_wall(pen),
         "levels" => levels(pen),
+        "wallsplit" => wall_split(pen),
+        "walljoin" => wall_join(pen),
+        "slabsplit" => slab_split(pen),
         _ => return false,
     }
     true
@@ -118,4 +121,26 @@ fn slab(pen: &Pen<'_>) {
         false,
     );
     pen.line_in((12.0, 15.0), (12.0, 18.0), pen.stroke());
+}
+
+/// A wall in plan cut in two: the two halves with a gap between, and the cut across them.
+fn wall_split(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 9.0), (9.0, 9.0), (9.0, 15.0), (2.0, 15.0)], true);
+    pen.path(
+        &[(15.0, 9.0), (22.0, 9.0), (22.0, 15.0), (15.0, 15.0)],
+        true,
+    );
+    pen.line_in((12.0, 4.0), (12.0, 20.0), pen.stroke());
+}
+
+/// Two walls in line, joined at their ends into one: the join marked across them.
+fn wall_join(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 9.0), (22.0, 9.0), (22.0, 15.0), (2.0, 15.0)], true);
+    pen.line_in((12.0, 9.0), (12.0, 15.0), pen.stroke());
+}
+
+/// A floor in plan cut by a line across it.
+fn slab_split(pen: &Pen<'_>) {
+    pen.path(&[(3.0, 5.0), (21.0, 5.0), (21.0, 19.0), (3.0, 19.0)], true);
+    pen.line_in((12.0, 2.0), (12.0, 22.0), pen.stroke());
 }

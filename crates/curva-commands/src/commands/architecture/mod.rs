@@ -5,6 +5,7 @@ pub(crate) mod curtain_wall;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod slab;
+pub(crate) mod slab_split;
 pub(crate) mod wall;
 pub(crate) mod wall_join;
 pub(crate) mod wall_path;
@@ -16,6 +17,7 @@ pub(crate) use curtain_wall::CurtainWall;
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
 pub(crate) use slab::Slab;
+pub(crate) use slab_split::SlabSplit;
 pub(crate) use wall::Wall;
 pub(crate) use wall_join::WallJoin;
 pub(crate) use wall_path::WallSetPath;
@@ -34,6 +36,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("WallFromCurves", [], true, WallFromCurves),
     recipe!("Door", [], true, Door),
     recipe!("Slab", [], true, Slab),
+    recipe!("SlabSplit", [], true, SlabSplit),
     recipe!("CurtainWall", [], true, CurtainWall),
     recipe!("Window", [], true, Window),
     listed!("Levels", [], false, false, Levels),
