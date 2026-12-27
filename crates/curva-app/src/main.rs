@@ -95,6 +95,7 @@ mod selection_menu;
 mod settings;
 mod settings_general;
 mod sheet_export;
+mod sheet_thumbs;
 mod sheets;
 mod sheets_png;
 mod shortcut_profile;

@@ -254,6 +254,11 @@ const DRAWINGS: &[Drawing] = &[
         dashes: "",
     },
     Drawing {
+        name: "layouts.pictures",
+        lines: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2zM3 16l5-5 4 4 3-3 6 5M14.5 9a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z",
+        dashes: "",
+    },
+    Drawing {
         name: "line",
         lines: "M4 20L20 4M2.5 20a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM18.5 4a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z",
         dashes: "",

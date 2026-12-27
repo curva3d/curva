@@ -539,6 +539,13 @@ pub(crate) const DIMENSION_OFFSET: f32 = 24.0;
 pub(crate) const DIMENSION_TICK: f32 = 4.0;
 /// Below this size on screen an object's handles and dimensions are hidden, in pixels.
 pub(crate) const HANDLES_MIN: f32 = 80.0;
+
+/// The height of a sheet's picture in a row of the Layouts panel, in points.
+pub(crate) const PICTURE_HEIGHT: f32 = 34.0;
+/// The narrowest a sheet's picture is in a row, whatever the sheet's proportions.
+pub(crate) const PICTURE_NARROWEST: f32 = 14.0;
+/// The widest a sheet's picture is in a row, whatever the sheet's proportions.
+pub(crate) const PICTURE_WIDEST: f32 = 60.0;
 /// A segment shorter than this on screen cannot hold its number between its marks, so the number
 /// moves out from the line; in pixels.
 pub(crate) const DIMENSION_LABEL_FIT: f32 = 40.0;
