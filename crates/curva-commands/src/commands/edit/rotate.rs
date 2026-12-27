@@ -114,6 +114,14 @@ impl Recipe for Rotate {
             .collect();
         let copy = cx.toggle(COPY);
         let Some(angles) = turns(cx, centre, copy).filter(|angles| !angles.is_empty()) else {
+            // Still asking for the angle: nothing to make yet. Only Enter without one is an error.
+            // Enter after the first answer only takes the default for the next step.
+            if cx.previewing || cx.values.len() < 2 || cx.values.last() != Some(&Value::Empty) {
+                return Ok(Made {
+                    guides,
+                    ..Made::default()
+                });
+            }
             return Err(Message::new("error.rotate.angle"));
         };
         let [x, y] = cx.plane();
