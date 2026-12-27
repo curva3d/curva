@@ -1,12 +1,13 @@
 //! `Wall` (spec `docs/specs/opo-walls-and-doors.md` §3): drawn like a polyline, one wall for each
 //! straight piece, joined at the corners by OPO. The preview is the real wall. Options: `Height`,
 //! `Alignment` (which line of the build-up follows the clicks), `Flip` (which side the build-up
-//! lies), `Close` and `Undo`.
+//! lies), `Type`, `Style` (a wall style, which gives the layers), `Close` and `Undo`.
 //!
 //! It adds one wall object for each straight side (#988), which the document builds with
 //! `curva_architecture::builder`, joined where they meet. Walls stand upright on the height of
 //! the first point.
 
+use super::style_option::{self, NONE, STYLE};
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::levels::values_on_level;
@@ -128,15 +129,19 @@ impl Recipe for Wall {
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::signed_distance(BASE_OFFSET, 0.0),
         OptionDef::name(TYPE, DEFAULT_NAME),
+        OptionDef::name(STYLE, NONE),
         OptionDef::toggle(TO_ABOVE, true),
         OptionDef::toggle(CHAIN, true),
         OptionDef::finish(CLOSE),
         OptionDef::undo(),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         if option == TYPE {
             return Some(type_names());
+        }
+        if option == STYLE {
+            return Some(style_option::choices(cx.doc, "wall"));
         }
         (option == ALIGNMENT).then(|| Alignment::ALL.iter().map(|a| a.name().to_owned()).collect())
     }
@@ -150,8 +155,8 @@ impl Recipe for Wall {
             return steps;
         }
         let offered: &[&'static str] = match run_points(cx).len() {
-            0 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE, CHAIN],
-            1 | 2 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE, "Undo"],
+            0 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE, STYLE, CHAIN],
+            1 | 2 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE, STYLE, "Undo"],
             _ => &[
                 HEIGHT,
                 ALIGNMENT,
@@ -159,6 +164,7 @@ impl Recipe for Wall {
                 OFFSET,
                 BASE_OFFSET,
                 TYPE,
+                STYLE,
                 CLOSE,
                 "Undo",
             ],
@@ -265,10 +271,41 @@ fn sides(run: &[Point], unit: f64) -> impl Iterator<Item = [Point; 2]> {
         .filter(move |[a, b]| (b[0] - a[0]).hypot(b[1] - a[1]) * unit >= 1.0)
 }
 
+/// The object values the options the person typed set, which stay the object's own when a style
+/// is given: Height, Alignment, BaseOffset, and every value the typed Type sets (its layers and
+/// others). Flip sets no value of its own: it only reverses the path.
+fn typed_keys(cx: &Context<'_>) -> Vec<String> {
+    let mut keys = Vec::new();
+    if cx.typed(HEIGHT) {
+        keys.push("unconnected_height".to_owned());
+    }
+    if cx.typed(ALIGNMENT) {
+        keys.push("location_line".to_owned());
+    }
+    if cx.typed(BASE_OFFSET) {
+        keys.push("base_offset".to_owned());
+    }
+    if cx.typed(TYPE) {
+        if let Some(values) = wall_type_values(&cx.name(TYPE)) {
+            keys.extend(values.keys().cloned());
+        }
+    }
+    keys
+}
+
 /// One wall object for each straight side of each run, so each side has its own values. The
 /// document builds them from their paths and values, joining those that meet. A path runs the
-/// way the build-up lies, so flipping is drawing the other way.
-fn wall_objects(runs: Vec<Run>, flip: bool, unit: f64, level: Option<OnLevel>) -> Vec<Shape> {
+/// way the build-up lies, so flipping is drawing the other way. Each wall takes the chosen Style,
+/// with the values the person typed kept as its own.
+fn wall_objects(
+    cx: &Context<'_>,
+    runs: Vec<Run>,
+    flip: bool,
+    unit: f64,
+    level: Option<OnLevel>,
+) -> Vec<Shape> {
+    let keys = typed_keys(cx);
+    let typed: Vec<&str> = keys.iter().map(String::as_str).collect();
     let mut walls = Vec::new();
     for (run, _, values) in runs {
         for mut path in sides(&run, unit) {
@@ -277,6 +314,7 @@ fn wall_objects(runs: Vec<Run>, flip: bool, unit: f64, level: Option<OnLevel>) -
             }
             let mut wall = OpoObject::new(WALL_TYPE).with_input(PATH, path.to_vec());
             wall.values.clone_from(&values);
+            style_option::apply(cx, &mut wall, "wall", &typed);
             wall.level = level;
             walls.push(Shape::Opo(wall));
         }
@@ -325,7 +363,7 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
     let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
     let typed = with_type(cx, flip, unit, runs)?;
     if !cx.previewing {
-        let add = wall_objects(typed, flip, unit, on_level);
+        let add = wall_objects(cx, typed, flip, unit, on_level);
         return Ok(Made {
             add,
             message,
@@ -370,7 +408,8 @@ mod tests {
     use super::offset_run;
     use crate::commands::run;
     use curva_architecture::walls::WALL_TYPE;
-    use curva_document::Document;
+    use curva_architecture::style::change_style;
+    use curva_document::{Document, ObjectLayer, ObjectStyle};
     use curva_document::opo::OpoObject;
     use curva_document::opo::PATH;
 
@@ -730,4 +769,71 @@ mod tests {
             "a typed alignment wins"
         );
     }
+
+/// A wall style named `Brick`: one 200 mm brick layer.
+fn brick_style(doc: &mut Document) {
+    let style = ObjectStyle {
+        kind: "wall".into(),
+        name: "Brick".into(),
+        sizes: vec![],
+        layers: vec![ObjectLayer {
+            id: 1,
+            thickness: 0.2,
+            function: "structure".into(),
+            core: true,
+            material: Some("brick".into()),
+        }],
+        next_layer_id: 2,
+        extra: Default::default(),
+        values: Default::default(),
+    };
+    assert!(doc.add_object_style(style), "the style is added");
+}
+
+/// Draws a wall in `Brick` with the typed `height`, changes the style's layer, and checks the
+/// typed height stays while the layer follows; one undo then takes the change back.
+fn typed_height_survives_a_style_change(doc: &mut Document, args: &[&str], height_m: f64) {
+    brick_style(doc);
+    run(doc, args);
+    let height = |doc: &Document| wall_object(doc).values["unconnected_height"].as_f64();
+    assert!(
+        (height(doc).expect("a height") - height_m).abs() < 1e-9,
+        "{:?}",
+        height(doc)
+    );
+    assert_eq!(wall_object(doc).values["layers"][0]["thickness"], 0.2);
+    let changed = change_style(doc, "Brick", |doc| {
+        doc.edit_object_style("wall", "Brick", |s| s.layers[0].thickness = 0.3);
+    });
+    assert_eq!(changed, 1, "the wall takes the style's change");
+    assert_eq!(wall_object(doc).values["layers"][0]["thickness"], 0.3);
+    assert!(
+        (height(doc).expect("a height") - height_m).abs() < 1e-9,
+        "the typed height stays"
+    );
+    assert!(doc.undo(), "one undo step");
+    assert_eq!(wall_object(doc).values["layers"][0]["thickness"], 0.2);
+    assert!((height(doc).expect("a height") - height_m).abs() < 1e-9);
+}
+
+#[test]
+fn a_typed_height_in_millimetres_stays_when_the_style_changes() {
+    let mut doc = Document::default();
+    typed_height_survives_a_style_change(
+        &mut doc,
+        &["wall", "style", "Brick", "height", "2800", "0,0", "5000,0", ""],
+        2.8,
+    );
+}
+
+#[test]
+fn a_typed_height_in_metres_stays_when_the_style_changes() {
+    let mut doc = Document::default();
+    doc.set_unit(curva_document::Unit::Metres, false);
+    typed_height_survives_a_style_change(
+        &mut doc,
+        &["wall", "style", "Brick", "height", "2.8", "0,0", "5,0", ""],
+        2.8,
+    );
+}
 }
