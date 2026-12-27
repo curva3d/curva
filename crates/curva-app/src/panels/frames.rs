@@ -37,6 +37,8 @@ pub(crate) struct Frames {
     pub(crate) object_value_drag: Option<crate::object_handles::ValueDrag>,
     /// A point of a path or outline being dragged, if any.
     pub(crate) object_point_drag: Option<crate::object_handles::PointDrag>,
+    /// An angle grip being dragged, if any.
+    pub(crate) object_angle_drag: Option<crate::object_handles::AngleDrag>,
     /// A size line of the selected object being typed in the view, if any.
     pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
     /// The window as the panels were last laid out in it: when it changes, they follow at once.

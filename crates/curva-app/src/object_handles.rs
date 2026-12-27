@@ -51,6 +51,9 @@ pub(crate) struct ValueHandle {
     pub(crate) up: bool,
     /// True: the handle moves with the value, which is a length in millimetres from the anchor.
     pub(crate) tracks: bool,
+    /// True: the handle is an angle, the value is the pointer's angle around the anchor, in degrees,
+    /// from where the drag began, in 15 degree steps unless Alt is held.
+    pub(crate) angle: bool,
     /// Millimetres from the anchor, where the handle sits when it does not track the value.
     pub(crate) offset_mm: f64,
     /// Pixels a grip moves for 1000 of its value, when that is fixed; None measures the drawing.
@@ -96,7 +99,7 @@ pub(crate) const KINDS: &[Kind] = &[
         allow: allow_any,
         point_handles: PointHandles::Base,
         stored_metres: true,
-        values: &[COLUMN_ROLL],
+        values: &[COLUMN_HEIGHT, COLUMN_ROLL],
     },
     Kind {
         matches: is_beam,
@@ -130,7 +133,8 @@ const WALL_HEIGHT: ValueHandle = ValueHandle {
     decimals: 0,
     anchor: Anchor::First,
     up: true,
-    along: 1.0,
+    tracks: true,
+    angle: false,
     offset_mm: 0.0,
     px_per_1000: None,
     read: wall_height_mm,
@@ -183,6 +187,18 @@ fn kind_and_points(doc: &Document, object: u64) -> Option<(&'static Kind, Vec<Po
         points = points.into_iter().map(|p| to_model(p, unit_mm)).collect();
     }
     (points.len() >= 2).then_some((kind, points))
+}
+
+/// An angle drag in progress: the pointer's angle around the anchor when it began, the value then, and
+/// the value now.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct AngleDrag {
+    pub(crate) pane: usize,
+    pub(crate) object: u64,
+    pub(crate) index: usize,
+    pub(crate) start: f64,
+    pub(crate) first: f64,
+    pub(crate) now: f64,
 }
 
 /// Which points of a kind show handles.
@@ -255,9 +271,10 @@ const COLUMN_ROLL: ValueHandle = ValueHandle {
     label: "Turn",
     unit: "°",
     decimals: 0,
-    anchor: Anchor::Last,
-    up: true,
-    along: 0.0,
+    anchor: Anchor::First,
+    up: false,
+    tracks: false,
+    angle: true,
     offset_mm: 300.0,
     px_per_1000: Some(3000.0),
     read: column_roll,
@@ -265,6 +282,42 @@ const COLUMN_ROLL: ValueHandle = ValueHandle {
     step: 15.0,
     min: -360.0,
     max: 360.0,
+};
+
+fn column_height_mm(o: &OpoObject) -> f64 {
+    match o.inputs.get(PATH).map(Vec::as_slice) {
+        Some([base, top, ..]) => (top[2] - base[2]) * 1000.0,
+        _ => 0.0,
+    }
+}
+
+/// Sets the top of a column above its base: its path is kept in metres, so a height in millimetres
+/// is divided by a thousand. A typed height is the column's own; it does not follow the level above.
+fn set_column_height_mm(o: &mut OpoObject, mm: f64) {
+    if let Some(points) = o.inputs.get_mut(PATH)
+        && points.len() >= 2
+    {
+        points[1][2] = points[0][2] + mm / 1000.0;
+    }
+}
+
+/// A column's height, dragged up from its base, in millimetres.
+const COLUMN_HEIGHT: ValueHandle = ValueHandle {
+    name: "column height grip",
+    label: "Height",
+    unit: " mm",
+    decimals: 0,
+    anchor: Anchor::First,
+    up: true,
+    tracks: true,
+    angle: false,
+    offset_mm: 0.0,
+    px_per_1000: None,
+    read: column_height_mm,
+    write: set_column_height_mm,
+    step: 10.0,
+    min: 10.0,
+    max: 100_000.0,
 };
 
 /// The point an anchor names.
@@ -579,6 +632,81 @@ impl Curva {
         Some((centre, per_metre))
     }
 
+    /// Draws an angle grip beside its anchor, and runs its drag: the value follows the pointer's angle
+    /// around the anchor in plan, in 15 degree steps unless Alt is held. It is written as one undo step
+    /// on release.
+    fn paint_angle_grip(
+        &mut self,
+        ui: &egui::Ui,
+        view: Canvas,
+        object: u64,
+        index: usize,
+        value: &ValueHandle,
+        points: &[Point],
+    ) {
+        let Canvas { pane, rect, size } = view;
+        let unit_mm = self.doc.state().unit.millimetres();
+        let Some(stored) = self.doc.opo_object(object).map(|o| (value.read)(o)) else {
+            return;
+        };
+        let screen = |p: Point| {
+            self.panes[pane]
+                .camera
+                .project(p, size)
+                .map(|s| rect.min + egui::vec2(s[0] as f32, s[1] as f32))
+        };
+        let centre = anchor_point(points, value.anchor);
+        let grip_at = point_along(points, value, unit_mm, value.offset_mm);
+        let (Some(middle), Some(grip)) = (screen(centre), screen(grip_at)) else {
+            return;
+        };
+        // The angle in plan: the screen's y runs down, plan's y runs up.
+        let angle_of =
+            |pos: egui::Pos2| (-(pos.y - middle.y)).atan2(pos.x - middle.x).to_degrees() as f64;
+        let id = egui::Id::new(("object angle grip", object, index));
+        let hit = egui::Rect::from_center_size(grip, egui::vec2(18.0, 18.0));
+        let response = ui.interact(hit, id, egui::Sense::drag());
+        if response.drag_started()
+            && let Some(pos) = response.interact_pointer_pos()
+        {
+            self.frames.object_angle_drag = Some(crate::object_handles::AngleDrag {
+                pane,
+                object,
+                index,
+                start: angle_of(pos),
+                first: stored,
+                now: stored,
+            });
+        }
+        let alt = ui.input(|i| i.modifiers.alt);
+        if let Some(pos) = ui.input(|i| i.pointer.interact_pos())
+            && let Some(drag) = self.frames.object_angle_drag.as_mut()
+            && drag.pane == pane
+            && drag.object == object
+            && drag.index == index
+        {
+            let turned = (angle_of(pos) - drag.start + 540.0).rem_euclid(360.0) - 180.0;
+            let raw = drag.first + turned;
+            let stepped = if alt {
+                raw
+            } else {
+                (raw / value.step).round() * value.step
+            };
+            drag.now = stepped.clamp(value.min, value.max);
+        }
+        let painter = grips::handle_painter(ui, rect);
+        painter.circle_filled(grip, 5.0, grips::dimension_colour(ui));
+        if response.drag_stopped()
+            && let Some(drag) = self.frames.object_angle_drag.take()
+            && drag.pane == pane
+            && drag.object == object
+            && drag.index == index
+        {
+            let now = drag.now;
+            self.doc.edit_opo(object, |o| (value.write)(o, now));
+        }
+    }
+
     /// Draws one value handle and runs its drag, which writes the value it ends at as one undo step.
     fn paint_value_handle(
         &mut self,
@@ -589,6 +717,10 @@ impl Curva {
         value: &ValueHandle,
         points: &[Point],
     ) {
+        if value.angle {
+            self.paint_angle_grip(ui, view, object, index, value, points);
+            return;
+        }
         let Canvas { pane, rect, size } = view;
         let unit_mm = self.doc.state().unit.millimetres();
         let Some(stored) = self.doc.opo_object(object).map(|o| (value.read)(o)) else {
@@ -752,5 +884,23 @@ mod tests {
         doc.edit_opo(id, |o| (COLUMN_ROLL.write)(o, 45.0));
         let object = doc.opo_object(id).expect("the column");
         assert_eq!((COLUMN_ROLL.read)(object), 45.0);
+    }
+
+    /// A typed column height sets its top above the base in metres, and reads back in millimetres.
+    #[test]
+    fn a_typed_column_height_is_the_top_above_the_base_in_metres() {
+        let mut doc = Document::default();
+        let path: Vec<Point> = vec![[1.0, 2.0, 0.0], [1.0, 2.0, 3.0]];
+        let id = doc.add_opo(OpoObject::new(COLUMN_TYPE).with_input(PATH, path));
+        doc.edit_opo(id, |o| (COLUMN_HEIGHT.write)(o, 2700.0));
+        let object = doc.opo_object(id).expect("the column");
+        let top = object
+            .inputs
+            .get(PATH)
+            .and_then(|p| p.get(1))
+            .copied()
+            .expect("top");
+        assert!((top[2] - 2.7).abs() < 1e-9);
+        assert!(((COLUMN_HEIGHT.read)(object) - 2700.0).abs() < 1e-6);
     }
 }
