@@ -13,7 +13,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 |---|---|---|
 | Door | `Door`, `DrawingTests.ADoorNearAWallGoesIntoItAndCutsIt` | **done** |
 | Door styles | `DoorStyles`, `HoleStyleTests.AFileStartsWithOneDoorStyleAndOneOpeningStyle`; core: `hole_styles.rs` | **done** for sizes, frame, stop, leaf, handle. The dialog was not tried by hand |
-| Opening array, for doors too | `OpeningArray`, `HoleStyleTests.OpeningArrayCopiesAlongTheWallInOneUndoStep`; core: `hole_styles.rs a_window_array_makes_copies` | **done** |
+| Opening array, for doors too | `OpeningArray`; core: `opening_array.rs a_door_copies_along_its_wall_by_the_spacing_from_the_base`, `a_copy_that_would_land_on_another_door_is_left_out` | **partly** |
 | Toolbar button and menu entries | those for `Door`, `ToolbarTests.AButtonMakesItsObjectFromPoints` | **differs**: none for styles |
 
 ## Ways of making it
@@ -191,7 +191,7 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 - A free door can be turned any way in 3D — **differs**: ours stays upright. From the help, not tried
 - Copy, mirror, scale, delete, explode — **done** (`ChangingTests.CopyingADoorAlongItsWallCutsAnotherOpening`, `DoorSideTests.AMirroredDoorIsItsMirrorImage`, `ChangingTests.ScalingADoorChangesItsWidthAndHeight`)
 - Flip — **done** (core `edit_tools.rs`). Tried: the door turns half around in its place and its settings stay the same
-- Opening array — **done** (`HoleStyleTests.OpeningArrayCopiesAlongTheWallInOneUndoStep`)
+- Opening array — **partly** (`opening_array.rs a_door_copies_along_its_wall_by_the_spacing_from_the_base`)
 - Add, subtract and extract solids; interferences — **missing**
 - Select all doors, same style — **done** (`SelectionTests.SelDoorsSelectsOnlyDoors`)
 

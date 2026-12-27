@@ -13,7 +13,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 |---|---|---|
 | Window | `Window`, `WindowTests.AWindowSnapsIntoAWallAndCutsItsHole` | **done** |
 | Window styles | `WindowStyles`, `WindowStyleTests.EveryValueOfAStyleCanBeChangedInItsWindow` | **done** |
-| Opening array, for windows too | `OpeningArray`, see `04-openings.md` | **done** |
+| Opening array, for windows too | `OpeningArray`, see `04-openings.md` | **partly** |
 | Toolbar button and menu entries | those for both commands, `ToolbarTests.AButtonMakesItsObjectFromPoints` | **done** |
 
 ## Ways of making it
@@ -194,7 +194,7 @@ Window `WindowStyles`. Tests: `WindowStyleTests`.
 - Everything doors do: move, copy, mirror, scale, delete, explode — **done** (`WindowTests.EverythingInTheTableOfDoorsIsTrueForWindows`, `AMirroredWindowIsItsMirrorImage`)
 - A free window can be turned any way in 3D — **differs**: ours stays upright
 - Flip — **done** (core `edit_tools.rs`)
-- Opening array — **done** (`HoleStyleTests.OpeningArrayCopiesAlongTheWallInOneUndoStep`)
+- Opening array — **partly** (`opening_array.rs a_door_copies_along_its_wall_by_the_spacing_from_the_base`)
 - Add, subtract and extract solids; interferences — **missing**
 - Select all windows, same style — **done** (`SelectionTests.SelWindowsSelectsOnlyWindows`)
 

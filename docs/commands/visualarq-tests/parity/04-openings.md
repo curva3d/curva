@@ -13,7 +13,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 |---|---|---|
 | Opening | `Opening`, `OpeningTests.AnOpeningCutsItsWallAndShowsItsOutlineOnBothFaces` | **done** |
 | Opening styles | `OpeningStyles`, `OpeningStyleFromCurve`; `HoleStyleTests.AFileStartsWithOneDoorStyleAndOneOpeningStyle`; core `hole_styles.rs` | **done**: sizes, shape of straight sides, goes into. The dialog was not tried by hand. Circles and arcs wait on OPO (library 153) |
-| Opening array | `OpeningArray`, `HoleStyleTests.OpeningArrayCopiesAlongTheWallInOneUndoStep` | **done** |
+| Opening array | `OpeningArray`; core: `opening_array.rs a_door_copies_along_its_wall_by_the_spacing_from_the_base`, `a_copy_that_would_land_on_another_door_is_left_out` | **partly** |
 | Toolbar button and menu entries | those for `Opening`, `ToolbarTests.AButtonMakesItsObjectFromPoints` | **differs**: none for styles and array |
 
 ## Ways of making it
