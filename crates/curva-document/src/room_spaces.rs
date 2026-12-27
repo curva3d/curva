@@ -7,7 +7,7 @@ use crate::Shape;
 use crate::annotation::Annotation;
 use crate::outline_join::inside_ring;
 use crate::rooms::{Room, level_signature, level_walls, room_at};
-use crate::spaces::{LABEL_OFFSET_KEY, NUMBER_KEY, OUTLINE_KEY};
+use crate::spaces::{LABEL_AT_KEY, LABEL_OFFSET_KEY, NUMBER_KEY, OUTLINE_KEY};
 use curva_kernel::{Curve, Point};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -303,11 +303,12 @@ impl Document {
         self.refresh_history();
     }
 
-    /// Scales the points of the room spaces, and the offsets of their labels, with the model when
-    /// its unit changes with scaling. Both are stored in the model's unit, so both take `factor`.
+    /// Scales the points of the room spaces, and the offsets and origins of their labels, with the
+    /// model when its unit changes with scaling. All are stored in the model's unit, so all take
+    /// `factor`.
     pub(crate) fn scale_rooms(&mut self, factor: f64) {
         for index in 0..self.state.objects.len() {
-            for key in [ROOM_KEY, LABEL_OFFSET_KEY] {
+            for key in [ROOM_KEY, LABEL_OFFSET_KEY, LABEL_AT_KEY] {
                 let Some(point) = self.state.objects[index]
                     .user_text
                     .get(key)

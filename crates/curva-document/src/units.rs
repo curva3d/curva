@@ -349,7 +349,7 @@ mod tests {
     fn a_label_offset_scales_with_its_room_point_and_back() {
         use crate::annotation::{Annotation, Text, TextAlign};
         use crate::room_spaces::{ROOM_KEY, point_of, point_text};
-        use crate::spaces::LABEL_OFFSET_KEY;
+        use crate::spaces::{LABEL_AT_KEY, LABEL_OFFSET_KEY};
         let mut doc = crate::Document::default();
         doc.set_unit(Unit::Millimetres, false);
         let origin = [2600.0, 2100.0, 0.0];
@@ -365,7 +365,8 @@ mod tests {
             align: TextAlign::Centre,
             style: doc.current_annotation_style(),
         }));
-        // Both are stored in millimetres: the room point (2600, 2100, 0) and the offset (300, -200, 0).
+        // All are stored in millimetres: the room point (2600, 2100, 0), the offset (300, -200, 0)
+        // and the label-at key, which is the label's origin (2600, 2100, 0).
         doc.add_user_text(
             label,
             &[
@@ -374,6 +375,7 @@ mod tests {
                     LABEL_OFFSET_KEY.to_owned(),
                     point_text([300.0, -200.0, 0.0]),
                 ),
+                (LABEL_AT_KEY.to_owned(), point_text(origin)),
             ],
         );
         let stored = |doc: &crate::Document, key: &str| -> [f64; 3] {
@@ -386,15 +388,17 @@ mod tests {
             point_of(object.user_text.get(key).expect("the key")).expect("a point")
         };
         let same = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9);
-        // Millimetres to metres divides by 1000, so the point is (2.6, 2.1, 0) and the offset
-        // (0.3, -0.2, 0), both in metres.
+        // Millimetres to metres divides by 1000, so the point is (2.6, 2.1, 0), the offset
+        // (0.3, -0.2, 0) and the label-at key (2.6, 2.1, 0), all in metres.
         doc.set_unit(Unit::Metres, true);
         assert!(same(stored(&doc, ROOM_KEY), [2.6, 2.1, 0.0]));
         assert!(same(stored(&doc, LABEL_OFFSET_KEY), [0.3, -0.2, 0.0]));
-        // Metres back to millimetres multiplies by 1000, so both are as they were: (2600, 2100, 0)
-        // and (300, -200, 0).
+        assert!(same(stored(&doc, LABEL_AT_KEY), [2.6, 2.1, 0.0]));
+        // Metres back to millimetres multiplies by 1000, so all are as they were: (2600, 2100, 0),
+        // (300, -200, 0) and (2600, 2100, 0).
         doc.set_unit(Unit::Millimetres, true);
         assert!(same(stored(&doc, ROOM_KEY), [2600.0, 2100.0, 0.0]));
         assert!(same(stored(&doc, LABEL_OFFSET_KEY), [300.0, -200.0, 0.0]));
+        assert!(same(stored(&doc, LABEL_AT_KEY), [2600.0, 2100.0, 0.0]));
     }
 }
