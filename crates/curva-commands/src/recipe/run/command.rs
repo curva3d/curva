@@ -94,10 +94,11 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         let settings = self.snapshot(doc);
         self.values.push(value);
         self.settings.push(settings);
-        if !self.recipe.accepts(&self.context(doc, &self.values)) {
+        if let Err(reason) = self.recipe.accepts(&self.context(doc, &self.values)) {
             self.values.pop();
             self.settings.pop();
-            return self.ask(doc);
+            self.refusal = Some(reason);
+            return self.ask_again(doc);
         }
         if let Err(message) = self.recipe.check(&self.context(doc, &self.values)) {
             return Step::Failed(message);
