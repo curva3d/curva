@@ -277,6 +277,28 @@ fn marks_of(
         }
     };
     for shape in shapes {
+        // A detail reference draws its mark from the detail it points to, read live when printed.
+        if let Shape::Curve(curve) = &shape
+            && let Some(frame) = curva_document::detail_reference::target_of(state, object.id)
+            && let Ok(points) = curve.sample()
+            && let Some(&centre) = points.first()
+        {
+            let reference = curva_document::detail_reference::reference_of(state, frame);
+            let drawing = curva_document::detail_reference::reference_drawing(
+                &reference,
+                centre,
+                state,
+                object.space,
+            );
+            let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
+            for piece in drawing.lines.iter().filter(|c| !filled.contains(c)) {
+                if let Ok(points) = piece.sample() {
+                    line(&points, None, marks);
+                }
+            }
+            fill_marks(&drawing.fills, placing, colour, object.id, marks);
+            continue;
+        }
         // A section line draws its marks from its record: short dashes, and not its whole length.
         if let Shape::Curve(curve) = &shape
             && let Some(settings) = curva_document::section_line::settings_of(state, object.id)

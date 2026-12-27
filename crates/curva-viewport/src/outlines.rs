@@ -336,6 +336,22 @@ impl Outlines {
                     }
                     // A section line's marks are drawn from its record, over its line.
                     let mut pieces = vec![(curve.clone(), None)];
+                    // A detail reference draws its mark from the detail it points to, read live.
+                    if let Some(frame) =
+                        curva_document::detail_reference::target_of(state, object.id)
+                        && let Ok(points) = curve.sample()
+                        && let Some(&centre) = points.first()
+                    {
+                        let reference =
+                            curva_document::detail_reference::reference_of(state, frame);
+                        let drawing = curva_document::detail_reference::reference_drawing(
+                            &reference,
+                            centre,
+                            state,
+                            object.space,
+                        );
+                        pieces.extend(drawing.lines.into_iter().map(|c| (c, None)));
+                    }
                     if let Some(settings) =
                         curva_document::section_line::settings_of(state, object.id)
                         && let Ok(points) = curve.sample()
