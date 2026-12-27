@@ -7,6 +7,7 @@ use crate::Document;
 use crate::clipping::{PlaneCut, SectionFill};
 use crate::cutting::clipped_body;
 use crate::views::SavedView;
+use curva_kernel::hidden::{Options, View, hidden_lines};
 use curva_kernel::{Body, Curve, Point};
 use serde::{Deserialize, Serialize};
 
@@ -62,7 +63,7 @@ impl SectionCut {
     #[must_use]
     pub fn page_of(&self, p: Point) -> Point {
         let d = [p[0] - self.origin[0], p[1] - self.origin[1]];
-        [d[0] * self.along[0] + d[1] * self.along[1], p[2], 0.0]
+        [d[0] * self.keep[1] - d[1] * self.keep[0], p[2], 0.0]
     }
 
     /// The cut of a section line through `points`, which looks to its left (or its right when
@@ -295,35 +296,63 @@ mod tests {
 
 impl Document {
     /// The outlines a section view draws of its cut, on the page. Each stretch is cut at its own
-    /// offset, over its own run along the cut, and only the material it keeps is drawn: between the
-    /// cut and the view's depth ahead of it. The step of a jog is square to the cut and is not cut,
-    /// so the stretches join with no line at the jog. Cut faces are outlines only, in the object's
-    /// colour; the material behind the cut (its visible lines) and the hatch are not drawn yet.
+    /// offset, over its own run along the cut, and only the material between that offset and the
+    /// depth ahead is kept. The cut faces are drawn as outlines, and what stands behind them is
+    /// drawn as the visible lines of that kept material, seen flat along the cut (as a detail
+    /// draws a front view). The step of a jog is square to the cut and is not cut, so the stretches
+    /// join with no line at the jog. The hatch and fill of the cut faces are not drawn yet.
     #[must_use]
     pub fn section_view_outlines(&self, cut: &SectionCut) -> Vec<Curve> {
         let mut out = Vec::new();
-        for object in &self.state().objects {
-            let Some(body) = object.shape.body().filter(|b| b.is_solid()) else {
-                continue;
-            };
-            for stretch in &cut.stretches {
+        let right = [cut.keep[1], -cut.keep[0], 0.0];
+        for stretch in &cut.stretches {
+            let plane = cut.offset_origin(stretch.offset);
+            let mut kept_bodies = Vec::new();
+            for object in &self.state().objects {
+                let Some(body) = object.shape.body().filter(|b| b.is_solid()) else {
+                    continue;
+                };
                 let Some(clipped) = clip_stretch(body, cut, stretch) else {
                     continue;
                 };
-                let plane = cut.offset_origin(stretch.offset);
                 for outline in clipped.section(plane, cut.keep).unwrap_or_default() {
-                    let Ok(points) = outline.sample() else {
-                        continue;
-                    };
-                    let page: Vec<Point> = points.iter().map(|p| cut.page_of(*p)).collect();
-                    if let Ok(line) = Curve::polyline(page, false) {
-                        out.push(line);
-                    }
+                    out.extend(page_line(&outline, cut));
+                }
+                kept_bodies.push(clipped);
+            }
+            // The view stands a unit behind the cut, so the plane of the cut is its base: a point of
+            // the view plane is then a point on the page (across the cut, and the height).
+            let view = View {
+                eye: [plane[0] - cut.keep[0], plane[1] - cut.keep[1], 0.0],
+                forward: cut.keep,
+                right,
+                up: [0.0, 0.0, 1.0],
+                parallel: true,
+            };
+            for drawn in
+                hidden_lines(&kept_bodies, &[], &view, Options::default()).unwrap_or_default()
+            {
+                if !drawn.visible {
+                    continue;
+                }
+                let Ok(points) = drawn.curve.sample() else {
+                    continue;
+                };
+                let page: Vec<Point> = points.iter().map(|p| [p[0], p[1], 0.0]).collect();
+                if let Ok(line) = Curve::polyline(page, false) {
+                    out.push(line);
                 }
             }
         }
         out
     }
+}
+
+/// A curve of the cut's plane, on the page of the cut.
+fn page_line(outline: &Curve, cut: &SectionCut) -> Option<Curve> {
+    let points = outline.sample().ok()?;
+    let page: Vec<Point> = points.iter().map(|p| cut.page_of(*p)).collect();
+    Curve::polyline(page, false).ok()
 }
 
 /// The half of space a clipping plane keeps: the side `keep` points to, of the plane through `at`.
