@@ -65,12 +65,13 @@ impl Recipe for QuadRemesh {
         vec![StepDef::objects("prompt.quadremesh.objects")]
     }
 
-    /// Not on the background runner yet: a copy of the model made by `Document::snapshot` drops the
-    /// typed name options (`remembered_text`), so Symmetry would read as None in the job. Until
-    /// that is fixed in curva-document, the remesh runs in the foreground, where the solver's stop
-    /// check is already in place for when it moves.
+    /// Slow on a large mesh (the solver runs for seconds at 100,000 faces), so it runs on the
+    /// background runner against a copy of the model, and checks the job's stop between solver
+    /// iterations, so Escape ends it at once.
     fn background(&self, _cx: &Context<'_>) -> Option<crate::recipe::Background> {
-        None
+        Some(Box::new(|cx: &Context<'_>, stop: &dyn Fn() -> bool| {
+            QuadRemesh::convert(cx, stop)
+        }))
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
