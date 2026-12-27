@@ -12,6 +12,8 @@ impl<R: Recipe> Command for RecipeCommand<R> {
     }
 
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        // A copy whose answer was undone or refused is dropped with it.
+        self.frozen.retain(|(index, _)| *index < self.values.len());
         if let Some(name) = self.typing_option.take() {
             let option = R::OPTIONS.iter().find(|o| o.name == name);
             if option.is_some_and(|o| matches!(o.kind, OptionKind::Distances(_))) {
@@ -34,6 +36,8 @@ impl<R: Recipe> Command for RecipeCommand<R> {
             ControlFlow::Continue(value) => value,
             ControlFlow::Break(step) => return step,
         };
+        let closes = self.recipe.closes_object(&value);
+        let index = self.values.len();
         if self.values.is_empty() {
             self.plane = Some(doc.work_plane());
         }
@@ -49,6 +53,13 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         if !self.recipe.accepts(&self.context(doc, &self.values)) {
             self.values.pop();
             return self.ask(doc);
+        }
+        if closes {
+            // The options as they stand now are kept for this object, which the command reads back.
+            let (numbers, texts) = doc.remembered_under(&format!("{}.", R::NAME).to_lowercase());
+            self.frozen.retain(|(at, _)| *at < index);
+            self.frozen
+                .push((index, crate::recipe::Frozen { numbers, texts }));
         }
         if let Err(message) = self.recipe.check(&self.context(doc, &self.values)) {
             return Step::Failed(message);
