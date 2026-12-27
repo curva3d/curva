@@ -150,8 +150,44 @@ impl Command for SetPt {
                             && matches!(object.shape, Shape::Opo(_) | Shape::Annotation(_))
                     }) =>
             {
-                // Walls, doors, text and the like are not curves, so SetPt does not move them.
-                Step::Failed(Message::new("error.setpt_architecture"))
+                // A wall moves as a whole, so its first point gets the typed coordinate on the
+                // chosen axes. Anything else architectural, or a mix with curves, is refused.
+                let walls: Vec<u64> = ids
+                    .iter()
+                    .copied()
+                    .filter(|id| {
+                        doc.opo_object(*id)
+                            .is_some_and(|opo| opo.opo_type.starts_with("IfcWall"))
+                    })
+                    .collect();
+                if walls.len() != ids.len() {
+                    return Step::Failed(Message::new("error.setpt_architecture"));
+                }
+                let (_, [x, y]) = doc.work_frame();
+                let normal = unit(cross(x, y)).unwrap_or([0.0, 0.0, 1.0]);
+                let axes = [x, y, normal];
+                let mut by = [0.0; 3];
+                for &wall in &walls {
+                    let Some(first) = doc
+                        .opo_object(wall)
+                        .and_then(|opo| opo.inputs.get(curva_document::opo::PATH))
+                        .and_then(|path| path.first().copied())
+                    else {
+                        continue;
+                    };
+                    for (axis, on) in axes.iter().zip(self.setting) {
+                        if on {
+                            let d = dot(sub(target, first), *axis);
+                            by = [0, 1, 2].map(|k| by[k] + axis[k] * d);
+                        }
+                    }
+                    doc.translate(&[wall], by);
+                    by = [0.0; 3];
+                }
+                Step::Done(Some(Message::with(
+                    "done.setpt",
+                    vec![walls.len().to_string()],
+                )))
             }
             Some(Answer::Point(target)) => match self.set(doc, &ids, target) {
                 Ok(made) => {
@@ -198,18 +234,19 @@ mod tests {
     use curva_document::Document;
     use curva_kernel::Curve;
 
-    /// A wall is not a curve, so SetPt refuses it with a reason and leaves the model as it was.
+    /// A wall moves as a whole: its first point takes the typed coordinate, and the wall keeps its
+    /// shape, so its last point moves by the same amount.
     #[test]
-    fn a_wall_is_refused_by_setpt_with_a_reason() {
+    fn a_wall_moves_so_its_first_point_takes_the_typed_coordinate() {
         let mut doc = Document::default();
         run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
         let wall = doc.state().objects.last().unwrap().id;
         doc.select(&[wall]);
-        let before = doc.state().clone();
-        let processor = run(&mut doc, &["setpt", "0,1000,0"]);
-        let last = processor.log().len() - 1;
-        assert!(processor.is_error_line(last), "{:?}", processor.log());
-        assert_eq!(doc.state(), &before);
+        run(&mut doc, &["setpt", "1000,2000,0"]);
+        let path = &doc.opo_object(wall).unwrap().inputs[curva_document::opo::PATH];
+        assert!((path[0][0] - 1000.0).abs() < 1e-6, "{path:?}");
+        assert!((path[0][1] - 2000.0).abs() < 1e-6, "{path:?}");
+        assert!((path.last().unwrap()[0] - 6000.0).abs() < 1e-6, "{path:?}");
     }
 
     fn selected_line() -> Document {
