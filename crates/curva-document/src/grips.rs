@@ -172,6 +172,17 @@ impl Document {
                         .collect();
                     made.push((id, crate::Shape::Body(body.with_net_moved(&moves)?)));
                 }
+                crate::Shape::Opo(opo) if is_path_object(&opo.opo_type) => {
+                    // A stair's or railing's path: its picked points move, and the object is
+                    // made again from the path.
+                    let mut next = opo.clone();
+                    if let Some(path) = next.inputs.get_mut(crate::opo::PATH) {
+                        for (index, point) in moved(path.as_slice()) {
+                            path[index as usize] = point;
+                        }
+                    }
+                    made.push((id, crate::Shape::Opo(next)));
+                }
                 _ => {}
             }
         }
@@ -383,5 +394,29 @@ mod tests {
             "three points each for a stair and a railing"
         );
         assert!(shown.iter().all(|((id, _), _)| *id != door));
+    }
+
+    #[test]
+    fn moving_a_stair_point_moves_only_that_point_of_its_path() {
+        use crate::opo::{OpoObject, PATH};
+        let mut doc = crate::Document::default();
+        let mut stair = OpoObject::new("stair-straight");
+        stair.inputs.insert(
+            PATH.to_owned(),
+            vec![[0.0, 0.0, 0.0], [3.0, 0.0, 0.0], [3.0, 2.0, 0.0]],
+        );
+        let stair = doc.add_opo(stair);
+        doc.points_on(&[stair]);
+        let made = doc
+            .grips_reshaped(&[(stair, 1)], |p| [p[0] + 1.0, p[1], p[2]])
+            .expect("a stair's points move");
+        let [(id, crate::Shape::Opo(opo))] = made.as_slice() else {
+            panic!("one stair is made again");
+        };
+        assert_eq!(*id, stair);
+        assert_eq!(
+            opo.inputs[PATH],
+            vec![[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [3.0, 2.0, 0.0]]
+        );
     }
 }
