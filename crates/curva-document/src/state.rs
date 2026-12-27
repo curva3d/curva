@@ -232,6 +232,12 @@ impl State {
         self.layer_chain(id).iter().all(|l| l.visible)
     }
 
+    /// Whether an object shows: it is not hidden itself, and its layer shows.
+    #[must_use]
+    pub fn object_shown(&self, object: &Object) -> bool {
+        !object.hidden && self.layer_shown(object.layer)
+    }
+
     /// Whether a layer's objects are locked: it or one of its parents is locked.
     #[must_use]
     pub fn layer_locked(&self, id: u64) -> bool {

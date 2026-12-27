@@ -198,6 +198,14 @@ pub fn export_mesh_file(
     if other > 0 {
         notes.push(format!("{other} other objects left out"));
     }
+    let paper = if only.is_none() {
+        paper_space_count(doc)
+    } else {
+        0
+    };
+    if paper > 0 {
+        notes.push(format!("{paper} objects in paper space left out"));
+    }
     if ids_on_layers(doc, &ids) {
         notes.push("layers not written".to_owned());
     }
@@ -209,6 +217,15 @@ pub fn export_mesh_file(
     } else {
         format!("{} meshes; {}", meshes.len(), notes.join("; "))
     })
+}
+
+/// How many objects sit in a paper space, which a mesh file of the whole model leaves out.
+fn paper_space_count(doc: &Document) -> usize {
+    doc.state()
+        .objects
+        .iter()
+        .filter(|o| o.space.is_some())
+        .count()
 }
 
 /// Whether any of the objects sits on a layer other than Default.
@@ -227,15 +244,16 @@ fn named(doc: &Document, id: u64) -> bool {
         .any(|o| o.id == id && !o.name.is_empty())
 }
 
-/// The objects an export writes: those in `only`, or every visible one in the model's space.
+/// The objects an export writes: those in `only`, or every shown one in the model's space.
 #[must_use]
 pub fn exported_ids(doc: &Document, only: Option<&[u64]>) -> Vec<u64> {
-    doc.state()
+    let state = doc.state();
+    state
         .objects
         .iter()
         .filter(|o| match only {
             Some(ids) => ids.contains(&o.id),
-            None => o.space.is_none() && !o.hidden,
+            None => o.space.is_none() && state.object_shown(o),
         })
         .map(|o| o.id)
         .collect()

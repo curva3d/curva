@@ -734,9 +734,19 @@ pub fn export_as(
         report: Report::default(),
     };
     for object in &doc.state().objects {
-        if only.is_some_and(|ids| !ids.contains(&object.id))
-            || (only.is_none() && object.space.is_some())
-        {
+        if only.is_some_and(|ids| !ids.contains(&object.id)) {
+            continue;
+        }
+        if only.is_none() && object.space.is_some() {
+            // Drawn on its layout's sheet below; one whose layout is gone is left out and counted.
+            if !doc
+                .state()
+                .layouts
+                .iter()
+                .any(|l| Some(l.id) == object.space)
+            {
+                Report::count(&mut writer.report.skipped, "objects in paper space");
+            }
             continue;
         }
         let (made, kind) = writer.entities(object);
