@@ -1,6 +1,7 @@
 //! Working on bodies already made: pipes along curves and offset faces.
 
 use crate::extrude::sweep_pieces;
+use crate::offset_planar::offset_planar;
 use crate::{Body, Curve, KernelError, Point, cross, dot, sub, unit};
 use solidcore_ops::sweep::{SweepFrame, sweep_placed};
 use solidcore_ops::{offset_sheet, thicken};
@@ -77,6 +78,13 @@ impl Body {
         if solid {
             thicken(&body, distance, false).map_err(|e| failed("thickening", e))?;
         } else {
+            // Flat solids are moved plane by plane; anything else is the engine's.
+            let (record, _) = body.to_record().map_err(|e| failed("reading faces", e))?;
+            if let Some(moved) =
+                offset_planar(&record, distance).and_then(|moved| Self::from_record(&moved).ok())
+            {
+                return Ok(moved);
+            }
             offset_sheet(&body, distance).map_err(|e| failed("offsetting", e))?;
         }
         Self::made(&body)
