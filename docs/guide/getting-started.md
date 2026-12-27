@@ -15,7 +15,7 @@ Curva opens on a 3D view of the model. The **command line** is at the bottom: ty
 
 ## Units
 
-The model has one unit. Set it in the **Settings** panel, under **Units**: **Millimetres** or **Metres** (the panel also offers feet and inches). Lengths you type are read in the model's unit.
+The model has one unit. Set it in the **Settings** panel, under **Units**: **Millimeters** or **Meters** (the panel also offers feet and inches). Lengths you type are read in the model's unit.
 
 ## The command line
 
