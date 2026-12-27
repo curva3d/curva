@@ -393,6 +393,19 @@ mod tests {
     }
 
     #[test]
+    fn walls_meet_in_a_sharp_corner_at_any_radius() {
+        let (mut sharp, across, up) = crossing();
+        run(&mut sharp, &["fillet", "Radius=0", "3000,0", "2000,500"]);
+        let (mut rounded, across_r, up_r) = crossing();
+        run(
+            &mut rounded,
+            &["fillet", "Radius=500", "3000,0", "2000,500"],
+        );
+        assert_eq!(path_of(&rounded, across_r), path_of(&sharp, across));
+        assert_eq!(path_of(&rounded, up_r), path_of(&sharp, up));
+    }
+
+    #[test]
     fn one_undo_takes_the_corner_back() {
         let (mut doc, across, _) = crossing();
         let before = path_of(&doc, across);

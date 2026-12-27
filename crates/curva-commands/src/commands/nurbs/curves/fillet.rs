@@ -96,10 +96,14 @@ impl Recipe for Fillet {
             return Ok(Made::default());
         };
         if let Some(made) = wall_corner::corner(cx, a, b) {
+            // Walls always meet in a sharp corner; a radius above 0 is said not to be used.
             return if radius_of(cx) == 0.0 {
                 made
             } else {
-                Err(Message::new("error.wallcorner.radius"))
+                made.map(|mut made| {
+                    made.message = Some(Message::new("done.wallcorner.sharp"));
+                    made
+                })
             };
         }
         let failed =
