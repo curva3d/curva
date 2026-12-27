@@ -552,6 +552,7 @@ impl Document {
 
     /// Changes the detail framed by `frame`.
     pub fn change_detail(&mut self, frame: u64, change: impl FnOnce(&mut Detail)) {
+        self.touch();
         for layout in &mut self.state.layouts {
             if let Some(detail) = layout.details.iter_mut().find(|d| d.frame == frame) {
                 change(detail);

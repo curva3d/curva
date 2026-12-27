@@ -63,4 +63,30 @@ mod tests {
         assert!(doc.redo());
         assert_ne!(doc.revision(), undone, "a redo");
     }
+
+    /// Every change a panel makes gives a new revision, also those that come while the pointer is
+    /// held and are recorded only when it is let go.
+    #[test]
+    fn a_panels_change_gives_a_new_revision_also_during_a_drag() {
+        let mut doc = Document::default();
+        let mut drags = crate::drag_steps::DragSteps::default();
+        let layer = doc.layers()[0].id;
+        drags.observe(&mut doc, true, false);
+        for grey in [0.1, 0.2, 0.3] {
+            let before = doc.revision();
+            drags.change(&mut doc, |doc| {
+                doc.set_layer_colour(layer, [grey; 3]);
+            });
+            assert_ne!(doc.revision(), before, "{grey}");
+        }
+        let held = doc.revision();
+        drags.observe(&mut doc, false, false);
+        assert_ne!(doc.revision(), held, "let go");
+        let before = doc.revision();
+        drags.change(&mut doc, |doc| doc.set_layer_collapsed(layer, true));
+        assert_ne!(doc.revision(), before, "folding a layer");
+        let kept = doc.revision();
+        doc.set_layer_colour(layer, [0.3; 3]);
+        assert_ne!(doc.revision(), kept, "without an undo step");
+    }
 }
