@@ -1381,6 +1381,7 @@ ui.layout.new = New layout
 ui.piece.layouts = Layouts
 ui.layouts.none = No layouts yet. A layout is a sheet of paper beside the model.
 ui.layouts.shared = Chosen sheets
+ui.layouts.revision = Revision (first chosen sheet)
 ui.layouts.field.drawn_by = Drawn by
 ui.layouts.field.checked_by = Checked by
 ui.layouts.field.status = Status

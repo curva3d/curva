@@ -756,6 +756,17 @@ impl Curva {
             return;
         }
         ui_kit::section(ui, self.text.render(&Message::new("ui.layouts.shared")));
+        // Revision: the command runs on one sheet, so the first chosen sheet is opened and the command asks for its mark and text there. It is not yet applied to every chosen sheet.
+        if ui
+            .button(self.text.render(&Message::new("ui.layouts.revision")))
+            .clicked()
+        {
+            if let Some(first) = chosen.first().copied() {
+                self.stop_command();
+                self.go_to_space(Some(first));
+                self.processor.submit(&mut self.doc, "Revision");
+            }
+        }
         for (key, label) in SHARED_FIELDS {
             let shown = self.doc.sheets_field(&chosen, key).unwrap_or_default();
             let mut draft = self
