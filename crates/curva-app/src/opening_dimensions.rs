@@ -59,6 +59,11 @@ fn length_mm(opening: &OpoObject, key: &str) -> Option<f64> {
     stored_mm(opening, key).or_else(|| default_mm(opening, key))
 }
 
+/// A length given in millimetres, in the model's unit, as the rest of the model's sizes are written.
+fn in_model_unit(doc: &Document, mm: f64) -> f64 {
+    mm / doc.state().unit.millimetres()
+}
+
 /// The width of an opening in millimetres: a window's `width`, a door's `nominal_width`.
 pub(crate) fn width_mm(opening: &OpoObject) -> Option<f64> {
     let key = if opening.opo_type == WINDOW_TYPE {
@@ -424,11 +429,9 @@ impl Curva {
                 Part::Start => "ui.opening.start",
                 Part::End => "ui.opening.end",
             };
-            // The size is written in the model's unit, as the rest of the model's sizes are.
-            let model = number.value / self.doc.state().unit.millimetres();
             let hint = self.text.render(&curva_commands::Message::with(
                 key,
-                vec![self.doc.length_text(model)],
+                vec![self.doc.length_text(in_model_unit(&self.doc, number.value))],
             ));
             let response = ui.interact(
                 label_rect,
@@ -699,5 +702,30 @@ mod numbers_tests {
             (width[0].y - end[0].y).abs() < 1e-3,
             "width and end on one line"
         );
+    }
+}
+
+#[cfg(test)]
+mod label_unit_tests {
+    use super::{in_model_unit, width_mm};
+    use curva_architecture::doors::DOOR_TYPE;
+    use curva_document::opo::OpoObject;
+    use curva_document::{Document, Unit};
+
+    #[test]
+    fn a_900_mm_door_is_900_mm_in_each_unit() {
+        // A door stores its width in metres: 0.9 is 900 mm, whatever unit the model is in.
+        let door = OpoObject::new(DOOR_TYPE).with_value("nominal_width", serde_json::json!(0.9));
+        let mm = width_mm(&door).expect("a width");
+        assert!((mm - 900.0).abs() < 1e-9, "{mm}");
+        for unit in [Unit::Millimetres, Unit::Metres, Unit::Feet] {
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            let shown = in_model_unit(&doc, mm);
+            assert!(
+                (shown * unit.millimetres() - 900.0).abs() < 1e-9,
+                "{unit:?}"
+            );
+        }
     }
 }
