@@ -546,7 +546,6 @@ fn placed_plans_kept(
 }
 
 /// The marks of one object's placed plan, each with the object as its source.
-
 fn plan_marks_of(
     look: &PlanLook<'_>,
     object: &Object,
