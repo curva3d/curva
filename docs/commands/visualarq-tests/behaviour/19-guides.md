@@ -50,6 +50,17 @@ An object is on a guide when one of these lies on it, also when the guide is dra
 - Making a guide longer or shorter does not move anything **(to confirm: except what stands on that end)**.
 - An object can be let go from its guides in its properties.
 
+## How Curva moves what is on a guide
+
+These are Curva's rules, not VisualARQ's. They are to be built after `check/guide-grips` has compiled and passed.
+
+- **Enabled** is a setting of each guide, off by default. Turning it on ties the objects on the guide to it.
+- Moving a guide moves what is tied to it, as one undo step. A tied point moves by the part of the guide's move that is square to the guide: sliding a guide along itself moves nothing.
+- Dragging a guide's end only changes its line. Nothing tied moves.
+- A point at the crossing of two guides is tied to both, and follows either.
+- A wall with only one end tied stretches: the tied end moves and the other end stays.
+- An object moved by hand lets go of its ties, as a dimension does.
+
 ## Editing
 
 - Control points at both ends. Arrows change the top and the bottom elevation; they do not show from above.

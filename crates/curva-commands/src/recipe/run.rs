@@ -542,7 +542,13 @@ impl<R: Recipe> RecipeCommand<R> {
         if let (Some((how, first, second)), [result]) = (made.live, added.as_slice()) {
             doc.make_live(*result, how, first, second);
         }
-        for edit in made.edits {
+        Self::apply_edits(doc, made.edits, &added, &changed);
+        added
+    }
+
+    /// Applies the edits a command made, in order, to the objects it added and changed.
+    fn apply_edits(doc: &mut Document, edits: Vec<Edit>, added: &[u64], changed: &[u64]) {
+        for edit in edits {
             match edit {
                 Edit::Lock(ids) => {
                     doc.lock(&ids);
@@ -555,12 +561,26 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
+                Edit::UserText(texts) => {
+                    for (index, pairs) in texts {
+                        if let Some(&id) = added.get(index) {
+                            doc.add_user_text(id, &pairs);
+                        }
+                    }
+                }
+                Edit::UserTextLink(links) => {
+                    for (index, key, target) in links {
+                        if let (Some(&id), Some(&to)) = (added.get(index), added.get(target)) {
+                            doc.add_user_text(id, &[(key, to.to_string())]);
+                        }
+                    }
+                }
                 Edit::LayerNew(path) => {
                     let layer = doc.layer_at_path(&path);
-                    doc.move_to_layer(&added, layer);
+                    doc.move_to_layer(added, layer);
                 }
-                Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
-                Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
+                Edit::UserTextNew(key, value) => doc.set_user_text(added, &key, &value),
+                Edit::GroupNew(counts) => group_runs(doc, added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);
                 }
@@ -581,7 +601,10 @@ impl<R: Recipe> RecipeCommand<R> {
                     doc.select(&copies);
                 }
                 Edit::Select(ids) => doc.select(&ids),
-                Edit::SelectPieces => doc.select(&[changed.as_slice(), &added].concat()),
+                Edit::SelectPieces => doc.select(&[changed, added].concat()),
+                Edit::TieToGuides => {
+                    doc.tie_to_guides(added);
+                }
                 Edit::Show(ids) => {
                     doc.show(&ids);
                 }
@@ -596,7 +619,6 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
             }
         }
-        added
     }
 
     /// Answers taken before the step's own: a number that sets an option, a pick that missed, and a word at a choice step.

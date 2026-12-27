@@ -255,6 +255,7 @@ impl crate::Document {
             let ids: Vec<u64> = self.state.objects.iter().map(|o| o.id).collect();
             self.transform(&ids, &curva_kernel::Similarity::scaling([0.0; 3], factor));
             self.scale_levels(factor);
+            self.scale_rooms(factor);
         }
         self.state.unit = unit;
     }

@@ -20,6 +20,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
         "levels" => levels(pen),
+        "space" => space(pen),
         _ => return false,
     }
     true
@@ -123,3 +124,11 @@ fn roof(pen: &Pen<'_>) {
     pen.dot(11.0, 4.0);
 }
 
+
+/// A space: a room's outline with its hatch drawn inside.
+fn space(pen: &Pen<'_>) {
+    pen.path(&[(3.0, 3.0), (19.0, 3.0), (19.0, 19.0), (3.0, 19.0)], true);
+    for step in [7.0, 11.0, 15.0] {
+        pen.line((3.0, step + 3.0), (step + 3.0, 3.0));
+    }
+}

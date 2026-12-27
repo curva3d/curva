@@ -75,6 +75,8 @@ pub mod units;
 pub use shape::Shape;
 mod file_error;
 mod save_problem;
+pub mod spaces;
+pub mod template;
 mod unsaved;
 mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
@@ -88,10 +90,15 @@ pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
 mod copying;
 mod groups;
+pub mod guide_ties;
 mod linetype;
 mod object;
+mod outline_join;
+pub mod room_spaces;
+pub mod rooms;
 mod snapshot;
 mod state;
+pub mod wall_faces;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
@@ -172,6 +179,10 @@ pub struct Document {
     remembered_text: std::collections::BTreeMap<String, String>,
     /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
     last_changed: Vec<u64>,
+    /// For each room space: the walls on its level as they were when its outline was last found,
+    /// so that the outline is found again only when they change. Not saved, so the first refresh
+    /// after opening finds every room again.
+    room_signatures: std::collections::BTreeMap<u64, u64>,
     /// The selection before it was last replaced, for `SelPrev`. Not saved.
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
@@ -508,10 +519,26 @@ impl Document {
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
         self.follow_covers();
+        self.clear_ties_to(&ids);
     }
 
-    /// Moves objects by a vector.
+    /// Moves objects by a vector, by hand: they let go of their ties to guides, and what is tied
+    /// to a moved guide follows it.
     pub fn translate(&mut self, ids: &[u64], by: Point) {
+        self.move_shapes(ids, by);
+        let ids = id_set(ids);
+        for object in &mut self.state.objects {
+            if ids.contains(&object.id) {
+                std::sync::Arc::make_mut(object).ties.clear();
+            }
+        }
+        let moved: Vec<u64> = ids.into_iter().collect();
+        self.follow_guides(&moved, by);
+    }
+
+    /// Moves objects by a vector, keeping their ties; for moves the objects do not make by hand,
+    /// such as a level rising.
+    pub(crate) fn move_shapes(&mut self, ids: &[u64], by: Point) {
         let ids = id_set(ids);
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {

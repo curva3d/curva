@@ -21,6 +21,8 @@ const LABEL_V: &str = "LabelV";
 /// Whether a grid's letters skip I and O. On by default, so a grid never shows a label easily
 /// taken for a figure; VisualARQ does not skip them, which is why this is a choice.
 const SKIP_IO: &str = "SkipIO";
+/// Whether guides made in this run are enabled: their tied walls move with them.
+const ENABLED: &str = "Enabled";
 const GUIDES: &str = "Guides";
 /// The user-text key a guide keeps its label under.
 pub(crate) const LABEL_KEY: &str = ".curva.va.guide.label";
@@ -34,6 +36,7 @@ pub(super) static OPTIONS: &[OptionDef] = &[
     OptionDef::name(LABEL, "1"),
     OptionDef::act(GRID),
     OptionDef::act(CURVES),
+    OptionDef::toggle(ENABLED, false),
     OptionDef::name(LABEL_U, "1"),
     OptionDef::name(LABEL_V, "1"),
 ];
@@ -103,6 +106,8 @@ pub struct Guide {
     skipped: usize,
     /// Whether a grid's letters skip I and O; `None` means on, the default.
     skip_io: Option<bool>,
+    /// Whether guides made in this run are enabled to move what is tied to them.
+    enabled: bool,
 }
 
 /// The layer guides go on, made the first time one is needed.
@@ -160,6 +165,9 @@ impl Guide {
         let layer = guides_layer(doc);
         let id = doc.add_shape_on(Shape::Curve(curve), Some(layer));
         doc.set_user_text(&[id], LABEL_KEY, label);
+        if self.enabled {
+            doc.set_guide_enabled(id, true);
+        }
         self.added += 1;
     }
 
@@ -212,11 +220,12 @@ impl Guide {
         let request = match self.stage {
             Stage::Ready => Request {
                 allow_empty: self.added > 0,
-                options: vec![LABEL, GRID, CURVES],
+                options: vec![LABEL, GRID, CURVES, ENABLED],
                 option_labels: vec![
                     format!("{LABEL}={label}"),
                     GRID.to_owned(),
                     CURVES.to_owned(),
+                    format!("{ENABLED}={}", if self.enabled { "on" } else { "off" }),
                 ],
                 ..Request::new("prompt.guide.start", Kind::Point)
             },
@@ -308,6 +317,10 @@ impl Guide {
             }
             Answer::Option(GRID) if ready => {
                 self.stage = Stage::GridStart;
+                self.ask(doc)
+            }
+            Answer::Option(ENABLED) if ready => {
+                self.enabled = !self.enabled;
                 self.ask(doc)
             }
             Answer::Option(CURVES) if ready => {
