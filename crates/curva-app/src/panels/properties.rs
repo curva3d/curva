@@ -101,7 +101,7 @@ impl Curva {
                         curva_document::layouts::scale_text(scale),
                         |ui| {
                             for n in [
-                                1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 500.0, 1000.0,
+                                1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0, 1000.0,
                             ] {
                                 let value = 1.0 / n;
                                 if ui_kit::choice(
