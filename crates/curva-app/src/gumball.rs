@@ -1,5 +1,6 @@
 //! The gumball: drawing it, dragging it, typing a value, and what a drag does to the selection.
 
+use crate::detail_snap::{REACH_PX, snap_frame};
 use crate::*;
 
 /// A gumball drag or typed value under way.
@@ -190,6 +191,14 @@ impl Curva {
         let change = gumball.change_with(
             camera, drag.size, handle, drag.from, drag.now, even_scale, turn_step,
         )?;
+        // A detail's frame moved on its sheet snaps its edges and centre to the margins and to the other
+        // details. Alt turns that off, as it turns the object snaps off.
+        let change = match change {
+            GumballChange::Move(by) if !self.alt_held => {
+                GumballChange::Move(self.snap_detail_move(drag.pane, drag.size, by))
+            }
+            other => other,
+        };
         // Object snaps apply to the point dragged: the centre lines up with the snapped point
         // along the axis, or moves to it in the plane, as in Rhino. Alt turns them off.
         let alt = self.alt_held;
@@ -242,6 +251,69 @@ impl Curva {
             }
             (_, change) => change,
         })
+    }
+
+    /// The move `by` of the one selected detail's frame on its sheet, with its edges and centre snapped to the
+    /// sheet's margins and to the other details within the object snaps' reach. `by` unchanged when nothing
+    /// snaps, when the selection is not one detail, or when the sheet is not in view.
+    fn snap_detail_move(&self, pane: usize, size: [f64; 2], by: Point) -> Point {
+        let selection = self.doc.selection();
+        let [only] = selection.as_slice() else {
+            return by;
+        };
+        let Some((layout, _)) = self.doc.detail_of(*only) else {
+            return by;
+        };
+        let Some(sheet) = self.doc.layout(layout) else {
+            return by;
+        };
+        let Some((lo, hi)) = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == *only)
+            .and_then(|o| o.shape.bounds())
+        else {
+            return by;
+        };
+        // Paper units to pixels, from the sheet's own X axis on screen.
+        let camera = &self.panes[pane].camera;
+        let (Some(origin), Some(across)) = (
+            camera.project([0.0; 3], size),
+            camera.project([1.0, 0.0, 0.0], size),
+        ) else {
+            return by;
+        };
+        let px = ((across[0] - origin[0]).powi(2) + (across[1] - origin[1]).powi(2)).sqrt();
+        if px <= f64::EPSILON {
+            return by;
+        }
+        let moved = [
+            [lo[0] + by[0], lo[1] + by[1]],
+            [hi[0] + by[0], hi[1] + by[1]],
+        ];
+        let others: Vec<[[f64; 2]; 2]> = self
+            .doc
+            .details_on(layout)
+            .into_iter()
+            .filter(|(detail, _)| detail.frame != *only)
+            .map(|(_, rect)| rect)
+            .collect();
+        let snapped = snap_frame(
+            moved,
+            self.doc.sheet_margins(layout),
+            sheet.size,
+            &others,
+            REACH_PX / px,
+        );
+        let mut by = by;
+        for (axis, snap) in snapped.iter().enumerate() {
+            if let Some((correction, _)) = snap {
+                by[axis] += *correction;
+            }
+        }
+        by
     }
 
     /// Whether the gumball's circle stretches what it holds rather than extruding it: for closed
