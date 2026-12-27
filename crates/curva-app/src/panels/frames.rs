@@ -33,6 +33,8 @@ pub(crate) struct Frames {
     pub(crate) arrow_drag: Option<crate::wall_arrows::ArrowDrag>,
     /// A wall's height grip being dragged, if any.
     pub(crate) height_drag: Option<crate::wall_handles::HeightDrag>,
+    /// A railing's height or post grip being dragged, if any.
+    pub(crate) railing_drag: Option<crate::railing_handles::RailingDrag>,
     /// A size line of the selected object being typed in the view, if any.
     pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
     /// The window as the panels were last laid out in it: when it changes, they follow at once.
