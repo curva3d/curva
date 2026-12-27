@@ -418,6 +418,7 @@ mod tests {
         "WallFromCurves",
         "SectionDraw",
         "WallSetPath",
+        "WallFlip",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
