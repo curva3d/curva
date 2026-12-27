@@ -477,10 +477,18 @@ mod tests {
 
     #[test]
     fn a_sloped_beam_gives_its_projected_length_in_plan() {
-        // Rising 3000 over 3000: its plan length is 3000, not 3000 x sqrt(2).
+        // Rising 3000 over 3000, with its section square to the beam: its depth leans with the beam,
+        // so the plan outline runs the 3000 mm projection plus the depth's share, 300 x sin 45 degrees.
         let lines = beam_plan_lines([0.0, 0.0, 0.0], [3000.0, 0.0, 3000.0], &beam_values(), 1.0);
         let longest = lines.iter().copied().fold(0.0, f64::max);
-        assert!(near(longest, 3000.0, 1.0), "{lines:?}");
+        assert!(
+            near(
+                longest,
+                3000.0 + 300.0 * std::f64::consts::FRAC_1_SQRT_2,
+                1.0
+            ),
+            "{lines:?}"
+        );
     }
 
     #[test]

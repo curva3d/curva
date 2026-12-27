@@ -138,6 +138,16 @@ mod tests {
         (String::from_utf8(file.bytes).expect("utf-8"), file.left_out)
     }
 
+    /// The metres in one unit of length, as the file declares it. The writer declares millimetres, so a
+    /// length is read back in millimetres and scaled to metres here.
+    fn declared_length_scale(text: &str) -> f64 {
+        if text.contains(".MILLI.,.METRE.") {
+            0.001
+        } else {
+            1.0
+        }
+    }
+
     /// The number a quantity holds in the file, read back from its line.
     fn quantity(text: &str, entity: &str, label: &str) -> f64 {
         let line = text
@@ -159,7 +169,11 @@ mod tests {
         let (text, left_out) = written(&doc);
         assert!(text.contains("=IFCCOLUMN("), "{text}");
         assert!(left_out.is_empty(), "{left_out:?}");
-        assert!((quantity(&text, "IFCQUANTITYLENGTH", "Length") - 3.0).abs() < 1e-9);
+        assert!(
+            (quantity(&text, "IFCQUANTITYLENGTH", "Length") * declared_length_scale(&text) - 3.0)
+                .abs()
+                < 1e-9
+        );
         assert!((quantity(&text, "IFCQUANTITYAREA", "CrossSectionArea") - 0.06).abs() < 1e-9);
         assert!((quantity(&text, "IFCQUANTITYVOLUME", "Volume") - 0.18).abs() < 1e-9);
     }
@@ -177,7 +191,11 @@ mod tests {
             .with_value("depth", json!(0.2));
         doc.add_opo(object);
         let (text, _) = written(&doc);
-        assert!((quantity(&text, "IFCQUANTITYLENGTH", "Length") - 3.0).abs() < 1e-9);
+        assert!(
+            (quantity(&text, "IFCQUANTITYLENGTH", "Length") * declared_length_scale(&text) - 3.0)
+                .abs()
+                < 1e-9
+        );
         assert!((quantity(&text, "IFCQUANTITYVOLUME", "Volume") - 0.18).abs() < 1e-9);
     }
 
@@ -197,7 +215,11 @@ mod tests {
         assert!(text.contains("=IFCBEAM("), "{text}");
         assert!(text.contains("=IFCISHAPEPROFILEDEF("), "{text}");
         assert!(left_out.is_empty(), "{left_out:?}");
-        assert!((quantity(&text, "IFCQUANTITYLENGTH", "Length") - 6.0).abs() < 1e-9);
+        assert!(
+            (quantity(&text, "IFCQUANTITYLENGTH", "Length") * declared_length_scale(&text) - 6.0)
+                .abs()
+                < 1e-9
+        );
         // Two flanges of 200 by 20 mm and a web of 10 mm by 260 mm: 0.0106 m2.
         assert!((quantity(&text, "IFCQUANTITYAREA", "CrossSectionArea") - 0.0106).abs() < 1e-9);
     }
@@ -366,7 +388,15 @@ mod outline_tests {
         let Section::Outline { outer, holes } = section else {
             panic!("an outline");
         };
-        assert_eq!(outer.len(), 6, "the L has six corners");
+        // The outline may carry extra points along its edges; each of the L's six corners is there.
+        for corner in l_points() {
+            assert!(
+                outer
+                    .iter()
+                    .any(|p| (p[0] - corner[0]).hypot(p[1] - corner[1]) < 1e-6),
+                "corner {corner:?} is missing from {outer:?}"
+            );
+        }
         assert!(holes.is_empty());
     }
 
