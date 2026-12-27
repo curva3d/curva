@@ -363,6 +363,7 @@ ui.properties.subd = SubD
 ui.properties.subd_counts = {0} cage points, {1} faces
 ui.properties.live = Live boolean of {0} solids (EditBoolean shows them)
 ui.properties.made_from = Made from
+ui.properties.break_link = Break link
 ui.properties.size.width = Width
 ui.properties.size.depth = Depth
 ui.properties.size.height = Height

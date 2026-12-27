@@ -200,4 +200,22 @@ mod live_tests {
         assert_eq!(doc.state().objects.len(), 1);
         assert!(doc.state().objects[0].live.is_none());
     }
+
+    #[test]
+    fn breaking_the_link_is_one_undo_step_that_brings_the_inputs_back() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        run(&mut doc, &["box", "0,0", "2,2", "2"]);
+        run(&mut doc, &["box", "1,0", "3,2", "2"]);
+        let inputs: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        doc.select(&inputs);
+        run(&mut doc, &["booleanunion"]);
+        let result = doc.state().objects.last().unwrap().id;
+        doc.select(&[result]);
+        run(&mut doc, &["breakboolean"]);
+        assert!(doc.state().objects.iter().all(|o| o.live.is_none()));
+        assert!(doc.undo());
+        assert!(doc.state().objects.iter().any(|o| o.live.is_some()));
+        assert_eq!(doc.state().objects.len(), 3);
+    }
 }

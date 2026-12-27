@@ -479,6 +479,7 @@ impl Curva {
             return;
         };
         ui.label(self.text.render(&Message::new("ui.properties.made_from")));
+        let live = !linked.is_empty();
         ui.horizontal_wrapped(|ui| {
             for input in linked {
                 let label = self.text.render(&Message::with(
@@ -490,6 +491,14 @@ impl Curva {
                 }
             }
         });
+        if live
+            && ui
+                .button(self.text.render(&Message::new("ui.properties.break_link")))
+                .clicked()
+        {
+            self.doc.select(&[id]);
+            self.processor.submit(&mut self.doc, "BreakBoolean");
+        }
         if copies > 0 {
             ui.weak(self.text.render(&Message::with(
                 "ui.properties.made_from_copies",
