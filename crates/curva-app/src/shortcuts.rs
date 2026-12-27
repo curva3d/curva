@@ -163,7 +163,7 @@ impl Curva {
             Some(Ok(clip)) if paste && clip.source != self.doc.identity() => {
                 let mut left_out = 0;
                 self.undoable(|doc| {
-                    let made = doc.paste_clip(&clip);
+                    let made = doc.merge_from(&clip);
                     doc.select(&made.added);
                     left_out = made.left_out;
                 });
@@ -205,24 +205,9 @@ impl Curva {
     /// The text a copy leaves on the system clipboard: the objects copied, with the layers they
     /// are on, for another Curva window to paste. Curva's mark if that text cannot be written.
     fn clip_text(&self) -> String {
-        let used: std::collections::BTreeSet<u64> = self
-            .clipboard
-            .iter()
-            .map(|(object, _)| object.layer)
-            .collect();
-        let layers = self
-            .doc
-            .layers()
-            .iter()
-            .filter(|layer| used.contains(&layer.id))
-            .map(|layer| (layer.id, layer.name.clone(), layer.colour))
-            .collect();
-        let clip = curva_document::clipboard::Clip::new(
-            self.doc.identity(),
-            self.doc.state().unit,
-            self.clipboard.clone(),
-            layers,
-        );
-        clip.encode().unwrap_or_else(|| CLIPBOARD_MARK.to_owned())
+        self.doc
+            .clip_of_objects(&self.clipboard)
+            .encode()
+            .unwrap_or_else(|| CLIPBOARD_MARK.to_owned())
     }
 }
