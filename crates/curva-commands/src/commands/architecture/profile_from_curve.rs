@@ -10,7 +10,7 @@ use crate::commands::arguments::objects;
 use crate::recipe::{Context, Edit, Made, OptionDef, OwnProfileDraft, Recipe, StepDef, Value};
 use curva_architecture::own_outline::{Outline, Pick, shape_of};
 use curva_architecture::own_profile::Refusal;
-use curva_document::closed_curve;
+use curva_document::{Document, closed_curve};
 use curva_kernel::{Curve, Point};
 
 /// The option that names the profile.
@@ -94,6 +94,13 @@ fn outline_of(cx: &Context<'_>) -> Result<Outline, Refusal> {
 impl Recipe for ProfileFromCurve {
     const NAME: &'static str = "profilefromcurve";
     const OPTIONS: &'static [OptionDef] = &[OptionDef::name(PROFILE_NAME, "Profile")];
+    /// A name typed is for this profile only: each run starts from the next free name.
+    const REMEMBER_NAME: bool = false;
+
+    /// The next free name of a profile, shown as the prompt's default.
+    fn default_name(doc: &Document, option: &str) -> Option<String> {
+        (option == PROFILE_NAME).then(|| next_free_name(doc))
+    }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
@@ -130,13 +137,8 @@ impl Recipe for ProfileFromCurve {
         let Ok(outline) = outline_of(cx) else {
             return Ok(Made::default());
         };
-        // Until a name is typed or picked, the default is the next free "Profile", "Profile 2", ...
-        let name = if cx.typed(PROFILE_NAME) {
-            cx.name(PROFILE_NAME)
-        } else {
-            next_free_name(cx.doc)
-        };
-        let name = name.trim().to_owned();
+        // Until a name is typed, the name is the next free "Profile", "Profile 2", ... (its default).
+        let name = cx.name(PROFILE_NAME).trim().to_owned();
         if name.is_empty() {
             return Err(Message::new(curva_document::NAME_EMPTY));
         }

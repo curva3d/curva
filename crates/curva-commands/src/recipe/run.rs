@@ -63,6 +63,9 @@ pub struct RecipeCommand<R: Recipe> {
     chose: Arc<AtomicBool>,
     /// The options for this run only flipped so far ([`OptionKind::ThisRun`]).
     flipped: Vec<&'static str>,
+    /// The names typed or chosen in this run, for a recipe that does not remember names
+    /// ([`Recipe::REMEMBER_NAME`]); the latest for each option.
+    names: Vec<(&'static str, String)>,
 }
 
 impl<R: Recipe> RecipeCommand<R> {
@@ -103,9 +106,23 @@ impl<R: Recipe> RecipeCommand<R> {
             self.mode,
             self.plane,
             self.cursor,
-            self.set_aside.as_deref().unwrap_or_default(),
-            &self.flipped,
+            Carried {
+                set_aside: self.set_aside.as_deref().unwrap_or_default(),
+                flipped: &self.flipped,
+                names: &self.names,
+            },
         )
+    }
+
+    /// Keeps the name typed or chosen for option `name`: for the document's later runs when the
+    /// recipe remembers names, else for this run only.
+    fn keep_name(&mut self, doc: &mut Document, name: &'static str, value: &str) {
+        if R::REMEMBER_NAME {
+            doc.remember_text(&key(R::NAME, name), value);
+        } else {
+            self.names.retain(|(option, _)| *option != name);
+            self.names.push((name, value.to_owned()));
+        }
     }
 
     fn steps(&self, doc: &Document) -> Vec<StepDef> {
@@ -413,7 +430,7 @@ impl<R: Recipe> RecipeCommand<R> {
                 ..Request::new("prompt.option.no_such_name", Kind::Path)
             });
         };
-        doc.remember_text(&key(R::NAME, name), &chosen);
+        self.keep_name(doc, name, &chosen);
         self.ask(doc)
     }
 
@@ -439,6 +456,7 @@ impl<R: Recipe> RecipeCommand<R> {
         let (mode, plane, cursor) = (self.mode, self.plane, self.cursor);
         let set_aside = self.set_aside.clone().unwrap_or_default();
         let flipped = self.flipped.clone();
+        let names = self.names.clone();
         let settings = self.settings.clone();
         let remembered = self.points_to_remember(doc);
         let chose = Arc::clone(&self.chose);
@@ -449,7 +467,17 @@ impl<R: Recipe> RecipeCommand<R> {
             let stopping = || stop.stopping();
             let result = work(
                 &context_of::<R>(
-                    &on_copy, &values, &settings, mode, plane, cursor, &set_aside, &flipped,
+                    &on_copy,
+                    &values,
+                    &settings,
+                    mode,
+                    plane,
+                    cursor,
+                    Carried {
+                        set_aside: &set_aside,
+                        flipped: &flipped,
+                        names: &names,
+                    },
                 ),
                 &stopping,
             );
@@ -634,7 +662,7 @@ impl<R: Recipe> RecipeCommand<R> {
                 .and_then(|step| step.choice)
             && words.contains(word)
         {
-            doc.remember_text(&key(R::NAME, option), word);
+            self.keep_name(doc, option, word);
             return Some(self.step(doc, Some(Answer::Empty)));
         }
         None

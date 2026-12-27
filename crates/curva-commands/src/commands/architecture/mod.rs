@@ -65,3 +65,7 @@ mod acceptance_tests;
 #[cfg(test)]
 #[path = "levels_tests.rs"]
 mod levels_tests;
+
+#[cfg(test)]
+#[path = "profile_from_curve_tests.rs"]
+mod profile_from_curve_tests;
