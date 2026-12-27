@@ -178,8 +178,10 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
 }
 
 /// The slabs of the picked curves: each outline that lies in no other, with those inside it as its
-/// holes. Fails when a picked curve is not a closed flat polyline.
+/// holes. Fails when a picked curve is not closed and flat.
 fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
+    // A chord of a curve is within one millimetre of it, whatever the model's unit.
+    let tol = 1.0 / cx.doc.state().unit.millimetres();
     let mut rings = Vec::new();
     for &id in objects(cx, 0) {
         let curve = cx
@@ -189,7 +191,7 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
             .iter()
             .find(|o| o.id == id)
             .and_then(|o| o.shape.curve());
-        let ring = curve.and_then(ring);
+        let ring = curve.and_then(|c| ring(c, tol));
         rings.push(ring.ok_or_else(|| Message::new("error.slab.closed"))?);
     }
     // A ring lies in another when its first corner does; picked outlines do not cross.
@@ -234,6 +236,43 @@ fn outlines(values: &[Value]) -> Vec<Vec<Point>> {
     outlines
 }
 
+/// The most divisions a curve is given, so a curve that never comes within `tol` still ends.
+const MAX_DIVISIONS: usize = 4096;
+
+/// The corners of a closed curve that is not a polyline, divided so that each chord lies within
+/// `tol` of the curve: the midpoint of every chord is compared with the curve's own midpoint between
+/// its ends, and the count doubles until they agree. The corners are on the curve.
+fn divided_ring(curve: &Curve, tol: f64) -> Option<Vec<Point>> {
+    if !curve.is_closed().ok()? {
+        return None;
+    }
+    let mut segments = 4;
+    let corners = loop {
+        let corners = curve.divided(segments).ok()?;
+        let middles = curve.divided(2 * segments).ok()?;
+        let worst = (0..segments)
+            .map(|i| {
+                let (a, b, m) = (corners[i], corners[(i + 1) % segments], middles[2 * i + 1]);
+                let chord = [
+                    (a[0] + b[0]) / 2.0,
+                    (a[1] + b[1]) / 2.0,
+                    (a[2] + b[2]) / 2.0,
+                ];
+                (m[0] - chord[0])
+                    .hypot(m[1] - chord[1])
+                    .hypot(m[2] - chord[2])
+            })
+            .fold(0.0_f64, f64::max);
+        if worst <= tol || segments >= MAX_DIVISIONS {
+            break corners;
+        }
+        segments *= 2;
+    };
+    let z = corners.first()?[2];
+    let flat = corners.iter().all(|p| (p[2] - z).abs() < 1e-9);
+    (flat && corners.len() >= 3).then_some(corners)
+}
+
 /// The corners since the last Enter, which closed the outline before them.
 fn corners_since_enter(values: &[Value]) -> Vec<Point> {
     let start = values
@@ -243,10 +282,11 @@ fn corners_since_enter(values: &[Value]) -> Vec<Point> {
     values[start..].iter().filter_map(Value::point).collect()
 }
 
-/// The corners of a closed flat polyline, the last not repeating the first.
-fn ring(curve: &Curve) -> Option<Vec<Point>> {
+/// The corners of a closed flat curve, the last not repeating the first. A polyline's own corners
+/// are kept; any other curve, such as an arc or a spline, is divided within `tol` of it.
+fn ring(curve: &Curve, tol: f64) -> Option<Vec<Point>> {
     let Curve::Polyline { points, closed } = curve else {
-        return None;
+        return divided_ring(curve, tol);
     };
     let mut points = points.clone();
     let repeated =
