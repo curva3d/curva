@@ -191,7 +191,8 @@ impl Curva {
             let size = egui::vec2(length, OPTION_HEIGHT);
             done.option = option_buttons(ui, place, size, &options, (&along, &widths));
         } else if !options.is_empty() {
-            let places = ui_kit::option_places(&widths, above.width());
+            // Clear of the arrow in the corner too.
+            let places = ui_kit::option_places(&widths, above.width() - ROW);
             let rows = places.last().map_or(0, |(row, _)| row + 1);
             self.frames.command.option_rows = rows;
             let height = rows as f32 * OPTION_ROW;

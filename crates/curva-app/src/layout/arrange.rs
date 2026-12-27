@@ -323,6 +323,22 @@ fn held(place: &Place, cap: f32) -> f32 {
     }
 }
 
+/// How much of an edge a panel at one of its ends takes.
+fn at_the_end(place: &Place, dock: Dock, cap: f32) -> f32 {
+    let size = if across(dock) {
+        held(place, cap)
+    } else {
+        place.size[1]
+    };
+    // The coordinates' bar grows with its first long numbers: the command line stands clear of
+    // that from the start, so nothing in it moves away from a click.
+    if place.pieces == [Piece::Status] {
+        size.max(STATUS_LEAST)
+    } else {
+        size
+    }
+}
+
 /// How long a centred panel that would take `wanted` is along an edge `length` long, and how far
 /// along it, clear of the panels at the edge's ends: in the exact middle when it keeps a good size
 /// there, else in the middle of what is between them, else, with too little there, as long as it
@@ -371,13 +387,7 @@ fn rows(on_edge: &[&Place], free: Rect, dock: Dock, cap: f32) -> Vec<Vec<(PanelI
         on_edge
             .iter()
             .filter(|p| p.align == align)
-            .map(|p| {
-                if across(dock) {
-                    held(p, cap)
-                } else {
-                    p.size[1]
-                }
-            })
+            .map(|p| at_the_end(p, dock, cap))
             .fold(0.0, f32::max)
     };
     let queued: f32 = on_edge
@@ -449,6 +459,20 @@ fn end_cap(inner: Rect) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// In a small window the coordinates' bar widens as the pointer reaches the model; the
+    /// command line, and an option about to be clicked in it, stays where it is.
+    #[test]
+    fn the_command_line_stays_as_the_coordinates_grow() {
+        let window = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0));
+        let at = |coordinates: f32| {
+            let mut layout = Layout::default();
+            layout.fit_bars([coordinates, AIDS_WIDTH, CORNER_WIDTH], window);
+            let (placed, _) = layout.arrange(window);
+            placed.iter().find(|(p, _)| *p == Piece::Command).unwrap().1
+        };
+        assert_eq!(at(230.0), at(STATUS_LEAST));
+    }
 
     #[test]
     fn the_command_line_gives_way_to_the_bars_beside_it() {
