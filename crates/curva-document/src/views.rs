@@ -472,6 +472,7 @@ mod tests {
                 offset: 0.0,
             }],
             depth: 3.0,
+            line: 0,
         }
     }
 
