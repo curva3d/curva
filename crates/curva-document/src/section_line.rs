@@ -488,4 +488,32 @@ mod tests {
             "a mark is not the whole line: {longest}"
         );
     }
+
+    /// On paper the marks are the same size whatever the sheet is drawn in: one millimetre of
+    /// the mark's own size is one millimetre on the sheet, in millimetres or in inches.
+    #[test]
+    fn a_mark_is_one_millimetre_per_millimetre_on_paper_in_either_sheet_unit() {
+        for (paper, mm_per_unit) in [
+            (crate::layouts::PaperUnit::Millimetres, 1.0),
+            (crate::layouts::PaperUnit::Inches, 25.4),
+        ] {
+            let mut doc = Document::default();
+            let sheet = doc.add_layout_sized("Sheet".to_owned(), [297.0, 210.0], paper);
+            let state = doc.state();
+            let unit = state
+                .layouts
+                .iter()
+                .find(|l| l.id == sheet)
+                .expect("sheet")
+                .unit;
+            assert_eq!(unit.millimetres(), mm_per_unit);
+            // A circle of CIRCLE_MM in the sheet's own units is CIRCLE_MM on paper.
+            let circle_on_sheet = super::CIRCLE_MM * super::mark_unit(state, Some(sheet));
+            assert!(
+                (circle_on_sheet * mm_per_unit - super::CIRCLE_MM).abs() < 1e-9,
+                "{circle_on_sheet} sheet units is {} mm",
+                circle_on_sheet * mm_per_unit
+            );
+        }
+    }
 }
