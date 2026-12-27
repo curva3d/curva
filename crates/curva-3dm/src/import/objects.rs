@@ -463,6 +463,7 @@ fn detail_object_in(
                 hidden: false,
                 name: a.name.clone(),
                 recipe: None,
+                level: None,
                 print_width: PrintWidth::ByLayer,
                 locked: false,
                 group: None,
@@ -551,6 +552,7 @@ fn object_from(
         hidden: !a.visible || a.mode == 1,
         name: a.name.clone(),
         recipe: None,
+        level: None,
         print_width: match a.print_width_source {
             model::Source::Object if a.print_width > 0.0 => {
                 PrintWidth::Millimetres(PrintWidth::clamped(a.print_width))

@@ -340,11 +340,11 @@ mod cut_tests {
     #[test]
     fn a_pane_with_no_level_cuts_at_the_plan_height_above_zero() {
         assert_eq!(pane_plan_cut(None, 1.2, 1.0), 1200.0);
-        let level = Level {
-            id: 1,
-            name: "Ground".to_string(),
-            elevation: 0.0,
-        };
+        let mut doc = curva_document::Document::default();
+        let id = doc.add_level("Ground", 0.0).expect("a level");
+        // A level with no cut height of its own cuts at the plan height, as before.
+        let mut level = doc.state().levels.get(id).expect("the level").clone();
+        level.cut_height = 0.0;
         assert_eq!(pane_plan_cut(Some(&level), 1.2, 1.0), 1200.0);
     }
 
