@@ -317,3 +317,56 @@ fn a_full_turn_and_three_quarters_both_have_a_plan() {
         );
     }
 }
+
+/// The angle, in degrees, from the first tread's start to the last tread's end, from OPO's own
+/// derived lists, for a spiral of 14 treads at `tread_deg` each, in a model of `unit` millimetres.
+fn spiral_sweep(unit: f64, tread_deg: f64) -> (f64, f64) {
+    let mut values = spiral_values(3000.0, 1600.0, None, true);
+    values.insert("tread_angle".to_owned(), json!(tread_deg));
+    let path = if unit == 1.0 {
+        vec![[0.0, 0.0, 0.0], [800.0, 0.0, 0.0]]
+    } else {
+        vec![[0.0, 0.0, 0.0], [0.8, 0.0, 0.0]]
+    };
+    let starts = value(SPIRAL, &path, &values, unit, "a0").expect("the tread starts");
+    let ends = value(SPIRAL, &path, &values, unit, "a1").expect("the tread ends");
+    let first = starts
+        .as_array()
+        .and_then(|a| a.first())
+        .and_then(Value::as_f64)
+        .expect("a first start");
+    let last = ends
+        .as_array()
+        .and_then(|a| a.last())
+        .and_then(Value::as_f64)
+        .expect("a last end");
+    let turn = value(SPIRAL, &path, &values, unit, "turn")
+        .expect("the turn")
+        .as_f64()
+        .expect("a turn");
+    (last - first, turn)
+}
+
+#[test]
+fn a_full_turn_sweeps_360_degrees_from_its_first_tread_to_its_last_in_millimetres() {
+    let (sweep, turn) = spiral_sweep(1.0, 360.0 / 14.0);
+    assert!((sweep - 360.0).abs() < 1e-6, "sweep {sweep}");
+    assert!((turn - 360.0).abs() < 1e-6, "turn {turn}");
+}
+
+#[test]
+fn a_full_turn_sweeps_360_degrees_in_metres() {
+    let (sweep, _) = spiral_sweep(1000.0, 360.0 / 14.0);
+    assert!((sweep - 360.0).abs() < 1e-6, "sweep {sweep}");
+}
+
+#[test]
+fn three_quarters_sweep_270_degrees_in_millimetres_and_metres() {
+    let (sweep, turn) = spiral_sweep(1.0, 270.0 / 14.0);
+    assert!(
+        (sweep - 270.0).abs() < 1e-6 && (turn - 270.0).abs() < 1e-6,
+        "sweep {sweep} turn {turn}"
+    );
+    let (sweep, _) = spiral_sweep(1000.0, 270.0 / 14.0);
+    assert!((sweep - 270.0).abs() < 1e-6, "sweep {sweep}");
+}
