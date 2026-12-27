@@ -14,21 +14,30 @@ impl Curva {
     /// the pane hides no layer. The same list is kept while it stays the same, so the table is
     /// written only when it changes.
     pub(crate) fn pane_hidden_objects(&mut self, pane: usize) -> Arc<Vec<u64>> {
-        let Some(name) = self.panes[pane].named.clone() else {
-            return Arc::default();
+        let objects = self.hidden_object_ids(pane);
+        // Kept as it is when unchanged, so an empty list stays the pane's shared empty one.
+        let cached = &mut self.panes[pane].hidden;
+        if **cached != objects {
+            *cached = Arc::new(objects);
+        }
+        Arc::clone(cached)
+    }
+
+    /// The ids of the objects `pane` hides by the layers of the view it shows, sorted. Empty when
+    /// it shows no saved view or that view hides no layer.
+    fn hidden_object_ids(&self, pane: usize) -> Vec<u64> {
+        let Some(name) = self.panes[pane].named.as_deref() else {
+            return Vec::new();
         };
         let Some(layers) = self
             .doc
-            .saved_view(&name)
-            .and_then(|view| view.hidden_layers.clone())
+            .saved_view(name)
+            .and_then(|view| view.hidden_layers.as_deref())
         else {
-            return Arc::default();
+            return Vec::new();
         };
         let state = self.doc.state();
-        let ids = hidden_layer_ids(&state.layers, &layers);
-        if ids.is_empty() {
-            return Arc::default();
-        }
+        let ids = hidden_layer_ids(&state.layers, layers);
         let mut objects: Vec<u64> = state
             .objects
             .iter()
@@ -36,11 +45,7 @@ impl Curva {
             .map(|object| object.id)
             .collect();
         objects.sort_unstable();
-        let cached = &mut self.panes[pane].hidden;
-        if **cached != objects {
-            *cached = Arc::new(objects);
-        }
-        Arc::clone(cached)
+        objects
     }
 }
 
