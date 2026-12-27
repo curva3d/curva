@@ -296,8 +296,23 @@ impl crate::Document {
             let ids: Vec<u64> = self.state.objects.iter().map(|o| o.id).collect();
             self.transform(&ids, &curva_kernel::Similarity::scaling([0.0; 3], factor));
             self.scale_levels(factor);
+            // A tolerance the file set is a length in the model's unit, so it scales with the model.
+            self.state.tolerance = self.state.tolerance.map(|t| t * factor);
         }
         self.state.unit = unit;
+    }
+
+    /// The file's absolute tolerance: the one set for it, or else the unit's own.
+    #[must_use]
+    pub fn tolerance(&self) -> f64 {
+        self.state
+            .tolerance
+            .unwrap_or_else(|| self.state.unit.tolerance())
+    }
+
+    /// Sets the file's tolerance; `None` takes the unit's value again.
+    pub fn set_tolerance(&mut self, tolerance: Option<f64>) {
+        self.state.tolerance = tolerance.filter(|t| *t > 0.0);
     }
 }
 
@@ -405,5 +420,30 @@ mod tests {
         for text in ["", "abc", "5'x", "3/0", "5 6", "2m 3", "--1", "1.2.3"] {
             assert_eq!(parse_length(text, Unit::Millimetres), None, "{text}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tolerance_tests {
+    use crate::{Document, Unit};
+
+    #[test]
+    fn the_tolerance_is_the_units_until_the_file_sets_one() {
+        let mut doc = Document::default();
+        assert_eq!(doc.tolerance(), Unit::Millimetres.tolerance());
+        doc.set_tolerance(Some(0.5));
+        assert_eq!(doc.tolerance(), 0.5);
+        doc.set_tolerance(None);
+        assert_eq!(doc.tolerance(), Unit::Millimetres.tolerance());
+    }
+
+    #[test]
+    fn a_set_tolerance_scales_with_the_model_on_a_change_of_unit() {
+        let mut doc = Document::default();
+        doc.set_tolerance(Some(0.5));
+        doc.set_unit(Unit::Metres, true);
+        assert!((doc.tolerance() - 0.0005).abs() < 1e-12);
+        doc.set_unit(Unit::Metres, false);
+        assert!((doc.tolerance() - 0.0005).abs() < 1e-12);
     }
 }

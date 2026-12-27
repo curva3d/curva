@@ -46,6 +46,10 @@ pub struct State {
     /// Every how many lines of the drawn grid a major one comes; `None` takes the unit's usual count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grid_major: Option<i32>,
+    /// The file's absolute tolerance, in the model's unit, as Rhino keeps one per file; `None`
+    /// means the unit's own value (see [`Unit::tolerance`]), as a file written before it had one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tolerance: Option<f64>,
     /// The paper sheets, in their order (spec `layouts.md`); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layouts: Vec<layouts::Layout>,
@@ -446,6 +450,7 @@ impl Default for State {
             grid_snap: None,
             grid_spacing: None,
             grid_major: None,
+            tolerance: None,
             layouts: Vec::new(),
             next_layout: 0,
             layout_folders: Vec::new(),
