@@ -16,6 +16,31 @@ pub fn placed(state: &State, object: &Object) -> Option<Placed> {
 
 /// The parts of one object's plan, placed, before any joint between objects is left out.
 #[derive(Debug)]
+/// Whether an object is hidden in plan by its own `plan_visibility` choice: `hidden` shows nothing,
+/// and every other value, or none, is the default, which shows its plan as it does now.
+pub(super) fn hidden_on_plan(object: &Object) -> bool {
+    match &object.shape {
+        Shape::Opo(opo) => is_hidden(opo.values.get("plan_visibility").and_then(|v| v.as_str())),
+        _ => false,
+    }
+}
+
+fn is_hidden(choice: Option<&str>) -> bool {
+    choice == Some("hidden")
+}
+
+#[cfg(test)]
+mod plan_visibility_tests {
+    use super::is_hidden;
+
+    #[test]
+    fn only_a_hidden_choice_hides_the_plan() {
+        assert!(is_hidden(Some("hidden")));
+        assert!(!is_hidden(Some("projection")));
+        assert!(!is_hidden(None));
+    }
+}
+
 pub(super) struct Parts {
     pub(super) regions: Vec<PlanHatch>,
     /// Each region's loops, sampled; `None` where a loop could not be sampled.
@@ -51,6 +76,9 @@ pub(super) fn parts_of(
     cut: Option<f64>,
 ) -> Option<Parts> {
     let plan = of(state, object)?;
+    if hidden_on_plan(object) {
+        return None;
+    }
     let instance = object.shape.as_instance()?;
     let object_level = level_of(object);
     let set = shown_on_plan(plan, object_level, shown, &state.levels);
