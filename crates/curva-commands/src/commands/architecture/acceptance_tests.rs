@@ -787,7 +787,7 @@ fn a_slab_with_two_courtyards_has_two_holes_and_a_second_click_in_a_loop_takes_i
         ],
     );
     let slab = &objects_of(&doc, curva_architecture::slabs::SLAB_TYPE)[0];
-    let holes: Vec<f64> = (0..)
+    let holes: Vec<f64> = (0usize..)
         .map_while(|n| slab.inputs.get(&curva_architecture::slabs::hole(n)))
         .map(|h| width_and_area(h).1)
         .collect();
