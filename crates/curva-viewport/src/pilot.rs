@@ -613,7 +613,6 @@ fn light_view(
     let sky = skies[usize::from(look.lighting == Lighting::Sunlit)].clone();
     world.entity_mut(view.camera).insert((
         AmbientLight {
-            color: scene::ambient_colour(look),
             brightness: scene::ambient(look),
             ..default()
         },
@@ -1244,7 +1243,8 @@ mod tests {
         let plain = middle(&mut pilot, &device, &queue, &view);
         view.selection = Arc::new(vec![7]);
         let picked = middle(&mut pilot, &device, &queue, &view);
-        let orange = |p: [u8; 4]| p[0] > p[2] + 60;
+        // Washed in the selection's colour, not painted over with it.
+        let orange = |p: [u8; 4]| p[0] > p[2] + 30;
         assert!(orange(picked), "picked: {picked:?}");
         assert!(!orange(plain), "plain: {plain:?}");
         view.selection = Arc::new(vec![8]);
@@ -1583,7 +1583,7 @@ mod tests {
         assert_eq!(plain[0], plain[2], "grey: {plain:?}");
         view.selection = Arc::new(vec![7]);
         let picked = middle(&mut pilot, &device, &queue, &view);
-        assert!(picked[0] > picked[2] + 60, "selection colour: {picked:?}");
+        assert!(picked[0] > picked[2] + 30, "selection colour: {picked:?}");
         view.selection = Arc::default();
         view.style = crate::Style::ghosted();
         let ghosted = middle(&mut pilot, &device, &queue, &view);

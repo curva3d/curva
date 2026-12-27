@@ -189,9 +189,11 @@ impl Outlines {
     /// background a solid is a pale thing with dark edges, as on paper, never a dark one.
     #[must_use]
     pub fn inked(mut self, ink: [f32; 3]) -> Self {
-        if ink == STANDARD_INK {
-            return self;
-        }
+        let standard_face = if ink == STANDARD_INK {
+            STANDARD_FACE_ON_DARK
+        } else {
+            STANDARD_FACE_ON_LIGHT
+        };
         for colour in &mut self.colours {
             if *colour == STANDARD_INK {
                 *colour = ink;
@@ -199,7 +201,7 @@ impl Outlines {
         }
         for faces in &mut self.faces {
             if faces.colour == STANDARD_INK {
-                faces.colour = STANDARD_FACE_ON_LIGHT;
+                faces.colour = standard_face;
             }
         }
         self
@@ -209,9 +211,12 @@ impl Outlines {
 /// The standard layer colour, which objects take until their layer is given another.
 pub const STANDARD_INK: [f32; 3] = curva_document::STANDARD_COLOUR;
 
-/// What surfaces in the standard layer colour are shaded from on a light background: a little
-/// darker than the background, so their lit side is told from it.
-const STANDARD_FACE_ON_LIGHT: [f32; 3] = [1.105, 1.085, 1.085];
+/// What surfaces in the standard layer colour are shaded from, on a dark and on a light background.
+/// Not colours to be seen: they are lighter than white, so that under Curva's light a plain solid's
+/// three sides have the greys of the owner's drawing (`ui-frame.md` §3), while objects with a
+/// colour of their own keep it.
+const STANDARD_FACE_ON_DARK: [f32; 3] = [1.045, 1.065, 1.10];
+const STANDARD_FACE_ON_LIGHT: [f32; 3] = [1.235, 1.25, 1.285];
 
 #[cfg(test)]
 mod tests {
