@@ -107,3 +107,89 @@ mod slide_tests {
         assert!((slid - 0.6).abs() < 1e-9);
     }
 }
+
+impl crate::Document {
+    /// Sets an opening's width, `key` being its width value (`nominal_width` for a door, `width`
+    /// for a window), in metres, and slides it along its wall to stay whole in its run, as one undo
+    /// step. A width wider than the straight run it stands on is refused, with the reason, and the
+    /// opening is left as it was. Every caller (Properties, the on-screen dimension, a named size)
+    /// goes through here.
+    ///
+    /// # Errors
+    /// The reason, in words, when the width does not fit its run.
+    pub fn set_opening_width(&mut self, id: u64, key: &str, metres: f64) -> Result<(), String> {
+        let unit = self.state().unit.millimetres();
+        let Some(opening) = self.opo_object(id) else {
+            return Err("it is not an opening".to_owned());
+        };
+        let mut candidate = opening.clone();
+        candidate.values.insert(key.to_owned(), serde_json::json!(metres));
+        let Some(host) = opening.host else {
+            self.edit_opo(id, |o| {
+                o.values.insert(key.to_owned(), serde_json::json!(metres));
+            });
+            return Ok(());
+        };
+        let path = self
+            .opo_object(host.wall)
+            .and_then(|wall| wall.inputs.get(crate::opo::PATH).cloned());
+        let distance = match &path {
+            Some(path) => slide_for_width(path, &candidate, unit, host.distance),
+            None => Some(host.distance),
+        };
+        let Some(distance) = distance else {
+            let width_mm = metres * 1000.0;
+            return Err(format!(
+                "A {width_mm:.0} mm opening is wider than the straight run of wall it stands on, so it is left at its old width."
+            ));
+        };
+        self.edit_opo(id, |o| {
+            o.values.insert(key.to_owned(), serde_json::json!(metres));
+            if let Some(h) = o.host.as_mut() {
+                h.distance = distance;
+            }
+        });
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod set_width_tests {
+    use crate::Document;
+    use crate::opo::{OpoObject, PATH};
+
+    fn wall_and_door(doc: &mut Document) -> u64 {
+        let wall = doc.add_opo(
+            OpoObject::new("IfcWall").with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        let door = doc.add_opo(OpoObject::new("door-single-swing"));
+        let host: crate::opo::Host =
+            serde_json::from_value(serde_json::json!({ "wall": wall, "distance": 500.0 }))
+                .expect("a host");
+        doc.edit_opo(door, |o| o.host = Some(host));
+        door
+    }
+
+    #[test]
+    fn a_width_set_slides_the_door_and_one_undo_restores_it() {
+        let mut doc = Document::default();
+        let door = wall_and_door(&mut doc);
+        doc.set_opening_width(door, "nominal_width", 1.2).expect("it fits");
+        let object = doc.opo_object(door).expect("the door");
+        assert_eq!(object.host.expect("a host").distance, 600.0);
+        assert_eq!(object.values["nominal_width"], 1.2);
+        doc.undo();
+        let object = doc.opo_object(door).expect("the door");
+        assert_eq!(object.host.expect("a host").distance, 500.0);
+        assert!(!object.values.contains_key("nominal_width"));
+    }
+
+    #[test]
+    fn a_width_that_fits_no_run_is_refused_with_the_reason_and_changes_nothing() {
+        let mut doc = Document::default();
+        let door = wall_and_door(&mut doc);
+        let reason = doc.set_opening_width(door, "nominal_width", 6.0).expect_err("refused");
+        assert!(reason.contains("6000 mm"), "{reason}");
+        assert!(!doc.opo_object(door).expect("the door").values.contains_key("nominal_width"));
+    }
+}
