@@ -1,0 +1,54 @@
+# Review: check/spatial-elements at 72c98491f
+
+Read at head 72c98491f against merge-base 4c223625d (`origin/main...origin/check/spatial-elements`). Read-only: no build or tests run.
+
+- [compile] crates/curva-3dm/src/import/objects.rs:161 — `for level in &levels` iterates a `curva_document::levels::Levels`, which has no `IntoIterator` impl and whose `list` field is private (crates/curva-document/src/levels.rs:34-41). This will not compile. Fix: add `pub fn iter(&self) -> std::slice::Iter<'_, Level>` (returning `self.list.iter()`, oldest first) to `impl Levels` in crates/curva-document/src/levels.rs and use `levels.iter()` here.
+- [signature] None found. The only changed signatures are `levels_in` (objects.rs:145, now takes `into_existing` and `scale`; its one caller at objects.rs:75 matches) and `bring_in` (objects.rs:68, now takes `into_existing`; both callers at import/mod.rs:140 and :167 pass it). `point_under` and `nearest` only gained `pub(crate)`.
+- [icon] crates/curva-app/src/icons/architecture.rs (`architecture` match, line ~8) — no icon arm for Column, Beam or BeamFromCurves. Add arms, e.g. `"column"`, `"beam"`, `"beamfromcurves"`, drawn in the same pen style as `wall`.
+- [icon] Icon files for the annotate folder — no icon for Table, TableContinue, ExportTable, FloorArea or SpaceSetContour (no `"table"`, `"tablecontinue"`, `"exporttable"`, `"floorarea"`, `"spacesetcontour"` key anywhere under crates/curva-app/src/icons). Add the arms in the icons module that covers each command's folder.
+- [reference] docs/commands/rhino-reference.md:639 — a stray `=======` line (a merge marker) sits between the Beam row and the Space row. Delete it.
+- [reference] docs/commands/rhino-reference.md:641 — a second, older `Window` row with no `Shape` option. Window's options include `Shape` (crates/curva-commands/src/commands/architecture/window.rs:28, 51), so `the_rhino_reference_matches_the_commands` (commands/mod.rs ~line 746) fails on this row. Delete line 641 and keep the row at line 636, which lists `Shape`.
+- [reference] docs/commands/rhino-reference.md:640 — the `Space` row's Curva cell has no backticked option names, but Space is a recipe with Name, Pattern, Height, Way, Area and Template (annotate/space.rs:25-35, 95-103). The test requires every option backticked under In Curva. Fix: list `Name` `Pattern` `Height` `Way` `Area` `Template` in backticks in that cell, with a short description of each.
+- [reference] docs/commands/rhino-reference.md:637 (Column) — the In Curva cell omits options COLUMN_OPTIONS defines: `Section`, `Elevation`, `Mirror`, `Load bearing`, `Covered`, `Extension` (architecture/member.rs:70-86). It names `Roll`, but the code's name is `Rotation` (member.rs:24). Fix: list every option by its code name in backticks, using `Rotation`.
+- [reference] docs/commands/rhino-reference.md:638 (Beam) — same gaps: `Section`, `Elevation`, `Load bearing`, `Mirror` are missing and `Roll` should be `Rotation` (member.rs:24, 88-98). The row also says `Justification` defaults to `Top`, but BEAM_OPTIONS defaults it to `Centre` (member.rs, JUSTIFICATION default). Fix the text or the code so they agree.
+- [reference] docs/commands/rhino-reference.md — no row for the Roof family: `Roof`, `RoofOpening`, `RoofChangeSlopeAngle`, `RoofExplode`, `RoofSubtract`, `RoofAdd`, `RoofEdge` (all registered in architecture/mod.rs:58-64). The test requires a `| Name |` row for every command. Add one row per command, following the Column row's format.
+- [reference] docs/commands/rhino-reference.md — no row for `Table`, `TableContinue`, `ExportTable`, `FloorArea`, `SpaceSetContour` (registered in annotate/mod.rs:44-48 and files/mod.rs:20). Add one row for each.
+- [reference] docs/commands/rhino-reference.md — no row for `BeamFromCurves` (architecture/mod.rs:68). Add one row.
+- [locale] crates/curva-architecture/src/roofs.rs:515-519 — `EdgeRefusal::key` returns `error.roofedge.height`, `error.roofedge.shed` and `error.roofedge.rectangle`, but none of the three is in crates/curva-commands/locales/en.txt (only `error.roofedge.noroof` at line ~2337 is). The user would see the raw keys. Fix: add three lines near en.txt:2337 with wording for a refused height-set roof, a shed, and a non-rectangular gable.
+- [locale] crates/curva-commands/locales/en.txt:2322 — `ui.schedule.kind.roofs` is never referenced. The roof label is hard-coded: `const ROOFS: &str = "Roofs"` (commands/annotate/table.rs:52) and `"roofs" => "Roof"` (curva-document/src/schedule.rs:83). Fix: delete the line, or route the label through it and make the singular/plural match.
+- [locale] crates/curva-commands/locales/en-about.txt — no about line for `Space`, `FloorArea`, `SpaceSetContour` or `TableContinue`. `every_command_has_one_short_line_on_what_it_does` (crates/curva-commands/src/text.rs ~line 88) will fail. Fix: add one line each, at most 60 characters, no full stop, e.g. `about.Space = A room or space from walls or a closed outline`.
+- [size] crates/curva-document/src/schedule.rs — new file, 1337 lines. Split (e.g. move the column tables into a sub-module).
+- [size] crates/curva-document/src/floor_area.rs — new file, 1286 lines. Split the courtyard and label code out.
+- [size] crates/curva-commands/src/commands/annotate/space.rs — new file, 1195 lines. Move the label and pick logic into a sibling module.
+- [size] crates/curva-document/src/space_edit.rs — new file, 996 lines. Split by operation.
+- [size] crates/curva-3dm/src/import/objects.rs — 791 → 967 lines. Move the level-matching code (`levels_in`, `same_level`, `free_name`) into its own module.
+- [size] crates/curva-app/src/main.rs — 728 → 816 lines.
+- [size] crates/curva-app/src/panels/opo_properties.rs — 699 → 847 lines.
+- [size] crates/curva-app/src/panels/properties.rs — 823 lines (new in this branch's view of the file).
+- [size] crates/curva-commands/src/commands/architecture/wall.rs — 733 → 876 lines.
+- [size] crates/curva-commands/src/recipe/run.rs — 735 → 854 lines.
+- [size] crates/curva-app/src/wall_edit.rs — 820 → 876 lines (already over 800; grew).
+- [size] crates/curva-document/src/lib.rs — 1125 → 1209 lines (already over; grew).
+- [size] crates/curva-app/src/mouse.rs — 1085 → 1088 lines (already over; grew).
+- [size] crates/curva-architecture/src/ifc.rs — 962 → 974 lines (already over; grew).
+- [size] crates/curva-commands/src/commands/layouts/make2d/mod.rs — 1306 → 1308 lines (already over; grew).
+- [size] crates/curva-document/src/history.rs — 1503 → 1506 lines (already over; grew).
+- [size] crates/curva-3dm/tests/exporting.rs — 2154 → 2170 lines (already over; grew).
+- [size] crates/curva-app/src/gumball.rs — 835 → 837 lines (already over; grew).
+- [size] crates/curva-app/src/mouse.rs:438 `handle_mouse` — 82 lines (new over 80).
+- [size] crates/curva-architecture/src/builder.rs:96 `rebuild` — 96 lines.
+- [size] crates/curva-commands/src/commands/architecture/roof.rs:175 `make` — 82 lines.
+- [size] crates/curva-commands/src/commands/architecture/slab.rs:135 `make` — 94 lines.
+- [size] crates/curva-commands/src/commands/architecture/wall.rs:293 `walls_made` — 86 lines.
+- [size] crates/curva-commands/src/commands/edit/explode.rs:23 `make` — 93 lines.
+- [size] crates/curva-commands/src/recipe/run.rs:543 `apply` — 94 lines.
+- [size] crates/curva-document/src/floor_area.rs:488 `measure_with` — 89 lines.
+- [size] crates/curva-document/src/outline_join.rs:43 `regions` — 88 lines.
+- [size] crates/curva-document/src/room_spaces.rs:385 `remap_spaces` — 82 lines.
+- [size] crates/curva-document/src/spaces.rs:237 `refresh_spaces` — 85 lines.
+- [size] crates/curva-document/src/annotation/arc_length.rs:109 `parts` — 91 lines (was 88; grew).
+- [size] crates/curva-document/src/annotation/linear.rs:79 `parts` — 85 lines (was 82; grew).
+- [size] crates/curva-dxf/src/lib.rs:1075 (test) — 90 lines (was 89; grew).
+- [size] crates/curva-3dm/tests/exporting.rs:1191 (test) — 107 lines (was 101; grew).
+- [size] crates/curva-3dm/tests/exporting.rs:1406 (test) — 95 lines (was 92; grew).
+- [other] crates/curva-app/src/icons/architecture.rs:151-157 — no blank line before `fn roof`, and two blank lines before the `/// A space` doc comment (rustfmt will flag both). Fix: one blank line between items; add a blank line before `fn roof`.
