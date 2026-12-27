@@ -11,6 +11,7 @@
 mod contexts;
 mod guid;
 mod layers;
+pub mod model;
 mod profile;
 mod psets;
 pub mod read;
