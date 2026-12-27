@@ -449,6 +449,9 @@ impl Curva {
             "ui.properties.count",
             vec![selection.len().to_string()],
         )));
+        if selection.len() > 1 {
+            self.multi_rows(ui, &selection);
+        }
         if let [only] = selection.as_slice() {
             self.detail_properties(ui, *only);
             self.clipping_properties(ui, *only);

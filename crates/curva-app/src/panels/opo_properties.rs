@@ -6,8 +6,8 @@ use crate::panels::setting_units::MeasureField;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group, Input};
-use curva_architecture::library_versions::{self, VERSION_KEY};
-use curva_architecture::settings::{Parameter, current_parameters, parameters};
+use curva_architecture::library_versions;
+use curva_architecture::settings::{Parameter, declared};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
@@ -96,6 +96,42 @@ fn declared(opo: &OpoObject) -> Vec<Parameter> {
     } else {
         parameters(&opo.opo_type)
     }
+}
+
+/// The rows of several objects: each setting every one of them declares, with the value they share
+/// (an object that stores none has its type's default for it) or that they vary in. The row's
+/// label and kind come from the setting's declaration. Layers are not rows.
+fn several_rows(
+    objects: &[&OpoObject],
+) -> Vec<(
+    String,
+    String,
+    String,
+    curva_document::multi_edit::Shared<Value>,
+)> {
+    let declared_by: Vec<Vec<Parameter>> = objects.iter().map(|o| declared(o)).collect();
+    let Some(first) = declared_by.first() else {
+        return Vec::new();
+    };
+    first
+        .iter()
+        .filter(|p| {
+            declared_by
+                .iter()
+                .all(|list| list.iter().any(|q| q.name == p.name))
+        })
+        .filter_map(|p| {
+            let values = objects.iter().zip(&declared_by).map(|(object, list)| {
+                object.values.get(&p.name).cloned().unwrap_or_else(|| {
+                    list.iter()
+                        .find(|q| q.name == p.name)
+                        .map_or(Value::Null, |q| q.default.clone())
+                })
+            });
+            let shared = curva_document::multi_edit::shared(values)?;
+            Some((p.name.clone(), p.label.clone(), p.kind.clone(), shared))
+        })
+        .collect()
 }
 
 /// A group's heading in Properties.
@@ -473,5 +509,102 @@ mod tests {
             reaches_above: false,
         });
         assert!(!set_by_level(levels, &wall, "unconnected_height"));
+    }
+}
+
+impl Curva {
+    /// The rows several selected objects share: the level, and each setting they all hold. A
+    /// number is typed for the whole selection in the model's units, as one row of the single
+    /// object's panel is, and a text setting is typed the same way. A setting the objects differ
+    /// in shows "varies" until it is typed. Each typed change is one undo step.
+    pub(crate) fn multi_rows(&mut self, ui: &mut egui::Ui, ids: &[u64]) {
+        let (placed, rows) = {
+            let objects: Vec<&OpoObject> = ids
+                .iter()
+                .filter_map(|id| self.doc.opo_object(*id))
+                .collect();
+            let placed = curva_document::multi_edit::placement(&self.doc, ids);
+            (placed, several_rows(&objects))
+        };
+        if let Some(level) = &placed.level {
+            let text = match level {
+                curva_document::multi_edit::Shared::Same(Some(_)) => {
+                    self.text.render(&Message::new("ui.multi.one_level"))
+                }
+                curva_document::multi_edit::Shared::Same(None) => {
+                    self.text.render(&Message::new("ui.multi.no_level"))
+                }
+                curva_document::multi_edit::Shared::Varies => {
+                    self.text.render(&Message::new("ui.width.varies"))
+                }
+            };
+            let label = self.text.render(&Message::new("ui.multi.level"));
+            ui.label(format!("{label}: {text}"));
+        }
+        for (key, label, kind, value) in rows {
+            let shown = match &value {
+                curva_document::multi_edit::Shared::Same(v) => v.clone(),
+                curva_document::multi_edit::Shared::Varies => serde_json::Value::Null,
+            };
+            self.multi_row(ui, ids, &key, &label, Some(&kind), &shown);
+        }
+    }
+
+    /// One shared row of several objects: a number edited with its unit, or text converted by
+    /// the setting's kind. Changes are made for the whole selection, as one undo step each.
+    fn multi_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        ids: &[u64],
+        key: &str,
+        label: &str,
+        kind: Option<&str>,
+        shown: &serde_json::Value,
+    ) {
+        let unit = self.doc.state().unit;
+        let varies = self.text.render(&Message::new("ui.width.varies"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            match kind {
+                // A number the objects differ in is not shown as 0: it is a typed row with the word.
+                Some(kind @ ("length" | "number" | "angle")) if shown.is_number() => {
+                    let measure = Measure::of(kind, unit);
+                    let key_id = ui.make_persistent_id(("multi-number", key));
+                    let kept = shown.as_f64().unwrap_or(0.0);
+                    if let Some(number) = measure.edit(ui, key_id, kept, &(-1e9..=1e9), 0.01) {
+                        let default_of =
+                            |o: &OpoObject| curva_architecture::settings::default_of(o, key);
+                        self.doc
+                            .set_many_value(ids, key, &serde_json::json!(number), &default_of);
+                    }
+                }
+                _ => {
+                    let mut text = match shown {
+                        serde_json::Value::Null => String::new(),
+                        other => other
+                            .as_str()
+                            .map_or_else(|| other.to_string(), str::to_owned),
+                    };
+                    let before = text.clone();
+                    if kind.is_none() {
+                        ui.label(self.text.render(&Message::new("ui.multi.no_kind")));
+                    }
+                    let response =
+                        ui.add(egui::TextEdit::singleline(&mut text).hint_text(varies.as_str()));
+                    if response.lost_focus() && text != before && !text.trim().is_empty() {
+                        // The typed text is converted by the setting's kind; a key with no
+                        // known kind, or text that does not fit it, changes nothing.
+                        if let Some(k) = kind
+                            && let Ok(value) =
+                                curva_document::multi_edit::stored_value(k, text.trim(), unit)
+                        {
+                            let default_of =
+                                |o: &OpoObject| curva_architecture::settings::default_of(o, key);
+                            self.doc.set_many_value(ids, key, &value, &default_of);
+                        }
+                    }
+                }
+            }
+        });
     }
 }
