@@ -97,6 +97,7 @@ pub mod schedule;
 pub mod schedule_fields;
 mod outline_join;
 pub mod room_spaces;
+pub mod space_edit;
 pub mod rooms;
 mod snapshot;
 mod state;
