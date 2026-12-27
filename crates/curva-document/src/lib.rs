@@ -91,6 +91,8 @@ pub use shape::Shape;
 mod file_error;
 mod save_problem;
 mod unsaved;
+mod view_folders;
+pub use view_folders::{DEFAULT_VIEW_FOLDERS, default_view_folder};
 mod views;
 pub use views::{SavedCPlane, SavedView, ViewCrop, views_for_viewports};
 
