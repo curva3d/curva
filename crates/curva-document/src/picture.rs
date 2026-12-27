@@ -58,6 +58,45 @@ impl PictureRef {
     }
 }
 
+/// The pixel size of a PNG or JPEG, read from its header without decoding it, or `None` when the
+/// bytes do not give one. A PNG's size is in its first chunk; a JPEG's in its first frame header.
+#[must_use]
+pub fn pixel_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    match PictureFormat::of(bytes)? {
+        PictureFormat::Png => {
+            let width = u32::from_be_bytes(bytes.get(16..20)?.try_into().ok()?);
+            let height = u32::from_be_bytes(bytes.get(20..24)?.try_into().ok()?);
+            Some((width, height))
+        }
+        PictureFormat::Jpeg => jpeg_size(bytes),
+    }
+}
+
+/// A JPEG's size from its first start-of-frame marker: the markers that carry a frame, not the
+/// Huffman, arithmetic or quantisation tables, which share the 0xC0 to 0xCF range.
+fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let mut at = 2;
+    while at + 4 <= bytes.len() {
+        if bytes[at] != 0xFF {
+            return None;
+        }
+        let marker = bytes[at + 1];
+        if marker == 0xFF {
+            at += 1;
+            continue;
+        }
+        let length = usize::from(u16::from_be_bytes([bytes[at + 2], bytes[at + 3]]));
+        let frame = (0xC0..=0xCF).contains(&marker) && !matches!(marker, 0xC4 | 0xC8 | 0xCC);
+        if frame {
+            let height = u16::from_be_bytes(bytes.get(at + 5..at + 7)?.try_into().ok()?);
+            let width = u16::from_be_bytes(bytes.get(at + 7..at + 9)?.try_into().ok()?);
+            return Some((u32::from(width), u32::from(height)));
+        }
+        at += 2 + length;
+    }
+    None
+}
+
 /// The size from which a file warns that its pictures are large, in bytes of image data.
 pub const PICTURE_WARN_BYTES: usize = 20 * 1024 * 1024;
 
@@ -107,7 +146,7 @@ impl crate::Document {
 
 #[cfg(test)]
 mod tests {
-    use super::{PICTURE_WARN_BYTES, PictureFormat, PictureRef};
+    use super::{PICTURE_WARN_BYTES, PictureFormat, PictureRef, pixel_size};
     use crate::Document;
 
     const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
@@ -162,6 +201,35 @@ mod tests {
         big.resize(PICTURE_WARN_BYTES + 1, 0);
         doc.add_picture(big, 1, 1).unwrap();
         assert!(doc.pictures_over_limit());
+    }
+
+    #[test]
+    fn a_png_and_a_jpeg_give_their_pixel_size_from_the_header() {
+        let mut png = PNG.to_vec();
+        png.extend_from_slice(&[0, 0, 0, 13]);
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&640u32.to_be_bytes());
+        png.extend_from_slice(&480u32.to_be_bytes());
+        assert_eq!(pixel_size(&png), Some((640, 480)));
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10];
+        jpeg.extend_from_slice(&[0; 14]);
+        jpeg.extend_from_slice(&[0xFF, 0xC0, 0x00, 0x11, 0x08, 0x01, 0xE0, 0x02, 0x80]);
+        assert_eq!(pixel_size(&jpeg), Some((640, 480)));
+    }
+
+    #[test]
+    fn a_truncated_picture_gives_no_size() {
+        assert_eq!(pixel_size(&PNG), None);
+        assert_eq!(pixel_size(&[0xFF, 0xD8, 0xFF, 0xE0]), None);
+    }
+
+    #[test]
+    fn surfaces_that_copy_the_state_share_the_image_bytes() {
+        let mut doc = Document::default();
+        let id = doc.add_picture(PNG.to_vec(), 1, 1).unwrap();
+        let copy = doc.state().clone();
+        let shared = doc.picture_data(id).unwrap().bytes.clone();
+        assert!(std::sync::Arc::ptr_eq(&copy.pictures[0].bytes, &shared));
     }
 
     #[test]
