@@ -74,9 +74,11 @@ fn clamped_mm(doc: &Document, id: u64, start_mm: f64, wanted_mm: f64) -> f64 {
     let Some(width) = width_mm(opening) else {
         return start_mm;
     };
+    // `others_in` gives each other opening's start edge and width in millimetres; the limits
+    // work from each middle.
     let others: Vec<(f64, f64)> = others_in(doc, host.wall, id)
         .into_iter()
-        .map(|(middle, w)| (middle * unit_mm, w))
+        .map(|(edge, w)| (edge + w / 2.0, w))
         .collect();
     let (low, high) = neighbour_limits(start_mm, width, &others);
     if low > high {
