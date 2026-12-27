@@ -359,8 +359,19 @@ impl Curva {
         let library = library_inputs::of(&opo.opo_type)
             .iter()
             .any(|input| input.name == name);
-        // An opening's change reaches every selected opening of its kind, in one undo step; the
-        // selected openings of another kind are counted and left alone.
+        let (peers, skipped) = self.selected_peers(id, opo);
+        self.doc.edit_opos(&peers, |object| {
+            if library {
+                library_versions::switch_to_current(&object.opo_type, &mut object.values);
+            }
+            store(&mut object.values, &name, value.clone(), &default);
+        });
+        self.say_skipped(skipped);
+    }
+
+    /// The openings a change made on `id` reaches: `id`, and each other selected opening of its kind,
+    /// with how many selected openings of another kind it leaves out.
+    fn selected_peers(&self, id: u64, opo: &OpoObject) -> (Vec<u64>, usize) {
         let mut peers = vec![id];
         let mut skipped = 0;
         let selected = self.doc.selection();
@@ -373,12 +384,11 @@ impl Curva {
                 }
             }
         }
-        self.doc.edit_opos(&peers, |object| {
-            if library {
-                library_versions::switch_to_current(&object.opo_type, &mut object.values);
-            }
-            store(&mut object.values, &name, value.clone(), &default);
-        });
+        (peers, skipped)
+    }
+
+    /// Says how many selected openings a change did not reach, when there are any.
+    fn say_skipped(&mut self, skipped: usize) {
         if skipped > 0 {
             let line = self.text.render(&Message::with(
                 "message.openings_skipped",
@@ -435,12 +445,19 @@ impl Curva {
         let hinge_changed = ui_kit::toggle(ui, &mut hinge, hinge_right).changed();
         let swing_changed = ui_kit::toggle(ui, &mut flipped, swing).changed();
         if hinge_changed || swing_changed {
-            self.doc.edit_opo(id, |object| {
+            // The same side for every selected opening of its kind, as a typed change is.
+            let (peers, skipped) = self.selected_peers(id, opo);
+            self.doc.edit_opos(&peers, |object| {
                 if let Some(host) = object.host.as_mut() {
-                    host.hinge_flipped = hinge;
-                    host.swing_flipped = flipped;
+                    if hinge_changed {
+                        host.hinge_flipped = hinge;
+                    }
+                    if swing_changed {
+                        host.swing_flipped = flipped;
+                    }
                 }
             });
+            self.say_skipped(skipped);
         }
     }
 }
