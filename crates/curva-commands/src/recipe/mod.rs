@@ -129,6 +129,8 @@ impl Made {
 pub enum Edit {
     /// Locks these objects.
     Lock(Vec<u64>),
+    /// Turns the side each section line looks to.
+    FlipSections(Vec<u64>),
     /// Unlocks every locked object.
     UnlockAll,
     /// Puts these objects in one new group.

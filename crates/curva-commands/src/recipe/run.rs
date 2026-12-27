@@ -507,6 +507,11 @@ impl<R: Recipe> RecipeCommand<R> {
                 Edit::Lock(ids) => {
                     doc.lock(&ids);
                 }
+                Edit::FlipSections(ids) => {
+                    for id in ids {
+                        doc.flip_section_line(id);
+                    }
+                }
                 Edit::UnlockAll => {
                     doc.unlock_all();
                 }
