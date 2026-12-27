@@ -693,6 +693,7 @@ fn opo_in(
     state
         .document_text
         .retain(|key, _| !key.starts_with(FILE_TYPE_KEY));
+    let mut orphaned = 0_usize;
     for object in &model.objects {
         let a = &object.attributes;
         let Some(kept) = (a.user_text.iter())
@@ -706,10 +707,7 @@ fn opo_in(
             .copied();
         // A door or window whose wall is not in the file stands free, and the import line says so.
         if kept.wall.is_some() && wall.is_none() {
-            Report::count(
-                &mut report.skipped,
-                "openings whose wall did not come in (left free)",
-            );
+            orphaned += 1;
         }
         let Some(id) = numbers.get(&a.id).copied() else {
             continue;
@@ -740,6 +738,15 @@ fn opo_in(
         Report::count(&mut report.brought, "walls, doors and other OPO objects");
     }
     report.brought.retain(|(_, n)| *n > 0);
+    match orphaned {
+        0 => {}
+        1 => report
+            .notes
+            .push("1 opening came in without its wall".to_owned()),
+        n => report
+            .notes
+            .push(format!("{n} openings came in without their wall")),
+    }
 }
 
 /// The block definitions with their objects, renamed where the model has one of that name; a
