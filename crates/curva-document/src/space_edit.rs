@@ -273,45 +273,19 @@ impl Document {
         self.set_room_outline(label, changed)
     }
 
-    /// Moves the edge `edge` of room `label` by `delta`, and the same edge of every other room that shares it
-    /// (with no wall between), as one undo step. Refused when any of the outlines would cross itself.
-    pub fn move_room_edge(
-        &mut self,
-        label: u64,
-        edge: usize,
-        delta: Point,
-        reach: f64,
-    ) -> Result<(), OutlineRefusal> {
-        let outline = self.room_outline(label).ok_or(OutlineRefusal::NoOutline)?;
-        let n = outline.len();
-        if n < 3 || edge >= n {
-            return Err(OutlineRefusal::TooFew);
-        }
-        let segment = (outline[edge], outline[(edge + 1) % n]);
-        let moved = move_edge(&outline, edge, delta).ok_or(OutlineRefusal::TooFew)?;
-        if crosses(&moved) {
-            return Err(OutlineRefusal::Crosses);
-        }
-        let mut plans = vec![(label, moved)];
-        let others: Vec<(u64, Vec<Point>)> = self
-            .state
+    /// The other rooms with an outline, as their labels and outlines.
+    fn other_rooms(&self, label: u64) -> Vec<(u64, Vec<Point>)> {
+        self.state
             .objects
             .iter()
             .filter(|o| o.id != label && o.user_text.contains_key(OUTLINE_KEY))
             .filter_map(|o| Some((o.id, self.room_outline(o.id)?)))
-            .collect();
-        for (other, points) in others {
-            // Corners of the other room on the moved edge move with it, a part-shared edge included.
-            let joined = joined_vertices(segment, &points, reach);
-            if joined.is_empty() {
-                continue;
-            }
-            let next = move_points(&points, &joined, delta);
-            if crosses(&next) {
-                return Err(OutlineRefusal::Crosses);
-            }
-            plans.push((other, next));
-        }
+            .collect()
+    }
+
+    /// Writes new outlines for rooms, as one undo step, each becoming a room edited by hand. Refused, writing
+    /// nothing, when a hole of any of them would fall outside it.
+    fn write_outlines(&mut self, plans: Vec<(u64, Vec<Point>)>) -> Result<(), OutlineRefusal> {
         if plans
             .iter()
             .any(|(room, points)| !holes_fit(points, &self.holes_of_room(*room)))
@@ -336,6 +310,81 @@ impl Document {
         self.refresh_history();
         self.record_change(before);
         Ok(())
+    }
+
+    /// Moves the edge `edge` of room `label` by `delta`, and the same edge of every other room that shares it
+    /// (with no wall between), as one undo step. Refused when any of the outlines would cross itself.
+    pub fn move_room_edge(
+        &mut self,
+        label: u64,
+        edge: usize,
+        delta: Point,
+        reach: f64,
+    ) -> Result<(), OutlineRefusal> {
+        let outline = self.room_outline(label).ok_or(OutlineRefusal::NoOutline)?;
+        let n = outline.len();
+        if n < 3 || edge >= n {
+            return Err(OutlineRefusal::TooFew);
+        }
+        let segment = (outline[edge], outline[(edge + 1) % n]);
+        let moved = move_edge(&outline, edge, delta).ok_or(OutlineRefusal::TooFew)?;
+        if crosses(&moved) {
+            return Err(OutlineRefusal::Crosses);
+        }
+        let mut plans = vec![(label, moved)];
+        for (other, points) in self.other_rooms(label) {
+            // Corners of the other room on the moved edge move with it, a part-shared edge included.
+            let joined = joined_vertices(segment, &points, reach);
+            if joined.is_empty() {
+                continue;
+            }
+            let next = move_points(&points, &joined, delta);
+            if crosses(&next) {
+                return Err(OutlineRefusal::Crosses);
+            }
+            plans.push((other, next));
+        }
+        self.write_outlines(plans)
+    }
+
+    /// Moves corner `index` of room `label` to `to`, and the corner of every other room that is at the same place
+    /// (a corner common to three rooms), as one undo step. Refused when any of the outlines would cross itself.
+    pub fn move_room_corner(
+        &mut self,
+        label: u64,
+        index: usize,
+        to: Point,
+        reach: f64,
+    ) -> Result<(), OutlineRefusal> {
+        let outline = self.room_outline(label).ok_or(OutlineRefusal::NoOutline)?;
+        let n = outline.len();
+        if n < 3 || index >= n {
+            return Err(OutlineRefusal::TooFew);
+        }
+        let from = outline[index];
+        let mut moved = outline.clone();
+        moved[index] = [to[0], to[1], from[2]];
+        if crosses(&moved) {
+            return Err(OutlineRefusal::Crosses);
+        }
+        let mut plans = vec![(label, moved)];
+        for (other, points) in self.other_rooms(label) {
+            let at: Vec<usize> = (0..points.len())
+                .filter(|&i| distance(points[i], from) <= reach)
+                .collect();
+            if at.is_empty() {
+                continue;
+            }
+            let mut next = points.clone();
+            for &i in &at {
+                next[i] = [to[0], to[1], points[i][2]];
+            }
+            if crosses(&next) {
+                return Err(OutlineRefusal::Crosses);
+            }
+            plans.push((other, next));
+        }
+        self.write_outlines(plans)
     }
 }
 
@@ -753,5 +802,42 @@ mod fit_tests {
         let outline = doc.room_outline(label).expect("an outline");
         assert!(outline.iter().all(|p| p[2] == 0.0));
         assert!((doc.room_area(label).expect("an outline") - 15e6).abs() < 1e-3);
+    }
+}
+
+#[cfg(test)]
+mod corner_tests {
+    use super::*;
+
+    /// A rectangle from `(x0, y0)` to `(x1, y1)`, counter-clockwise, in model units.
+    fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Point> {
+        vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]]
+    }
+
+    /// A room with an outline curve of its own, and its label.
+    fn room(doc: &mut Document, outline: Vec<Point>) -> u64 {
+        let curve = doc.add_shape(Shape::Curve(
+            curva_kernel::Curve::polyline(outline, true).expect("a rectangle"),
+        ));
+        let label = doc.add_shape(Shape::Curve(
+            curva_kernel::Curve::polyline(rect(0.0, 0.0, 1.0, 1.0), true).expect("a rectangle"),
+        ));
+        doc.set_user_text(&[label], OUTLINE_KEY, &curve.to_string());
+        label
+    }
+
+    #[test]
+    fn a_corner_common_to_two_rooms_moves_in_both_when_one_of_them_is_moved() {
+        // Two 4 by 3 metre rooms side by side share the line from (4, 0) to (4, 3). Moving the top right corner of
+        // the left one to (5, 3) moves the right room's corner there with it: the left room is now 13.5 square
+        // metres and the right room, which gave up the triangle at its top left, 10.5.
+        let mut doc = Document::default();
+        let left = room(&mut doc, rect(0.0, 0.0, 4000.0, 3000.0));
+        let right = room(&mut doc, rect(4000.0, 0.0, 8000.0, 3000.0));
+        doc.move_room_corner(left, 2, [5000.0, 3000.0, 0.0], 1.0)
+            .expect("a corner that fits");
+        assert!((doc.room_area(left).expect("an outline") - 13.5e6).abs() < 1e-3);
+        assert!((doc.room_area(right).expect("an outline") - 10.5e6).abs() < 1e-3);
+        assert!(doc.room_is_manual(left) && doc.room_is_manual(right));
     }
 }

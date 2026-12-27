@@ -230,8 +230,7 @@ impl Curva {
                 self.doc.move_room_label(room, held.drag.to);
                 Ok(())
             }
-            RoomGrip::Corner(_) => preview(&outline, held.grip, &held.drag)
-                .map_or(Ok(()), |points| self.doc.set_room_outline(room, points)),
+            RoomGrip::Corner(i) => self.doc.move_room_corner(room, i, held.drag.to, reach),
             RoomGrip::Edge(i) => {
                 let push = edge_push(&outline, i, &held.drag);
                 self.doc.move_room_edge(room, i, push, reach)
