@@ -782,6 +782,7 @@ prompt.grid.snap = Snap step, in the model's unit.
 prompt.grid.spacing = Grid spacing, in the model's unit, or 0 for automatic.
 prompt.grid.major = Lines from one major line to the next, as a whole number.
 done.grid.set = Grid {0} is now {1}.
+ui.settings.tolerance = Tolerance
 ui.settings.grid_snap = Grid snap step
 ui.settings.grid_spacing = Grid spacing (0 for automatic)
 ui.settings.grid_major = Major lines every

@@ -160,6 +160,23 @@ fn length_display_choice(
     });
 }
 
+/// The file's absolute tolerance, kept with the file. Shown as the unit's value until the user
+/// changes it; a value equal to the unit's is stored as it is, and 0 takes the unit's again.
+fn tolerance_row(ui: &mut egui::Ui, doc: &mut curva_document::Document, say: &Say<'_>) {
+    let mut tolerance = doc.tolerance();
+    ui.horizontal(|ui| {
+        ui.label(say("ui.settings.tolerance"));
+        ui.add(
+            egui::DragValue::new(&mut tolerance)
+                .range(0.0..=1_000.0)
+                .speed(0.0001),
+        );
+    });
+    if tolerance != doc.tolerance() {
+        doc.set_tolerance((tolerance > 0.0).then_some(tolerance));
+    }
+}
+
 /// The grid's snap step, its spacing and how often a major line comes, kept with the file. A
 /// spacing of 0 is automatic, spaced by how far away the view is; a value is stored only once the
 /// user changes it, so a file that never did keeps the usual ones.
@@ -336,6 +353,7 @@ impl Curva {
         let display_changed = display != self.doc.state().length_display;
         ui_kit::toggle(ui, &mut settings.grid, say("ui.settings.grid"));
         grid_rows(ui, &mut self.doc, &say);
+        tolerance_row(ui, &mut self.doc, &say);
         ui_kit::toggle(
             ui,
             &mut settings.descriptions,
