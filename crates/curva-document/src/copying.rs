@@ -48,6 +48,12 @@ impl Document {
                 continue;
             };
             self.apply_details(copy, &source);
+            self.relink_holes(copy, |curve| {
+                pairs
+                    .iter()
+                    .find(|(old, _)| *old == curve)
+                    .map(|(_, new)| *new)
+            });
             self.rehost(copy, |wall| {
                 pairs
                     .iter()

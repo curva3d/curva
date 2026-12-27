@@ -25,6 +25,7 @@ mod extrude;
 mod extrude_height;
 mod grips;
 mod history;
+mod hole_links;
 mod identity;
 mod network;
 mod patch_record;

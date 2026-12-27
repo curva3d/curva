@@ -186,7 +186,10 @@ fn curve_holes(cx: &Context<'_>) -> Result<Made, Message> {
             skipped.push(format!("{id}: overlaps another hole"));
             continue;
         }
-        next.inputs.insert(slabs::hole(holes.len()), ring);
+        let number = holes.len();
+        next.inputs.insert(slabs::hole(number), ring);
+        next.hole_curves.resize(number, None);
+        next.link_hole(number, id);
         changed.insert(slab, next);
         made += 1;
     }
@@ -451,6 +454,93 @@ mod from_curves_tests {
         assert!(
             (y_lo - 1000.0).abs() < 1e-6 && (y_hi - 2000.0).abs() < 1e-6,
             "y 1000 to 2000"
+        );
+    }
+
+    /// The smallest x of a slab's first hole.
+    fn hole_min_x(doc: &Document, slab: u64) -> f64 {
+        doc.opo_object(slab).expect("slab").inputs[&hole(0)]
+            .iter()
+            .map(|p| p[0])
+            .fold(f64::MAX, f64::min)
+    }
+
+    /// A rectangle hole in the first slab, made from its curve.
+    fn hole_from_curve(doc: &mut Document, curve: u64) {
+        let mut processor = Processor::default();
+        processor.submit(doc, "opening");
+        processor.submit(doc, FROM_CURVES);
+        doc.select(&[curve]);
+        processor.submit(doc, "");
+    }
+
+    #[test]
+    fn a_hole_follows_its_curve_when_it_moves_and_one_undo_takes_it_back() {
+        let (mut doc, slabs, curves) = two_slabs();
+        hole_from_curve(&mut doc, curves[0]);
+        doc.translate(&[curves[0]], [1000.0, 0.0, 0.0]);
+        assert!(
+            (hole_min_x(&doc, slabs[0]) - 2000.0).abs() < 1e-6,
+            "moved with its curve"
+        );
+        assert!(doc.undo(), "the move is one step");
+        assert!(
+            (hole_min_x(&doc, slabs[0]) - 1000.0).abs() < 1e-6,
+            "one undo takes it back"
+        );
+    }
+
+    #[test]
+    fn a_hole_keeps_its_last_outline_when_its_curve_is_deleted() {
+        let (mut doc, slabs, curves) = two_slabs();
+        hole_from_curve(&mut doc, curves[0]);
+        doc.remove(&[curves[0]]);
+        assert_eq!(holes_of(&doc, slabs[0]), 1, "the hole stays");
+        assert!(
+            (hole_min_x(&doc, slabs[0]) - 1000.0).abs() < 1e-6,
+            "at its last outline"
+        );
+        assert!(
+            doc.opo_object(slabs[0]).expect("slab").hole_curves[0].is_none(),
+            "and no longer follows anything"
+        );
+    }
+
+    #[test]
+    fn a_copy_with_its_curve_follows_the_copied_curve_and_a_copy_alone_does_not() {
+        let (mut doc, slabs, curves) = two_slabs();
+        hole_from_curve(&mut doc, curves[0]);
+        let with = doc.copy(&[slabs[0], curves[0]], [0.0, 5000.0, 0.0]);
+        let copied_slab = with
+            .iter()
+            .copied()
+            .find(|id| doc.opo_object(*id).is_some())
+            .expect("the slab copy");
+        let copied_curve = with
+            .iter()
+            .copied()
+            .find(|id| doc.opo_object(*id).is_none())
+            .expect("the curve copy");
+        doc.translate(&[copied_curve], [1000.0, 0.0, 0.0]);
+        assert!(
+            (hole_min_x(&doc, copied_slab) - 2000.0).abs() < 1e-6,
+            "the copy follows its copy"
+        );
+        assert!(
+            (hole_min_x(&doc, slabs[0]) - 1000.0).abs() < 1e-6,
+            "the original does not"
+        );
+        let alone = doc.copy(&[slabs[0]], [0.0, 10000.0, 0.0]);
+        let alone = alone[0];
+        assert!(doc.opo_object(alone).expect("copy").hole_curves[0].is_none());
+        doc.translate(&[curves[0]], [500.0, 0.0, 0.0]);
+        assert!(
+            (hole_min_x(&doc, alone) - 1000.0).abs() < 1e-6,
+            "a copy alone keeps its hole"
+        );
+        assert!(
+            (hole_min_x(&doc, slabs[0]) - 1500.0).abs() < 1e-6,
+            "the original follows its curve"
         );
     }
 
