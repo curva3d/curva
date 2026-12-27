@@ -370,16 +370,21 @@ impl Curva {
         let library = library_inputs::of(&opo.opo_type)
             .iter()
             .any(|input| input.name == name);
-        // An opening's change reaches every selected opening of its kind, in one undo step; the
-        // selected openings of another kind are counted and left alone.
+        // An opening's or a stair's change reaches every selected one of its kind, in one undo step.
+        // Selected openings or stairs of another kind are counted and left alone.
         let mut peers = vec![id];
         let mut skipped = 0;
         let selected = self.doc.selection();
-        if is_opening(&opo.opo_type) && selected.contains(&id) {
+        let stair_or_opening = |t: &str| is_opening(t) || curva_architecture::stairs::is_stair(t);
+        if stair_or_opening(&opo.opo_type) && selected.contains(&id) {
+            // A stair's peers are stairs, and an opening's are openings: the same family.
+            let same_family = |t: &str| is_opening(t) == is_opening(&opo.opo_type);
             for other in selected.into_iter().filter(|other| *other != id) {
                 match self.doc.opo_object(other) {
                     Some(o) if o.opo_type == opo.opo_type => peers.push(other),
-                    Some(o) if is_opening(&o.opo_type) => skipped += 1,
+                    Some(o) if stair_or_opening(&o.opo_type) && same_family(&o.opo_type) => {
+                        skipped += 1
+                    }
                     _ => {}
                 }
             }
