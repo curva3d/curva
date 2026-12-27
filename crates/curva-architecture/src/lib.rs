@@ -21,6 +21,7 @@ pub mod kinds;
 pub mod levels;
 pub mod library_inputs;
 pub mod library_versions;
+pub mod railing_gaps;
 pub mod railings;
 mod mitre;
 pub mod settings;
