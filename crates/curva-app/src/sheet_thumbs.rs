@@ -19,9 +19,6 @@ use std::time::Instant;
 const THUMB_DPI: f64 = 20.0;
 /// Models with more sheets than this show no pictures unless the user turns them on.
 const DEFAULT_LIMIT: usize = 50;
-/// The longest side of a sheet that gets a picture, in millimetres: a sheet larger than this is not drawn, so a
-/// picture cannot ask for more memory than the panel can show.
-const MAX_SIDE_MM: f64 = 5000.0;
 
 /// The pictures of the sheets, and the one being drawn.
 #[derive(Default)]
@@ -44,9 +41,9 @@ pub(crate) struct Thumbnails {
     computed: usize,
 }
 
-/// The cheap signal that the model may have changed: the undo history's place and the counts of objects, sheets and
-/// layers. Each one that changes changes this.
-type Signal = (usize, usize, usize, u64);
+/// The model's revision: it changes with every change, recorded or not, so the pictures are looked at again
+/// whenever any of them is made.
+type Signal = u64;
 
 /// What a sheet's picture shows, as a number for the settings and the objects themselves, shared by pointer: while a
 /// picture holds an object's pointer, that object's place in memory cannot be reused.
@@ -97,13 +94,7 @@ impl Thumbnails {
     /// Looks at the model. When its signal has moved, works out what each sheet's picture shows and which are out of
     /// date. A still model works nothing out.
     pub(crate) fn refresh(&mut self, doc: &Document, now: Instant) {
-        let state = doc.state();
-        let signal: Signal = (
-            doc.undo_mark(),
-            state.objects.len(),
-            state.layouts.len(),
-            layers_signal(doc),
-        );
+        let signal: Signal = doc.revision();
         if self.seen.map(|(seen, _)| seen) == Some(signal) {
             return;
         }
@@ -132,7 +123,11 @@ impl Thumbnails {
             return;
         }
         let now = Instant::now();
-        self.refresh(doc, now);
+        // While a drag is held the model changes every frame: its pictures are looked at once it is let go.
+        let pointer_down = ctx.input(|i| i.pointer.any_down());
+        if !pointer_down {
+            self.refresh(doc, now);
+        }
         if let Some(job) = self.working.take() {
             match job.done.try_recv() {
                 Ok(image) => self.finish(ctx, job.sheet, job.made, image),
@@ -141,7 +136,6 @@ impl Thumbnails {
             }
         }
         let quiet = self.seen.is_some_and(|(_, since)| still(since, now));
-        let pointer_down = ctx.input(|i| i.pointer.any_down());
         if self.working.is_none() && quiet && !pointer_down && !self.stale.is_empty() {
             let sheet = self.stale.remove(0);
             if let Some(made) = self.current.get(&sheet).cloned() {
@@ -207,29 +201,14 @@ pub(crate) fn still(since: Instant, now: Instant) -> bool {
 
 /// The sheet drawn as a picture of the panel's size: its own page, through the same drawing code as printing.
 fn draw(doc: &Document, sheet: u64) -> Option<egui::ColorImage> {
-    let [width, height] = doc.layout(sheet)?.size;
-    if !(width.is_finite() && height.is_finite()) || width > MAX_SIDE_MM || height > MAX_SIDE_MM {
+    let layout = doc.layout(sheet)?;
+    if curva_document::layouts::size_problem(layout.size, layout.unit).is_some() {
         return None;
     }
     let fields = curva_document::fields::FieldContext::now(doc.path());
     let drawing = curva_viewport::print::layout_drawing(doc, sheet, &fields, PrintColour::Display)?;
     let (width, height, rgb) = curva_viewport::print::page_rgb(&drawing.page, THUMB_DPI);
     Some(egui::ColorImage::from_rgb([width, height], &rgb))
-}
-
-/// The layers as a picture reads them: visibility, lock, colour, print width and linetype. Hashed on each look, which is
-/// cheap for the few layers a model has, so a layer change is seen even when it is not an undo step.
-fn layers_signal(doc: &Document) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    for layer in &doc.state().layers {
-        layer.id.hash(&mut hasher);
-        layer.visible.hash(&mut hasher);
-        layer.locked.hash(&mut hasher);
-        layer.colour.map(f32::to_bits).hash(&mut hasher);
-        layer.print_width.map(f64::to_bits).hash(&mut hasher);
-        format!("{:?}", layer.linetype).hash(&mut hasher);
-    }
-    hasher.finish()
 }
 
 /// The model's settings that every sheet's picture reads: its layers (visibility, colour and print width), its text and
