@@ -80,6 +80,12 @@ impl crate::Document {
         }
     }
 
+    /// Whether `id` is a linear dimension, which the chain commands need.
+    #[must_use]
+    pub fn is_linear_dimension(&self, id: u64) -> bool {
+        self.linear_dimension(id).is_some()
+    }
+
     /// Joins two neighbouring dimensions into one, as one undo step. The joined dimension keeps the
     /// ties of the points that remain: the first one's start and the second one's end. Refused with a
     /// message key when they are not two dimensions that run one after another. Returns the new id.
@@ -231,6 +237,14 @@ mod tests {
         assert_eq!(doc.state().objects.len(), 1);
         assert!(doc.undo());
         assert_eq!(doc.state().objects.len(), 2, "one step back to two");
+    }
+
+    #[test]
+    fn only_linear_dimensions_count_as_dimensions_for_the_chain_commands() {
+        let mut doc = crate::Document::default();
+        let id = doc.add_annotation(super::super::Annotation::Dimension(span(0.0, 2000.0)));
+        assert!(doc.is_linear_dimension(id));
+        assert!(!doc.is_linear_dimension(id + 1000));
     }
 
     #[test]

@@ -33,7 +33,7 @@ pub fn replace_in(text: &str, find: &str, with: &str, options: FindOptions) -> O
             at += 1;
         }
     }
-    changed.then_some(out)
+    (changed && out.as_str() != text).then_some(out)
 }
 
 /// Whether `find` matches at `at`: outside any field, letter by letter, and as a whole word when
@@ -134,6 +134,15 @@ mod tests {
         assert_eq!(
             replace_in("%<Kitchen>% Kitchen", "Kitchen", "Living", LOOSE).as_deref(),
             Some("%<Kitchen>% Living")
+        );
+    }
+
+    #[test]
+    fn a_replacement_equal_to_the_find_changes_nothing() {
+        assert_eq!(replace_in("Kitchen", "Kitchen", "Kitchen", LOOSE), None);
+        assert_eq!(
+            replace_in("kitchen", "Kitchen", "Kitchen", LOOSE).as_deref(),
+            Some("Kitchen")
         );
     }
 

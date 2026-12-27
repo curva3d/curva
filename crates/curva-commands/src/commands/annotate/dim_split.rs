@@ -26,10 +26,17 @@ impl Command for DimSplit {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match (self.dimension, answer) {
             (None, None) => ask(Request::new("prompt.dim_split.pick", Kind::Objects), None),
-            (None, Some(Answer::Objects(ids))) if ids.len() == 1 => {
+            (None, Some(Answer::Objects(ids)))
+                if ids.len() == 1 && doc.is_linear_dimension(ids[0]) =>
+            {
                 self.dimension = Some(ids[0]);
                 ask(Request::new("prompt.dim_split.point", Kind::Point), None)
             }
+            // Not a dimension: refused at the pick, before a point is asked for.
+            (None, Some(Answer::Objects(ids))) if ids.len() == 1 => ask(
+                Request::new("prompt.dim_split.pick", Kind::Objects),
+                Some(NOT_DIMENSIONS),
+            ),
             (None, Some(Answer::Objects(_))) => ask(
                 Request::new("prompt.dim_split.pick", Kind::Objects),
                 Some("error.dim_chain.pick_one"),

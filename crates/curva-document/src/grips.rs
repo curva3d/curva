@@ -241,15 +241,19 @@ impl Document {
                     made.push((id, crate::Shape::Body(body.with_net_moved(&moves)?)));
                 }
                 crate::Shape::Annotation(annotation) => {
+                    // A dimension's text is its grip after its own points; other annotations have none.
                     let mut current = annotation_points(annotation);
-                    current.extend(self.dimension_text_at(annotation, object.space));
+                    let text_grip = current.len();
+                    if matches!(annotation, Annotation::Dimension(_)) {
+                        current.extend(self.dimension_text_at(annotation, object.space));
+                    }
                     let moves: Vec<(usize, Point)> = indices
                         .iter()
                         .filter_map(|&i| Some((i, change(*current.get(i)?))))
                         .collect();
-                    let text = moves.iter().find(|(i, _)| *i == 3).map(|(_, p)| *p);
+                    let text = moves.iter().find(|(i, _)| *i == text_grip).map(|(_, p)| *p);
                     let moves: Vec<(usize, Point)> =
-                        moves.into_iter().filter(|(i, _)| *i != 3).collect();
+                        moves.into_iter().filter(|(i, _)| *i != text_grip).collect();
                     let mut changed = annotation_moved(annotation, &moves);
                     if let (Some(at), Some(Annotation::Dimension(d))) = (text, changed.as_mut())
                         && let Some(offset) = self.text_offset_to(d, object.space, at)
