@@ -65,7 +65,42 @@ pub fn new_document() -> Document {
     doc.set_formats(all());
     // Free modelling remembers how it was made by default (approved 22 December).
     doc.set_recording_history(true);
+    // A new model holds a "Plan" style with the plan defaults; a model opened from a file gets none.
+    let plan = curva_document::style::ViewStyle::new_style(PLAN_STYLE);
+    doc.save_style(plan)
+        .expect("the plan style's name is usable");
     doc
+}
+
+/// The style a new model starts with for its plans.
+pub const PLAN_STYLE: &str = "Plan";
+
+#[cfg(test)]
+mod plan_style_tests {
+    use super::*;
+
+    #[test]
+    fn a_new_model_holds_a_plan_style_with_the_plan_defaults() {
+        let doc = new_document();
+        let style = doc
+            .style_named(PLAN_STYLE)
+            .expect("a new model holds the plan style");
+        assert!((style.drawings.cut.width - 0.35).abs() < 1e-6);
+        assert!(matches!(
+            style.drawings.cut.fill,
+            curva_document::style::CutFill::Solid
+        ));
+    }
+
+    #[test]
+    fn a_model_read_from_a_file_gets_no_plan_style_added() {
+        let text = curva_document::style::ViewStyle::shaded().to_text();
+        let read = curva_document::style::ViewStyle::from_text(&text).style;
+        // Opening a file does not call new_document: its styles are only those it holds.
+        let doc = Document::default();
+        assert!(doc.style_named(PLAN_STYLE).is_none());
+        assert!((read.drawings.cut.width - 0.5).abs() < 1e-6);
+    }
 }
 
 #[cfg(test)]
