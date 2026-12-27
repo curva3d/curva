@@ -1284,8 +1284,43 @@ fn a_pasted_scale_bar_names_the_pasted_frame_and_not_another_detail_with_the_sam
         Some(Some(pasted)),
         "the bar names the pasted frame"
     );
-    // Details do not come over with a paste, so the bar has no scale to show: it prints ####.
-    assert_eq!(scale_named_by(&doc, &bar), None);
+    // Their detail comes over with the pasted frame, so the bar shows its scale.
+    assert_eq!(scale_named_by(&doc, &bar), Some(0.02));
+}
+
+#[test]
+fn a_pasted_sheet_keeps_its_detail_at_its_scale_on_the_pasted_frame() {
+    let mut colleague = Document::default();
+    let theirs = colleague.add_layout("Theirs".to_owned(), paper_size("A3").unwrap(), true);
+    colleague.set_space(Some(theirs));
+    let frame = colleague.add(frame_outline(10.0));
+    colleague.add_detail(theirs, detail_of_frame(frame, 0.02));
+    colleague.add_annotation(Annotation::ScaleBar(ScaleBar {
+        at: index_corner(),
+        detail: frame,
+        length: None,
+        divisions: 0,
+    }));
+    colleague.set_space(None);
+
+    let mut doc = Document::default();
+    let pasted = doc.paste_sheet(&colleague, theirs, None).unwrap();
+
+    let details = doc.details_on(pasted);
+    assert_eq!(details.len(), 1, "the detail comes over");
+    let (detail, _) = &details[0];
+    assert_eq!(detail.scale, Some(0.02));
+    assert_eq!(
+        doc.state().object(detail.frame).map(|o| o.space),
+        Some(Some(pasted)),
+        "its frame is an object on the pasted sheet"
+    );
+    let bar = scale_bar_on(&doc, pasted);
+    assert_eq!(
+        bar.detail, detail.frame,
+        "the pasted scale bar names that frame"
+    );
+    assert_eq!(scale_named_by(&doc, &bar), Some(0.02));
 }
 
 /// A named annotation style with the given text height, in millimetres.

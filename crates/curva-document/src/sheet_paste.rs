@@ -12,8 +12,10 @@ impl Document {
     /// pattern. Its number is not kept: the sheet takes the next number of this set's series in `folder`, as a new
     /// sheet does, and its name is made unused here. It is not a template, and it has not been printed here.
     ///
-    /// Its detail views are left out, since the model they show is in the other file; their frames stay on the sheet as
-    /// plain rectangles. Blocks are not carried over: their ids name this document's, not the other file's. Each
+    /// Its detail views come over with their settings: scale, view, lock, display style and look, and the layers hidden
+    /// in them (by name, as for objects; a layer this set lacks is shown). Each is framed by the pasted copy of its
+    /// frame, and shows this set's model, not the other file's; a detail whose frame is not on the sheet is left out.
+    /// Blocks are not carried over: their ids name this document's, not the other file's. Each
     /// annotation keeps the look it had in the other file: its style is taken from the other file by id, and this set
     /// uses a style of the same name and settings if it has one, else it adds the style under a new id (named
     /// differently if another style here already has the name). The annotation points at that style.
@@ -31,7 +33,7 @@ impl Document {
         self.state.next_layout += 1;
         sheet.id = id;
         sheet.name = self.unused_layout_name(&sheet.name);
-        sheet.details.clear();
+        let their_details = std::mem::take(&mut sheet.details);
         sheet.printed_stamp = None;
         sheet.user_text.remove(TEMPLATE);
         self.state.layouts.push(sheet);
@@ -79,6 +81,35 @@ impl Document {
                 annotation.set_style(ours);
             }
             self.state.objects.push(std::sync::Arc::new(object));
+        }
+        // Each pasted detail is framed by the pasted copy of its frame. Its layers hidden there are this set's layers of
+        // the same names; a layer this set lacks is not hidden.
+        let ours_by_layer: std::collections::BTreeMap<u64, u64> = source
+            .state()
+            .layers
+            .iter()
+            .filter_map(|theirs| {
+                self.state
+                    .layers
+                    .iter()
+                    .find(|ours| ours.name == theirs.name)
+                    .map(|ours| (theirs.id, ours.id))
+            })
+            .collect();
+        let details: Vec<_> = their_details
+            .into_iter()
+            .filter_map(|mut detail| {
+                detail.frame = *renamed.get(&detail.frame)?;
+                detail.hidden_layers = detail
+                    .hidden_layers
+                    .iter()
+                    .filter_map(|layer| ours_by_layer.get(layer).copied())
+                    .collect();
+                Some(detail)
+            })
+            .collect();
+        if let Some(pasted) = self.state.layouts.iter_mut().find(|l| l.id == id) {
+            pasted.details = details;
         }
         // The pasted scale bars and north arrows name the pasted frames, not this set's objects with the same ids.
         self.point_annotation_frames(id, &renamed);
