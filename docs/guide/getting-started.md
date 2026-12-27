@@ -15,7 +15,7 @@ Curva opens on a 3D view of the model. The **command line** is at the bottom: ty
 
 ## Units
 
-The model has one unit. Millimeters is the usual choice for architecture; the unit is set when the model is made, and the Settings panel shows the current one. Lengths you type are read in the model's unit.
+The model has one unit. Set it in the **Settings** panel, under **Units**: **Millimetres** or **Metres** (the panel also offers feet and inches). Lengths you type are read in the model's unit.
 
 ## The command line
 
@@ -25,10 +25,8 @@ Points can be clicked or typed as coordinates, such as `3000,0` for 3 m along X 
 
 ## Snaps
 
-Snaps make a point land on an end, a middle, an intersection or a corner you already have. Snap kinds include end, middle, center, intersection, perpendicular and tangent. Choose which ones are on in the snap settings.
-
-## Saving
+Snaps make a point land on an end, a middle, an intersection or a corner you already have. The drawing aids sit at the bottom right of the window, as Rhino's status bar does. Click the **Snap** button there to choose which snap kinds are on: End, Mid, Cen, Int, Perp, Tan and the others in the list. Project and Near are there too. Ortho, Grid and Gumball are next to it.
 
 Type **Save** to save to the file you opened, or **SaveAs** to choose a new name. Curva saves a model as a `.curva` file. An unsaved change is marked in the title bar, and Curva asks before it closes without saving.
 
-Curva also keeps recovery copies while you work, so a crash loses less. They are not the file you save.
+Curva keeps an autosaved copy of the model while you work. If Curva did not close normally, the next start asks whether to **Restore** the autosaved model or **Discard** it. A restored model is not saved until you save it.
