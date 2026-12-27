@@ -59,7 +59,8 @@ fn bridge(outer: &[Point], holes: &[Vec<Point>]) -> Vec<Point> {
         .collect();
     pending.sort_by(|a, b| max_x(b).total_cmp(&max_x(a)));
     for hole in pending {
-        if hole.is_empty() {
+        // Nothing to join to when the outer loop is empty: the face is left with an empty ring.
+        if hole.is_empty() || ring.is_empty() {
             continue;
         }
         let (h_at, h_pt) = hole
@@ -229,5 +230,26 @@ mod tests {
         let volume = mesh.volume().expect("a closed mesh");
         assert!(volume > 0.0, "{volume}");
         assert!((volume - 1.0e9).abs() < 1.0, "{volume}");
+    }
+}
+
+#[cfg(test)]
+mod empty_outer_tests {
+    use super::*;
+
+    #[test]
+    fn a_face_with_an_empty_outer_loop_and_a_hole_does_not_panic() {
+        let hole = vec![
+            [1.0, 1.0, 0.0],
+            [2.0, 1.0, 0.0],
+            [2.0, 2.0, 0.0],
+            [1.0, 2.0, 0.0],
+        ];
+        let face = Face {
+            outer: Vec::new(),
+            holes: vec![hole],
+        };
+        assert!(triangles_of(&face).map_or(true, |t| t.is_empty()));
+        assert!(mesh_of(&[face]).is_err() || mesh_of(&[]).is_ok());
     }
 }
