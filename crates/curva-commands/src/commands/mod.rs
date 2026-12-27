@@ -35,6 +35,7 @@ mod analyze;
 mod annotate;
 mod architecture;
 mod arguments;
+mod current_layer;
 mod documentation;
 mod edit;
 mod files;
@@ -578,6 +579,7 @@ mod tests {
         "HideSwap",
         "EvaluatePt",
         "Radius",
+        "Diameter",
         "What",
         "Join",
         "Explode",

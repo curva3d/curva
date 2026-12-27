@@ -118,6 +118,22 @@ pub(super) fn measuring_2(pen: &Pen<'_>, key: &str) -> bool {
             pen.path(&[(4.0, 19.0), (18.0, 19.0), (15.0, 4.0), (7.0, 4.0)], true);
             pen.line_in((15.0, 4.0), (18.0, 19.0), pen.stroke());
         }
+        "diameter" => {
+            pen.ellipse((3.0, 3.0, 16.0, 16.0));
+            pen.line_in((3.0, 11.0), (19.0, 11.0), pen.stroke());
+            pen.arrow_head((3.0, 11.0), (19.0, 11.0), pen.stroke());
+            pen.arrow_head((19.0, 11.0), (3.0, 11.0), pen.stroke());
+        }
+        "list" => {
+            for y in [6.0, 11.0, 16.0] {
+                pen.dot(5.0, y);
+                pen.line_in((9.0, y), (18.0, y), pen.stroke());
+            }
+        }
+        "selbadobjects" => {
+            pen.ellipse((3.0, 3.0, 16.0, 16.0));
+            pen.line_in((6.0, 16.0), (16.0, 6.0), pen.stroke());
+        }
         _ => return false,
     }
     true

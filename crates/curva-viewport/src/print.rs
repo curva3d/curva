@@ -220,7 +220,7 @@ fn style_of(
 ) -> Style {
     Style {
         colour: colour_mode.ink(if object.colour.is_some() || layer.is_some() {
-            state.object_colour(object)
+            state.object_print_colour(object)
         } else {
             crate::CURVE_COLOUR
         }),

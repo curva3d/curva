@@ -14,6 +14,7 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
 mod bulk_tests;
 
 mod edges;
+pub mod find_text;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
 pub use mesh_picks::{MeshPart, MeshPick};
@@ -38,6 +39,7 @@ use undo_budget::weigh;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod disk;
+mod layer_states;
 mod reading;
 pub use disk::DiskState;
 mod layers;
@@ -97,6 +99,7 @@ mod object;
 mod snapshot;
 mod state;
 pub use groups::numbered_group_name;
+pub use layer_states::LayerState;
 pub use layers::*;
 pub use linetype::*;
 pub use object::*;

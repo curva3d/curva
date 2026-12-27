@@ -585,6 +585,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         let outlines = Outlines::of(doc.state());
         assert_eq!(outlines.texts.len(), 1, "the value text is a pick region");
@@ -973,6 +974,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         let mut cache = MeshCache::default();
         let points_of = |outlines: &Outlines| {
