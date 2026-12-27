@@ -48,8 +48,26 @@ fn along_axis(doc: &Document, origin: Point, word: &str) -> Option<Point> {
     Some(std::array::from_fn(|i| origin[i] + axis[i]))
 }
 
+/// Whether object `id` is a door, window, slab or beam, which a stretch leaves as it is.
+fn fixed_architecture(doc: &Document, id: u64) -> bool {
+    doc.state().objects.iter().any(|object| {
+        object.id == id
+            && matches!(&object.shape, Shape::Opo(opo) if !opo.opo_type.starts_with("IfcWall"))
+    })
+}
+
 /// The end of the command, with the message of what was scaled.
-fn done(ids: &[u64]) -> Step {
+fn done(doc: &Document, ids: &[u64]) -> Step {
+    let left = ids
+        .iter()
+        .filter(|id| fixed_architecture(doc, **id))
+        .count();
+    if left > 0 {
+        return Step::Done(Some(Message::with(
+            "done.scale_left",
+            vec![(ids.len() - left).to_string(), left.to_string()],
+        )));
+    }
     Step::Done(Some(Message::with(
         "done.scale",
         vec![ids.len().to_string()],
@@ -80,6 +98,35 @@ fn stretched(
     // Solids and surfaces stretch too, as in Rhino (#507).
     for (id, body) in bodies_of(doc, ids) {
         made.push((id, Shape::Body(body.stretched(origin, axis, factor)?)));
+    }
+    // A wall's path stretches with the points; its height stretches only for a vertical stretch,
+    // and its thickness, which belongs to its type, stays. A door, window, slab or beam is left as
+    // it is, as Scale leaves it.
+    let vertical = axis[2].abs() > 0.999;
+    for object in doc.state().objects.iter().filter(|o| ids.contains(&o.id)) {
+        let Shape::Opo(opo) = &object.shape else {
+            continue;
+        };
+        if !opo.opo_type.starts_with("IfcWall") {
+            continue;
+        }
+        let mut wall = opo.clone();
+        if let Some(path) = wall.inputs.get_mut(curva_document::opo::PATH) {
+            for p in path.iter_mut() {
+                *p = stretch_point(*p, origin, &[(axis, factor)]);
+            }
+        }
+        if vertical
+            && let Some(height) = wall
+                .values
+                .get("unconnected_height")
+                .and_then(|value| value.as_f64())
+        {
+            wall.values
+                .insert("unconnected_height".to_owned(), (height * factor).into());
+        }
+        let wall = curva_document::keep_storey_height(&object.shape, Shape::Opo(wall));
+        made.push((object.id, wall));
     }
     // Blocks stretch too, their placement taking the stretch.
     let stretch = curva_document::blocks::stretched_by(origin, axis, factor);
@@ -151,6 +198,9 @@ impl Scale1D {
         factor: f64,
         options: Options,
     ) -> Result<Vec<(u64, Shape)>, KernelError> {
+        // Hidden objects and those on locked layers never move.
+        let (ids, _) = super::support::movable(doc, ids);
+        let ids = ids.as_slice();
         if options.rigid {
             return Ok(moved_rigidly(doc, ids, |p| {
                 stretch_point(p, origin, &[(axis, factor)])
@@ -205,7 +255,7 @@ impl Command for Scale1D {
                 self.first = Some(first);
                 self.ask(doc)
             }
-            (_, _, Some(Answer::Empty)) if self.placed > 0 => done(&ids),
+            (_, _, Some(Answer::Empty)) if self.placed > 0 => done(doc, &ids),
             (_, _, Some(Answer::Point(second))) => {
                 let Some((axis, factor)) = self.plan(origin, second) else {
                     return Step::Failed(Message::new("error.bad_factor"));
@@ -215,7 +265,7 @@ impl Command for Scale1D {
                     Ok(made) => {
                         put(doc, made, options.copy);
                         if !options.copy {
-                            return done(&ids);
+                            return done(doc, &ids);
                         }
                         self.placed += 1;
                         self.ask(doc)
@@ -276,6 +326,22 @@ mod tests {
 
     fn ends(doc: &Document) -> Vec<Point> {
         doc.state().objects[0].curve().unwrap().sample().unwrap()
+    }
+
+    /// A wall stretched along its path by 2 from the origin: its path doubles in length, and its
+    /// height and thickness stay (a horizontal stretch never changes the height).
+    #[test]
+    fn a_wall_stretched_along_its_path_keeps_its_height() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.last().unwrap().id;
+        doc.select(&[wall]);
+        let height = doc.opo_object(wall).unwrap().values["unconnected_height"].as_f64();
+        run(&mut doc, &["scale1d", "0,0", "2", "9,0"]);
+        let opo = doc.opo_object(wall).unwrap();
+        let path = &opo.inputs[curva_document::opo::PATH];
+        assert!((path.last().unwrap()[0] - 10000.0).abs() < 1e-6, "{path:?}");
+        assert_eq!(opo.values["unconnected_height"].as_f64(), height);
     }
 
     #[test]

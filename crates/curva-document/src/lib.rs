@@ -1122,7 +1122,7 @@ mod tests {
 
 /// A wall that reaches the storey above keeps its height, which its storeys give: a change moves
 /// its path only. Any other shape is as `mapped` left it.
-pub(crate) fn keep_storey_height(before: &Shape, mapped: Shape) -> Shape {
+pub fn keep_storey_height(before: &Shape, mapped: Shape) -> Shape {
     match (before, mapped) {
         (Shape::Opo(old), Shape::Opo(mut new))
             if old.level.is_some_and(|level| level.reaches_above) =>
