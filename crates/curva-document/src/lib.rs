@@ -151,12 +151,13 @@ pub use save_problem::{
 const UNDO_LIST: usize = 20;
 
 /// One undo or redo step: the state to go back to, the styles and the views with it, the selection
-/// with it, and about how many bytes it holds that the state next to it does not share.
+/// with it, and about how many bytes it holds that the state next to it does not share. The styles
+/// and the views are kept only when the step changed them; `None` leaves them as they are.
 #[derive(Debug)]
 struct Step {
     state: State,
-    styles: Vec<style::ViewStyle>,
-    views: Vec<SavedView>,
+    styles: Option<Vec<style::ViewStyle>>,
+    views: Option<Vec<SavedView>>,
     selection: BTreeSet<u64>,
     bytes: usize,
     /// The command that made the change, for the menu ("Undo Move"); empty when none.
@@ -517,20 +518,34 @@ impl Document {
     /// group of commands can be undone as one. Does nothing if the model did not change.
     pub fn squash_undo(&mut self, mark: usize, before: State) {
         let mark = mark.saturating_sub(self.undo_dropped);
-        let (styles, selection, name) = match self.undo.get(mark) {
-            Some(step) => (
-                step.styles.clone(),
-                step.selection.clone(),
-                step.name.clone(),
+        // A step keeps the styles and views its change replaced, when it replaced any: walking back
+        // from now through the group finds what they were at its start.
+        let (styles, views, selection, name) = match self.undo.get(mark) {
+            Some(first) => {
+                let group = &self.undo[mark..];
+                let styles = group.iter().rev().fold(self.styles.clone(), |now, step| {
+                    step.styles.clone().unwrap_or(now)
+                });
+                let views = group.iter().rev().fold(self.views.clone(), |now, step| {
+                    step.views.clone().unwrap_or(now)
+                });
+                (styles, views, first.selection.clone(), first.name.clone())
+            }
+            None => (
+                self.styles.clone(),
+                self.views.clone(),
+                self.selection.clone(),
+                String::new(),
             ),
-            None => (self.styles.clone(), self.selection.clone(), String::new()),
         };
-        if self.state == before && self.styles == styles {
+        if self.state == before && self.styles == styles && self.views == views {
             self.undo.truncate(mark);
             return;
         }
         self.undo.truncate(mark);
-        let mut step = self.step(before, styles, selection);
+        let styles = self.kept_styles(styles);
+        let views = self.kept_views(views);
+        let mut step = self.step(before, styles, views, selection);
         step.name = name;
         self.undo.push(step);
         self.trim_undo();
@@ -610,12 +625,57 @@ impl Document {
         }
     }
 
+    /// The view styles, as a command's undo keeps them.
+    #[must_use]
+    pub fn view_styles(&self) -> &[style::ViewStyle] {
+        &self.styles
+    }
+
+    /// Whether the state, the view styles or the saved views differ from those kept at a command's start.
+    #[must_use]
+    pub fn changed_since(
+        &self,
+        state: &State,
+        styles: &[style::ViewStyle],
+        views: &[SavedView],
+    ) -> bool {
+        self.state() != state || self.styles != styles || self.views != views
+    }
+
+    /// Records `before`, with the view styles and saved views kept at its start, as one undo step, and
+    /// gives it `selection`. A command whose changes went beyond the objects undoes them all.
+    pub fn record_change_with_views(
+        &mut self,
+        before: State,
+        styles: Vec<style::ViewStyle>,
+        views: Vec<SavedView>,
+        selection: &[u64],
+    ) {
+        let styles = self.kept_styles(styles);
+        let views = self.kept_views(views);
+        self.record_before(before, styles, views);
+        if let Some(step) = self.undo.last_mut() {
+            step.selection = selection.iter().copied().collect();
+        }
+    }
+
+    /// Puts the state, the view styles and the saved views back as they were at a command's start,
+    /// without touching undo.
+    pub fn restore_with_views(
+        &mut self,
+        state: State,
+        styles: Vec<style::ViewStyle>,
+        views: Vec<SavedView>,
+    ) {
+        self.styles = styles;
+        self.views = views;
+        self.restore(state);
+    }
+
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
-        // An object change leaves the views as they are, so the views now are the views before.
-        let styles = self.styles.clone();
-        let views = self.views.clone();
-        self.record_before(before, styles, views);
+        // An object change leaves the view styles and the views as they are, so neither is kept.
+        self.record_before(before, None, None);
     }
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
@@ -643,8 +703,7 @@ impl Document {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
-        let now_styles = std::mem::replace(&mut self.styles, styles);
-        let now_views = std::mem::replace(&mut self.views, views);
+        let (now_styles, now_views) = self.swap_view_kept(styles, views);
         let selection = std::mem::replace(&mut self.selection, selection);
         let mut step = self.step(now, now_styles, now_views, selection);
         step.name = name;
@@ -667,8 +726,7 @@ impl Document {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
-        let now_styles = std::mem::replace(&mut self.styles, styles);
-        let now_views = std::mem::replace(&mut self.views, views);
+        let (now_styles, now_views) = self.swap_view_kept(styles, views);
         let selection = std::mem::replace(&mut self.selection, selection);
         let mut step = self.step(now, now_styles, now_views, selection);
         step.name = name;
@@ -1256,5 +1314,48 @@ mod tests {
         doc.save(&file).unwrap();
         assert_eq!(Document::open(&file).unwrap().state().unit, Unit::Metres);
         let _ = std::fs::remove_dir_all(&folder);
+    }
+}
+
+#[cfg(test)]
+mod undo_with_views_tests {
+    use super::*;
+
+    fn a_view(name: &str) -> SavedView {
+        SavedView {
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
+        }
+    }
+
+    #[test]
+    fn a_step_that_only_adds_a_view_is_one_undo_step_and_redo_brings_it_back() {
+        let mut doc = Document::default();
+        let before = doc.state().clone();
+        let styles = doc.view_styles().to_vec();
+        let views = doc.views().to_vec();
+        doc.put_view(a_view("Plan"));
+        assert!(doc.changed_since(&before, &styles, &views));
+        doc.record_change_with_views(before, styles, views, &[]);
+        assert!(doc.undo());
+        assert!(doc.views().is_empty(), "undo takes the view back");
+        assert!(doc.redo());
+        assert_eq!(doc.views().len(), 1, "redo brings it back");
     }
 }

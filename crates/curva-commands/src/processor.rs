@@ -26,6 +26,9 @@ struct Active {
     command: Box<dyn Command>,
     request: Option<Request>,
     before: State,
+    /// The view styles and saved views at its start, which an undo of it brings back with `before`.
+    styles_before: Vec<curva_document::style::ViewStyle>,
+    views_before: Vec<curva_document::SavedView>,
     /// The selection when the command began, which an undo of it brings back.
     selection_before: Vec<u64>,
     /// The objects picked as answers while it ran, which it lets go of when it ends.
@@ -412,6 +415,8 @@ impl Processor {
             command: (def.make)(),
             request: None,
             before: doc.state().clone(),
+            styles_before: doc.view_styles().to_vec(),
+            views_before: doc.views().to_vec(),
             selection_before: doc.selection(),
             picked: Vec::new(),
             selection_at_pick: Vec::new(),
@@ -536,12 +541,27 @@ impl Processor {
         }
         if let Some(active) = self.active.take() {
             if active.def.records_undo {
-                if active.command.keeps_on_cancel() && doc.state() != &active.before {
+                if active.command.keeps_on_cancel()
+                    && doc.changed_since(
+                        &active.before,
+                        &active.styles_before,
+                        &active.views_before,
+                    )
+                {
                     // What it placed stays, as one undo step.
-                    doc.record_change_with(active.before, &active.selection_before);
+                    doc.record_change_with_views(
+                        active.before,
+                        active.styles_before,
+                        active.views_before,
+                        &active.selection_before,
+                    );
                     doc.name_undo_step(active.def.name);
                 } else {
-                    doc.restore(active.before);
+                    doc.restore_with_views(
+                        active.before,
+                        active.styles_before,
+                        active.views_before,
+                    );
                 }
             }
             // A selection it set aside comes back.
@@ -726,7 +746,11 @@ impl Processor {
             Step::Failed(message) => {
                 if let Some(active) = self.active.take() {
                     if active.def.records_undo {
-                        doc.restore(active.before);
+                        doc.restore_with_views(
+                            active.before,
+                            active.styles_before,
+                            active.views_before,
+                        );
                     }
                     // A selection it set aside comes back, as on Escape.
                     if let Some(selection) = active.command.selection_on_cancel() {
