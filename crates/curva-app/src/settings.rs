@@ -142,6 +142,8 @@ fn length_display_choice(
         if let Some(index) = ui_kit::segmented(ui, &words, usize::from(display.decimals)) {
             display.decimals = index == 1;
         }
+        ui.label(say("ui.settings.precision"));
+        ui.add(egui::DragValue::new(&mut display.precision).range(0..=6));
         ui.add_enabled_ui(!display.decimals, |ui| {
             ui_kit::dropdown_sized(
                 ui,

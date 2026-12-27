@@ -13,6 +13,15 @@ pub struct LengthDisplay {
     pub decimals: bool,
     /// The finest fraction of an inch shown: 2, 4, 8, 16, 32 or 64.
     pub denominator: u32,
+    /// Decimal places in a metric length, or in feet and inches as decimals: 0 to 6. Files saved
+    /// before it was kept show three.
+    #[serde(default = "default_precision")]
+    pub precision: u32,
+}
+
+/// The decimal places a length shows when a file says none: three, as before.
+fn default_precision() -> u32 {
+    3
 }
 
 impl Default for LengthDisplay {
@@ -20,6 +29,7 @@ impl Default for LengthDisplay {
         Self {
             decimals: false,
             denominator: 16,
+            precision: default_precision(),
         }
     }
 }
@@ -39,9 +49,13 @@ impl LengthDisplay {
 #[must_use]
 pub fn format_length(value: f64, unit: Unit, display: LengthDisplay) -> String {
     match unit {
-        Unit::Millimetres | Unit::Metres => format!("{value:.3} {}", unit.symbol()),
-        Unit::Feet if display.decimals => format!("{}'", decimals(value)),
-        Unit::Inches if display.decimals => format!("{}\"", decimals(value)),
+        Unit::Millimetres | Unit::Metres => format!(
+            "{value:.prec$} {}",
+            unit.symbol(),
+            prec = display.precision.min(6) as usize
+        ),
+        Unit::Feet if display.decimals => format!("{}'", decimals(value, display.precision)),
+        Unit::Inches if display.decimals => format!("{}\"", decimals(value, display.precision)),
         Unit::Feet => feet_and_inches(value * 12.0, display.denominator),
         Unit::Inches => inches(value, display.denominator),
     }
@@ -59,9 +73,9 @@ pub fn format_volume(value: f64, unit: Unit) -> String {
     format!("{value:.3} {}³", unit.symbol())
 }
 
-/// Up to three decimals, without trailing zeros.
-fn decimals(value: f64) -> String {
-    let text = format!("{value:.3}");
+/// Up to `precision` decimals, without trailing zeros.
+fn decimals(value: f64, precision: u32) -> String {
+    let text = format!("{value:.prec$}", prec = precision.min(6) as usize);
     let text = text.trim_end_matches('0').trim_end_matches('.');
     if text == "-0" {
         "0".to_owned()
@@ -267,6 +281,7 @@ mod tests {
     const FRACTIONS: LengthDisplay = LengthDisplay {
         decimals: false,
         denominator: 16,
+        precision: 3,
     };
 
     fn close(a: Option<f64>, b: f64) -> bool {
@@ -293,6 +308,7 @@ mod tests {
                 LengthDisplay {
                     decimals: false,
                     denominator: d,
+                    precision: 3,
                 },
             )
         };
@@ -303,10 +319,30 @@ mod tests {
     }
 
     #[test]
+    fn the_decimal_places_follow_the_precision() {
+        let two = LengthDisplay {
+            precision: 2,
+            ..LengthDisplay::default()
+        };
+        assert_eq!(format_length(1.23456, Unit::Metres, two), "1.23 m");
+        assert_eq!(
+            format_length(1.0, Unit::Metres, LengthDisplay::default()),
+            "1.000 m"
+        );
+        let one_feet = LengthDisplay {
+            decimals: true,
+            precision: 1,
+            ..LengthDisplay::default()
+        };
+        assert_eq!(format_length(1.26, Unit::Feet, one_feet), "1.3'");
+    }
+
+    #[test]
     fn decimals_can_be_chosen_instead() {
         let decimals = LengthDisplay {
             decimals: true,
             denominator: 16,
+            precision: 3,
         };
         assert_eq!(format_length(5.29, Unit::Feet, decimals), "5.29'");
         assert_eq!(format_length(63.5, Unit::Inches, decimals), "63.5\"");
