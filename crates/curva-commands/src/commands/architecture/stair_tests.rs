@@ -1,7 +1,8 @@
 use super::STEP_RULE;
 use crate::commands::run;
 use curva_document::Document;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, PATH};
+use curva_kernel::Similarity;
 
 fn stairs(doc: &Document) -> Vec<OpoObject> {
     doc.state()
@@ -453,4 +454,67 @@ fn a_spiral_with_one_point_makes_no_stair() {
     let mut doc = Document::default();
     run(&mut doc, &["stair", "spiral", "0,0", ""]);
     assert!(stairs(&doc).is_empty());
+}
+
+/// The lowest and highest corners of a stair's built solids, with the path in millimetres.
+fn corners(stair: &OpoObject) -> ([f64; 3], [f64; 3]) {
+    let path = stair.inputs.get(PATH).expect("a path");
+    let bodies = curva_architecture::stairs::solids(&stair.opo_type, path, &stair.values, 1.0)
+        .expect("solids");
+    let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+    for body in &bodies {
+        let (a, b) = body.bounds();
+        for k in 0..3 {
+            lo[k] = lo[k].min(a[k]);
+            hi[k] = hi[k].max(b[k]);
+        }
+    }
+    (lo, hi)
+}
+
+/// Checks that the corners of `after` are the mirror image, across the plane x = 0, of `before`.
+fn assert_mirrored(before: ([f64; 3], [f64; 3]), after: &OpoObject) {
+    let ((lo, hi), (mlo, mhi)) = (before, corners(after));
+    assert!(
+        (mlo[0] + hi[0]).abs() < 1e-6,
+        "x low {mlo:?} against {hi:?}"
+    );
+    assert!(
+        (mhi[0] + lo[0]).abs() < 1e-6,
+        "x high {mhi:?} against {lo:?}"
+    );
+    for k in 1..3 {
+        assert!(
+            (mlo[k] - lo[k]).abs() < 1e-6 && (mhi[k] - hi[k]).abs() < 1e-6,
+            "axis {k}"
+        );
+    }
+}
+
+#[test]
+fn a_mirrored_l_stair_is_built_as_the_mirror_image_of_itself() {
+    let mut doc = Document::default();
+    run(&mut doc, &["stair", "0,0", "3000,0", "3000,3000", ""]);
+    let before = corners(&stairs(&doc).remove(0));
+    let id = doc.state().objects[0].id;
+    doc.transform(&[id], &Similarity::mirror([0.0; 3], [1.0, 0.0, 0.0]));
+    let after = stairs(&doc).remove(0);
+    assert_eq!(
+        after.values["turn"], "right",
+        "a mirror turns the other way"
+    );
+    assert_mirrored(before, &after);
+}
+
+#[test]
+fn a_mirrored_spiral_turns_the_other_way_round_its_centre() {
+    let mut doc = Document::default();
+    run(&mut doc, &["stair", "spiral", "0,0", "800,0", ""]);
+    let before_stair = stairs(&doc).remove(0);
+    let before = corners(&before_stair);
+    let id = doc.state().objects[0].id;
+    doc.transform(&[id], &Similarity::mirror([0.0; 3], [1.0, 0.0, 0.0]));
+    let after = stairs(&doc).remove(0);
+    assert_ne!(after.values["direction"], before_stair.values["direction"]);
+    assert_mirrored(before, &after);
 }
