@@ -16,6 +16,7 @@ pub(crate) mod ordinate;
 pub(crate) mod radial;
 pub(crate) mod space;
 pub(crate) mod space_contour;
+pub(crate) mod spatial_element;
 pub(crate) mod section_line;
 pub(crate) mod styles;
 pub(crate) mod floor_area;
@@ -26,6 +27,20 @@ pub(crate) mod text;
 /// place in it.
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Text", [], true, true, text::Text),
+    listed!(
+        "SpatialElementSet",
+        [],
+        true,
+        true,
+        spatial_element::SpatialElementSet
+    ),
+    listed!(
+        "SpatialElementUnset",
+        [],
+        true,
+        true,
+        spatial_element::SpatialElementUnset
+    ),
     recipe!("Table", [], true, table::Table),
     recipe!("TableContinue", [], true, table::ContinueTable),
     recipe!("FloorArea", [], true, floor_area::FloorArea),

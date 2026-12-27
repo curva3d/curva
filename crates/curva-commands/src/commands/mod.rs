@@ -611,6 +611,9 @@ mod tests {
         "Slab",
         // Needs walls or an outline to pick, tested in its own file.
         "Space",
+        // Needs objects to mark, tested in its own file.
+        "SpatialElementSet",
+        "SpatialElementUnset",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",

@@ -14,7 +14,7 @@ use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, point_run, 
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Hatch as Fill, Text, TextAlign};
 use curva_document::room_spaces::{ROOM_KEY, ROOM_LEVEL_KEY, level_text, point_text};
-use curva_document::rooms::{Room, all_rooms, level_walls, room_at};
+use curva_document::rooms::{Room, all_rooms, level_walls, room_at, spatial_curves};
 use curva_document::spaces::{
     AREA_BUILT, AREA_KEY, DEFAULT_TEMPLATE, HEIGHT_KEY, LEVEL_KEY, LabelFacts, NAME_KEY,
     OUTLINE_KEY, TEMPLATE_KEY, centre, hole_key, label_words,
@@ -186,9 +186,10 @@ fn space_height(cx: &Context<'_>) -> f64 {
 /// are not built here (see the pull request text). When they are, they go in with the walls.
 fn rooms_at(cx: &Context<'_>, level: Option<u64>) -> Result<Vec<Found>, Message> {
     let walls = level_walls(cx.doc, level);
+    let closers = spatial_curves(cx.doc, level);
     let mut found: Vec<Found> = Vec::new();
     for at in run_points(cx) {
-        if let Some(Room::Closed { outline, holes }) = room_at(&walls, &[], at)
+        if let Some(Room::Closed { outline, holes }) = room_at(&walls, &closers, at)
             && !found
                 .iter()
                 .any(|f| matches!(f, Found::Room { outline: o, .. } if *o == outline))

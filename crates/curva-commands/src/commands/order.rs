@@ -378,6 +378,8 @@ pub(super) const ORDER: &[&str] = &[
     "TableContinue",
     "FloorArea",
     "Space",
+    "SpatialElementSet",
+    "SpatialElementUnset",
     "Dim",
     "DimAligned",
     "DimRotated",

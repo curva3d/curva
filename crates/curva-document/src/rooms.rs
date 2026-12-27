@@ -65,6 +65,34 @@ pub fn level_walls(doc: &Document, level: Option<u64>) -> Vec<WallLine> {
         .collect()
 }
 
+/// The user text that makes an object close off rooms, as `SpatialElementSet` sets it.
+pub const SPATIAL_KEY: &str = ".curva.va.spatial";
+
+/// The curves set to close off rooms on `level` (`SpatialElementSet`). A curve is on the level
+/// whose height its first point is at or above, and below the next level's. None without a level.
+#[must_use]
+pub fn spatial_curves(doc: &Document, level: Option<u64>) -> Vec<Curve> {
+    let state = doc.state();
+    let Some(floor) = level.and_then(|id| state.levels.get(id)) else {
+        return Vec::new();
+    };
+    let ceiling = state.levels.above(floor.id).map(|above| above.elevation);
+    state
+        .objects
+        .iter()
+        .filter(|o| o.user_text.contains_key(SPATIAL_KEY))
+        .filter_map(|o| o.curve())
+        .filter(|curve| {
+            let height = curve
+                .sample()
+                .ok()
+                .and_then(|points| points.first().map(|p| p[2]));
+            height.is_some_and(|z| z >= floor.elevation && ceiling.is_none_or(|c| z < c))
+        })
+        .cloned()
+        .collect()
+}
+
 /// The footprints of one wall object: none unless it has a path.
 pub(crate) fn wall_lines(object: &OpoObject, per_unit: f64) -> Vec<WallLine> {
     let Some(path) = object.inputs.get(PATH) else {
