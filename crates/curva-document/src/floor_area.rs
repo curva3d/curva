@@ -760,3 +760,62 @@ mod wall_outline_tests {
 
     }
 }
+
+/// A point surely inside a closed outline: across the middle of the outline, the middle of its
+/// widest chord, tried at three heights. An L or a U can have its centre outside, so this is the
+/// place for a label.
+#[must_use]
+pub fn interior_point(outline: &[Point]) -> Option<Point> {
+    let (lo, hi) = outline.iter().fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), p| {
+        (
+            [lo[0].min(p[0]), lo[1].min(p[1])],
+            [hi[0].max(p[0]), hi[1].max(p[1])],
+        )
+    });
+    let mut best: Option<(f64, Point)> = None;
+    for fraction in [0.5, 0.35, 0.65] {
+        let y = lo[1] + (hi[1] - lo[1]) * fraction;
+        let mut xs: Vec<f64> = Vec::new();
+        for (i, a) in outline.iter().enumerate() {
+            let b = outline[(i + 1) % outline.len()];
+            if (a[1] > y) != (b[1] > y) {
+                xs.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+            }
+        }
+        xs.sort_by(f64::total_cmp);
+        for pair in xs.chunks_exact(2) {
+            let width = pair[1] - pair[0];
+            if best.map_or(true, |(w, _)| width > w) {
+                best = Some((width, [(pair[0] + pair[1]) / 2.0, y, 0.0]));
+            }
+        }
+    }
+    best.map(|(_, p)| p).filter(|p| inside(outline, *p))
+}
+
+#[cfg(test)]
+mod interior_tests {
+    use super::*;
+
+    #[test]
+    fn a_label_point_on_an_l_is_inside_it_though_its_centre_is_not() {
+        // An L: 8000 by 6000 with the top right 4000 by 3000 cut away, in millimetres and in metres.
+        for unit in [1.0, 1000.0] {
+            let outline: Vec<Point> = [
+                [0.0, 0.0],
+                [8000.0, 0.0],
+                [8000.0, 3000.0],
+                [4000.0, 3000.0],
+                [4000.0, 6000.0],
+                [0.0, 6000.0],
+            ]
+            .iter()
+            .map(|p| [p[0] / unit, p[1] / unit, 0.0])
+            .collect();
+            let centre = [4000.0 / unit, 3000.0 / unit, 0.0];
+            assert!(!inside(&outline, centre), "the centre of an L lies in its notch");
+            let at = interior_point(&outline).expect("a point inside the L");
+            assert!(inside(&outline, at));
+        }
+    }
+}
