@@ -4,12 +4,11 @@
 
 use crate::walls::WALL_TYPE;
 use curva_document::Document;
-use curva_document::Shape;
-use curva_document::blocks::shape_placed;
-use curva_document::cutting::cut_outlines;
 use curva_document::floor_area::Measure;
+use curva_document::floor_area::wall_outlines;
 use curva_document::follows_walls::{FollowsWalls, outline_again};
 use curva_document::opo::PATH;
+use curva_document::rooms::{WallLine, level_walls};
 use curva_kernel::Point;
 
 /// Which face of the walls a slab's outline follows.
@@ -52,16 +51,22 @@ pub fn thickness_of(doc: &Document, wall: u64) -> f64 {
     metres * 1000.0 / doc.state().unit.millimetres()
 }
 
-/// The closed outlines the walls make on their level, at `edge`, in the model's units, each at the
-/// height of its walls' base. Walls that do not join into a loop give an error, as the floor areas
-/// do; the caller keeps its last outline then.
+/// The closed outline the walls make, at `edge`, in the model's units, at the height of their base.
+/// The walls' plan outlines come from `rooms::level_walls` and `floor_area::wall_outlines`: mitred
+/// at any angle, with the location line respected. Only the picked walls' segments are united.
 ///
 /// # Errors
 ///
-/// A message when a wall has no built copy, or the walls' outlines do not join into closed loops.
+/// A message when the walls' outlines do not join into a closed loop, or the pick lies in none.
 pub fn walls_outline(doc: &Document, walls: &[u64], edge: Edge) -> Result<Vec<Vec<Point>>, String> {
     let millimetres = doc.state().unit.millimetres();
-    let mut outlines = Vec::new();
+    let level = walls
+        .iter()
+        .find_map(|&id| doc.opo_object(id).and_then(|o| o.level))
+        .map(|level| level.id);
+    // The picked walls' path segments, by their end points: only their footprints are united.
+    let key = |p: Point| ((p[0] * 1e3).round() as i64, (p[1] * 1e3).round() as i64);
+    let mut segments = std::collections::HashSet::new();
     let mut picks = Vec::new();
     let mut base: f64 = 0.0;
     for &id in walls {
@@ -71,27 +76,23 @@ pub fn walls_outline(doc: &Document, walls: &[u64], edge: Edge) -> Result<Vec<Ve
         let Some(path) = object.inputs.get(PATH).filter(|p| p.len() >= 2) else {
             continue;
         };
+        for pair in path.windows(2) {
+            segments.insert((key(pair[0]), key(pair[1])));
+            segments.insert((key(pair[1]), key(pair[0])));
+        }
         let first = path[0];
         let last = path[path.len() - 1];
         picks.push([(first[0] + last[0]) / 2.0, (first[1] + last[1]) / 2.0, 0.0]);
         base = first[2];
-        let Some(built) = object.built else {
-            return Err("a wall has no built copy yet".to_owned());
-        };
-        let Some(definition) = doc.definitions().iter().find(|d| d.id == built) else {
-            return Err("a wall has no built copy yet".to_owned());
-        };
-        // One metre above the base: well inside any wall, below any opening's head.
-        let at = [0.0, 0.0, base + 1000.0 / millimetres];
-        for part in &definition.objects {
-            if let Some(Shape::Body(body)) = shape_placed(&part.shape, &object.placement) {
-                outlines.extend(cut_outlines(&body, at, [0.0, 0.0, 1.0], &[]));
-            }
-        }
     }
     if picks.is_empty() {
         return Ok(Vec::new());
     }
+    let lines: Vec<WallLine> = level_walls(doc, level)
+        .into_iter()
+        .filter(|line| segments.contains(&(key(line.start), key(line.end))))
+        .collect();
+    let outlines = wall_outlines(&lines)?;
     let record = FollowsWalls {
         walls: walls.to_vec(),
         measure: edge.measure(),
