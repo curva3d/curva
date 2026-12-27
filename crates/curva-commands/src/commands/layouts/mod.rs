@@ -3,6 +3,7 @@
 pub(crate) mod clipping_plane;
 pub(crate) mod copy_layout;
 pub(crate) mod detail;
+pub(crate) mod folder_series;
 pub(crate) mod layout;
 pub(crate) mod layouts_panel;
 pub(crate) mod make2d;
@@ -26,6 +27,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("TitleBlock", [], false, true, title_block::TitleBlock),
     listed!("ScaleBar", [], true, true, scale_bar::ScaleBar),
     listed!("SheetIndex", [], false, true, sheet_index::SheetIndex),
+    listed!(
+        "FolderSeries",
+        [],
+        false,
+        true,
+        folder_series::SetFolderSeries
+    ),
     listed!("Revision", [], false, true, revision::Revision),
     listed!(
         "ClippingPlane",

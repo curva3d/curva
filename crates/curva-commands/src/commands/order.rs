@@ -384,6 +384,7 @@ pub(super) const ORDER: &[&str] = &[
     "TitleBlock",
     "ScaleBar",
     "SheetIndex",
+    "FolderSeries",
     "Revision",
     "Text",
     "Dim",

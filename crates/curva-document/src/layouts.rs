@@ -373,6 +373,8 @@ impl Document {
         if let Some(folder) = open.and_then(Layout::folder).map(str::to_owned) {
             self.place_layout(id, Some(&folder), None);
         }
+        // A folder with a number series gives its new sheet the next free number of it.
+        self.number_new_sheet(id);
         id
     }
 
