@@ -2168,3 +2168,4 @@ prompt.heightmark.point = Pick the point the height mark reads.
 done.heightmark = Made a height mark.
 error.heightmark.no_floor = There is no floor or level under this point to read.
 ui.heightmark.gone = The source of this height mark is gone; it keeps its last number.
+prompt.tag.objects = Select objects to tag, then press Enter
