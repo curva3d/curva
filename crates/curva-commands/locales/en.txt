@@ -1329,7 +1329,6 @@ error.detail_locked = That detail is locked. Unlock it to change its size or sca
 error.detail_not_plan = Only a plan detail has a scale to set.
 error.detail_locked_delete = A locked detail cannot be deleted. Unlock it first.
 error.detail_need_corner = No second corner was given, so no detail was made.
-error.detail_need_objects = No details were picked, so nothing changed.
 error.detail_need_scale = No scale was typed, so nothing was set.
 error.detail_need_number = No size was typed, so nothing was resized.
 error.layer_locked_delete = Objects on a locked layer cannot be deleted. Unlock the layer first.

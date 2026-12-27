@@ -277,8 +277,9 @@ impl Command for Detail {
                 }
                 self.make(doc, layout, a, b)
             }
-            (Stage::Details(word), Some(Answer::Objects(ids))) => {
-                let frames = details_among(doc, &ids);
+            (Stage::Details(word), answer @ (None | Some(Answer::Objects(_)))) => {
+                // With no answer, the selection is taken, as the other commands take it.
+                let frames = details_among(doc, &chosen(doc, &answer));
                 if frames.is_empty() {
                     return Step::Failed(Message::new("error.detail_none_picked"));
                 }
@@ -314,7 +315,6 @@ impl Command for Detail {
             }
             // Enter before the answer a step needs: the command ends and says what was missing.
             (Stage::OtherCorner(_), None) => Step::Failed(Message::new("error.detail_need_corner")),
-            (Stage::Details(_), None) => Step::Failed(Message::new("error.detail_need_objects")),
             (Stage::ScaleOf(_), None) => Step::Failed(Message::new("error.detail_need_scale")),
             (Stage::SizeOf(_) | Stage::HeightOf(..), None) => {
                 Step::Failed(Message::new("error.detail_need_number"))
