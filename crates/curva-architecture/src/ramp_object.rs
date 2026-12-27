@@ -460,3 +460,125 @@ mod landing_rise_tests {
         assert!(!bodies.is_empty());
     }
 }
+
+/// One piece of a straight ramp: a flight that takes its share of the rise, or a level rest landing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Piece {
+    /// A flight, from `start` to `end` along the path.
+    Slope { start: f64, end: f64 },
+    /// A rest landing, level, from `start` to `end` along the path.
+    Level { start: f64, end: f64 },
+}
+
+/// The pieces of a straight ramp of `length`, in model units: a rest landing of `landing` after
+/// each `every` of slope. A landing with no slope after it is left out, and the slope runs on to
+/// the end. `every` of 0 gives one flight with no landings.
+#[must_use]
+pub fn straight_pieces(length: f64, every: f64, landing: f64) -> Vec<Piece> {
+    if length <= 0.0 {
+        return Vec::new();
+    }
+    if every <= 0.0 {
+        return vec![Piece::Slope {
+            start: 0.0,
+            end: length,
+        }];
+    }
+    let mut pieces = Vec::new();
+    let mut at = 0.0;
+    while at < length {
+        let end = (at + every).min(length);
+        pieces.push(Piece::Slope { start: at, end });
+        at = end;
+        if at >= length {
+            break;
+        }
+        if at + landing >= length {
+            // No slope would follow this landing: leave it out and run the slope to the end.
+            pieces.push(Piece::Slope {
+                start: at,
+                end: length,
+            });
+            break;
+        }
+        pieces.push(Piece::Level {
+            start: at,
+            end: at + landing,
+        });
+        at += landing;
+    }
+    pieces
+}
+
+/// The length of a ramp's sloped pieces: what its rise is taken over.
+#[must_use]
+pub fn sloped_length(pieces: &[Piece]) -> f64 {
+    pieces
+        .iter()
+        .filter_map(|piece| match piece {
+            Piece::Slope { start, end } => Some(end - start),
+            Piece::Level { .. } => None,
+        })
+        .sum()
+}
+
+#[cfg(test)]
+mod piece_tests {
+    use super::*;
+
+    fn level_starts(pieces: &[Piece]) -> Vec<f64> {
+        pieces
+            .iter()
+            .filter_map(|piece| match piece {
+                Piece::Level { start, .. } => Some(*start),
+                Piece::Slope { .. } => None,
+            })
+            .collect()
+    }
+
+    fn check(scale: f64) {
+        let pieces = straight_pieces(50.0 * scale, 10.0 * scale, 1.5 * scale);
+        let starts = level_starts(&pieces);
+        let want = [10.0, 21.5, 33.0, 44.5];
+        assert_eq!(starts.len(), 4, "{starts:?}");
+        for (got, want) in starts.iter().zip(want) {
+            assert!((got - want * scale).abs() < 1e-9, "{starts:?}");
+        }
+        assert!((sloped_length(&pieces) - 44.0 * scale).abs() < 1e-9);
+        // The rise of 6 percent over the sloped length: 2640 mm, or 2.64 m.
+        assert!((0.06 * sloped_length(&pieces) - 2.64 * scale).abs() < 1e-9);
+    }
+
+    /// 50 m straight, a landing of 1.5 m after each 10 m of slope: landings at 10, 21.5, 33 and
+    /// 44.5 m, a last 4 m of slope, sloped length 44 m, so 6 percent gives a rise of 2640 mm.
+    #[test]
+    fn fifty_metres_with_landings_every_ten_metres_in_millimetres() {
+        check(1000.0);
+    }
+
+    /// The same ramp in a metre model: the numbers are the metres themselves.
+    #[test]
+    fn fifty_metres_with_landings_every_ten_metres_in_metres() {
+        check(1.0);
+    }
+
+    /// A landing with no slope after it is left out, and the slope runs on to the end.
+    #[test]
+    fn a_landing_with_no_slope_after_it_is_left_out() {
+        let pieces = straight_pieces(11.0, 10.0, 1.5);
+        assert!(level_starts(&pieces).is_empty());
+        assert!((sloped_length(&pieces) - 11.0).abs() < 1e-9);
+    }
+
+    /// No landings when the spacing is 0: one flight.
+    #[test]
+    fn no_spacing_gives_one_flight() {
+        assert_eq!(
+            straight_pieces(50.0, 0.0, 1.5),
+            vec![Piece::Slope {
+                start: 0.0,
+                end: 50.0
+            }]
+        );
+    }
+}
