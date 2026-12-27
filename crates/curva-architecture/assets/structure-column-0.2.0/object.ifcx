@@ -1,0 +1,1418 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/structure-column/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.2.0",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-27"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "751ccbe0-f5aa-5c42-b00b-f06cc19e676a",
+      "children": {
+        "Model_body_1": "903da7d4-cbe4-5599-9238-330c27fbcd32",
+        "Plan_plan_section_1": "6662974f-003c-597b-a2d1-ad4ee7f933b6"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcColumn",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcColumn"
+        },
+        "bsi::ifc::prop::Name": "Column",
+        "bsi::ifc::prop::TypeName": "Column",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/structure-column",
+          "name": "Column",
+          "version": "0.2.0",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Vertical member: a profile along its vertical axis from the base, concrete rectangle by default or a steel section, with justification, roll and cut ends. Plan shows the section at the axis. Profile sizes are illustrative, not norm or maker values.",
+          "tags": [
+            "column",
+            "structure",
+            "linear"
+          ],
+          "references": [
+            {
+              "role": "IFC parameters",
+              "name": "IFC 4.3 ADD2 IfcColumn, IfcColumnTypeEnum and its property and quantity set templates",
+              "used": "Class, predefined types, Pset_ColumnCommon property names and Qto_ColumnBaseQuantities.",
+              "license": "buildingSMART",
+              "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcColumn"
+            }
+          ]
+        },
+        "opo::parameters": [
+          {
+            "name": "predefined_type",
+            "type": "choice",
+            "default": "COLUMN",
+            "label": "Predefined type",
+            "group": "IFC",
+            "options": [
+              "COLUMN",
+              "PIERSTEM",
+              "PIERSTEM_SEGMENT",
+              "PILASTER",
+              "STANDCOLUMN",
+              "USERDEFINED",
+              "NOTDEFINED"
+            ],
+            "description": "IFC 4.3 IfcColumnTypeEnum. Property sets that apply only to some types follow this choice."
+          },
+          {
+            "name": "object_type",
+            "type": "text",
+            "default": "",
+            "label": "Object type (user-defined)",
+            "group": "IFC",
+            "visible": "predefined_type = \"USERDEFINED\""
+          },
+          {
+            "name": "profile_kind",
+            "type": "choice",
+            "default": "rectangle",
+            "label": "Profile",
+            "group": "Profile",
+            "options": [
+              "rectangle",
+              "circle",
+              "i_section",
+              "rect_hollow",
+              "circ_hollow",
+              "channel",
+              "angle",
+              "drawn"
+            ],
+            "option_labels": {
+              "rectangle": "Rectangle",
+              "i_section": "I / H section",
+              "circle": "Circle",
+              "rect_hollow": "Rectangular hollow",
+              "circ_hollow": "Circular hollow",
+              "channel": "Channel (U)",
+              "angle": "Angle (L)",
+              "drawn": "Drawn outline"
+            },
+            "description": "Profiles from the shared profile library set these values by variant. A drawn outline (lines and arcs) takes its size from the outline and holes slots."
+          },
+          {
+            "name": "profile_name",
+            "type": "text",
+            "default": "",
+            "label": "Profile designation",
+            "group": "Profile",
+            "description": "E.g. IPE 270; written to IFC ProfileName."
+          },
+          {
+            "name": "width",
+            "type": "length",
+            "default": 0.3,
+            "label": "Width / diameter",
+            "group": "Profile",
+            "visible": "profile_kind != \"drawn\"",
+            "limits": {
+              "min": 0.005,
+              "max": 5
+            }
+          },
+          {
+            "name": "depth",
+            "type": "length",
+            "default": 0.3,
+            "label": "Depth",
+            "group": "Profile",
+            "visible": "profile_kind != \"circle\" and profile_kind != \"circ_hollow\" and profile_kind != \"drawn\"",
+            "limits": {
+              "min": 0.005,
+              "max": 5
+            }
+          },
+          {
+            "name": "web_thickness",
+            "type": "length",
+            "default": 0.008,
+            "label": "Web thickness",
+            "group": "Profile",
+            "visible": "profile_kind = \"i_section\" or profile_kind = \"channel\"",
+            "limits": {
+              "min": 0.001,
+              "max": 0.2
+            }
+          },
+          {
+            "name": "flange_thickness",
+            "type": "length",
+            "default": 0.012,
+            "label": "Flange thickness",
+            "group": "Profile",
+            "visible": "profile_kind = \"i_section\" or profile_kind = \"channel\"",
+            "limits": {
+              "min": 0.001,
+              "max": 0.2
+            }
+          },
+          {
+            "name": "wall_thickness",
+            "type": "length",
+            "default": 0.008,
+            "label": "Wall / leg thickness",
+            "group": "Profile",
+            "visible": "profile_kind = \"rect_hollow\" or profile_kind = \"circ_hollow\" or profile_kind = \"angle\"",
+            "limits": {
+              "min": 0.001,
+              "max": 0.2
+            }
+          },
+          {
+            "name": "justification_h",
+            "type": "choice",
+            "default": "centre",
+            "label": "Horizontal justification",
+            "group": "Placement",
+            "options": [
+              "left",
+              "centre",
+              "right"
+            ]
+          },
+          {
+            "name": "justification_v",
+            "type": "choice",
+            "default": "centre",
+            "label": "Vertical justification",
+            "group": "Placement",
+            "options": [
+              "top",
+              "centre",
+              "bottom"
+            ]
+          },
+          {
+            "name": "roll",
+            "type": "angle",
+            "default": 0.0,
+            "label": "Rotation about the axis",
+            "group": "Placement",
+            "limits": {
+              "min": -180,
+              "max": 180
+            }
+          },
+          {
+            "name": "mirror",
+            "type": "boolean",
+            "default": false,
+            "label": "Mirror the profile",
+            "group": "Placement",
+            "description": "Turns the profile over about its own centre line (left becomes right across the member), for an angle, a channel or an unsymmetric section that must sit on the other side. Justification and roll stay as set; the member's path does not move."
+          },
+          {
+            "name": "start_extension",
+            "type": "length",
+            "default": 0.0,
+            "label": "Start extension",
+            "group": "Placement",
+            "limits": {
+              "min": -2,
+              "max": 2
+            }
+          },
+          {
+            "name": "end_extension",
+            "type": "length",
+            "default": 0.0,
+            "label": "End extension",
+            "group": "Placement",
+            "limits": {
+              "min": -2,
+              "max": 2
+            }
+          },
+          {
+            "name": "start_cut",
+            "type": "choice",
+            "default": "square",
+            "label": "Start cut",
+            "group": "Ends",
+            "options": [
+              "square",
+              "vertical",
+              "horizontal",
+              "plane"
+            ],
+            "option_labels": {
+              "square": "Square to the axis",
+              "vertical": "Plumb (vertical plane)",
+              "horizontal": "Level (horizontal plane)",
+              "plane": "By a plane (normal below)"
+            },
+            "description": "Cut of the start of the member (proposal 0008). A mitre is a plane: give each of two members the plane through their shared end point whose normal is the bisector of their directions."
+          },
+          {
+            "name": "start_cut_nx",
+            "type": "number",
+            "default": -1.0,
+            "label": "Start cut normal x",
+            "group": "Ends",
+            "visible": "start_cut = \"plane\"",
+            "description": "x of the normal of the cut plane, in the member's coordinates; it points out of the member. Used only when the cut is a plane."
+          },
+          {
+            "name": "start_cut_ny",
+            "type": "number",
+            "default": 0.0,
+            "label": "Start cut normal y",
+            "group": "Ends",
+            "visible": "start_cut = \"plane\"",
+            "description": "y of the normal of the cut plane, in the member's coordinates; it points out of the member. Used only when the cut is a plane."
+          },
+          {
+            "name": "start_cut_nz",
+            "type": "number",
+            "default": 0.0,
+            "label": "Start cut normal z",
+            "group": "Ends",
+            "visible": "start_cut = \"plane\"",
+            "description": "z of the normal of the cut plane, in the member's coordinates; it points out of the member. Used only when the cut is a plane."
+          },
+          {
+            "name": "end_cut",
+            "type": "choice",
+            "default": "square",
+            "label": "End cut",
+            "group": "Ends",
+            "options": [
+              "square",
+              "vertical",
+              "horizontal",
+              "plane"
+            ],
+            "option_labels": {
+              "square": "Square to the axis",
+              "vertical": "Plumb (vertical plane)",
+              "horizontal": "Level (horizontal plane)",
+              "plane": "By a plane (normal below)"
+            },
+            "description": "Cut of the end of the member (proposal 0008). A mitre is a plane: give each of two members the plane through their shared end point whose normal is the bisector of their directions."
+          },
+          {
+            "name": "end_cut_nx",
+            "type": "number",
+            "default": 1.0,
+            "label": "End cut normal x",
+            "group": "Ends",
+            "visible": "end_cut = \"plane\"",
+            "description": "x of the normal of the cut plane, in the member's coordinates; it points out of the member. Used only when the cut is a plane."
+          },
+          {
+            "name": "end_cut_ny",
+            "type": "number",
+            "default": 0.0,
+            "label": "End cut normal y",
+            "group": "Ends",
+            "visible": "end_cut = \"plane\"",
+            "description": "y of the normal of the cut plane, in the member's coordinates; it points out of the member. Used only when the cut is a plane."
+          },
+          {
+            "name": "end_cut_nz",
+            "type": "number",
+            "default": 0.0,
+            "label": "End cut normal z",
+            "group": "Ends",
+            "visible": "end_cut = \"plane\"",
+            "description": "z of the normal of the cut plane, in the member's coordinates; it points out of the member. Used only when the cut is a plane."
+          },
+          {
+            "name": "covered_extension",
+            "type": "length",
+            "default": 0.0,
+            "label": "Extra extension of the covered part",
+            "group": "Placement",
+            "limits": {
+              "min": 0,
+              "max": 2
+            },
+            "description": "How much further the part of the section inside `covered` reaches past the end of the column, along the axis. 0 leaves the column as it is. With `covered` it makes a stepped top: a column only partly under a slab reaches the slab with the covered part and keeps its own height elsewhere."
+          },
+          {
+            "name": "material",
+            "type": "material",
+            "default": "reinforced_concrete",
+            "label": "Material",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "load_bearing",
+            "type": "boolean",
+            "default": true,
+            "label": "Load bearing",
+            "group": "Data"
+          },
+          {
+            "name": "Pset_ColumnCommon",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_ColumnCommon",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "Reference",
+                "measure": "IfcIdentifier"
+              },
+              {
+                "name": "Status",
+                "measure": "IfcLabel",
+                "enum": [
+                  "DEMOLISH",
+                  "EXISTING",
+                  "NEW",
+                  "TEMPORARY",
+                  "OTHER",
+                  "NOTKNOWN",
+                  "UNSET"
+                ]
+              },
+              {
+                "name": "Slope",
+                "measure": "IfcPlaneAngleMeasure"
+              },
+              {
+                "name": "Roll",
+                "measure": "IfcPlaneAngleMeasure"
+              },
+              {
+                "name": "IsExternal",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "ThermalTransmittance",
+                "measure": "IfcThermalTransmittanceMeasure"
+              },
+              {
+                "name": "LoadBearing",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "FireRating",
+                "measure": "IfcLabel"
+              }
+            ],
+            "optional": false
+          },
+          {
+            "name": "Pset_ConcreteElementGeneral",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_ConcreteElementGeneral",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "AssemblyPlace",
+                "measure": "IfcLabel",
+                "enum": [
+                  "FACTORY",
+                  "OFFSITE",
+                  "SITE",
+                  "OTHER",
+                  "NOTKNOWN",
+                  "UNSET"
+                ]
+              },
+              {
+                "name": "CastingMethod",
+                "measure": "IfcLabel",
+                "enum": [
+                  "INSITU",
+                  "MIXED",
+                  "PRECAST",
+                  "PRINTED",
+                  "OTHER",
+                  "NOTKNOWN",
+                  "UNSET"
+                ]
+              },
+              {
+                "name": "StructuralClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "StrengthClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ExposureClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ReinforcementVolumeRatio",
+                "measure": "IfcMassDensityMeasure"
+              },
+              {
+                "name": "ReinforcementAreaRatio",
+                "measure": "IfcAreaDensityMeasure"
+              },
+              {
+                "name": "DimensionalAccuracyClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ConstructionToleranceClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ConcreteCover",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "ConcreteCoverAtMainBars",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "ConcreteCoverAtLinks",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "ReinforcementStrengthClass",
+                "measure": "IfcLabel"
+              }
+            ],
+            "optional": true
+          },
+          {
+            "name": "Pset_PrecastConcreteElementFabrication",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_PrecastConcreteElementFabrication",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "TypeDesignation",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ProductionLotId",
+                "measure": "IfcIdentifier"
+              },
+              {
+                "name": "SerialNumber",
+                "measure": "IfcIdentifier"
+              },
+              {
+                "name": "PieceMark",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "AsBuiltLocationNumber",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ActualProductionDate",
+                "measure": "IfcDateTime"
+              },
+              {
+                "name": "ActualErectionDate",
+                "measure": "IfcDateTime"
+              }
+            ],
+            "optional": true
+          },
+          {
+            "name": "Pset_PrecastConcreteElementGeneral",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_PrecastConcreteElementGeneral",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "TypeDesignation",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "CornerChamfer",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "ManufacturingToleranceClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "FormStrippingStrength",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "LiftingStrength",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "ReleaseStrength",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "MinimumAllowableSupportLength",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "InitialTension",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "TendonRelaxation",
+                "measure": "IfcPositiveRatioMeasure"
+              },
+              {
+                "name": "TransportationStrength",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "SupportDuringTransportDescription",
+                "measure": "IfcText"
+              },
+              {
+                "name": "SupportDuringTransportDocReference",
+                "measure": "IfcExternalReference"
+              },
+              {
+                "name": "HollowCorePlugging",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "CamberAtMidspan",
+                "measure": "IfcRatioMeasure"
+              },
+              {
+                "name": "BatterAtStart",
+                "measure": "IfcPlaneAngleMeasure"
+              },
+              {
+                "name": "BatterAtEnd",
+                "measure": "IfcPlaneAngleMeasure"
+              },
+              {
+                "name": "Twisting",
+                "measure": "IfcPlaneAngleMeasure"
+              },
+              {
+                "name": "Shortening",
+                "measure": "IfcRatioMeasure"
+              },
+              {
+                "name": "PieceMark",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "DesignLocationNumber",
+                "measure": "IfcLabel"
+              }
+            ],
+            "optional": true
+          },
+          {
+            "name": "Pset_ReinforcementBarPitchOfColumn",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_ReinforcementBarPitchOfColumn",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "Description",
+                "measure": "IfcText"
+              },
+              {
+                "name": "Reference",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ReinforcementBarType",
+                "measure": "IfcLabel",
+                "enum": [
+                  "RING",
+                  "SPIRAL",
+                  "OTHER",
+                  "USERDEFINED",
+                  "NOTDEFINED"
+                ]
+              },
+              {
+                "name": "HoopBarPitch",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "XDirectionTieHoopBarPitch",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "XDirectionTieHoopCount",
+                "measure": "IfcCountMeasure"
+              },
+              {
+                "name": "YDirectionTieHoopBarPitch",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "YDirectionTieHoopCount",
+                "measure": "IfcCountMeasure"
+              }
+            ],
+            "optional": false
+          }
+        ],
+        "opo::slots": [
+          {
+            "name": "path",
+            "type": "curve3",
+            "default": [[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]],
+            "rules": {
+              "open": true,
+              "min_segment_length": 0.01
+            },
+            "description": "Axis of the member (the justification point of the profile follows it): straight pieces and arcs in space, or a list of points (proposal 0012, 0025). End extensions and cuts read the direction of the path at each end."
+          },
+          {
+            "name": "outline",
+            "type": "curve_loop",
+            "plane": "profile",
+            "default": [[0.0, 0.0], [0.4, 0.0], [0.3, 0.3], [0.1, 0.3]],
+            "rules": {
+              "closed": true,
+              "non_self_intersecting": true
+            },
+            "description": "Closed outline of a drawn profile (profile_kind drawn), in metres: u across, v up. Lines and arcs, or a circle (proposal 0012). Justification and roll work from the box around the true outline."
+          },
+          {
+            "name": "covered",
+            "type": "curve_loop_list",
+            "plane": "profile",
+            "default": [],
+            "description": "The covered part of the section (for example the slab outline cut with the column section, found by the application): closed outlines in the profile's coordinates, u across, v up, the same as `outline`. Only the part inside the profile counts; a region that reaches past the section is clipped. Used with `covered_extension`; empty by default."
+          },
+          {
+            "name": "holes",
+            "type": "curve_loop_list",
+            "plane": "profile",
+            "default": [],
+            "rules": {
+              "inside": "outline"
+            },
+            "description": "Holes of a drawn profile: closed outlines inside the outline, lines and arcs."
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "outline_box",
+              "expr": "bounds(outline)",
+              "note": "The box around the true outline (proposal 0016): arcs count by their curve, not by their end points."
+            },
+            {
+              "name": "profile_width",
+              "expr": "if profile_kind = \"drawn\" then outline_box.size[1] else width",
+              "note": "Width of the box around the profile (the drawn outline, or the width parameter)."
+            },
+            {
+              "name": "cu",
+              "expr": "if justification_h = \"left\" then -profile_width / 2 else if justification_h = \"right\" then profile_width / 2 else 0",
+              "note": "Profile centre, across."
+            },
+            {
+              "name": "profile_height",
+              "expr": "if profile_kind = \"circle\" or profile_kind = \"circ_hollow\" then width else if profile_kind = \"drawn\" then outline_box.size[2] else depth",
+              "note": "Height of the box around the profile."
+            },
+            {
+              "name": "cv",
+              "expr": "if justification_v = \"top\" then -profile_height / 2 else if justification_v = \"bottom\" then profile_height / 2 else 0",
+              "note": "Profile centre, up."
+            },
+            {
+              "name": "drawn_shift",
+              "expr": "[cu - outline_box.centre[1], cv - outline_box.centre[2]]",
+              "note": "Moves the drawn outline so that the centre of its box is at the profile centre."
+            },
+            {
+              "name": "path_length",
+              "expr": "length(path)",
+              "note": "Length of the true path (lines and arcs)."
+            },
+            {
+              "name": "probe",
+              "expr": "min(0.001, path_length / 2)"
+            },
+            {
+              "name": "seg_start",
+              "expr": "for k in 1..3 return point_at(path, probe)[k] - point_at(path, 0)[k]",
+              "note": "A short step along the path from its start: its direction is that of the path at the start (the tangent, for an arc)."
+            },
+            {
+              "name": "seg_end",
+              "expr": "for k in 1..3 return point_at(path, path_length)[k] - point_at(path, path_length - probe)[k]",
+              "note": "A short step along the path to its end: its direction is that of the path at the end."
+            },
+            {
+              "name": "len_start",
+              "expr": "sqrt(seg_start[1] ** 2 + seg_start[2] ** 2 + seg_start[3] ** 2)"
+            },
+            {
+              "name": "len_end",
+              "expr": "sqrt(seg_end[1] ** 2 + seg_end[2] ** 2 + seg_end[3] ** 2)"
+            },
+            {
+              "name": "p_start",
+              "expr": "for k in 1..3 return point_at(path, 0)[k] - seg_start[k] / len_start * start_extension"
+            },
+            {
+              "name": "p_end",
+              "expr": "for k in 1..3 return point_at(path, path_length)[k] + seg_end[k] / len_end * end_extension"
+            },
+            {
+              "name": "start_cut_ok",
+              "expr": "if start_cut = \"vertical\" then sqrt(seg_start[1] ** 2 + seg_start[2] ** 2) > 0.000001 * len_start else if start_cut = \"horizontal\" then abs(seg_start[3]) > 0.000001 * len_start else if start_cut = \"plane\" then sqrt(start_cut_nx ** 2 + start_cut_ny ** 2 + start_cut_nz ** 2) > 0 and (-(start_cut_nx * seg_start[1] + start_cut_ny * seg_start[2] + start_cut_nz * seg_start[3])) / len_start / sqrt(start_cut_nx ** 2 + start_cut_ny ** 2 + start_cut_nz ** 2) >= 0.17364817766693041 else true",
+              "note": "False where the start cut cannot be made on this path (proposal 0008): a vertical cut on a vertical path, a horizontal cut on a path with no rise, a plane whose normal is more than 80 degrees from the outward direction of the axis, or a zero normal."
+            },
+            {
+              "name": "start_cut_used",
+              "expr": "if start_cut_ok then start_cut else \"square\""
+            },
+            {
+              "name": "end_cut_ok",
+              "expr": "if end_cut = \"vertical\" then sqrt(seg_end[1] ** 2 + seg_end[2] ** 2) > 0.000001 * len_end else if end_cut = \"horizontal\" then abs(seg_end[3]) > 0.000001 * len_end else if end_cut = \"plane\" then sqrt(end_cut_nx ** 2 + end_cut_ny ** 2 + end_cut_nz ** 2) > 0 and ((end_cut_nx * seg_end[1] + end_cut_ny * seg_end[2] + end_cut_nz * seg_end[3])) / len_end / sqrt(end_cut_nx ** 2 + end_cut_ny ** 2 + end_cut_nz ** 2) >= 0.17364817766693041 else true",
+              "note": "False where the end cut cannot be made on this path (proposal 0008): a vertical cut on a vertical path, a horizontal cut on a path with no rise, a plane whose normal is more than 80 degrees from the outward direction of the axis, or a zero normal."
+            },
+            {
+              "name": "end_cut_used",
+              "expr": "if end_cut_ok then end_cut else \"square\""
+            },
+            {
+              "name": "has_cover",
+              "expr": "covered_extension > 0 and count(covered) > 0"
+            },
+            {
+              "name": "has_cover_step",
+              "expr": "has_cover and end_cut_used = \"square\""
+            },
+            {
+              "name": "has_cover_piece",
+              "expr": "has_cover and end_cut_used != \"square\""
+            },
+            {
+              "name": "cover_dir",
+              "expr": "for k in 1..3 return seg_end[k] / len_end"
+            },
+            {
+              "name": "covered_inside",
+              "expr": "profile_kind = \"rectangle\" and sum(for h in covered return if bounds(h).min[1] >= cu - width / 2 - 0.000001 and bounds(h).max[1] <= cu + width / 2 + 0.000001 and bounds(h).min[2] >= cv - depth / 2 - 0.000001 and bounds(h).max[2] <= cv + depth / 2 + 0.000001 then 0 else 1) = 0",
+              "note": "True where every covered outline lies inside a rectangular section, so that the covered area is the sum of their areas (outlines must not overlap each other)."
+            },
+            {
+              "name": "covered_volume",
+              "expr": "if not(has_cover) then 0 else if covered_inside then sum(for h in covered return area(h)) * covered_extension else null",
+              "note": "Volume of the extra piece above the column's own end (square end cut). Null where the covered outlines reach past the section or the section is not a rectangle: the solid itself is exact, only this quantity is left out rather than guessed."
+            },
+            {
+              "name": "cover_big",
+              "expr": "2 * (profile_width + profile_height) + 1"
+            },
+            {
+              "name": "cover_end",
+              "expr": "for k in 1..3 return p_end[k] + cover_dir[k] * covered_extension"
+            },
+            {
+              "name": "ext_path",
+              "expr": "if has_cover then concatenate([if start_extension = 0 then path[1] else p_start], sublist(path, 2, count(path) - 2), [cover_end]) else path",
+              "note": "Axis carried on to the end of the extra extension."
+            },
+            {
+              "name": "cutter_path",
+              "expr": "[p_end, for k in 1..3 return cover_end[k] + cover_dir[k] * cover_big]"
+            },
+            {
+              "name": "axis_path",
+              "expr": "if start_extension = 0 and end_extension = 0 then path else concatenate([p_start], sublist(path, 2, count(path) - 2), [p_end])",
+              "note": "Axis with the end extensions applied. Without extensions it is the path itself, lines and arcs as drawn; an extension needs a path given as a list of points (see the check extension_straight)."
+            },
+            {
+              "name": "length",
+              "expr": "length(axis_path)"
+            },
+            {
+              "name": "path_is_list",
+              "expr": "axis_path[1][1] != null",
+              "note": "True for a path given as a list of points, false for a path of lines and arcs."
+            },
+            {
+              "name": "path_is_level",
+              "expr": "not(path_is_list) and sum(for s in axis_path.segments return if s.line != null and s.line.to[3] = axis_path.start[3] then 0 else if s.arc != null and s.arc.to[3] = axis_path.start[3] and s.arc.through[3] = axis_path.start[3] then 0 else 1) = 0",
+              "note": "True for a path of lines and arcs at one height: its plan is the same lines and arcs."
+            },
+            {
+              "name": "plan_path",
+              "expr": "if path_is_list then (for p in axis_path return [p[1], p[2]]) else if path_is_level then {start: [axis_path.start[1], axis_path.start[2]], segments: for s in axis_path.segments return if s.line != null then {line: {to: [s.line.to[1], s.line.to[2]]}} else {arc: {through: [s.arc.through[1], s.arc.through[2]], to: [s.arc.to[1], s.arc.to[2]]}}} else (for p in divide(axis_path, 64) return [p[1], p[2]])",
+              "note": "The path in plan. A level path of lines and arcs keeps its arcs. A path that rises along an arc is drawn as 64 equal chords of its true length (an arc in a sloping plane is an ellipse in plan, and OPO has no ellipse): the derived plan at high detail is exact."
+            },
+            {
+              "name": "area",
+              "expr": "if profile_kind = \"rectangle\" then width * depth else if profile_kind = \"i_section\" then 2 * width * flange_thickness + (depth - 2 * flange_thickness) * web_thickness else if profile_kind = \"circle\" then 3.141592653589793 * (width / 2) ** 2 else if profile_kind = \"rect_hollow\" then width * depth - (width - 2 * wall_thickness) * (depth - 2 * wall_thickness) else if profile_kind = \"circ_hollow\" then 3.141592653589793 * ((width / 2) ** 2 - (width / 2 - wall_thickness) ** 2) else if profile_kind = \"channel\" then 2 * width * flange_thickness + (depth - 2 * flange_thickness) * web_thickness else if profile_kind = \"drawn\" then area(outline) - sum(concatenate([0], for h in holes return area(h))) else (width + depth - wall_thickness) * wall_thickness",
+              "note": "Cross-section area (fillets ignored); for a drawn outline the area inside the true outline minus the holes."
+            },
+            {
+              "name": "density",
+              "expr": "if material = \"steel\" then 7850 else if material = \"reinforced_concrete\" then 2500 else if material = \"concrete\" then 2400 else null",
+              "note": "From the material (null if the material has no density)."
+            }
+          ],
+          "checks": [
+            {
+              "id": "path_points",
+              "expr": "path_length > 0",
+              "severity": "error",
+              "message": "The path needs a length."
+            },
+            {
+              "id": "extension_straight",
+              "expr": "axis_path != null",
+              "severity": "error",
+              "message": "An end extension needs a path given as a list of points; a path with arcs cannot be extended."
+            },
+            {
+              "id": "outline_points",
+              "expr": "profile_kind != \"drawn\" or (area(outline) != null and area(outline) > 0)",
+              "severity": "error",
+              "message": "A drawn outline must enclose an area."
+            },
+            {
+              "id": "holes_inside",
+              "expr": "profile_kind != \"drawn\" or (area(outline) != null and area(outline) - sum(concatenate([0], for h in holes return area(h))) > 0)",
+              "severity": "error",
+              "message": "The holes of the drawn profile leave no area (the input rule `inside` checks that each lies in the outline)."
+            },
+            {
+              "id": "start_cut_fits",
+              "expr": "start_cut_ok",
+              "severity": "warning",
+              "message": "The start cut cannot be made on this path: a vertical cut needs a path that is not vertical, a horizontal cut a path that rises, a plane a normal within 80 degrees of the outward direction of the axis. The start is cut square until it is fixed."
+            },
+            {
+              "id": "end_cut_fits",
+              "expr": "end_cut_ok",
+              "severity": "warning",
+              "message": "The end cut cannot be made on this path: a vertical cut needs a path that is not vertical, a horizontal cut a path that rises, a plane a normal within 80 degrees of the outward direction of the axis. The end is cut square until it is fixed."
+            },
+            {
+              "id": "walls_fit",
+              "expr": "not((profile_kind = \"rect_hollow\" or profile_kind = \"circ_hollow\") and 2 * wall_thickness >= min(width, profile_height))",
+              "severity": "error",
+              "message": "The wall thickness is too large for the profile."
+            },
+            {
+              "id": "flanges_fit",
+              "expr": "not((profile_kind = \"i_section\" or profile_kind = \"channel\") and (2 * flange_thickness >= depth or web_thickness >= width))",
+              "severity": "error",
+              "message": "Flanges or web do not fit in the profile."
+            }
+          ],
+          "rulesets": []
+        },
+        "opo::recipe": [
+          {
+            "id": "profile_base",
+            "op": "union",
+            "plane": "profile",
+            "args": {
+              "items": "[if profile_kind = \"rectangle\" then rectangle([cu + -width / 2, cv + -depth / 2], [cu + width / 2, cv + depth / 2]) else if profile_kind = \"i_section\" then union([rectangle([cu + -width / 2, cv + depth / 2 - flange_thickness], [cu + width / 2, cv + depth / 2]), rectangle([cu + -width / 2, cv + -depth / 2], [cu + width / 2, cv + -depth / 2 + flange_thickness]), rectangle([cu + -web_thickness / 2, cv + -depth / 2], [cu + web_thickness / 2, cv + depth / 2])]) else if profile_kind = \"circle\" then circle([cu, cv], width / 2) else if profile_kind = \"rect_hollow\" then difference(rectangle([cu + -width / 2, cv + -depth / 2], [cu + width / 2, cv + depth / 2]), rectangle([cu + -width / 2 + wall_thickness, cv + -depth / 2 + wall_thickness], [cu + width / 2 - wall_thickness, cv + depth / 2 - wall_thickness])) else if profile_kind = \"circ_hollow\" then difference(circle([cu, cv], width / 2), circle([cu, cv], width / 2 - wall_thickness)) else if profile_kind = \"channel\" then union([rectangle([cu + -width / 2, cv + depth / 2 - flange_thickness], [cu + width / 2, cv + depth / 2]), rectangle([cu + -width / 2, cv + -depth / 2], [cu + width / 2, cv + -depth / 2 + flange_thickness]), rectangle([cu + -width / 2, cv + -depth / 2], [cu + -width / 2 + web_thickness, cv + depth / 2])]) else if profile_kind = \"drawn\" then move(difference(region(outline), for h in holes return region(h)), drawn_shift) else union([rectangle([cu + -width / 2, cv + -depth / 2], [cu + -width / 2 + wall_thickness, cv + depth / 2]), rectangle([cu + -width / 2, cv + -depth / 2], [cu + width / 2, cv + -depth / 2 + wall_thickness])])]"
+            },
+            "note": "Profile in its own plane: u across (left of travel), v up."
+          },
+          {
+            "id": "profile",
+            "op": "union",
+            "plane": "profile",
+            "args": {
+              "items": "[if mirror then move(mirror(move(profile_base, [-cu, 0]), \"x\"), [cu, 0]) else profile_base]"
+            },
+            "note": "The profile, turned over about its own centre line when mirror is on (justification and roll stay as set)."
+          },
+          {
+            "id": "body_main",
+            "op": "sweep",
+            "args": {
+              "profile": "profile",
+              "path": "axis_path",
+              "roll": "roll",
+              "start_cut": "start_cut_used",
+              "end_cut": "end_cut_used",
+              "start_cut_normal": "[start_cut_nx, start_cut_ny, start_cut_nz]",
+              "end_cut_normal": "[end_cut_nx, end_cut_ny, end_cut_nz]"
+            }
+          },
+          {
+            "id": "covered_union",
+            "op": "union",
+            "plane": "profile",
+            "when": "has_cover",
+            "args": {
+              "items": "for h in covered return region(h)"
+            }
+          },
+          {
+            "id": "uncovered_part",
+            "op": "difference",
+            "plane": "profile",
+            "when": "has_cover_piece",
+            "args": {
+              "a": "[profile]",
+              "b": "[covered_union]"
+            }
+          },
+          {
+            "id": "covered_part",
+            "op": "difference",
+            "plane": "profile",
+            "when": "has_cover_piece",
+            "args": {
+              "a": "[profile]",
+              "b": "[uncovered_part]"
+            },
+            "note": "The covered region clipped to the section: profile minus (profile minus region). Gives the area of the extra volume."
+          },
+          {
+            "id": "cutter_profile",
+            "op": "difference",
+            "plane": "profile",
+            "when": "has_cover_step",
+            "args": {
+              "a": "[rectangle([cu - cover_big, cv - cover_big], [cu + cover_big, cv + cover_big])]",
+              "b": "[covered_union]"
+            },
+            "note": "Everything round the profile except the covered region: it reaches past the profile's edges so that the cut never meets a side face edge on."
+          },
+          {
+            "id": "cover_ext_body",
+            "op": "sweep",
+            "when": "has_cover_step",
+            "args": {
+              "profile": "profile",
+              "path": "ext_path",
+              "roll": "roll",
+              "start_cut": "start_cut_used",
+              "end_cut": "end_cut_used",
+              "start_cut_normal": "[start_cut_nx, start_cut_ny, start_cut_nz]",
+              "end_cut_normal": "[end_cut_nx, end_cut_ny, end_cut_nz]"
+            },
+            "note": "The whole section carried on by the extra extension."
+          },
+          {
+            "id": "cover_cutter",
+            "op": "sweep",
+            "when": "has_cover_step",
+            "args": {
+              "profile": "cutter_profile",
+              "path": "cutter_path",
+              "roll": "roll",
+              "start_cut": "end_cut_used",
+              "end_cut": "\"square\"",
+              "start_cut_normal": "[-end_cut_nx, -end_cut_ny, -end_cut_nz]"
+            },
+            "note": "Takes the extra length away again from the part that is not covered, along the plane of the column's own end cut."
+          },
+          {
+            "id": "body_stepped",
+            "op": "difference",
+            "when": "has_cover_step",
+            "args": {
+              "a": "[cover_ext_body]",
+              "b": "[cover_cutter]"
+            }
+          },
+          {
+            "id": "cover_piece",
+            "op": "sweep",
+            "when": "has_cover_piece",
+            "args": {
+              "profile": "covered_part",
+              "path": "[p_end, cover_end]",
+              "roll": "roll",
+              "start_cut": "end_cut_used",
+              "end_cut": "end_cut_used",
+              "start_cut_normal": "[-end_cut_nx, -end_cut_ny, -end_cut_nz]",
+              "end_cut_normal": "[end_cut_nx, end_cut_ny, end_cut_nz]"
+            },
+            "note": "With a sloped or plane end cut the extra length is a second piece that meets the column along the plane of its end cut, because the engine cannot yet cut an already cut solid exactly. Square end cuts give one solid instead."
+          },
+          {
+            "id": "body",
+            "op": "union",
+            "args": {
+              "items": "[if has_cover_step then body_stepped else body_main, if has_cover_piece then cover_piece else null]"
+            }
+          },
+          {
+            "id": "axis",
+            "op": "path3",
+            "args": {
+              "points": "axis_path"
+            }
+          },
+          {
+            "id": "plan_band",
+            "op": "band",
+            "plane": "xy",
+            "args": {
+              "path": "plan_path",
+              "left": "cu + profile_width / 2",
+              "right": "cu - profile_width / 2"
+            }
+          },
+          {
+            "id": "plan_axis",
+            "op": "polyline",
+            "plane": "xy",
+            "args": {
+              "points": "plan_path"
+            }
+          },
+          {
+            "id": "plan_shape",
+            "op": "union",
+            "plane": "xy",
+            "args": {
+              "items": "[if profile_kind = \"rectangle\" then rectangle([cu + -width / 2, cv + -depth / 2], [cu + width / 2, cv + depth / 2]) else if profile_kind = \"i_section\" then union([rectangle([cu + -width / 2, cv + depth / 2 - flange_thickness], [cu + width / 2, cv + depth / 2]), rectangle([cu + -width / 2, cv + -depth / 2], [cu + width / 2, cv + -depth / 2 + flange_thickness]), rectangle([cu + -web_thickness / 2, cv + -depth / 2], [cu + web_thickness / 2, cv + depth / 2])]) else if profile_kind = \"circle\" then circle([cu, cv], width / 2) else if profile_kind = \"rect_hollow\" then difference(rectangle([cu + -width / 2, cv + -depth / 2], [cu + width / 2, cv + depth / 2]), rectangle([cu + -width / 2 + wall_thickness, cv + -depth / 2 + wall_thickness], [cu + width / 2 - wall_thickness, cv + depth / 2 - wall_thickness])) else if profile_kind = \"circ_hollow\" then difference(circle([cu, cv], width / 2), circle([cu, cv], width / 2 - wall_thickness)) else if profile_kind = \"channel\" then union([rectangle([cu + -width / 2, cv + depth / 2 - flange_thickness], [cu + width / 2, cv + depth / 2]), rectangle([cu + -width / 2, cv + -depth / 2], [cu + width / 2, cv + -depth / 2 + flange_thickness]), rectangle([cu + -width / 2, cv + -depth / 2], [cu + -width / 2 + web_thickness, cv + depth / 2])]) else if profile_kind = \"drawn\" then move(difference(region(outline), for h in holes return region(h)), drawn_shift) else union([rectangle([cu + -width / 2, cv + -depth / 2], [cu + -width / 2 + wall_thickness, cv + depth / 2]), rectangle([cu + -width / 2, cv + -depth / 2], [cu + width / 2, cv + -depth / 2 + wall_thickness])])]"
+            },
+            "note": "The profile as the plan section draws it, before the roll."
+          },
+          {
+            "id": "plan_section",
+            "op": "union",
+            "plane": "xy",
+            "args": {
+              "items": "[move(rotate(if mirror then move(mirror(move(plan_shape, [-cu, 0]), \"x\"), [cu, 0]) else plan_shape, [0, 0], roll - 90), [point_at(path, 0)[1], point_at(path, 0)[2]])]"
+            },
+            "note": "Plan symbol of a vertical member at its axis: the outline of its own profile, at the justification point, where the path starts (a column on a path far from the origin is drawn there)."
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "body",
+                "material": "material"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "body",
+                "material": "material"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "body",
+                "material": "material"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_section",
+                "class": "cut"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_section",
+                "class": "cut"
+              }
+            ],
+            "note": "Vertical member: drawn as its section at the axis."
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "derived",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "derive": {
+              "from": "model.high",
+              "method": "cut_or_project"
+            }
+          },
+          {
+            "id": "section",
+            "context": "section",
+            "lod": "all",
+            "source": "derived",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "SECTION_VIEW"
+            },
+            "derive": {
+              "from": "model.{lod}",
+              "method": "cut"
+            }
+          },
+          {
+            "id": "axis",
+            "context": "axis",
+            "lod": "all",
+            "source": "authored",
+            "ifc": {
+              "context": "Axis",
+              "targetView": "GRAPH_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "axis",
+                "class": "annotation"
+              }
+            ]
+          }
+        ],
+        "opo::host": {
+          "is_host": false,
+          "level": "Placed on a storey; path z relative to the storey elevation."
+        },
+        "opo::handles": [
+          {
+            "slot": "path",
+            "kind": "points",
+            "view": [
+              "plan",
+              "model"
+            ]
+          }
+        ],
+        "opo::materials": {
+          "steel": {
+            "label": "Steel",
+            "category": "steel",
+            "colour": "#7a8088",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "density": 7850,
+            "ifc_name": "Steel"
+          },
+          "reinforced_concrete": {
+            "label": "Reinforced concrete",
+            "category": "concrete",
+            "colour": "#a9a69c",
+            "cut": {
+              "hatch": "reinforced_concrete"
+            },
+            "density": 2500,
+            "ifc_name": "Reinforced concrete"
+          }
+        },
+        "opo::hatches": {
+          "solid_dark": {
+            "label": "Solid, dark",
+            "kind": "solid",
+            "colour": "#3a3a3a"
+          },
+          "reinforced_concrete": {
+            "label": "Reinforced concrete",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 45,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0024]
+              },
+              {
+                "angle": 0,
+                "origin": [0.0, 0.0],
+                "offset": [0.0011, 0.0019],
+                "dashes": [0, -0.0027]
+              }
+            ]
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcColumn",
+          "predefinedType": "if predefined_type = \"USERDEFINED\" or predefined_type = \"NOTDEFINED\" then predefined_type else predefined_type",
+          "objectType": "if predefined_type = \"USERDEFINED\" then object_type else null",
+          "property_sets": "all parameters of type property_set, with the values set by `value` formulas",
+          "properties": {
+            "Pset_ColumnCommon.LoadBearing": "load_bearing"
+          },
+          "quantities": {
+            "Qto_ColumnBaseQuantities": {
+              "values": {
+                "Length": "length",
+                "CrossSectionArea": "area",
+                "GrossVolume": "if covered_volume = null then null else area * length + covered_volume",
+                "NetVolume": "if covered_volume = null then null else area * length + covered_volume",
+                "GrossWeight": "if density = null or covered_volume = null then null else (area * length + covered_volume) * density"
+              },
+              "from_geometry": [
+                "OuterSurfaceArea",
+                "GrossSurfaceArea",
+                "NetSurfaceArea",
+                "NetWeight"
+              ]
+            }
+          },
+          "parameter_pset": "OPO_Parameters",
+          "body": "IfcExtrudedAreaSolid per straight segment along the axis (IfcFixedReferenceSweptAreaSolid for curved axes)",
+          "profile_def": {
+            "rectangle": {
+              "entity": "IfcRectangleProfileDef",
+              "XDim": "width",
+              "YDim": "depth"
+            },
+            "i_section": {
+              "entity": "IfcIShapeProfileDef",
+              "OverallWidth": "width",
+              "OverallDepth": "depth",
+              "WebThickness": "web_thickness",
+              "FlangeThickness": "flange_thickness"
+            },
+            "circle": {
+              "entity": "IfcCircleProfileDef",
+              "Radius": "width / 2"
+            },
+            "rect_hollow": {
+              "entity": "IfcRectangleHollowProfileDef",
+              "XDim": "width",
+              "YDim": "depth",
+              "WallThickness": "wall_thickness"
+            },
+            "circ_hollow": {
+              "entity": "IfcCircleHollowProfileDef",
+              "Radius": "width / 2",
+              "WallThickness": "wall_thickness"
+            },
+            "channel": {
+              "entity": "IfcUShapeProfileDef",
+              "Depth": "depth",
+              "FlangeWidth": "width",
+              "WebThickness": "web_thickness",
+              "FlangeThickness": "flange_thickness"
+            },
+            "angle": {
+              "entity": "IfcLShapeProfileDef",
+              "Depth": "depth",
+              "Width": "width",
+              "Thickness": "wall_thickness"
+            },
+            "select": "profile_kind",
+            "ProfileName": "profile_name",
+            "ProfileType": "\"AREA\""
+          }
+        }
+      }
+    },
+    {
+      "path": "903da7d4-cbe4-5599-9238-330c27fbcd32",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.15, 0.15, 0.0], [-0.15, -0.15, 0.0], [0.15, -0.15, 0.0], [0.15, 0.15, 0.0], [-0.15, 0.15, 3.0], [-0.15, -0.15, 3.0], [0.15, -0.15, 3.0], [0.15, 0.15, 3.0]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "reinforced_concrete",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "6662974f-003c-597b-a2d1-ad4ee7f933b6",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.15, 0.15, 0.0], [-0.15, -0.15, 0.0], [0.15, -0.15, 0.0], [0.15, 0.15, 0.0], [-0.15, 0.15, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut"
+      }
+    }
+  ]
+}
