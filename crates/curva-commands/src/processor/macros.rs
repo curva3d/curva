@@ -36,9 +36,12 @@ impl Processor {
             let errors = self.error_lines.len();
             match step {
                 Step::Enter => self.submit_once(doc, "", None),
-                Step::Line(text) | Step::NoDialog(text) | Step::Transparent(text) => {
+                Step::Line(text) | Step::Transparent(text) => {
                     self.submit_once(doc, &text, None);
                 }
+                // The dash is what the command line reads as a command without its dialog; the
+                // line's own minus sign, as in -5,0, comes back with it as an answer.
+                Step::NoDialog(text) => self.submit_once(doc, &format!("-{text}"), None),
                 Step::Pause => {}
             }
             if self.error_lines.len() > errors {
