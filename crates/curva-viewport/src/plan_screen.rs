@@ -200,8 +200,15 @@ pub fn page_to_screen(page: [f64; 2], unit_mm: f64) -> [f32; 3] {
 /// answered; when the layouts stream comes in, only this function needs to change.
 #[must_use]
 pub fn pane_plan_cut(level: Option<&Level>, plan_height_metres: f32, unit_mm: f64) -> f64 {
-    let elevation = level.map_or(0.0, |level| level.elevation);
-    level_plan_cut(elevation, plan_height_metres, unit_mm)
+    match level {
+        // A level with its own cut height cuts there; a level from before the field has none.
+        Some(level) if level.cut_height > 0.0 => level.elevation + level.cut_height,
+        _ => level_plan_cut(
+            level.map_or(0.0, |level| level.elevation),
+            plan_height_metres,
+            unit_mm,
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -347,6 +354,16 @@ mod cut_tests {
             cut_height: 0.0,
         };
         assert_eq!(pane_plan_cut(Some(&level), 1.2, 1.0), 1200.0);
+        #[test]
+        fn a_level_with_its_own_cut_height_cuts_there() {
+            let level = Level {
+                id: 1,
+                name: "First".to_string(),
+                elevation: 3.0,
+                cut_height: 1.4,
+            };
+            assert_eq!(pane_plan_cut(Some(&level), 1.2, 1.0), 4400.0);
+        }
     }
 
     /// The screen and the PDF take a paper point to the same place: the screen's model units,
