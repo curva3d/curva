@@ -341,3 +341,112 @@ fn a_mark_on_a_face_that_did_not_move_keeps_its_pose() {
         "{said:?}"
     );
 }
+
+/// A slope mark at `at`, tied to face `face` of `solid`.
+fn mark_on(doc: &mut Document, solid: u64, face: usize, at: Point) -> u64 {
+    let slope = doc.add_annotation(Annotation::Slope(SlopeMark {
+        point: at,
+        down: [0.0, 0.0, -1.0],
+        unit: SlopeUnit::Ratio,
+        style: doc.current_annotation_style(),
+    }));
+    let tie = doc.face_tie(solid, face, at).unwrap();
+    doc.set_ties(slope, vec![Some(tie)]);
+    slope
+}
+
+/// A 4 by 3 by 2 box at the origin, and a slope mark at `at` tied to its face facing `axis` in
+/// `sign` (1 or -1). Returns the solid and the mark.
+fn tied_to_facing(doc: &mut Document, axis: usize, sign: f64, at: Point) -> (u64, u64) {
+    let solid = doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [4.0, 3.0, 2.0]).unwrap());
+    let face = face_facing(&body_of(doc, solid), axis, sign);
+    (solid, mark_on(doc, solid, face, at))
+}
+
+/// The slope mark `slope` keeps its tie to the face of `solid` facing `axis` in `sign`, the tie
+/// finds that face, and the mark sits at `expected`.
+fn assert_on_facing(
+    doc: &Document,
+    solid: u64,
+    slope: u64,
+    axis: usize,
+    sign: f64,
+    expected: Point,
+) {
+    let tie = doc.ties_of(slope)[0].expect("the mark keeps its tie");
+    let body = body_of(doc, solid);
+    let face = face_of_tie(&body, &tie).expect("the tie finds a face");
+    assert_eq!(
+        face,
+        face_facing(&body, axis, sign),
+        "the tie is on another face"
+    );
+    let Shape::Annotation(Annotation::Slope(mark)) = &doc.state().object(slope).unwrap().shape
+    else {
+        panic!("not a slope mark");
+    };
+    assert!(
+        curva_kernel::gap(mark.point, expected) < 1e-6,
+        "the mark is at {:?}, expected {expected:?}",
+        mark.point
+    );
+}
+
+#[test]
+fn a_mark_on_the_bottom_face_keeps_its_tie_when_the_top_face_moves_up() {
+    // The box is x 0 to 4, y 0 to 3, z 0 to 2: its centroid is (2, 1.5, 1), and the mark is on
+    // the bottom face (z = 0) at (2, 1.5, 0), 1 below the centroid. The top face is picked and its
+    // corners move up 3 mm: the box is 4 by 3 by 5, its volume is 4 x 3 x 5 = 60, and its centroid
+    // is (2, 1.5, 2.5). Measured from that centroid the bottom face's centre is 2.5 below, not 1,
+    // 1.5 mm off, and the reach is 1% of the diagonal, sqrt(4^2 + 3^2 + 2^2) = 5.39, about 0.054
+    // mm, so the old pose cannot find it. The bottom face has no moved corner: it is found by its
+    // place, the plane z = 0 with normal (0, 0, -1) and centre (2, 1.5, 0), and its pose is taken
+    // again from the centroid (2, 1.5, 2.5).
+    let mut doc = Document::default();
+    let (solid, slope) = tied_to_facing(&mut doc, 2, -1.0, [2.0, 1.5, 0.0]);
+    let top = face_facing(&body_of(&doc, solid), 2, 1.0);
+    doc.select_faces(&[(solid, top)]);
+    let _ = crate::log_file::take_said();
+    doc.move_picked_parts(&|p| [p[0], p[1], p[2] + 3.0])
+        .unwrap();
+    doc.refresh_history();
+    assert!((body_of(&doc, solid).volume().unwrap() - 60.0).abs() < 1e-6);
+    assert_on_facing(&doc, solid, slope, 2, -1.0, [2.0, 1.5, 0.0]);
+    let pose = doc.ties_of(slope)[0].unwrap().face.unwrap();
+    assert!(
+        curva_kernel::gap(pose.origin, [2.0, 1.5, 2.5]) < 1e-6,
+        "{pose:?}"
+    );
+    let said = crate::log_file::take_said();
+    assert!(
+        said.iter().all(|(key, _)| *key != MARK_TIE_LOST),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn marks_on_the_opposite_side_face_keep_their_ties_when_a_side_face_moves() {
+    // The box is x 0 to 4, y 0 to 3, z 0 to 2: its centroid is (2, 1.5, 1). Two marks are on the
+    // face x = 0, at (0, 1.5, 1) and (0, 0.5, 0.5). The right face (x = 4) is picked and its
+    // corners move 1 mm along x: the box is 5 by 3 by 2, its volume is 30, and its centroid is
+    // (2.5, 1.5, 1). The face x = 0 has no moved corner, and its centre is 0.5 mm further from the
+    // centroid than the pose kept, beyond the reach, so both marks are found by their place.
+    let mut doc = Document::default();
+    let (solid, first) = tied_to_facing(&mut doc, 0, -1.0, [0.0, 1.5, 1.0]);
+    let far_face = face_facing(&body_of(&doc, solid), 0, -1.0);
+    let second = mark_on(&mut doc, solid, far_face, [0.0, 0.5, 0.5]);
+    let right = face_facing(&body_of(&doc, solid), 0, 1.0);
+    doc.select_faces(&[(solid, right)]);
+    let _ = crate::log_file::take_said();
+    doc.move_picked_parts(&|p| [p[0] + 1.0, p[1], p[2]])
+        .unwrap();
+    doc.refresh_history();
+    assert!((body_of(&doc, solid).volume().unwrap() - 30.0).abs() < 1e-6);
+    assert_on_facing(&doc, solid, first, 0, -1.0, [0.0, 1.5, 1.0]);
+    assert_on_facing(&doc, solid, second, 0, -1.0, [0.0, 0.5, 0.5]);
+    let said = crate::log_file::take_said();
+    assert!(
+        said.iter().all(|(key, _)| *key != MARK_TIE_LOST),
+        "{said:?}"
+    );
+}

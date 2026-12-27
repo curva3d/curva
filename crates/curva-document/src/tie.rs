@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 mod face;
 #[cfg(test)]
 mod face_tests;
+mod untouched;
 pub use face::{FacePose, face_of_tie, face_pose};
 
 /// Which line across a wall a point sits on: its left face, its centre line or its right face,

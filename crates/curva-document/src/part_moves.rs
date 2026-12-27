@@ -230,17 +230,20 @@ impl Document {
     }
 
     /// Moves the picked parts by `change` (the gumball's move, turn or stretch of the picked
-    /// points) as one change. A mark whose face is among the picked faces goes with that face; the
-    /// other marks keep their pose, as before.
+    /// points) as one change. A mark whose face is among the picked faces goes with that face. A
+    /// mark on a face that no moved point is on keeps its tie: the face is found again by its place
+    /// (plane and centre), and its pose is stored anew. Other marks keep their pose, as before.
     pub fn move_picked_parts(
         &mut self,
         change: &dyn Fn(Point) -> Point,
     ) -> Result<(), KernelError> {
         let marks = self.picked_face_marks(&self.face_selection());
+        let untouched = self.untouched_face_ties(&self.moving_points()?);
         let made = self.picked_parts_reshaped(change)?;
         for (id, shape) in made {
             self.replace_moved_shape(id, shape);
         }
+        self.repose_untouched_face_ties(&untouched);
         self.carry_picked_face_marks(&marks, change);
         Ok(())
     }
