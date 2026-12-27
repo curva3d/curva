@@ -459,6 +459,28 @@ mod tests {
     }
 
     #[test]
+    fn a_column_size_is_stored_in_metres_in_a_millimetre_model_and_a_metre_model() {
+        let mut millimetres = Document::default();
+        run(
+            &mut millimetres,
+            &["column", "width", "300", "depth", "200", "0,0"],
+        );
+        let mm = members(&millimetres, "IfcColumn").remove(0);
+        assert!((mm.values["width"].as_f64().expect("a width") - 0.3).abs() < 1e-9);
+        assert!((mm.values["depth"].as_f64().expect("a depth") - 0.2).abs() < 1e-9);
+
+        let mut metres = Document::default();
+        metres.set_unit(curva_document::Unit::Metres, false);
+        run(
+            &mut metres,
+            &["column", "width", "0.3", "depth", "0.2", "0,0"],
+        );
+        let m = members(&metres, "IfcColumn").remove(0);
+        assert!((m.values["width"].as_f64().expect("a width") - 0.3).abs() < 1e-9);
+        assert!((m.values["depth"].as_f64().expect("a depth") - 0.2).abs() < 1e-9);
+    }
+
+    #[test]
     fn a_column_keeps_its_profile_and_height() {
         let mut doc = Document::default();
         run(
