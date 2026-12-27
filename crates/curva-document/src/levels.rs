@@ -308,8 +308,11 @@ impl Document {
             };
             let drawn = wall.inputs.get(slot).and_then(|points| points.first());
             let base = drawn.map_or(elevation, |p| p[2]);
+            // Every point moves with the storey, so a column keeps its height and a sloped beam its
+            // slope; a flat wall or slab lands on the storey exactly as before.
+            let shift = elevation - base;
             for p in wall.inputs.values_mut().flatten() {
-                p[2] = elevation;
+                p[2] += shift;
             }
             if was.is_none() {
                 let own = wall.values.get(offset_name).and_then(|v| v.as_f64());
@@ -580,6 +583,35 @@ mod copy_level_tests {
         assert_eq!(on.level.map(|l| l.id), Some(first));
         assert_eq!(on.inputs[PATH][0][2], 3000.0, "both ends move up to the first floor");
         assert_eq!(on.inputs[PATH][1][2], 3000.0);
+    }
+
+    #[test]
+    fn a_column_and_a_sloped_beam_copied_up_a_storey_keep_their_height_and_slope() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).unwrap();
+        let first = doc.add_level("First floor", 3000.0).unwrap();
+        let mut column = OpoObject::new("IfcColumn")
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
+        column.level = Some(OnLevel {
+            id: ground,
+            reaches_above: false,
+        });
+        let mut beam = OpoObject::new("IfcBeam")
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 600.0]]);
+        beam.level = Some(OnLevel {
+            id: ground,
+            reaches_above: false,
+        });
+        let column = doc.add_opo(column);
+        let beam = doc.add_opo(beam);
+        let copies = doc.copy(&[column, beam], [0.0, 0.0, 3000.0]);
+        let on_column = doc.opo_object(copies[0]).unwrap();
+        assert_eq!(on_column.level.map(|l| l.id), Some(first));
+        assert_eq!(on_column.inputs[PATH][0][2], 3000.0, "the foot is on the first floor");
+        assert_eq!(on_column.inputs[PATH][1][2], 6000.0, "the top keeps its 3 m height");
+        let on_beam = doc.opo_object(copies[1]).unwrap();
+        assert_eq!(on_beam.inputs[PATH][0][2], 3000.0);
+        assert_eq!(on_beam.inputs[PATH][1][2], 3600.0, "the beam keeps its 600 mm rise");
     }
 }
 
