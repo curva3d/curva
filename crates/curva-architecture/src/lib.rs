@@ -17,6 +17,8 @@ mod ifc_storeys;
 mod joins;
 pub mod levels;
 pub mod settings;
+pub mod slab_spaces;
+pub mod slab_walls;
 pub mod slabs;
 pub mod wall_types;
 pub mod walls;
