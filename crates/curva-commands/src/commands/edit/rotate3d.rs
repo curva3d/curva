@@ -105,7 +105,14 @@ impl Recipe for Rotate3D {
             });
         }
         let mut made = changed(cx, ids, &changes, cx.toggle(COPY), |_, _| None);
-        made.message = Some(Message::with("done.rotate", vec![ids.len().to_string()]));
+        made.message = Some(if cx.toggle(COPY) {
+            Message::with(
+                "done.rotate_copies",
+                vec![(ids.len() * changes.len()).to_string()],
+            )
+        } else {
+            Message::with("done.rotate", vec![ids.len().to_string()])
+        });
         Ok(made)
     }
 }

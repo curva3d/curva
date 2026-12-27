@@ -188,7 +188,8 @@ impl Curva {
     /// Hands a typed line to the running command, with where the pointer aims, so a typed amount
     /// can go on the side the pointer is on.
     fn submit_line(&mut self, line: &str) {
-        self.processor.submit_at(&mut self.doc, line, self.last_aim);
+        self.processor
+            .submit_interactive_at(&mut self.doc, line, self.last_aim);
     }
 
     /// Answers the running command with the match clicked, or with the line typed when Enter
@@ -197,7 +198,8 @@ impl Curva {
         if let Some(name) = clicked {
             self.typed.clear();
             self.highlight = 0;
-            self.processor.submit(&mut self.doc, name);
+            self.processor
+                .submit_interactive_at(&mut self.doc, name, None);
         } else if submit {
             let line = self.processor.autofilled(&self.typed, self.highlight);
             self.typed.clear();
@@ -255,7 +257,8 @@ impl Curva {
             // Read in turn, as hiding the control points lets go of those picked.
             let points_picked = !self.doc.grip_selection().is_empty();
             if let Some(name) = key_command(action, points_picked) {
-                self.processor.submit(&mut self.doc, name);
+                self.processor
+                    .submit_interactive_at(&mut self.doc, name, None);
             }
         }
     }
