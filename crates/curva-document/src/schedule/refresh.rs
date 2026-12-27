@@ -111,6 +111,30 @@ impl Document {
     /// part when rows are left over, and an empty one Curva made is removed; a part a person placed
     /// is never removed, and a table's own first part is always the one a person placed.
     fn refresh_parts(&mut self) {
+        self.refresh_part_chains();
+        // A part Curva made whose table is gone has nothing to show: it goes too.
+        loop {
+            let orphans: Vec<u64> = self
+                .state
+                .objects
+                .iter()
+                .filter(|o| o.user_text.contains_key(PART_MADE_KEY))
+                .filter(|o| {
+                    o.user_text
+                        .get(CONTINUES_KEY)
+                        .and_then(|id| id.parse::<u64>().ok())
+                        .is_none_or(|id| self.state.object(id).is_none())
+                })
+                .map(|o| o.id)
+                .collect();
+            if orphans.is_empty() {
+                break;
+            }
+            self.remove(&orphans);
+        }
+    }
+
+    fn refresh_part_chains(&mut self) {
         let roots: Vec<u64> = self
             .state
             .objects
