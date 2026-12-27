@@ -168,8 +168,7 @@ impl ArcLengthDimension {
                 tangent_at(start + span).map(|v| -v),
             ),
         ];
-        // The leader: a line from the dimension arc in to the measured arc, its arrow on the arc,
-        // pointing along the line.
+        // The leader: from the dimension arc in to the measured arc, its arrow on the arc.
         if let Some((from, to)) = self.leader_points() {
             lines.push((from, to));
             arrows.push(head(to, unit(sub(from, to))));
@@ -178,9 +177,6 @@ impl ArcLengthDimension {
         let origin = plus(at(reach, middle), along(middle), style.text_gap() * scale);
         lines.extend(self.arc_symbol(origin, height));
         let text = Text {
-            columns: Vec::new(),
-            heading_rows: 0,
-            total_rows: 0,
             content: shown,
             origin,
             x: self.x,
@@ -189,6 +185,7 @@ impl ArcLengthDimension {
             font: style.font.clone(),
             align: TextAlign::Centre,
             style: self.style,
+            ..Text::plain()
         };
         lines.retain(|(a, b)| a != b);
         DimensionParts {

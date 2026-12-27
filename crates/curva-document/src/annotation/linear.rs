@@ -130,7 +130,6 @@ impl Dimension {
         };
         let arrows = vec![head(a, toward), head(b, toward.map(|v| -v))];
         // The value, centred on the dimension line, a text gap above it.
-        let height = style.text_height * scale;
         let middle: Point = std::array::from_fn(|i| (a[i] + b[i]) / 2.0);
         // Text reads left to right and upwards on the plane.
         let (mut reads, mut up) = (toward, normal.map(|v| v * side));
@@ -143,17 +142,15 @@ impl Dimension {
             up = up.map(|v| -v);
         }
         let text = Text {
-            columns: Vec::new(),
-            heading_rows: 0,
-            total_rows: 0,
             content: shown,
             origin: plus(middle, up, style.text_gap() * scale),
             x: reads,
             y: up,
-            height,
+            height: style.text_height * scale,
             font: style.font.clone(),
             align: TextAlign::Centre,
             style: self.style,
+            ..Text::plain()
         };
         DimensionParts {
             lines,

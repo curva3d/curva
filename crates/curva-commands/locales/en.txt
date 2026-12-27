@@ -1557,6 +1557,7 @@ ui.clipping.views = Cuts these viewports
 ui.text = Text
 ui.text.height = Height
 ui.text.align = Alignment
+ui.text.column = Column
 ui.text.left = Left
 ui.text.centre = Centre
 ui.text.right = Right

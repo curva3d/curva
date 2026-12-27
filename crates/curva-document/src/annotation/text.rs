@@ -62,6 +62,27 @@ pub struct Text {
     pub style: u64,
 }
 
+impl Text {
+    /// A note with no columns, no rows and the default style: the fields a caller sets are
+    /// written over it with `..Text::plain()`.
+    #[must_use]
+    pub fn plain() -> Self {
+        Self {
+            content: String::new(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 1.0,
+            font: None,
+            align: TextAlign::Left,
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            style: 0,
+        }
+    }
+}
+
 /// The gap between lines of text, as a share of the capital height.
 pub const LINE_SPACING: f64 = 1.6;
 
