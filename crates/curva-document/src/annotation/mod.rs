@@ -1163,6 +1163,28 @@ mod override_tests {
             .unwrap_or(f64::NAN);
         assert!((number - 5.0).abs() < 1e-6, "{shown}");
     }
+
+    #[test]
+    fn a_prefix_and_a_tolerance_go_around_the_measured_number() {
+        let doc = Document::default();
+        let shown = drawn(&doc, &typed("Ø<> ±0.5", 900.0));
+        assert!(
+            shown.starts_with('Ø') && shown.ends_with(" ±0.5"),
+            "{shown}"
+        );
+        assert!(shown.contains("900"), "{shown}");
+    }
+
+    #[test]
+    fn an_equal_spacing_text_shows_the_count_and_the_spacing() {
+        let doc = Document::default();
+        let shown = drawn(&doc, &typed("3 x <>", 900.0));
+        assert!(
+            shown.starts_with("3 x ") && shown.contains("900"),
+            "{shown}"
+        );
+        assert_eq!(drawn(&doc, &typed("EQ", 900.0)), "EQ");
+    }
 }
 
 #[cfg(test)]

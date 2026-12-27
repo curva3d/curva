@@ -576,7 +576,7 @@ impl Curva {
                 &painter,
                 place.label,
                 egui::Align2::CENTER_CENTER,
-                &format!("{:.0}", line.mm),
+                &curva_document::units::rounded_text(line.mm, 0),
                 &font,
                 colour,
                 panel,
@@ -592,7 +592,7 @@ impl Curva {
                         pane,
                         object: id,
                         slot: line.slot,
-                        text: format!("{:.0}", line.mm),
+                        text: curva_document::units::rounded_text(line.mm, 0),
                     }),
                 );
             }

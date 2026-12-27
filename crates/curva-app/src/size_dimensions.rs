@@ -644,7 +644,7 @@ impl crate::Curva {
                 &painter,
                 place.label,
                 egui::Align2::CENTER_CENTER,
-                &format!("{:.0}", line.mm),
+                &curva_document::units::rounded_text(line.mm, 0),
                 &font,
                 colour,
                 panel,
@@ -654,8 +654,14 @@ impl crate::Curva {
                 ui.scope_id().with(("size dimension", id, index)),
                 egui::Sense::click(),
             );
-            let response =
-                crate::ui_kit::whole_text(response, format!("{} {:.0} mm", line.name, line.mm));
+            let response = crate::ui_kit::whole_text(
+                response,
+                format!(
+                    "{} {} mm",
+                    line.name,
+                    curva_document::units::rounded_text(line.mm, 0)
+                ),
+            );
             if response.clicked() {
                 let pointer = response.interact_pointer_pos().unwrap_or(place.label);
                 self.frames.size_edit = Some(SizeEdit {
@@ -663,7 +669,7 @@ impl crate::Curva {
                     object: id,
                     index,
                     near: usize::from(pointer.distance(end) < pointer.distance(start)),
-                    text: format!("{:.0}", line.mm),
+                    text: curva_document::units::rounded_text(line.mm, 0),
                 });
             }
         }

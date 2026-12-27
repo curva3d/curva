@@ -379,7 +379,7 @@ fn annotation_parts_at(
         (crate::Unit::Feet | crate::Unit::Inches, None) => {
             crate::units::format_length(value, state.unit, state.length_display)
         }
-        _ => format!("{value:.*}", style.linear_resolution()),
+        _ => crate::units::rounded_text(value, style.linear_resolution()),
     };
     // The value as shown, or typed text with `<>` standing for it, as in Rhino.
     let typed = |text: &Option<String>, shown: String| match text {

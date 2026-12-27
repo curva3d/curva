@@ -39,7 +39,9 @@ impl LengthDisplay {
 #[must_use]
 pub fn format_length(value: f64, unit: Unit, display: LengthDisplay) -> String {
     match unit {
-        Unit::Millimetres | Unit::Metres => format!("{value:.3} {}", unit.symbol()),
+        Unit::Millimetres | Unit::Metres => {
+            format!("{} {}", rounded_text(value, 3), unit.symbol())
+        }
         Unit::Feet if display.decimals => format!("{}'", decimals(value)),
         Unit::Inches if display.decimals => format!("{}\"", decimals(value)),
         Unit::Feet => feet_and_inches(value * 12.0, display.denominator),
@@ -47,21 +49,33 @@ pub fn format_length(value: f64, unit: Unit, display: LengthDisplay) -> String {
     }
 }
 
+/// A number to `places` decimal places, a tie (exactly half a step) going away from zero: `2.5`
+/// to no places is `3`, and `-2.5` is `-3`. Rust's own `{:.n}` rounds ties to even (`2.5` is
+/// `2`), so every shown length, area and count goes through here. A value rounding to zero is
+/// shown without a sign.
+#[must_use]
+pub fn rounded_text(value: f64, places: usize) -> String {
+    let scale = 10f64.powi(i32::try_from(places).unwrap_or(i32::MAX));
+    let rounded = (value * scale).round() / scale;
+    let rounded = if rounded == 0.0 { 0.0 } else { rounded };
+    format!("{rounded:.places$}")
+}
+
 /// An area in `unit` squared.
 #[must_use]
 pub fn format_area(value: f64, unit: Unit) -> String {
-    format!("{value:.3} {}²", unit.symbol())
+    format!("{} {}²", rounded_text(value, 3), unit.symbol())
 }
 
 /// A volume in `unit` cubed.
 #[must_use]
 pub fn format_volume(value: f64, unit: Unit) -> String {
-    format!("{value:.3} {}³", unit.symbol())
+    format!("{} {}³", rounded_text(value, 3), unit.symbol())
 }
 
 /// Up to three decimals, without trailing zeros.
 fn decimals(value: f64) -> String {
-    let text = format!("{value:.3}");
+    let text = rounded_text(value, 3);
     let text = text.trim_end_matches('0').trim_end_matches('.');
     if text == "-0" {
         "0".to_owned()
@@ -355,5 +369,39 @@ mod tests {
         for text in ["", "abc", "5'x", "3/0", "5 6", "2m 3", "--1", "1.2.3"] {
             assert_eq!(parse_length(text, Unit::Millimetres), None, "{text}");
         }
+    }
+
+    #[test]
+    fn a_tie_rounds_away_from_zero_everywhere() {
+        assert_eq!(rounded_text(2.5, 0), "3");
+        assert_eq!(rounded_text(-2.5, 0), "-3");
+        assert_eq!(rounded_text(0.0625, 3), "0.063");
+        assert_eq!(rounded_text(1.0625, 3), "1.063");
+        assert_eq!(rounded_text(-0.0004, 3), "0.000");
+        assert_eq!(rounded_text(899.5, 0), "900");
+        assert_eq!(
+            format_length(2.5, Unit::Millimetres, LengthDisplay::default()),
+            "2.500 mm"
+        );
+        assert_eq!(
+            format_length(0.0625, Unit::Metres, LengthDisplay::default()),
+            "0.063 m"
+        );
+        assert_eq!(format_area(0.0625, Unit::Metres), "0.063 m²");
+        assert_eq!(format_volume(0.0625, Unit::Metres), "0.063 m³");
+    }
+
+    #[test]
+    fn a_tie_in_fractions_rounds_away_from_zero() {
+        // Half an inch is eight sixteenths, shown reduced.
+        assert_eq!(
+            format_length(1.0 / 24.0, Unit::Feet, LengthDisplay::default()),
+            "0'-1/2\""
+        );
+        // Half of a sixteenth (1/32 inch) is a tie and goes up to 1/16.
+        assert_eq!(
+            format_length(1.0 / 32.0, Unit::Inches, LengthDisplay::default()),
+            "1/16\""
+        );
     }
 }

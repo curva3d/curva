@@ -419,10 +419,22 @@ impl Curva {
                 panel,
             );
             let hint = match number.part {
-                Part::Width => format!("Width {:.0} mm", number.value),
-                Part::Sill => format!("Sill height {:.0} mm", number.value),
-                Part::Start => format!("Distance to the start {:.0} mm", number.value),
-                Part::End => format!("Distance to the end {:.0} mm", number.value),
+                Part::Width => format!(
+                    "Width {} mm",
+                    curva_document::units::rounded_text(number.value, 0)
+                ),
+                Part::Sill => format!(
+                    "Sill height {} mm",
+                    curva_document::units::rounded_text(number.value, 0)
+                ),
+                Part::Start => format!(
+                    "Distance to the start {} mm",
+                    curva_document::units::rounded_text(number.value, 0)
+                ),
+                Part::End => format!(
+                    "Distance to the end {} mm",
+                    curva_document::units::rounded_text(number.value, 0)
+                ),
             };
             let response = ui.interact(
                 label_rect,
@@ -436,7 +448,7 @@ impl Curva {
                     pane,
                     opening: id,
                     part: number.part,
-                    text: format!("{:.0}", number.value),
+                    text: curva_document::units::rounded_text(number.value, 0),
                 });
             }
         }
