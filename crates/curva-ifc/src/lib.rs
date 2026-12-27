@@ -83,6 +83,8 @@ pub struct Wall {
     /// the path among the layers is not known; the wall then has no layer set usage (its type's
     /// layer set is still written).
     pub layer_offset: Option<f64>,
+    /// The wall's custom parameters with their values, written as `Curva_Custom`; none writes no set.
+    pub custom: Vec<custom::CustomValue>,
 }
 
 /// One layer of a wall type: its material's name and its thickness in millimetres.
@@ -287,6 +289,7 @@ fn write_walls<'a>(
         if !flags.is_empty() {
             property_set(w, ids, "Pset_WallCommon", &flags, &[wall_id]);
         }
+        custom::custom_set(w, ids, &wall.custom, &[wall_id]);
         if let (Some(set), Some(offset)) = (
             types.layer_sets.get(wall.type_name.as_str()),
             wall.layer_offset,
@@ -820,6 +823,7 @@ mod tests {
                 footprint: None,
                 layers: Vec::new(),
                 load_bearing: None,
+                custom: Vec::new(),
                 layer_offset: None,
                 openings: vec![Opening {
                     along: 2050.0,

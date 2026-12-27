@@ -56,6 +56,7 @@ fn wall_with(layers: Vec<Layer>, offset: Option<f64>, load_bearing: Option<bool>
             layers,
             load_bearing,
             layer_offset: offset,
+            custom: Vec::new(),
         }],
     }
 }

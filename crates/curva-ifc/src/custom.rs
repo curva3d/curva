@@ -120,3 +120,20 @@ mod tests {
         assert!(!w.file("").contains("IFCPROPERTYSET"));
     }
 }
+
+#[cfg(test)]
+mod area_tests {
+    use super::*;
+
+    #[test]
+    fn an_area_is_written_in_square_metres_as_it_is_stored() {
+        let mut w = Writer::default();
+        let mut ids = Ids { next: 0 };
+        let values = [CustomValue {
+            name: "Floor area".into(),
+            nominal: Nominal::Area(12.0),
+        }];
+        custom_set(&mut w, &mut ids, &values, &[7]);
+        assert!(w.file("").contains("IFCAREAMEASURE(12.0)"));
+    }
+}

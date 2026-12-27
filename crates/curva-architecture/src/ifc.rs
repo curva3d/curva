@@ -24,6 +24,10 @@ use serde_json::{Map, Value};
 /// # Errors
 /// As [`walls::build_runs`] for the walls and doors; and when a wall is not one straight
 /// extrusion or has a hole, so its outline is not one plain boundary.
+/// [`building_with`] for a model with no custom parameters.
+///
+/// # Errors
+/// As [`building_with`].
 pub fn building(
     name: &str,
     storey: &str,
@@ -31,6 +35,23 @@ pub fn building(
     runs: &[Run],
     doors: &[DoorPlacement],
     detail: Detail,
+) -> Result<Building, WallError> {
+    building_with(name, storey, time_stamp, runs, doors, detail, &[])
+}
+
+/// [`building`], with the model's custom parameter definitions: each wall's stored custom values
+/// are written as its `Curva_Custom` set, in the definition's type.
+///
+/// # Errors
+/// As [`building`].
+pub fn building_with(
+    name: &str,
+    storey: &str,
+    time_stamp: &str,
+    runs: &[Run],
+    doors: &[DoorPlacement],
+    detail: Detail,
+    definitions: &[curva_document::parameters::CustomDef],
 ) -> Result<Building, WallError> {
     let (paths, bases, counted, lifts) = walls::pieces(runs);
     let (library, wall) = walls::wall_type()?;
@@ -84,6 +105,7 @@ pub fn building(
             layers: wall_layers(values),
             load_bearing: values.get("load_bearing").and_then(Value::as_bool),
             layer_offset: layer_offset(values, thickness),
+            custom: custom_values(values, definitions),
         });
     }
     Ok(Building {
@@ -163,6 +185,33 @@ struct Exported {
 /// # Errors
 /// As [`building`] for the walls, doors and windows.
 /// The walls, doors and windows the export writes, as [`building`] takes them, and what is left out.
+/// A wall's stored custom values, each in its definition's type, for the walls of the class. A
+/// value a wall does not hold is not written, so an object without values gets no set.
+fn custom_values(
+    values: &Map<String, Value>,
+    definitions: &[curva_document::parameters::CustomDef],
+) -> Vec<curva_ifc::custom::CustomValue> {
+    use curva_document::parameters::ParamType;
+    use curva_ifc::custom::{CustomValue, Nominal};
+    definitions
+        .iter()
+        .filter(|d| d.class == WALL_TYPE)
+        .filter_map(|d| {
+            let stored = values.get(&d.parameter.key())?;
+            let nominal = match &d.parameter.kind {
+                ParamType::Text | ParamType::List(_) => Nominal::Text(stored.as_str()?.to_owned()),
+                ParamType::Number => Nominal::Number(stored.as_f64()?),
+                ParamType::Length => Nominal::Length(stored.as_f64()?),
+                ParamType::Area => Nominal::Area(stored.as_f64()?),
+                ParamType::YesNo => Nominal::YesNo(stored.as_bool()?),
+            };
+            Some(CustomValue {
+                name: d.parameter.name.clone(),
+                nominal,
+            })
+        })
+        .collect()
+}
 fn exported(doc: &Document) -> Exported {
     let mut left_out = Vec::new();
     // The building is made in millimetres; the model may be in another unit.
@@ -297,13 +346,14 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         proxies,
         left_out,
     } = exported(doc);
-    let built = building(
+    let built = building_with(
         "Curva model",
         "Ground floor",
         time_stamp,
         &runs,
         &doors,
         Detail::default(),
+        &doc.state().custom_parameters,
     )?;
     let state = doc.state();
     let unit = state.unit.millimetres();
@@ -994,5 +1044,27 @@ mod type_layers_tests {
             )
             .is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod custom_wiring_tests {
+    use super::*;
+    use curva_document::parameters::{ParamType, Parameter, define};
+    use curva_ifc::custom::Nominal;
+
+    #[test]
+    fn a_wall_takes_its_stored_custom_values_in_their_types_and_no_others() {
+        let mut defs = Vec::new();
+        let length = Parameter::new("Sill height", ParamType::Length, "0").unwrap();
+        let yes = Parameter::new("Load bearing", ParamType::YesNo, "no").unwrap();
+        define(&mut defs, WALL_TYPE, length).unwrap();
+        define(&mut defs, WALL_TYPE, yes).unwrap();
+        let mut values = Map::new();
+        values.insert("custom:Sill height".into(), Value::from(2.4));
+        let out = custom_values(&values, &defs);
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert_eq!(out[0].name, "Sill height");
+        assert_eq!(out[0].nominal, Nominal::Length(2.4));
     }
 }
