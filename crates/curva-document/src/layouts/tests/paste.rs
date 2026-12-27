@@ -157,27 +157,6 @@ fn a_set_with_templates_moved_details_a_reorder_a_print_and_a_paste_reads_back_e
 }
 
 #[test]
-fn a_sheet_copied_and_pasted_in_the_same_file_is_one_new_sheet_after_it_with_the_next_number() {
-    let (mut doc, plan, section, elevation) = three_sheets();
-    doc.set_layout_text(plan, crate::layout_folders::NUMBER, "A-101");
-    doc.set_layout_text(section, crate::layout_folders::NUMBER, "A-102");
-    doc.set_layout_text(elevation, crate::layout_folders::NUMBER, "A-103");
-
-    let copy = doc.duplicate_sheet_after(plan, plan).unwrap();
-
-    assert_eq!(order(&doc), vec![plan, copy, section, elevation]);
-    let sheet = doc.layout(copy).unwrap();
-    assert_eq!(
-        sheet.number(),
-        Some("A-104"),
-        "the next number of the series"
-    );
-    assert_eq!(sheet.name, "Plan 2");
-    assert_eq!(doc.layouts().len(), 4, "one new sheet, no other change");
-    assert_eq!(doc.layout(plan).unwrap().number(), Some("A-101"));
-}
-
-#[test]
 fn a_sheet_kept_on_a_clipboard_keeps_its_layers_and_pastes_into_another_file() {
     let mut source = Document::default();
     let walls = source.add_layer("Walls".to_owned());

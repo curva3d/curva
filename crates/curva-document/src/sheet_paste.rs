@@ -183,23 +183,6 @@ impl Document {
         Some(id)
     }
 
-    /// Copies sheet `layout` of this set, as `duplicate_layout` does, and puts the copy right after sheet `after`, in
-    /// its folder, numbered in that series. The copy keeps its objects and title block but no details. This is not an
-    /// undo step by itself. None when either sheet is missing.
-    pub fn duplicate_sheet_after(&mut self, layout: u64, after: u64) -> Option<u64> {
-        let name = self.layout(layout)?.name.clone();
-        let name = if name.is_empty() {
-            String::new()
-        } else {
-            self.unused_layout_name(&name)
-        };
-        let folder = self.layout(after)?.folder().map(str::to_owned);
-        let copy = self.duplicate_layout(layout, name)?;
-        self.place_after(copy, after);
-        self.place_new_sheet(copy, folder.as_deref());
-        Some(copy)
-    }
-
     /// Moves sheet `id` to the place right after sheet `after`, in `after`'s folder.
     fn place_after(&mut self, id: u64, after: u64) {
         let folder = self
