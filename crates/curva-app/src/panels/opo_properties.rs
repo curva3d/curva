@@ -330,7 +330,7 @@ impl Curva {
             * 100.0;
         let mut percent = before;
         ui.horizontal(|ui| {
-            ui.label("Fall");
+            ui.label(self.text.render(&Message::new("ui.roof.fall")));
             ui.add(
                 egui::DragValue::new(&mut percent)
                     .range(0.0..=20.0)
