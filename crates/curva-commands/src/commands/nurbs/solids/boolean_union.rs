@@ -6,7 +6,7 @@ use crate::Message;
 use crate::commands::bodies_of;
 use crate::recipe::{Background, Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
-use curva_kernel::{Body, Combine, KernelError};
+use curva_kernel::{Body, KernelError};
 
 pub(super) const DELETE_INPUT: &str = "DeleteInput";
 
@@ -14,61 +14,7 @@ pub(super) const DELETE_INPUT: &str = "DeleteInput";
 #[derive(Default)]
 pub struct BooleanUnion;
 
-/// The solids joined into one, or `None` if nothing is left.
-/// The box around a solid: lowest and highest corner.
-pub(super) type Boxed = ([f64; 3], [f64; 3]);
-
-/// Whether two boxes overlap or touch. Solids whose boxes do not touch cannot join or cut.
-pub(super) fn touch(a: &Boxed, b: &Boxed) -> bool {
-    const EPS: f64 = 1e-9;
-    (0..3).all(|k| a.0[k] <= b.1[k] + EPS && b.0[k] <= a.1[k] + EPS)
-}
-
-/// The bodies joined into one, or `None` when they do not all touch in one group.
-///
-/// Joins go in rounds: each round pairs every piece with the next touching piece, so solids stay
-/// as small as they can and no piece grows onto one ever larger solid. Pieces whose boxes do not
-/// touch are never combined.
-pub(super) fn united(bodies: &[(u64, Body)]) -> Result<Option<Body>, KernelError> {
-    let mut slots = Vec::with_capacity(bodies.len());
-    for (_, body) in bodies {
-        slots.push(Some((body.clone(), body.bounds()?)));
-    }
-    if slots.is_empty() {
-        return Ok(None);
-    }
-    while slots.iter().flatten().count() > 1 {
-        let mut next = Vec::new();
-        let mut joined = false;
-        for i in 0..slots.len() {
-            let Some(a) = slots[i].take() else { continue };
-            let partner = (i + 1..slots.len()).find(|&j| {
-                slots[j]
-                    .as_ref()
-                    .is_some_and(|b: &(Body, Boxed)| touch(&a.1, &b.1))
-            });
-            let Some(j) = partner else {
-                next.push(Some(a));
-                continue;
-            };
-            let Some((b, _)) = slots[j].take() else {
-                continue;
-            };
-            let Some(made) = a.0.combined(&b, Combine::Union)? else {
-                return Ok(None);
-            };
-            let bounds = made.bounds()?;
-            next.push(Some((made, bounds)));
-            joined = true;
-        }
-        if !joined {
-            return Ok(None);
-        }
-        slots = next;
-    }
-    Ok(slots.into_iter().flatten().next().map(|(body, _)| body))
-}
-
+pub(super) use curva_architecture::solids::united;
 /// The result of a Boolean command: `body` on the layer of `from`, with the inputs `used` taken
 /// away when `DeleteInput` is on.
 pub(super) fn result(
