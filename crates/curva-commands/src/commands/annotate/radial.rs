@@ -34,6 +34,25 @@ pub(crate) fn picked_curve(doc: &Document, at: Point) -> Option<(Curve, Point)> 
     best.map(|(_, curve, on)| (curve, on))
 }
 
+/// The one piece of a polyline or compound curve nearest the pick, so a click on one segment
+/// picks that segment; a curve with no pieces is returned as it is.
+fn nearest_piece(curve: Curve, at: Point) -> Curve {
+    let Some(pieces) = curve.exploded() else {
+        return curve;
+    };
+    let mut best: Option<(f64, Curve)> = None;
+    for piece in pieces {
+        let Ok(on) = piece.closest_point(at) else {
+            continue;
+        };
+        let off = gap(on, at);
+        if best.as_ref().is_none_or(|(b, _)| off < *b) {
+            best = Some((off, piece));
+        }
+    }
+    best.map_or(curve, |(_, piece)| piece)
+}
+
 fn sub(a: Point, b: Point) -> Point {
     std::array::from_fn(|i| a[i] - b[i])
 }
@@ -307,6 +326,7 @@ impl DimAngle {
         let Some((curve, at)) = picked_curve(doc, at) else {
             return Step::Ask(Request::new("prompt.dimangle.not_line", Kind::PickPart));
         };
+        let curve = nearest_piece(curve, at);
         match (&curve, self.first_line) {
             (
                 Curve::Arc {
@@ -500,6 +520,33 @@ mod tests {
             panic!("not an angle");
         };
         assert!((a.value() - 60.0).abs() < 1e-6, "{}", a.value());
+    }
+
+    #[test]
+    fn angle_dimensions_pick_one_segment_of_a_polyline_each() {
+        // An L: from (10,0) to the corner (0,0), then up to (0,10). Each click picks a segment.
+        let mut doc = Document::default();
+        let corner = curva_kernel::Curve::polyline(
+            vec![[10.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 10.0, 0.0]],
+            false,
+        )
+        .unwrap();
+        doc.add(corner);
+        let mut processor = run(&mut doc, &["DimAngle"]);
+        processor.click(&mut doc, [6.0, 0.0, 0.0]);
+        processor.click(&mut doc, [0.0, 6.0, 0.0]);
+        processor.click(&mut doc, [3.0, 3.0, 0.0]);
+        let angles: Vec<_> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Angle(a)) => Some(a.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(angles.len(), 1);
+        assert!((angles[0].value() - 90.0).abs() < 1e-9, "{}", angles[0].value());
     }
 
     #[test]

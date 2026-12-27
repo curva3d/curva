@@ -14,6 +14,7 @@ const PATTERN: &str = "Pattern";
 const SCALE: &str = "Scale";
 const ROTATION: &str = "Rotation";
 const BOUNDARY: &str = "Boundary";
+const BASE_POINT: &str = "BasePoint";
 
 /// The pattern a new hatch takes until another is chosen.
 const FIRST_PATTERN: &str = "Hatch1";
@@ -26,6 +27,8 @@ enum Asking {
     Pattern,
     Scale,
     Rotation,
+    /// `BasePoint`: the point the pattern starts from, awaited.
+    Base,
     Inside,
 }
 
@@ -36,6 +39,8 @@ pub struct Hatch {
     scale: f64,
     rotation: f64,
     boundary: bool,
+    /// Where the pattern starts, if picked with `BasePoint`; otherwise the world origin's place.
+    base: Option<Point>,
     curves: Vec<Curve>,
     /// The picked curves with their ids: a hatch made from them remembers them (#913).
     pairs: Vec<(u64, Curve)>,
@@ -64,6 +69,7 @@ impl Default for Hatch {
             scale: 1.0,
             rotation: 0.0,
             boundary: false,
+            base: None,
             curves: Vec::new(),
             pairs: Vec::new(),
             picks: Vec::new(),
@@ -174,18 +180,20 @@ impl Hatch {
             Asking::Pattern => Request::new("prompt.hatch.pattern", Kind::Path),
             Asking::Scale => Request::new("prompt.hatch.scale", Kind::Number),
             Asking::Rotation => Request::new("prompt.hatch.rotation", Kind::Number),
+            Asking::Base => Request::new("prompt.hatch.base", Kind::Point),
             Asking::Inside => Request {
                 allow_empty: !self.picks.is_empty(),
                 ..Request::new("prompt.hatch.inside", Kind::Point)
             },
         };
         Step::Ask(Request {
-            options: vec![PATTERN, SCALE, ROTATION, BOUNDARY],
+            options: vec![PATTERN, SCALE, ROTATION, BOUNDARY, BASE_POINT],
             option_labels: vec![
                 format!("{PATTERN}={}", self.pattern),
                 format!("{SCALE}={}", self.scale),
                 format!("{ROTATION}={}", self.rotation.to_degrees()),
                 format!("{BOUNDARY}={}", if self.boundary { "Yes" } else { "No" }),
+                BASE_POINT.to_owned(),
             ],
             ..request
         })
@@ -215,7 +223,15 @@ impl Hatch {
             // The pattern starts from the world origin, brought onto the plane, so hatches
             // side by side line up, as in Rhino.
             let n = cross(x, y);
-            let base: Point = std::array::from_fn(|i| n[i] * dot(on, n));
+            // A picked `BasePoint` is brought onto this plane instead.
+            let base: Point = match self.base {
+                Some(p) => {
+                    let offset: Point = std::array::from_fn(|i| p[i] - on[i]);
+                    let d = dot(offset, n);
+                    std::array::from_fn(|i| p[i] - n[i] * d)
+                }
+                None => std::array::from_fn(|i| n[i] * dot(on, n)),
+            };
             let options = HatchOptions {
                 pattern: self.pattern.clone(),
                 scale: self.scale,
@@ -307,6 +323,14 @@ impl Command for Hatch {
             Some(Answer::Option(BOUNDARY)) => {
                 self.boundary = !self.boundary;
                 self.ask()
+            }
+            Some(Answer::Option(BASE_POINT)) => {
+                self.asking = Asking::Base;
+                self.ask()
+            }
+            Some(Answer::Point(p)) if self.asking == Asking::Base => {
+                self.base = Some(p);
+                self.resume()
             }
             Some(Answer::Path(name)) if self.asking == Asking::Pattern => {
                 let found = doc
@@ -480,6 +504,18 @@ mod tests {
             None,
         );
         assert_eq!(drawing.fills.len(), 1);
+    }
+
+    #[test]
+    fn base_point_sets_where_the_pattern_starts() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Rectangle", "0,0", "10,10"]);
+        let mut processor = run(&mut doc, &["Hatch", "BasePoint", "2,3"]);
+        choose_all(&mut doc, &mut processor);
+        let made = hatches(&doc);
+        assert_eq!(made.len(), 1);
+        assert!((made[0].base[0] - 2.0).abs() < 1e-9);
+        assert!((made[0].base[1] - 3.0).abs() < 1e-9);
     }
 
     #[test]
