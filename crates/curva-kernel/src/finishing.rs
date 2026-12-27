@@ -1,7 +1,6 @@
 //! Working on bodies already made: pipes along curves and offset faces.
 
 use crate::extrude::sweep_pieces;
-use crate::offset_planar::offset_planar;
 use crate::{Body, Curve, KernelError, Point, cross, dot, sub, unit};
 use solidcore_ops::sweep::{SweepFrame, sweep_placed};
 use solidcore_ops::{offset_sheet, thicken};
@@ -74,17 +73,27 @@ impl Body {
     /// With `solid`, an open surface is thickened into a solid instead, between where it was
     /// and the offset.
     pub fn offset(&self, distance: f64, solid: bool) -> Result<Self, KernelError> {
+        if !solid && let Some(moved) = self.offset_flat(distance) {
+            return Ok(moved);
+        }
+        self.offset_by_engine(distance, solid)
+    }
+
+    /// The offset worked out plane by plane, when the solid is one closed shell of planes and
+    /// straight edges and every corner comes out cleanly; `None` otherwise.
+    pub fn offset_flat(&self, distance: f64) -> Option<Self> {
+        let (record, _) = self.engine_body().ok()?.to_record().ok()?;
+        let moved = crate::offset_planar::offset_planar(&record, distance)?;
+        Self::from_record(&moved).ok()
+    }
+
+    /// The offset made by the engine alone, for comparing it with [`Body::offset_flat`].
+    #[doc(hidden)]
+    pub fn offset_by_engine(&self, distance: f64, solid: bool) -> Result<Self, KernelError> {
         let body = self.engine_body()?;
         if solid {
             thicken(&body, distance, false).map_err(|e| failed("thickening", e))?;
         } else {
-            // Flat solids are moved plane by plane; anything else is the engine's.
-            let (record, _) = body.to_record().map_err(|e| failed("reading faces", e))?;
-            if let Some(moved) =
-                offset_planar(&record, distance).and_then(|moved| Self::from_record(&moved).ok())
-            {
-                return Ok(moved);
-            }
             offset_sheet(&body, distance).map_err(|e| failed("offsetting", e))?;
         }
         Self::made(&body)
