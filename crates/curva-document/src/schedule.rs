@@ -308,12 +308,13 @@ mod room_tests {
 /// Joins the rows that have the same cells in every column except name, number and count: one row
 /// for each group, in the order its first object came, with the count of its objects, their numbers
 /// listed `D01, D03`, and the first object's name and other cells. Objects with no number add
-/// nothing to the list.
+/// nothing to the list. The length, area, volume, gross and net of a group are the sums of its objects.
 fn grouped(fields: &[&Field], rows: Vec<Tagged>) -> Vec<Tagged> {
     let count_at = fields.iter().position(|field| field.key == "count");
     let number_at = fields.iter().position(|field| field.key == "number");
     let mut index: HashMap<Vec<String>, usize> = HashMap::new();
-    let mut joined: Vec<(Option<u64>, Vec<String>, usize, Vec<String>)> = Vec::new();
+    let mut joined: Vec<(Option<u64>, Vec<String>, usize, Vec<String>, Vec<Vec<String>>)> =
+        Vec::new();
     for (id, row) in rows {
         let key: Vec<String> = fields
             .iter()
@@ -322,7 +323,7 @@ fn grouped(fields: &[&Field], rows: Vec<Tagged>) -> Vec<Tagged> {
             .map(|(_, cell)| cell.clone())
             .collect();
         let at = *index.entry(key).or_insert_with(|| {
-            joined.push((id, row.clone(), 0, Vec::new()));
+            joined.push((id, row.clone(), 0, Vec::new(), Vec::new()));
             joined.len() - 1
         });
         let group = &mut joined[at];
@@ -330,10 +331,18 @@ fn grouped(fields: &[&Field], rows: Vec<Tagged>) -> Vec<Tagged> {
         if let Some(number) = number_at.map(|n| row[n].as_str()).filter(|n| !n.is_empty()) {
             group.3.push(number.to_owned());
         }
+        group.4.push(row);
     }
     joined
         .into_iter()
-        .map(|(id, mut cells, count, numbers)| {
+        .map(|(id, mut cells, count, numbers, members)| {
+            // The group's length, area, volume, gross and net are the sums of its objects.
+            let subtotals = totals_row(fields, &members);
+            for (at, field) in fields.iter().enumerate() {
+                if matches!(field.key, "length" | "area" | "volume" | "gross" | "net") {
+                    cells[at] = subtotals[at].clone();
+                }
+            }
             if let Some(at) = number_at {
                 cells[at] = numbers.join(", ");
             }
@@ -374,9 +383,11 @@ pub fn totals_row(fields: &[&Field], rows: &[Vec<String>]) -> Vec<String> {
             "length" | "area" | "volume" | "gross" | "net" => {
                 let sum: f64 = rows
                     .iter()
-                    .filter_map(|row| row[at].parse::<f64>().ok().map(|v| v * times(row)))
+                    .filter_map(|row| row[at].parse::<f64>().ok())
                     .sum();
-                format!("{sum:.2}")
+                // Lengths in metres to three places, as the column shows them; the rest to two.
+                let places = if field.key == "length" { 3 } else { 2 };
+                format!("{sum:.places$}")
             }
             _ if at == 0 => "Total".to_owned(),
             _ => String::new(),

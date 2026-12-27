@@ -551,3 +551,22 @@ fn a_cell_wraps_at_words_inside_its_column_in_a_millimetre_and_a_metre_model() {
     );
     assert_eq!(super::wrap_cells(&row, &[Some(1.0), None], &metres), wrapped);
 }
+
+#[test]
+fn a_group_shows_the_sum_of_its_lengths_on_its_row() {
+    let mut doc = Document::default();
+    add_wall(&mut doc, 1000.0);
+    add_wall(&mut doc, 1000.0);
+    add_wall(&mut doc, 2000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.set_user_text(&[table], super::GROUP_KEY, "1");
+    doc.refresh_schedules();
+    // Two walls of 1 m make one line of 2 m with a count of 2; the 2 m wall is its own line; the
+    // totals sum the lines: 4 m.
+    let shown = content_of(&doc, table);
+    let lines: Vec<&str> = shown.lines().collect();
+    assert_eq!(lines.len(), 4);
+    assert!(lines[1].contains("2.000"));
+    assert!(lines[2].contains("2.000"));
+    assert!(lines[3].contains("4.000"));
+}
