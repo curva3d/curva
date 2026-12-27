@@ -129,6 +129,7 @@ impl Document {
             font: None,
             align: TextAlign::Left,
             style: self.current_annotation_style(),
+            ..Text::plain()
         })
     }
 
