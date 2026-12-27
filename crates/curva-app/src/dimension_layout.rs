@@ -1,7 +1,9 @@
 //! Where a dimension's line, ticks, extension lines and number go, and when an object's handles
 //! show, as one function of screen positions. Nothing here paints.
 
-use crate::ui_kit::{DIMENSION_OFFSET, DIMENSION_TICK, HANDLES_MIN};
+use crate::ui_kit::{
+    DIMENSION_LABEL_FIT, DIMENSION_LABEL_OUT, DIMENSION_OFFSET, DIMENSION_TICK, HANDLES_MIN,
+};
 use eframe::egui::{Pos2, Vec2};
 
 /// A dimension's marks on screen: the line, the two extension lines from the object's ends to it,
@@ -62,6 +64,22 @@ pub(crate) fn screen_extent(points: &[Pos2]) -> f32 {
 /// Whether an object's dimensions and handles show, given its size on screen.
 pub(crate) fn shows_handles(extent_px: f32) -> bool {
     extent_px >= HANDLES_MIN
+}
+
+/// The dimension of a segment from `a` to `b` on screen, placed below it at [`DIMENSION_OFFSET`]. A
+/// segment too short for its number moves only the number outwards, so a row of segments still
+/// shares one line.
+pub(crate) fn place_label(a: Pos2, b: Pos2) -> Option<Placement> {
+    let mut marks = place_dimension(a, b, Vec2::new(0.0, 1.0))?;
+    if a.distance(b) < DIMENSION_LABEL_FIT {
+        let mid = Pos2::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+        let away = marks.label - mid;
+        let len = away.length();
+        if len > f32::EPSILON {
+            marks.label += away / len * DIMENSION_LABEL_OUT;
+        }
+    }
+    Some(marks)
 }
 
 #[cfg(test)]

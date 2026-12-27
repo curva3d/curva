@@ -2,6 +2,7 @@
 //! from them.
 
 use super::*;
+use curva_document::plan::PlanRole;
 
 /// The medium-detail plan of an object's built copy, placed by the instance that draws it; `None`
 /// for an object with no plan at that level.
@@ -47,11 +48,13 @@ pub(super) fn parts_of(
     object: &Object,
     shown: Option<u64>,
     cached: bool,
+    cut: Option<f64>,
 ) -> Option<Parts> {
     let plan = of(state, object)?;
     let instance = object.shape.as_instance()?;
     let object_level = level_of(object);
     let set = shown_on_plan(plan, object_level, shown, &state.levels);
+    let window_cut_out = opening_out_of_cut(state, object, cut);
     let hatches = hatches_on(plan, object_level, shown)?;
     let place =
         |curve: &Curve| match shape_placed(&Shape::Curve(curve.clone()), &instance.placement) {
@@ -78,6 +81,7 @@ pub(super) fn parts_of(
     for curve in set
         .curves
         .iter()
+        .filter(|line| !(window_cut_out && line.role == PlanRole::Cut))
         .filter(|line| line.level == Level::Medium)
         .map(|line| &line.curve)
         .filter_map(place)
@@ -158,6 +162,43 @@ fn sampled_loops(id: u64, regions: &[PlanHatch], cached: bool) -> Samples {
     samples
 }
 
+/// Whether a plan cut at `cut` misses a window that runs from `sill` up to `head` (model units): a
+/// window wholly above the cut or wholly below it has no cut lines.
+#[must_use]
+pub(super) fn misses_cut(cut: f64, sill: f64, head: f64) -> bool {
+    cut < sill || cut > head
+}
+
+/// Whether an object is a door or window whose cut lines the plan's cut misses. The others keep their
+/// lines, and so does every object when there is no cut.
+/// Whether an OPO object is a door or a window, the openings the cut can miss.
+fn is_opening_type(opo_type: &str) -> bool {
+    opo_type.starts_with("door-") || opo_type.starts_with("window-")
+}
+
+fn opening_out_of_cut(state: &State, object: &Object, cut: Option<f64>) -> bool {
+    let (Some(cut), Shape::Opo(opo)) = (cut, &object.shape) else {
+        return false;
+    };
+    let Some(height) = opo.values.get("height").and_then(|value| value.as_f64()) else {
+        return false;
+    };
+    if !is_opening_type(&opo.opo_type) {
+        return false;
+    }
+    // A window's sill is its own value, in metres; the placement holds it only once built.
+    let sill = match opo
+        .values
+        .get("sill_height")
+        .and_then(|value| value.as_f64())
+    {
+        Some(metres) => metres * 1000.0 / state.unit.millimetres(),
+        None => opo.placement[3][2],
+    };
+    let head = sill + height * 1000.0 / state.unit.millimetres();
+    misses_cut(cut, sill, head)
+}
+
 /// The placed plans of `objects`, drawn on one sheet: one entry for each object, `None` where it has
 /// no plan. A joint between two objects' regions of one material is left out of both outlines, so
 /// two walls that meet read as one region, with no line through the joint. `compare` is given each
@@ -170,9 +211,21 @@ pub fn placed_sheet(
     objects: &[&Object],
     compare: &dyn Fn(&[Point]) -> bool,
 ) -> Vec<Option<Placed>> {
+    placed_sheet_cut(state, shown, None, objects, compare)
+}
+
+/// The placed sheet on the cut at `cut` (model units, or none): a door or window the cut misses has
+/// no cut lines.
+pub fn placed_sheet_cut(
+    state: &State,
+    shown: Option<u64>,
+    cut: Option<f64>,
+    objects: &[&Object],
+    compare: &dyn Fn(&[Point]) -> bool,
+) -> Vec<Option<Placed>> {
     let parts: Vec<Option<Parts>> = objects
         .iter()
-        .map(|object| parts_of(state, object, shown, false))
+        .map(|object| parts_of(state, object, shown, false, cut))
         .collect();
     placed_from_parts(parts, compare)
 }
