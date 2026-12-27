@@ -78,6 +78,10 @@ pub struct State {
     /// The section lines' records (spec `section-line.md`); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub section_lines: Vec<crate::section_line::SectionLine>,
+    /// The architecture styles (sizes for the size kinds, layers for walls, slabs and roofs); files
+    /// leave out an empty list, and a file saved before styles were kept has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub object_styles: Vec<crate::object_styles::ObjectStyle>,
 }
 
 impl State {
@@ -337,6 +341,7 @@ impl State {
             opo_types,
             levels,
             section_lines,
+            object_styles,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -367,6 +372,7 @@ impl State {
             && *linetypes == other.linetypes
             && *opo_types == other.opo_types
             && *levels == other.levels
+            && *object_styles == other.object_styles
     }
 }
 
@@ -450,6 +456,7 @@ impl Default for State {
             opo_types: Vec::new(),
             levels: levels::Levels::default(),
             section_lines: Vec::new(),
+            object_styles: Vec::new(),
         }
     }
 }
