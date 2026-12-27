@@ -7,7 +7,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::Working;
-use curva_document::Measure;
 use curva_document::progress::Job;
 
 mod command;
@@ -695,15 +694,12 @@ impl<R: Recipe> RecipeCommand<R> {
     /// Asks for a number to set the option to.
     /// What a number option's value is measured in, written after it in the prompt: a length is in
     /// the model's unit, as the wall's Height is, and any other number has none.
-    fn value_suffix(doc: &Document, name: &str) -> &'static str {
+    /// A number option's value as its prompt shows it: a length in the model's one format.
+    fn value_text(doc: &Document, name: &str, value: f64) -> String {
         let length = R::OPTIONS
             .iter()
             .any(|o| o.name == name && o.kind.is_length());
-        if length {
-            Measure::length(doc.state().unit).suffix()
-        } else {
-            ""
-        }
+        option_value_text(doc, length, value)
     }
 
     fn ask_number_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
@@ -712,10 +708,7 @@ impl<R: Recipe> RecipeCommand<R> {
         Step::Ask(Request {
             prompt: Message::with(
                 "prompt.option.number",
-                vec![
-                    name.to_owned(),
-                    format!("{value}{}", Self::value_suffix(doc, name)),
-                ],
+                vec![name.to_owned(), Self::value_text(doc, name, value)],
             ),
             allow_empty: true,
             ..Request::new("prompt.option.number", Kind::Number)
@@ -731,5 +724,31 @@ impl<R: Recipe> RecipeCommand<R> {
             allow_empty: true,
             ..Request::new("prompt.option.name", Kind::Path)
         })
+    }
+}
+
+/// A number as its prompt shows it: a length in the model's own format, any other number as it is.
+fn option_value_text(doc: &Document, length: bool, value: f64) -> String {
+    if length {
+        doc.length_text(value)
+    } else {
+        format!("{value}")
+    }
+}
+
+#[cfg(test)]
+mod option_value_tests {
+    use super::option_value_text;
+    use curva_document::{Document, Unit};
+
+    #[test]
+    fn a_length_prompt_shows_the_models_own_format_and_other_numbers_as_they_are() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        assert_eq!(
+            option_value_text(&doc, true, 2.952_755_905_511_811),
+            "2.953 m"
+        );
+        assert_eq!(option_value_text(&doc, false, 2.5), "2.5");
     }
 }
