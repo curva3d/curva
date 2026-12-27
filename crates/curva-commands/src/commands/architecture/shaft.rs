@@ -79,31 +79,7 @@ impl Recipe for Shaft {
         if typed && typed_top <= base {
             return Err(Message::new("error.shaft.top_below_base"));
         }
-        let rings: Vec<Vec<Point>> = if cx.mode == Some(CURVES) {
-            let mut rings = Vec::new();
-            for &id in objects(cx, 0) {
-                let Some(curve) = cx
-                    .doc
-                    .state()
-                    .objects
-                    .iter()
-                    .find(|o| o.id == id)
-                    .and_then(|o| o.shape.curve())
-                else {
-                    return Err(Message::new("error.shaft.not_a_curve"));
-                };
-                match (curve.control_points(), curve.is_closed()) {
-                    (Ok(points), Ok(true)) => rings.push(without_repeat(points)),
-                    _ => return Err(Message::new("error.shaft.not_closed")),
-                }
-            }
-            rings
-        } else {
-            outlines(cx.values)
-                .into_iter()
-                .filter(|outline| outline.len() >= 3)
-                .collect()
-        };
+        let rings = outline_rings(cx)?;
         if rings.is_empty() {
             return if cx.previewing || cx.values.is_empty() {
                 Ok(Made::default())
@@ -162,6 +138,35 @@ impl Recipe for Shaft {
             ..Made::default()
         })
     }
+}
+
+/// The outlines the command makes shafts from: the picked closed curves, or the corners drawn
+/// so far. An error when a picked object is not a closed curve.
+fn outline_rings(cx: &Context<'_>) -> Result<Vec<Vec<Point>>, Message> {
+    if cx.mode != Some(CURVES) {
+        return Ok(outlines(cx.values)
+            .into_iter()
+            .filter(|outline| outline.len() >= 3)
+            .collect());
+    }
+    let mut rings = Vec::new();
+    for &id in objects(cx, 0) {
+        let Some(curve) = cx
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.shape.curve())
+        else {
+            return Err(Message::new("error.shaft.not_a_curve"));
+        };
+        match (curve.control_points(), curve.is_closed()) {
+            (Ok(points), Ok(true)) => rings.push(without_repeat(points)),
+            _ => return Err(Message::new("error.shaft.not_closed")),
+        }
+    }
+    Ok(rings)
 }
 
 /// The top a single shaft gets, for its span text: the typed one, or the top of the slab under

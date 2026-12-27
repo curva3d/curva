@@ -25,7 +25,8 @@ pub fn parse_span(text: &str) -> Option<(f64, f64)> {
     let mut parts = text.split_whitespace();
     let base: f64 = parts.next()?.parse().ok()?;
     let top: f64 = parts.next()?.parse().ok()?;
-    (parts.next().is_none() && base.is_finite() && top.is_finite() && base < top).then_some((base, top))
+    (parts.next().is_none() && base.is_finite() && top.is_finite() && base < top)
+        .then_some((base, top))
 }
 
 /// The user text key of a slab's span: its bottom and top faces in metres, as [`format_span`]
@@ -80,8 +81,9 @@ impl crate::Document {
         self.refresh_opo();
         true
     }
+}
 
-    /// The key of the user text that turns a shaft's plan diagonals off: `0`. Without it they show.
+/// The key of the user text that turns a shaft's plan diagonals off: `0`. Without it they show.
 pub const SHAFT_DIAGONALS_KEY: &str = ".curva.shaft.diagonals";
 
 /// Whether a shaft's plan diagonals show, from its user text. On unless it says `0`.
@@ -135,9 +137,8 @@ pub fn shaft_diagonals(corners: &[curva_kernel::Point]) -> Vec<[curva_kernel::Po
         ];
     }
     let outline: Vec<curva_kernel::Point> = corners.to_vec();
-    let edges: Vec<(curva_kernel::Point, curva_kernel::Point)> = (0..n)
-        .map(|i| (outline[i], outline[(i + 1) % n]))
-        .collect();
+    let edges: Vec<(curva_kernel::Point, curva_kernel::Point)> =
+        (0..n).map(|i| (outline[i], outline[(i + 1) % n])).collect();
     let mut chords: Vec<(f64, [curva_kernel::Point; 2])> = Vec::new();
     for i in 0..n {
         for j in i + 2..n {
@@ -159,10 +160,15 @@ pub fn shaft_diagonals(corners: &[curva_kernel::Point]) -> Vec<[curva_kernel::Po
     chords.into_iter().take(2).map(|(_, pair)| pair).collect()
 }
 
-/// The span of a slab from its built copy: the lowest and highest faces of its solids, in
+impl crate::Document {
+    /// The span of a slab from its built copy: the lowest and highest faces of its solids, in
     /// metres. `None` until the slab is built.
     fn built_span(&self, object: &crate::opo::OpoObject) -> Option<(f64, f64)> {
-        let definition = self.state.blocks.iter().find(|d| Some(d.id) == object.built)?;
+        let definition = self
+            .state
+            .blocks
+            .iter()
+            .find(|d| Some(d.id) == object.built)?;
         let mut span: Option<(f64, f64)> = None;
         for part in &definition.objects {
             let Some((lo, hi)) = part.shape.bounds() else {
@@ -222,10 +228,10 @@ pub fn shaft_diagonals(corners: &[curva_kernel::Point]) -> Vec<[curva_kernel::Po
                 let boxes_meet = (0..2).all(|i| slab_lo[i] <= hi[i] && slab_hi[i] >= lo[i]);
                 let shares_a_point = ring
                     .iter()
-                    .any(|p| crate::hole_links::inside(outline, *p))
+                    .any(|p| crate::hole_links::inside(outline, *p) || on_outline(outline, *p))
                     || outline
                         .iter()
-                        .any(|p| crate::hole_links::inside(ring, *p));
+                        .any(|p| crate::hole_links::inside(ring, *p) || on_outline(ring, *p));
                 boxes_meet
                     && shares_a_point
                     && !crate::hole_links::fits(outline, ring)
@@ -241,29 +247,17 @@ pub fn shaft_diagonals(corners: &[curva_kernel::Point]) -> Vec<[curva_kernel::Po
     /// they are. A slab with no span has no shaft holes.
     pub(crate) fn sync_shaft_holes(&mut self) -> bool {
         let mut any = false;
-        let shafts: Vec<Shaft> = self
-            .state
-            .objects
-            .iter()
-            .filter_map(|o| {
-                let (base, top) = parse_span(o.user_text.get(SHAFT_KEY)?)?;
-                let crate::Shape::Curve(curve) = &o.shape else {
-                    return None;
-                };
-                Some(Shaft {
-                    id: o.id,
-                    ring: crate::hole_links::closed_corners(curve)?,
-                    base,
-                    top,
-                })
-            })
-            .collect();
+        let shafts = shafts_of(self);
         for index in 0..self.state.objects.len() {
             let object = &self.state.objects[index];
             let crate::Shape::Opo(slab) = &object.shape else {
                 continue;
             };
-            let outline = slab.inputs.get(crate::opo::BOUNDARY).cloned().unwrap_or_default();
+            let outline = slab
+                .inputs
+                .get(crate::opo::BOUNDARY)
+                .cloned()
+                .unwrap_or_default();
             let span = object
                 .user_text
                 .get(SLAB_SPAN_KEY)
@@ -272,7 +266,11 @@ pub fn shaft_diagonals(corners: &[curva_kernel::Point]) -> Vec<[curva_kernel::Po
             let previous: Vec<u64> = object
                 .user_text
                 .get(SLAB_SHAFTS_KEY)
-                .map(|text| text.split_whitespace().filter_map(|s| s.parse().ok()).collect())
+                .map(|text| {
+                    text.split_whitespace()
+                        .filter_map(|s| s.parse().ok())
+                        .collect()
+                })
                 .unwrap_or_default();
             let count = (0..)
                 .take_while(|n| slab.inputs.contains_key(&hole_input(*n)))
@@ -302,30 +300,19 @@ pub fn shaft_diagonals(corners: &[curva_kernel::Point]) -> Vec<[curva_kernel::Po
                 .collect();
             entries.extend(desired.iter().map(|s| (Some(s.id), s.ring.clone())));
             let ids: Vec<u64> = desired.iter().map(|s| s.id).collect();
-            let text = ids
-                .iter()
-                .map(u64::to_string)
-                .collect::<Vec<_>>()
-                .join(" ");
-            let was = object.user_text.get(SLAB_SHAFTS_KEY).cloned().unwrap_or_default();
+            let text = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(" ");
+            let was = object
+                .user_text
+                .get(SLAB_SHAFTS_KEY)
+                .cloned()
+                .unwrap_or_default();
             if entries == old && text == was {
                 continue;
             }
             any = true;
             let object = std::sync::Arc::make_mut(&mut self.state.objects[index]);
             if let crate::Shape::Opo(slab) = &mut object.shape {
-                for n in 0..count {
-                    slab.inputs.remove(&hole_input(n));
-                }
-                for (n, (_, ring)) in entries.iter().enumerate() {
-                    slab.inputs.insert(hole_input(n), ring.clone());
-                }
-                let links: Vec<Option<u64>> = entries.iter().map(|(link, _)| *link).collect();
-                slab.hole_curves = if links.iter().all(Option::is_none) {
-                    Vec::new()
-                } else {
-                    links
-                };
+                write_holes(slab, count, &entries);
             }
             if text.is_empty() {
                 object.user_text.remove(SLAB_SHAFTS_KEY);
@@ -418,6 +405,61 @@ mod document_tests {
     }
 }
 
+/// Whether plan point `p` lies on an edge of the closed outline `poly`, to within a micrometre.
+fn on_outline(poly: &[curva_kernel::Point], p: curva_kernel::Point) -> bool {
+    const TOLERANCE: f64 = 1e-6;
+    (0..poly.len()).any(|i| {
+        let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
+        let length = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
+        let across = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+        length > 0.0
+            && across.abs() <= TOLERANCE * length
+            && (0..2)
+                .all(|k| p[k] >= a[k].min(b[k]) - TOLERANCE && p[k] <= a[k].max(b[k]) + TOLERANCE)
+    })
+}
+
+/// The shafts of a document: each closed curve marked with a valid span, with its corners.
+fn shafts_of(doc: &crate::Document) -> Vec<Shaft> {
+    doc.state
+        .objects
+        .iter()
+        .filter_map(|o| {
+            let (base, top) = parse_span(o.user_text.get(SHAFT_KEY)?)?;
+            let crate::Shape::Curve(curve) = &o.shape else {
+                return None;
+            };
+            Some(Shaft {
+                id: o.id,
+                ring: crate::hole_links::closed_corners(curve)?,
+                base,
+                top,
+            })
+        })
+        .collect()
+}
+
+/// Replaces the first `count` holes of `slab` with `entries`: each hole's link to its curve, and
+/// its outline. The links are kept only when one of them is set.
+fn write_holes(
+    slab: &mut crate::opo::OpoObject,
+    count: usize,
+    entries: &[(Option<u64>, Vec<curva_kernel::Point>)],
+) {
+    for n in 0..count {
+        slab.inputs.remove(&hole_input(n));
+    }
+    for (n, (_, ring)) in entries.iter().enumerate() {
+        slab.inputs.insert(hole_input(n), ring.clone());
+    }
+    let links: Vec<Option<u64>> = entries.iter().map(|(link, _)| *link).collect();
+    slab.hole_curves = if links.iter().all(Option::is_none) {
+        Vec::new()
+    } else {
+        links
+    };
+}
+
 /// The lowest and highest corners of `points` in plan, or `None` when there are none.
 fn bounds_of(points: &[curva_kernel::Point]) -> Option<(curva_kernel::Point, curva_kernel::Point)> {
     let first = *points.first()?;
@@ -453,9 +495,8 @@ mod diagonal_tests {
         assert_eq!(lines[0], [corners[0], corners[2]]);
         assert_eq!(lines[1], [corners[1], corners[3]]);
         // Each diagonal of a 2 m square is 2 * sqrt(2) m long.
-        let length = |l: &[[f64; 3]; 2]| {
-            ((l[1][0] - l[0][0]).powi(2) + (l[1][1] - l[0][1]).powi(2)).sqrt()
-        };
+        let length =
+            |l: &[[f64; 3]; 2]| ((l[1][0] - l[0][0]).powi(2) + (l[1][1] - l[0][1]).powi(2)).sqrt();
         assert!(close(length(&lines[0]), 2.0 * 2f64.sqrt()));
     }
 
@@ -496,7 +537,8 @@ mod diagonal_tests {
         let lines = shaft_diagonals(&corners);
         assert_eq!(lines.len(), 2);
         for line in &lines {
-            let len = ((line[1][0] - line[0][0]).powi(2) + (line[1][1] - line[0][1]).powi(2)).sqrt();
+            let len =
+                ((line[1][0] - line[0][0]).powi(2) + (line[1][1] - line[0][1]).powi(2)).sqrt();
             assert!(close(len, 2.0));
         }
     }
