@@ -310,6 +310,7 @@ pub(super) fn detail(r: &mut Reader<'_>) -> Result<Detail> {
     let boundary = nurbs_curve(&mut outline)?;
     let ratio = if minor >= 1 { body.f64()? } else { 0.0 };
     Ok(Detail {
+        crop: None,
         view,
         boundary,
         ratio,

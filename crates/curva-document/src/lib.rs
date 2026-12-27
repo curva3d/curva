@@ -81,7 +81,8 @@ pub mod spaces;
 pub mod template;
 mod unsaved;
 mod views;
-pub use views::{SavedCPlane, SavedView, views_for_viewports};
+pub mod view_crop;
+pub use views::{SavedCPlane, SavedView, ViewCrop, views_for_viewports};
 
 pub use history::{
     ExtrudeOptions, HatchOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe,
