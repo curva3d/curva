@@ -2,8 +2,10 @@
 //! the wall's style, height and level, and the doors and windows that keep to the piece their
 //! centre lies on. Used by `Split` and `Trim`.
 
+use curva_architecture::doors::{self, DoorSize};
 use curva_architecture::wall_cut::{Piece, cut_path, place_openings};
 use curva_architecture::walls::WALL_TYPE;
+use curva_architecture::windows::{self, WINDOW_TYPE};
 use curva_document::Document;
 use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::{Curve, KernelError, Point};
@@ -115,10 +117,15 @@ pub(crate) fn cut_wall(
     if pieces.len() < 2 {
         return Ok(None);
     }
-    let openings: Vec<(u64, f64)> = doc
+    let unit = doc.state().unit.millimetres();
+    let openings: Vec<(u64, f64, f64)> = doc
         .hosted_by(wall)
         .into_iter()
-        .filter_map(|door| Some((door, doc.opo_object(door)?.host?.distance)))
+        .filter_map(|door| {
+            let item = doc.opo_object(door)?;
+            let host = item.host?;
+            Some((door, host.distance, half_width(item, unit)))
+        })
         .collect();
     Ok(Some(Cut {
         rehost: place_openings(&pieces, &openings),
@@ -127,6 +134,19 @@ pub(crate) fn cut_wall(
             .map(|piece| piece_object(object, piece))
             .collect(),
     }))
+}
+
+/// Half the width of an opening in the model's unit: its own width, or the fit width of its type
+/// when it has none, as the door-fit check takes it.
+fn half_width(item: &OpoObject, unit: f64) -> f64 {
+    let fallback = match item.opo_type.as_str() {
+        WINDOW_TYPE => windows::FIT_WIDTH_MM,
+        _ => doors::FIT_WIDTH_MM,
+    };
+    let width = DoorSize::of(&item.opo_type, &item.values)
+        .width
+        .unwrap_or(fallback);
+    width / unit / 2.0
 }
 
 /// A wall object for one piece: the wall's own settings and level, on the piece's path.

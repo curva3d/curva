@@ -90,20 +90,31 @@ pub fn cut_path(path: &[Point], cuts: &[f64]) -> Vec<Piece> {
         .collect()
 }
 
-/// Gives each opening, by id and its distance along the whole path, to the piece holding its
-/// centre. A piece holds distances from its start up to, not including, its end; the last piece
-/// also holds its own end, so an opening at the far end is kept. The new distance is measured from
-/// the start of that piece. An opening outside every piece is left out.
+/// Gives each opening, by id, its distance along the whole path and its half width, to the piece
+/// holding its centre. A piece holds distances from its start up to, not including, its end; the
+/// last piece also holds its own end, so an opening at the far end is kept. The new distance is
+/// measured from the start of that piece. An opening whose width would run past either end of its
+/// piece slides fully into it, so that it lies inside the piece; a piece too short to take its
+/// width keeps the centre where it was. An opening outside every piece is left out.
 #[must_use]
-pub fn place_openings(pieces: &[Piece], openings: &[(u64, f64)]) -> Vec<(usize, u64, f64)> {
+pub fn place_openings(pieces: &[Piece], openings: &[(u64, f64, f64)]) -> Vec<(usize, u64, f64)> {
     let last = pieces.len().saturating_sub(1);
     openings
         .iter()
-        .filter_map(|&(id, distance)| {
+        .filter_map(|&(id, distance, half)| {
             pieces.iter().enumerate().find_map(|(i, piece)| {
                 let holds = distance >= piece.from
                     && (distance < piece.to || (i == last && distance <= piece.to));
-                holds.then(|| (i, id, distance - piece.from))
+                holds.then(|| {
+                    let local = distance - piece.from;
+                    let length = piece.to - piece.from;
+                    let fitted = if length >= 2.0 * half {
+                        local.clamp(half, length - half)
+                    } else {
+                        local
+                    };
+                    (i, id, fitted)
+                })
             })
         })
         .collect()
@@ -128,7 +139,7 @@ mod tests {
     #[test]
     fn doors_centred_at_1000_and_5000_go_to_the_first_and_last_piece_at_their_own_distances() {
         let pieces = cut_path(&line(6000.0), &[2000.0, 3500.0]);
-        let placed = place_openings(&pieces, &[(10, 1000.0), (11, 5000.0)]);
+        let placed = place_openings(&pieces, &[(10, 1000.0, 0.0), (11, 5000.0, 0.0)]);
         assert_eq!(placed, vec![(0, 10, 1000.0), (2, 11, 1500.0)]);
     }
 
@@ -157,7 +168,19 @@ mod tests {
     #[test]
     fn an_opening_at_the_cut_belongs_to_the_piece_it_starts() {
         let pieces = cut_path(&line(6000.0), &[2000.0]);
-        let placed = place_openings(&pieces, &[(7, 2000.0)]);
+        let placed = place_openings(&pieces, &[(7, 2000.0, 0.0)]);
         assert_eq!(placed, vec![(1, 7, 0.0)]);
+    }
+
+    #[test]
+    fn a_door_that_would_overhang_the_cut_slides_fully_into_its_piece() {
+        // Pieces 2000..3500 and 3500..6000. A 900 wide door (half 450) centred at 3450 would run
+        // to 3900, past the cut at 3500: it slides to end at the cut, centred at 1050 in its piece.
+        let pieces = cut_path(&line(6000.0), &[2000.0, 3500.0]);
+        let placed = place_openings(&pieces, &[(9, 3450.0, 450.0)]);
+        assert_eq!(placed, vec![(1, 9, 1050.0)]);
+        // The same door near the start of the same piece slides the other way, to 450.
+        let placed = place_openings(&pieces, &[(9, 2050.0, 450.0)]);
+        assert_eq!(placed, vec![(1, 9, 450.0)]);
     }
 }
