@@ -425,3 +425,16 @@ fn a_slab_aligned_by_its_bottom_at_3000_stops_the_column_at_3000() {
         column_top(&doc)
     );
 }
+
+#[test]
+fn a_column_takes_an_insert_mark_only_when_one_is_chosen() {
+    let mut doc = Document::default();
+    run(&mut doc, &["column", "InsertMark", "Cross", "0,0"]);
+    let column = members(&doc, "IfcColumn").remove(0);
+    assert_eq!(column.values["insert_mark"], "cross");
+
+    let mut plain = Document::default();
+    run(&mut plain, &["column", "0,0"]);
+    let column = members(&plain, "IfcColumn").remove(0);
+    assert!(!column.values.contains_key("insert_mark"));
+}

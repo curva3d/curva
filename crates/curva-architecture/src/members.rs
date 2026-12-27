@@ -210,7 +210,11 @@ fn rebuild(
         .into_iter()
         .map(curva_document::Shape::Body)
         .collect();
-    let plan = (kind == Kind::Beam).then(|| beam_plan(&shapes));
+    let plan = if kind == Kind::Beam {
+        Some(beam_plan(&shapes))
+    } else {
+        column_plan(&shapes, path[0], &values, unit)
+    };
     Ok(curva_document::opo::Rebuilt {
         object: id,
         key,
@@ -255,6 +259,53 @@ fn beam_plan(shapes: &[curva_document::Shape]) -> PlanData {
         curves,
         ..PlanData::default()
     }
+}
+
+/// A column's plan when it has an insert mark: its outline in plan, as a beam's, and the mark at its
+/// insert point. A column with no mark has no plan of its own. The sections are stored in metres,
+/// and the mark reaches three quarters of the larger side out, in the model's unit.
+fn column_plan(
+    shapes: &[curva_document::Shape],
+    at: Point,
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Option<PlanData> {
+    let mark = values.get("insert_mark")?.as_str()?;
+    let width = values.get("width").and_then(Value::as_f64).unwrap_or(0.0);
+    let depth = values.get("depth").and_then(Value::as_f64).unwrap_or(0.0);
+    let reach = 0.75 * width.max(depth) * 1000.0 / unit;
+    let (x, y) = (at[0], at[1]);
+    let p = |dx: f64, dy: f64| [x + dx, y + dy, 0.0];
+    let lines = |pairs: [(Point, Point); 2]| -> Vec<curva_kernel::Curve> {
+        pairs
+            .into_iter()
+            .filter_map(|(a, b)| curva_kernel::Curve::line(a, b).ok())
+            .collect()
+    };
+    let marks = match mark {
+        "axes" => lines([
+            (p(-reach, 0.0), p(reach, 0.0)),
+            (p(0.0, -reach), p(0.0, reach)),
+        ]),
+        "cross" => lines([
+            (p(-reach, -reach), p(reach, reach)),
+            (p(-reach, reach), p(reach, -reach)),
+        ]),
+        "circle" => curva_kernel::Curve::circle([x, y, 0.0], reach)
+            .ok()
+            .into_iter()
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut plan = beam_plan(shapes);
+    plan.curves.extend(marks.into_iter().map(|curve| PlanCurve {
+        curve,
+        role: PlanRole::Projected,
+        category: "column".to_owned(),
+        level: Level::Medium,
+        hatch: None,
+    }));
+    Some(plan)
 }
 
 /// The convex hull of plan points, counter-clockwise, each corner once.
@@ -511,5 +562,40 @@ mod tests {
     fn a_hull_of_a_square_with_a_point_inside_is_its_four_corners() {
         let square = vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0], [1.0, 1.0]];
         assert_eq!(hull(square).len(), 4);
+    }
+}
+
+#[cfg(test)]
+mod column_plan_tests {
+    use super::column_plan;
+    use serde_json::{Map, Value, json};
+
+    fn values(mark: &str) -> Map<String, Value> {
+        let mut values = Map::new();
+        values.insert("width".into(), json!(0.3));
+        values.insert("depth".into(), json!(0.3));
+        values.insert("insert_mark".into(), json!(mark));
+        values
+    }
+
+    #[test]
+    fn a_column_without_a_mark_has_no_plan_of_its_own() {
+        let mut values = values("axes");
+        values.remove("insert_mark");
+        assert!(column_plan(&[], [0.0; 3], &values, 1.0).is_none());
+    }
+
+    #[test]
+    fn an_axes_mark_is_two_lines_through_the_insert_point() {
+        let plan = column_plan(&[], [1000.0, 2000.0, 0.0], &values("axes"), 1.0).expect("a plan");
+        assert_eq!(plan.curves.len(), 2);
+    }
+
+    #[test]
+    fn a_cross_mark_is_two_diagonals_and_a_circle_mark_is_one_circle() {
+        let cross = column_plan(&[], [0.0; 3], &values("cross"), 1.0).expect("a plan");
+        assert_eq!(cross.curves.len(), 2);
+        let circle = column_plan(&[], [0.0; 3], &values("circle"), 1.0).expect("a plan");
+        assert_eq!(circle.curves.len(), 1);
     }
 }

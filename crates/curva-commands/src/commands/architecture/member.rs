@@ -33,6 +33,9 @@ const COVERED: &str = "Covered";
 const EXTENSION: &str = "Extension";
 const OFFSET_X: &str = "OffsetX";
 const OFFSET_Y: &str = "OffsetY";
+/// The mark drawn at a column's insert point in plan, and the marks it can take. `None` draws none.
+const MARK: &str = "InsertMark";
+const MARKS: [&str; 4] = ["None", "Axes", "Cross", "Circle"];
 
 /// The profiles, as the command names them, with OPO's own name for each.
 const PROFILES: [(&str, &str); 5] = [
@@ -85,6 +88,7 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::toggle(COVERED, false),
     OptionDef::distance(EXTENSION, 0.0, true),
+    OptionDef::name(MARK, "None"),
     OptionDef::undo(),
 ];
 
@@ -146,6 +150,7 @@ fn stored_values(cx: &Context<'_>, sec: &Section) -> serde_json::Map<String, ser
 /// The profile and justification choices, for the options that have a list.
 pub(super) fn choices(option: &str) -> Option<Vec<String>> {
     match option {
+        MARK => Some(MARKS.iter().map(|name| (*name).to_owned()).collect()),
         PROFILE => Some(PROFILES.iter().map(|(n, _)| (*n).to_owned()).collect()),
         JUSTIFICATION => Some(
             JUSTIFICATIONS
@@ -265,6 +270,7 @@ impl Recipe for Column {
             LOAD_BEARING,
             COVERED,
             EXTENSION,
+            MARK,
             "Undo",
             MIRROR,
         ];
@@ -365,6 +371,12 @@ impl Recipe for Column {
         }
         let mut column = OpoObject::new(COLUMN_TYPE).with_input(PATH, vec![base, top]);
         column.values = values;
+        let mark = cx.name(MARK).to_lowercase();
+        if mark != "none" {
+            column
+                .values
+                .insert("insert_mark".into(), serde_json::Value::String(mark));
+        }
         column.cover = cover;
         column.level = level.map(|l| OnLevel {
             id: l.id,
