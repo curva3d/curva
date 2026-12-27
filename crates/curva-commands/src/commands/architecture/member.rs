@@ -255,22 +255,11 @@ impl Recipe for Column {
         }
         .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         if cx.previewing {
-            // The plan outline of the column, as a curve, so the preview shows in plan too. The
-            // section's width and depth are in millimetres; the outline is in the model's unit.
-            let (w, d) = (sec.width / unit / 2.0, sec.depth / unit / 2.0);
-            let (x, y) = (base[0], base[1]);
-            let outline = Curve::polyline(
-                vec![
-                    [x - w, y - d, base[2]],
-                    [x + w, y - d, base[2]],
-                    [x + w, y + d, base[2]],
-                    [x - w, y + d, base[2]],
-                ],
-                true,
-            )
-            .ok();
+            // The plan outline of the column: the outline of its built solids, so the preview shows
+            // the real section, its notch and its holes, as the placed column does.
             let mut add: Vec<Shape> = solids.into_iter().map(Shape::Body).collect();
-            add.extend(outline.map(Shape::Curve));
+            let outline = curva_architecture::members::outline_curves(&add);
+            add.extend(outline.into_iter().map(Shape::Curve));
             return Ok(Made {
                 add,
                 ..Made::default()

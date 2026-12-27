@@ -271,6 +271,13 @@ fn rebuild(
     })
 }
 
+/// The plan outline of built solids, as curves at plan height: the same outline a placed member
+/// is drawn with, so a preview shows the real section, its notch and its holes.
+#[must_use]
+pub fn outline_curves(shapes: &[curva_document::Shape]) -> Vec<Curve> {
+    beam_plan(shapes).curves.into_iter().map(|c| c.curve).collect()
+}
+
 /// A beam's or column's plan lines: the outline of its built solids seen from above, the union of
 /// the projections of their triangles, so an L-shaped or hollow section keeps its real outline and
 /// its holes. A column with no mark has no plan of its own.
