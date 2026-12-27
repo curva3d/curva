@@ -8,8 +8,7 @@ use curva_document::units;
 impl Curva {
     /// The icon of what the object is, beside its name in a list.
     pub(super) fn object_icon(&self, id: u64) -> &'static str {
-        let objects = &self.doc.state().objects;
-        match objects.iter().find(|o| o.id == id).map(|o| &o.shape) {
+        match self.doc.state().object(id).map(|o| &o.shape) {
             Some(Shape::Curve(_)) | None => "curve",
             Some(Shape::Annotation(_)) => "dim",
             Some(Shape::Opo(opo)) => match opo.opo_type.as_str() {
@@ -24,7 +23,7 @@ impl Curva {
 
     /// What the object is, with its name if it has one: "Closed curve", "Wall · Party wall".
     pub(super) fn object_title(&self, id: u64) -> String {
-        let Some(object) = self.doc.state().objects.iter().find(|o| o.id == id) else {
+        let Some(object) = self.doc.state().object(id) else {
             return String::new();
         };
         let key = match &object.shape {
@@ -72,7 +71,7 @@ impl Curva {
     /// The properties only the one selected object `only` has: a text's or a dimension's, a
     /// block instance's definition, a curve's length, a solid's volume or a surface's area.
     pub(super) fn shape_properties(&mut self, ui: &mut egui::Ui, only: u64) {
-        let Some(object) = self.doc.state().objects.iter().find(|o| o.id == only) else {
+        let Some(object) = self.doc.state().object(only) else {
             return;
         };
         match &object.shape {
@@ -124,8 +123,7 @@ impl Curva {
     /// The volume or area of the body of object `id`, and, when it is live, how many objects it
     /// is made from.
     fn body_properties(&mut self, ui: &mut egui::Ui, id: u64) {
-        let objects = &self.doc.state().objects;
-        let Some(object) = objects.iter().find(|o| o.id == id).cloned() else {
+        let Some(object) = self.doc.state().object(id).map(|o| o.as_ref().clone()) else {
             return;
         };
         if object.live.is_some() {
