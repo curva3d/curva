@@ -71,6 +71,9 @@ mod tests {
         run(&mut doc, &["intersect"]);
         let made = doc.state().objects.len() - 3;
         assert!(made > 0, "the two overlapping boxes must still meet");
-        assert!(t.elapsed().as_secs() < 30, "apart boxes must not cost a body test");
+        assert!(
+            t.elapsed().as_secs() < 30,
+            "apart boxes must not cost a body test"
+        );
     }
 }
