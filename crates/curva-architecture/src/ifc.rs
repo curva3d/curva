@@ -212,6 +212,7 @@ fn exported(doc: &Document) -> Exported {
                 description: doc.state().layer_path(object.layer),
                 body: body.clone(),
                 to_mm: unit,
+                entity: None,
             }),
             Shape::Opo(o) => left_out.push(format!(
                 "object {id}: OPO type \"{}\" is not a wall, slab, door or window, so it is left out",
@@ -319,7 +320,16 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
     )?;
     let state = doc.state();
     let unit = state.unit.millimetres();
-    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs, proxies, members);
+    let file = crate::ifc_storeys::file(
+        &state.levels,
+        unit,
+        built,
+        &runs,
+        &on,
+        slabs,
+        proxies,
+        members,
+    );
     Ok(Export {
         bytes: file.into_bytes(),
         left_out,

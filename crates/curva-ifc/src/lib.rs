@@ -10,6 +10,7 @@
 
 mod contexts;
 mod guid;
+pub mod kinds;
 mod layers;
 mod member;
 mod profile;

@@ -116,6 +116,9 @@ pub struct Proxy {
     pub body: Body,
     /// Millimetres per model unit.
     pub to_mm: f64,
+    /// The IFC entity it is written as, such as `IFCROOF` for a roof (see [`crate::kinds`]); `None`
+    /// writes an IfcBuildingElementProxy.
+    pub entity: Option<&'static str>,
 }
 
 /// Writes each proxy into a storey at `placement` and returns the ids of those written. A body
@@ -135,8 +138,9 @@ pub(crate) fn write_proxies(
         let at = product_placement(w, placement, [0.0; 3]);
         let shape = product_definition(w, &[rep]);
         let g = ids.next();
+        let entity = proxy.entity.unwrap_or("IFCBUILDINGELEMENTPROXY");
         let id = w.add(
-            "IFCBUILDINGELEMENTPROXY",
+            entity,
             &[
                 Arg::Text(g),
                 Arg::Nil,
