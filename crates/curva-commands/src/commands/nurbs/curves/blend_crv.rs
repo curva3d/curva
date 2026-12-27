@@ -60,7 +60,7 @@ impl Recipe for BlendCrv {
             return Ok(Made::default());
         };
         let reach = on_curve(cx.doc.state().unit);
-        let (Some((a_id, a)), Some((b_id, b))) = (
+        let (Some((_, a)), Some((_, b))) = (
             curve_at(cx.doc, at_a, reach).map_err(|e| failed(&e))?,
             curve_at(cx.doc, at_b, reach).map_err(|e| failed(&e))?,
         ) else {
