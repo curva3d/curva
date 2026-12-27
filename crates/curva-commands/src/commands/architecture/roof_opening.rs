@@ -131,10 +131,19 @@ impl Recipe for RoofOpening {
             let Some(&point) = points.get(1) else {
                 return Ok(Made::default());
             };
-            let Some(n) = holes.iter().position(|hole| contains(hole, point)) else {
-                return Err(Message::new("error.roofopening.nohole"));
-            };
-            holes.remove(n);
+            // A point in a vertical opening or in a square cut takes that one away.
+            match (
+                holes.iter().position(|hole| contains(hole, point)),
+                squares.iter().position(|cut| contains(cut, point)),
+            ) {
+                (Some(n), _) => {
+                    holes.remove(n);
+                }
+                (None, Some(n)) => {
+                    squares.remove(n);
+                }
+                (None, None) => return Err(Message::new("error.roofopening.nohole")),
+            }
         } else if cx.mode == Some(CURVES) {
             for &curve in objects(cx, 1) {
                 let opening = cx
@@ -148,7 +157,9 @@ impl Recipe for RoofOpening {
                 let Some(opening) = opening else {
                     return Err(Message::new("error.roof.closed"));
                 };
-                if !fits(&outline, &holes, &opening) {
+                // A new opening, vertical or square, must clear the vertical openings and the square cuts alike.
+                let taken: Vec<Vec<Point>> = holes.iter().chain(squares.iter()).cloned().collect();
+                if !fits(&outline, &taken, &opening) {
                     return Err(Message::new("error.roofopening.crosses"));
                 }
                 if square {
@@ -463,5 +474,81 @@ mod tests {
         let roofs = roof_objects(&doc);
         assert_eq!(roofs[0].0, id);
         assert!(!roofs[0].1.inputs.contains_key(&roof_square::key(0)));
+    }
+
+    /// A point in a square cut takes the square away, and the roof keeps its id; its vertical openings stay.
+    #[test]
+    fn a_point_in_a_square_cut_removes_the_square_and_the_roof_keeps_its_id() {
+        let mut doc = Document::default();
+        let id = a_shed_roof_at_30_degrees(&mut doc);
+        run(&mut doc, &["rectangle", "2500,2000", "3500,3000"]);
+        let curves: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|&o| o != id)
+            .collect();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "roofopening");
+        processor.submit(&mut doc, "cut");
+        processor.submit(&mut doc, "square");
+        processor.submit(&mut doc, "curves");
+        processor.submit(&mut doc, "4000,3000");
+        doc.select(&curves);
+        processor.submit(&mut doc, "");
+        processor.submit(&mut doc, "remove");
+        processor.submit(&mut doc, "3000,2500");
+        processor.submit(&mut doc, "3000,2500");
+        let roofs = roof_objects(&doc);
+        assert_eq!(roofs[0].0, id, "the roof keeps its id");
+        assert!(
+            !roofs[0].1.inputs.contains_key(&roof_square::key(0)),
+            "the square cut is taken away"
+        );
+    }
+
+    /// A vertical opening that crosses a square cut is refused, and the roof is left with only its square.
+    #[test]
+    fn a_vertical_opening_across_a_square_cut_is_refused() {
+        let mut doc = Document::default();
+        let id = a_shed_roof_at_30_degrees(&mut doc);
+        run(&mut doc, &["rectangle", "2500,2000", "3500,3000"]);
+        let curves: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|&o| o != id)
+            .collect();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "roofopening");
+        processor.submit(&mut doc, "cut");
+        processor.submit(&mut doc, "square");
+        processor.submit(&mut doc, "curves");
+        processor.submit(&mut doc, "4000,3000");
+        doc.select(&curves);
+        processor.submit(&mut doc, "");
+        run(&mut doc, &["rectangle", "3000,2500", "4000,3500"]);
+        let across: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|&o| o != id && !curves.contains(&o))
+            .collect();
+        processor.submit(&mut doc, "roofopening");
+        processor.submit(&mut doc, "cut");
+        processor.submit(&mut doc, "vertical");
+        processor.submit(&mut doc, "curves");
+        processor.submit(&mut doc, "4000,3000");
+        doc.select(&across);
+        processor.submit(&mut doc, "");
+        let roofs = roof_objects(&doc);
+        assert_eq!(roofs[0].0, id, "the roof keeps its id");
+        assert!(
+            !roofs[0].1.inputs.contains_key("hole 0"),
+            "a vertical opening across the square is refused"
+        );
     }
 }
