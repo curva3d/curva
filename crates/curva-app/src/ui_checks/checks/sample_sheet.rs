@@ -144,12 +144,14 @@ fn write_outputs(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<St
     let sheets: Vec<u64> = run.ids.iter().skip(2).copied().collect();
     let pdf = run.folder.join("sample-sheet.pdf");
     c.print(&curva_commands::PrintJob {
+        changed_only: false,
         layouts: sheets.clone(),
         colour: curva_commands::JobColour::Colour,
         output: Default::default(),
         to: curva_commands::PrintTo::Pdf(pdf.display().to_string()),
     });
     c.print(&curva_commands::PrintJob {
+        changed_only: false,
         layouts: sheets.clone(),
         colour: curva_commands::JobColour::Grey,
         output: Default::default(),
@@ -162,6 +164,7 @@ fn write_outputs(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<St
     });
     let a1 = curva_document::layouts::paper_size("A1").ok_or("no A1 paper")?;
     c.print(&curva_commands::PrintJob {
+        changed_only: false,
         layouts: sheets.clone(),
         colour: curva_commands::JobColour::Colour,
         output: curva_commands::PrintOutput {

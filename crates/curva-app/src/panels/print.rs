@@ -31,10 +31,21 @@ pub(crate) struct PrintPanel {
     each_sheet: bool,
     /// Whether only the ticked sheets changed since they were last printed are printed.
     changed_only: bool,
+    /// How many ticked sheets have changed, as the Changed only switch shows it, counted when the
+    /// panel's choices or the document's undo history last changed.
+    changed: Option<ChangedCount>,
     /// How many files the job waiting for an answer would replace in its folder, and the job.
     confirming: Option<(usize, PrintJob)>,
     /// The page preview, built once on another thread and kept while nothing changes.
     preview: super::print_preview::Preview,
+}
+
+/// The changed sheets counted, with the choices and the undo history they were counted at.
+struct ChangedCount {
+    /// The ticked sheets, colour, paper, line widths, Changed only, and the undo mark.
+    at: (Vec<u64>, JobColour, Option<usize>, bool, bool, usize),
+    /// How many of the ticked sheets have changed.
+    count: usize,
 }
 
 impl PrintPanel {
@@ -223,19 +234,35 @@ impl Curva {
         let scale = first_scale(&self.doc, chosen, panel.paper);
         print_choices(ui, panel, &say, scale);
         let chosen = panel.chosen.clone().unwrap_or_default();
-        let printing: Vec<u64> = if panel.changed_only {
-            chosen
-                .iter()
-                .copied()
-                .filter(|id| self.doc.sheet_changed_since_print(*id))
-                .collect()
-        } else {
-            chosen.clone()
-        };
+        let output = panel.output();
+        if panel.changed_only {
+            // Counted once, and again only when the choices or the undo history change.
+            let at = (
+                chosen.clone(),
+                panel.colour,
+                panel.paper,
+                panel.keep_widths,
+                panel.changed_only,
+                self.doc.undo_mark(),
+            );
+            if panel.changed.as_ref().is_none_or(|known| known.at != at) {
+                let colour = crate::printing::print_colour(panel.colour);
+                let count =
+                    crate::printing::changed_sheets(&self.doc, &chosen, colour, output).len();
+                panel.changed = Some(ChangedCount { at, count });
+            }
+            let count = panel.changed.as_ref().map_or(0, |known| known.count);
+            let shown = self.text.render(&Message::with(
+                "ui.print.changed_count",
+                vec![count.to_string()],
+            ));
+            ui.weak(shown);
+        }
         let job = PrintJob {
-            layouts: printing.clone(),
+            layouts: chosen.clone(),
             colour: panel.colour,
-            output: panel.output(),
+            output,
+            changed_only: panel.changed_only,
             to: if panel.printer {
                 PrintTo::Printer
             } else if panel.each_sheet {
@@ -245,9 +272,11 @@ impl Curva {
             },
         };
         let busy = panel.saving.is_some();
+        // Go is offered whenever sheets are ticked: with Changed only, a print with nothing
+        // changed says so, rather than the count being trusted to disable it.
         let go = ui
             .add_enabled(
-                !printing.is_empty() && !busy,
+                !chosen.is_empty() && !busy,
                 egui::Button::new(say("ui.print.go")),
             )
             .clicked();
@@ -285,9 +314,6 @@ impl Curva {
         chosen: &[u64],
     ) {
         if go {
-            for id in &job.layouts {
-                self.doc.mark_sheet_printed(*id);
-            }
             if job.to == PrintTo::Printer {
                 self.print(&job);
             } else {
@@ -299,6 +325,7 @@ impl Curva {
                 layouts: chosen.to_vec(),
                 colour,
                 output: Default::default(),
+                changed_only: false,
                 to: PrintTo::Sheets(String::new()),
             };
             self.ask_where_to_save(drawing, chosen);
@@ -366,7 +393,14 @@ impl Curva {
     /// Prints each sheet as its own file in the folder, after one question if any file would be
     /// replaced.
     pub(crate) fn each_sheet_folder(&mut self, mut job: PrintJob, folder: PathBuf) {
-        let names = self.sheet_pdf_names(&job.layouts);
+        // Only the sheets that will print are named, so a clash counts just those files.
+        let printing = if job.changed_only {
+            let colour = crate::printing::print_colour(job.colour);
+            crate::printing::changed_sheets(&self.doc, &job.layouts, colour, job.output)
+        } else {
+            job.layouts.clone()
+        };
+        let names = self.sheet_pdf_names(&printing);
         let clashes = names
             .iter()
             .filter(|name| folder.join(format!("{name}.pdf")).exists())

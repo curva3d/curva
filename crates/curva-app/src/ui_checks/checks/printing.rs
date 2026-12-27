@@ -175,6 +175,7 @@ fn print_to_pdf(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<Str
 fn pdf_of(c: &mut Curva, run: &UiChecks, name: &str, layouts: Vec<u64>) -> Result<String, String> {
     let path = run.folder.join(name);
     c.print(&curva_commands::PrintJob {
+        changed_only: false,
         layouts,
         colour: curva_commands::JobColour::Colour,
         output: Default::default(),

@@ -15,8 +15,18 @@ impl Curva {
         let fields = curva_document::fields::FieldContext::now(self.doc.path());
         let colour = print_colour(job.colour);
         let mut drawings = Vec::new();
+        // Each page drawn, with the fingerprint it prints under, in the same order.
+        let mut stamps: Vec<(u64, u64)> = Vec::new();
         let mut skipped = 0;
         for id in &job.layouts {
+            let Some(fingerprint) = sheet_fingerprint(&self.doc, *id, colour, job.output) else {
+                skipped += 1;
+                continue;
+            };
+            // Changed only leaves out a sheet whose page is as its last print recorded it.
+            if job.changed_only && !self.doc.print_fingerprint_differs(*id, fingerprint) {
+                continue;
+            }
             let left_out = self.doc.details_left_out(*id);
             if left_out > 0 {
                 let line = self.text.render(&Message::with(
@@ -26,7 +36,10 @@ impl Curva {
                 self.processor.note(line);
             }
             match curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour) {
-                Some(drawing) => drawings.push((self.sheet_file_name(*id), drawing)),
+                Some(drawing) => {
+                    drawings.push((self.sheet_file_name(*id), drawing));
+                    stamps.push((*id, fingerprint));
+                }
                 None => skipped += 1,
             }
         }
@@ -53,7 +66,7 @@ impl Curva {
         let printer = formats.all().iter().find_map(|f| f.print);
         let report = match &job.to {
             PrintTo::Svg(path) => match formats.all().iter().find_map(|f| f.drawing) {
-                Some(write) => save(write, &pages, path, &info),
+                Some(write) => done_message(save(write, &pages, path, &info)),
                 None => Message::new("error.print_no_format"),
             },
             PrintTo::Sheets(path) => match self.write_sheets_file(job, path, &fields, colour) {
@@ -61,20 +74,40 @@ impl Curva {
                 Err(error) => failed(error),
             },
             PrintTo::Pdf(path) => match printer {
-                Some(write) => save(write, &pages, path, &info),
+                Some(write) => {
+                    done_message(save_pdf(&mut self.doc, write, &pages, path, &info, &stamps))
+                }
                 None => Message::new("error.print_no_format"),
             },
             PrintTo::PdfEachSheet(folder) => match printer {
-                Some(write) => match write_each_sheet(write, &names, &pages, folder, &info) {
-                    Ok(count) => {
-                        Message::with("done.print_each", vec![count.to_string(), folder.clone()])
+                Some(write) => {
+                    let mut written = Vec::new();
+                    let result =
+                        write_each_sheet(write, &names, &pages, folder, &info, &mut written);
+                    // Only the sheets whose PDFs were written are recorded, even when a later one failed.
+                    let picked: Vec<(u64, u64)> = written
+                        .iter()
+                        .filter_map(|index| stamps.get(*index).copied())
+                        .collect();
+                    record_printed(&mut self.doc, &picked);
+                    match result {
+                        Ok(count) => Message::with(
+                            "done.print_each",
+                            vec![count.to_string(), folder.clone()],
+                        ),
+                        Err(error) => write_failure(&error),
                     }
-                    Err(error) => write_failure(&error),
-                },
+                }
                 None => Message::new("error.print_no_format"),
             },
             PrintTo::Printer => match printer {
-                Some(write) => print_to_printer(write, &pages, &info),
+                Some(write) => match print_to_printer(write, &pages, &info) {
+                    Ok(message) => {
+                        record_printed(&mut self.doc, &stamps);
+                        message
+                    }
+                    Err(message) => message,
+                },
                 None => Message::new("error.print_no_format"),
             },
         };
@@ -168,10 +201,37 @@ impl Curva {
 
 /// Writes a print's pages to `path`: first beside it, then over it, so a PDF that is already there stays
 /// whole when the write fails.
-fn save(write: PageWriter, pages: &[Page], path: &str, info: &PageInfo) -> Message {
-    match write_beside(write, pages, Path::new(path), path, info) {
+fn save(write: PageWriter, pages: &[Page], path: &str, info: &PageInfo) -> Result<Done, String> {
+    write_beside(write, pages, Path::new(path), path, info)
+}
+
+/// The message for a write that returned `result`: what it says it wrote, or why it failed.
+fn done_message(result: Result<Done, String>) -> Message {
+    match result {
         Ok(done) => Message::with(done.key, done.args),
         Err(error) => write_failure(&error),
+    }
+}
+
+/// Writes a print's pages to the PDF at `path`. Only once the PDF is on disk is each sheet's
+/// fingerprint recorded in the sheet, so a write that fails leaves every sheet changed.
+fn save_pdf(
+    doc: &mut curva_document::Document,
+    write: PageWriter,
+    pages: &[Page],
+    path: &str,
+    info: &PageInfo,
+    stamps: &[(u64, u64)],
+) -> Result<Done, String> {
+    let done = save(write, pages, path, info)?;
+    record_printed(doc, stamps);
+    Ok(done)
+}
+
+/// Records each sheet's fingerprint as its print's. Called only once that sheet's PDF is written.
+fn record_printed(doc: &mut curva_document::Document, stamps: &[(u64, u64)]) {
+    for (id, fingerprint) in stamps {
+        doc.record_print_fingerprint(*id, *fingerprint);
     }
 }
 
@@ -223,18 +283,26 @@ fn failure_key(raw: &str) -> &'static str {
 
 /// Sends the pages to the system's printer: the PDF is written in the temporary folder, and the old
 /// ones from earlier prints are removed first, since the viewer may still have needed them.
-fn print_to_printer(write: PageWriter, pages: &[Page], info: &PageInfo) -> Message {
+/// `Ok` with the message once the system has the PDF; `Err` with the message when it was not written or not sent.
+fn print_to_printer(
+    write: PageWriter,
+    pages: &[Page],
+    info: &PageInfo,
+) -> Result<Message, Message> {
     clear_old_print_files();
     let file = std::env::temp_dir().join(format!("curva-print-{}.pdf", std::process::id()));
     let shown = file.display().to_string();
     if let Err(error) = write_beside(write, pages, &file, &shown, info) {
-        return write_failure(&error);
+        return Err(write_failure(&error));
     }
     match send_to_printer(&shown) {
-        Ok(()) => Message::with("done.print_handed", vec![pages.len().to_string()]),
+        Ok(()) => Ok(Message::with(
+            "done.print_handed",
+            vec![pages.len().to_string()],
+        )),
         Err(error) => {
             eprintln!("could not start printing: {error}");
-            Message::new("error.print_printer")
+            Err(Message::new("error.print_printer"))
         }
     }
 }
@@ -260,16 +328,18 @@ fn clear_old_print_files_in(folder: &std::path::Path) {
 
 /// Writes each page as its own PDF in `folder`, named as in `names`, a name repeated getting a
 /// number after it, and titled as in `info` with that name after it. Returns how many were written, or the first error.
+/// The index of each page written is pushed to `written`, so a failure still says which PDFs are on disk.
 fn write_each_sheet(
     write: PageWriter,
     names: &[String],
     pages: &[Page],
     folder: &str,
     info: &PageInfo,
+    written: &mut Vec<usize>,
 ) -> Result<usize, String> {
     let folder = Path::new(folder);
     let mut used: Vec<String> = Vec::new();
-    for (name, page) in names.iter().zip(pages) {
+    for (index, (name, page)) in names.iter().zip(pages).enumerate() {
         let name = unused_name(name, &used);
         let file = folder.join(format!("{name}.pdf"));
         let shown = file.display().to_string();
@@ -284,6 +354,7 @@ fn write_each_sheet(
         };
         write_beside(write, std::slice::from_ref(page), &file, &shown, &info)?;
         used.push(name);
+        written.push(index);
     }
     Ok(used.len())
 }
@@ -358,6 +429,58 @@ fn fit_output(
     }
 }
 
+/// The fields a sheet's fingerprint is made with: the file's name, but no clock. A date on a sheet
+/// shows as of the print, so it is left out of what makes a sheet changed.
+fn fingerprint_fields(doc: &curva_document::Document) -> curva_document::fields::FieldContext {
+    curva_document::fields::FieldContext {
+        file: doc.path().map(Path::to_path_buf),
+        saved: None,
+        now: None,
+    }
+}
+
+/// The page a sheet prints as with the job's output size, as the fingerprint sees it; `None` when
+/// there is no such sheet.
+pub(crate) fn sheet_page(
+    doc: &curva_document::Document,
+    layout: u64,
+    colour: curva_viewport::print::PrintColour,
+    output: curva_commands::PrintOutput,
+) -> Option<Page> {
+    let drawing =
+        curva_viewport::print::layout_drawing(doc, layout, &fingerprint_fields(doc), colour)?;
+    Some(fit_output(drawing.page, output))
+}
+
+/// The fingerprint of a sheet's page as a print would make it now; `None` when there is no such sheet.
+pub(crate) fn sheet_fingerprint(
+    doc: &curva_document::Document,
+    layout: u64,
+    colour: curva_viewport::print::PrintColour,
+    output: curva_commands::PrintOutput,
+) -> Option<u64> {
+    sheet_page(doc, layout, colour, output)
+        .map(|page| curva_document::print_fingerprint::page_fingerprint(&page))
+}
+
+/// The layouts whose page differs from the one their last print recorded, in the order given. A
+/// sheet with no page cannot print, so it is not counted.
+pub(crate) fn changed_sheets(
+    doc: &curva_document::Document,
+    layouts: &[u64],
+    colour: curva_viewport::print::PrintColour,
+    output: curva_commands::PrintOutput,
+) -> Vec<u64> {
+    layouts
+        .iter()
+        .copied()
+        .filter(|id| {
+            sheet_fingerprint(doc, *id, colour, output)
+                .is_some_and(|fingerprint| doc.print_fingerprint_differs(*id, fingerprint))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod name_tests {
     use super::{unused_name, write_each_sheet};
@@ -384,7 +507,9 @@ mod name_tests {
             marks: Vec::new(),
         }];
         let name = ["A-101 Plan".to_owned()];
-        let said = |info: &PageInfo| write_each_sheet(told, &name, &pages, ".", info).unwrap_err();
+        let said = |info: &PageInfo| {
+            write_each_sheet(told, &name, &pages, ".", info, &mut Vec::new()).unwrap_err()
+        };
         assert_eq!(said(&info), "Harbour Library, A-101 Plan|Studio|Tender");
         assert_eq!(said(&PageInfo::default()), "A-101 Plan||");
     }
@@ -568,6 +693,151 @@ mod write_tests {
         .unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
         assert!(!dir.join("plan.pdf.part").exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A note on the sheet, as a line of text the page draws.
+    fn note(content: &str) -> curva_document::annotation::Annotation {
+        use curva_document::annotation::{Annotation, Text, TextAlign};
+        Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            content: content.to_owned(),
+            origin: [0.0, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.5,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        })
+    }
+
+    /// A model with a plan and a section sheet, both A3, and nothing on them yet.
+    fn two_sheets() -> (curva_document::Document, u64, u64) {
+        let mut doc = curva_document::Document::default();
+        let paper = curva_document::layouts::paper_size("A3").unwrap();
+        let plan = doc.add_layout("Plan".to_owned(), paper, true);
+        let section = doc.add_layout("Section".to_owned(), paper, true);
+        doc.set_space(Some(plan));
+        doc.add_annotation(note("Kitchen"));
+        doc.set_space(Some(section));
+        doc.add_annotation(note("Section A"));
+        (doc, plan, section)
+    }
+
+    fn colour() -> curva_viewport::print::PrintColour {
+        curva_viewport::print::PrintColour::Display
+    }
+
+    #[test]
+    fn a_sheet_never_printed_is_changed() {
+        let (doc, plan, _) = two_sheets();
+        let fingerprint =
+            sheet_fingerprint(&doc, plan, colour(), Default::default()).expect("a page");
+        assert!(doc.print_fingerprint_differs(plan, fingerprint));
+    }
+
+    #[test]
+    fn a_printed_sheet_is_unchanged_until_an_edit_changes_it() {
+        let (mut doc, plan, section) = two_sheets();
+        let output = curva_commands::PrintOutput::default();
+        let stamps = [plan, section].map(|id| {
+            (
+                id,
+                sheet_fingerprint(&doc, id, colour(), output).expect("a page"),
+            )
+        });
+        let pages: Vec<Page> = [plan, section]
+            .iter()
+            .map(|id| sheet_page(&doc, *id, colour(), output).expect("a page"))
+            .collect();
+        let dir = folder("printed");
+        let file = dir.join("sheets.pdf");
+        save_pdf(
+            &mut doc,
+            writer_of("new", false),
+            &pages,
+            &file.display().to_string(),
+            &PageInfo::default(),
+            &stamps,
+        )
+        .expect("the PDF is written");
+        assert!(!doc.print_fingerprint_differs(plan, stamps[0].1));
+        assert!(!doc.print_fingerprint_differs(section, stamps[1].1));
+        // An edit to the plan changes the plan's page, and not the section's.
+        doc.set_space(Some(plan));
+        doc.add_annotation(note("Revised"));
+        let now = sheet_fingerprint(&doc, plan, colour(), output).expect("a page");
+        assert!(doc.print_fingerprint_differs(plan, now), "the plan changed");
+        let beside = sheet_fingerprint(&doc, section, colour(), output).expect("a page");
+        assert!(
+            !doc.print_fingerprint_differs(section, beside),
+            "the section did not"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn the_print_date_is_on_the_page_but_not_in_the_fingerprint() {
+        let mut doc = curva_document::Document::default();
+        let paper = curva_document::layouts::paper_size("A3").unwrap();
+        let plan = doc.add_layout("Plan".to_owned(), paper, true);
+        doc.set_space(Some(plan));
+        doc.add_annotation(note("%<Date(\"yyyy\")>%"));
+        let output = curva_commands::PrintOutput::default();
+        let clocked = curva_document::fields::FieldContext::now(None);
+        let printed =
+            curva_viewport::print::layout_drawing(&doc, plan, &clocked, colour()).expect("a page");
+        let quiet = curva_document::fields::FieldContext {
+            file: None,
+            saved: None,
+            now: None,
+        };
+        let unclocked =
+            curva_viewport::print::layout_drawing(&doc, plan, &quiet, colour()).expect("a page");
+        assert_ne!(printed.page, unclocked.page, "the print shows the date");
+        assert_eq!(
+            sheet_fingerprint(&doc, plan, colour(), output),
+            Some(curva_document::print_fingerprint::page_fingerprint(
+                &unclocked.page
+            )),
+            "the fingerprint is made without the date"
+        );
+    }
+
+    #[test]
+    fn a_fingerprint_is_stored_only_once_the_pdf_is_written() {
+        let (mut doc, plan, _) = two_sheets();
+        let output = curva_commands::PrintOutput::default();
+        let stamp = sheet_fingerprint(&doc, plan, colour(), output).expect("a page");
+        let pages = [sheet_page(&doc, plan, colour(), output).expect("a page")];
+        let dir = folder("unwritten");
+        let file = dir.join("plan.pdf");
+        let failed = save_pdf(
+            &mut doc,
+            writer_of("half", true),
+            &pages,
+            &file.display().to_string(),
+            &PageInfo::default(),
+            &[(plan, stamp)],
+        );
+        assert!(failed.is_err());
+        assert!(
+            doc.print_fingerprint_differs(plan, stamp),
+            "a write that failed leaves the sheet changed"
+        );
+        let written = save_pdf(
+            &mut doc,
+            writer_of("new", false),
+            &pages,
+            &file.display().to_string(),
+            &PageInfo::default(),
+            &[(plan, stamp)],
+        );
+        assert!(written.is_ok());
+        assert!(!doc.print_fingerprint_differs(plan, stamp));
         std::fs::remove_dir_all(&dir).ok();
     }
 

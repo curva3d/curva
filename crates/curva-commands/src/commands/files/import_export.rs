@@ -207,6 +207,7 @@ impl Export {
                 return Step::Failed(Message::new("error.export_svg_no_layouts"));
             };
             return Step::View(ViewRequest::Print(PrintJob {
+                changed_only: false,
                 layouts: vec![sheet],
                 colour: crate::JobColour::Colour,
                 output: Default::default(),
@@ -236,6 +237,7 @@ impl Export {
                 return Step::Failed(Message::new("error.export_svg_no_layouts"));
             }
             return Step::View(ViewRequest::Print(PrintJob {
+                changed_only: false,
                 layouts,
                 colour: crate::JobColour::Colour,
                 output: Default::default(),
@@ -412,6 +414,7 @@ mod tests {
         assert_eq!(
             processor.take_view_request(),
             Some(ViewRequest::Print(PrintJob {
+                changed_only: false,
                 layouts: vec![doc.layouts()[1].id],
                 colour: crate::JobColour::Colour,
                 output: Default::default(),

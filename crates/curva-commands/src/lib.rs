@@ -201,6 +201,9 @@ pub struct PrintJob {
     pub colour: JobColour,
     /// The size the pages print at.
     pub output: PrintOutput,
+    /// Whether only the sheets whose page changed since they were last printed are printed (the
+    /// Changed option). The app decides, as it makes each page.
+    pub changed_only: bool,
     /// Where it goes.
     pub to: PrintTo,
 }
