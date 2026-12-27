@@ -361,73 +361,8 @@ pub fn levels_body(levels: &curva_document::levels::Levels) -> Vec<u8> {
 #[must_use]
 pub fn levels_from_body(body: &[u8]) -> Option<curva_document::levels::Levels> {
     let json = body.strip_prefix(LEVELS_TAG)?;
-    // The levels end where the custom parameters begin, if they do.
-    let json = match position(json, CUSTOM_TAG) {
-        Some(at) => &json[..at],
-        None => json,
-    };
     serde_json::from_slice(json).ok()
 }
-
-/// The body of a levels record with the document's custom parameter definitions after the levels,
-/// behind a separator that JSON text never holds. Without definitions this is [`levels_body`], so
-/// a file without them is written as before.
-#[must_use]
-pub fn levels_and_parameters_body(
-    levels: &curva_document::levels::Levels,
-    definitions: &[curva_document::parameters::CustomDef],
-) -> Vec<u8> {
-    let mut out = levels_body(levels);
-    if !definitions.is_empty() {
-        out.extend_from_slice(CUSTOM_TAG);
-        out.extend(serde_json::to_vec(definitions).unwrap_or_default());
-    }
-    out
-}
-
-/// The custom parameter definitions a body holds, or none when it holds none or they are damaged.
-#[must_use]
-pub fn parameters_from_body(body: &[u8]) -> Vec<curva_document::parameters::CustomDef> {
-    match position(body, CUSTOM_TAG) {
-        Some(at) => serde_json::from_slice(&body[at + CUSTOM_TAG.len()..]).unwrap_or_default(),
-        None => Vec::new(),
-    }
-}
-
-/// Where `needle` first occurs in `haystack`.
-fn position(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).position(|w| w == needle)
-}
-
-#[cfg(test)]
-mod parameter_body_tests {
-    use super::*;
-    use curva_document::levels::Levels;
-    use curva_document::parameters::{ParamType, Parameter, define};
-
-    #[test]
-    fn definitions_come_back_with_the_levels_and_a_file_without_them_is_unchanged() {
-        let levels = Levels::default();
-        assert_eq!(
-            levels_and_parameters_body(&levels, &[]),
-            levels_body(&levels)
-        );
-        let mut defs = Vec::new();
-        let p = Parameter::new(
-            "Finish",
-            ParamType::List(vec!["Glass".into(), "Timber".into()]),
-            "timber",
-        )
-        .unwrap();
-        define(&mut defs, "IfcWall", p).unwrap();
-        let body = levels_and_parameters_body(&levels, &defs);
-        assert_eq!(levels_from_body(&body), Some(levels));
-        assert_eq!(parameters_from_body(&body), defs);
-        assert!(parameters_from_body(&levels_body(&Levels::default())).is_empty());
-    }
-}
-
-const CUSTOM_TAG: &[u8] = b"\x1ecustom:";
 
 #[cfg(test)]
 mod fields_tests {
