@@ -398,6 +398,37 @@ pub(super) fn curve_outline(
     })
 }
 
+/// The cosine of 15 degrees: a wall's path turns by more than this at a corner, and by less at
+/// each point of a curved wall.
+const CORNER_COS: f64 = 0.965_925_826_289_068_3;
+
+/// Whether the span `lo` to `hi` (in the wall's path distance, model units) lies on the path: it
+/// does not run past either end, nor across a corner of the path. The reason, as a message key,
+/// when it does not.
+fn within_path(path: &[Point], lo: f64, hi: f64) -> Result<(), &'static str> {
+    const TOUCH: f64 = 1.0e-6;
+    let mut corners = Vec::new();
+    let mut walked = 0.0_f64;
+    for (i, pair) in path.windows(2).enumerate() {
+        let d = [pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]];
+        walked += d[0].hypot(d[1]);
+        if let Some(next) = path.get(i + 2) {
+            let e = [next[0] - pair[1][0], next[1] - pair[1][1]];
+            let cos = (d[0] * e[0] + d[1] * e[1]) / (d[0].hypot(d[1]) * e[0].hypot(e[1]));
+            if cos < CORNER_COS {
+                corners.push(walked);
+            }
+        }
+    }
+    if lo < -TOUCH || hi > walked + TOUCH {
+        return Err("error.opening.past_end");
+    }
+    if corners.iter().any(|&c| lo < c - TOUCH && c + TOUCH < hi) {
+        return Err("error.opening.corner");
+    }
+    Ok(())
+}
+
 /// Refuses an opening (a door or a window of `opo_type`, `size`, placed at `host`) that would sit
 /// in the place of another door or window in the same wall: the two would share solid. Openings
 /// that only touch are allowed. Each width is its own, or the type's fit width when it has none.
@@ -421,6 +452,11 @@ pub(super) fn check_opening(
         host.distance - half(opo_type, size),
         host.distance + half(opo_type, size),
     );
+    if let Some(path) = cx.doc.opo_object(host.wall).and_then(|w| w.inputs.get(PATH))
+        && let Err(reason) = within_path(path, lo, hi)
+    {
+        return Err(Message::new(reason));
+    }
     for id in cx.doc.hosted_by(host.wall) {
         let Some(object) = cx.doc.opo_object(id) else {
             continue;
@@ -491,9 +527,36 @@ fn wall_length(cx: &Context<'_>, wall: u64) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
+    use super::within_path;
     use crate::commands::run;
     use curva_document::Document;
     use curva_document::opo::Host;
+
+    #[test]
+    fn an_opening_across_a_corner_or_past_an_end_is_refused_and_one_on_a_run_is_not() {
+        // An L wall: 5 m along x, then 5 m along y, its corner 5 m from the start.
+        let l = [[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0], [5000.0, 5000.0, 0.0]];
+        assert_eq!(within_path(&l, 2000.0, 3000.0), Ok(()));
+        // 4.4 m to 5.6 m crosses the corner at 5 m.
+        assert_eq!(within_path(&l, 4400.0, 5600.0), Err("error.opening.corner"));
+        // Touching the corner from one side is not crossing it.
+        assert_eq!(within_path(&l, 4000.0, 5000.0), Ok(()));
+        // Running past the start, or past the 10 m end of the path.
+        assert_eq!(within_path(&l, -100.0, 900.0), Err("error.opening.past_end"));
+        assert_eq!(within_path(&l, 9000.0, 10500.0), Err("error.opening.past_end"));
+    }
+
+    #[test]
+    fn an_opening_on_a_curved_wall_is_not_a_corner() {
+        // A quarter arc of radius 5 m, in points 5 degrees apart: no point turns by 15 degrees.
+        let arc: Vec<[f64; 3]> = (0..=18)
+            .map(|k| {
+                let t = (f64::from(k) * 5.0).to_radians();
+                [5000.0 * t.cos(), 5000.0 * t.sin(), 0.0]
+            })
+            .collect();
+        assert_eq!(within_path(&arc, 3000.0, 4000.0), Ok(()));
+    }
 
     /// A document with one wall along x, 5000 long, drawn with the Wall command.
     fn with_wall() -> Document {
