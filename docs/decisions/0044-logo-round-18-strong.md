@@ -5,7 +5,7 @@
 **What was decided.** Curva's logo is the closed loop from 0040, drawn as a soft, thick ribbon with light and shade only: no hard highlights and no reflections. The owner chose the "Strong" step of the Round 18 exploration, in black and white only.
 
 - **Black** is used on light backgrounds. **White** is used on dark backgrounds.
-- The app icon is the black mark on a white tile; on a dark tile it is the white mark.
+- The app icon is the black mark with no tile; on a dark background it is the white mark. There is no tile or background behind the logo anywhere (updated 21 December 2026, owner's decision).
 - The website header, favicon and social image use the same marks.
 
 **Why.** The owner wanted the logo to look modern and professional, close to current Microsoft and Google marks, with soft shapes and gradients, and to stop looking like a 3D pipe. Strong gives clear depth at normal sizes while staying soft.

@@ -37,6 +37,7 @@ mod mesh_edge_runs;
 mod mesh_extract_edges;
 mod mesh_extract_non_manifold;
 mod mesh_extract_part;
+mod mesh_extrude;
 mod mesh_faces_by_area;
 mod mesh_faces_by_aspect_ratio;
 mod mesh_faces_by_draft_angle;

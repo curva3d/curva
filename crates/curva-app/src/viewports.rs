@@ -169,40 +169,6 @@ pub(crate) fn view_label(view: StandardView) -> &'static str {
     }
 }
 
-/// Where each viewport goes: Top and Perspective above Front and Right, as in Rhino, or just the
-/// maximised one filling the whole area.
-pub(crate) fn pane_rects(area: egui::Rect, maximised: Option<usize>) -> Vec<(usize, egui::Rect)> {
-    if let Some(pane) = maximised {
-        return vec![(pane, area)];
-    }
-    let half = PANE_GAP / 2.0;
-    let centre = area.center();
-    vec![
-        (
-            0,
-            egui::Rect::from_min_max(area.min, centre - egui::Vec2::splat(half)),
-        ),
-        (
-            1,
-            egui::Rect::from_min_max(
-                egui::pos2(centre.x + half, area.top()),
-                egui::pos2(area.right(), centre.y - half),
-            ),
-        ),
-        (
-            2,
-            egui::Rect::from_min_max(
-                egui::pos2(area.left(), centre.y + half),
-                egui::pos2(centre.x - half, area.bottom()),
-            ),
-        ),
-        (
-            3,
-            egui::Rect::from_min_max(centre + egui::Vec2::splat(half), area.max),
-        ),
-    ]
-}
-
 /// A viewport stretched from `area` out to `reach` on each side where it touches the edge of
 /// `area`, so it carries on under a glass panel there.
 pub(crate) fn reaching(rect: egui::Rect, area: egui::Rect, reach: egui::Rect) -> egui::Rect {
@@ -231,19 +197,6 @@ pub(crate) fn pane_size(rect: egui::Rect) -> [f64; 2] {
     ]
 }
 
-/// Drops the bodies and ghosted triangles of the solid preview when the origin they are measured
-/// from moves: the triangles are made again from the new origin, and a preview that has ended
-/// leaves none behind. A still origin keeps them.
-fn forget_ghosts_on_move(
-    ghosted: &mut (Vec<curva_kernel::Body>, Arc<Vec<MeshVertex>>),
-    from: Point,
-    to: Point,
-) {
-    if from != to {
-        *ghosted = (Vec::new(), Arc::default());
-    }
-}
-
 /// The ghosted triangles of the bodies a command would make, measured from `origin`. They are made
 /// again only when the bodies change, so a still preview costs nothing.
 fn ghost_faces_of(
@@ -260,82 +213,6 @@ fn ghost_faces_of(
 }
 
 impl Curva {
-    /// Rebuilds the drawing only when the model or selection changed, as sampling is the slow part.
-    pub(crate) fn refresh_scene(&mut self) {
-        let selection = self.doc.selection();
-        // While ShowSelected asks, the hidden objects are drawn alone, as in Rhino (#851).
-        let hidden_only = self
-            .processor
-            .current_request()
-            .is_some_and(|request| request.hidden_only);
-        let (model_same, selection_same) =
-            self.drawn
-                .as_ref()
-                .map_or((false, false), |(state, chosen, alone)| {
-                    (
-                        state.same_as(self.doc.state()) && *alone == hidden_only,
-                        chosen == &selection,
-                    )
-                });
-        // A changed model is drawn again, reusing what unchanged objects drew as; a changed
-        // selection only goes to the graphics card's selection table (spec
-        // `display-pipeline.md` step 4).
-        if !model_same {
-            // Text fields read the file and the time as well as the model.
-            self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
-            let ink = self.standard_ink();
-            let seen = self.state_to_draw().into_owned();
-            self.outlines = if hidden_only {
-                // A cache of their own, so the model's meshes are still held when the step ends:
-                // the model's cache drops every object missing from the state it is given.
-                let mut meshes = MeshCache::default();
-                meshes.fields = self.drawing.meshes.fields.clone();
-                Outlines::of_space(
-                    &only_hidden(&self.doc, &seen),
-                    self.doc.space(),
-                    &mut meshes,
-                )
-            } else {
-                Outlines::of_space(&seen, self.doc.space(), &mut self.drawing.meshes)
-            }
-            .inked(ink);
-            // The trees snapping searches, made away from the frame (#130).
-            self.outlines.prepare_snapping();
-            curva_document::OPENING_SHOWN.store(true, std::sync::atomic::Ordering::SeqCst);
-        }
-        if !model_same {
-            let parts = curva_viewport::SceneParts::shared(&self.outlines);
-            self.scene = Arc::new(parts.lines);
-            self.drawing.shaded_scene = Arc::new(parts.shaded_lines);
-            self.drawing.faces = Arc::new(parts.faces);
-            self.drawing.shapes = Arc::new(parts.shapes);
-            self.drawing.circles = Arc::new(parts.circles);
-            self.drawing.turns = Arc::new(parts.turns);
-            self.drawing.big_turns = Arc::new(parts.big_turns);
-            self.drawing.mesh_wires = Arc::new(parts.mesh_wires);
-            forget_ghosts_on_move(&mut self.ghosted, self.drawing.origin, parts.origin);
-            self.drawing.origin = parts.origin;
-            self.drawing.objects = Arc::new(parts.objects);
-            self.drawing.faces_without.0.clear();
-        }
-        if !model_same || !selection_same {
-            self.drawing.selection = Arc::new(selection.clone());
-            self.drawn = Some((self.doc.state().clone(), selection, hidden_only));
-        }
-        // The filter can change without the model changing, so it is passed on every frame.
-        // Rhino's selection filter is applied to what a pick finds (`filtered_picks`).
-        // While UnlockSelected asks, only locked objects can be picked (#715).
-        let locked_only = self
-            .processor
-            .current_request()
-            .is_some_and(|request| request.locked_only);
-        self.outlines.set_filter(PickFilter {
-            on: false,
-            locked_only,
-            ..PickFilter::default()
-        });
-    }
-
     /// The surfaces and solids the running command would make, as ghosted triangles. The meshes
     /// are kept while the previewed bodies stay the same, so a still preview costs nothing.
     pub(crate) fn ghosted_preview(
@@ -399,32 +276,18 @@ impl Curva {
             ViewRequest::SaveView(name) => self.save_view_as(name),
             ViewRequest::SaveCPlane(name) => self.save_cplane_as(name),
             ViewRequest::RestoreView(name) => self.restore_view(&name),
-            ViewRequest::ZoomExtents => {
-                self.refresh_scene();
-                if let Some((low, high)) = self.outlines.bounds() {
-                    self.frame_all(low, high);
-                }
-            }
+            ViewRequest::ZoomExtents => self.frame_model(false),
             ViewRequest::OpenedViews => self.show_opened_views(),
-            ViewRequest::ZoomSelected => {
-                self.refresh_scene();
-                if let Some((low, high)) = self.outlines.bounds_of(&self.doc.selection()) {
-                    self.frame_all(low, high);
-                }
-            }
+            ViewRequest::ZoomSelected => self.frame_model(true),
             ViewRequest::FourViews => {
                 self.panes = standard_panes();
-                self.maximised = None;
+                self.shown = Shown::Four;
             }
             request @ (ViewRequest::SetCPlane { .. }
             | ViewRequest::ResetCPlane
             | ViewRequest::UndoCPlane
             | ViewRequest::RedoCPlane) => self.apply_plane_request(request),
-            ViewRequest::Show(name) => {
-                let drawn = self.panes[self.active].drawn();
-                self.panes[self.active] = Pane::new(standard_view(name));
-                self.panes[self.active].set_drawn(drawn);
-            }
+            ViewRequest::Show(name) => self.look_from(name),
             ViewRequest::ShowBlocks => self.open_piece(layout::Piece::Blocks),
             ViewRequest::ShowLayouts => self.open_piece(layout::Piece::Layouts),
             ViewRequest::ShowAnnotationStyles => self.open_piece(layout::Piece::AnnotationStyles),
@@ -439,17 +302,40 @@ impl Curva {
             ViewRequest::DraftAnalysis | ViewRequest::Zebra => self
                 .processor
                 .note(self.text.render(&Message::new("ui.analysis.set-aside"))),
-            ViewRequest::Plan => {
-                let pane = &mut self.panes[self.active];
-                let plane = pane.plane;
-                pane.camera.plan(&plane);
-            }
+            ViewRequest::Plan => self.look_onto_plane(),
             ViewRequest::Display(mode) => self.panes[self.active].set_display(mode),
             ViewRequest::ShowSelectionFilter => self.filter_row = !self.filter_row,
             ViewRequest::ToggleSelectionFilter => {
                 self.pick_filter.disable = !self.pick_filter.disable;
             }
         }
+    }
+
+    /// Fits the model in the views, or only what is selected.
+    fn frame_model(&mut self, selected: bool) {
+        self.refresh_scene();
+        let bounds = if selected {
+            self.outlines.bounds_of(&self.doc.selection())
+        } else {
+            self.outlines.bounds()
+        };
+        if let Some((low, high)) = bounds {
+            self.frame_all(low, high);
+        }
+    }
+
+    /// Makes the active view a standard one, drawn as it was.
+    fn look_from(&mut self, name: ViewName) {
+        let drawn = self.panes[self.active].drawn();
+        self.panes[self.active] = Pane::new(standard_view(name));
+        self.panes[self.active].set_drawn(drawn);
+    }
+
+    /// Looks straight onto the active view's construction plane.
+    fn look_onto_plane(&mut self) {
+        let pane = &mut self.panes[self.active];
+        let plane = pane.plane;
+        pane.camera.plan(&plane);
     }
 
     /// One viewport's title, and an outline if it is the one view commands act on.
@@ -461,15 +347,20 @@ impl Curva {
             if self.inside_detail().is_some() && self.shows_sheet(pane) {
                 continue;
             }
-            self.panes[pane].camera.frame(low, high);
-            let Some((rect, visible)) = self.pane_areas[pane] else {
-                continue;
-            };
-            // A perspective view's size on screen does not follow its distance exactly, so the
-            // fit is repeated until it settles.
-            for _ in 0..4 {
-                self.fit_once(pane, low, high, rect, visible);
-            }
+            self.frame_pane(pane, low, high);
+        }
+    }
+
+    /// Frames a box in one viewport, in the part the panels leave free.
+    pub(crate) fn frame_pane(&mut self, pane: usize, low: Point, high: Point) {
+        self.panes[pane].camera.frame(low, high);
+        let Some((rect, visible)) = self.pane_areas[pane] else {
+            return;
+        };
+        // A perspective view's size on screen does not follow its distance exactly, so the fit is
+        // repeated until it settles.
+        for _ in 0..4 {
+            self.fit_once(pane, low, high, rect, visible);
         }
     }
 
@@ -535,32 +426,6 @@ impl Curva {
         }
     }
 
-    pub(crate) fn paint_frame(&self, ui: &egui::Ui, pane: usize, rect: egui::Rect) {
-        let painter = ui.painter_at(rect);
-        if pane == self.active && self.maximised.is_none() {
-            painter.rect_stroke(
-                rect,
-                0.0,
-                egui::Stroke::new(1.0, theme::ACCENT),
-                egui::StrokeKind::Inside,
-            );
-        }
-    }
-
-    /// The model's lines a view drawn in `style` draws: dark edges suit solid faces (and Hidden
-    /// draws every line in black ink, from the same lines, seams left out); ghosted and
-    /// wireframe views keep the light wireframe edges.
-    pub(crate) fn scene_for(
-        &self,
-        style: &curva_viewport::Style,
-    ) -> Arc<Vec<curva_viewport::Vertex>> {
-        Arc::clone(if style.solid() {
-            &self.drawing.shaded_scene
-        } else {
-            &self.scene
-        })
-    }
-
     pub(crate) fn viewports(&mut self, ui: &mut egui::Ui, area: egui::Rect, reach: egui::Rect) {
         self.drop_stale_picks();
         let shown = self.lay_out_panes(ui, area, reach);
@@ -582,10 +447,36 @@ impl Curva {
         let edges = self.drawing.mesh_preview.edges(origin);
         let overlay = mesh_preview::with_edges(ghost_lines(&previewed, origin), edges);
         let preview_faces = self.ghosted_preview(cursor, drag_bodies);
+        // An edit's preview stays over the plans until a page that contains the edit is shown
+        // (live-plans spec §3, decision B). Only the object list is compared, and only when it changed.
+        let drawn = {
+            let edits = if held_preview::same_objects(&self.prev_objects, &self.doc.state().objects)
+            {
+                Vec::new()
+            } else {
+                let edits =
+                    held_preview::edits_since(&self.prev_objects, &self.doc.state().objects);
+                self.prev_objects = self.doc.state().objects.clone();
+                edits
+            };
+            let pages = self.plan_pages.borrow();
+            let shown = pages.shown_objects();
+            held_preview::frame_preview(
+                &mut self.held_previews,
+                &mut self.last_preview,
+                edits,
+                held_preview::Preview {
+                    overlay,
+                    preview_faces,
+                },
+                &shown,
+                std::time::Instant::now(),
+            )
+        };
         let (faces, shapes) = self.faces_shown(cursor);
         let frame = PaneFrame {
-            overlay,
-            preview_faces,
+            overlay: drawn.overlay,
+            preview_faces: drawn.preview_faces,
             previewed,
             faces,
             shapes,
@@ -598,7 +489,9 @@ impl Curva {
                 continue;
             }
             let drawing = self.pane_drawing(ui, *pane, *rect, &frame);
-            let painter = ui.painter().with_clip_rect(rect.intersect(area));
+            // Out to the window's edges, so the panels float over the view (owner, 22 December
+            // 2026); what a view frames stays in the part they leave free.
+            let painter = ui.painter().with_clip_rect(*rect);
             painter.add(egui_wgpu_callback(*rect, drawing));
             self.paint_pane_marks(ui, *pane, *rect, &frame);
             if self.inside_detail().is_some() {
@@ -630,10 +523,16 @@ impl Curva {
     ) -> Vec<(usize, egui::Rect, egui::Response)> {
         let mut shown = Vec::new();
         self.pane_areas = [None; VIEW_SLOTS];
-        for (pane, visible) in pane_rects(area, self.maximised) {
+        let fresh = self.new_views_frame();
+        for (pane, visible) in pane_rects(area, self.shown, self.drawn_split(ui.ctx())) {
             let rect = reaching(visible, area, reach);
+            let visible = self.under_head(visible, area);
             self.pane_areas[pane] = Some((rect, visible));
             self.frame_sheet(pane, rect, visible);
+            if let Some((low, high)) = fresh {
+                self.frame_pane(pane, low, high);
+                self.panes[pane].settled = self.panes[pane].camera;
+            }
             let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
             if self.inside_detail().is_some() && self.shows_sheet(pane) {
                 // Around a detail being worked in, only moving the sheet and leaving the detail.
@@ -758,26 +657,10 @@ impl Curva {
     }
 }
 
-/// `seen` with only the hidden objects that can be shown, each drawn as if shown, so they alone
-/// are drawn and picked while ShowSelected asks (#851).
-fn only_hidden(doc: &curva_document::Document, seen: &State) -> State {
-    let mut alone = seen.clone();
-    alone.objects = seen
-        .objects
-        .iter()
-        .filter(|object| doc.can_show(object))
-        .map(|object| {
-            let mut shown = Arc::clone(object);
-            Arc::make_mut(&mut shown).hidden = false;
-            shown
-        })
-        .collect();
-    alone
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scenes::{forget_ghosts_on_move, only_hidden};
     use eframe::egui::{pos2, vec2};
 
     #[test]
@@ -803,7 +686,7 @@ mod tests {
 
     #[test]
     fn four_viewports_fill_the_area_without_overlapping() {
-        let rects = pane_rects(area(), None);
+        let rects = pane_rects(area(), Shown::Four, Split::HALVES);
         assert_eq!(rects.len(), VIEW_SLOTS);
         for (index, (_, one)) in rects.iter().enumerate() {
             assert!(area().contains_rect(*one));
@@ -816,7 +699,7 @@ mod tests {
     #[test]
     fn viewports_are_arranged_as_in_rhino() {
         let panes = standard_panes();
-        let rects = pane_rects(area(), None);
+        let rects = pane_rects(area(), Shown::Four, Split::HALVES);
         let at = |view: StandardView| {
             let index = panes.iter().position(|pane| pane.view == view).unwrap();
             rects
@@ -835,7 +718,10 @@ mod tests {
 
     #[test]
     fn a_maximised_viewport_fills_the_area_alone() {
-        assert_eq!(pane_rects(area(), Some(2)), [(2, area())]);
+        assert_eq!(
+            pane_rects(area(), Shown::One(2), Split::HALVES),
+            [(2, area())]
+        );
     }
 
     #[test]
@@ -905,7 +791,7 @@ mod tests {
 
     #[test]
     fn curva_opens_on_the_perspective_viewport_alone() {
-        let rects = pane_rects(area(), STARTING_LAYOUT);
+        let rects = pane_rects(area(), STARTING_LAYOUT, Split::HALVES);
         assert_eq!(rects.len(), 1);
         assert_eq!(standard_panes()[rects[0].0].view, StandardView::Perspective);
         assert_eq!(rects[0].1, area());

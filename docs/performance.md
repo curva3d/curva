@@ -923,6 +923,31 @@ frame (0.7 to 2 s; #1014 makes Bevy's share of it 135 ms from 470 by readying it
 Curva opens). With #963 it should be well under 5 s. A stricter clock, from the window opening,
 would make it a target for opening speed, under #476.
 
+### Scorecard again on main (20 December 2026, display-on-Bevy step 5, #227)
+
+The same scenes and the same machine as the scorecard above (RTX 3060, Vulkan; a release build with
+line tables only), on main with the speed fixes of #1182, #1190 and #1262. One run each, other
+streams not building. Rhino's figures are those measured on 16 November, not measured again.
+
+| Scene | Target | Measured now | Rhino 8 | Met |
+|---|---|---|---|---|
+| *Medium* | Faster than Rhino (about 10 ms) | 5.8 ms between frames (99th percentile 7.2 ms) | about 10 ms | Yes |
+| *Large*, speed | Faster than Rhino (about 167 ms) | 21.8 ms between frames (99th percentile 24.0 ms) | about 167 ms | Yes |
+| *Large*, graphics card | At or below before Bevy | Curva's lines 17.4 ms (16.4 ms on 7 December) | | Within a run's noise, to watch |
+| *Large*, **first picture** | Under 5 s | **2.8 s** from the model being ready, 5.6 s from the window opening | | **Yes** (was 4.8 to 5.1 s) |
+| *Meshes*, speed | Under 16 ms per frame | 11.6 ms between frames (99th percentile 15.6 ms) | | Yes |
+
+Not measured this time: graphics memory (nothing uploaded has changed), *Far*, selecting and lines,
+which their own tests keep.
+
+**The benchmark waits for the snapping trees on its first snap.** Since #1262 a snap no longer waits
+for the trees but tries every place in turn while they are made, which on *Meshes* (1.4 million
+places) takes about 20 ms a snap for the six seconds the trees need. The benchmark measures a
+settled window, so its first snap now waits as every snap used to (`Outlines::wait_for_snapping`);
+*Meshes*' first snap reports 6.1 s. Without that wait the benchmark read 27 ms between frames on
+*Meshes*, which was the six seconds of building, not the steady state. A person gets 20 ms frames
+for six seconds where they used to get one frozen frame of six seconds.
+
 ## Ambient occlusion's cost (6 December 2026, display-on-Bevy step 6, #226)
 
 What a style's Ambient occlusion layer costs on the views Bevy draws (#1027): Bevy's
@@ -946,6 +971,24 @@ processor's work per frame barely moves (*Large* 15.7 to 16.1 ms off, 16.4 to 16
 time is the graphics card's, in Bevy's passes: its depth and normal prepasses, the occlusion and
 its denoising, and SMAA, all at full size. On a card without the five storage textures the layer
 needs, views draw as without it, at no cost.
+
+### Shadows' cost (20 December 2026, display-on-Bevy step 6, #226)
+
+What a style's Shadows layer costs: `--orbit-benchmark --shadows` draws the perspective view in Shaded
+with the layer on (the sun's shadows, #1001, #1078); the other views stay as they were. The same
+machine (RTX 3060, Vulkan), one release build, each scene run four times, layer off, on, on, off, no
+other stream building.
+
+| Scene | Time between frames (median), off | on | First picture from the model ready, off | on |
+|---|---|---|---|---|
+| *Medium* | 5.5, 5.5 ms | **6.7, 6.7 ms** | 0.8, 0.8 s | 0.9, 0.9 s |
+| *Large* | 21.7, 21.8 ms | **34.2, 34.2 ms** | 3.0, 2.8 s | 2.8, 3.0 s |
+| *Meshes* | 10.8, 10.8 ms | **22.4, 22.4 ms** | 11.8, 12.1 s | 11.9, 12.2 s |
+
+The layer adds 1.2 ms between frames on *Medium*, 12.5 ms on *Large* (46 to 29 frames a second) and
+11.6 ms on *Meshes*, which with it leaves the 16 ms target for *Meshes*; the first picture does not
+change. It is on only in a style that asks for it (the white study model), and the issue asks for it off on a baseline device. Edge smoothing's cost is in the
+Ambient occlusion table above (SMAA in place of four samples per pixel).
 ### Bevy readied while Curva opens (6 December 2026)
 
 Bevy makes each pipeline the first time it is needed, while Curva waits (#699). Curva now starts

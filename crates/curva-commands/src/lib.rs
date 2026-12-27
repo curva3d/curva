@@ -12,7 +12,7 @@ mod working;
 use curva_document::Document;
 use curva_kernel::{Curve, Point};
 
-pub use processor::Processor;
+pub use processor::{HistoryLine, Processor};
 pub use text::Translations;
 pub use working::{Finish, Working};
 
@@ -149,9 +149,14 @@ pub const PAT_FILES: FileFormat = ("files.pat", &["pat"]);
 pub enum PrintTo {
     /// A PDF file at this location, every page in it.
     Pdf(String),
+    /// One PDF file per sheet, in this folder, each named after its sheet's number and name.
+    PdfEachSheet(String),
     /// SVG files at this location: one for one page; for more, one each, named after their
     /// layouts beside it.
     Svg(String),
+    /// A DXF or DWG file at this location, the layouts as drawn on their sheets (its format is the
+    /// file's extension); the export's "As drawn" choice.
+    Sheets(String),
     /// The system's printer, through its print command.
     Printer,
 }
@@ -339,6 +344,9 @@ pub enum Step {
     View(ViewRequest),
     /// It is working on its own thread; its next step comes when the work is done (#480).
     Working(Working),
+    /// It ends without putting anything in: the model is left as it is, with no undo step, and
+    /// the message says why (a result that is out of date, for one).
+    Dropped(Message),
 }
 
 /// A named view a command can ask for.
@@ -522,6 +530,9 @@ pub enum DisplayMode {
     /// black edges and thick black outlines, on a background shading from light blue at the top
     /// to grey at the bottom.
     Massing,
+    /// Paper: a model or drawing as printed on paper or PDF, as Massing but on a white background,
+    /// with no shadows and no grid.
+    Paper,
 }
 
 /// What a preview can follow while a command waits for its next answer.

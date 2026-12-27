@@ -10,6 +10,8 @@ use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{door_preview, wall_near};
 use curva_architecture::doors::DoorSize;
+use curva_architecture::library_inputs;
+use curva_architecture::library_versions;
 use curva_architecture::windows::{Kind, Opens, WINDOW_TYPE, Window as Shaped};
 use curva_document::Shape;
 use curva_document::opo::{Host, OpoObject, PATH};
@@ -22,6 +24,8 @@ const PANELS: &str = "Panels";
 const OPENS: &str = "Opens";
 const HINGE: &str = "Hinge";
 const FLIP: &str = "Flip";
+/// The shape of the opening (the library's `outline_mode`).
+const SHAPE: &str = "Shape";
 
 /// The window type's own width, height and sill, in millimetres, and its number of panels.
 const TYPE_SIZE: [f64; 3] = [1200.0, 1350.0, 900.0];
@@ -37,26 +41,28 @@ pub struct Window;
 impl Recipe for Window {
     const NAME: &'static str = "window";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
-        OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
-        OptionDef::distance(SILL, TYPE_SIZE[2], true),
+        OptionDef::size(WIDTH, TYPE_SIZE[0], false),
+        OptionDef::size(HEIGHT, TYPE_SIZE[1], false),
+        OptionDef::size(SILL, TYPE_SIZE[2], true),
         OptionDef::whole(PANELS, TYPE_PANELS, 1, 3),
         OptionDef::name(OPENS, "Side"),
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
+        OptionDef::name(SHAPE, "Rectangle"),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         let names: &[&str] = match option {
             OPENS => &["Fixed", "Side", "TiltTurn"],
             HINGE => &["Left", "Right"],
+            SHAPE => return library_inputs::choice_labels("outline_mode"),
             _ => return None,
         };
         Some(names.iter().map(|&name| name.to_owned()).collect())
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP];
+        let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
     }
 
@@ -111,6 +117,15 @@ fn size(cx: &Context<'_>) -> DoorSize {
                 .flatten(),
             opens: Some(opens),
         }),
+        // A new window is the newest version, with the shape the option makes.
+        choices: library_inputs::picked_values(
+            WINDOW_TYPE,
+            &[(
+                "outline_mode",
+                library_inputs::value_of_label(&cx.name(SHAPE)),
+            )],
+        ),
+        version: Some(library_versions::CURRENT.to_owned()),
     }
 }
 
@@ -157,6 +172,53 @@ mod tests {
         let mut doc = Document::default();
         run(&mut doc, &["wall", "0,0", "5000,0", ""]);
         doc
+    }
+
+    /// The number and unit in a prompt's `<...>` value, such as 0.9 m.
+    fn shown(question: &str) -> (f64, String) {
+        let inner = question
+            .split('<')
+            .nth(1)
+            .unwrap_or("")
+            .split('>')
+            .next()
+            .unwrap_or("");
+        let mut parts = inner.split_whitespace();
+        let number = parts
+            .next()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(f64::NAN);
+        (number, parts.next().unwrap_or("").to_owned())
+    }
+
+    /// The prompt for one option of the command, after `first` is typed, in `unit`.
+    fn prompt_in(first: &str, option: &str, unit: curva_document::Unit) -> String {
+        let mut doc = Document::default();
+        doc.set_unit(unit, false);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, first);
+        processor.submit(&mut doc, option);
+        processor.question().unwrap_or_default()
+    }
+
+    /// The same real size in both units: the default of each option shows as the metre model's
+    /// number times a thousand, in millimetres.
+    fn same_real_size(first: &str, option: &str) {
+        let mm = shown(&prompt_in(first, option, curva_document::Unit::Millimetres));
+        let m = shown(&prompt_in(first, option, curva_document::Unit::Metres));
+        assert_eq!(mm.1, "mm", "{first} {option}");
+        assert_eq!(m.1, "m", "{first} {option}");
+        assert!(
+            (mm.0 - m.0 * 1000.0).abs() < 1e-9,
+            "{first} {option}: {mm:?} {m:?}"
+        );
+    }
+
+    #[test]
+    fn a_window_default_is_the_same_real_size_in_a_metre_model() {
+        same_real_size("window", "width");
+        same_real_size("window", "height");
+        same_real_size("window", "sill");
     }
 
     fn last(doc: &Document) -> curva_document::opo::OpoObject {

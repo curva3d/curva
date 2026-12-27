@@ -11,7 +11,7 @@ axonometric view, coloured with one two-tone gradient.
 
 Current pick: **R4** view (turn −70°, tilt 35°), corners filleted at radius **15**, tube 20 wide.
 
-The app icon has **no tile**: the mark floats with a soft drop shadow. All three versions have a
+The app icon has **no tile**: the mark floats with a soft drop shadow. The brand has no tile or background anywhere (owner's decision, 21 December 2026); the tiled and background versions are in `docs/design/archive/brand/`. All three versions have a
 fine **3.5% film grain**. They are in `renders/set/`, made by `scripts/gen_set.py` (owner's pick, 21 November 2026):
 
 | Version | Use | Shading |

@@ -1,5 +1,5 @@
-//! The view picker in the Display panel (the owner's choice, 18 November 2026): the active view's
-//! name, opening the box unfolded like a plan, Back above, Left, Top and Right across, Front and
+//! The view picker of the open views' tabs and of the Display panel (the owner's choice, 18
+//! November 2026): the box unfolded like a plan, Back above, Left, Top and Right across, Front and
 //! Bottom below, then the perspective views and the lens.
 
 use crate::*;
@@ -16,12 +16,9 @@ const BOX: [[Option<StandardView>; 3]; 3] = [
     [None, Some(StandardView::Front), Some(StandardView::Bottom)],
 ];
 
-/// The size of a view in the unfolded box, in points.
-const CELL: egui::Vec2 = egui::vec2(58.0, 46.0);
-
 /// What the picker asks for: a view, or a new lens for the view shown.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Picked {
+pub(crate) enum Picked {
     View(StandardView),
     Lens(f64),
 }
@@ -43,26 +40,33 @@ impl Curva {
         let mut picked = None;
         egui::Popup::menu(&button)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| picked = self.view_box(ui, current, &camera));
+            .show(|ui| picked = self.view_box(ui, Some(current), Some(&camera)));
+        if let Some(picked) = picked {
+            self.look(picked);
+        }
+    }
+
+    /// Shows the view in use as picked.
+    pub(crate) fn look(&mut self, picked: Picked) {
         match picked {
-            Some(Picked::View(view)) => {
+            Picked::View(view) => {
                 let drawn = self.panes[self.active].drawn();
                 self.panes[self.active] = Pane::new(view);
                 self.panes[self.active].set_drawn(drawn);
             }
-            Some(Picked::Lens(millimetres)) => {
+            Picked::Lens(millimetres) => {
                 self.panes[self.active].camera.set_lens_length(millimetres);
             }
-            None => {}
         }
     }
 
-    /// The unfolded box, the perspective views and the lens; returns what was picked.
-    fn view_box(
+    /// The unfolded box and the perspective views, the `current` one marked, and the lens of
+    /// `camera` if there is one; returns what was picked.
+    pub(crate) fn view_box(
         &self,
         ui: &mut egui::Ui,
-        current: StandardView,
-        camera: &curva_viewport::Camera,
+        current: Option<StandardView>,
+        camera: Option<&curva_viewport::Camera>,
     ) -> Option<Picked> {
         let mut picked = None;
         ui.label(ui_kit::caption(
@@ -72,11 +76,9 @@ impl Curva {
         // saying what it looks at when the pointer rests on it (#471).
         let mut view_button = |ui: &mut egui::Ui, view: StandardView, size: egui::Vec2| {
             let name = self.text.render(&Message::new(view_label(view)));
-            let hint = self.text.render(&Message::new(view_hint(view)));
-            if view_tile(ui, view, &name, view == current, size)
-                .on_hover_text(hint)
-                .clicked()
-            {
+            let tile = view_tile(ui, view, &name, Some(view) == current, size);
+            let hint = || self.text.render(&Message::new(view_hint(view))).into();
+            if ui_kit::described(tile, hint).clicked() {
                 picked = Some(Picked::View(view));
             }
         };
@@ -86,22 +88,25 @@ impl Curva {
                 for row in BOX {
                     for cell in row {
                         match cell {
-                            Some(view) => view_button(ui, view, CELL),
+                            Some(view) => view_button(ui, view, ui_kit::VIEW_PICKER_CELL),
                             None => {
-                                ui.allocate_space(CELL);
+                                ui.allocate_space(ui_kit::VIEW_PICKER_CELL);
                             }
                         }
                     }
                     ui.end_row();
                 }
             });
-        ui.add_space(4.0);
-        let wide = egui::vec2(CELL.x * 1.5 + 2.0, CELL.y);
+        ui.add_space(ui_kit::ROW_GAP);
+        let wide = egui::vec2(
+            ui_kit::VIEW_PICKER_CELL.x * 1.5 + 2.0,
+            ui_kit::VIEW_PICKER_CELL.y,
+        );
         ui.horizontal(|ui| {
             view_button(ui, StandardView::Perspective, wide);
             view_button(ui, StandardView::TwoPoint, wide);
         });
-        if let Some(lens) = self.lens_row(ui, camera) {
+        if let Some(lens) = camera.and_then(|camera| self.lens_row(ui, camera)) {
             picked = Some(Picked::Lens(lens));
         }
         picked

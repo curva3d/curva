@@ -299,3 +299,247 @@ fn a_type_the_builder_brings_fills_in_one_the_document_lacks_and_leaves_its_own(
     assert_eq!(&*doc.opo_type(DOOR).unwrap().bytes, b"door type");
     assert_eq!(doc.opo_types().len(), 2);
 }
+
+/// The first point of each shape of a wall's built copy, placed where the wall is.
+fn placed_wall(doc: &Document, wall: u64) -> Vec<Point> {
+    let instance = doc.opo_object(wall).unwrap().instance().unwrap();
+    doc.instance_shapes(&instance)
+        .iter()
+        .map(|(shape, _)| shape.curve().unwrap().sample().unwrap()[0])
+        .collect()
+}
+
+/// Saves a document to a file and opens it again.
+fn reopened(doc: &mut Document, name: &str) -> Document {
+    let folder = std::env::temp_dir().join(format!("curva-opo-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("model.curva");
+    doc.save(&path).unwrap();
+    let opened = Document::open(&path);
+    std::fs::remove_dir_all(&folder).ok();
+    opened.unwrap()
+}
+
+#[test]
+fn a_moved_wall_is_in_the_same_place_after_reopening() {
+    let (mut doc, wall, door) = wall_with_door();
+    doc.translate(&[wall], [1000.0, 500.0, 0.0]);
+    doc.refresh_history();
+    let opened = reopened(&mut doc, "moved");
+    assert_eq!(
+        opened.opo_object(wall).unwrap().placement,
+        doc.opo_object(wall).unwrap().placement,
+        "the wall's placement"
+    );
+    assert_eq!(door_at(&opened, door), door_at(&doc, door), "the door");
+    assert_eq!(
+        openings(&opened, wall),
+        openings(&doc, wall),
+        "the openings"
+    );
+    assert_eq!(
+        placed_wall(&opened, wall),
+        placed_wall(&doc, wall),
+        "the solid"
+    );
+}
+
+#[test]
+fn a_copied_moved_wall_and_its_door_are_in_the_same_place_after_reopening() {
+    let (mut doc, wall, door) = wall_with_door();
+    doc.translate(&[wall], [1000.0, 500.0, 0.0]);
+    doc.refresh_history();
+    let copies = doc.copy(&[wall, door], [0.0, 3000.0, 0.0]);
+    doc.refresh_history();
+    let opened = reopened(&mut doc, "copied");
+    for id in [wall, copies[0]] {
+        assert_eq!(placed_wall(&opened, id), placed_wall(&doc, id), "wall {id}");
+    }
+    assert_eq!(
+        door_at(&opened, copies[1]),
+        door_at(&doc, copies[1]),
+        "the copied door"
+    );
+}
+
+#[test]
+fn a_copied_wall_and_its_door_copy_together_with_the_door_in_the_copied_wall() {
+    let (mut doc, wall, door) = wall_with_door();
+    let copies = doc.copy(&[wall, door], [0.0, 10_000.0, 0.0]);
+    assert_eq!(copies.len(), 2);
+    let (new_wall, new_door) = (copies[0], copies[1]);
+    let host = doc.opo_object(new_door).unwrap().host;
+    assert_eq!(
+        host.map(|h| h.wall),
+        Some(new_wall),
+        "the copied door sits in the copied wall, not the original"
+    );
+    assert_eq!(
+        doc.opo_object(door).unwrap().host.map(|h| h.wall),
+        Some(wall),
+        "the original door stays in the original wall"
+    );
+}
+
+#[test]
+fn a_copy_keeps_the_name_of_its_original() {
+    let (mut doc, wall, _door) = wall_with_door();
+    doc.rename(&[wall], "Party wall");
+    let copies = doc.copy(&[wall], [0.0, 10_000.0, 0.0]);
+    assert_eq!(doc.state().object(copies[0]).unwrap().name, "Party wall");
+}
+
+#[test]
+fn a_door_copied_alone_stays_in_the_same_wall() {
+    let (mut doc, wall, door) = wall_with_door();
+    let copies = doc.copy(&[door], [1_000.0, 0.0, 0.0]);
+    assert_eq!(
+        doc.opo_object(copies[0]).unwrap().host.map(|h| h.wall),
+        Some(wall)
+    );
+}
+
+#[test]
+fn a_mirrored_wall_and_its_door_keep_the_door_in_its_wall_at_the_same_distance() {
+    use curva_kernel::Similarity;
+    let (mut doc, wall, door) = wall_with_door();
+    let distance = doc.opo_object(door).unwrap().host.unwrap().distance;
+    // Mirror across the plane x = 2500, which crosses the wall at its middle.
+    let across = Similarity::mirror([2500.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let copies = doc.copy_transformed(&[wall, door], &across);
+    let (new_wall, new_door) = (copies[0], copies[1]);
+    let host = doc.opo_object(new_door).unwrap().host.unwrap();
+    assert_eq!(
+        host.wall, new_wall,
+        "the mirrored door is in the mirrored wall"
+    );
+    assert!(
+        (host.distance - distance).abs() < 1e-6,
+        "the door keeps its distance along the wall: {} against {distance}",
+        host.distance
+    );
+    let at = door_at(&doc, new_door);
+    assert!(
+        (at[0] - 3000.0).abs() < 1e-3 && at[1].abs() < 1e-3,
+        "the mirrored door sits where it was reflected: {at:?}"
+    );
+}
+
+#[test]
+fn a_scaled_wall_and_its_door_keep_the_door_in_its_wall_at_the_scaled_distance() {
+    use curva_kernel::Similarity;
+    let (mut doc, wall, door) = wall_with_door();
+    let distance = doc.opo_object(door).unwrap().host.unwrap().distance;
+    let twice = Similarity::scaling([0.0; 3], 2.0);
+    let copies = doc.copy_transformed(&[wall, door], &twice);
+    let (new_wall, new_door) = (copies[0], copies[1]);
+    let host = doc.opo_object(new_door).unwrap().host.unwrap();
+    assert_eq!(host.wall, new_wall, "the scaled door is in the scaled wall");
+    assert!(
+        (host.distance - 2.0 * distance).abs() < 1e-6,
+        "the door's distance doubles with the wall: {} against {}",
+        host.distance,
+        2.0 * distance
+    );
+}
+
+#[test]
+fn an_array_of_a_wall_with_its_door_copies_each_door_into_its_own_wall() {
+    let (mut doc, wall, door) = wall_with_door();
+    let mut walls = Vec::new();
+    for step in 1..=3 {
+        let copies = doc.copy(&[wall, door], [0.0, 1_000.0 * f64::from(step), 0.0]);
+        walls.push((copies[0], copies[1]));
+    }
+    for (new_wall, new_door) in walls {
+        let host = doc.opo_object(new_door).unwrap().host.unwrap();
+        assert_eq!(host.wall, new_wall);
+    }
+    assert_eq!(
+        doc.opo_object(door).unwrap().host.unwrap().wall,
+        wall,
+        "the original stays in the original wall"
+    );
+}
+
+#[test]
+fn a_mirrored_door_draws_the_reflection_of_the_original() {
+    use curva_kernel::Similarity;
+    let (mut doc, wall, door) = wall_with_door();
+    let mirror = Similarity::mirror([2500.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let original = door_line(&doc, door);
+    let copies = doc.copy_transformed(&[wall, door], &mirror);
+    let mirrored = door_line(&doc, copies[1]);
+    let reflected: Vec<Point> = original.iter().map(|p| mirror.point(*p)).collect();
+    assert_eq!(mirrored.len(), reflected.len());
+    for (got, want) in mirrored.iter().zip(&reflected) {
+        for axis in 0..3 {
+            assert!(
+                (got[axis] - want[axis]).abs() < 1e-3,
+                "the mirrored door draws its reflection: {got:?} against {want:?}"
+            );
+        }
+    }
+}
+
+/// What the clipboard keeps of the objects `ids`: each object with its memory.
+fn clipboard_of(doc: &Document, ids: &[u64]) -> Vec<(Object, Option<crate::history::Recipe>)> {
+    ids.iter()
+        .map(|id| {
+            let object = (**doc.state().object(*id).unwrap()).clone();
+            (object, doc.copy_memory_of(*id))
+        })
+        .collect()
+}
+
+#[test]
+fn a_wall_pasted_with_its_door_hosts_the_door_in_the_pasted_wall() {
+    let (mut doc, wall, door) = wall_with_door();
+    let source = doc.identity();
+    let clip = clipboard_of(&doc, &[wall, door]);
+    let pasted = doc.paste(source, &clip);
+    let host = doc.opo_object(pasted[1]).unwrap().host.unwrap();
+    assert_eq!(
+        host.wall, pasted[0],
+        "the pasted door is in the pasted wall"
+    );
+    assert_eq!(doc.opo_object(door).unwrap().host.unwrap().wall, wall);
+}
+
+#[test]
+fn a_door_pasted_alone_into_the_same_model_stays_in_its_wall() {
+    let (mut doc, wall, door) = wall_with_door();
+    let source = doc.identity();
+    let clip = clipboard_of(&doc, &[door]);
+    let pasted = doc.paste(source, &clip);
+    assert_eq!(doc.opo_object(pasted[0]).unwrap().host.unwrap().wall, wall);
+}
+
+#[test]
+fn a_door_pasted_into_another_model_stands_free() {
+    let (doc, _wall, door) = wall_with_door();
+    let clip = clipboard_of(&doc, &[door]);
+    let mut other = Document::default();
+    let pasted = other.paste(doc.identity(), &clip);
+    assert_eq!(other.opo_object(pasted[0]).unwrap().host, None);
+}
+
+#[test]
+fn a_door_pasted_after_its_wall_was_cut_stands_free() {
+    let (mut doc, wall, door) = wall_with_door();
+    let clip = clipboard_of(&doc, &[door]);
+    doc.remove(&[wall]);
+    let source = doc.identity();
+    let pasted = doc.paste(source, &clip);
+    assert_eq!(doc.opo_object(pasted[0]).unwrap().host, None);
+}
+
+#[test]
+fn a_pasted_copy_keeps_its_name() {
+    let (mut doc, wall, _door) = wall_with_door();
+    doc.rename(&[wall], "Party wall");
+    let source = doc.identity();
+    let clip = clipboard_of(&doc, &[wall]);
+    let pasted = doc.paste(source, &clip);
+    assert_eq!(doc.state().object(pasted[0]).unwrap().name, "Party wall");
+}

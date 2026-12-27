@@ -1,0 +1,285 @@
+# Roofs: everything VisualARQ does
+
+Read from VisualARQ's public help on 15 December 2026 and compared with our code and tests. Only lines that say
+"as tried" were tried by hand, in VisualARQ 3.2. Where the help gives no starting value, the line says "to try in VisualARQ".
+
+Status: **done** (with the command and the test that shows it), **differs** (how), **missing**, **waits on OPO**,
+**unsure** (why). "Not in description" means that `docs/behaviour` leaves it out too.
+
+Our description: `docs/behaviour/14-roofs.md`. There is no code and no test for roofs yet. OPO makes only flat roofs; library issue 136 asks
+for sloping ones. "Waits on OPO" below means that issue, unless the line says that it does not ask for it. "Missing" means work
+of our own, which can only be tried out once OPO has the roof.
+
+## Commands and buttons
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| Command to make roofs, `vaRoof` | **waits on OPO** | `Roof` in the description |
+| Button Roof on the Objects toolbar, left click | **missing** |  |
+| The same button, right click: Roof Styles | **missing** |  |
+| The same button, held down: opens the toolbar Roofs | **missing** |  |
+| Toolbar Roofs: Roof, From Curve, From Surface, Add Boundary, Subtract Boundary, Explode to slabs, Change Slope Angle | **missing** | One button for each way of making it |
+| Menu Roof: From Boundary, From Curve, From Surface, Add Boundary, Subtract Boundary, Explode to Roof Slabs, Change Slope Angle, Roof Styles | **missing** |  |
+| Command for roof styles, `vaRoofStyles` | **missing** | `RoofStyles` in the description |
+
+## Ways of making it
+
+There are four types: shed (one slope), gable (two), hip (three or more) and composite (from a surface).
+
+### 1. Between two corners
+
+Steps in VisualARQ:
+
+1. Start the command, from the button, the menu or by name. The insert panel opens.
+2. Choose the type: shed, gable or hip. Choose style, slope angle and edge cut.
+3. Click a corner. For a shed roof this is on the low side.
+4. Click the opposite corner.
+5. Click the next roof, or Enter or Esc to end.
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| Shed over a rectangle | **waits on OPO** |  |
+| Gable over a rectangle | **waits on OPO** |  |
+| Hip over a rectangle | **waits on OPO** |  |
+| The first corner of a shed roof is on the low side | **waits on OPO** |  |
+| Several roofs in one command | **missing** |  |
+| Live preview while drawing | **missing** | The help does not name it, but our other objects have it |
+
+### 2. From three points, for a turned rectangle
+
+Steps in VisualARQ:
+
+1. Start the command and set the options in the panel.
+2. Choose `3Point` on the command line.
+3. Click the start of one edge.
+4. Click the end of that edge.
+5. Click the width.
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| The option `3Point` | **waits on OPO** |  |
+| A button for it | **unsure** | The help names the option only |
+
+### 3. From curves
+
+Steps in VisualARQ:
+
+1. Click the button From Curve, or the menu.
+2. Set type, style, slope and edge cut in the panel.
+3. Select one or more closed flat curves. Enter. Each becomes a roof.
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| From closed curves with straight edges, any number of corners | **waits on OPO** |  |
+| From closed curves with curved edges | **waits on OPO** | Issue 136, in its comment. In the description under Later |
+| A type that does not fit the curve, such as a gable over an L shape | **unsure** | To try in VisualARQ |
+| The curves stay in the model | **unsure** | To try in VisualARQ |
+
+### 4. From surfaces
+
+Steps in VisualARQ:
+
+1. Click the button From Surface, or the menu.
+2. Set the options in the panel.
+3. Select one or more surfaces, of any shape. Enter.
+
+The roof follows the surfaces. Its type is Composite, and it cannot become a shed, gable or hip roof afterwards.
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| A roof from surfaces of any shape | **waits on OPO** | Issue 136, in its comment, for flat surfaces that slope. In the description under Later |
+| Type Composite, which stays | **waits on OPO** | The same |
+
+## Command-line options and starting values
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| Type | **waits on OPO** | Choices: shed, gable, hip. Starting value in VisualARQ 3.2, as tried: hip |
+| Style | **unsure** | Starting value: to try in VisualARQ |
+| Slope angle, in degrees | **waits on OPO** | Starting value in VisualARQ 3.2, as tried: 32.66 |
+| Edge cut | **waits on OPO** | Choices: flat, plumb, square. Starting value in VisualARQ 3.2, as tried: that of the style, plumb |
+| Alignment | **waits on OPO** | Choices: top, centre, bottom. Starting value in VisualARQ 3.2, as tried: top |
+| 3Point | **waits on OPO** | Off until chosen |
+| Level of the roof | **unsure** | Starting value: to try in VisualARQ |
+
+## The insert dialog
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| A panel with all settings opens when the command starts | **missing** | Our other objects have one, with groups and picture |
+| Type, style, slope angle and edge cut at hand | **waits on OPO** |  |
+| A picture of the chosen style, in plan and in 3D, which folds away | **missing** | Not in description |
+| The settings you used last are there the next time | **missing** | Described in `docs/behaviour/25` |
+| The panel can be docked, in groups that fold | **missing** | Described in `docs/behaviour/25` |
+
+## Settings in the properties panel
+
+### General and display
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| Name | **missing** |  |
+| Description | **missing** |  |
+| Style, from the list of the file | **missing** |  |
+| Tag, the text that a tag shows | **missing** |  |
+| Isocurve density | **waits**: there are no roofs yet; the attribute exists for every style | Not in description |
+| Show isocurves, on or off | **waits**: there are no roofs yet; the attribute exists for every style | Not in description |
+| Plan visibility: hidden, projection, or projection with what is overhead | **missing** | Ours follows one fixed rule for all objects. Starts as projection with overhead, as tried. `docs/behaviour/31` |
+
+### Geometry
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| Type, changed afterwards: shed, gable or hip | **waits on OPO** |  |
+| Thickness, shown | **waits on OPO** |  |
+| Volume, shown | **waits on OPO** |  |
+| Area, shown | **waits on OPO** |  |
+| Area of each slope, shown | **waits on OPO** |  |
+| Slope: one for all | **waits on OPO** |  |
+| Slope: one for each side | **waits on OPO** |  |
+| Edge cut: flat, plumb or square, by object or by style | **waits on OPO** |  |
+| Height from the base to the ridge, shed and gable. The slopes follow | **waits on OPO** |  |
+| Axis angle of the ridge in plan, gable | **waits on OPO** |  |
+| Top cut height, where a hip roof ends flat | **waits on OPO** |  |
+| Place of the ridge, gable | **waits on OPO** | In VisualARQ by control point only |
+
+### Location and constraints
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| Alignment: the boundary at the top, centre or bottom of the roof | **waits on OPO** |  |
+| Elevation or place above the level | **unsure** | The help does not list it for roofs. The description has it: to try in VisualARQ |
+| Link to levels, on or off | **missing** | As for slabs |
+| Link to guides, on or off | **missing** | As for slabs |
+
+### Others
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| Section attributes of one object: fill and outline where it is cut | **missing** | Not in description |
+| Parameters: your own fields | **missing** | Not in description |
+| IFC export, as IfcRoof | **missing** | Curva Lite has no IFC export. `docs/behaviour/33` |
+
+## Style settings
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| A window with all roof styles: new, duplicate, rename, delete when nothing uses it | **missing** | Our shared window can be used |
+| A change to a style changes every roof that has it | **missing** |  |
+| Slab style: the roof takes its layers and thicknesses from a slab style | **waits on OPO** | Needs layers square to the slope |
+| A button that opens the slab style to change it | **missing** | Not in description |
+| Number of layers and their thickness, shown | **missing** | Not in description |
+| Edge cut: flat, plumb or square | **waits on OPO** |  |
+| Attributes by style and by layer: layer, visibility, material, colour, lines, section style | **missing** | Not in description |
+| Style made from a Grasshopper definition, with its wizard | **missing** | Not in description |
+| Parameters tab: your own fields, with values by style | **missing** | Not in description |
+| A picture of the style | **missing** | Not in description |
+| Ready styles in a new file | **unsure** | To try in VisualARQ. The description names none |
+
+## Control points and arrows
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| A point at each corner of the boundary. The slopes and the thickness stay | **waits on OPO** |  |
+| Points for the place of the ridge, gable. The help also names shed roofs | **waits on OPO** |  |
+| Points for the direction of the ridge, gable. The help also names shed roofs | **waits on OPO** | What they do for a shed roof: to try in VisualARQ |
+| Points on the outline of a hole | **waits on OPO** | Not in description |
+| Arrow for the height, in views from aside | **waits on OPO** |  |
+| A roof from a surface has no boundary points | **missing** | Waits for roofs from surfaces |
+
+## Edits and other commands
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| Open the properties: button or menu, then pick the object | **missing** | There are no roofs yet. `ObjectProperties` does it for what Curva Lite has |
+| Open the properties: double-click the object | **missing** | There are no roofs yet. For other objects it works |
+| Open the properties: long right-click, Roof > Properties | **missing** | Our code adds nothing to the right-click menu. Description 25 has it |
+| Open its style: button or menu, then pick the object | **missing** | There are no roofs yet. `StyleProperties` does it for other objects |
+| Open its style: Alt, Shift or Ctrl with a double-click | **missing** | Not in description |
+| Open its style: long right-click, Roof > Style Properties | **missing** | Not in description |
+| Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **missing** | Not in description |
+| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **missing** | `docs/behaviour/24` describes `SelRoofs` |
+
+### Add a boundary
+
+Steps in VisualARQ: run Add Boundary (`vaRoofAdd`, button, menu); select the roof; select a closed flat curve. The curve does not have
+to lie at the height of the roof. The outline of the roof grows by it.
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| Add a boundary | **waits on OPO** | `RoofAdd` in the description |
+| Button and menu for it | **missing** |  |
+
+### Subtract a boundary
+
+Steps in VisualARQ: run Subtract Boundary (`vaRoofSubtract`, button, menu); select the roof; select a closed flat curve. The same
+rule for its height. It can cut the edge, or make a hole such as for a chimney.
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| Subtract a boundary | **waits on OPO** | `RoofSubtract` in the description |
+| Holes in a roof | **waits on OPO** | Issue 136 asks for holes in plan |
+| Button and menu for it | **missing** |  |
+| Several curves at once, for both commands | **unsure** | The help speaks of one: to try in VisualARQ |
+
+### Change the slope angle
+
+Steps in VisualARQ: run Change Slope Angle (`vaRoofChangeSlopeAngle`, button, menu); select the roof; type the angle. All slopes get
+it.
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| One angle for all slopes | **waits on OPO** | `RoofChangeSlopeAngle` in the description |
+| Button and menu for it | **missing** |  |
+
+### Explode to roof slabs
+
+Steps in VisualARQ: run Explode to Roof Slabs (`vaRoofExplode`, button, menu); select the roof. Each slope becomes a slab on its own.
+The original stays in the same place.
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| A slab for each slope, each with its own settings | **waits on OPO** | `RoofExplode`. It also needs a single sloping slab: library issue 145 |
+| Button and menu for it | **missing** |  |
+
+### Others
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| Move, rotate, copy, mirror, undo, as any Rhino object | **missing** |  |
+| Add, subtract and extract solids; interferences | **missing** | `docs/behaviour/22` describes them |
+
+## With other objects
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| Roofs that come close to each other are cut where they meet | **waits on OPO** | Issue 136, in its comment. The description has it, to confirm |
+| Layers of roofs and walls meet as slabs and walls do | **waits on OPO** | Roofs against slabs: opo issue 68. Against walls there is no issue: trying it in VisualARQ did not settle it (`docs/behaviour/27`) |
+| Walls that reach up to the roof | **unsure** | VisualARQ has Wall Extend for it: see `01-walls.md` |
+| Skylights: windows in a roof | **missing** | Tried: with roofs switched on in its style, a window from a curve in the slope lies in the roof and cuts it. `docs/behaviour/29` |
+| Guides hold an edge or a corner of a roof | **missing** | See `18-guides.md` |
+| Tags and tables list roofs | **missing** | Not in description |
+
+## In plans, sections and drawings
+
+| VisualARQ | Status | Curva Lite |
+|---|---|---|
+| The plan shows the roof cut at the level's cut height | **waits on OPO** |  |
+| Roofs above the cut, as overhead lines, by plan visibility | **missing** | Not in description |
+| Ridges, hips and valleys seen from above | **waits on OPO** |  |
+| Sections show the layers, filled where they are cut | **waits on OPO** |  |
+
+## Missing, in order of importance for an architect
+
+1. The roof in OPO: shed, gable and hip over any closed outline with straight edges (library issue 136).
+2. All ways of making it, each with its button: two corners, three points, from curves, from surfaces.
+3. Slopes for each side, edge cut, alignment, height, and points to drag the outline and the ridge.
+4. Add and subtract a boundary, with holes for chimneys and skylights.
+5. Roofs that cut each other, and walls that end under the roof.
+6. Roof styles that use a slab style, with a button to change it.
+7. Roofs from surfaces and over curved outlines (waits on OPO, the comment on issue 136).
+8. Plan visibility for the roof above the cut.
+9. Change slope angle, and explode to slabs.
+10. Tags, tables and guides that know roofs.
+
+Lines: 0 done, 0 differ, 50 missing, 46 wait on OPO, 10 unsure.

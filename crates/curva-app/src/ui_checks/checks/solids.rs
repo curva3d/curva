@@ -332,3 +332,234 @@ pub(super) fn snapped_to_x(
         format!("centre {before:?} -> {now:?}; the snapped end is at x 5000"),
     )
 }
+
+/// A 5 m box added to the model and left as the start view shows it, not framed: the picture
+/// shows whether a model of that size sits inside the view Curva opens with.
+pub(super) fn start_box() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Do("add a 5000 mm box", add_start_box),
+        Step::Wait(SETTLE),
+        Step::Picture("start-box-5m.png"),
+    ]
+}
+
+fn add_start_box(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let cube = Body::cuboid([-2500.0; 3], [5000.0; 3]).map_err(debug_text)?;
+    let id = c.doc.add_body(cube);
+    run.ids = vec![id];
+    run.count = c.doc.state().objects.len();
+    Ok(format!("box {id} of 5000 mm added, not framed"))
+}
+
+/// Two boxes made from the keyboard, unioned as a live boolean, the union moved, then saved and
+/// opened again: the start-up, union, move and save path of the window, in one run.
+pub(super) fn live_boolean() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Type("box"),
+        Step::Enter,
+        Step::Type("0,0,0"),
+        Step::Enter,
+        Step::Type("2000,2000,0"),
+        Step::Enter,
+        Step::Type("2000"),
+        Step::Enter,
+        Step::Type("box"),
+        Step::Enter,
+        Step::Type("1000,1000,0"),
+        Step::Enter,
+        Step::Type("3000,3000,0"),
+        Step::Enter,
+        Step::Type("2000"),
+        Step::Enter,
+        Step::Wait(6),
+        Step::Do("select both boxes", select_both_boxes),
+        Step::Type("booleanunion"),
+        Step::Enter,
+        Step::Wait(10),
+        Step::Do("one live union, its two inputs hidden", one_live_union),
+        Step::Do("select the union", select_the_union),
+        Step::Type("move"),
+        Step::Enter,
+        Step::Type("0,0,0"),
+        Step::Enter,
+        Step::Type("500,0,0"),
+        Step::Enter,
+        Step::Wait(10),
+        Step::Do("the union is still live after the move", one_live_union),
+        Step::Escape,
+        Step::Wait(4),
+        Step::Do("after Escape, the union is still live", one_live_union),
+        Step::Do("save and open again", save_and_reopen),
+        Step::Wait(SETTLE),
+        Step::Picture("live-boolean.png"),
+    ]
+}
+
+fn live_objects(c: &Curva) -> Vec<u64> {
+    c.doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.live.is_some())
+        .map(|o| o.id)
+        .collect()
+}
+
+pub(super) fn select_both_boxes(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    _run: &mut UiChecks,
+) -> Result<String, String> {
+    let ids: Vec<u64> = c
+        .doc
+        .state()
+        .objects
+        .iter()
+        .rev()
+        .take(2)
+        .map(|o| o.id)
+        .collect();
+    if ids.len() != 2 {
+        return Err(format!("expected two boxes, found {}", ids.len()));
+    }
+    c.doc.select(&ids);
+    Ok("two boxes selected".to_owned())
+}
+
+pub(super) fn one_live_union(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    _run: &mut UiChecks,
+) -> Result<String, String> {
+    let live = live_objects(c);
+    let hidden = c.doc.state().objects.iter().filter(|o| o.hidden).count();
+    if live.len() != 1 || hidden != 2 {
+        return Err(format!(
+            "expected one live union and two hidden inputs, found {} and {}",
+            live.len(),
+            hidden
+        ));
+    }
+    Ok("one live union, two inputs hidden".to_owned())
+}
+
+/// Selects the oldest object (the first input box) by id, without a click in the overlap.
+pub(super) fn select_first_input(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    _run: &mut UiChecks,
+) -> Result<String, String> {
+    let first = c.doc.state().objects.iter().map(|o| o.id).min();
+    let Some(id) = first else {
+        return Err("no object to select".to_owned());
+    };
+    c.doc.select(&[id]);
+    Ok(format!("selected input {id}"))
+}
+
+/// After a drag of an input, the union is still one live object (its inputs may show).
+pub(super) fn live_union_still_one(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    _run: &mut UiChecks,
+) -> Result<String, String> {
+    let live = live_objects(c);
+    if live.len() != 1 {
+        return Err(format!("expected one live union, found {}", live.len()));
+    }
+    Ok("one live union after the drag".to_owned())
+}
+
+pub(super) fn select_the_union(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    _run: &mut UiChecks,
+) -> Result<String, String> {
+    let live = live_objects(c);
+    let Some(&result) = live.first() else {
+        return Err("no live union to select".to_owned());
+    };
+    c.doc.select(&[result]);
+    Ok("union selected".to_owned())
+}
+
+pub(super) fn save_and_reopen(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    _run: &mut UiChecks,
+) -> Result<String, String> {
+    let path = std::env::temp_dir().join("curva-live-boolean-check.curva");
+    c.doc.save(&path).map_err(|e| format!("save failed: {e}"))?;
+    let reopened =
+        curva_document::Document::open(&path).map_err(|e| format!("open failed: {e}"))?;
+    let _ = std::fs::remove_file(&path);
+    let live = reopened
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.live.is_some())
+        .count();
+    if live != 1 {
+        return Err(format!(
+            "expected one live union after reopening, found {live}"
+        ));
+    }
+    Ok("saved and opened: the union is still live".to_owned())
+}
+
+/// A live union with its inputs shown (EditBoolean), then one input dragged with the button held:
+/// the picture is taken while it is held, then the button is released.
+pub(super) fn live_drag() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Type("box"),
+        Step::Enter,
+        Step::Type("0,0,0"),
+        Step::Enter,
+        Step::Type("2000,2000,0"),
+        Step::Enter,
+        Step::Type("2000"),
+        Step::Enter,
+        Step::Type("box"),
+        Step::Enter,
+        Step::Type("1000,1000,0"),
+        Step::Enter,
+        Step::Type("3000,3000,0"),
+        Step::Enter,
+        Step::Type("2000"),
+        Step::Enter,
+        Step::Wait(6),
+        Step::Do("select both boxes", select_both_boxes),
+        Step::Type("booleanunion"),
+        Step::Enter,
+        Step::Wait(10),
+        Step::Do("one live union", one_live_union),
+        Step::Do("select the union", select_the_union),
+        Step::Type("editboolean"),
+        Step::Enter,
+        Step::Wait(10),
+        Step::Do("select the first input by id", select_first_input),
+        Step::Wait(6),
+        Step::Do("note the first input", note_solids),
+        Step::Press(
+            Spot::Handle(Handle::Move(0)),
+            egui::PointerButton::Primary,
+            egui::Modifiers::NONE,
+        ),
+        Step::Move(Spot::Outward(Handle::Move(0), PULL)),
+        Step::Wait(6),
+        Step::Picture("live-drag-held.png"),
+        Step::Release(egui::PointerButton::Primary, egui::Modifiers::NONE),
+        Step::Wait(SETTLE),
+        Step::Do(
+            "after the release, still one live union",
+            live_union_still_one,
+        ),
+        Step::Picture("live-drag-released.png"),
+    ]
+}

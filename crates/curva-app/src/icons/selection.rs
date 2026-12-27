@@ -20,7 +20,7 @@ fn selection_1_mark(pen: &Pen<'_>, key: &str) {
     match key {
         "selall" => pen.filled(
             &[(11.0, 11.0), (20.0, 11.0), (20.0, 20.0), (11.0, 20.0)],
-            theme::ACCENT,
+            pen.ink,
         ),
         "selnone" => pen.dashed(
             &[
@@ -37,12 +37,12 @@ fn selection_1_mark(pen: &Pen<'_>, key: &str) {
             (13.0, 11.0),
             (17.0, 20.0),
             (20.0, 11.0),
-            pen.accent(),
+            pen.stroke(),
         ),
         "selsrf" => pen.path_in(
             &[(11.0, 19.0), (13.0, 12.0), (20.0, 12.0), (18.0, 19.0)],
             true,
-            pen.accent(),
+            pen.stroke(),
         ),
         "selclosedpolysrf" => pen.cube(11.5, 11.0, 6.0),
         "selpt" => pen.dot(16.0, 16.0),
@@ -56,7 +56,7 @@ fn selection_1_mark(pen: &Pen<'_>, key: &str) {
                     (11.0, 19.0),
                 ],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "sellayer" => {
@@ -64,7 +64,7 @@ fn selection_1_mark(pen: &Pen<'_>, key: &str) {
                 pen.path_in(
                     &[(11.0, y), (15.5, y + 2.0), (20.0, y)],
                     false,
-                    pen.accent(),
+                    pen.stroke(),
                 );
             }
         }
@@ -73,20 +73,20 @@ fn selection_1_mark(pen: &Pen<'_>, key: &str) {
             pen.path_in(
                 &[(13.0, 13.0), (19.0, 13.0), (19.0, 19.0), (13.0, 19.0)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
         }
         "sellast" => {
             pen.arc((11.0, 11.0, 9.0, 9.0), 90.0, 300.0);
-            pen.line_in((15.5, 15.5), (15.5, 12.5), pen.accent());
+            pen.line_in((15.5, 15.5), (15.5, 12.5), pen.stroke());
         }
         "selprev" => {
-            pen.arc_in((11.0, 11.0, 9.0, 9.0), 0.0, 220.0, pen.accent());
-            pen.arrow_head((11.6, 17.6), (11.2, 14.5), pen.accent());
+            pen.arc_in((11.0, 11.0, 9.0, 9.0), 0.0, 220.0, pen.stroke());
+            pen.arrow_head((11.6, 17.6), (11.2, 14.5), pen.stroke());
         }
         _ => {
             pen.rect(11.0, 11.0, 9.0, 9.0);
-            pen.filled(&[(11.0, 11.0), (20.0, 11.0), (11.0, 20.0)], theme::ACCENT);
+            pen.filled(&[(11.0, 11.0), (20.0, 11.0), (11.0, 20.0)], pen.ink);
         }
     }
 }
@@ -105,12 +105,12 @@ pub(super) fn selection_2(pen: &Pen<'_>, key: &str) -> bool {
             ];
             pen.path(&funnel, true);
             if key == "selfiltertoggle" {
-                pen.line_in((3.0, 19.0), (19.0, 3.0), pen.accent());
+                pen.line_in((3.0, 19.0), (19.0, 3.0), pen.stroke());
             }
         }
         "selline" | "selpolyline" | "selcircle" | "selarc" | "selclosedcrv" | "selopencrv" => {
             pen.pointer();
-            let accent = pen.accent();
+            let accent = pen.stroke();
             match key {
                 "selline" => pen.line_in((11.0, 20.0), (20.0, 11.0), accent),
                 "selpolyline" => pen.path_in(
@@ -146,7 +146,7 @@ pub(super) fn selection_2(pen: &Pen<'_>, key: &str) -> bool {
             pen.pointer();
             pen.filled(
                 &[(13.0, 13.0), (19.0, 13.0), (19.0, 19.0), (13.0, 19.0)],
-                pen.accent().color,
+                pen.stroke().color,
             );
         }
         _ => return false,
@@ -164,7 +164,7 @@ pub(super) fn selection_4(pen: &Pen<'_>, key: &str) -> bool {
         return false;
     }
     pen.pointer();
-    let accent = pen.accent();
+    let accent = pen.stroke();
     let sheet = [(11.0, 19.0), (13.0, 12.0), (20.0, 12.0), (18.0, 19.0)];
     match key {
         "selopenpolysrf" => {
@@ -202,7 +202,7 @@ pub(super) fn selection_4(pen: &Pen<'_>, key: &str) -> bool {
             );
             pen.filled(
                 &[(14.5, 14.5), (16.5, 14.5), (16.5, 16.5), (14.5, 16.5)],
-                theme::ACCENT,
+                pen.ink,
             );
         }
         _ => {
@@ -229,7 +229,7 @@ pub(super) fn selection_5(pen: &Pen<'_>, key: &str) -> bool {
         return false;
     }
     pen.pointer();
-    let accent = pen.accent();
+    let accent = pen.stroke();
     match key {
         "seldim" => {
             pen.line((12.0, 19.0), (12.0, 13.0));
@@ -259,7 +259,7 @@ pub(super) fn selection_5(pen: &Pen<'_>, key: &str) -> bool {
         }
         "seldot" => pen.filled(
             &[(12.0, 13.0), (20.0, 13.0), (20.0, 18.0), (12.0, 18.0)],
-            theme::ACCENT,
+            pen.ink,
         ),
         "selclippingplane" => {
             pen.path(
@@ -287,7 +287,7 @@ pub(super) fn selection_6(pen: &Pen<'_>, key: &str) -> bool {
         return false;
     }
     pen.pointer();
-    let accent = pen.accent();
+    let accent = pen.stroke();
     let sheet = [(11.0, 20.0), (13.0, 15.0), (20.0, 15.0), (18.0, 20.0)];
     match key {
         "selplanarcrv" => {
@@ -342,7 +342,7 @@ pub(super) fn selection_3(pen: &Pen<'_>, key: &str) -> bool {
         return false;
     }
     pen.pointer();
-    let accent = pen.accent();
+    let accent = pen.stroke();
     match key {
         "selpolysrf" => {
             pen.path_in(
@@ -400,7 +400,7 @@ pub(super) fn selection_7(pen: &Pen<'_>, key: &str) -> bool {
         return false;
     }
     pen.pointer();
-    let accent = pen.accent();
+    let accent = pen.stroke();
     match key {
         "selchain" => {
             // A line, an arc and a line, each going straight on from the one before.
@@ -467,7 +467,7 @@ pub(super) fn selection_8(pen: &Pen<'_>, key: &str) -> bool {
         return false;
     }
     pen.pointer();
-    let accent = pen.accent();
+    let accent = pen.stroke();
     let corners = [
         (10.5, 10.5),
         (20.5, 10.5),

@@ -13,15 +13,50 @@ const DETAIL_VIEWS: [&str; 7] = [
     "Perspective",
 ];
 
+/// The width and height rows of a selected detail, in millimetres on the sheet: the size it gives when one is typed.
+fn size_rows(
+    ui: &mut egui::Ui,
+    labels: [String; 2],
+    doc: &Document,
+    layout: u64,
+    frame: u64,
+) -> Option<[f64; 2]> {
+    let paper_mm = doc.layout(layout).map_or(1.0, |l| l.unit.millimetres());
+    let size = doc
+        .details_on(layout)
+        .into_iter()
+        .find(|(d, _)| d.frame == frame)
+        .map_or([0.0; 2], |(_, [low, high])| {
+            [high[0] - low[0], high[1] - low[1]]
+        });
+    let mut resized = None;
+    for (axis, label) in labels.into_iter().enumerate() {
+        ui.label(label);
+        let mut mm = size[axis] * paper_mm;
+        let edit = egui::DragValue::new(&mut mm)
+            .speed(1.0)
+            .range(1.0..=f64::MAX)
+            .suffix(" mm");
+        if ui.add(edit).changed() {
+            let mut sized = size;
+            sized[axis] = mm / paper_mm;
+            resized = Some(sized);
+        }
+        ui.end_row();
+    }
+    resized
+}
+
 impl Curva {
     /// A selected detail's view, scale, display mode and lock (spec `layouts.md` §2).
     fn detail_properties(&mut self, ui: &mut egui::Ui, frame: u64) {
-        let Some((_, detail)) = self.doc.detail_of(frame).map(|(l, d)| (l, d.clone())) else {
+        let Some((layout, detail)) = self.doc.detail_of(frame).map(|(l, d)| (l, d.clone())) else {
             return;
         };
         let say = |key: &'static str| self.text.render(&Message::new(key));
         ui_kit::section(ui, say("ui.detail"));
         let mut changed = detail.clone();
+        let mut resized: Option<[f64; 2]> = None;
         egui::Grid::new("detail properties").show(ui, |ui| {
             ui.label(say("ui.detail.projection"));
             ui_kit::dropdown(ui, "detail projection", changed.projection.clone(), |ui| {
@@ -73,6 +108,14 @@ impl Curva {
                 );
                 ui.end_row();
             }
+            resized = size_rows(
+                ui,
+                [say("ui.detail.width"), say("ui.detail.height")],
+                &self.doc,
+                layout,
+                frame,
+            )
+            .or(resized);
             ui.label(say("ui.detail.display"));
             ui_kit::dropdown(ui, "detail display", changed.display.clone(), |ui| {
                 for mode in ["Wireframe", "Shaded", "Ghosted"] {
@@ -84,8 +127,24 @@ impl Curva {
             ui_kit::tick(ui, &mut changed.locked);
             ui.end_row();
         });
-        if changed != detail {
+        self.commit_detail(frame, &detail, changed, resized);
+    }
+
+    /// Writes a selected detail's changes, its view and the size typed into its rows; each is one undo step.
+    fn commit_detail(
+        &mut self,
+        frame: u64,
+        detail: &curva_document::layouts::Detail,
+        changed: curva_document::layouts::Detail,
+        resized: Option<[f64; 2]>,
+    ) {
+        if changed != *detail {
             self.undoable(|doc| doc.change_detail(frame, |d| *d = changed));
+        }
+        if let Some([width, height]) = resized {
+            self.undoable(|doc| {
+                doc.resize_detail(frame, width, height);
+            });
         }
     }
 
@@ -184,7 +243,7 @@ impl Curva {
                 .desired_width(f32::INFINITY),
         );
         ui.label(say("ui.dot.secondary"));
-        ui.add(egui::TextEdit::singleline(&mut changed.secondary).desired_width(f32::INFINITY));
+        ui.add(ui_kit::field(&mut changed.secondary).desired_width(f32::INFINITY));
         ui.horizontal(|ui| {
             ui.label(say("ui.dot.height"));
             ui.add(egui::DragValue::new(&mut changed.height).range(4.0..=144.0));
@@ -192,6 +251,46 @@ impl Curva {
         if changed != *dot && !changed.content.trim().is_empty() {
             self.undoable(|doc| {
                 doc.replace_shape(id, Shape::Annotation(Annotation::Dot(changed)));
+            });
+        }
+    }
+
+    /// A selected section line's reference, depth and side; each change is one undo step.
+    fn section_line_properties(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        line: &curva_document::section_line::SectionLine,
+    ) {
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        ui_kit::section(ui, say("ui.sectionline"));
+        let mut reference = line.reference.clone();
+        ui.horizontal(|ui| {
+            ui.label(say("ui.sectionline.reference"));
+            ui.add(egui::TextEdit::singleline(&mut reference).desired_width(f32::INFINITY));
+        });
+        let unit_mm = self.doc.state().unit.millimetres();
+        let mut depth_mm = line.depth * unit_mm;
+        ui.horizontal(|ui| {
+            ui.label(say("ui.sectionline.depth"));
+            ui.add(egui::DragValue::new(&mut depth_mm).range(1.0..=100_000.0));
+        });
+        let mut flip = line.flip;
+        ui_kit::toggle(ui, &mut flip, say("ui.sectionline.flip"));
+        let depth = depth_mm / unit_mm;
+        if flip != line.flip {
+            self.undoable(|doc| {
+                doc.flip_section_line(id);
+            });
+        }
+        if (depth - line.depth).abs() > 1e-12 {
+            self.undoable(|doc| {
+                doc.set_section_line_depth(id, depth);
+            });
+        }
+        if reference != line.reference && !reference.trim().is_empty() {
+            self.undoable(|doc| {
+                doc.set_section_line_reference(id, &reference);
             });
         }
     }
@@ -211,13 +310,13 @@ impl Curva {
         let patterns = self.doc.state().patterns();
         ui_kit::dropdown(ui, ("hatch pattern", id), changed.pattern.clone(), |ui| {
             for pattern in &patterns {
-                ui_kit::pick(
+                let row = ui_kit::pick(
                     ui,
                     &mut changed.pattern,
                     pattern.name.clone(),
                     &pattern.name,
-                )
-                .on_hover_text(&pattern.description);
+                );
+                ui_kit::described_beside(row, || pattern.description.clone().into());
             }
         });
         ui.horizontal(|ui| {
@@ -288,7 +387,7 @@ impl Curva {
         let mut typed = held.clone().unwrap_or_else(|| "<>".to_owned());
         ui.horizontal(|ui| {
             ui.label(say("ui.dimension.text"));
-            ui.add(egui::TextEdit::singleline(&mut typed).desired_width(140.0));
+            ui.add(ui_kit::field(&mut typed).desired_width(ui_kit::LONG_BOX));
         });
         let text = (typed.trim() != "<>" && !typed.trim().is_empty()).then_some(typed);
         if text != held {
@@ -368,6 +467,7 @@ impl Curva {
         let Some(object) = self.doc.state().objects.iter().find(|o| o.id == only) else {
             return;
         };
+        let id = object.id;
         match &object.shape {
             Shape::Annotation(curva_document::annotation::Annotation::Text(text)) => {
                 let (id, text) = (object.id, text.clone());
@@ -427,18 +527,89 @@ impl Curva {
                 );
             }
             Shape::Curve(curve) => {
-                ui.label(self.text.render(&Message::new(curve_kind(curve))));
-                if let Ok(length) = curve.length() {
-                    ui.label(self.text.render(&Message::with(
-                        "ui.properties.length",
-                        vec![format!("{length:.3}")],
-                    )));
-                }
+                let curve = curve.clone();
+                self.curve_properties(ui, id, &curve);
             }
             Shape::Body(_) => {
-                let id = object.id;
                 self.body_properties(ui, id);
             }
+        }
+        self.made_from_property(ui, id);
+    }
+
+    /// A curve: its kind and length, and for a section line its settings.
+    fn curve_properties(&mut self, ui: &mut egui::Ui, id: u64, curve: &Curve) {
+        let line = self.doc.section_line_settings(id);
+        ui.label(self.text.render(&Message::new(curve_kind(curve))));
+        if let Ok(length) = curve.length() {
+            ui.label(self.text.render(&Message::with(
+                "ui.properties.length",
+                vec![format!("{length:.3}")],
+            )));
+        }
+        if let Some(line) = line {
+            self.section_line_properties(ui, id, &line);
+        }
+    }
+
+    /// The row "Made from" for an object that remembers how it was made: a button for each curve
+    /// still in the model, which selects it so that it can be edited, and how many curves the
+    /// record keeps as copies (#loft memory).
+    fn made_from_property(&mut self, ui: &mut egui::Ui, id: u64) {
+        let Some((linked, copies)) = self.doc.made_from_of(id) else {
+            return;
+        };
+        ui.label(self.text.render(&Message::new("ui.properties.made_from")));
+        let live = !linked.is_empty();
+        let stale = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.live.as_ref())
+            .is_some_and(|l| l.stale);
+        if stale {
+            ui.label(ui_kit::strong(
+                self.text
+                    .render(&Message::new("ui.properties.made_from_stale")),
+            ));
+        }
+        ui.horizontal_wrapped(|ui| {
+            for input in linked {
+                let label = self.text.render(&Message::with(
+                    "ui.properties.made_from_input",
+                    vec![input.to_string()],
+                ));
+                if ui.button(label).clicked() {
+                    self.doc.select(&[input]);
+                }
+            }
+        });
+        if live
+            && ui
+                .button(self.text.render(&Message::new("ui.properties.break_link")))
+                .clicked()
+        {
+            self.doc.select(&[id]);
+            self.processor.submit(&mut self.doc, "BreakBoolean");
+        }
+        if copies > 0 {
+            ui.weak(self.text.render(&Message::with(
+                "ui.properties.made_from_copies",
+                vec![copies.to_string()],
+            )));
+        }
+    }
+
+    /// Says, once for each live result that could not be remade from its inputs, that its last
+    /// good shape is kept.
+    pub(crate) fn report_remake_failures(&mut self) {
+        for id in self.doc.take_remake_failures() {
+            let line = self
+                .text
+                .render(&Message::with("error.remake_failed", vec![id.to_string()]));
+            self.processor.note(line);
         }
     }
 
@@ -462,8 +633,7 @@ impl Curva {
                 ui.spinner();
                 ui.weak(self.text.render(&Message::new("ui.properties.measuring")));
             });
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(100));
+            ui.ctx().request_repaint_after(ui_kit::PROGRESS_EVERY);
             return;
         };
         ui.label(self.text.render(&Message::new(kind)));

@@ -71,6 +71,7 @@ pub(super) fn bring_in(
     report: &mut Report,
 ) -> Vec<(Body, curva_document::Repair)> {
     let look = lookups(model, state, report);
+    levels_in(model, state);
     let mut came = Arrivals::default();
     let (ahead, repairs) = solids_ahead(model);
     for (object, solid) in model.objects.iter().zip(ahead) {
@@ -81,10 +82,28 @@ pub(super) fn bring_in(
     detail_layers_in(model, state, &look, &came);
     blocks_in(model, state, report, &look, came.definitions);
     opo_in(model, state, report, look.scale, &came.object_numbers);
+    super::recipes::recipes_in(model, state, report, &came.object_numbers);
     // A name the model's groups already have goes to the model's group; the file's takes the
     // next free numbered name.
     state.settle_group_names(&look.group_ids);
     repairs
+}
+
+/// The levels from the document's own record, when the file has one (#1155-style record, see
+/// `own_record`). A record that cannot be read leaves the model's levels as they are, and the
+/// record's pieces are not shown as document text.
+fn levels_in(model: &Model, state: &mut State) {
+    let Some(decoded) = crate::own_record::from_document_text(&model.document_text) else {
+        return;
+    };
+    if let crate::own_record::Decoded::Current { body, .. } = decoded
+        && let Some(levels) = crate::own_record::levels_from_body(&body)
+    {
+        state.levels = levels;
+    }
+    state
+        .document_text
+        .retain(|key, _| !key.starts_with(crate::own_record::PIECE_KEY));
 }
 
 /// The solids of the file as they will come in, ahead, with the polysurfaces read quickly and
@@ -685,9 +704,14 @@ fn opo_in(
         let wall = (kept.wall.as_deref())
             .and_then(|wall| numbers.get(&Uuid::parse(wall)))
             .copied();
-        let Some(slot) =
-            (numbers.get(&a.id)).and_then(|id| state.objects.iter_mut().find(|o| o.id == *id))
-        else {
+        let Some(id) = numbers.get(&a.id).copied() else {
+            continue;
+        };
+        if let Some(note) = drawn::note(state, wall, id, &kept.key) {
+            report.notes.push(note);
+            continue;
+        }
+        let Some(slot) = state.objects.iter_mut().find(|o| o.id == id) else {
             continue;
         };
         let Shape::Instance(instance) = slot.shape else {

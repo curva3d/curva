@@ -75,9 +75,33 @@ pub struct State {
     /// The levels (spec `levels.md`); files leave this out until there is one.
     #[serde(default, skip_serializing_if = "levels::Levels::is_unused")]
     pub levels: levels::Levels,
+    /// The section lines' records (spec `section-line.md`); files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub section_lines: Vec<crate::section_line::SectionLine>,
 }
 
 impl State {
+    /// The object with this id, found by binary search while the list is in id order (it is, unless
+    /// reordered), else by a scan, so a missing id is still found correctly (#913).
+    #[must_use]
+    pub fn object(&self, id: u64) -> Option<&std::sync::Arc<Object>> {
+        self.objects.get(self.index_of(id)?)
+    }
+
+    /// The object with this id, for changing it (#913).
+    pub fn object_mut(&mut self, id: u64) -> Option<&mut std::sync::Arc<Object>> {
+        let index = self.index_of(id)?;
+        self.objects.get_mut(index)
+    }
+
+    /// Where the object with this id is in the list (#913).
+    fn index_of(&self, id: u64) -> Option<usize> {
+        match self.objects.binary_search_by_key(&id, |o| o.id) {
+            Ok(index) if self.objects[index].id == id => return Some(index),
+            _ => {}
+        }
+        self.objects.iter().position(|o| o.id == id)
+    }
     /// A linetype's name: Curva's own, or the document's.
     #[must_use]
     pub fn linetype_name(&self, linetype: Linetype) -> String {
@@ -312,6 +336,7 @@ impl State {
             linetypes,
             opo_types,
             levels,
+            section_lines,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -333,6 +358,7 @@ impl State {
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
             && *clipping_planes == other.clipping_planes
+            && *section_lines == other.section_lines
             && *annotation_styles == other.annotation_styles
             && *current_annotation_style == other.current_annotation_style
             && *hatch_patterns == other.hatch_patterns
@@ -423,6 +449,31 @@ impl Default for State {
             linetypes: Vec::new(),
             opo_types: Vec::new(),
             levels: levels::Levels::default(),
+            section_lines: Vec::new(),
         }
+    }
+}
+
+#[cfg(test)]
+mod index_tests {
+    use crate::Document;
+    use curva_kernel::Curve;
+
+    fn line(x: f64) -> Curve {
+        Curve::line([x, 0.0, 0.0], [x + 1.0, 0.0, 0.0]).unwrap()
+    }
+
+    #[test]
+    fn finds_objects_in_id_order_reversed_and_missing() {
+        let mut doc = Document::default();
+        let ids: Vec<u64> = (0..5).map(|i| doc.add(line(i as f64))).collect();
+        for &id in &ids {
+            assert_eq!(doc.state().object(id).map(|o| o.id), Some(id));
+        }
+        doc.state.objects.reverse();
+        for &id in &ids {
+            assert_eq!(doc.state().object(id).map(|o| o.id), Some(id));
+        }
+        assert!(doc.state().object(9999).is_none());
     }
 }

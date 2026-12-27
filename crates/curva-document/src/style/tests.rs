@@ -149,13 +149,22 @@ fn colours_are_six_hex_digits() {
 
 #[test]
 fn the_built_in_styles_differ_as_their_display_modes_did() {
-    let [wireframe, shaded, ghosted, hidden, technical, massing] = [
+    let [
+        wireframe,
+        shaded,
+        ghosted,
+        hidden,
+        technical,
+        massing,
+        paper,
+    ] = [
         "Wireframe",
         "Shaded",
         "Ghosted",
         "Hidden",
         "Technical",
         "Massing",
+        "Paper",
     ]
     .map(|name| ViewStyle::built_in(name).expect("built in"));
     assert!(!wireframe.nurbs.faces.shown && shaded.solid() && ghosted.see_through());
@@ -163,4 +172,9 @@ fn the_built_in_styles_differ_as_their_display_modes_did() {
     assert!(technical.hidden_lines.shown && !hidden.hidden_lines.shown);
     assert_eq!(massing.lighting.occlusion, OcclusionLight::Sun);
     assert!(massing.shadows.shown && massing.outlines.width > shaded.outlines.width);
+    // Paper is Massing on white paper: its faces lit, but no shadows, no sky and no grid.
+    assert_eq!(paper.lighting.occlusion, OcclusionLight::Sun);
+    assert!(!paper.shadows.shown && paper.background.top == Colour::WHITE);
+    assert_eq!(paper.background.fill, Fill::OneColour);
+    assert!(!paper.grid.shown);
 }

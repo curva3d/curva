@@ -54,6 +54,19 @@ impl Outlines {
             .collect()
     }
 
+    /// Waits until the trees are made, however they are being made. For the benchmark, which
+    /// measures a settled window: a person's snap does not wait (#1182).
+    pub fn wait_for_snapping(&self) {
+        let _ = self
+            .snap_index
+            .objects
+            .get_or_init(|| BoxTree::new(self.object_boxes()));
+        let _ = self
+            .snap_index
+            .sites
+            .get_or_init(|| places::PlaceTrees::new(places::parted(&self.sites)));
+    }
+
     /// The objects' tree; `None` while a thread is still making it.
     fn object_tree(&self) -> Option<&BoxTree> {
         let tree = &self.snap_index.objects;

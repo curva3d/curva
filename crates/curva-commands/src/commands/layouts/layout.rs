@@ -9,6 +9,7 @@ use curva_document::{Document, Unit};
 
 const PORTRAIT: &str = "Portrait";
 const LANDSCAPE: &str = "Landscape";
+const TITLE_BLOCK: &str = "TitleBlock";
 
 /// The paper sizes as option words: their names without spaces (`A3`, `ANSIB`, `ArchD`).
 fn size_words() -> Vec<&'static str> {
@@ -20,7 +21,7 @@ fn size_words() -> Vec<&'static str> {
 }
 
 /// The sheet a model starts with: A3 for a metric model, ANSI B (11 × 17 in) for an imperial one.
-fn usual(doc: &Document) -> PaperSize {
+pub fn usual_paper(doc: &Document) -> PaperSize {
     let imperial = matches!(doc.state().unit, Unit::Feet | Unit::Inches);
     let wanted = if imperial {
         PaperUnit::Inches
@@ -47,6 +48,8 @@ pub struct Layout {
     landscape: bool,
     /// The paper chosen, while it asks how many details (Rhino's Detail Count, #687).
     paper: Option<PaperSize>,
+    /// Whether the new sheet gets the standard border and title block (Curva's own option).
+    title_block: bool,
 }
 
 impl Default for Layout {
@@ -54,6 +57,7 @@ impl Default for Layout {
         Self {
             landscape: true,
             paper: None,
+            title_block: false,
         }
     }
 }
@@ -86,12 +90,44 @@ fn add_details(doc: &mut Document, layout: u64, count: usize) {
     }
 }
 
+/// A new sheet of `paper`, landscape or portrait, named Page 1, Page 2 and on as Rhino names new
+/// layouts, with `details` details on it (up to four) and, if asked, the standard border and title
+/// block. The sheet is open. Returns its id.
+pub fn new_sheet(
+    doc: &mut Document,
+    paper: PaperSize,
+    landscape: bool,
+    details: usize,
+    title_block: bool,
+) -> u64 {
+    let name = format!("Page {}", doc.layouts().len() + 1);
+    let id = doc.add_layout(name, paper, landscape);
+    doc.set_space(Some(id));
+    add_details(doc, id, details);
+    if title_block {
+        super::title_block::add_standard(doc, id);
+    }
+    id
+}
+
 impl Layout {
     fn ask(&self) -> Step {
         let mut options = size_words();
         options.push(if self.landscape { PORTRAIT } else { LANDSCAPE });
+        options.push(TITLE_BLOCK);
+        let labels = options
+            .iter()
+            .map(|word| {
+                if *word == TITLE_BLOCK {
+                    format!("{word}={}", if self.title_block { "Yes" } else { "No" })
+                } else {
+                    (*word).to_owned()
+                }
+            })
+            .collect();
         Step::Ask(Request {
             options,
+            option_labels: labels,
             allow_empty: true,
             ..Request::new("prompt.layout.size", Kind::Choice)
         })
@@ -107,11 +143,7 @@ impl Layout {
     }
 
     fn make(&self, doc: &mut Document, paper: PaperSize, details: usize) -> Step {
-        // Named Page 1, Page 2 and on, as Rhino names new layouts.
-        let name = format!("Page {}", doc.layouts().len() + 1);
-        let id = doc.add_layout(name, paper, self.landscape);
-        doc.set_space(Some(id));
-        add_details(doc, id, details);
+        new_sheet(doc, paper, self.landscape, details, self.title_block);
         Step::Done(Some(Message::with(
             "done.layout",
             vec![paper.name.to_owned()],
@@ -138,6 +170,10 @@ impl Command for Layout {
                 self.landscape = false;
                 self.ask()
             }
+            Some(Answer::Option(TITLE_BLOCK)) => {
+                self.title_block = !self.title_block;
+                self.ask()
+            }
             Some(Answer::Option(LANDSCAPE)) => {
                 self.landscape = true;
                 self.ask()
@@ -147,7 +183,7 @@ impl Command for Layout {
                 None => unexpected(),
             },
             Some(Answer::Empty) => {
-                let paper = usual(doc);
+                let paper = usual_paper(doc);
                 self.ask_details(paper)
             }
             Some(_) => unexpected(),
@@ -193,6 +229,25 @@ mod tests {
     }
 
     #[test]
+    fn the_title_block_option_gives_the_new_sheet_a_border_and_title_block() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "", "0"]);
+        assert!(doc.state().objects.is_empty());
+        run(&mut doc, &["Layout", "TitleBlock", "", "0"]);
+        let sheet = doc.layouts()[1].id;
+        let on_sheet = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| o.space == Some(sheet))
+            .count();
+        assert!(on_sheet > 10, "{on_sheet}");
+        assert_eq!(
+            doc.layouts()[1].user_text.get("Title").map(String::as_str),
+            Some("Page 2")
+        );
+    }
+    #[test]
     fn an_imperial_model_starts_on_ansi_b() {
         let mut doc = Document::default();
         doc.set_unit(curva_document::Unit::Feet, false);
@@ -216,5 +271,16 @@ mod drawing_on_a_sheet {
         let sheet = doc.layouts()[0].id;
         assert_eq!(doc.state().objects.len(), 1);
         assert_eq!(doc.state().objects[0].space, Some(sheet));
+    }
+
+    #[test]
+    fn a_new_sheet_takes_its_paper_orientation_and_details() {
+        let mut doc = curva_document::Document::default();
+        let paper = curva_document::layouts::PAPER_SIZES[1];
+        let id = super::new_sheet(&mut doc, paper, false, 2, false);
+        let sheet = doc.layout(id).unwrap();
+        assert_eq!(sheet.name, "Page 1");
+        assert_eq!(sheet.details.len(), 2);
+        assert!(sheet.size[0] < sheet.size[1], "portrait");
     }
 }

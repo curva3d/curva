@@ -557,10 +557,20 @@ fn picture_drawing(
     background: (epaint::Color32, epaint::Color32),
     size: [u32; 2],
 ) -> Drawing {
+    // A style with its grid off (Paper) draws none of the grid's lines.
+    let lines = if picture.style.grid {
+        picture.lines
+    } else {
+        picture
+            .lines
+            .into_iter()
+            .filter(|vertex| vertex.width != crate::GRID_WIDTH)
+            .collect()
+    };
     Drawing {
         slot: 0,
         grid: Arc::default(),
-        scene: Arc::new(picture.lines),
+        scene: Arc::new(lines),
         faces: Arc::new(picture.faces),
         shapes: Arc::default(),
         circles: Arc::default(),

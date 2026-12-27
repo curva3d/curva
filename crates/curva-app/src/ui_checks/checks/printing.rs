@@ -5,7 +5,7 @@ use curva_document::clipping::{ClipView, ClippingPlane, SectionFill};
 use curva_document::drawing::Mark;
 use curva_document::fields::FieldContext;
 use curva_document::layouts::Detail;
-use curva_viewport::print::{PrintColour, layout_page};
+use curva_viewport::print::{LayoutDrawing, PrintColour, layout_drawing_styled, layout_page};
 
 // ---- Check: clipped and shaded details in print ----
 
@@ -163,12 +163,17 @@ fn clipped_keeps(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<St
 }
 
 fn print_to_pdf(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
-    let path = run.folder.join("print-details.pdf");
     let layouts = run
         .ids
         .get(4..)
         .ok_or("the sheets were not added")?
         .to_vec();
+    pdf_of(c, run, "print-details.pdf", layouts)
+}
+
+/// Prints `layouts` to the PDF `name` in the check's folder, as `ExportPDF` does.
+fn pdf_of(c: &mut Curva, run: &UiChecks, name: &str, layouts: Vec<u64>) -> Result<String, String> {
+    let path = run.folder.join(name);
     c.print(&curva_commands::PrintJob {
         layouts,
         black: false,
@@ -177,6 +182,401 @@ fn print_to_pdf(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<Str
     let pdf = std::fs::read(&path).map_err(debug_text)?;
     verdict(
         pdf.starts_with(b"%PDF") && pdf.len() > 1000,
-        format!("print-details.pdf, {} bytes", pdf.len()),
+        format!("{name}, {} bytes", pdf.len()),
     )
+}
+
+// ---- Check: a wall's plan in print ----
+
+/// A wall made by its command, on two plan sheets (1:50 and 1:100) cut 1200 mm up, printed to one
+/// PDF. What the wall's plan draws is counted, so that a plan which stops printing its hatch shows.
+pub(super) fn plan_print_check() -> Vec<Step> {
+    plan_print_steps(add_plan_sheets)
+}
+
+/// The same plan check with its sheets' details drawn in Paper. Their cut fills and hatches print
+/// as in Shaded: the display only chooses between edges and hidden lines.
+pub(super) fn paper_plan_print_check() -> Vec<Step> {
+    plan_print_steps(add_paper_plan_sheets)
+}
+
+fn plan_print_steps(
+    add_sheets: fn(&mut Curva, &egui::Ui, &mut UiChecks) -> Result<String, String>,
+) -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Command("wall"),
+        Step::Command("0,0"),
+        Step::Command("5000,0"),
+        Step::Command(""),
+        // A second wall from the first one's end, so the plan shows a corner join (its pictures
+        // are for looking at by eye; the checks below read the last wall).
+        Step::Command("wall"),
+        Step::Command("5000,0"),
+        Step::Command("5000,3000"),
+        Step::Command(""),
+        Step::Wait(6),
+        Step::Do("add plan sheets at 1:50 and 1:100", add_sheets),
+        Step::Check("Pl1 the wall prints on both plans", wall_on_both_plans),
+        Step::Check(
+            "Pl2 every material of the wall's plan has a hatch",
+            all_hatched,
+        ),
+        Step::Check("Pl3 the two plans print to a PDF", print_plans_to_pdf),
+        Step::Check("Pl5 the two plans write PNG pictures", plans_to_png),
+        // A door on the wall, on the room's side: its open leaf and swing are the plan's marks (#987).
+        Step::Command("door"),
+        Step::Command("1500,300"),
+        Step::Wait(6),
+        Step::Check("Pl4 the door's open leaf and swing print", door_on_the_plan),
+    ]
+}
+
+fn add_plan_sheets(c: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    add_sheets_shown(c, ui, run, "Wireframe")
+}
+
+fn add_paper_plan_sheets(
+    c: &mut Curva,
+    ui: &egui::Ui,
+    run: &mut UiChecks,
+) -> Result<String, String> {
+    add_sheets_shown(c, ui, run, "Paper")
+}
+
+// ---- Checks: a joint at 1:50, 1:100 and 1:20, for the corner pictures (#1399) ----
+
+/// The sheets of a joint, at 1:50, 1:100 and 1:20.
+const JOINT_SCALES: [(&str, f64); 3] = [("Plan 50", 0.02), ("Plan 100", 0.01), ("Plan 20", 0.05)];
+
+/// An L joint: two walls meeting at (5000, 0), for the pictures.
+pub(super) fn joint_l_check() -> Vec<Step> {
+    joint_steps(
+        &[
+            "wall",
+            "0,0",
+            "5000,0",
+            "",
+            "wall",
+            "5000,0",
+            "5000,3000",
+            "",
+        ],
+        add_joint_l_sheets,
+    )
+}
+
+/// A T joint: a short wall standing on the middle of a long one, at (3000, 0), for the pictures.
+pub(super) fn joint_t_check() -> Vec<Step> {
+    joint_steps(
+        &[
+            "wall",
+            "0,0",
+            "6000,0",
+            "",
+            "wall",
+            "3000,0",
+            "3000,2000",
+            "",
+        ],
+        add_joint_t_sheets,
+    )
+}
+
+/// Two walls end to end with no overlap: the shared end is a butt joint, for the pictures.
+pub(super) fn joint_butt_check() -> Vec<Step> {
+    joint_steps(
+        &["wall", "0,0", "5000,0", "", "wall", "5000,0", "10000,0", ""],
+        add_joint_butt_sheets,
+    )
+}
+
+fn joint_steps(
+    commands: &[&'static str],
+    add_sheets: fn(&mut Curva, &egui::Ui, &mut UiChecks) -> Result<String, String>,
+) -> Vec<Step> {
+    let mut steps = vec![Step::Start, Step::Settle];
+    steps.extend(commands.iter().map(|command| Step::Command(command)));
+    steps.push(Step::Wait(6));
+    steps.push(Step::Do(
+        "add plan sheets at 1:50, 1:100 and 1:20",
+        add_sheets,
+    ));
+    steps.push(Step::Check(
+        "J1 the joint's three plans write PNG pictures",
+        joint_pictures,
+    ));
+    steps
+}
+
+fn add_joint_l_sheets(c: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    add_joint_sheets(c, ui, run, [5000.0, 0.0, 0.0])
+}
+
+fn add_joint_t_sheets(c: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    add_joint_sheets(c, ui, run, [3000.0, 0.0, 0.0])
+}
+
+fn add_joint_butt_sheets(
+    c: &mut Curva,
+    ui: &egui::Ui,
+    run: &mut UiChecks,
+) -> Result<String, String> {
+    add_joint_sheets(c, ui, run, [5000.0, 0.0, 0.0])
+}
+
+/// The joint's sheets in Paper, each looking at `target`.
+fn add_joint_sheets(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    run: &mut UiChecks,
+    target: [f64; 3],
+) -> Result<String, String> {
+    let wall = add_sheets_at(c, run, "Paper", target, &JOINT_SCALES)?;
+    Ok(format!("last wall {wall}, three plan sheets"))
+}
+
+/// Writes the joint's three plans as PNG pictures at 300 dpi, named by scale, for looking at by eye.
+fn joint_pictures(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let mut written = Vec::new();
+    for (number, label) in ["1-50", "1-100", "1-20"].into_iter().enumerate() {
+        let drawing = plan_drawing(c, run, number)?;
+        let bytes = curva_viewport::print::page_png(&drawing.page, 300.0)?;
+        let name = format!("join-{label}.png");
+        std::fs::write(run.folder.join(&name), &bytes).map_err(debug_text)?;
+        written.push(format!("{name}, {} bytes", bytes.len()));
+    }
+    verdict(written.len() == 3, written.join("; "))
+}
+
+/// Writes both plans as PNG pictures at 300 dpi to the check's folder, for looking at by eye.
+fn plans_to_png(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let mut written = Vec::new();
+    for (number, name) in [(0, "plan-1-50.png"), (1, "plan-1-100.png")] {
+        let drawing = plan_drawing(c, run, number)?;
+        let bytes = curva_viewport::print::page_png(&drawing.page, 300.0)?;
+        std::fs::write(run.folder.join(name), &bytes).map_err(debug_text)?;
+        written.push(format!("{name}, {} bytes", bytes.len()));
+    }
+    verdict(written.len() == 2, written.join("; "))
+}
+
+/// The wall is the last object; its id and the two sheets' go in `run.ids`. The sheets' details
+/// draw as `display` says.
+fn add_sheets_shown(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    run: &mut UiChecks,
+    display: &str,
+) -> Result<String, String> {
+    let wall = add_sheets_at(
+        c,
+        run,
+        display,
+        [2500.0, 0.0, 0.0],
+        &[("Plan 50", 0.02), ("Plan 100", 0.01)],
+    )?;
+    Ok(format!("wall {wall}, two plan sheets"))
+}
+
+/// Adds one A4 plan sheet per `scales` entry, each looking down at `target`, after the last object
+/// (its id is the first of `run.ids`, then the sheets). Returns that object's id.
+fn add_sheets_at(
+    c: &mut Curva,
+    run: &mut UiChecks,
+    display: &str,
+    target: [f64; 3],
+    scales: &[(&str, f64)],
+) -> Result<u64, String> {
+    let wall = c.doc.state().objects.last().ok_or("no wall was made")?.id;
+    let paper = curva_document::layouts::paper_size("A4").ok_or("no A4 paper")?;
+    run.ids = vec![wall];
+    for &(name, scale) in scales {
+        let sheet = c.doc.add_layout(name.to_owned(), paper, true);
+        c.doc.set_space(Some(sheet));
+        let corners = vec![
+            [20.0, 20.0, 0.0],
+            [180.0, 20.0, 0.0],
+            [180.0, 180.0, 0.0],
+            [20.0, 180.0, 0.0],
+        ];
+        let frame = c
+            .doc
+            .add(Curve::polyline(corners, true).map_err(debug_text)?);
+        c.doc.add_detail(
+            sheet,
+            Detail {
+                frame,
+                projection: "Top".to_owned(),
+                target,
+                distance: 8000.0,
+                scale: Some(scale),
+                display: display.to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
+        );
+        c.doc.set_space(None);
+        let level = vec![
+            [-1000.0, -2000.0, 1200.0],
+            [6000.0, -2000.0, 1200.0],
+            [6000.0, 2000.0, 1200.0],
+            [-1000.0, 2000.0, 1200.0],
+        ];
+        let plane = c.doc.add(Curve::polyline(level, true).map_err(debug_text)?);
+        c.doc.add_clipping_plane(ClippingPlane {
+            frame: plane,
+            flipped: false,
+            views: vec![ClipView::Detail(frame)],
+            section: SectionFill::Solid([0.0; 3]),
+            hatch: None,
+        });
+        // A plan keeps what stands below its plane.
+        if c.doc
+            .plane_cut_of(plane)
+            .is_some_and(|cut| cut.keep[2] > 0.0)
+        {
+            c.doc
+                .change_clipping_plane(plane, |clip| clip.flipped = true);
+        }
+        run.ids.push(sheet);
+    }
+    Ok(wall)
+}
+
+/// Plan sheet `number` (0 or 1) as it prints.
+fn plan_drawing(c: &Curva, run: &UiChecks, number: usize) -> Result<LayoutDrawing, String> {
+    let sheet = *run.ids.get(1 + number).ok_or("the sheets were not added")?;
+    let fields = FieldContext::default();
+    // The cut lines take the same style as the screen's plan of the first pane, from one function.
+    let style = crate::styles::style_of(&c.doc, &c.panes[0]);
+    layout_drawing_styled(&c.doc, sheet, &fields, PrintColour::Display, Some(&*style))
+        .ok_or_else(|| "the sheet has no page".to_owned())
+}
+
+/// How many lines and fills the wall prints.
+fn wall_marks(drawing: &LayoutDrawing, wall: Option<&u64>) -> (usize, usize) {
+    let wall = wall.copied();
+    let marks = &drawing.page.marks;
+    let lines = marks
+        .iter()
+        .filter(|mark| matches!(mark, Mark::Line { source, .. } if *source == wall))
+        .count();
+    let fills = marks
+        .iter()
+        .filter(|mark| matches!(mark, Mark::Fill { source, .. } if *source == wall))
+        .count();
+    (lines, fills)
+}
+
+fn wall_on_both_plans(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let (near_lines, near_fills) = wall_marks(&plan_drawing(c, run, 0)?, run.ids.first());
+    let (far_lines, far_fills) = wall_marks(&plan_drawing(c, run, 1)?, run.ids.first());
+    verdict(
+        near_lines > 0 && far_lines > 0,
+        format!(
+            "1:50: {near_lines} lines and {near_fills} fills; 1:100: {far_lines} lines and {far_fills} fills"
+        ),
+    )
+}
+
+/// The door is the last object. Its plan must print an open leaf and a swing, which are lines
+/// the wall's cut does not have, and print them again to the PDF.
+fn door_on_the_plan(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let door = c.doc.state().objects.last().ok_or("no door was made")?.id;
+    let (lines, fills) = wall_marks(&plan_drawing(c, run, 0)?, Some(&door));
+    let (far, _) = wall_marks(&plan_drawing(c, run, 1)?, Some(&door));
+    verdict(
+        lines >= 3 && far >= 3,
+        format!("door {door}: 1:50 {lines} lines and {fills} fills; 1:100 {far} lines"),
+    )
+}
+
+fn all_hatched(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let unhatched = plan_drawing(c, run, 0)?.unhatched;
+    verdict(
+        unhatched.is_empty(),
+        format!("materials with no hatch: {unhatched:?}"),
+    )
+}
+
+fn print_plans_to_pdf(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let layouts = run
+        .ids
+        .get(1..)
+        .ok_or("the sheets were not added")?
+        .to_vec();
+    pdf_of(c, run, "print-plans.pdf", layouts)
+}
+
+/// The plan of the sample house, drawn on the screen from its page and saved beside the PDF page of
+/// the same cut (live-plans spec §2). The setting is on only for this check.
+pub(super) fn plan_view_check() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Command("wall"),
+        Step::Command("0,0"),
+        Step::Command("5000,0"),
+        Step::Command(""),
+        Step::Command("wall"),
+        Step::Command("5000,0"),
+        Step::Command("5000,3000"),
+        Step::Command(""),
+        Step::Wait(6),
+        Step::Do("show the pane's plan from its page", show_plan_page),
+        Step::Settle,
+        Step::Check(
+            "Pv1 the plan's page is drawn on the screen",
+            plan_page_on_screen,
+        ),
+        Step::Do("save the screen's picture of the plan", save_screen_plan),
+        Step::Settle,
+        Step::Do("add plan sheets at 1:50 and 1:100", add_plan_sheets),
+        Step::Check(
+            "Pv2 the PDF page of the same plan writes a PNG",
+            pdf_plan_png,
+        ),
+    ]
+}
+
+fn show_plan_page(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    c.settings.plan_pages = true;
+    let pane = c.active;
+    let plane = c.panes[pane].plane;
+    c.panes[pane].view = curva_viewport::StandardView::Top;
+    c.panes[pane].camera.plan(&plane);
+    verdict(
+        c.plan_page_drawing(pane).is_some(),
+        format!("pane {pane} is a top view with its plan page"),
+    )
+}
+
+fn plan_page_on_screen(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    _run: &mut UiChecks,
+) -> Result<String, String> {
+    let lines = c
+        .plan_page_drawing(c.active)
+        .map_or(0, |(lines, _)| lines.len());
+    verdict(
+        lines > 0,
+        format!("{lines} line vertices drawn from the page"),
+    )
+}
+
+fn save_screen_plan(c: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let _ = c;
+    run.snapshot(ui.ctx(), "plan-view-screen.png");
+    verdict(true, "plan-view-screen.png requested".to_string())
+}
+
+fn pdf_plan_png(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let drawing = plan_drawing(c, run, 0)?;
+    let bytes = curva_viewport::print::page_png(&drawing.page, 300.0)?;
+    std::fs::write(run.folder.join("plan-view-pdf.png"), &bytes).map_err(debug_text)?;
+    verdict(true, format!("plan-view-pdf.png, {} bytes", bytes.len()))
 }

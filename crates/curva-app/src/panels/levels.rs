@@ -40,16 +40,22 @@ impl Curva {
             })
             .collect();
         let mut change = None;
+        let place = |id: u64| {
+            let highest = rows.first().is_some_and(|row| row.0 == id);
+            if highest { "highest" } else { "lower" }
+        };
         for (id, name, elevation, walls) in &rows {
             ui.horizontal(|ui| {
-                if ui.radio(current == Some(*id), "").clicked() {
+                let dot = ui.radio(current == Some(*id), "");
+                ui_checks::note_spot(ui.ctx(), ("level-dot", place(*id)), dot.rect);
+                if dot.clicked() {
                     change = Some(Change::Current(*id));
                 }
                 let key = ui.make_persistent_id(("level-name", *id));
                 let mut text = ui
                     .data(|d| d.get_temp::<String>(key))
                     .unwrap_or_else(|| name.clone());
-                let response = ui.add(egui::TextEdit::singleline(&mut text).desired_width(120.0));
+                let response = ui.add(ui_kit::field(&mut text).desired_width(ui_kit::NAME_BOX));
                 if response.changed() {
                     ui.data_mut(|d| d.insert_temp(key, text.clone()));
                 }
@@ -61,7 +67,10 @@ impl Curva {
                 }
                 let key = ui.make_persistent_id(("level-height", *id));
                 let speed = unit.tolerance() * 100.0;
-                if let Some(height) = committed_number(ui, key, *elevation, -1e9..=1e9, speed) {
+                let height =
+                    ui.scope(|ui| committed_number(ui, key, *elevation, -1e9..=1e9, speed));
+                ui_checks::note_spot(ui.ctx(), ("level-height", place(*id)), height.response.rect);
+                if let Some(height) = height.inner {
                     change = Some(Change::Height(*id, height));
                 }
                 ui.label(unit.symbol());
@@ -80,29 +89,36 @@ impl Curva {
         } else {
             "ui.levels.add"
         };
-        if ui.button(self.text.render(&Message::new(add))).clicked() {
+        let add = ui.button(self.text.render(&Message::new(add)));
+        ui_checks::note_spot(ui.ctx(), ("levels", "add"), add.rect);
+        if add.clicked() {
             self.add_level();
         }
         if let Some(change) = change {
-            self.undoable(|doc| {
-                match change {
-                    Change::Current(id) => {
-                        doc.set_current_level(id);
-                    }
-                    Change::Rename(id, name) => {
-                        doc.rename_level(id, &name);
-                    }
-                    Change::Height(id, height) => {
-                        doc.set_level_elevation(id, height);
-                    }
-                    Change::Delete(id) => {
-                        doc.remove_level(id);
-                    }
-                }
-                // Walls move and stretch with their levels.
-                doc.refresh_history();
-            });
+            self.change_level(change);
         }
+    }
+
+    /// Makes one change of the panel, as one undo step.
+    fn change_level(&mut self, change: Change) {
+        self.undoable(|doc| {
+            match change {
+                Change::Current(id) => {
+                    doc.set_current_level(id);
+                }
+                Change::Rename(id, name) => {
+                    doc.rename_level(id, &name);
+                }
+                Change::Height(id, height) => {
+                    doc.set_level_elevation(id, height);
+                }
+                Change::Delete(id) => {
+                    doc.remove_level(id);
+                }
+            }
+            // Walls move and stretch with their levels.
+            doc.refresh_history();
+        });
     }
 
     /// Adds the ground floor, or a level a storey above the highest.

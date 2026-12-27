@@ -1,9 +1,8 @@
 //! Rhino 8's `ApplyMesh` (#847), on `curva-mesh`'s `mesh_apply.rs`. As measured in Rhino 8: it
 //! asks "Select polygon mesh to apply", then "Select target surface", and has no options. The
 //! mesh is wrapped onto the surface by its texture coordinates as a new mesh on its layer, and the
-//! original stays. A mesh without texture coordinates is refused with Rhino's words. Rhino uses a
-//! trimmed surface's untrimmed surface; Curva does not have that yet, so it takes untrimmed
-//! surfaces only.
+//! original stays. A mesh without texture coordinates is refused with Rhino's words. Like Rhino, a
+//! trimmed face is wrapped onto the surface under its trim, over its whole domain.
 
 use super::check::meshes;
 use crate::Message;
@@ -97,6 +96,35 @@ mod tests {
                 .vertices()
                 .iter()
                 .all(|p| (p[0].hypot(p[1]) - 5.0).abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn a_trimmed_face_takes_the_mesh_by_the_surface_under_its_trim() {
+        let mut doc = Document::default();
+        let m = doc.add_shape(Shape::Mesh(Mesh::mesh_plane(
+            &Frame::world(),
+            [10.0, 10.0],
+            [2, 2],
+        )));
+        let disc = Body::planar(&[Curve::circle([0.0; 3], 5.0).unwrap()]).unwrap();
+        assert!(disc.face_is_trimmed(0).unwrap());
+        let s = doc.add_body(disc);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "applymesh");
+        doc.select(&[m]);
+        processor.submit(&mut doc, "");
+        doc.select(&[s]);
+        processor.submit(&mut doc, "");
+        // The plane under the circle is bigger than the circle, so the mesh is wrapped onto the
+        // whole plane, not cut to the disc: its corners are not inside the radius-5 circle.
+        let wrapped = doc.state().objects[2].shape.mesh().unwrap();
+        assert_eq!(wrapped.vertex_count(), 9);
+        assert!(
+            wrapped
+                .vertices()
+                .iter()
+                .any(|p| p[0].hypot(p[1]) > 5.0 + 1e-6)
         );
     }
 

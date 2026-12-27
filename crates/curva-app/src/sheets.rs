@@ -5,16 +5,8 @@
 
 use crate::*;
 
-/// The colour of a sheet, and of the lines drawn on it.
-const PAPER: egui::Color32 = egui::Color32::from_rgb(250, 250, 247);
-
-/// The Massing display mode's background (#551): light blue at the top shading to a light,
-/// slightly warm grey at the bottom, behind the model as every display mode's background is.
-pub(crate) const MASSING_SKY: (egui::Color32, egui::Color32) = (
-    egui::Color32::from_rgb(170, 204, 232),
-    egui::Color32::from_rgb(184, 184, 179),
-);
-pub(crate) const PAPER_INK: [f32; 3] = [0.12, 0.12, 0.14];
+use theme::SHEET;
+pub(crate) use theme::{MASSING_SKY, PAPER_INK};
 
 /// A display mode's background, shading from the first colour at the top to the second at the
 /// bottom, as its built-in style says: white paper in Hidden and Technical, the sky in Massing,
@@ -27,8 +19,8 @@ pub(crate) fn mode_background(mode: DisplayMode) -> (egui::Color32, egui::Color3
 pub(crate) struct OpenSheet {
     /// The layout shown.
     pub(crate) layout: u64,
-    /// The model's viewports and which one was maximised, put back when the model is shown again.
-    model: Option<([Pane; VIEW_SLOTS], Option<usize>)>,
+    /// The model's viewports, put back when the model is shown again.
+    pub(crate) model: Option<crate::open_views::ModelViews>,
     /// Whether the sheet has been framed in the part of its pane the panels leave free.
     framed: bool,
 }
@@ -118,17 +110,18 @@ impl Curva {
         }
         let model = match self.sheets.open.take() {
             Some(open) => open.model,
-            None => Some((
-                std::mem::replace(&mut self.panes, standard_panes()),
-                self.maximised,
-            )),
+            None => Some(self.swap_views(crate::open_views::ModelViews {
+                panes: standard_panes(),
+                shown: Shown::One(PERSPECTIVE),
+                split: Split::HALVES,
+                active: PERSPECTIVE,
+            })),
         };
         let sheet = wanted.and_then(|id| self.doc.layout(id).cloned());
         match sheet {
             None => {
-                if let Some((panes, maximised)) = model {
-                    self.panes = panes;
-                    self.maximised = maximised;
+                if let Some(model) = model {
+                    self.swap_views(model);
                 }
             }
             Some(layout) => {
@@ -138,7 +131,6 @@ impl Curva {
                 let index = self.doc.layouts().iter().position(|l| l.id == layout.id);
                 pane.named = Some(layout_title(&self.text, &layout, index.unwrap_or(0)));
                 self.panes[PERSPECTIVE] = pane;
-                self.maximised = Some(PERSPECTIVE);
                 self.sheets.open = Some(OpenSheet {
                     layout: layout.id,
                     model,
@@ -343,8 +335,8 @@ impl Curva {
             style,
             area: shown,
             frame: ui.ctx().cumulative_frame_nr(),
-            background: PAPER,
-            background_low: PAPER,
+            background: SHEET,
+            background_low: SHEET,
             camera,
             over: Vec::new(),
         }
@@ -461,7 +453,7 @@ impl Curva {
     /// detail as a viewport of the model (measured 6 December 2026, #1003).
     pub(crate) fn pane_background(&self, pane: usize) -> (egui::Color32, egui::Color32) {
         if self.shows_sheet(pane) {
-            (PAPER, PAPER)
+            (SHEET, SHEET)
         } else {
             crate::styles::style_background(&self.pane_view_style(pane))
         }
@@ -475,6 +467,20 @@ impl Curva {
         } else {
             theme::current().viewport.ink
         }
+    }
+
+    /// The open sheet's own places to snap to, when the model is not being worked in a detail: its
+    /// four corners, then the middles of its four edges. Empty otherwise.
+    pub(crate) fn sheet_snap_places(&self) -> Vec<Point> {
+        let Some(open) = self.sheets.open.as_ref() else {
+            return Vec::new();
+        };
+        if self.inside_detail().is_some() {
+            return Vec::new();
+        }
+        self.doc
+            .layout(open.layout)
+            .map_or_else(Vec::new, |layout| page_places(layout.size))
     }
 
     /// Where the open sheet's paper lies on screen in `pane`, if it shows there.
@@ -495,5 +501,78 @@ impl Curva {
             corner([0.0; 3])?,
             corner([w, h, 0.0])?,
         ))
+    }
+}
+
+/// A sheet's own places to snap to ([`page_places`]) as its corners and its edge middles; neither
+/// when there are no places, as when no sheet is open.
+pub(crate) fn corners_and_middles(places: &[Point]) -> (&[Point], &[Point]) {
+    places.split_at_checked(4).unwrap_or_default()
+}
+
+/// The four corners of a sheet of `[width, height]` on its paper, then the middles of its four
+/// edges, in the paper's own millimetres (the sheet lies from the origin to its size).
+pub(crate) fn page_places([w, h]: [f64; 2]) -> Vec<Point> {
+    let z = 0.0;
+    vec![
+        [0.0, 0.0, z],
+        [w, 0.0, z],
+        [w, h, z],
+        [0.0, h, z],
+        [w / 2.0, 0.0, z],
+        [w, h / 2.0, z],
+        [w / 2.0, h, z],
+        [0.0, h / 2.0, z],
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::viewports::Pane;
+    use curva_viewport::{Outlines, SnapKind, SnapSet};
+
+    #[test]
+    fn with_no_sheet_open_there_is_nothing_of_a_sheet_to_snap_to() {
+        let (corners, middles) = corners_and_middles(&[]);
+        assert!(corners.is_empty() && middles.is_empty());
+        let places = page_places([297.0, 210.0]);
+        let (corners, middles) = corners_and_middles(&places);
+        assert_eq!((corners.len(), middles.len()), (4, 4));
+    }
+
+    #[test]
+    fn a_sheet_has_its_corners_then_its_edge_middles() {
+        let places = page_places([297.0, 210.0]);
+        assert_eq!(places.len(), 8);
+        assert_eq!(places[1], [297.0, 0.0, 0.0]);
+        assert_eq!(places[2], [297.0, 210.0, 0.0]);
+        assert_eq!(places[4], [148.5, 0.0, 0.0]);
+        assert_eq!(places[5], [297.0, 105.0, 0.0]);
+    }
+
+    #[test]
+    fn the_cursor_near_a_sheet_corner_snaps_to_it_exactly() {
+        let size = [800.0, 600.0];
+        let pane = Pane::new(StandardView::Perspective);
+        let places = page_places([297.0, 210.0]);
+        let mut outlines = Outlines::default();
+        let (corners, middles) = places.split_at(4);
+        outlines.add_snap_places(SnapKind::End, corners);
+        outlines.add_snap_places(SnapKind::Mid, middles);
+        outlines.prepare_snapping();
+        for target in [[297.0, 210.0, 0.0], [148.5, 0.0, 0.0]] {
+            let screen = pane.camera.project(target, size).unwrap();
+            let hit = outlines
+                .snap(
+                    &pane.camera,
+                    [screen[0] + 3.0, screen[1] - 2.0],
+                    size,
+                    &SnapSet::default(),
+                    None,
+                )
+                .expect("a sheet place is in reach");
+            assert_eq!(hit.point, target);
+        }
     }
 }

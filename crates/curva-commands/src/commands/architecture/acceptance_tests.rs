@@ -162,17 +162,29 @@ fn draw_plan(centre_lines: bool) -> Plan {
 }
 
 /// The table, in m³: top, left, bottom (one door), right (one door), internal 1 (one door),
-/// internal 2 (one door).
-const TABLE: [f64; 6] = [5.175, 3.45, 4.631625, 2.906625, 1.155937, 0.811406];
+/// internal 2 (one door). Set by opo-rs #89 (proposal 0007): walls now join zone by zone, so the
+/// corner volume is shared out differently between walls. Walls 0, 2 and 3 move by -3.75 litres,
+/// internal 1 by +7.5 and internal 2 by +3.75; the six sum to the same total as before.
+const TABLE: [f64; 6] = [5.17125, 3.45, 4.627875, 2.902875, 1.1634375, 0.81515625];
 
 /// The table's total as printed.
-const TABLE_TOTAL: f64 = 18.130595;
+const TABLE_TOTAL: f64 = 18.130594;
+/// The hand-cut plan's table: the same walls with the internal walls cut short by hand, so they
+/// make no T joins along a centre line. Those joins are the only ones #89 changes, so this plan
+/// keeps the volumes it had before #89.
+const HAND_CUT_TABLE: [f64; 6] = [5.175, 3.45, 4.631625, 2.906625, 1.155937, 0.811406];
+/// The hand-cut plan's total as printed.
+const HAND_CUT_TOTAL: f64 = 18.130595;
 /// Tolerance on each volume, in m³.
 const TOL_M3: f64 = 1e-6;
 
 fn check(doc: &Document, walls: &[u64; 6]) {
+    check_against(doc, walls, TABLE, TABLE_TOTAL);
+}
+
+fn check_against(doc: &Document, walls: &[u64; 6], table: [f64; 6], table_total: f64) {
     let mut total = 0.0;
-    for (i, (&wall, want)) in walls.iter().zip(TABLE).enumerate() {
+    for (i, (&wall, want)) in walls.iter().zip(table).enumerate() {
         let got = volume(doc, wall) / 1e9;
         total += got;
         assert!(
@@ -182,8 +194,8 @@ fn check(doc: &Document, walls: &[u64; 6]) {
         assert!(closed(doc, wall), "wall {i} is not a closed solid");
     }
     assert!(
-        (total - TABLE_TOTAL).abs() < 2.0 * TOL_M3,
-        "total {total} m³, table {TABLE_TOTAL}"
+        (total - table_total).abs() < 2.0 * TOL_M3,
+        "total {total} m³, table {table_total}"
     );
 }
 
@@ -212,5 +224,5 @@ fn the_hand_cut_plan_matches_the_table() {
     // The same six walls and four doors with the internal walls cut short by hand: a second
     // test, so the cut is not the only thing checked.
     let plan = draw_plan(false);
-    check(&plan.doc, &plan.walls);
+    check_against(&plan.doc, &plan.walls, HAND_CUT_TABLE, HAND_CUT_TOTAL);
 }

@@ -468,12 +468,12 @@ impl Curva {
             self.enter_requested = true;
         }
         self.navigate(ui, pane, response, size);
-        let in_title = |position: egui::Pos2| position.y < response.rect.top() + TITLE_HEIGHT;
+        let in_title = |position: egui::Pos2| position.y < response.rect.top() + VIEW_TITLE_HEIGHT;
         if response.double_clicked()
             && self.sheets.open.is_none()
             && response.interact_pointer_pos().is_some_and(in_title)
         {
-            self.maximised = self.maximised.is_none().then_some(pane);
+            self.alone_or_four(pane);
         }
         let events = ui.input(|input| input.events.clone());
         let on_viewport = |position: egui::Pos2| {
@@ -977,6 +977,7 @@ mod tests {
             DisplayMode::Hidden,
             DisplayMode::Technical,
             DisplayMode::Massing,
+            DisplayMode::Paper,
         ] {
             let mut doc = Document::default();
             doc.add(Curve::line([0.0; 3], [40.0, 0.0, 0.0]).unwrap());

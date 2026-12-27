@@ -60,7 +60,16 @@ impl Out {
                 .remove(&o.id)
                 .unwrap_or_else(|| self.ids.next()),
         };
-        let attributes = self.attributes(t, o, id, in_block, sheet);
+        let mut attributes = self.attributes(t, o, id, in_block, sheet);
+        if let Some(recipe) = &o.recipe
+            && let Some(body) = super::recipes::body(t, recipe)
+        {
+            let print = super::geometry_fingerprint([&geometry]);
+            attributes.records.push((
+                crate::own_record::RECIPE_CLASS,
+                crate::own_record::encode(print, &body),
+            ));
+        }
         self.model.objects.push(model::Object {
             geometry,
             attributes,
@@ -158,6 +167,7 @@ impl Out {
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .chain(opo_text(t, o))
                 .collect(),
+            records: Vec::new(),
             linetype,
             linetype_source,
             color: o.colour.map_or([0, 0, 0], |c| {

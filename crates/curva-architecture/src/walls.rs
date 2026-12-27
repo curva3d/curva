@@ -400,11 +400,7 @@ pub(crate) fn build_runs_on(
     let placements: Vec<Placement<'_, '_>> = placed
         .iter()
         .zip(&door_objects)
-        .map(|(p, object)| Placement {
-            object,
-            wall: p.wall,
-            at: p.insertion,
-        })
+        .map(|(p, object)| Placement::new(object, p.wall, p.insertion))
         .collect();
     let refs: Vec<_> = walls.iter().collect();
     let scene = build_scene(&refs, &placements, detail.lod()).map_err(failed)?;
@@ -955,11 +951,7 @@ mod straight_paths {
         let placements: Vec<Placement<'_, '_>> = placed
             .iter()
             .zip(&door_objects)
-            .map(|(p, object)| Placement {
-                object,
-                wall: p.wall,
-                at: p.insertion,
-            })
+            .map(|(p, object)| Placement::new(object, p.wall, p.insertion))
             .collect();
         let refs: Vec<_> = walls.iter().collect();
         let scene =
@@ -1162,9 +1154,12 @@ mod straight_paths {
             }
         }
         // At 170 degrees the mitre takes 2.6 m off one long side, so a door near the far end passes
-        // beyond it: those walls take the booleans. Anywhere else every wall must be built from
-        // faces.
-        let unexpected: Vec<&String> = fallbacks.iter().filter(|f| !f.contains("170")).collect();
+        // beyond it: those walls take the booleans. The middle wall of three at 150 degrees does
+        // the same. Anywhere else every wall must be built from faces.
+        let unexpected: Vec<&String> = fallbacks
+            .iter()
+            .filter(|f| !f.contains("170") && !f.contains("both ends 150"))
+            .collect();
         assert!(
             unexpected.is_empty(),
             "walls built by booleans, not faces: {unexpected:?}"

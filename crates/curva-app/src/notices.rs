@@ -23,6 +23,16 @@ pub(crate) struct Startup {
     pub(crate) bevy_failure_said: bool,
 }
 
+impl Startup {
+    /// Nothing under way, with the model a crash left behind, if any.
+    pub(crate) fn after(left_behind: Option<std::path::PathBuf>) -> Self {
+        Self {
+            left_behind,
+            ..Self::default()
+        }
+    }
+}
+
 /// What clicking one of the command bar's own lines does.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum NoticeAction {
@@ -55,6 +65,21 @@ impl Notice {
     }
 }
 
+/// The model in a file given at start-up: a `.curva` file as it always was, and any other file
+/// by the format that opens it. `None` when it cannot be read; Curva then starts empty.
+fn read_at_start(doc: &Document, path: &std::path::Path) -> Option<Document> {
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("curva"))
+    {
+        return Document::open(path).ok();
+    }
+    let open = doc.formats().of(path).and_then(|format| format.open)?;
+    open(path, &path.display().to_string(), doc)
+        .ok()
+        .map(|(model, _)| model)
+}
+
 /// Adds `line` to `curva.log` in Curva's folder, where a user can find it without a console.
 pub(crate) fn append_to_log(line: &str) {
     use std::io::Write;
@@ -83,15 +108,26 @@ pub(crate) fn open_link(url: &str) {
     let _ = result;
 }
 
+/// Opens a folder in the system's file manager.
+pub(crate) fn open_folder(folder: &std::path::Path) {
+    let program = if cfg!(target_os = "windows") {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let _ = std::process::Command::new(program).arg(folder).spawn();
+}
+
 impl Curva {
     /// What happens once Curva has opened: the model given on the command line opens, the check
-    /// for updates starts in the background, and the command bar says what an update brought and
-    /// welcomes the user.
+    /// for updates starts in the background, and the command line says what an update brought.
     pub(crate) fn opened(mut self, ctx: &egui::Context, file: Option<&std::path::Path>) -> Self {
         if let Some(path) = file
-            && let Ok(doc) = Document::open(path)
+            && let Some(model) = read_at_start(&self.doc, path)
         {
-            self.doc.replace_with(doc);
+            self.doc.replace_with(model);
         }
         if self.benchmark.is_some() {
             return self;
@@ -107,8 +143,6 @@ impl Curva {
                 NoticeAction::Open(format!("{}{text}", updates::NOTES)),
             ));
         }
-        let welcome = self.text.render(&Message::new("ui.welcome"));
-        self.notices.push(Notice::new(welcome, NoticeAction::None));
         // The first time Curva runs from an AppImage, offer it a place in the applications.
         if !self.settings.desktop_offered
             && desktop::appimage().is_some()
@@ -144,51 +178,31 @@ impl Curva {
         }
     }
 
-    /// The command bar's own lines above the command history: an update on offer, what an update
-    /// brought, Bevy's failure to draw, and the welcome. They glow softly in the accent for their
-    /// first two seconds.
-    pub(crate) fn notices(&mut self, ui: &mut egui::Ui, skip: usize) {
-        self.receive_update(ui.ctx());
+    /// Takes in what the command line has to say of its own: an update on offer, what an update
+    /// brought, Bevy's failure to draw, and what the document said.
+    pub(crate) fn notice_news(&mut self, ctx: &egui::Context) {
+        self.receive_update(ctx);
         self.say_bevy_failure();
         self.show_document_notes();
-        let now = ui.input(|input| input.time);
-        let mut clicked = None;
-        for (index, notice) in self.notices.iter_mut().enumerate().skip(skip) {
-            let born = *notice.born.get_or_insert(now);
-            let age = (now - born) as f32;
-            let glow = (1.0 - age / NOTICE_GLOW).clamp(0.0, 1.0);
-            if glow > 0.0 {
-                ui.ctx().request_repaint();
+    }
+
+    /// Does what the notice at `index` offers.
+    pub(crate) fn notice_clicked(&mut self, ctx: &egui::Context, index: usize) {
+        match self.notices[index].action.clone() {
+            NoticeAction::Update => self.start_update(ctx),
+            NoticeAction::Open(url) => open_link(&url),
+            NoticeAction::AddToApplications => {
+                let line = self
+                    .text
+                    .render(&Message::new(if self.set_in_applications(true) {
+                        "ui.desktop.added"
+                    } else {
+                        "ui.desktop.failed"
+                    }));
+                self.notices
+                    .insert(0, Notice::new(line, NoticeAction::None));
             }
-            let text = ui_kit::fading_in(&notice.text, glow);
-            match notice.action {
-                NoticeAction::None => {
-                    ui.label(text);
-                }
-                NoticeAction::Update | NoticeAction::Open(_) | NoticeAction::AddToApplications => {
-                    if ui.link(text).clicked() {
-                        clicked = Some(index);
-                    }
-                }
-            }
-        }
-        if let Some(index) = clicked {
-            match self.notices[index].action.clone() {
-                NoticeAction::Update => self.start_update(ui.ctx()),
-                NoticeAction::Open(url) => open_link(&url),
-                NoticeAction::AddToApplications => {
-                    let line = self
-                        .text
-                        .render(&Message::new(if self.set_in_applications(true) {
-                            "ui.desktop.added"
-                        } else {
-                            "ui.desktop.failed"
-                        }));
-                    self.notices
-                        .insert(0, Notice::new(line, NoticeAction::None));
-                }
-                NoticeAction::None => {}
-            }
+            NoticeAction::None => {}
         }
     }
 
@@ -236,7 +250,6 @@ impl Curva {
                     "ui.update.available",
                     vec![release.version_text()],
                 ));
-                // The update line comes first, before the welcome.
                 self.notices
                     .insert(0, Notice::new(line, NoticeAction::Update));
                 self.update = Some(release);
@@ -313,6 +326,15 @@ impl Curva {
                     self.doc.replace_with(doc);
                     self.doc.mark_unsaved();
                     self.drawn = None;
+                    // The restored model is saved under this Curva's own recovery name before the
+                    // old recovery file goes: if this write fails, the old file stays.
+                    let saved = self
+                        .autosave
+                        .as_mut()
+                        .is_none_or(|autosave| autosave.write_now(&self.doc));
+                    if saved {
+                        recovery::discard(&file);
+                    }
                     let line = self.text.render(&Message::new("done.recovered"));
                     self.processor.note(line);
                 }
@@ -346,6 +368,31 @@ fn add_unhatched_notice(text: &Translations, notices: &mut Vec<Notice>, material
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_rhino_file_given_at_start_is_read_by_its_format() {
+        let path = std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../curva-3dm/tests/files/v5_my_curves.3dm"
+        ));
+        let doc = curva_formats::new_document();
+        assert!(read_at_start(&doc, path).is_some());
+    }
+
+    #[test]
+    fn a_missing_file_given_at_start_gives_no_model() {
+        let path = std::path::Path::new("/nonexistent/curva-test/missing.3dm");
+        assert!(read_at_start(&curva_formats::new_document(), path).is_none());
+    }
+
+    #[test]
+    fn only_files_a_format_opens_start_the_program_with_the_model() {
+        assert!(crate::arguments::opens_at_start("model.curva"));
+        assert!(crate::arguments::opens_at_start("model.3DM"));
+        assert!(crate::arguments::opens_at_start("plan.dwg"));
+        assert!(!crate::arguments::opens_at_start("picture.png"));
+        assert!(!crate::arguments::opens_at_start("--open"));
+    }
+
     use super::*;
 
     fn said(materials: &[&str], times: usize) -> Vec<String> {

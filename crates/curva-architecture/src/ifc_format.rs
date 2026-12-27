@@ -268,7 +268,7 @@ fn export(doc: &Document, only: Option<&[u64]>, path: &Path, shown: &str) -> Res
 fn summary(left_out: &[String]) -> String {
     const NAMED: usize = 5;
     if left_out.is_empty() {
-        return "walls, slabs, doors and windows written, nothing left out".to_owned();
+        return "walls, slabs, doors, windows and solids written, nothing left out".to_owned();
     }
     let named = left_out
         .iter()
@@ -283,7 +283,7 @@ fn summary(left_out: &[String]) -> String {
         String::new()
     };
     format!(
-        "walls, slabs, doors and windows written; left out {}: {named}{tail}",
+        "walls, slabs, doors, windows and solids written; left out {}: {named}{tail}",
         left_out.len()
     )
 }
@@ -410,17 +410,17 @@ mod tests {
     fn the_summary_names_the_first_five_things_left_out() {
         assert_eq!(
             summary(&[]),
-            "walls, slabs, doors and windows written, nothing left out"
+            "walls, slabs, doors, windows and solids written, nothing left out"
         );
         let few = vec!["a".to_owned(), "b".to_owned()];
         assert_eq!(
             summary(&few),
-            "walls, slabs, doors and windows written; left out 2: a; b"
+            "walls, slabs, doors, windows and solids written; left out 2: a; b"
         );
         let many: Vec<String> = (1..=7).map(|i| format!("thing {i}")).collect();
         assert_eq!(
             summary(&many),
-            "walls, slabs, doors and windows written; left out 7: thing 1; thing 2; thing 3; thing 4; \
+            "walls, slabs, doors, windows and solids written; left out 7: thing 1; thing 2; thing 3; thing 4; \
              thing 5; and 2 more"
         );
     }

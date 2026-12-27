@@ -267,7 +267,8 @@ mod tests {
         let body = Body::extruded(&[circle], [0.0, 0.0, 1.0], 10.0, true).unwrap();
         let mesh = Mesh::from_body_with(&body, &MeshSettings::default()).unwrap();
         let quads = mesh.faces().filter(|f| f.len() == 4).count();
-        assert_eq!((quads, mesh.face_count() - quads), (448, 224));
+        // The engine of 57878b9 cuts the two flat ends into 226 triangles, where the old one made 224.
+        assert_eq!((quads, mesh.face_count() - quads), (448, 226));
         let volume = std::f64::consts::PI * 25.0 * 10.0;
         assert!((mesh.volume().unwrap() - volume).abs() / volume < 0.01);
     }

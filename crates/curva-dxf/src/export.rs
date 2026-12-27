@@ -61,7 +61,7 @@ pub(crate) fn entities_for(curve: &Curve) -> Vec<EntityType> {
 
 /// A polyline: lightweight at its height when it is flat, as Rhino writes a plan polyline, and a
 /// 3D polyline otherwise.
-fn polyline_entity(points: &[P], closed: bool) -> EntityType {
+pub(crate) fn polyline_entity(points: &[P], closed: bool) -> EntityType {
     let flat = points
         .first()
         .is_some_and(|first| points.iter().all(|p| (p[2] - first[2]).abs() < 1e-9));
@@ -611,7 +611,112 @@ pub fn export(
     only: Option<&[u64]>,
     format: Format,
 ) -> Result<(Vec<u8>, Report), String> {
-    let mut cad = CadDocument::with_version(DxfVersion::AC1015);
+    export_as(doc, only, format, DwgVersion::default())
+}
+
+/// The version a `.dwg` is written as, the versions Rhino 8 writes (AutoCAD's names in brackets).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DwgVersion {
+    /// AutoCAD 2000 (AC1015). Curva's default.
+    #[default]
+    Acad2000,
+    /// AutoCAD 2004 (AC1018).
+    Acad2004,
+    /// AutoCAD 2007 (AC1021).
+    Acad2007,
+    /// AutoCAD 2010 (AC1024).
+    Acad2010,
+    /// AutoCAD 2013 (AC1027).
+    Acad2013,
+    /// AutoCAD 2018 (AC1032).
+    Acad2018,
+}
+
+impl DwgVersion {
+    /// Every version, oldest first, in the order a dialog lists them.
+    pub const ALL: [Self; 6] = [
+        Self::Acad2000,
+        Self::Acad2004,
+        Self::Acad2007,
+        Self::Acad2010,
+        Self::Acad2013,
+        Self::Acad2018,
+    ];
+
+    /// The year a version is named by in a dialog, such as `2000`.
+    #[must_use]
+    pub fn year(self) -> &'static str {
+        match self {
+            Self::Acad2000 => "2000",
+            Self::Acad2004 => "2004",
+            Self::Acad2007 => "2007",
+            Self::Acad2010 => "2010",
+            Self::Acad2013 => "2013",
+            Self::Acad2018 => "2018",
+        }
+    }
+
+    /// The version a year names, as [`Self::year`] gives it.
+    #[must_use]
+    pub fn from_year(year: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|v| v.year() == year)
+    }
+
+    /// The version at a position in [`Self::ALL`], as a remembered number keeps it.
+    #[must_use]
+    pub fn from_index(index: f64) -> Option<Self> {
+        let index = index as usize;
+        Self::ALL.get(index).copied()
+    }
+
+    /// The version's position in [`Self::ALL`], as the remembered number keeps it.
+    #[must_use]
+    pub fn index(self) -> f64 {
+        Self::ALL.iter().position(|v| *v == self).unwrap_or(0) as f64
+    }
+
+    pub(crate) fn drawing_version(self) -> DxfVersion {
+        match self {
+            Self::Acad2000 => DxfVersion::AC1015,
+            Self::Acad2004 => DxfVersion::AC1018,
+            Self::Acad2007 => DxfVersion::AC1021,
+            Self::Acad2010 => DxfVersion::AC1024,
+            Self::Acad2013 => DxfVersion::AC1027,
+            Self::Acad2018 => DxfVersion::AC1032,
+        }
+    }
+}
+
+/// Whether a DWG before AutoCAD 2004 writes colours as the nearest index: it has no true colour,
+/// and a layer or entity colour is true colour in the drawing.
+fn approximates_colours(cad: &CadDocument, format: Format, drawing: DxfVersion) -> bool {
+    format == Format::Dwg
+        && drawing == DxfVersion::AC1015
+        && (cad
+            .layers
+            .iter()
+            .any(|l| matches!(l.color, Color::Rgb { .. }))
+            || cad
+                .entities()
+                .any(|e| matches!(e.common().color, Color::Rgb { .. })))
+}
+
+/// The same as `export`, with a `.dwg` written as `version`. DXF text is always AutoCAD 2000.
+///
+/// # Errors
+///
+/// When the file cannot be written.
+pub fn export_as(
+    doc: &Document,
+    only: Option<&[u64]>,
+    format: Format,
+    version: DwgVersion,
+) -> Result<(Vec<u8>, Report), String> {
+    let drawing = match format {
+        Format::Dxf => DxfVersion::AC1015,
+        Format::Dwg => version.drawing_version(),
+    };
+    let mut cad = CadDocument::with_version(drawing);
     cad.header.insertion_units = unit_code(doc.state().unit);
     let mut writer = Writer {
         cad,
@@ -664,10 +769,77 @@ pub fn export(
             writer.layer(id);
         }
     }
+    writer.report.approximated_colours = approximates_colours(&writer.cad, format, drawing);
     let bytes = match format {
         Format::Dxf => DxfWriter::new(&writer.cad).write_to_vec(),
         Format::Dwg => DwgWriter::write_to_vec(&writer.cad),
     }
     .map_err(|e| e.to_string())?;
     Ok((bytes, writer.report))
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+    use crate::read;
+    use curva_document::Document;
+    use curva_kernel::Curve;
+
+    /// A DWG 2000 says that its colours are the nearest AutoCAD colour, and a DWG 2018 does not.
+    #[test]
+    fn a_dwg_2000_says_its_colours_are_approximated() {
+        let mut doc = Document::default();
+        let grey = doc.add_layer("Grey".to_owned());
+        doc.set_layer_colour(grey, [0.92, 0.92, 0.95]);
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let (_, old) = export_as(&doc, None, Format::Dwg, DwgVersion::Acad2000).unwrap();
+        assert!(
+            old.summary().contains("nearest AutoCAD colour"),
+            "{}",
+            old.summary()
+        );
+        let (_, new) = export_as(&doc, None, Format::Dwg, DwgVersion::Acad2018).unwrap();
+        assert!(
+            !new.summary().contains("nearest AutoCAD colour"),
+            "{}",
+            new.summary()
+        );
+    }
+
+    /// From AutoCAD 2004 on, a DWG holds true colour, and a layer's colour comes back as it was.
+    #[test]
+    fn a_layer_colour_is_true_colour_in_a_dwg_2018() {
+        let mut doc = Document::default();
+        let grey = doc.add_layer("Grey".to_owned());
+        doc.set_layer_colour(grey, [0.92, 0.92, 0.95]);
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let (bytes, _) = export_as(&doc, None, Format::Dwg, DwgVersion::Acad2018).unwrap();
+        let cad = read(&bytes, Format::Dwg).unwrap();
+        let layer = cad.layers.get("Grey").expect("the layer is written");
+        let Color::Rgb { r, g, b } = layer.color else {
+            panic!("the colour is true colour: {:?}", layer.color);
+        };
+        assert_eq!([r, g, b], [235, 235, 242]);
+    }
+
+    /// Every version Curva offers writes a drawing Curva reads back with the same curves.
+    #[test]
+    fn every_offered_dwg_version_reads_back_the_same_curves() {
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        doc.add(Curve::circle([5.0, 5.0, 0.0], 2.0).unwrap());
+        for version in DwgVersion::ALL {
+            let (bytes, _) = export_as(&doc, None, Format::Dwg, version).unwrap();
+            let cad = read(&bytes, Format::Dwg).unwrap();
+            let lines = cad
+                .entities()
+                .filter(|e| matches!(e, EntityType::Line(_)))
+                .count();
+            let circles = cad
+                .entities()
+                .filter(|e| matches!(e, EntityType::Circle(_)))
+                .count();
+            assert_eq!((lines, circles), (1, 1), "{version:?}");
+        }
+    }
 }

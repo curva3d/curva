@@ -138,6 +138,13 @@ impl TryFrom<StoredObject> for Object {
     type Error = String;
 
     fn try_from(stored: StoredObject) -> Result<Self, String> {
+        // A curve read from a file gets the same checks as a new one (audit F-04): a damaged
+        // file is refused here, not left to crash when the curve is drawn or measured.
+        if let Some(curve) = &stored.curve {
+            curve
+                .check()
+                .map_err(|e| format!("object {}: {e}", stored.id))?;
+        }
         // Exactly one of the shapes.
         let shapes: Vec<Shape> = [
             stored.curve.map(Shape::Curve),

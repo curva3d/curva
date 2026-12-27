@@ -13,7 +13,7 @@ use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, faile
 use crate::windows::{Kind, WINDOW_TYPE};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
-use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Slab, Wall, Window};
+use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Proxy, Slab, Wall, Window};
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
@@ -150,6 +150,8 @@ struct Exported {
     on: Vec<Option<u64>>,
     /// The slabs, each with the level it is on.
     slabs: Vec<(Option<u64>, Slab)>,
+    /// Plain solids, written as proxies (on no level, so the ground).
+    proxies: Vec<Proxy>,
     left_out: Vec<String>,
 }
 
@@ -170,6 +172,7 @@ fn exported(doc: &Document) -> Exported {
     // The level each run stands on.
     let mut on = Vec::new();
     let mut slabs = Vec::new();
+    let mut proxies = Vec::new();
     // The layer sets of slabs that have their own.
     let mut slab_layers = Vec::new();
     for object in &doc.state().objects {
@@ -194,6 +197,12 @@ fn exported(doc: &Document) -> Exported {
             }
             // Doors and windows are written inside their walls below.
             Shape::Opo(o) if is_opening(&o.opo_type) => {}
+            Shape::Body(body) => proxies.push(Proxy {
+                name: object.name.clone(),
+                description: doc.state().layer_path(object.layer),
+                body: body.clone(),
+                to_mm: unit,
+            }),
             Shape::Opo(o) => left_out.push(format!(
                 "object {id}: OPO type \"{}\" is not a wall, slab, door or window, so it is left out",
                 o.opo_type
@@ -209,6 +218,7 @@ fn exported(doc: &Document) -> Exported {
         doors,
         on,
         slabs,
+        proxies,
         left_out,
     }
 }
@@ -284,6 +294,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         doors,
         on,
         slabs,
+        proxies,
         left_out,
     } = exported(doc);
     let built = building(
@@ -296,7 +307,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
     )?;
     let state = doc.state();
     let unit = state.unit.millimetres();
-    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs);
+    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs, proxies);
     Ok(Export {
         bytes: file.into_bytes(),
         left_out,
@@ -927,6 +938,25 @@ mod type_layers_tests {
         assert!((offset("core_left").expect("an offset") - 130.0).abs() < 1e-6);
         assert!((offset("core_centre").expect("an offset") - 230.0).abs() < 1e-6);
         assert!((offset("core_right").expect("an offset") - 330.0).abs() < 1e-6);
-        assert_eq!(offset("some_other_line"), None);
+        // An unknown location line is refused, not read as no offset.
+        let mut values =
+            wall_type_values("External, concrete 200 + 120 insulation and render").expect("a type");
+        values.insert("location_line".into(), serde_json::json!("some_other_line"));
+        let runs = [(
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+            WallSettings::default(),
+            values,
+        )];
+        assert!(
+            building(
+                "House",
+                "Ground floor",
+                "2026-12-14T00:00:00",
+                &runs,
+                &[],
+                Detail::default(),
+            )
+            .is_err()
+        );
     }
 }
