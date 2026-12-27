@@ -36,6 +36,25 @@ impl Curva {
             self.processor.note(line);
             return;
         }
+        // A sheet or a paper with no size cannot be drawn to: the print is refused with the reason
+        // rather than fitting every page to nothing.
+        let sizeless = drawings
+            .iter()
+            .find(|(_, drawing)| !has_size(drawing.page.size))
+            .map(|(name, _)| format!("the sheet {name}"))
+            .or_else(|| {
+                job.output
+                    .paper
+                    .filter(|paper| !has_size(paper.size))
+                    .map(|paper| format!("the paper {}", paper.name))
+            });
+        if let Some(what) = sizeless {
+            let line = self
+                .text
+                .render(&Message::with("error.print_no_size", vec![what]));
+            self.processor.note(line);
+            return;
+        }
         let mut unhatched: Vec<String> = drawings
             .iter()
             .flat_map(|(_, drawing)| drawing.unhatched.iter().cloned())
@@ -344,6 +363,11 @@ pub(crate) fn print_colour(
     }
 }
 
+/// Whether a sheet or paper has a size to draw to: both sides above zero and finite.
+pub(crate) fn has_size(size: [f64; 2]) -> bool {
+    size.iter().all(|side| side.is_finite() && *side > 0.0)
+}
+
 /// The page as the job's output size makes it: fitted to the chosen paper, or as it is.
 fn fit_output(
     page: curva_document::drawing::Page,
@@ -453,6 +477,22 @@ mod tests {
 
 #[cfg(test)]
 mod message_tests {
+    /// A sheet or a paper with no size, or a size that is not a number, is refused, and the English
+    /// text names what cannot be drawn to.
+    #[test]
+    fn a_page_without_a_size_is_refused_with_the_reason_in_the_text() {
+        assert!(has_size([210.0, 297.0]));
+        assert!(!has_size([0.0, 297.0]));
+        assert!(!has_size([210.0, -1.0]));
+        assert!(!has_size([210.0, f64::NAN]));
+        let text = include_str!("../../curva-commands/locales/en.txt");
+        assert!(
+            text.lines()
+                .any(|line| line.starts_with("error.print_no_size = ") && line.contains("{0}")),
+            "error.print_no_size names what has no size"
+        );
+    }
+
     /// The messages a print can give without writing anything are in the English text: a sheet left out,
     /// nothing to print, and no format to print with.
     #[test]
