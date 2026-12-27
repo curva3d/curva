@@ -23,6 +23,8 @@ const ROLL: &str = "Rotation";
 const ELEVATION: &str = "Elevation";
 const LOAD_BEARING: &str = "Load bearing";
 const MIRROR: &str = "Mirror";
+const OFFSET_X: &str = "OffsetX";
+const OFFSET_Y: &str = "OffsetY";
 const SECTION: &str = "Section";
 const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
 
@@ -73,6 +75,8 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(MIRROR, false),
     OptionDef::toggle(LOAD_BEARING, true),
+    OptionDef::signed_distance(OFFSET_X, 0.0),
+    OptionDef::signed_distance(OFFSET_Y, 0.0),
     OptionDef::undo(),
 ];
 
@@ -87,6 +91,8 @@ pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::toggle(MIRROR, false),
+    OptionDef::signed_distance(OFFSET_X, 0.0),
+    OptionDef::signed_distance(OFFSET_Y, 0.0),
     OptionDef::undo(),
 ];
 
@@ -198,6 +204,9 @@ impl Recipe for Column {
         // The base is at the level plus the elevation, as a beam's path is; a column with no level
         // stands at the point's height plus it.
         base[2] = level.map_or(click[2], |l| l.elevation) + cx.number(ELEVATION);
+        // The offsets move the column across the plan from its point, in the model's unit.
+        base[0] += cx.number(OFFSET_X);
+        base[1] += cx.number(OFFSET_Y);
         // `ToLevelAbove` with a level above reaches it; otherwise the column is `Height` tall.
         // Points are in the model's unit, as the rest of the document's.
         let above = level.and_then(|l| cx.doc.state().levels.above(l.id));
@@ -317,7 +326,10 @@ pub(super) fn beam_path(cx: &Context<'_>, first: Point, second: Point) -> [Point
         let base = level.map_or(first[2], |l| l.elevation) + elevation;
         [p[0], p[1], base + (p[2] - first[2])]
     };
-    [lift(first), lift(second)]
+    // The two offsets move the beam across the plan, both of its ends alike.
+    let (dx, dy) = (cx.number(OFFSET_X), cx.number(OFFSET_Y));
+    let shift = |p: Point| -> Point { [p[0] + dx, p[1] + dy, p[2]] };
+    [shift(lift(first)), shift(lift(second))]
 }
 
 /// The shapes of one beam on a path: the object, or while previewing its solids and its line.
@@ -428,6 +440,22 @@ mod tests {
         let turned = members(&doc, "IfcColumn").remove(0);
         let roll = turned.values["roll"].as_f64().expect("a roll");
         assert!((roll - 90.0).abs() < 1e-6, "{roll}");
+    }
+
+    #[test]
+    fn the_two_offsets_move_a_column_and_a_beam_across_the_plan() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["column", "offsetx", "500", "offsety", "-300", "2000,2000"],
+        );
+        run(&mut doc, &["beam", "offsetx", "1000", "0,0", "3000,0"]);
+        let column = members(&doc, "IfcColumn").remove(0);
+        assert_eq!(column.inputs[PATH][0][0], 2500.0);
+        assert_eq!(column.inputs[PATH][0][1], 1700.0);
+        let beam = members(&doc, "IfcBeam").remove(0);
+        assert_eq!(beam.inputs[PATH][0][0], 1000.0);
+        assert_eq!(beam.inputs[PATH][1][0], 4000.0);
     }
 
     #[test]
