@@ -662,6 +662,7 @@ mod crop_set_tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            section_cut: None,
         }
     }
 
@@ -739,6 +740,7 @@ mod save_again_tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            section_cut: None,
         }
     }
 

@@ -350,6 +350,7 @@ mod group_view_tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            section_cut: None,
         }
     }
 
@@ -398,6 +399,7 @@ mod mark_undo_tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            section_cut: None,
         }
     }
 

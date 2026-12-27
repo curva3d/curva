@@ -313,6 +313,7 @@ mod tests {
             locked: false,
             folder: folder.map(str::to_owned),
             scale: None,
+            section_cut: None,
         }
     }
 

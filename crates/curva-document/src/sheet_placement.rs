@@ -208,6 +208,7 @@ mod tests {
             scale: Some(0.02),
             look: None,
             display: None,
+            section_cut: None,
         });
         doc.saved_view(name).unwrap().id
     }

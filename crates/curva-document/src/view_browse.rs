@@ -157,6 +157,7 @@ mod tests {
             scale: None,
             look: None,
             display: None,
+            section_cut: None,
         });
     }
 

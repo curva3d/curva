@@ -1019,6 +1019,7 @@ mod tests {
             locked: false,
             folder: None,
             scale: Some(0.01),
+            section_cut: None,
         });
         let view = doc.saved_view("Plan view").unwrap().id;
         doc.place_view_in_free_space(view, sheet, None, None)

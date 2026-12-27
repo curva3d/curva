@@ -63,6 +63,7 @@ mod tests {
             locked: false,
             folder: None,
             scale: Some(0.01),
+            section_cut: None,
         });
         doc.saved_view(name).unwrap().id
     }

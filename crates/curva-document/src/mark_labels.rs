@@ -178,6 +178,7 @@ mod tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            section_cut: None,
         }
     }
 

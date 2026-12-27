@@ -177,6 +177,7 @@ mod tests {
             locked: false,
             folder: None,
             scale: None,
+            section_cut: None,
         });
         let view = doc.saved_view("Ground floor").unwrap().id;
         doc.state.detail_views.insert(7, view);

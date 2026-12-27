@@ -327,6 +327,7 @@ mod mark_crop_tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            section_cut: None,
         }
     }
 
@@ -462,6 +463,7 @@ mod mark_case_tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            section_cut: None,
         }
     }
 

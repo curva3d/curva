@@ -30,6 +30,7 @@ fn view_of(name: &str, folder: &str, detail: &Detail) -> SavedView {
         scale: detail.scale,
         look: detail.look,
         display: Some(detail.display.clone()),
+        section_cut: None,
     }
 }
 
