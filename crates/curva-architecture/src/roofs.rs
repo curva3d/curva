@@ -443,7 +443,8 @@ pub fn set_edge_slope(values: &mut Values, edge: u64, angle: f64) {
 /// point n to point n + 1, the last back to point 1). The ridge runs along `along`: `x` and `y` are
 /// the rectangle's own axes, turned so that its first edge is nearest the plan's x (for a rectangle
 /// on the axes, these are the plan's x and y), and `auto` is along its longer side, as the object
-/// takes it. The gable ends are the edges at a right angle to the ridge. `None` when the outline is
+/// takes it. `long` and `short` are the longer and the shorter side (`auto` is `long`). The gable ends are the
+/// edges at a right angle to the ridge. `None` when the outline is
 /// not a rectangle.
 #[must_use]
 pub fn gable_ends(boundary: &[Point], along: &str) -> Option<Vec<u64>> {
@@ -475,10 +476,12 @@ pub fn gable_ends(boundary: &[Point], along: &str) -> Option<Vec<u64>> {
         }
         high - low
     };
+    let long_is_u = extent(u) >= extent(v);
     let along_u = match along {
         "x" => true,
         "y" => false,
-        _ => extent(u) >= extent(v),
+        "short" => !long_is_u,
+        _ => long_is_u,
     };
     let ridge = if along_u { u } else { v };
     let ends = (0..4)

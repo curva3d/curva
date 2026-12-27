@@ -29,7 +29,7 @@ const LOAD_BEARING: &str = "Load bearing";
 const RIDGE: &str = "Ridge";
 
 /// The ridge choices for a gable: the longer side, or along x or y of the roof.
-const RIDGES: [&str; 3] = ["Auto", "Along", "Across"];
+const RIDGES: [&str; 3] = ["Auto", "LongSide", "ShortSide"];
 
 /// The alignment choices, with OPO's `reference` name for each.
 const ALIGNMENTS: [(&str, &str); 4] = [
@@ -285,11 +285,14 @@ fn settings(cx: &Context<'_>) -> Values {
     values
 }
 
-/// OPO's `ridge_along` for a ridge choice: `Along` is x of the roof, `Across` is y, and `Auto` the longer side.
+/// OPO's `ridge_along` for a ridge choice: `LongSide` and `ShortSide` are the rectangle's own sides,
+/// `Auto` the longer one; the older `Along` (x) and `Across` (y) are kept so saved roofs still read.
 fn ridge_of(name: &str) -> &'static str {
     match name.trim().to_ascii_lowercase().as_str() {
         "along" => "x",
         "across" => "y",
+        "shortside" => "short",
+        "longside" => "long",
         _ => "auto",
     }
 }
