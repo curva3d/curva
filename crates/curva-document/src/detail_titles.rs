@@ -24,6 +24,26 @@ impl Document {
         self.state().detail_titles.get(&frame)
     }
 
+    /// Whether the frame rectangle of the detail framed by `frame` is left off the print. A detail made before this
+    /// existed prints its frame; a new detail does not.
+    #[must_use]
+    pub fn frame_printed_off(&self, frame: u64) -> bool {
+        self.state().frames_printed_off.contains(&frame)
+    }
+
+    /// Sets whether the frame of the detail framed by `frame` prints. False when no detail has that frame.
+    pub fn set_frame_printed_off(&mut self, frame: u64, off: bool) -> bool {
+        if self.detail_of(frame).is_none() {
+            return false;
+        }
+        if off {
+            self.state.frames_printed_off.insert(frame);
+        } else {
+            self.state.frames_printed_off.remove(&frame);
+        }
+        true
+    }
+
     /// Shows or hides the title of the detail framed by `frame`; a detail that has none gets one. False when no
     /// detail has that frame.
     pub fn set_detail_title_shown(&mut self, frame: u64, shown: bool) -> bool {
@@ -173,6 +193,19 @@ mod tests {
             doc.detail_title_text(sheet, 7).as_deref(),
             Some("1  Ground floor  1:100")
         );
+    }
+
+    #[test]
+    fn a_new_detail_leaves_its_frame_off_the_print_and_an_old_one_keeps_it() {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+        doc.add_detail(sheet, detail(7, Some(0.01)));
+        doc.add_new_detail(sheet, detail(8, Some(0.01)));
+        assert!(!doc.frame_printed_off(7));
+        assert!(doc.frame_printed_off(8));
+        assert!(doc.set_frame_printed_off(8, false));
+        assert!(!doc.frame_printed_off(8));
+        assert!(!doc.set_frame_printed_off(999, true));
     }
 
     #[test]

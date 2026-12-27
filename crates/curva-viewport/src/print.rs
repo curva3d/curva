@@ -393,6 +393,10 @@ pub fn layout_drawing_styled(
         cuts: &[],
     };
     for object in state.objects.iter().filter(|o| o.space == Some(layout)) {
+        // A detail's frame rectangle is left off the print when it is switched off.
+        if doc.frame_printed_off(object.id) {
+            continue;
+        }
         if let Some(layer) = prints(state, object, &[]) {
             marks_of(
                 state,

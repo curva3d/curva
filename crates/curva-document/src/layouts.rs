@@ -577,18 +577,24 @@ impl Document {
 
     /// Adds a detail on `layout`, framed by the rectangle `frame` already on its sheet.
     pub fn add_detail(&mut self, layout: u64, detail: Detail) {
-        // A new detail gets its title shown (the title is on by default for new details).
-        let frame = detail.frame;
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == layout) {
             layout.details.push(detail);
-            self.state
-                .detail_titles
-                .entry(frame)
-                .or_insert(crate::detail_titles::DetailTitle {
-                    shown: true,
-                    number: None,
-                });
         }
+    }
+
+    /// Adds a detail the user makes on `layout`: as [`Self::add_detail`], with the defaults of a new detail, its
+    /// title shown and its frame left off the print.
+    pub fn add_new_detail(&mut self, layout: u64, detail: Detail) {
+        let frame = detail.frame;
+        self.add_detail(layout, detail);
+        self.state
+            .detail_titles
+            .entry(frame)
+            .or_insert(crate::detail_titles::DetailTitle {
+                shown: true,
+                number: None,
+            });
+        self.state.frames_printed_off.insert(frame);
     }
 
     /// Changes the detail framed by `frame`.

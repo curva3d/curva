@@ -182,7 +182,7 @@ pub(crate) fn framed_detail(
         });
         let distance = extent.map_or(100.0, |[w, h]| 2.0 * w.max(h));
         let frame_id = doc.add(rectangle);
-        doc.add_detail(
+        doc.add_new_detail(
             layout,
             DetailView {
                 frame: frame_id,

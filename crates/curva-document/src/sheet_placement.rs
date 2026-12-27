@@ -48,7 +48,7 @@ impl Document {
         if !on_layout || framed {
             return Err(PlaceError::NoFrame);
         }
-        self.add_detail(
+        self.add_new_detail(
             layout,
             Detail {
                 frame,
@@ -97,7 +97,7 @@ impl Document {
         ];
         let curve = Curve::polyline(corners, true).map_err(|_| PlaceError::NoFrame)?;
         let frame = self.add_on_sheet(layout, curve);
-        self.add_detail(
+        self.add_new_detail(
             layout,
             Detail {
                 frame,

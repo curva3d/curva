@@ -81,6 +81,10 @@ pub struct State {
     /// one. A detail with no entry has no title; files leave out an empty map.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub detail_titles: std::collections::BTreeMap<u64, crate::detail_titles::DetailTitle>,
+    /// The frames of details that do not print their frame rectangle; a detail not here prints it. Files leave
+    /// out an empty set.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub frames_printed_off: std::collections::BTreeSet<u64>,
     /// The clipping planes (spec `layouts.md` §3); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clipping_planes: Vec<clipping::ClippingPlane>,
@@ -392,6 +396,7 @@ impl State {
             sheet_margins,
             default_title_block,
             detail_titles,
+            frames_printed_off,
             clipping_planes,
             annotation_styles,
             current_annotation_style,
@@ -427,6 +432,7 @@ impl State {
             && *sheet_margins == other.sheet_margins
             && *default_title_block == other.default_title_block
             && *detail_titles == other.detail_titles
+            && *frames_printed_off == other.frames_printed_off
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
             && *clipping_planes == other.clipping_planes
@@ -519,6 +525,7 @@ impl Default for State {
             sheet_margins: std::collections::BTreeMap::new(),
             default_title_block: None,
             detail_titles: std::collections::BTreeMap::new(),
+            frames_printed_off: std::collections::BTreeSet::new(),
             clipping_planes: Vec::new(),
             annotation_styles: Vec::new(),
             current_annotation_style: 0,

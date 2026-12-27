@@ -62,6 +62,8 @@ impl Curva {
         // The title: shown or not, and a number typed over the automatic one (empty takes it back).
         let was_shown = self.doc.detail_title(frame).is_some_and(|t| t.shown);
         let mut title_shown = was_shown;
+        let was_print_frame = !self.doc.frame_printed_off(frame);
+        let mut print_frame = was_print_frame;
         let typed_number = self
             .doc
             .detail_title(frame)
@@ -151,11 +153,19 @@ impl Curva {
             ui.label(say("ui.detail.title"));
             ui_kit::tick(ui, &mut title_shown);
             ui.end_row();
+            ui.label(say("ui.detail.print_frame"));
+            ui_kit::tick(ui, &mut print_frame);
+            ui.end_row();
             ui.label(say("ui.detail.title_number"));
             let edit = ui.add(egui::TextEdit::singleline(&mut title_number).desired_width(60.0));
             ui.end_row();
             title_lost_focus = edit.lost_focus();
         });
+        if print_frame != was_print_frame {
+            self.undoable(|doc| {
+                doc.set_frame_printed_off(frame, !print_frame);
+            });
+        }
         if title_shown != was_shown {
             self.undoable(|doc| {
                 doc.set_detail_title_shown(frame, title_shown);
