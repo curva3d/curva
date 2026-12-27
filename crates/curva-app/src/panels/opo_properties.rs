@@ -3,6 +3,7 @@
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
 use crate::panels::setting_units::Measure;
+use crate::panels::spiral_rows;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group, Input};
@@ -135,7 +136,16 @@ impl Curva {
             self.wall_level(ui, id, opo);
         }
         let declared = declared(opo);
-        let drawn = self.library_rows(ui, id, opo, &declared);
+        let mut drawn = self.library_rows(ui, id, opo, &declared);
+        if opo.opo_type == curva_architecture::stairs::SPIRAL {
+            // A spiral's own rows show these, so the generic rows leave them out.
+            self.spiral_rows(ui, id, opo);
+            drawn.extend(
+                spiral_rows::SPIRAL_ROWS
+                    .iter()
+                    .map(|name| (*name).to_owned()),
+            );
+        }
         let mut group = String::new();
         for parameter in by_group(declared.clone()) {
             if drawn.contains(&parameter.name) {
