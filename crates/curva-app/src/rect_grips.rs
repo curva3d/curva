@@ -213,7 +213,7 @@ impl Curva {
         };
         let mark = self.doc.undo_mark();
         let before = self.doc.state().clone();
-        self.doc.replace_shape(object, Shape::Curve(curve));
+        self.doc.replace_shape_and_refresh(object, Shape::Curve(curve));
         self.doc.squash_undo(mark, before);
     }
 

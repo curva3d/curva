@@ -76,3 +76,12 @@ mod tests {
         assert!(doc.edge_selection().is_empty());
     }
 }
+
+impl crate::Document {
+    /// Replaces an object's shape, and brings the slabs that have it as a hole up to date in the same edit: a hole
+    /// made from the curve follows its new outline.
+    pub fn replace_shape_and_refresh(&mut self, id: u64, shape: Shape) {
+        self.replace_shape(id, shape);
+        self.refresh_opo();
+    }
+}
