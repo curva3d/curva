@@ -2,6 +2,7 @@
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
 pub(crate) mod add_solids;
+pub(crate) mod subtract_solids;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod slab;
@@ -23,6 +24,7 @@ pub(crate) use window::Window;
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Wall", [], true, Wall),
     recipe!("AddSolids", [], true, add_solids::AddSolids),
+    recipe!("SubtractSolids", [], true, subtract_solids::SubtractSolids),
     recipe!("WallRectangle", [], true, WallRectangle),
     recipe!("WallSetPath", [], true, WallSetPath),
     recipe!("WallFromCurves", [], true, WallFromCurves),
