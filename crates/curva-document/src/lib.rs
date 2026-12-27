@@ -94,7 +94,6 @@ pub mod clone_sheets;
 pub mod print_fingerprint;
 mod file_error;
 mod save_problem;
-mod sheet_stamp;
 mod unsaved;
 pub use clone_sheets::{CloneSheetError, CloneSheetFolder, ClonedSheet};
 mod view_folders;
@@ -212,8 +211,6 @@ pub struct Document {
     /// For each object made with History: its inputs as they were and the object it made, so a
     /// refresh remakes only what changed since (#912). Not saved, and not part of undo.
     history_made: std::collections::BTreeMap<u64, history::Made>,
-    /// Each sheet's stamp at its last print, by sheet id. Not saved, and not part of undo.
-    print_marks: std::collections::BTreeMap<u64, u64>,
     /// Live results whose remake failed since the app last asked, so it can say so. Not saved.
     remake_failed: Vec<u64>,
     /// Live remakes running in the background, applied when they finish. Not saved.
