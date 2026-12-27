@@ -9,7 +9,7 @@
 
 use super::check::meshes;
 use crate::Message;
-use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, RunOptions, StepDef, Value};
 use curva_document::{Document, Shape};
 
 /// The least area taken: Rhino's `SelectFacesLargerThan`.
@@ -69,7 +69,12 @@ impl Recipe for ExtractMeshFacesByArea {
         ]
     }
 
-    fn default_number(doc: &Document, values: &[Value], option: &str) -> Option<f64> {
+    fn default_number(
+        doc: &Document,
+        values: &[Value],
+        _options: &RunOptions<'_>,
+        option: &str,
+    ) -> Option<f64> {
         let mean = mean_face_area(doc, values)?;
         match option {
             LARGER => Some(tidy(LEAST_SHARE * mean)),

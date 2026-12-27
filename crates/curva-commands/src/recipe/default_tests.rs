@@ -15,7 +15,12 @@ impl Recipe for Starts {
         Vec::new()
     }
 
-    fn default_number(_doc: &Document, _values: &[Value], option: &str) -> Option<f64> {
+    fn default_number(
+        _doc: &Document,
+        _values: &[Value],
+        _options: &RunOptions<'_>,
+        option: &str,
+    ) -> Option<f64> {
         (option == "Size").then_some(7.0)
     }
 
@@ -123,4 +128,29 @@ fn a_stopped_background_job_ends_soon_and_changes_nothing() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert_eq!(doc.state(), &before, "a stopped job changes nothing");
+}
+
+#[test]
+fn run_options_give_the_number_last_typed_or_the_one_held() {
+    let answers = [
+        Settings {
+            mode: None,
+            options: vec![("Height", "2000".to_owned())],
+        },
+        Settings {
+            mode: None,
+            options: vec![("Height", "3000".to_owned())],
+        },
+    ];
+    let typed = RunOptions {
+        settings: &answers,
+        held: None,
+    };
+    assert_eq!(typed.number("Height"), Some(3000.0));
+    assert_eq!(typed.number("Steps"), None);
+    let held = RunOptions {
+        settings: &answers,
+        held: Some(("Height", 2500.0)),
+    };
+    assert_eq!(held.number("Height"), Some(2500.0));
 }
