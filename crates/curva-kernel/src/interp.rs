@@ -33,7 +33,9 @@ pub(crate) fn basis(knots: &[f64], i: usize, degree: usize, t: f64) -> f64 {
     value
 }
 
-/// Solves `a · x = b` for each of the three coordinates, by elimination with pivoting.
+/// Solves `a · x = b` for each of the three coordinates, by elimination with pivoting, then back
+/// substitution. Only the rows below each pivot are cleared, so the band of a spline's matrix
+/// stays sparse: a clear-all (Gauss-Jordan) pass filled it in and took cubic time.
 fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<Point>) -> Result<Vec<Point>, KernelError> {
     let n = a.len();
     for column in 0..n {
@@ -46,7 +48,7 @@ fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<Point>) -> Result<Vec<Point>, KernelEr
         a.swap(column, pivot);
         b.swap(column, pivot);
         let (lead, lead_b) = (a[column].clone(), b[column]);
-        for row in (0..n).filter(|row| *row != column) {
+        for row in column + 1..n {
             let factor = a[row][column] / lead[column];
             if factor == 0.0 {
                 continue;
@@ -59,7 +61,19 @@ fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<Point>) -> Result<Vec<Point>, KernelEr
             }
         }
     }
-    Ok((0..n).map(|row| b[row].map(|v| v / a[row][row])).collect())
+    let mut x: Vec<Point> = vec![[0.0; 3]; n];
+    for row in (0..n).rev() {
+        let mut rest = b[row];
+        for (later, value) in a[row].iter().enumerate().skip(row + 1) {
+            if *value != 0.0 {
+                for (k, out) in rest.iter_mut().enumerate() {
+                    *out -= value * x[later][k];
+                }
+            }
+        }
+        x[row] = rest.map(|v| v / a[row][row]);
+    }
+    Ok(x)
 }
 
 /// Bessel's tangent at the start of `q` (parameters `t`): the derivative there of the parabola
