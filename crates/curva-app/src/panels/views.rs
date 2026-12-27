@@ -278,6 +278,15 @@ impl Curva {
                 self.duplicate_view_named(&current);
             }
             if ui
+                .button(
+                    self.text
+                        .render(&Message::new("ui.views.duplicate_annotation")),
+                )
+                .clicked()
+            {
+                self.duplicate_view_with_annotation_named(&current);
+            }
+            if ui
                 .button(self.text.render(&Message::new("ui.views.delete")))
                 .clicked()
             {
@@ -441,6 +450,16 @@ impl Curva {
     fn duplicate_view_named(&mut self, name: &str) {
         let mut copy = None;
         self.undoable(|doc| copy = doc.duplicate_view(name));
+        match copy {
+            Some(copy) => self.view_note("done.view_copied", vec![copy]),
+            None => self.view_note("error.view_copy", vec![name.to_owned()]),
+        }
+    }
+
+    /// Copies a view with the annotation drawn in it, as one undo step, and says the copy's name.
+    fn duplicate_view_with_annotation_named(&mut self, name: &str) {
+        let mut copy = None;
+        self.undoable(|doc| copy = doc.duplicate_view_with_annotation(name));
         match copy {
             Some(copy) => self.view_note("done.view_copied", vec![copy]),
             None => self.view_note("error.view_copy", vec![name.to_owned()]),

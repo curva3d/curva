@@ -1314,6 +1314,7 @@ ui.views.none = No saved views yet. Save a view from a viewport, and it shows he
 ui.views.place = Place on sheet
 ui.views.update = Update
 ui.views.duplicate = Duplicate
+ui.views.duplicate_annotation = Duplicate with annotation
 ui.views.delete = Delete
 ui.views.by_folder = Folder
 ui.views.by_kind = Kind
