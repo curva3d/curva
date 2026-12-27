@@ -28,6 +28,24 @@ fn base_of(cx: &Context<'_>) -> Option<Point> {
 
 /// The direction given by a second point picked from the base, when `Direction` is on and the
 /// point is there: the unit vector from the base to it.
+/// Whether a straight curve runs along `direction`: such a line has no single plane, so only its own
+/// way is refused.
+fn runs_along(curve: &Curve, direction: Point) -> bool {
+    let Ok(pts) = curve.sample() else {
+        return false;
+    };
+    let (Some(&p0), Some(&p1)) = (pts.first(), pts.last()) else {
+        return false;
+    };
+    let a = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+    let Some(a) = unit(a) else { return false };
+    let straight = pts.iter().all(|q| {
+        let v = [q[0] - p0[0], q[1] - p0[1], q[2] - p0[2]];
+        cross(a, v).iter().all(|x| x.abs() < 1e-9)
+    });
+    straight && cross(a, direction).iter().all(|x| x.abs() < 1e-9)
+}
+
 /// The normal of a flat curve's plane, when the curve is flat and not a straight line.
 fn flat_normal(curve: &Curve) -> Option<Point> {
     if !curve.is_planar(1e-6).ok()? {
@@ -150,9 +168,10 @@ impl Recipe for ExtrudeCrv {
         let curves = chosen(cx);
         // A direction in the plane of a flat curve extrudes nothing: say so, not the kernel's code.
         if curves.iter().any(|(_, curve)| {
-            flat_normal(curve).is_some_and(|n| {
-                (direction[0] * n[0] + direction[1] * n[1] + direction[2] * n[2]).abs() < 1e-9
-            })
+            runs_along(curve, direction)
+                || flat_normal(curve).is_some_and(|n| {
+                    (direction[0] * n[0] + direction[1] * n[1] + direction[2] * n[2]).abs() < 1e-9
+                })
         }) {
             return Err(Message::new("error.extrude_in_plane"));
         }
@@ -308,6 +327,35 @@ mod tests {
         let mut doc = Document::default();
         selected_square(&mut doc);
         let processor = run(&mut doc, &["extrudecrv", "direction", "-1,0", "3"]);
+        let last = processor.log().last().cloned().unwrap_or_default();
+        assert!(last.contains("plane"), "{last}");
+        assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    /// A straight line has no single plane: sideways along the floor makes a flat sheet.
+    #[test]
+    fn a_line_on_the_floor_extrudes_sideways_into_a_flat_sheet() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        run(&mut doc, &["extrudecrv", "direction", "0,1", "3"]);
+        assert_eq!(doc.state().objects.len(), 2);
+        let (_, high) = doc.state().objects[1]
+            .shape
+            .body()
+            .unwrap()
+            .bounds()
+            .unwrap();
+        assert!(close(high[1], 3.0), "{high:?}");
+    }
+
+    /// Along the line itself there is no way to extrude: refused with a message.
+    #[test]
+    fn a_line_extruded_along_itself_is_refused() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        doc.select(&[id]);
+        let processor = run(&mut doc, &["extrudecrv", "direction", "1,0", "3"]);
         let last = processor.log().last().cloned().unwrap_or_default();
         assert!(last.contains("plane"), "{last}");
         assert_eq!(doc.state().objects.len(), 1);
