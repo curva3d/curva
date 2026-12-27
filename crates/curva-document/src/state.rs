@@ -59,6 +59,10 @@ pub struct State {
     /// The document's revision list, oldest first (`doc_revisions.rs`); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub document_revisions: Vec<crate::doc_revisions::DocRevision>,
+    /// Each revision cloud's group id, with the revision it belongs to (`revision_cloud.rs`); files
+    /// leave out an empty map.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub revision_clouds: std::collections::BTreeMap<u64, String>,
     /// The id the next layout receives.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub next_layout: u64,
@@ -419,6 +423,7 @@ impl State {
             length_display,
             layouts,
             document_revisions,
+            revision_clouds,
             next_layout,
             layout_folders,
             folder_start_numbers,
@@ -457,6 +462,7 @@ impl State {
             && *group_views == other.group_views
             && *section_sheet_numbers == other.section_sheet_numbers
             && *document_revisions == other.document_revisions
+            && *revision_clouds == other.revision_clouds
             && *mark_labels == other.mark_labels
             && *blocks == other.blocks
             && *next_block == other.next_block
@@ -555,6 +561,7 @@ impl Default for State {
             section_sheet_numbers: std::collections::BTreeMap::new(),
             mark_labels: std::collections::BTreeMap::new(),
             document_revisions: Vec::new(),
+            revision_clouds: std::collections::BTreeMap::new(),
             blocks: Vec::new(),
             next_block: 0,
             block_edit: None,

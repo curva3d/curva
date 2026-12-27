@@ -50,6 +50,7 @@ pub mod clipping;
 pub mod cutting;
 pub mod drawing;
 pub mod doc_revisions;
+pub mod revision_cloud;
 pub mod fields;
 pub mod formats;
 pub mod hatch;
