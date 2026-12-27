@@ -12,7 +12,6 @@ use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
-use curva_document::opo::OpoObject;
 use curva_document::opo::{OpoObject, PATH};
 use curva_document::quantities;
 use serde_json::Value;
@@ -156,6 +155,9 @@ impl Curva {
         self.roof_edge_row(ui, id, opo);
         self.roof_type_row(ui, id, opo);
         self.roof_overhang_row(ui, id, opo);
+        self.member_orientation_rows(ui, id, opo);
+        self.member_size_rows(ui, id, opo);
+        self.member_shape_rows(ui, id, opo);
         if opo.opo_type == WALL_TYPE
             || opo.opo_type == SLAB_TYPE
             || opo.opo_type == curva_architecture::roofs::ROOF_TYPE
