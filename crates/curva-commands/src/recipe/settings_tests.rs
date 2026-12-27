@@ -115,3 +115,47 @@ fn a_command_run_again_starts_from_the_values_then_not_from_the_earlier_run() {
     );
     assert_eq!(seen(), yes_no(&["Yes", "Yes", "Yes"]));
 }
+
+const WIDTH: &str = "Width";
+
+/// Two points, with a distance `Width` and `Undo` offered: the make records each point's width as
+/// it stood when the point was given.
+#[derive(Default)]
+struct Widths;
+
+impl Recipe for Widths {
+    const NAME: &'static str = "settingswidths";
+    const OPTIONS: &'static [OptionDef] =
+        &[OptionDef::distance(WIDTH, 900.0, false), OptionDef::undo()];
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        (0..2)
+            .map(|_| StepDef::point("prompt.sphere.centre").offering(&[WIDTH, "Undo"]))
+            .collect()
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let seen = (0..cx.values.len())
+            .map(|i| cx.setting_at(i, WIDTH).map(str::to_owned))
+            .collect();
+        SEEN.with(|s| *s.borrow_mut() = seen);
+        Ok(Made::default())
+    }
+}
+
+#[test]
+fn a_width_typed_after_a_point_is_kept_by_each_point_as_it_was_and_undo_drops_its_record() {
+    let mut doc = Document::default();
+    let mut command = RecipeCommand::<Widths>::default();
+    command.step(&mut doc, None);
+    command.step(&mut doc, Some(Answer::Point([0.0; 3])));
+    command.step(&mut doc, Some(Answer::Option(WIDTH)));
+    command.step(&mut doc, Some(Answer::Number(1200.0)));
+    command.step(&mut doc, Some(Answer::Point([1.0, 0.0, 0.0])));
+    command.step(&mut doc, Some(Answer::Option("Undo")));
+    command.step(&mut doc, Some(Answer::Point([2.0, 0.0, 0.0])));
+    assert_eq!(
+        seen(),
+        vec![Some("900".to_owned()), Some("1200".to_owned())]
+    );
+}

@@ -175,6 +175,23 @@ pub(crate) fn status(ink: &Ink<'_>) {
     ink.line((16.0, 10.0), (19.5, 10.0));
 }
 
+/// A magnet, as what points catch on.
+pub(crate) fn aids(ink: &Ink<'_>) {
+    ink.line((4.0, 3.0), (4.0, 10.0));
+    ink.line((16.0, 3.0), (16.0, 10.0));
+    let arc: Vec<(f32, f32)> = (0..=8)
+        .map(|k| {
+            let angle = k as f32 * std::f32::consts::PI / 8.0;
+            (10.0 - 6.0 * angle.cos(), 10.0 + 6.0 * angle.sin())
+        })
+        .collect();
+    for pair in arc.windows(2) {
+        ink.line(pair[0], pair[1]);
+    }
+    ink.line((2.2, 6.0), (5.8, 6.0));
+    ink.line((14.2, 6.0), (17.8, 6.0));
+}
+
 /// A cog: a ring with teeth.
 pub(crate) fn settings(ink: &Ink<'_>) {
     ink.ring((10.0, 10.0), 5.5);
@@ -274,11 +291,97 @@ pub(crate) fn workspaces(ink: &Ink<'_>) {
     ink.frame((12.0, 11.0), (18.0, 18.0));
 }
 
+/// A cube with an arrow turning under it, for Orbit.
+pub(crate) fn orbit(ink: &Ink<'_>) {
+    ink.outline(&[
+        (10.0, 1.0),
+        (15.5, 4.0),
+        (15.5, 9.5),
+        (10.0, 12.5),
+        (4.5, 9.5),
+        (4.5, 4.0),
+    ]);
+    ink.line((4.5, 4.0), (10.0, 7.0));
+    ink.line((15.5, 4.0), (10.0, 7.0));
+    ink.line((10.0, 7.0), (10.0, 12.5));
+    for (a, b) in [
+        ((1.5, 12.0), (4.0, 15.5)),
+        ((4.0, 15.5), (10.0, 17.0)),
+        ((10.0, 17.0), (16.0, 15.5)),
+        ((16.0, 15.5), (18.5, 12.0)),
+        ((18.5, 12.0), (19.0, 15.5)),
+        ((18.5, 12.0), (15.0, 12.5)),
+    ] {
+        ink.line(a, b);
+    }
+}
+
+/// A frame's four corners round a square, for Zoom extents.
+pub(crate) fn extents(ink: &Ink<'_>) {
+    for (x, dx) in [(2.0, 5.0), (18.0, -5.0)] {
+        for (y, dy) in [(2.0, 5.0), (18.0, -5.0)] {
+            ink.line((x, y), (x + dx, y));
+            ink.line((x, y), (x, y + dy));
+        }
+    }
+    ink.outline(&[(7.0, 7.0), (13.0, 7.0), (13.0, 13.0), (7.0, 13.0)]);
+}
+
+/// A house, for the view as it started.
+pub(crate) fn home(ink: &Ink<'_>) {
+    ink.line((1.5, 10.0), (10.0, 2.5));
+    ink.line((10.0, 2.5), (18.5, 10.0));
+    for (a, b) in [
+        ((4.0, 8.5), (4.0, 17.5)),
+        ((4.0, 17.5), (16.0, 17.5)),
+        ((16.0, 17.5), (16.0, 8.5)),
+        ((8.0, 17.5), (8.0, 12.0)),
+        ((8.0, 12.0), (12.0, 12.0)),
+        ((12.0, 12.0), (12.0, 17.5)),
+    ] {
+        ink.line(a, b);
+    }
+}
+
 /// Three dots, for what did not fit.
 pub(crate) fn dots(ink: &Ink<'_>) {
     for x in [4.0, 10.0, 16.0] {
         ink.dot((x, 10.0), 1.6);
     }
+}
+
+/// A cube, for a view of the model in depth.
+pub(crate) fn solid_view(ink: &Ink<'_>) {
+    ink.outline(&[
+        (10.0, 2.0),
+        (17.0, 6.0),
+        (17.0, 14.0),
+        (10.0, 18.0),
+        (3.0, 14.0),
+        (3.0, 6.0),
+    ]);
+    ink.line((3.0, 6.0), (10.0, 10.0));
+    ink.line((17.0, 6.0), (10.0, 10.0));
+    ink.line((10.0, 10.0), (10.0, 18.0));
+}
+
+/// A plan's walls, for a view of the model without depth.
+pub(crate) fn flat_view(ink: &Ink<'_>) {
+    ink.outline(&[(3.0, 3.0), (17.0, 3.0), (17.0, 17.0), (3.0, 17.0)]);
+    ink.line((10.0, 3.0), (10.0, 9.0));
+    ink.line((3.0, 11.0), (7.0, 11.0));
+}
+
+/// A frame halved, for two views side by side.
+pub(crate) fn two_views(ink: &Ink<'_>) {
+    ink.outline(&[(2.5, 4.0), (17.5, 4.0), (17.5, 16.0), (2.5, 16.0)]);
+    ink.line((10.0, 4.0), (10.0, 16.0));
+}
+
+/// A plus, for opening another.
+pub(crate) fn plus(ink: &Ink<'_>) {
+    ink.line((10.0, 3.5), (10.0, 16.5));
+    ink.line((3.5, 10.0), (16.5, 10.0));
 }
 
 /// A cross, for closing.
