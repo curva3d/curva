@@ -104,6 +104,7 @@ mod tests {
                 width: 0.25,
                 dashes: Vec::new(),
                 source: None,
+                arc: None,
             }],
         }
     }
