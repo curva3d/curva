@@ -13,6 +13,7 @@ mod glass;
 mod gpu;
 mod gumball;
 mod index;
+mod capture;
 mod line_table;
 mod lines;
 mod mesh_wires;
@@ -68,6 +69,7 @@ pub use views::StandardView;
 
 pub use lines::*;
 pub use outlines::*;
+pub use capture::{MAX_SIDE, Tile, capture_size, frame_extent, needs_tiles, tiles, view_file_name};
 pub use palette::*;
 pub use pick::*;
 pub use pilot::{
