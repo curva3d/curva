@@ -470,9 +470,7 @@ impl<R: Recipe> RecipeCommand<R> {
         for id in &made.remove {
             doc.remove(&[*id]);
         }
-        for (id, shape) in made.replace {
-            doc.replace_shape(id, shape);
-        }
+        doc.replace_shapes(made.replace);
         for shape in made.add {
             added.push(doc.add_shape(shape));
         }
