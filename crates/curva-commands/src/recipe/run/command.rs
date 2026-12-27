@@ -6,6 +6,20 @@ use super::preview::shown_shapes;
 use super::*;
 use std::ops::ControlFlow;
 
+impl<R: Recipe> RecipeCommand<R> {
+    /// Asks the step again after a refused answer, with the reason as its prompt when there is
+    /// one, so the user sees why and picks again.
+    fn ask_saying(&mut self, doc: &mut Document, reason: Option<Message>) -> Step {
+        match (reason, self.ask(doc)) {
+            (Some(reason), Step::Ask(mut request)) => {
+                request.prompt = reason;
+                Step::Ask(request)
+            }
+            (_, step) => step,
+        }
+    }
+}
+
 impl<R: Recipe> Command for RecipeCommand<R> {
     fn note_cursor(&mut self, cursor: Option<Point>) {
         self.cursor = cursor;
@@ -48,10 +62,12 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         let settings = self.snapshot(doc);
         self.values.push(value);
         self.settings.push(settings);
-        if !self.recipe.accepts(&self.context(doc, &self.values)) {
+        let cx = self.context(doc, &self.values);
+        if !self.recipe.accepts(&cx) {
+            let reason = self.recipe.refusal(&cx);
             self.values.pop();
             self.settings.pop();
-            return self.ask(doc);
+            return self.ask_saying(doc, reason);
         }
         if let Err(message) = self.recipe.check(&self.context(doc, &self.values)) {
             return Step::Failed(message);

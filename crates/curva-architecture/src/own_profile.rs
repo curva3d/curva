@@ -23,6 +23,10 @@ pub enum Refusal {
     NotFlat,
     /// Two sides of the curve cross each other.
     SelfCrossing,
+    /// Not exactly one outline: the curves must be one outline with the curves inside it as holes.
+    NotOneOutline,
+    /// A curve that is not a polyline (its corners are not known).
+    NotPolyline,
 }
 
 impl Refusal {
@@ -34,19 +38,21 @@ impl Refusal {
             Refusal::Open => "error.profile_open",
             Refusal::NotFlat => "error.profile_not_flat",
             Refusal::SelfCrossing => "error.profile_self_crossing",
+            Refusal::NotOneOutline => "error.profile_one_outline",
+            Refusal::NotPolyline => "error.profile_not_polyline",
         }
     }
 }
 
-fn sub(a: Point3, b: Point3) -> Point3 {
+pub(crate) fn sub(a: Point3, b: Point3) -> Point3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-fn dot(a: Point3, b: Point3) -> f64 {
+pub(crate) fn dot(a: Point3, b: Point3) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn cross(a: Point3, b: Point3) -> Point3 {
+pub(crate) fn cross(a: Point3, b: Point3) -> Point3 {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -54,12 +60,12 @@ fn cross(a: Point3, b: Point3) -> Point3 {
     ]
 }
 
-fn length(a: Point3) -> f64 {
+pub(crate) fn length(a: Point3) -> f64 {
     dot(a, a).sqrt()
 }
 
 /// Drops each point that repeats the one before it (within `tolerance`).
-fn without_repeats(points: &[Point3], tolerance: f64) -> Vec<Point3> {
+pub(crate) fn without_repeats(points: &[Point3], tolerance: f64) -> Vec<Point3> {
     let mut out: Vec<Point3> = Vec::with_capacity(points.len());
     for p in points {
         if out.last().is_none_or(|q| length(sub(*p, *q)) > tolerance) {
@@ -72,7 +78,7 @@ fn without_repeats(points: &[Point3], tolerance: f64) -> Vec<Point3> {
 /// The plane through the points, as a point on it and its normal (not unit length), or `None`
 /// when the points are all in one line. The normal is the largest cross product of the first
 /// side with each other point, so a short or thin first side cannot hide the plane.
-fn plane(points: &[Point3], tolerance: f64) -> Option<(Point3, Point3)> {
+pub(crate) fn plane(points: &[Point3], tolerance: f64) -> Option<(Point3, Point3)> {
     let origin = points[0];
     let side = sub(points[1], origin);
     let mut normal: Point3 = [0.0; 3];
@@ -86,7 +92,7 @@ fn plane(points: &[Point3], tolerance: f64) -> Option<(Point3, Point3)> {
 }
 
 /// Coordinates of each point in the plane's own frame: along the first side, and across it.
-fn frame(points: &[Point3], origin: Point3, normal: Point3) -> Vec<Point2> {
+pub(crate) fn frame(points: &[Point3], origin: Point3, normal: Point3) -> Vec<Point2> {
     let along = sub(points[1], origin);
     let along = along.map(|c| c / length(along));
     let across = cross(normal, along);
@@ -129,7 +135,7 @@ fn meet(a: Point2, b: Point2, c: Point2, d: Point2, eps: f64) -> bool {
 }
 
 /// Whether any two sides that are not next to each other meet.
-fn crosses_itself(pts: &[Point2], eps: f64) -> bool {
+pub(crate) fn crosses_itself(pts: &[Point2], eps: f64) -> bool {
     let n = pts.len();
     (0..n).any(|i| {
         ((i + 2)..n)

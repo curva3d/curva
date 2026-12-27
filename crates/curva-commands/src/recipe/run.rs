@@ -14,6 +14,7 @@ mod command;
 mod pieces;
 mod preview;
 
+use super::edits;
 use pieces::{add_derived, group_runs, piece_looks};
 
 /// A preview made, with the answers and mode it was made from.
@@ -562,11 +563,8 @@ impl<R: Recipe> RecipeCommand<R> {
                 Edit::UnlockAll => {
                     doc.unlock_all();
                 }
-                Edit::WallPath(wall, path) => {
-                    doc.edit_opo(wall, |o| {
-                        o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
-                    });
-                }
+                Edit::WallPath(wall, path) => edits::set_wall_path(doc, wall, path),
+                Edit::OwnProfile(draft) => edits::own_profile(doc, draft),
                 Edit::LayerNew(path) => {
                     let layer = doc.layer_at_path(&path);
                     doc.move_to_layer(&added, layer);

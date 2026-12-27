@@ -24,6 +24,7 @@ pub mod library_versions;
 pub mod member_cuts;
 pub mod members;
 pub mod own_body;
+pub mod own_outline;
 pub mod own_profile;
 pub mod settings;
 pub mod slabs;

@@ -17,6 +17,7 @@ mod choice_tests;
 mod cursor_tests;
 #[cfg(test)]
 mod default_tests;
+mod edits;
 #[cfg(test)]
 mod last_line_tests;
 #[cfg(test)]
@@ -167,6 +168,23 @@ pub enum Edit {
     LayerNew(String),
     /// Sets this user text on the objects just made.
     UserTextNew(String, String),
+    /// Makes the document's own profile from this draft, or changes the shape of the profile
+    /// that has its name (a re-pick), as one step.
+    OwnProfile(OwnProfileDraft),
+}
+
+/// A profile's name, outline, holes and base point, in millimetres in its plane, as an [`Edit`]
+/// carries it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OwnProfileDraft {
+    /// The name the profile has in the lists.
+    pub name: String,
+    /// The outline, in order.
+    pub outline: Vec<[f64; 2]>,
+    /// The holes, each in order.
+    pub holes: Vec<Vec<[f64; 2]>>,
+    /// The base point, placed at a column's or beam's first point.
+    pub base: [f64; 2],
 }
 
 /// A new object made from an existing one, such as an offset.
@@ -481,6 +499,13 @@ pub trait Recipe: Default + 'static {
     /// default.
     fn accepts(&self, _cx: &Context<'_>) -> bool {
         true
+    }
+
+    /// Why the answer just given cannot be taken, when `accepts` refuses it: the step is asked
+    /// again with this message as its prompt, so the user sees the reason. `None` (the default)
+    /// keeps the step's own prompt.
+    fn refusal(&self, _cx: &Context<'_>) -> Option<Message> {
+        None
     }
 
     /// A number option's starting value, taken from the model and the answers so far, which it
