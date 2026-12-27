@@ -23,7 +23,7 @@ fn a_column_is_drawn_on_the_current_level_and_moves_with_it() {
     let ground = doc.add_level("Ground floor", 0.0).expect("a level");
     let first = doc.add_level("First floor", 3000.0).expect("a level");
     doc.set_current_level(first);
-    run(&mut doc, &["column", "2000,1000"]);
+    run(&mut doc, &["column", "2000,1000", ""]);
     let id = doc.state().objects.last().expect("the column").id;
     let column = members(&doc, "IfcColumn").remove(0);
     assert_eq!(column.level.map(|l| l.id), Some(first));
@@ -40,7 +40,7 @@ fn a_beam_is_drawn_on_the_current_level_and_moves_with_it() {
     let ground = doc.add_level("Ground floor", 0.0).expect("a level");
     let first = doc.add_level("First floor", 3000.0).expect("a level");
     doc.set_current_level(first);
-    run(&mut doc, &["beam", "0,0", "6000,0"]);
+    run(&mut doc, &["beam", "0,0", "6000,0", ""]);
     let id = doc.state().objects.last().expect("the beam").id;
     let beam = members(&doc, "IfcBeam").remove(0);
     assert_eq!(beam.level.map(|l| l.id), Some(first));
@@ -54,7 +54,7 @@ fn a_beam_is_drawn_on_the_current_level_and_moves_with_it() {
 #[test]
 fn a_click_makes_a_column_that_stands_on_its_point() {
     let mut doc = Document::default();
-    let processor = run(&mut doc, &["column", "2000,1000"]);
+    let processor = run(&mut doc, &["column", "2000,1000", ""]);
     assert!(!processor.is_running());
     let columns = members(&doc, "IfcColumn");
     assert_eq!(columns.len(), 1);
@@ -66,7 +66,7 @@ fn a_click_makes_a_column_that_stands_on_its_point() {
 #[test]
 fn two_clicks_make_a_beam_between_them() {
     let mut doc = Document::default();
-    let processor = run(&mut doc, &["beam", "0,0", "6000,0"]);
+    let processor = run(&mut doc, &["beam", "0,0", "6000,0", ""]);
     assert!(!processor.is_running());
     let beams = members(&doc, "IfcBeam");
     assert_eq!(beams.len(), 1);
@@ -76,12 +76,17 @@ fn two_clicks_make_a_beam_between_them() {
 }
 
 #[test]
-fn a_second_click_turns_the_column_to_face_it() {
+fn each_click_makes_a_column_and_enter_ends_the_run() {
     let mut doc = Document::default();
-    run(&mut doc, &["column", "2000,2000", "2000,3000"]);
-    let turned = members(&doc, "IfcColumn").remove(0);
-    let roll = turned.values["roll"].as_f64().expect("a roll");
-    assert!((roll - 90.0).abs() < 1e-6, "{roll}");
+    let processor = run(&mut doc, &["column", "2000,2000", "2000,3000", ""]);
+    assert!(!processor.is_running());
+    let columns = members(&doc, "IfcColumn");
+    assert_eq!(columns.len(), 2);
+    assert!(
+        columns
+            .iter()
+            .all(|c| c.values["roll"].as_f64() == Some(0.0))
+    );
 }
 
 #[test]
@@ -91,7 +96,7 @@ fn the_two_offsets_move_a_column_and_a_beam_across_the_plan() {
         &mut doc,
         &["column", "offsetx", "500", "offsety", "-300", "2000,2000"],
     );
-    run(&mut doc, &["beam", "offsetx", "1000", "0,0", "3000,0"]);
+    run(&mut doc, &["beam", "offsetx", "1000", "0,0", "3000,0", ""]);
     let column = members(&doc, "IfcColumn").remove(0);
     assert_eq!(column.inputs[PATH][0][0], 2500.0);
     assert_eq!(column.inputs[PATH][0][1], 1700.0);
@@ -153,7 +158,10 @@ fn a_column_keeps_its_profile_and_height() {
 #[test]
 fn a_column_justified_at_a_corner_keeps_both_its_places() {
     let mut doc = Document::default();
-    run(&mut doc, &["column", "justification", "top left", "0,0"]);
+    run(
+        &mut doc,
+        &["column", "justification", "top left", "0,0", ""],
+    );
     let columns = members(&doc, "IfcColumn");
     assert_eq!(columns[0].values["justification_h"], "left");
     assert_eq!(columns[0].values["justification_v"], "top");
@@ -188,7 +196,10 @@ fn beam_path(doc: &Document) -> [Point; 2] {
 #[test]
 fn a_beam_with_an_elevation_stands_that_far_above_its_level() {
     let mut doc = Document::default();
-    run(&mut doc, &["beam", "elevation", "2700", "0,0", "6000,0"]);
+    run(
+        &mut doc,
+        &["beam", "elevation", "2700", "0,0", "6000,0", ""],
+    );
     let [a, b] = beam_path(&doc);
     assert!((a[2] - 2700.0).abs() < 1e-6);
     assert!((b[2] - 2700.0).abs() < 1e-6);
@@ -197,7 +208,7 @@ fn a_beam_with_an_elevation_stands_that_far_above_its_level() {
 #[test]
 fn a_beam_without_an_elevation_is_where_it_was() {
     let mut doc = Document::default();
-    run(&mut doc, &["beam", "0,0", "6000,0"]);
+    run(&mut doc, &["beam", "0,0", "6000,0", ""]);
     let [a, b] = beam_path(&doc);
     assert!(a[2].abs() < 1e-6 && b[2].abs() < 1e-6);
 }
@@ -286,7 +297,7 @@ fn a_column_under_a_slab_stops_at_the_slabs_underside_on_its_axis() {
 #[test]
 fn a_column_covered_by_something_that_is_not_a_slab_or_roof_is_not_made() {
     let mut doc = Document::default();
-    run(&mut doc, &["column", "0,0"]);
+    run(&mut doc, &["column", "0,0", ""]);
     let id = column_id(&doc);
     doc.select(&[id]);
     run(&mut doc, &["column", "covered", "0,3000"]);
@@ -429,7 +440,7 @@ fn a_slab_aligned_by_its_bottom_at_3000_stops_the_column_at_3000() {
 #[test]
 fn a_column_takes_an_insert_mark_only_when_one_is_chosen() {
     let mut doc = Document::default();
-    run(&mut doc, &["column", "InsertMark", "Cross", "0,0"]);
+    run(&mut doc, &["column", "InsertMark", "Cross", "0,0", ""]);
     let column = members(&doc, "IfcColumn").remove(0);
     assert_eq!(column.values["insert_mark"], "cross");
 
@@ -437,4 +448,15 @@ fn a_column_takes_an_insert_mark_only_when_one_is_chosen() {
     run(&mut plain, &["column", "0,0"]);
     let column = members(&plain, "IfcColumn").remove(0);
     assert!(!column.values.contains_key("insert_mark"));
+}
+
+#[test]
+fn each_pair_of_clicks_makes_a_beam_and_a_lone_start_makes_none() {
+    let mut doc = Document::default();
+    let processor = run(
+        &mut doc,
+        &["beam", "0,0", "6000,0", "0,3000", "6000,3000", "0,6000", ""],
+    );
+    assert!(!processor.is_running());
+    assert_eq!(members(&doc, "IfcBeam").len(), 2);
 }

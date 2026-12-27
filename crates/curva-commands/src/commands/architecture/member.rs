@@ -245,6 +245,85 @@ fn default_length(doc: &Document, option: &str, size: f64, height: f64) -> Optio
     }
 }
 
+/// One column at `click`, from the options as they stand: its base at the level plus the elevation,
+/// its height or its reach to the level above, and its cover's underside when one is given. Also
+/// says whether a built cover was missed, so the command can say so. A preview gives its solids and
+/// its plan outline instead of the column.
+fn column_at(
+    cx: &Context<'_>,
+    click: Point,
+    cover: Option<Cover>,
+    previewing: bool,
+) -> Result<(Vec<Shape>, bool), Message> {
+    let unit = cx.doc.state().unit.millimetres();
+    let level = cx.doc.state().levels.current();
+    let mut base = click;
+    base[2] = level.map_or(click[2], |l| l.elevation) + cx.number(ELEVATION);
+    base[0] += cx.number(OFFSET_X);
+    base[1] += cx.number(OFFSET_Y);
+    let above = level.and_then(|l| cx.doc.state().levels.above(l.id));
+    let to_level_above = cx.toggle(TO_LEVEL_ABOVE);
+    let height = match (to_level_above, above, level) {
+        (true, Some(above), Some(_)) => above.elevation - base[2],
+        _ => cx.number(HEIGHT),
+    };
+    let top = [base[0], base[1], base[2] + height];
+    // A covered column stands under its cover's underside on its axis, plus the extension. An axis
+    // that misses a built cover keeps the column's height, and the command says so.
+    let mut missed = false;
+    let top = match cover {
+        Some(c) => match cx.doc.cover_underside(c.object, base[0], base[1]) {
+            Some(low) if low + c.extension > base[2] => [base[0], base[1], low + c.extension],
+            Some(_) => top,
+            None => {
+                missed = cx
+                    .doc
+                    .opo_object(c.object)
+                    .is_some_and(|o| o.built.is_some());
+                top
+            }
+        },
+        None => top,
+    };
+    let values = stored_values(cx, &section(cx, unit, "Centre"));
+    let solids = members::solids(Kind::Column, [base, top], &values, unit)
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+    if previewing {
+        // The plan outline of the column, as a curve, so the preview shows in plan too. The
+        // section's width and depth are in millimetres; the outline is in the model's unit.
+        let sec = section(cx, unit, "Centre");
+        let (w, d) = (sec.width / unit / 2.0, sec.depth / unit / 2.0);
+        let (x, y) = (base[0], base[1]);
+        let outline = Curve::polyline(
+            vec![
+                [x - w, y - d, base[2]],
+                [x + w, y - d, base[2]],
+                [x + w, y + d, base[2]],
+                [x - w, y + d, base[2]],
+            ],
+            true,
+        )
+        .ok();
+        let mut add: Vec<Shape> = solids.into_iter().map(Shape::Body).collect();
+        add.extend(outline.map(Shape::Curve));
+        return Ok((add, missed));
+    }
+    let mut column = OpoObject::new(COLUMN_TYPE).with_input(PATH, vec![base, top]);
+    column.values = values;
+    let mark = cx.name(MARK).to_lowercase();
+    if mark != "none" {
+        column
+            .values
+            .insert("insert_mark".into(), serde_json::Value::String(mark));
+    }
+    column.cover = cover;
+    column.level = level.map(|l| OnLevel {
+        id: l.id,
+        reaches_above: to_level_above,
+    });
+    Ok((vec![Shape::Opo(column)], missed))
+}
+
 impl Recipe for Column {
     const NAME: &'static str = "column";
     const OPTIONS: &'static [OptionDef] = COLUMN_OPTIONS;
@@ -257,133 +336,62 @@ impl Recipe for Column {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        // One click places it, as a door or a window is placed; a second turns it to face the point.
+        // Each click places a column, and the command goes on until Enter, as a wall's run does. With
+        // `Covered` on, one column is placed: its point, then the slab or roof that covers its top.
         let offered = [
             PROFILE,
             SECTION,
             WIDTH,
             DEPTH,
             HEIGHT,
+            STYLE,
+            SIZE,
             TO_LEVEL_ABOVE,
             JUSTIFICATION,
             ROLL,
             LOAD_BEARING,
             COVERED,
             EXTENSION,
-            MARK,
             "Undo",
             MIRROR,
         ];
-        let placed = clicks(cx);
-        if placed.is_empty() {
-            return vec![StepDef::point("prompt.column.start").offering(&offered)];
-        }
-        let mut steps = vec![StepDef::point("prompt.column.start")];
-        if placed.len() == 1 {
-            steps.push(
-                StepDef::point("prompt.column.turn")
-                    .from(placed[0])
-                    .optional()
-                    .offering(&offered),
-            );
-        }
         if cx.toggle(COVERED) {
-            // With `Covered` on, the slab or roof that covers the top is picked after the point.
-            steps.push(StepDef::objects("prompt.column.cover").one());
+            return vec![
+                StepDef::point("prompt.column.start").offering(&offered),
+                StepDef::objects("prompt.column.cover").one(),
+            ];
         }
-        steps
+        point_run(cx, "prompt.column.start", "prompt.column.start", 1)
+            .into_iter()
+            .map(|step| step.offering(&offered))
+            .collect()
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let placed = clicks(cx);
-        let Some(&click) = placed.first() else {
+        let points = clicks(cx);
+        if points.is_empty() {
             return if cx.previewing {
                 Ok(Made::default())
             } else {
                 Err(Message::new("error.column.point"))
             };
-        };
-        let unit = cx.doc.state().unit.millimetres();
-        let level = cx.doc.state().levels.current();
-        let mut base = click;
-        // The base is at the level plus the elevation, as a beam's path is; a column with no level
-        // stands at the point's height plus it.
-        base[2] = level.map_or(click[2], |l| l.elevation) + cx.number(ELEVATION);
-        // The offsets move the column across the plan from its point, in the model's unit.
-        base[0] += cx.number(OFFSET_X);
-        base[1] += cx.number(OFFSET_Y);
-        // `ToLevelAbove` with a level above reaches it; otherwise the column is `Height` tall.
-        // Points are in the model's unit, as the rest of the document's.
-        let above = level.and_then(|l| cx.doc.state().levels.above(l.id));
-        let to_level_above = cx.toggle(TO_LEVEL_ABOVE);
-        let height = match (to_level_above, above, level) {
-            (true, Some(above), Some(_)) => above.elevation - base[2],
-            _ => cx.number(HEIGHT),
-        };
-        let top = [base[0], base[1], base[2] + height];
-        let cover = cover_of(cx)?;
-        // A covered column stands under its cover's underside on its axis, plus the extension. An
-        // axis that misses a built cover keeps the column's height, and the command says so.
-        let mut missed = false;
-        let top = match cover {
-            Some(c) => match cx.doc.cover_underside(c.object, base[0], base[1]) {
-                Some(low) if low + c.extension > base[2] => [base[0], base[1], low + c.extension],
-                Some(_) => top,
-                None => {
-                    missed = cx
-                        .doc
-                        .opo_object(c.object)
-                        .is_some_and(|o| o.built.is_some());
-                    top
-                }
-            },
-            None => top,
-        };
-        let mut sec = section(cx, unit, "Centre");
-        // The second click turns the column: its rotation is the angle from its place to that point.
-        if let Some(to) = placed.get(1) {
-            sec.roll += (to[1] - click[1]).atan2(to[0] - click[0]).to_degrees();
         }
-        let values = stored_values(cx, &sec);
-        let solids = members::solids(Kind::Column, [base, top], &values, unit)
-            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        let cover = cover_of(cx)?;
+        let mut add = Vec::new();
+        let mut missed = false;
+        for &click in &points {
+            let (shapes, skipped) = column_at(cx, click, cover, cx.previewing)?;
+            add.extend(shapes);
+            missed |= skipped;
+        }
         if cx.previewing {
-            // The plan outline of the column, as a curve, so the preview shows in plan too. The
-            // section's width and depth are in millimetres; the outline is in the model's unit.
-            let (w, d) = (sec.width / unit / 2.0, sec.depth / unit / 2.0);
-            let (x, y) = (base[0], base[1]);
-            let outline = Curve::polyline(
-                vec![
-                    [x - w, y - d, base[2]],
-                    [x + w, y - d, base[2]],
-                    [x + w, y + d, base[2]],
-                    [x - w, y + d, base[2]],
-                ],
-                true,
-            )
-            .ok();
-            let mut add: Vec<Shape> = solids.into_iter().map(Shape::Body).collect();
-            add.extend(outline.map(Shape::Curve));
             return Ok(Made {
                 add,
                 ..Made::default()
             });
         }
-        let mut column = OpoObject::new(COLUMN_TYPE).with_input(PATH, vec![base, top]);
-        column.values = values;
-        let mark = cx.name(MARK).to_lowercase();
-        if mark != "none" {
-            column
-                .values
-                .insert("insert_mark".into(), serde_json::Value::String(mark));
-        }
-        column.cover = cover;
-        column.level = level.map(|l| OnLevel {
-            id: l.id,
-            reaches_above: to_level_above,
-        });
         Ok(Made {
-            add: vec![Shape::Opo(column)],
+            add,
             message: Some(Message::new(if missed {
                 "done.column.missed"
             } else {
@@ -417,32 +425,51 @@ impl Recipe for Beam {
             LOAD_BEARING,
             "Undo",
         ];
+        // A beam is a start and then an end, and the next start comes after each beam, until Enter.
         let points = clicks(cx);
-        match points.as_slice() {
-            [] => vec![StepDef::point("prompt.beam.start").offering(&offered)],
-            [first] => vec![
-                StepDef::point("prompt.beam.start"),
-                StepDef::point("prompt.beam.end")
-                    .from(*first)
-                    .offering(&offered),
-            ],
-            _ => vec![
-                StepDef::point("prompt.beam.start"),
-                StepDef::point("prompt.beam.end"),
-            ],
+        let kind = |i: usize| {
+            if i % 2 == 0 {
+                "prompt.beam.start"
+            } else {
+                "prompt.beam.end"
+            }
+        };
+        let mut steps: Vec<StepDef> = (0..points.len())
+            .map(|i| {
+                let step = StepDef::point(kind(i));
+                if i % 2 == 1 {
+                    step.from(points[i - 1])
+                } else {
+                    step
+                }
+            })
+            .collect();
+        let next = points.len();
+        let mut step = StepDef::point(kind(next));
+        if next % 2 == 1 {
+            step = step.from(points[next - 1]);
         }
+        if next >= 2 && next % 2 == 0 {
+            step = step.optional();
+        }
+        steps.push(step.offering(&offered));
+        steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let [first, second] = clicks(cx)[..] else {
+        // Each pair of clicks is one beam; a start left without its end makes nothing.
+        let pairs: Vec<[Point; 2]> = clicks(cx).chunks_exact(2).map(|p| [p[0], p[1]]).collect();
+        if pairs.is_empty() {
             return if cx.previewing {
                 Ok(Made::default())
             } else {
                 Err(Message::new("error.beam.points"))
             };
-        };
-        let path = beam_path(cx, first, second);
-        let add = beam_shapes(cx, path)?;
+        }
+        let mut add = Vec::new();
+        for [first, second] in pairs {
+            add.extend(beam_shapes(cx, beam_path(cx, first, second))?);
+        }
         if cx.previewing {
             return Ok(Made {
                 add,
