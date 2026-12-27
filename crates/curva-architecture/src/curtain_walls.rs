@@ -59,7 +59,6 @@ const MULLION_DEPTH: f64 = 0.15;
 /// The glass thickness the stick's default takes, in metres, for placing the frame behind it.
 const GLASS_THICKNESS: f64 = 0.032;
 const MULLION_WIDTH: f64 = 0.05;
-const MODULE: f64 = 1.5;
 
 /// The height the plan cuts the wall at, in millimetres above its base. A leaning wall is in a
 /// different place there than at its base, so the plan follows its lean at this height.
@@ -241,7 +240,7 @@ pub fn plan_lines(
     };
     let depth = to_doc(number("mullion_depth", MULLION_DEPTH));
     let width = to_doc(number("mullion_width", MULLION_WIDTH));
-    let module = to_doc(number("module", MODULE)).max(f64::EPSILON);
+    let module = to_doc(number("module", DEFAULT_ACROSS / MM)).max(f64::EPSILON);
     // A leaning wall moves at the cut height: its base is fixed, and the top leans towards the front,
     // which is the side opposite the left normal of the line, so the lean moves the plan that way.
     let lean = -to_doc(PLAN_CUT_MM / MM) * number(LEAN, 0.0).to_radians().tan();

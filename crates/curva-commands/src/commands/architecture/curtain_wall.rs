@@ -31,13 +31,6 @@ const LEAN: &str = "Lean";
 const ANCHORS: [&str; 3] = ["Start", "Centre", "End"];
 const PANELS: [&str; 4] = ["Front", "Inside", "Centre", "Outside"];
 
-/// The size an option gives, in millimetres: the number the person typed, or else the default.
-/// Every size the command reads goes through here, so a later change to where sizes come from
-/// changes only this function.
-fn size(typed: Option<f64>, default: f64) -> f64 {
-    typed.unwrap_or(default)
-}
-
 /// The recipe.
 #[derive(Default)]
 pub struct CurtainWall;
@@ -124,14 +117,8 @@ impl Recipe for CurtainWall {
 /// The settings the options ask for: the alignment, the glass offset, the height and the mullion
 /// spacing across and up, in millimetres. A spacing the person typed wins; otherwise the default.
 fn settings(cx: &Context<'_>, unit: f64) -> curva_architecture::slabs::Values {
-    let across = size(
-        cx.typed(ACROSS).then(|| cx.number(ACROSS) * unit),
-        cx.number(ACROSS) * unit,
-    );
-    let up = size(
-        cx.typed(UP).then(|| cx.number(UP) * unit),
-        cx.number(UP) * unit,
-    );
+    let across = cx.number(ACROSS) * unit;
+    let up = cx.number(UP) * unit;
     let mut values = curtain_walls::settings(
         &cx.name(ALIGNMENT),
         cx.number(OFFSET) * unit,
