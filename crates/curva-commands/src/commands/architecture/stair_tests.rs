@@ -236,7 +236,7 @@ fn a_u_from_four_points_is_a_walkline_stair() {
 }
 
 #[test]
-fn a_landing_with_fewer_than_two_steps_either_side_is_refused() {
+fn a_landing_that_does_not_fit_moves_to_the_nearest_step() {
     let mut doc = Document::default();
     let processor = run(
         &mut doc,
@@ -251,19 +251,21 @@ fn a_landing_with_fewer_than_two_steps_either_side_is_refused() {
             "",
         ],
     );
-    assert!(stairs(&doc).is_empty(), "no stair is made");
+    let made = stairs(&doc);
+    assert_eq!(made.len(), 1, "the stair is made");
+    assert_eq!(made[0].values["landing_after"].as_f64(), Some(2.0));
     assert!(
         processor
             .log()
             .iter()
-            .any(|line| line.contains("at least 2 steps")),
+            .any(|line| line.contains("moved to after step 2")),
         "{:?}",
         processor.log()
     );
 }
 
 #[test]
-fn a_landing_after_the_last_step_is_refused() {
+fn a_landing_after_the_last_step_moves_to_the_last_one_it_can_be() {
     let mut doc = Document::default();
     run(
         &mut doc,
@@ -278,7 +280,36 @@ fn a_landing_after_the_last_step_is_refused() {
             "",
         ],
     );
-    assert!(stairs(&doc).is_empty(), "no stair is made");
+    let made = stairs(&doc);
+    assert_eq!(made.len(), 1, "the stair is made");
+    assert_eq!(made[0].values["landing_after"].as_f64(), Some(8.0));
+}
+
+#[test]
+fn a_walkline_asked_for_balanced_is_made_in_the_default_style() {
+    let mut doc = Document::default();
+    let processor = run(
+        &mut doc,
+        &[
+            "stair",
+            "style",
+            "balanced",
+            "0,0",
+            "4000,0",
+            "4000,3000",
+            "0,3000",
+            "",
+        ],
+    );
+    assert_eq!(stairs(&doc).len(), 1, "the stair is made");
+    assert!(
+        processor
+            .log()
+            .iter()
+            .any(|line| line.contains("made in the Default style")),
+        "{:?}",
+        processor.log()
+    );
 }
 
 #[test]

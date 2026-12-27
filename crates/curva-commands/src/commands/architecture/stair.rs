@@ -77,9 +77,14 @@ impl Recipe for Stair {
         OptionDef::undo(),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        // Balanced corners are not made on a walkline stair, so once the path is one only the
+        // Default style is offered.
+        let path = run_points(cx);
+        let walkline = path.len() >= 3 && stairs::kind_for(&path) == WALKLINE;
         let names: &[&str] = match option {
             ALIGNMENT => &ALIGNMENTS,
+            STYLE if walkline => &["Default"],
             STYLE => &STYLES,
             _ => return None,
         };
@@ -149,19 +154,35 @@ impl Recipe for Stair {
         let unit = cx.doc.state().unit.millimetres();
         let level = linked(cx.doc.state().levels.current(), cx.toggle(LINK));
         let set = settings(cx, unit);
-        // A straight stair's landing needs at least two risers on each side of it.
+        // A straight stair's landing needs at least two risers on each side of it. One that does not
+        // fit moves to the nearest place it can be, and the history says so.
+        let mut set = set;
+        let mut notes = Vec::new();
         if points.len() == 2
             && set.landing_after > 0.0
             && (set.landing_after < 2.0 || set.landing_after > set.steps - 2.0)
         {
-            return Err(Message::new("error.stair.landing"));
+            if set.steps < 4.0 {
+                set.landing_after = 0.0;
+                notes.push(Message::new("done.stair.landing_none"));
+            } else {
+                set.landing_after = set.landing_after.clamp(2.0, set.steps - 2.0);
+                notes.push(Message::with(
+                    "done.stair.landing_moved",
+                    vec![format!("{:.0}", set.landing_after)],
+                ));
+            }
         }
-        let stair = shaped(&points, &set, level.map_or(0.0, |l| l.elevation), unit)
+        let elevation = level.map_or(0.0, |l| l.elevation);
+        let mut stair = shaped(&points, &set, elevation, unit)
             .ok_or_else(|| Message::new("error.stair.points"))?;
         // The Balanced style's winders on a walkline stair need OPO's winder soffits, which have
-        // no exact geometry yet (opo-format/opo-rs#205).
+        // no exact geometry yet (opo-format/opo-rs#205): such a stair is made in the Default style.
         if matches!(set.style, Style::Balanced) && stair.opo_type == WALKLINE {
-            return Err(Message::new("error.stair.balanced_walkline"));
+            set.style = Style::Default;
+            stair = shaped(&points, &set, elevation, unit)
+                .ok_or_else(|| Message::new("error.stair.points"))?;
+            notes.push(Message::new("done.stair.balanced_default"));
         }
         // The preview is built on every mouse move, so it leaves the railings out; the stair made
         // keeps them.
@@ -187,6 +208,8 @@ impl Recipe for Stair {
             Some((rule, true)) => Message::with("done.stair.rule", vec![format!("{rule:.0}")]),
             _ => Message::new("done.stair"),
         };
+        // A note about what was changed to make the stair says so in place of the usual line.
+        let message = notes.into_iter().next().unwrap_or(message);
         Ok(Made {
             add: vec![Shape::Opo(stair)],
             message: Some(message),
