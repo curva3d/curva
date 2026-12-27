@@ -413,9 +413,23 @@ impl Curva {
         let selection = self.doc.selection();
         match change {
             // Live booleans' inputs move with them, so they stay live.
-            GumballChange::Move(by) => self
-                .doc
-                .translate(&self.doc.with_live_inputs(&selection), by),
+            GumballChange::Move(by) => {
+                // A door or window moves as the Move command moves it: into the wall it ends in, or
+                // not at all when no wall is near.
+                let ids = self.doc.with_live_inputs(&selection);
+                match curva_architecture::builder::openings_after_move(&self.doc, &ids, by) {
+                    Ok(moves) => {
+                        self.doc.translate(&ids, by);
+                        for (id, wall, distance) in moves {
+                            self.doc.rehost_opening(id, wall, distance);
+                        }
+                    }
+                    Err(_) => {
+                        let note = self.text.render(&Message::new("error.opening.no_wall"));
+                        self.processor.note(note);
+                    }
+                }
+            }
             GumballChange::Turn(turn) => self
                 .doc
                 .transform(&self.doc.with_live_inputs(&selection), &turn),

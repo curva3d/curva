@@ -401,18 +401,23 @@ impl Document {
     }
 
     /// Puts a door or window into wall `wall` at `distance` along its path, as a move into another
-    /// wall does: its old wall lets it go, and it stands on the new wall's line.
+    /// wall does: its old wall lets it go, and it stands on the new wall's line. It does not record
+    /// an undo step: the command that moves it records one for the whole change.
     pub fn rehost_opening(&mut self, id: u64, wall: u64, distance: f64) {
-        self.edit_opo(id, |object| {
-            if let Some(host) = object.host {
-                object.host = Some(Host {
-                    wall,
-                    distance,
-                    at: None,
-                    ..host
-                });
-            }
+        let Some(mut object) = self.opo_object(id).cloned() else {
+            return;
+        };
+        let Some(host) = object.host else {
+            return;
+        };
+        object.host = Some(Host {
+            wall,
+            distance,
+            at: None,
+            ..host
         });
+        self.replace_shape(id, Shape::Opo(object));
+        self.refresh_history();
         self.follow_hosts();
     }
 

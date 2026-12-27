@@ -183,11 +183,78 @@ pub struct WallPick {
 /// The wall whose path passes nearest `p` in plan, within `reach` (both in the model's unit).
 #[must_use]
 pub fn wall_near(doc: &Document, p: Point, reach: f64) -> Option<WallPick> {
+    near_wall(doc, p, |_| reach)
+}
+
+/// Half the thickness of wall `id`, in the model's unit, from its layers (stored in metres).
+#[must_use]
+pub fn half_thickness(doc: &Document, id: u64) -> Option<f64> {
+    let layers = doc.opo_object(id)?.values.get("layers")?.as_array()?;
+    let metres: f64 = layers
+        .iter()
+        .map(|layer| layer["thickness"].as_f64().unwrap_or(0.0))
+        .sum();
+    let unit = doc.state().unit.millimetres();
+    Some(metres * 1000.0 / unit / 2.0)
+}
+
+/// The wall whose faces `p` lies between, or within `plus` (model units) of one: the faces are half
+/// the wall's thickness either side of its path. Nearest wins.
+#[must_use]
+pub fn wall_at_faces(doc: &Document, p: Point, plus: f64) -> Option<WallPick> {
+    near_wall(doc, p, |id| half_thickness(doc, id).unwrap_or(0.0) + plus)
+}
+
+/// How far beyond a wall's faces, in millimetres, an opening's centre may end and still be in it.
+const OPENING_BEYOND_FACES_MM: f64 = 50.0;
+
+/// A move that would leave a door or window in no wall.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpeningRefused {
+    /// Its centre would end in no wall's faces (plus 50 mm).
+    NoWall,
+}
+
+/// Where the doors and windows among `ids` end after a move by `by` (model units). One that ends
+/// in another wall is put into it, as `(opening, wall, distance along its path)`; one that ends in
+/// no wall is refused. Shared by the Move command and the gumball, so both move openings alike.
+///
+/// # Errors
+///
+/// [`OpeningRefused::NoWall`] when an opening would end in no wall.
+pub fn openings_after_move(
+    doc: &Document,
+    ids: &[u64],
+    by: Point,
+) -> Result<Vec<(u64, u64, f64)>, OpeningRefused> {
+    let unit = doc.state().unit.millimetres();
+    let mut moves = Vec::new();
+    for &id in ids {
+        let Some(object) = doc.opo_object(id) else {
+            continue;
+        };
+        let Some(host) = object.host else {
+            continue;
+        };
+        let at = object.placement[3];
+        let end = [at[0] + by[0], at[1] + by[1], 0.0];
+        match wall_at_faces(doc, end, OPENING_BEYOND_FACES_MM / unit) {
+            None => return Err(OpeningRefused::NoWall),
+            Some(pick) if pick.wall != host.wall => moves.push((id, pick.wall, pick.distance)),
+            Some(_) => {}
+        }
+    }
+    Ok(moves)
+}
+
+/// The wall whose path passes nearest `p` in plan, where `reach_of` gives how near each wall must be.
+fn near_wall(doc: &Document, p: Point, reach_of: impl Fn(u64) -> f64) -> Option<WallPick> {
     let mut best: Option<(f64, WallPick)> = None;
     for object in &doc.state().objects {
         let Ok(path) = wall_path(doc, object.id) else {
             continue;
         };
+        let reach = reach_of(object.id);
         let mut walked = 0.0;
         for pair in path.windows(2) {
             let d = [pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]];

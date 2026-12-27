@@ -7,38 +7,22 @@ use crate::Message;
 use crate::commands::edit::support::box_centre;
 use crate::commands::{Change, changed};
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
-use curva_architecture::builder::wall_near;
+use curva_architecture::builder::{OpeningRefused, openings_after_move};
 use curva_kernel::{Point, cross, sub};
 
 const VERTICAL: &str = "Vertical";
 
-/// How far from a wall's line, in millimetres, a door or window may end and still be in that wall.
-const REACH_MM: f64 = 300.0;
-
-/// Where each door or window in `ids` ends after a move by `by`: a move onto another wall puts it
-/// into that wall (one `Rehost` each), and one that ends nowhere near a wall is refused, so that
-/// nothing moves.
+/// Where each door or window in `ids` ends after a move by `by`: one that ends in another wall is
+/// put into it (one `Rehost` each), and one that ends in no wall is refused, so that nothing moves.
+/// The same rule as the gumball's (`openings_after_move`).
 fn rehome(cx: &Context<'_>, ids: &[u64], by: Point) -> Result<Vec<Edit>, Message> {
-    let unit = cx.doc.state().unit.millimetres();
-    let mut edits = Vec::new();
-    for &id in ids {
-        let Some(object) = cx.doc.opo_object(id) else {
-            continue;
-        };
-        let Some(host) = object.host else {
-            continue;
-        };
-        let at = object.placement[3];
-        let end = [at[0] + by[0], at[1] + by[1], 0.0];
-        match wall_near(cx.doc, end, REACH_MM / unit) {
-            None => return Err(Message::new("error.opening.no_wall")),
-            Some(pick) if pick.wall != host.wall => {
-                edits.push(Edit::Rehost(id, pick.wall, pick.distance));
-            }
-            Some(_) => {}
-        }
+    match openings_after_move(cx.doc, ids, by) {
+        Ok(moves) => Ok(moves
+            .into_iter()
+            .map(|(id, wall, distance)| Edit::Rehost(id, wall, distance))
+            .collect()),
+        Err(OpeningRefused::NoWall) => Err(Message::new("error.opening.no_wall")),
     }
-    Ok(edits)
 }
 
 /// The recipe.
@@ -181,6 +165,46 @@ mod tests {
             doc.opo_object(stray).and_then(|o| o.host).map(|h| h.wall),
             Some(a),
             "refused, so it stays in wall A"
+        );
+    }
+
+    #[test]
+    fn a_wall_is_near_to_the_faces_of_its_thickness_plus_fifty_millimetres() {
+        use curva_architecture::doors::DOOR_TYPE;
+        use curva_architecture::walls::WALL_TYPE;
+        use curva_document::opo::{Host, OpoObject, PATH};
+        let mut doc = Document::default();
+        let a = doc.add_opo(
+            OpoObject::new(WALL_TYPE)
+                .with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        // A 200 mm wall along y at x = 0: its faces are 100 mm either side, so an opening's centre
+        // is near it up to 150 mm off its line.
+        let c = doc.add_opo(OpoObject::new(WALL_TYPE).with_input(
+            PATH,
+            vec![[0.0, -2000.0, 0.0], [0.0, 2000.0, 0.0]],
+        ));
+        doc.edit_opo(c, |o| {
+            o.values.insert(
+                "layers".into(),
+                serde_json::json!([{ "thickness": 0.2, "function": "", "core": true }]),
+            );
+        });
+        let near = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(a, 2000.0)));
+        doc.edit_opo(near, |o| o.placement[3][0] = 2000.0);
+        let far = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(a, 1000.0)));
+        doc.edit_opo(far, |o| o.placement[3][0] = 1000.0);
+        // 140 mm beyond the wall's line on the far side: in it.
+        doc.select(&[near]);
+        run(&mut doc, &["move", "2000,0,0", "-140,0,0"]);
+        assert_eq!(doc.hosted_by(c), vec![near], "140 mm off is in the 200 mm wall");
+        // 260 mm off: beyond its faces and the 50 mm, so refused and it stays on wall A.
+        doc.select(&[far]);
+        run(&mut doc, &["move", "1000,0,0", "-260,0,0"]);
+        assert_eq!(
+            doc.opo_object(far).and_then(|o| o.host).map(|h| h.wall),
+            Some(a),
+            "260 mm off is refused"
         );
     }
 
