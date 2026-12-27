@@ -774,12 +774,12 @@ mod default_block_tests {
         let (mut doc, _sheet) = sheet_with_frame();
         run(&mut doc, &["TitleBlock", "Default", "Frame"]);
         assert_eq!(doc.default_title_block(), Some("Frame"));
-        run(&mut doc, &["Layout", "TitleBlock", "", "0", ""]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         assert!(texts(&doc).contains(
             &"%<DocumentText(\"Project\")>% | %<LayoutUserText(\"Number\")>% | -".to_owned()
         ));
         doc.set_default_title_block(Some("Gone".to_owned()));
-        run(&mut doc, &["Layout", "TitleBlock", "", "0", ""]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         assert!(texts(&doc).contains(&"%<LayoutUserText(\"Number\")>%".to_owned()));
     }
 }
