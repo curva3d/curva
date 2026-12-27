@@ -313,8 +313,13 @@ fn grouped(fields: &[&Field], rows: Vec<Tagged>) -> Vec<Tagged> {
     let count_at = fields.iter().position(|field| field.key == "count");
     let number_at = fields.iter().position(|field| field.key == "number");
     let mut index: HashMap<Vec<String>, usize> = HashMap::new();
-    let mut joined: Vec<(Option<u64>, Vec<String>, usize, Vec<String>, Vec<Vec<String>>)> =
-        Vec::new();
+    let mut joined: Vec<(
+        Option<u64>,
+        Vec<String>,
+        usize,
+        Vec<String>,
+        Vec<Vec<String>>,
+    )> = Vec::new();
     for (id, row) in rows {
         let key: Vec<String> = fields
             .iter()
@@ -436,7 +441,10 @@ impl<'a> Settings<'a> {
             rows: text_of(marks, PAGE_ROWS_KEY).parse().unwrap_or(0),
             widths: match text_of(marks, WIDTHS_KEY) {
                 "" => Vec::new(),
-                text => text.split(',').map(|width| width.parse::<f64>().ok()).collect(),
+                text => text
+                    .split(',')
+                    .map(|width| width.parse::<f64>().ok())
+                    .collect(),
             },
             titles: text_of(marks, TITLES_KEY),
             view: View {
@@ -473,7 +481,11 @@ pub fn lines(doc: &Document, settings: &Settings<'_>) -> Lines {
     let shown: Vec<Tagged> = rows
         .into_iter()
         .skip(settings.from)
-        .take(if settings.rows == 0 { usize::MAX } else { settings.rows })
+        .take(if settings.rows == 0 {
+            usize::MAX
+        } else {
+            settings.rows
+        })
         .collect();
     let objects: Vec<Option<u64>> = shown.iter().map(|(id, _)| *id).collect();
     let shown: Vec<Vec<String>> = shown.into_iter().map(|(_, cells)| cells).collect();
@@ -780,7 +792,10 @@ pub fn hidden_list(list: &str, hidden: &str, key: &str, hide: bool) -> (String, 
         let (place, name) = gone.remove(at);
         fields.insert(place.min(fields.len()), name);
     }
-    let hidden_text: Vec<String> = gone.iter().map(|(place, name)| format!("{place}@{name}")).collect();
+    let hidden_text: Vec<String> = gone
+        .iter()
+        .map(|(place, name)| format!("{place}@{name}"))
+        .collect();
     (fields.join(","), hidden_text.join(","))
 }
 
@@ -861,85 +876,7 @@ struct TableUpdate {
     total_rows: usize,
 }
 
-impl Document {
-    /// Brings each table's lines up to date with the objects of its kind, and writes only a table
-    /// whose lines, heading or totals changed. A text with no table mark is left alone.
-    pub(crate) fn refresh_schedules(&mut self) {
-        BUILDS.with(|builds| builds.set(builds.get() + 1));
-        let updates: Vec<TableUpdate> = self
-            .state
-            .objects
-            .iter()
-            .enumerate()
-            .filter_map(|(index, object)| self.table_update(index, object))
-            .collect();
-        for update in updates {
-            let object = Arc::make_mut(&mut self.state.objects[update.index]);
-            if let Shape::Annotation(Annotation::Text(text)) = &mut object.shape {
-                text.content = update.words;
-                text.columns = update.columns;
-                text.heading_rows = update.heading_rows;
-                text.total_rows = update.total_rows;
-            }
-        }
-    }
-
-    /// Makes a table carry on from row `from` of its schedule, under the same heading; 0 for the top.
-    pub fn set_table_from(&mut self, id: u64, from: usize) {
-        let value = if from == 0 { String::new() } else { from.to_string() };
-        self.set_user_text(&[id], FROM_KEY, &value);
-    }
-
-    /// Hides a column of a table, or shows it again: a hidden column leaves the table's list, and
-    /// showing it puts it back in its place.
-    pub fn set_table_column_hidden(&mut self, id: u64, key: &str, hide: bool) {
-        let Some(object) = self.state.objects.iter().find(|o| o.id == id) else {
-            return;
-        };
-        let Some(schedule) = object.user_text.get(SCHEDULE_KEY).cloned() else {
-            return;
-        };
-        let list = object
-            .user_text
-            .get(FIELDS_KEY)
-            .cloned()
-            .unwrap_or_else(|| default_fields(&schedule).to_owned());
-        let hidden = object.user_text.get(HIDDEN_KEY).cloned().unwrap_or_default();
-        let (list, hidden) = hidden_list(&list, &hidden, key, hide);
-        self.set_user_text(&[id], FIELDS_KEY, &list);
-        self.set_user_text(&[id], HIDDEN_KEY, &hidden);
-    }
-
-    /// Sets how many rows a table shows on its sheet, from its first row; zero for all of them.
-    pub fn set_table_rows(&mut self, id: u64, rows: usize) {
-        let value = if rows == 0 { String::new() } else { rows.to_string() };
-        self.set_user_text(&[id], PAGE_ROWS_KEY, &value);
-    }
-
-    /// The row a table starts from: its own, or, when it carries on from another table, the row after
-    /// the last row that table shows.
-    #[must_use]
-    pub fn continued_start(&self, marks: &BTreeMap<String, String>, depth: usize) -> usize {
-        let Some(settings) = Settings::of(marks) else {
-            return 0;
-        };
-        match marks.get(CONTINUES_KEY).and_then(|id| id.parse::<u64>().ok()) {
-            Some(id) if depth < 16 => self.part_end(id, depth + 1).unwrap_or(settings.from),
-            _ => settings.from,
-        }
-    }
-
-    /// The row after the last row the table `id` shows.
-    fn part_end(&self, id: u64, depth: usize) -> Option<usize> {
-        let object = self.state.objects.iter().find(|o| o.id == id)?;
-        let start = self.continued_start(&object.user_text, depth);
-        let mut settings = Settings::of(&object.user_text)?;
-        settings.from = start;
-        let table = lines(self, &settings);
-        Some(start + table.cells.len().saturating_sub(table.heading_rows + table.total_rows))
-    }
-
-    /// The lines a cell takes in a column of `width`, measured with `measure` (the width of a text, as
+/// The lines a cell takes in a column of `width`, measured with `measure` (the width of a text, as
 /// the columns of a table are measured): words go on a line while they fit, and a word wider than the
 /// column breaks across lines. A column with no width takes its text as one line. The same measure
 /// as a table's columns, so a line breaks at the same place on the screen, in the PDF and in DXF.
@@ -961,7 +898,9 @@ pub fn wrap_text(text: &str, width: Option<f64>, measure: &dyn Fn(&str) -> f64) 
                 // The longest start of the word that fits, at least one character.
                 let chars: Vec<char> = rest.chars().collect();
                 let mut fit = 1;
-                while fit < chars.len() && measure(&chars[..=fit].iter().collect::<String>()) <= width {
+                while fit < chars.len()
+                    && measure(&chars[..=fit].iter().collect::<String>()) <= width
+                {
                     fit += 1;
                 }
                 lines.push(chars[..fit].iter().collect());
@@ -988,15 +927,17 @@ pub fn wrap_text(text: &str, width: Option<f64>, measure: &dyn Fn(&str) -> f64) 
 /// The lines of a table with each cell wrapped in its column: a line takes as many lines as its
 /// tallest cell, and a cell with fewer leaves the rest of its column empty.
 #[must_use]
-pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn Fn(&str) -> f64) -> Vec<Vec<String>> {
+pub fn wrap_cells(
+    cells: &[Vec<String>],
+    widths: &[Option<f64>],
+    measure: &dyn Fn(&str) -> f64,
+) -> Vec<Vec<String>> {
     let mut out = Vec::new();
     for line in cells {
         let wrapped: Vec<Vec<String>> = line
             .iter()
             .enumerate()
-            .map(|(column, cell)| {
-                wrap_text(cell, widths.get(column).copied().flatten(), measure)
-            })
+            .map(|(column, cell)| wrap_text(cell, widths.get(column).copied().flatten(), measure))
             .collect();
         let count = wrapped.iter().map(Vec::len).max().unwrap_or(1);
         for k in 0..count {
@@ -1011,10 +952,114 @@ pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn F
     out
 }
 
-/// The object a cell of a table is typed into, and the key it is typed into: `name` or `number`.
+impl Document {
+    /// Brings each table's lines up to date with the objects of its kind, and writes only a table
+    /// whose lines, heading or totals changed. A text with no table mark is left alone.
+    pub(crate) fn refresh_schedules(&mut self) {
+        BUILDS.with(|builds| builds.set(builds.get() + 1));
+        let updates: Vec<TableUpdate> = self
+            .state
+            .objects
+            .iter()
+            .enumerate()
+            .filter_map(|(index, object)| self.table_update(index, object))
+            .collect();
+        for update in updates {
+            let object = Arc::make_mut(&mut self.state.objects[update.index]);
+            if let Shape::Annotation(Annotation::Text(text)) = &mut object.shape {
+                text.content = update.words;
+                text.columns = update.columns;
+                text.heading_rows = update.heading_rows;
+                text.total_rows = update.total_rows;
+            }
+        }
+    }
+
+    /// Makes a table carry on from row `from` of its schedule, under the same heading; 0 for the top.
+    pub fn set_table_from(&mut self, id: u64, from: usize) {
+        let value = if from == 0 {
+            String::new()
+        } else {
+            from.to_string()
+        };
+        self.set_user_text(&[id], FROM_KEY, &value);
+    }
+
+    /// Hides a column of a table, or shows it again: a hidden column leaves the table's list, and
+    /// showing it puts it back in its place.
+    pub fn set_table_column_hidden(&mut self, id: u64, key: &str, hide: bool) {
+        let Some(object) = self.state.objects.iter().find(|o| o.id == id) else {
+            return;
+        };
+        let Some(schedule) = object.user_text.get(SCHEDULE_KEY).cloned() else {
+            return;
+        };
+        let list = object
+            .user_text
+            .get(FIELDS_KEY)
+            .cloned()
+            .unwrap_or_else(|| default_fields(&schedule).to_owned());
+        let hidden = object
+            .user_text
+            .get(HIDDEN_KEY)
+            .cloned()
+            .unwrap_or_default();
+        let (list, hidden) = hidden_list(&list, &hidden, key, hide);
+        self.set_user_text(&[id], FIELDS_KEY, &list);
+        self.set_user_text(&[id], HIDDEN_KEY, &hidden);
+    }
+
+    /// Sets how many rows a table shows on its sheet, from its first row; zero for all of them.
+    pub fn set_table_rows(&mut self, id: u64, rows: usize) {
+        let value = if rows == 0 {
+            String::new()
+        } else {
+            rows.to_string()
+        };
+        self.set_user_text(&[id], PAGE_ROWS_KEY, &value);
+    }
+
+    /// The row a table starts from: its own, or, when it carries on from another table, the row after
+    /// the last row that table shows.
+    #[must_use]
+    pub fn continued_start(&self, marks: &BTreeMap<String, String>, depth: usize) -> usize {
+        let Some(settings) = Settings::of(marks) else {
+            return 0;
+        };
+        match marks
+            .get(CONTINUES_KEY)
+            .and_then(|id| id.parse::<u64>().ok())
+        {
+            Some(id) if depth < 16 => self.part_end(id, depth + 1).unwrap_or(settings.from),
+            _ => settings.from,
+        }
+    }
+
+    /// The row after the last row the table `id` shows.
+    fn part_end(&self, id: u64, depth: usize) -> Option<usize> {
+        let object = self.state.objects.iter().find(|o| o.id == id)?;
+        let start = self.continued_start(&object.user_text, depth);
+        let mut settings = Settings::of(&object.user_text)?;
+        settings.from = start;
+        let table = lines(self, &settings);
+        Some(
+            start
+                + table
+                    .cells
+                    .len()
+                    .saturating_sub(table.heading_rows + table.total_rows),
+        )
+    }
+
+    /// The object a cell of a table is typed into, and the key it is typed into: `name` or `number`.
     /// `line` counts the table's lines as the drawing has them, its heading first. Refused with the
     /// locale key of the reason: the cell is worked out from the model, or its line is several objects.
-    pub fn cell_target(&self, table: u64, line: usize, column: usize) -> Result<(u64, &'static str), &'static str> {
+    pub fn cell_target(
+        &self,
+        table: u64,
+        line: usize,
+        column: usize,
+    ) -> Result<(u64, &'static str), &'static str> {
         let marks = self
             .state
             .objects
@@ -1028,7 +1073,9 @@ pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn F
             .get(column)
             .map_or("", |field| field.key);
         let table_lines = lines(self, &settings);
-        let data = line.checked_sub(table_lines.heading_rows).ok_or(CELL_WORKED_OUT)?;
+        let data = line
+            .checked_sub(table_lines.heading_rows)
+            .ok_or(CELL_WORKED_OUT)?;
         let found = table_lines.objects.get(data).ok_or(CELL_WORKED_OUT)?;
         let Some(id) = *found else {
             return Err(CELL_JOINED);
@@ -1041,7 +1088,13 @@ pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn F
     }
 
     /// Types a cell of a table into its object: a name or a number, as `cell_target` allows.
-    pub fn set_table_cell(&mut self, table: u64, line: usize, column: usize, text: &str) -> Result<(), &'static str> {
+    pub fn set_table_cell(
+        &mut self,
+        table: u64,
+        line: usize,
+        column: usize,
+        text: &str,
+    ) -> Result<(), &'static str> {
         let (id, key) = self.cell_target(table, line, column)?;
         let text = text.trim();
         if key == "name" {
@@ -1118,7 +1171,13 @@ pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn F
 
     /// The alignments of a table's shown columns, as they are now.
     fn aligns_of(&self, id: u64) -> Vec<TextAlign> {
-        match self.state.objects.iter().find(|o| o.id == id).map(|o| &o.shape) {
+        match self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .map(|o| &o.shape)
+        {
             Some(Shape::Annotation(Annotation::Text(text))) => {
                 text.columns.iter().map(|c| c.align).collect()
             }
@@ -1273,8 +1332,16 @@ pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn F
         // A text that cannot be measured is never broken: its font could not be read.
         let measure = |cell: &str| curva_kernel::text_width(cell, &font, height).unwrap_or(0.0);
         let tail_at = table.cells.len() - table.total_rows;
-        let head = wrap_cells(&table.cells[..table.heading_rows], &settings.widths, &measure);
-        let body = wrap_cells(&table.cells[table.heading_rows..tail_at], &settings.widths, &measure);
+        let head = wrap_cells(
+            &table.cells[..table.heading_rows],
+            &settings.widths,
+            &measure,
+        );
+        let body = wrap_cells(
+            &table.cells[table.heading_rows..tail_at],
+            &settings.widths,
+            &measure,
+        );
         let tail = wrap_cells(&table.cells[tail_at..], &settings.widths, &measure);
         let heading_rows = head.len();
         let total_rows = tail.len();
