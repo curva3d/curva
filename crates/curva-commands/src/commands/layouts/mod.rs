@@ -16,6 +16,7 @@ pub(crate) mod scale_bar;
 pub(crate) mod section_style;
 pub(crate) mod sheet_index;
 pub(crate) mod title_block;
+pub use title_block::{Swap as TitleBlockSwap, swap_block as swap_title_block};
 pub(crate) mod use_as_template;
 
 #[cfg(test)]

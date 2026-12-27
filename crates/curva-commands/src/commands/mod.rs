@@ -39,6 +39,7 @@ mod documentation;
 mod edit;
 mod files;
 mod layouts;
+pub use layouts::{TitleBlockSwap, swap_title_block};
 pub mod mesh;
 #[cfg(test)]
 mod mesh_subd_harness;

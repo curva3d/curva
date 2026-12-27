@@ -330,8 +330,76 @@ pub(crate) fn add_default_block(doc: &mut Document, layout: u64, name: &str) -> 
     let Some(ids) = place_block(doc, name, [w - right, bottom]) else {
         return false;
     };
-    doc.group(&ids);
+    let group = doc.group(&ids);
+    doc.set_layout_text(layout, BLOCK_KEY, name);
+    doc.set_layout_text(layout, BLOCK_GROUP_KEY, &group.to_string());
     true
+}
+
+/// The layout text that names the block a sheet's title block was placed from, and the group it was placed as.
+const BLOCK_KEY: &str = "TitleBlock";
+const BLOCK_GROUP_KEY: &str = "TitleBlockGroup";
+
+/// What a swap did: sheets that got the new block, and sheets of another paper size left out.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Swap {
+    pub swapped: usize,
+    pub left_out: usize,
+}
+
+/// Replaces the title block on each of `sheets` with the model block `name`, as one step for the caller to make
+/// undoable. The paper size of the first sheet is the one the others must match; a sheet of another size is left out
+/// and counted. The old block's objects are removed, and the views and other objects on the sheet stay where they are.
+/// The sheet's own fields (its Title, Number, Revision and so on) are its user text, which the block only reads, so
+/// they are not touched and come back when a block is swapped back. A sheet whose old block was placed before the block
+/// was recorded keeps that block.
+pub fn swap_block(doc: &mut Document, sheets: &[u64], name: &str) -> Swap {
+    let mut out = Swap::default();
+    if doc.definition_named(name).is_none() {
+        return out;
+    }
+    let Some(reference) = sheets
+        .first()
+        .and_then(|first| doc.layout(*first))
+        .map(|l| (l.size, l.unit))
+    else {
+        return out;
+    };
+    let previous = doc.space();
+    for &sheet in sheets {
+        let Some(layout) = doc.layout(sheet) else {
+            continue;
+        };
+        if (layout.size, layout.unit) != reference {
+            out.left_out += 1;
+            continue;
+        }
+        let old_group = layout
+            .user_text
+            .get(BLOCK_GROUP_KEY)
+            .and_then(|g| g.parse::<u64>().ok());
+        let [w, _] = layout.size;
+        if let Some(group) = old_group {
+            let old: Vec<u64> = doc
+                .state()
+                .objects
+                .iter()
+                .filter(|o| o.group == Some(group))
+                .map(|o| o.id)
+                .collect();
+            doc.remove(&old);
+        }
+        doc.set_space(Some(sheet));
+        let [_, right, bottom, _] = doc.sheet_margins(sheet);
+        if let Some(ids) = place_block(doc, name, [w - right, bottom]) {
+            let group = doc.group(&ids);
+            doc.set_layout_text(sheet, BLOCK_KEY, name);
+            doc.set_layout_text(sheet, BLOCK_GROUP_KEY, &group.to_string());
+            out.swapped += 1;
+        }
+    }
+    doc.set_space(previous);
+    out
 }
 
 /// The standard border and title block on `layout`, which is the open sheet, with what
@@ -794,5 +862,122 @@ mod default_block_tests {
         doc.set_default_title_block(Some("Gone".to_owned()));
         run(&mut doc, &["Layout", "", "0", ""]);
         assert!(texts(&doc).contains(&"%<LayoutUserText(\"Number\")>%".to_owned()));
+    }
+}
+
+#[cfg(test)]
+mod swap_tests {
+    use super::block_tests::sheet_with_frame;
+    use super::{BLOCK_GROUP_KEY, BLOCK_KEY, Swap, add_default_block, swap_block};
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::annotation::{Annotation, Text, TextAlign};
+
+    /// A second block in the model, named Other.
+    fn other_block(doc: &mut Document) {
+        let style = doc.current_annotation_style();
+        let id = doc.add_annotation(Annotation::Text(Text {
+            content: "{SheetName} | {Date}".to_owned(),
+            origin: [0.0, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.0,
+            font: None,
+            align: TextAlign::Left,
+            style,
+        }));
+        doc.define_block("Other".to_owned(), [0.0, 0.0, 0.0], &[id]);
+    }
+
+    fn block_on(doc: &Document, sheet: u64) -> Option<&str> {
+        doc.layout(sheet)?
+            .user_text
+            .get(BLOCK_KEY)
+            .map(String::as_str)
+    }
+
+    fn objects_in_group(doc: &Document, group: u64) -> usize {
+        doc.state()
+            .objects
+            .iter()
+            .filter(|o| o.group == Some(group))
+            .count()
+    }
+
+    /// Three sheets: the first two carry the block Frame, the third carries none.
+    fn three_sheets() -> (Document, u64, u64, u64) {
+        let (mut doc, first) = sheet_with_frame();
+        other_block(&mut doc);
+        assert!(add_default_block(&mut doc, first, "Frame"));
+        run(&mut doc, &["Layout", "", "0", ""]);
+        let second = doc.space().expect("second sheet");
+        assert!(add_default_block(&mut doc, second, "Frame"));
+        run(&mut doc, &["Layout", "", "0", ""]);
+        let third = doc.space().expect("third sheet");
+        (doc, first, second, third)
+    }
+
+    #[test]
+    fn a_swap_replaces_the_block_on_the_chosen_sheets_and_leaves_the_others() {
+        let (mut doc, first, second, third) = three_sheets();
+        let old = doc
+            .layout(first)
+            .and_then(|l| l.user_text.get(BLOCK_GROUP_KEY))
+            .and_then(|g| g.parse::<u64>().ok())
+            .expect("the old group");
+        let result = swap_block(&mut doc, &[first, second], "Other");
+        assert_eq!(
+            result,
+            Swap {
+                swapped: 2,
+                left_out: 0
+            }
+        );
+        assert_eq!(objects_in_group(&doc, old), 0, "the old block is gone");
+        assert_eq!(block_on(&doc, first), Some("Other"));
+        assert_eq!(block_on(&doc, second), Some("Other"));
+        assert_eq!(
+            block_on(&doc, third),
+            None,
+            "an unchosen sheet is not touched"
+        );
+    }
+
+    #[test]
+    fn a_sheet_of_another_paper_size_is_left_out_and_counted() {
+        let (mut doc, first, _second, third) = three_sheets();
+        let unit = doc.layout(third).map(|l| l.unit).expect("the third sheet");
+        doc.resize_layout(third, [420.0, 297.0], unit);
+        let result = swap_block(&mut doc, &[first, third], "Other");
+        assert_eq!(
+            result,
+            Swap {
+                swapped: 1,
+                left_out: 1
+            }
+        );
+        assert_eq!(block_on(&doc, third), None);
+    }
+
+    #[test]
+    fn swapping_back_brings_the_first_block_and_the_sheets_own_text_stays() {
+        let (mut doc, first, _second, _third) = three_sheets();
+        doc.set_layout_text(first, "Title", "Ground floor plan");
+        swap_block(&mut doc, &[first], "Other");
+        swap_block(&mut doc, &[first], "Frame");
+        assert_eq!(block_on(&doc, first), Some("Frame"));
+        assert_eq!(
+            doc.layout(first)
+                .and_then(|l| l.user_text.get("Title"))
+                .map(String::as_str),
+            Some("Ground floor plan")
+        );
+    }
+
+    #[test]
+    fn a_block_that_is_not_in_the_model_changes_nothing() {
+        let (mut doc, first, _second, _third) = three_sheets();
+        assert_eq!(swap_block(&mut doc, &[first], "Nope"), Swap::default());
+        assert_eq!(block_on(&doc, first), Some("Frame"));
     }
 }
