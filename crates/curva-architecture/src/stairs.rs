@@ -451,7 +451,7 @@ pub fn plan_curves(
 }
 
 /// The height on paper of a stair's plan text, in millimetres.
-const PLAN_TEXT_PAPER_MM: f64 = 2.5;
+pub(crate) const PLAN_TEXT_PAPER_MM: f64 = 2.5;
 
 /// The text a stair's plan draws: its UP, at the start of the walkline and 150 mm to its left,
 /// reading along the stair. Curva places it until OPO gives its label, which the plan symbols do
@@ -481,81 +481,7 @@ pub fn plan_texts(path: &[Point], unit: f64) -> Vec<PlanText> {
     }]
 }
 
-/// The plan setting that turns the direction arrow on, or off; on unless the stair says otherwise.
-pub const PLAN_ARROWS: &str = "plan_arrows";
-
-/// A plan line of Curva's own, drawn as a symbol.
-fn symbol_line(points: Vec<Point>) -> Option<PlanCurve> {
-    Some(PlanCurve {
-        curve: Curve::polyline(points, false).ok()?,
-        role: PlanRole::Symbol,
-        category: "symbol".to_owned(),
-        level: Level::Medium,
-        hatch: None,
-    })
-}
-
-/// The arrow a stair's plan from above draws, pointing down the stair from its upper end: a shaft
-/// of one metre and a head with two barbs of 150 mm, in the model's units.
-fn down_arrow(path: &[Point], unit: f64) -> Vec<PlanCurve> {
-    let (Some(first), Some(last)) = (path.first(), path.last()) else {
-        return Vec::new();
-    };
-    let (dx, dy) = (first[0] - last[0], first[1] - last[1]);
-    let length = dx.hypot(dy);
-    if length < 1e-9 {
-        return Vec::new();
-    }
-    // Down the stair, from its upper end towards its lower one.
-    let down = [dx / length, dy / length];
-    let shaft = 1000.0 / unit;
-    let barb = 150.0 / unit;
-    let tip = [
-        last[0] + down[0] * shaft,
-        last[1] + down[1] * shaft,
-        last[2],
-    ];
-    // The barbs trail the head: the back direction turned by 30 degrees either way.
-    let back = [-down[0], -down[1]];
-    let trail = |degrees: f64| {
-        let (sin, cos) = degrees.to_radians().sin_cos();
-        [back[0] * cos - back[1] * sin, back[0] * sin + back[1] * cos]
-    };
-    let (left, right) = (trail(30.0), trail(-30.0));
-    let head_left = [tip[0] + left[0] * barb, tip[1] + left[1] * barb, tip[2]];
-    let head_right = [tip[0] + right[0] * barb, tip[1] + right[1] * barb, tip[2]];
-    [
-        symbol_line(vec![*last, tip]),
-        symbol_line(vec![head_left, tip, head_right]),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
-}
-
-/// The text a stair's plan from above draws: DN at its upper end, on the side the UP is on.
-fn down_text(path: &[Point], unit: f64) -> Vec<PlanText> {
-    let (Some(last), Some((x, y))) = (path.last(), run_axes(path)) else {
-        return Vec::new();
-    };
-    let side = 150.0 / unit;
-    let origin = [last[0] + y[0] * side, last[1] + y[1] * side, last[2]];
-    vec![PlanText {
-        text: Text {
-            content: "DN".to_owned(),
-            origin,
-            x,
-            y,
-            height: PLAN_TEXT_PAPER_MM,
-            font: None,
-            align: TextAlign::default(),
-            style: 0,
-        },
-        role: PlanRole::Symbol,
-        category: "symbol".to_owned(),
-        level: Level::Medium,
-    }]
-}
+pub use crate::stair_plan_above::PLAN_ARROWS;
 
 /// The plan setting that numbers the treads, and the number the first one gets. They are not OPO's
 /// inputs: OPO's own values are filtered before it sees them.
@@ -571,7 +497,7 @@ pub fn set_plan_numbers(values: &mut Values, first: f64) {
 
 /// The unit direction along a stair's first run, and the direction to its left, or `None` for a
 /// run with no length.
-fn run_axes(path: &[Point]) -> Option<(Point, Point)> {
+pub(crate) fn run_axes(path: &[Point]) -> Option<(Point, Point)> {
     let (a, b) = (path.first()?, path.get(1)?);
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let length = dx.hypot(dy);
@@ -775,14 +701,14 @@ fn plan_of(
         .cloned()
         .collect();
     if arrows {
-        seen.extend(down_arrow(path, unit));
+        seen.extend(crate::stair_plan_above::down_arrow(path, unit));
     }
     Ok(PlanData {
         curves,
         texts,
         from_above: PlanAbove {
             curves: seen,
-            texts: down_text(path, unit),
+            texts: crate::stair_plan_above::down_text(path, unit),
         },
         ..PlanData::default()
     })

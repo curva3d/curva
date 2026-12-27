@@ -25,6 +25,7 @@ mod mitre;
 pub mod settings;
 pub mod slabs;
 pub mod stair_clearance;
+mod stair_plan_above;
 pub mod stairs;
 pub mod wall_types;
 pub mod walls;
