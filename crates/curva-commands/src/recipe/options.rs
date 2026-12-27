@@ -2,7 +2,6 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
-use curva_document::{Measure, Unit};
 
 /// What an option holds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,17 +79,6 @@ pub enum OptionKind {
 }
 
 impl OptionKind {
-    /// The number to keep for a typed value: a distance in millimetres is typed in the model's unit.
-    #[must_use]
-    pub fn kept(&self, value: f64, unit: curva_document::Unit) -> f64 {
-        match self {
-            Self::Distance {
-                millimetres: true, ..
-            } => value * unit.millimetres(),
-            _ => value,
-        }
-    }
-
     /// Whether the option's number is a length, shown and typed in the model's unit.
     #[must_use]
     pub fn is_length(&self) -> bool {
@@ -341,16 +329,5 @@ impl OptionDef {
             kind: OptionKind::Undo,
             per: None,
         }
-    }
-}
-
-/// What a number option's value is measured in, written after it in the prompt: a length is in
-/// the model's unit, as the wall's Height is, and any other number has none.
-pub(crate) fn value_suffix(options: &[OptionDef], unit: Unit, name: &str) -> &'static str {
-    let length = options.iter().any(|o| o.name == name && o.kind.is_length());
-    if length {
-        Measure::length(unit).suffix()
-    } else {
-        ""
     }
 }
