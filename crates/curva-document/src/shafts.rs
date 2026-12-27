@@ -81,11 +81,31 @@ impl crate::Document {
         true
     }
 
+    /// The span of a slab from its built copy: the lowest and highest faces of its solids, in
+    /// metres. `None` until the slab is built.
+    fn built_span(&self, object: &crate::opo::OpoObject) -> Option<(f64, f64)> {
+        let definition = self.state.blocks.iter().find(|d| Some(d.id) == object.built)?;
+        let mut span: Option<(f64, f64)> = None;
+        for part in &definition.objects {
+            let Some((lo, hi)) = part.shape.bounds() else {
+                continue;
+            };
+            span = Some(match span {
+                None => (lo[2], hi[2]),
+                Some((low, high)) => (low.min(lo[2]), high.max(hi[2])),
+            });
+        }
+        let to_metres = self.state.unit.millimetres() / 1000.0;
+        span.map(|(low, high)| (low * to_metres, high * to_metres))
+            .filter(|(low, high)| low < high)
+    }
+
     /// Makes each slab's shaft holes: one for each shaft that reaches the slab's span and fits in
     /// its outline. A hole made by a shaft that no longer does is taken out, so deleting a shaft,
     /// or moving it or the slab out of reach, closes the hole. Holes made from curves stay as
     /// they are. A slab with no span has no shaft holes.
-    pub(crate) fn sync_shaft_holes(&mut self) {
+    pub(crate) fn sync_shaft_holes(&mut self) -> bool {
+        let mut any = false;
         let shafts: Vec<Shaft> = self
             .state
             .objects
@@ -112,7 +132,8 @@ impl crate::Document {
             let span = object
                 .user_text
                 .get(SLAB_SPAN_KEY)
-                .and_then(|text| parse_span(text));
+                .and_then(|text| parse_span(text))
+                .or_else(|| self.built_span(slab));
             let previous: Vec<u64> = object
                 .user_text
                 .get(SLAB_SHAFTS_KEY)
@@ -155,6 +176,7 @@ impl crate::Document {
             if entries == old && text == was {
                 continue;
             }
+            any = true;
             let object = std::sync::Arc::make_mut(&mut self.state.objects[index]);
             if let crate::Shape::Opo(slab) = &mut object.shape {
                 for n in 0..count {
@@ -176,6 +198,7 @@ impl crate::Document {
                 object.user_text.insert(SLAB_SHAFTS_KEY.to_owned(), text);
             }
         }
+        any
     }
 }
 
