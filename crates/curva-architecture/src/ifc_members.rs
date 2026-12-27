@@ -190,7 +190,8 @@ mod tests {
             .with_value("width", json!(0.3))
             .with_value("depth", json!(0.2));
         doc.add_opo(object);
-        let (text, _) = written(&doc);
+        let (text, left_out) = written(&doc);
+        assert!(left_out.is_empty(), "{left_out:?}");
         assert!(
             (quantity(&text, "IFCQUANTITYLENGTH", "Length") * declared_length_scale(&text) - 3.0)
                 .abs()
