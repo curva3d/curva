@@ -1,13 +1,18 @@
 //! The FloorArea command: the gross outline of each building on the current level, drawn as a closed
-//! curve. It is measured to the outer face, the centre line or the inner face of its walls, and a
-//! gap in the walls is named by its place.
+//! curve with its area written inside. Without a pick every building counts; a picked point takes the
+//! building whose outline holds it. Up to three courtyards may be given by a point each, which are
+//! taken out of their building. A gap in the walls is named by its place.
 
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use crate::commands::annotate::text::usual_height;
+use crate::commands::arguments::point;
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
-use curva_document::floor_area::{Measure, all_footprints, free_ends, gap_message, measure_outline, wall_outlines};
+use curva_document::floor_area::{
+    Measure, all_footprints, footprint_at, free_ends, gap_message, interior_point, measure_outline,
+    square_metres, wall_outlines,
+};
 use curva_document::rooms::level_walls;
 use curva_kernel::Curve;
 
@@ -16,8 +21,10 @@ const OUTER: &str = "OuterFace";
 const CENTER: &str = "Center";
 const INNER: &str = "Inner";
 const MEASURE_WORDS: [&str; 3] = [OUTER, CENTER, INNER];
+/// How many courtyards a first version takes: each is an optional point, and Enter skips the rest.
+const COURTYARDS: usize = 3;
 
-/// The FloorArea recipe: Enter runs it with the chosen measure.
+/// The FloorArea recipe: an optional pick, then up to three courtyards, then Enter runs it.
 pub(crate) struct FloorArea;
 
 impl Recipe for FloorArea {
@@ -25,7 +32,12 @@ impl Recipe for FloorArea {
     const OPTIONS: &'static [OptionDef] = &[OptionDef::name(MEASURE, OUTER)];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::accepting_options("prompt.floorarea.options")]
+        let mut steps = vec![StepDef::point("prompt.floorarea.pick").optional()];
+        for _ in 0..COURTYARDS {
+            steps.push(StepDef::point("prompt.floorarea.courtyard").optional());
+        }
+        steps.push(StepDef::accepting_options("prompt.floorarea.options"));
+        steps
     }
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -42,11 +54,18 @@ impl Recipe for FloorArea {
             _ => Measure::Outer,
         };
         let gap = |text: String| Message::with("error.floorarea.gap", vec![text]);
+        let mm = cx.doc.state().unit.millimetres();
         let level = cx.doc.state().levels.current().map(|l| l.id);
         let lines = level_walls(cx.doc, level);
         let outlines = wall_outlines(&lines).map_err(gap)?;
-        let buildings = all_footprints(&outlines, &[], cx.doc.state().unit.millimetres())
-            .map_err(|e| Message::with("error.floorarea.gap", vec![e]))?;
+        let courtyards: Vec<_> = (0..COURTYARDS).filter_map(|i| point(cx, i + 1)).collect();
+        let buildings = match point(cx, 0) {
+            Some(at) => match footprint_at(&outlines, at, &courtyards, mm) {
+                Ok(found) => vec![found],
+                Err(e) => return Err(gap(e)),
+            },
+            None => all_footprints(&outlines, &courtyards, mm).map_err(gap)?,
+        };
         if buildings.is_empty() {
             let ends = free_ends(&lines);
             if !ends.is_empty() {
@@ -54,20 +73,15 @@ impl Recipe for FloorArea {
             }
         }
         let mut made = Made::default();
+        let [x, y] = cx.plane();
         for building in buildings {
             let outline = measure_outline(&outlines, &building.outline, measure)
                 .map_err(|e| Message::with("error.floorarea.gap", vec![e]))?;
-            let n = outline.len().max(1) as f64;
-            let centre = [
-                outline.iter().map(|p| p[0]).sum::<f64>() / n,
-                outline.iter().map(|p| p[1]).sum::<f64>() / n,
-                0.0,
-            ];
-            let square_metres = curva_document::floor_area::square_metres(&outline, cx.doc.state().unit.millimetres());
-            let [x, y] = cx.plane();
+            let area = square_metres(&outline, mm);
+            let origin = interior_point(&outline).unwrap_or([0.0, 0.0, 0.0]);
             made.add.push(Shape::Annotation(Annotation::Text(Text {
-                content: format!("{square_metres:.2} m²"),
-                origin: centre,
+                content: format!("{area:.2} m²"),
+                origin,
                 x,
                 y,
                 height: usual_height(cx.doc),
