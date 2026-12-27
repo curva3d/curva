@@ -43,6 +43,10 @@ pub(crate) struct Frames {
     pub(crate) door_head_drag: Option<crate::grip_drag::Drag<()>>,
     /// A rotate grip's turn being dragged or typed, if any.
     pub(crate) rotate_drag: Option<crate::grip_drag::Drag<()>>,
+    /// A straight wall's rotate grip being dragged or typed, if any.
+    pub(crate) wall_rotate_drag: Option<crate::grip_drag::Drag<()>>,
+    /// Why the last turn of a wall was refused, shown at its handle until the selection changes.
+    pub(crate) wall_rotate_refusal: Option<&'static str>,
     /// A curtain wall's height grip being dragged or typed, if any.
     pub(crate) curtain_height_drag: Option<crate::grip_drag::Drag<()>>,
     /// A curtain wall's end square being dragged, if any.

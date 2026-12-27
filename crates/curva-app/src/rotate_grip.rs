@@ -14,7 +14,7 @@ use curva_kernel::{Point, Similarity};
 use eframe::egui;
 
 /// How far the handle stands from the insertion point on screen, in pixels.
-const RADIUS: f32 = 90.0;
+pub(crate) const RADIUS: f32 = 90.0;
 
 /// The snap of a dragged turn, in degrees.
 const SNAP_DEGREES: f64 = 15.0;
@@ -48,15 +48,15 @@ pub(crate) fn turnable(doc: &Document, id: u64) -> Option<Turnable> {
 /// How the two plan axes show on screen at the object: the screen vectors of one metre along each.
 /// It turns a plan angle into a screen direction, and a screen direction back into a plan angle.
 #[derive(Clone, Copy, Debug)]
-struct PlanView {
-    ex: egui::Vec2,
-    ey: egui::Vec2,
+pub(crate) struct PlanView {
+    pub(crate) ex: egui::Vec2,
+    pub(crate) ey: egui::Vec2,
 }
 
 impl PlanView {
     /// The plan view at `origin`, with `metre` model units in a metre. None when the view shows no
     /// plan (the axes are on one line on screen) or the point is off screen.
-    fn between(
+    pub(crate) fn between(
         screen: &dyn Fn(Point) -> Option<egui::Pos2>,
         origin: Point,
         metre: f64,
@@ -73,13 +73,13 @@ impl PlanView {
     }
 
     /// The screen direction, of unit length, of a plan angle in degrees.
-    fn direction(&self, degrees: f64) -> egui::Vec2 {
+    pub(crate) fn direction(&self, degrees: f64) -> egui::Vec2 {
         let (sin, cos) = degrees.to_radians().sin_cos();
         (self.ex * cos as f32 + self.ey * sin as f32).normalized()
     }
 
     /// The plan angle in degrees of a screen vector, measured from the object on screen.
-    fn angle_of(&self, v: egui::Vec2) -> f64 {
+    pub(crate) fn angle_of(&self, v: egui::Vec2) -> f64 {
         let det = self.det();
         let (vx, vy) = (f64::from(v.x), f64::from(v.y));
         let a = (f64::from(self.ey.y) * vx - f64::from(self.ey.x) * vy) / det;
@@ -110,7 +110,7 @@ pub(crate) fn typed_degrees(text: &str) -> Option<f64> {
 
 /// The turn a drag has made so far, in degrees: the pointer's movement `offset` from where the
 /// handle was grabbed, `grab` being the handle's screen vector from the object at that moment.
-fn dragged_turn(view: &PlanView, grab: egui::Vec2, offset: egui::Vec2) -> f64 {
+pub(crate) fn dragged_turn(view: &PlanView, grab: egui::Vec2, offset: egui::Vec2) -> f64 {
     wrapped(view.angle_of(grab + offset) - view.angle_of(grab))
 }
 
