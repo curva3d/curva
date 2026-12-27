@@ -70,10 +70,10 @@ fn hosted_of(doc: &Document, id: u64) -> Option<Hosted> {
     })
 }
 
-/// The slide limits of an opening, in millimetres, from the wall's start: between the openings
-/// beside it and the wall's ends, as the value is the left edge and the right edge less the width.
-/// `distance` and `length` are in model units, the openings beside it as (model distance, width in
-/// millimetres); the host distance is stored in model units, as the door command writes it.
+/// The slide limits of an opening, in millimetres, for its centre: between the openings beside it
+/// and the wall's ends. The host distance is the centre, in model units, as the door command writes
+/// it; the openings beside it are (model centre, width in millimetres). The opening's left edge must
+/// stay between the wall's start and the next opening's start, so the centre stays half a width in.
 pub(crate) fn slide_limits(
     distance: f64,
     width_mm: f64,
@@ -81,9 +81,14 @@ pub(crate) fn slide_limits(
     length: f64,
     unit_mm: f64,
 ) -> (f64, f64) {
-    let others_mm: Vec<(f64, f64)> = others.iter().map(|&(d, w)| (d * unit_mm, w)).collect();
-    let (low, high) = bounds(distance * unit_mm, width_mm, &others_mm, length * unit_mm);
-    (low, (high - width_mm).max(low))
+    let others_mm: Vec<(f64, f64)> = others
+        .iter()
+        .map(|&(d, w)| (d * unit_mm - w / 2.0, w))
+        .collect();
+    let edge = distance * unit_mm - width_mm / 2.0;
+    let (low, high) = bounds(edge, width_mm, &others_mm, length * unit_mm);
+    let high = (high - width_mm).max(low);
+    (low + width_mm / 2.0, high + width_mm / 2.0)
 }
 
 /// The slide limits of a stored opening, in millimetres, from the openings beside it on its wall.
@@ -184,7 +189,7 @@ impl Curva {
             .as_ref()
             .filter(|d| d.is(pane, id, ()))
             .map_or(hosted.distance * run.unit_mm, |d| d.now);
-        let middle = |mm: f64| point_on(run, mm + hosted.width / 2.0);
+        let middle = |mm: f64| point_on(run, mm);
         let (Some(centre), Some(far)) = (
             self.screen_of(view, middle(shown)),
             self.screen_of(view, middle(shown + 1000.0)),
@@ -274,12 +279,12 @@ impl Curva {
         let arrows = [
             (
                 "hinge flip",
-                point_on(run, hosted.distance * run.unit_mm),
+                point_on(run, hosted.distance * run.unit_mm - hosted.width / 2.0),
                 along,
             ),
             (
                 "swing flip",
-                point_on(run, hosted.distance * run.unit_mm + hosted.width / 2.0),
+                point_on(run, hosted.distance * run.unit_mm),
                 across,
             ),
         ];
@@ -320,31 +325,28 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use curva_architecture::doors::DOOR_TYPE;
-    use curva_document::opo::Host;
 
-    /// In a metre model, a slide stops at the wall's ends and at the opening beside it, in
-    /// millimetres: the left edge is at least 0, and the right edge at most the next opening's start.
+    /// In a metre model the slide stops at the wall's ends and at the opening beside it, in
+    /// millimetres, for the centre: the left edge is at least 0 and the right edge at most the next
+    /// opening's start. A 0.9 m opening at 1 m has its centre between 450 and 2100 mm when another
+    /// 0.9 m opening sits at 3 m, and between 450 and 4550 mm when nothing is beside it.
     #[test]
     fn a_slide_in_a_metre_model_stops_at_the_ends_and_the_opening_beside_it() {
-        // A wall 5 m long, a 900 mm opening 1 m along, and another 900 mm opening at 3 m.
         assert_eq!(
             slide_limits(1.0, 900.0, &[(3.0, 900.0)], 5.0, 1000.0),
-            (0.0, 2100.0)
+            (450.0, 2100.0)
         );
-        // With nothing beside it, the opening goes from the start to the far end.
-        assert_eq!(slide_limits(1.0, 900.0, &[], 5.0, 1000.0), (0.0, 4100.0));
+        assert_eq!(slide_limits(1.0, 900.0, &[], 5.0, 1000.0), (450.0, 4550.0));
     }
 
-    /// In a millimetre model the same stop rule holds, with model units and millimetres alike.
+    /// In a millimetre model the same stop rule holds.
     #[test]
     fn a_slide_in_a_millimetre_model_stops_at_the_same_places() {
         assert_eq!(
             slide_limits(1000.0, 900.0, &[(3000.0, 900.0)], 5000.0, 1.0),
-            (0.0, 2100.0)
+            (450.0, 2100.0)
         );
     }
-
     /// A door moved across to another wall leaves its old host and joins the new one at the
     /// distance given, kept whole in the wall: it is never nearer the wall's end than half its width
     /// and 50 mm.
