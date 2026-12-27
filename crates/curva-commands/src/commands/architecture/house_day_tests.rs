@@ -252,6 +252,47 @@ fn step_eight_saved_and_reopened_the_house_is_the_same() {
     );
 }
 
+#[test]
+fn step_nine_a_section_through_the_house_cuts_three_walls_each_3000_mm_high() {
+    let mut doc = Document::default();
+    run(&mut doc, &["level", "Ground", ""]);
+    run(
+        &mut doc,
+        &["wallrectangle", "Thickness", "300", "8000,6000", "0,0"],
+    );
+    run(
+        &mut doc,
+        &["wall", "Thickness", "100", "4000,0", "4000,6000", ""],
+    );
+    run(
+        &mut doc,
+        &["wall", "Thickness", "100", "0,3000", "8000,3000", ""],
+    );
+    let walls = walls_of(&doc);
+    let before = doc.state().objects.len();
+    doc.select(&walls);
+    // The plane y = 1500 crosses the east and west walls and the first inner wall: three cuts.
+    run(&mut doc, &["section", "-1000,1500", "9000,1500"]);
+    let heights: Vec<(f64, f64)> = doc.state().objects[before..]
+        .iter()
+        .filter_map(|o| o.curve())
+        .filter_map(|c| c.sample().ok())
+        .map(|points| {
+            let z: Vec<f64> = points.iter().map(|p| p[2]).collect();
+            (
+                z.iter().copied().fold(f64::INFINITY, f64::min),
+                z.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            )
+        })
+        .filter(|(lo, hi)| hi - lo > 1e-6)
+        .collect();
+    assert_eq!(heights.len(), 3, "{heights:?}");
+    for (lo, hi) in heights {
+        assert!(lo.abs() < 1e-6, "from the floor: {lo}");
+        assert!((hi - 3000.0).abs() < 1e-6, "3000 mm high: {hi}");
+    }
+}
+
 // Step 4, the ground slab, is checked for count and outline only: the slab thickness comes from the
 // OPO slab type, which is not readable from main, so its volume is not hand-worked yet.
 #[test]
