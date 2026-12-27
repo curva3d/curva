@@ -176,6 +176,22 @@ fn a_curved_guide_gives_no_crossing_as_its_chord_would() {
     assert!(members(&doc, COLUMN_TYPE).is_empty());
 }
 
+#[test]
+fn a_two_point_polyline_guide_gives_its_column_at_its_crossing() {
+    // A polyline of two points is one straight segment, which must count as a guide. Its line
+    // along x at y = 0 crosses the line at x = 5000 at (5000, 0).
+    let mut doc = Document::default();
+    let polyline = doc.add(
+        Curve::polyline(vec![[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0]], false).expect("a polyline"),
+    );
+    let straight = guide(&mut doc, [5000.0, -5000.0, 0.0], [5000.0, 5000.0, 0.0]);
+    doc.select(&[polyline, straight]);
+    run(&mut doc, &["column", "onguides"]);
+    let columns = members(&doc, COLUMN_TYPE);
+    assert_eq!(columns.len(), 1);
+    assert_eq!(columns[0].inputs[PATH][0], [5000.0, 0.0, 0.0]);
+}
+
 /// Each corner is a justification of its own: top left is left across and top down.
 #[test]
 fn a_column_justified_at_a_corner_keeps_both_its_places() {

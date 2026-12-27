@@ -173,6 +173,27 @@ fn cover_of(cx: &Context<'_>) -> Result<Option<Cover>, Message> {
     }))
 }
 
+/// Adds the straight segments of `curve` to `out`. A polyline gives every one of its segments,
+/// a closing one included, so a polyline of two points counts too. A curve that is not straight
+/// adds none.
+fn straight_pieces(curve: &Curve, out: &mut Vec<[Point; 2]>) {
+    match curve {
+        Curve::Line { start, end } => out.push([*start, *end]),
+        Curve::Polyline { points, closed } => {
+            out.extend(points.windows(2).map(|pair| [pair[0], pair[1]]));
+            if *closed && points.len() > 2 {
+                out.push([points[points.len() - 1], points[0]]);
+            }
+        }
+        Curve::Compound { segments } => {
+            for segment in segments {
+                straight_pieces(segment, out);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The straight pieces of a guide, in the model's unit. A curve that is not straight gives none.
 fn guide_pieces(doc: &curva_document::Document, id: u64) -> Vec<[Point; 2]> {
     let Some(object) = doc.state().objects.iter().find(|o| o.id == id) else {
@@ -181,14 +202,9 @@ fn guide_pieces(doc: &curva_document::Document, id: u64) -> Vec<[Point; 2]> {
     let Shape::Curve(curve) = &object.shape else {
         return Vec::new();
     };
-    let parts = curve.exploded().unwrap_or_else(|| vec![curve.clone()]);
-    parts
-        .iter()
-        .filter_map(|part| match part {
-            Curve::Line { start, end } => Some([*start, *end]),
-            _ => None,
-        })
-        .collect()
+    let mut pieces = Vec::new();
+    straight_pieces(curve, &mut pieces);
+    pieces
 }
 
 /// `OnGuides`: one column at each crossing of the guides picked, all made as one step. A crossing
