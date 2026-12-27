@@ -2124,4 +2124,7 @@ done.roofedge = Changed the roof's edge slope.
 prompt.column.cover = Pick the slab or roof that covers the column's top
 error.column.notslab = Pick a slab or a roof to cover the column's top.
 done.column.missed = The column's axis misses its cover, so it keeps its height.
+prompt.beam.columns = Pick the columns in order; a beam goes from each to the next
+error.beam.nopair = Pick at least two columns that a beam can join.
+done.beam.between = {0} beams made between the columns.
 ui.member.insertion = Insertion point

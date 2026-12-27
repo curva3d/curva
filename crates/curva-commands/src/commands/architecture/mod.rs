@@ -5,6 +5,7 @@ pub(crate) mod beam_curves;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod member;
+pub(crate) mod member_between;
 pub(crate) mod roof;
 pub(crate) mod roof_boolean;
 pub(crate) mod roof_edge;

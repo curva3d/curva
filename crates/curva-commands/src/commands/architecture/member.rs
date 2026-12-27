@@ -29,6 +29,10 @@ const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
 const COVERED: &str = "Covered";
 /// How far the column's top goes past its cover's lowest height.
 const EXTENSION: &str = "Extension";
+/// Whether a beam goes from column to column, picked, instead of between two clicks.
+pub(super) const BETWEEN_COLUMNS: &str = "BetweenColumns";
+/// With `BetweenColumns`: a picked set is joined to its neighbours along x and y, not in order.
+pub(super) const NEIGHBOURS: &str = "Neighbours";
 
 /// The profiles, as the command names them, with OPO's own name for each.
 const PROFILES: [(&str, &str); 5] = [
@@ -91,6 +95,8 @@ pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::toggle(MIRROR, false),
+    OptionDef::toggle(BETWEEN_COLUMNS, false),
+    OptionDef::toggle(NEIGHBOURS, false),
     OptionDef::undo(),
 ];
 
@@ -290,6 +296,10 @@ impl Recipe for Beam {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        // With `BetweenColumns`, the columns are picked instead of the two ends.
+        if cx.toggle(BETWEEN_COLUMNS) {
+            return vec![StepDef::objects("prompt.beam.columns").at_least(2)];
+        }
         let offered = [
             PROFILE,
             WIDTH,
@@ -317,6 +327,9 @@ impl Recipe for Beam {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.toggle(BETWEEN_COLUMNS) {
+            return super::member_between::beams_between(cx);
+        }
         let [first, second] = clicks(cx)[..] else {
             return Ok(Made::default());
         };
