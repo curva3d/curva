@@ -72,3 +72,8 @@ Done, with tests unless noted. Nothing compiled or run.
 
 Still open: layer test for the derived commands; Make2D layer; units decimals for Distance and the
 other length commands beyond `length_text`; mm and m checks for areas of walls beyond the volume test.
+
+## Round 3
+
+- **Check** now covers every object it is given, as Rhino: meshes as before, curves by Curve::check, solids by whether their volume works out, surfaces by whether their area works out and how many naked edges they have. Built walls and doors go through their solids. Each line starts with the object id. Other objects are counted as cannot be checked.
+- **Layer test** added for DupBorder only. DupEdge, Project, Pull, Contour, Section and Make2D have the change but no layer test yet.

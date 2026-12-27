@@ -68,4 +68,17 @@ mod tests {
         assert!(border.is_closed().unwrap());
         assert!((border.length().unwrap() - 14.0).abs() < 1e-6);
     }
+
+    /// The copied outline goes on the current layer, not the surface's, and the message counts it.
+    #[test]
+    fn dup_border_puts_the_copy_on_the_current_layer() {
+        let mut doc = Document::default();
+        run(&mut doc, &["plane", "0,0", "4,3"]);
+        doc.select(&[doc.state().objects[0].id]);
+        let here = doc.add_layer("Outlines".to_owned());
+        doc.set_current_layer(here);
+        let processor = run(&mut doc, &["dupborder"]);
+        assert_eq!(doc.state().objects.last().unwrap().layer, here);
+        assert!(processor.log().last().unwrap().contains("Copied 1 curves"));
+    }
 }
