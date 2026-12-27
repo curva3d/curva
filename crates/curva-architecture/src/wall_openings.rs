@@ -61,7 +61,11 @@ pub fn warn_taller_openings(doc: &Document, walls: &[u64]) -> usize {
     let count: usize = walls.iter().map(|wall| taller_openings(doc, *wall)).sum();
     if count > 0 {
         curva_document::log_file::say(
-            "ui.openings_taller",
+            if count == 1 {
+                "ui.opening_taller"
+            } else {
+                "ui.openings_taller"
+            },
             vec![count.to_string()],
             &format!("{count} hosted openings are taller than their wall"),
         );
