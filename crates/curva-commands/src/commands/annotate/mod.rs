@@ -16,6 +16,7 @@ pub(crate) mod ordinate;
 pub(crate) mod radial;
 pub(crate) mod space;
 pub(crate) mod space_contour;
+pub(crate) mod space_surface;
 pub(crate) mod spatial_element;
 pub(crate) mod section_line;
 pub(crate) mod styles;

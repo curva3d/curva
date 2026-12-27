@@ -5,8 +5,11 @@
 //! its label. `Point` makes the space of the closed room a picked point is in, from the walls on
 //! its level, and `All` makes a space in every closed room of the level; such a space keeps its
 //! point and finds its outline again when those walls change (`curva_document::room_spaces`).
+//! `Surface` makes a space of each picked flat and level face of a solid or a surface, as the slab's
+//! `FromSurface` does (`space_surface`); such a space is not a room, so it has no room key.
 
 use crate::Message;
+use crate::commands::annotate::space_surface::{Floor, surfaces};
 use crate::commands::annotate::text::usual_height;
 use crate::commands::architecture::slab::ring;
 use crate::commands::arguments::objects;
@@ -36,11 +39,13 @@ const TEMPLATE_OPTION: &str = "Template";
 const USABLE: &str = "Usable";
 /// The height a space starts at without a level above its own: 3 m, in millimetres.
 const DEFAULT_HEIGHT: f64 = 3000.0;
-/// The `Way` answers: the drawn outline, a point in a room, or every closed room of the level.
+/// The `Way` answers: the drawn outline, a point in a room, every closed room of the level, or the
+/// faces of solids and surfaces.
 const OUTLINE: &str = "Outline";
 const POINT: &str = "Point";
 const ALL: &str = "All";
-const WAY_WORDS: [&str; 3] = [OUTLINE, POINT, ALL];
+const SURFACE: &str = "Surface";
+const WAY_WORDS: [&str; 4] = [OUTLINE, POINT, ALL, SURFACE];
 
 /// One outline a space is made on: a drawn curve, by id, or a room, by its outline and a point in it.
 enum Found {
@@ -59,6 +64,14 @@ enum Found {
         holes: Vec<Vec<Point>>,
         /// A point inside it, where the space is kept.
         at: Point,
+    },
+    /// A flat and level face of a solid or a surface. It is made as a room is, but it is not one:
+    /// it gets no room key, so it does not follow the walls.
+    Surface {
+        /// Its outline, closed.
+        outline: Vec<Point>,
+        /// The holes of the face.
+        holes: Vec<Vec<Point>>,
     },
 }
 
@@ -93,7 +106,8 @@ pub struct Space;
 impl Recipe for Space {
     const NAME: &'static str = "space";
     /// `Name`: the space's name, on its label. `Pattern`: the hatch filling it; `None` for none.
-    /// `Height`: the space's height, kept with it. `Way`: the outline, a point, or all rooms.
+    /// `Height`: the space's height, kept with it. `Way`: the outline, a point, all rooms, or
+    /// a surface.
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::name(NAME_OPTION, DEFAULT_NAME),
         OptionDef::name(PATTERN_OPTION, DEFAULT_PATTERN),
@@ -123,6 +137,14 @@ impl Recipe for Space {
                 steps
             }
             ALL => vec![way],
+            SURFACE => vec![
+                way,
+                StepDef::faces("prompt.space.surface").offering(&[
+                    NAME_OPTION,
+                    PATTERN_OPTION,
+                    HEIGHT_OPTION,
+                ]),
+            ],
             _ => vec![way, StepDef::objects("prompt.space.curves").curves().one()],
         }
     }
@@ -160,10 +182,20 @@ impl Recipe for Space {
                     })
                     .collect()
             }
+            SURFACE => surface_found(cx)?,
             _ => drawn_outlines(cx)?,
         };
         Ok(spaces(cx, &look, &found))
     }
+}
+
+/// The spaces of the picked faces of solids and surfaces, each as its outline and holes.
+fn surface_found(cx: &Context<'_>) -> Result<Vec<Found>, Message> {
+    let floors = surfaces(cx)?;
+    Ok(floors
+        .into_iter()
+        .map(|Floor { outline, holes }| Found::Surface { outline, holes })
+        .collect())
 }
 
 /// The height of a space: the one typed, else the height of its level, which is the distance up to
@@ -229,7 +261,9 @@ fn drawn_outlines(cx: &Context<'_>) -> Result<Vec<Found>, Message> {
 /// The outline of a found item.
 fn outline_of(item: &Found) -> &[Point] {
     match item {
-        Found::Drawn { outline, .. } | Found::Room { outline, .. } => outline,
+        Found::Drawn { outline, .. }
+        | Found::Room { outline, .. }
+        | Found::Surface { outline, .. } => outline,
     }
 }
 
@@ -279,6 +313,8 @@ fn link_pairs(look: &Look, item: &Found) -> Vec<(String, String)> {
             pairs.push((ROOM_KEY.to_owned(), point_text(*at)));
             pairs.push((ROOM_LEVEL_KEY.to_owned(), level_text(look.level)));
         }
+        // A surface's space has no room key: it is not a room.
+        Found::Surface { .. } => {}
     }
     pairs
 }
@@ -318,7 +354,7 @@ fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
         let outline = outline_of(item);
         let outline_at = match item {
             Found::Drawn { .. } => None,
-            Found::Room { .. } => {
+            Found::Room { .. } | Found::Surface { .. } => {
                 let Ok(curve) = Curve::polyline(outline.to_vec(), true) else {
                     continue;
                 };
@@ -326,9 +362,9 @@ fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
                 Some(made.add.len() - 1)
             }
         };
-        // The holes of a room are curves of their own, linked to the label by their number.
+        // The holes of a room or a surface are curves of their own, linked to the label by number.
         let holes: &[Vec<Point>] = match item {
-            Found::Room { holes, .. } => holes.as_slice(),
+            Found::Room { holes, .. } | Found::Surface { holes, .. } => holes.as_slice(),
             Found::Drawn { .. } => &[],
         };
         let mut hole_ats = Vec::new();
@@ -342,7 +378,7 @@ fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
         made.add.push(Shape::Annotation(Annotation::Text(label(
             cx, look, outline, holes,
         ))));
-        if let (Found::Room { .. }, Some(curve_at)) = (item, outline_at) {
+        if let (Found::Room { .. } | Found::Surface { .. }, Some(curve_at)) = (item, outline_at) {
             joins.push((label_at, OUTLINE_KEY.to_owned(), curve_at));
         }
         for (n, curve_at) in hole_ats.into_iter().enumerate() {
