@@ -111,6 +111,20 @@ fn direction_arc(points: &[Option<Point>], plane: [Point; 2]) -> Result<Option<C
         .map_err(|e| failed(&e))
 }
 
+/// Steps of a mode that asks three points in turn: the second is drawn from the first, the third
+/// from the second. Each point is offered no options.
+fn three_in_turn(cx: &Context<'_>, labels: [&'static str; 3]) -> Vec<StepDef> {
+    let mut steps = vec![StepDef::point(labels[0]).offering(&[])];
+    let Some(first) = cx.values.first().and_then(Value::point) else {
+        return steps;
+    };
+    steps.push(StepDef::point(labels[1]).from(first).offering(&[]));
+    if let Some(second) = cx.values.get(1).and_then(Value::point) {
+        steps.push(StepDef::point(labels[2]).from(second).offering(&[]));
+    }
+    steps
+}
+
 /// The arc of the tools that begin from a centre: centre, start, then an end point or a typed
 /// angle. A centre and start alone draw only the guide.
 fn centre_arc(
@@ -175,58 +189,34 @@ impl Recipe for Arc {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let first = cx.values.first().and_then(Value::point);
         if cx.mode == Some(THROUGH_POINT) {
-            let mut steps = vec![StepDef::point("prompt.arc.through_start").offering(&[])];
-            if let Some(start) = first {
-                steps.push(
-                    StepDef::point("prompt.arc.through_through")
-                        .from(start)
-                        .offering(&[]),
-                );
-                if let Some(through) = cx.values.get(1).and_then(Value::point) {
-                    steps.push(
-                        StepDef::point("prompt.arc.through_end")
-                            .from(through)
-                            .offering(&[]),
-                    );
-                }
-            }
-            return steps;
+            return three_in_turn(
+                cx,
+                [
+                    "prompt.arc.through_start",
+                    "prompt.arc.through_through",
+                    "prompt.arc.through_end",
+                ],
+            );
         }
         if cx.mode == Some(DIRECTION) {
-            let mut steps = vec![StepDef::point("prompt.arc.dir_start").offering(&[])];
-            if let Some(start) = first {
-                steps.push(
-                    StepDef::point("prompt.arc.dir_toward")
-                        .from(start)
-                        .offering(&[]),
-                );
-                if let Some(toward) = cx.values.get(1).and_then(Value::point) {
-                    steps.push(
-                        StepDef::point("prompt.arc.dir_end")
-                            .from(toward)
-                            .offering(&[]),
-                    );
-                }
-            }
-            return steps;
+            return three_in_turn(
+                cx,
+                [
+                    "prompt.arc.dir_start",
+                    "prompt.arc.dir_toward",
+                    "prompt.arc.dir_end",
+                ],
+            );
         }
         if cx.mode == Some(MIDPOINT) {
-            let mut steps = vec![StepDef::point("prompt.arc.midpoint").offering(&[])];
-            if let Some(mid) = first {
-                steps.push(
-                    StepDef::point("prompt.arc.mid_start")
-                        .from(mid)
-                        .offering(&[]),
-                );
-                if let Some(start) = cx.values.get(1).and_then(Value::point) {
-                    steps.push(
-                        StepDef::point("prompt.arc.mid_end")
-                            .from(start)
-                            .offering(&[]),
-                    );
-                }
-            }
-            return steps;
+            return three_in_turn(
+                cx,
+                [
+                    "prompt.arc.midpoint",
+                    "prompt.arc.mid_start",
+                    "prompt.arc.mid_end",
+                ],
+            );
         }
         if cx.mode == Some(START_POINT) {
             let mut steps = vec![StepDef::point("prompt.arc.start_first").offering(&[])];
