@@ -32,3 +32,24 @@ places it at its own scale.
 ## Not in this draft
 
 Nested callouts, callouts on sections that are not plans, and the mark's own styles.
+
+## Status and waits (27 December 2026)
+
+Done (not compiled): the view's own plane (`set_view_frame`, `to_plane`, `from_plane`); the `Callout` command
+(two corners, a saved view `Detail N` cropped to the box, the mark as one group named `Detail N`); the crop set
+after the save.
+
+Still to do, in the coordinator's order:
+1. **A stable link from the mark to its view.** A name is not a link. It needs an id on the saved view, and a
+   record of that id on the mark's group, as section lines keep theirs. This adds a field to `SavedView`, which
+   every literal site must fill in (named views, the camera, tests), so it is a change to make with the lane.
+2. **One undo for the mark, the view and the crop**, proven by a test: one undo, then redo, all three back with
+   the same crop.
+3. **Moving or resizing the box changes the crop in the same undo step**, through the document's change path, not
+   an app hook. Deleting the mark keeps the view.
+
+Waits:
+- **Sheet number in the mark:** the sheet is the first one with a detail that shows this view. In main a detail
+  does not know its view, so this waits for the layouts branches.
+- **The scale (five times by default):** waits for the scale field on the layouts branches, so it is not added
+  here.
