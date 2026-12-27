@@ -9,7 +9,7 @@
 //! The door belongs to its wall (#988): move the wall and the door goes with it; move the door and
 //! it slides along its wall. Other door types wait for a type library (spec §2).
 
-use super::opening::aligned_distance;
+use super::opening::{aligned_distance, base_mm};
 use super::opening_check::check_opening;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
@@ -273,9 +273,6 @@ fn from_curve(
     unit: f64,
 ) -> Result<(OpoObject, Host, DoorSize, bool), &'static str> {
     let outline = curve_outline(cx, points, unit)?;
-    if (outline.low - outline.floor).abs() * unit > 0.5 {
-        return Err("not on the floor");
-    }
     if outline.round && !outline.rectangle {
         return Err("round is not a door shape");
     }
@@ -283,6 +280,11 @@ fn from_curve(
     size.width = Some(outline.width * unit);
     size.height = Some(outline.height * unit);
     let host = host_at(cx, outline.at, None, &size).ok_or("no wall near it")?;
+    // Its foot is on the wall's floor, or on its base, which the door builder lifts it to.
+    let above = (outline.low - outline.floor) * unit;
+    if above.abs() > 0.5 && (above - base_mm(cx, host.wall)).abs() > 0.5 {
+        return Err("not on the floor");
+    }
     let mut door = OpoObject::new(DOOR_TYPE).hosted(host);
     door.values = size.values();
     Ok((door, host, size, !outline.rectangle))
@@ -690,6 +692,18 @@ mod from_curves_tests {
         let curve = upright(&mut doc, 1000.0, 1900.0, 3000.0, 5100.0);
         from_curves(&mut doc, &[curve]);
         assert_eq!(doors(&doc).len(), 1, "one door on the floor above");
+    }
+
+    #[test]
+    fn an_upright_curve_on_the_wall_base_is_a_door_lifted_to_it() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["wall", "baseoffset", "500", "0,0", "5000,0", ""],
+        );
+        let curve = upright(&mut doc, 1000.0, 1900.0, 500.0, 2600.0);
+        from_curves(&mut doc, &[curve]);
+        assert_eq!(doors(&doc).len(), 1, "one door on the wall's base");
     }
 
     #[test]
