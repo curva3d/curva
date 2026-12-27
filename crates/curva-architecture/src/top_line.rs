@@ -4,6 +4,9 @@
 //! check/curtain-extend (the solver and its follow-up fixes, commits 640e922c5, 22481e8c9,
 //! 3301545fe, f2cca7c76, cb24a21f2), with the object-level helpers left out.
 
+//! Not yet wired: nothing calls `top_line_under` or reads a wall's `follows` yet; the wall's
+//! `top_line` value is written by the commands commit, after this one.
+
 use crate::convert::MM;
 use curva_kernel::{Body, Curve, Point};
 
@@ -52,7 +55,15 @@ fn vertices(curve: &Curve) -> (Vec<Point>, bool) {
             }
             (points, closed)
         }
-        _ => (sampled(curve), true),
+        // A curve sampled as it is: closed only when its last point is its first, as a compound is.
+        _ => {
+            let mut points = sampled(curve);
+            let closed = points.len() > 2 && gap(points[0], points[points.len() - 1]) <= TOLERANCE;
+            if closed {
+                points.pop();
+            }
+            (points, closed)
+        }
     }
 }
 
@@ -118,7 +129,7 @@ pub fn top_line_under(solids: &[Body], a: Point, b: Point, own: f64) -> Option<V
         let mid = (b0 + b1) / 2.0;
         let lowest = pieces
             .iter()
-            .filter(|p| p.s0 <= mid && mid <= p.s1)
+            .filter(|p| p.s0 <= mid && mid <= p.s1 && p.at(mid) > a[2] + TOLERANCE)
             .min_by(|p, q| p.at(mid).total_cmp(&q.at(mid)));
         let height = |s: f64| match lowest {
             Some(p) => (p.at(s) - a[2]).max(0.0),
@@ -314,5 +325,55 @@ mod tests {
             .expect("a line");
         assert!((height_at(&line, 500.0) - 2700.0).abs() < 1.0, "{line:?}");
         assert!((height_at(&line, 7500.0) - 2700.0).abs() < 1.0, "{line:?}");
+    }
+}
+
+#[cfg(test)]
+mod base_and_arc_tests {
+    use super::*;
+
+    /// A slab over x 0..`to`, y -500..500, its underside at `z`, 300 mm thick.
+    fn slab(to: f64, z: f64) -> Body {
+        Body::cuboid([-1000.0, -500.0, z], [to + 1000.0, 1000.0, 300.0]).unwrap()
+    }
+
+    /// The height of the top line at `s` mm along the wall, in mm, from its straight pieces.
+    fn height_at(line: &[Point], s: f64) -> f64 {
+        line.windows(2)
+            .find(|w| w[0][0] * MM <= s && s <= w[1][0] * MM && w[1][0] > w[0][0])
+            .map(|w| {
+                let t = (s / MM - w[0][0]) / (w[1][0] - w[0][0]);
+                (w[0][1] + t * (w[1][1] - w[0][1])) * MM
+            })
+            .expect("the line covers s")
+    }
+
+    #[test]
+    fn a_ground_slab_under_the_base_does_not_set_the_top_to_zero() {
+        // A ground slab from -300 to 0 mm, under a wall standing at 0, and a roof's underside at
+        // 3000 mm over the same wall: the roof is the top, not the ground.
+        let solids = [slab(5000.0, -300.0), slab(5000.0, 3000.0)];
+        let line =
+            top_line_under(&solids, [0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], 2700.0).expect("a line");
+        assert!((height_at(&line, 2000.0) - 3000.0).abs() < 1.0, "{line:?}");
+    }
+
+    #[test]
+    fn an_open_arc_is_not_closed_by_a_chord() {
+        // A quarter arc, open: its last point is not its first, so no chord back is added.
+        let arc = Curve::arc(
+            [0.0, 0.0, 0.0],
+            [1000.0, 0.0, 0.0],
+            [0.0, 1000.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+        )
+        .expect("an arc");
+        let (points, closed) = vertices(&arc);
+        assert!(!closed, "{points:?}");
+        assert!(
+            gap(points[0], points[points.len() - 1]) > TOLERANCE,
+            "{points:?}"
+        );
     }
 }
