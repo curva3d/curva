@@ -27,6 +27,8 @@ const WIDE: f64 = 180.0;
 const TALL: f64 = 36.0;
 /// The option that places a block from the model instead of the built-in one.
 const BLOCK: &str = "Block";
+/// The option that sets the office block new sheets get as their title block.
+const DEFAULT: &str = "Default";
 
 /// The field showing the sheet's main detail's scale, or "-" when it has none.
 fn scale_field(doc: &Document, layout: &curva_document::layouts::Layout, ansi: bool) -> String {
@@ -105,6 +107,8 @@ pub struct TitleBlock {
     block: Option<String>,
     /// Whether the next answer is the name of that block.
     naming: bool,
+    /// Whether the next answer is the office block new sheets get, or empty for the built-in one.
+    default_naming: bool,
 }
 
 /// The project number and the sheet number, in the cells beside the project and the file.
@@ -226,8 +230,29 @@ impl Command for TitleBlock {
             return Step::Failed(Message::new("error.sheet_only"));
         };
         match answer {
+            Some(Answer::Option(DEFAULT)) => {
+                self.default_naming = true;
+                Step::Ask(Request {
+                    allow_empty: true,
+                    ..Request::new("prompt.titleblock.default", Kind::Path)
+                })
+            }
+            Some(Answer::Path(name)) if self.default_naming => {
+                self.default_naming = false;
+                let name = name.trim().to_owned();
+                if doc.definition_named(&name).is_none() {
+                    return Step::Failed(Message::with("error.titleblock_no_block", vec![name]));
+                }
+                doc.set_default_title_block(Some(name.clone()));
+                Step::Done(Some(Message::with("done.titleblock_default", vec![name])))
+            }
+            Some(Answer::Empty) if self.default_naming => {
+                self.default_naming = false;
+                doc.set_default_title_block(None);
+                Step::Done(Some(Message::new("done.titleblock_default_cleared")))
+            }
             None => Step::Ask(Request {
-                options: vec![BLOCK],
+                options: vec![BLOCK, DEFAULT],
                 ..Request::new("prompt.titleblock.place", Kind::Point)
             }),
             Some(Answer::Option(BLOCK)) => {
@@ -285,6 +310,21 @@ fn add_placed(doc: &mut Document, placed: Placed) {
     }
     ids.push(doc.add_annotation(Annotation::Table(placed.table)));
     doc.group(&ids);
+}
+
+/// Places the office's own block as `layout`'s title block, its base point at the lower right corner inside the
+/// margins, grouped. False when the block is not in the model, and nothing is placed.
+pub(crate) fn add_default_block(doc: &mut Document, layout: u64, name: &str) -> bool {
+    if doc.definition_named(name).is_none() {
+        return false;
+    }
+    let [w, _] = doc.layout(layout).map_or([0.0, 0.0], |l| l.size);
+    let [_, right, bottom, _] = doc.sheet_margins(layout);
+    let Some(ids) = place_block(doc, name, [w - right, bottom]) else {
+        return false;
+    };
+    doc.group(&ids);
+    true
 }
 
 /// The standard border and title block on `layout`, which is the open sheet, with what
@@ -678,14 +718,14 @@ mod tests {
 }
 
 #[cfg(test)]
-mod block_tests {
+pub(crate) mod block_tests {
     use super::texts;
     use crate::commands::run;
     use curva_document::Document;
     use curva_document::annotation::{Annotation, Text, TextAlign};
 
     /// A sheet with one block named Frame: a line of text with three fields in it.
-    fn sheet_with_frame() -> (Document, u64) {
+    pub(crate) fn sheet_with_frame() -> (Document, u64) {
         let mut doc = Document::default();
         run(&mut doc, &["Layout", "", "0", ""]);
         let sheet = doc.layouts()[0].id;
@@ -721,5 +761,25 @@ mod block_tests {
         let before = texts(&doc).len();
         run(&mut doc, &["TitleBlock", "Block", "Nope"]);
         assert_eq!(texts(&doc).len(), before);
+    }
+}
+
+#[cfg(test)]
+mod default_block_tests {
+    use super::{block_tests::sheet_with_frame, texts};
+    use crate::commands::run;
+
+    #[test]
+    fn a_new_sheet_takes_the_office_block_when_set_and_the_built_in_one_when_it_is_missing() {
+        let (mut doc, _sheet) = sheet_with_frame();
+        run(&mut doc, &["TitleBlock", "Default", "Frame"]);
+        assert_eq!(doc.default_title_block(), Some("Frame"));
+        run(&mut doc, &["Layout", "TitleBlock", "", "0", ""]);
+        assert!(texts(&doc).contains(
+            &"%<DocumentText(\"Project\")>% | %<LayoutUserText(\"Number\")>% | -".to_owned()
+        ));
+        doc.set_default_title_block(Some("Gone".to_owned()));
+        run(&mut doc, &["Layout", "TitleBlock", "", "0", ""]);
+        assert!(texts(&doc).contains(&"%<LayoutUserText(\"Number\")>%".to_owned()));
     }
 }

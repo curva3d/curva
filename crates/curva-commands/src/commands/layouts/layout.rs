@@ -161,13 +161,28 @@ impl Layout {
         doc.set_layout_text(id, NUMBER, &number);
         doc.set_space(Some(id));
         add_details(doc, id, details);
+        let mut missing = None;
         if self.title_block {
-            super::title_block::add_standard(doc, id);
+            match doc.default_title_block().map(str::to_owned) {
+                Some(block) => {
+                    if !super::title_block::add_default_block(doc, id, &block) {
+                        super::title_block::add_standard(doc, id);
+                        missing = Some(block);
+                    }
+                }
+                None => super::title_block::add_standard(doc, id),
+            }
         }
-        Step::Done(Some(Message::with(
-            "done.layout",
-            vec![paper.name.to_owned()],
-        )))
+        match missing {
+            Some(block) => Step::Done(Some(Message::with(
+                "done.layout_block_missing",
+                vec![paper.name.to_owned(), block],
+            ))),
+            None => Step::Done(Some(Message::with(
+                "done.layout",
+                vec![paper.name.to_owned()],
+            ))),
+        }
     }
 }
 
