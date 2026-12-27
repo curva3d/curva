@@ -23,6 +23,40 @@ const APPARENT_INTERSECTIONS: &str = "ApparentIntersections";
 const LINE: &str = "Line";
 /// Two line points closer than this are one point, so there is no line.
 const DISTINCT: f64 = 1e-9;
+/// How far from a wall's path (its centre line, in the model's unit) a click still hits the wall:
+/// about half the thickness of most walls.
+const WALL_REACH: f64 = 150.0;
+
+/// Whether `at` is within [`WALL_REACH`] of a wall's path: a wall is an OPO object not hosted in
+/// another, and its path is the points it was drawn through.
+fn wall_under(doc: &Document, at: Point) -> bool {
+    doc.state().objects.iter().any(|object| {
+        let Shape::Opo(opo) = &object.shape else {
+            return false;
+        };
+        if opo.host.is_some() {
+            return false;
+        }
+        let Some(path) = opo.inputs.get(curva_document::opo::PATH) else {
+            return false;
+        };
+        path.windows(2)
+            .any(|segment| segment_gap(segment[0], segment[1], at) <= WALL_REACH)
+    })
+}
+
+/// The distance from `at` to the segment from `a` to `b`.
+fn segment_gap(a: Point, b: Point, at: Point) -> f64 {
+    let ab = sub(b, a);
+    let length_squared = dot(ab, ab);
+    let t = if length_squared > 0.0 {
+        (dot(sub(at, a), ab) / length_squared).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let nearest = [a[0] + t * ab[0], a[1] + t * ab[1], a[2] + t * ab[2]];
+    gap(nearest, at)
+}
 
 /// How many answers come before the parts: the two points of a `Line` cutter, or the cutters.
 fn first_part(cx: &Context<'_>) -> usize {
@@ -260,11 +294,26 @@ impl Recipe for Trim {
                         .and_then(Value::point)
                         .is_some_and(|a| gap(a, *at) > DISTINCT)
             }
+            // A wall clicked here is taken on, so `check` can say why it is not trimmed.
             Some(Value::Point(at)) if cx.values.len() > first_part(cx) => {
-                matches!(self.cut_under(cx, cx.doc, *at), Ok(Some(_)))
+                matches!(self.cut_under(cx, cx.doc, *at), Ok(Some(_))) || wall_under(cx.doc, *at)
             }
             Some(Value::Objects(_) | Value::Empty) => true,
             _ => false,
+        }
+    }
+
+    /// A wall clicked at the part step is refused with a message, not asked again silently.
+    fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        match cx.values.last() {
+            Some(Value::Point(at))
+                if cx.values.len() > first_part(cx)
+                    && !matches!(self.cut_under(cx, cx.doc, *at), Ok(Some(_)))
+                    && wall_under(cx.doc, *at) =>
+            {
+                Err(Message::new("error.walls_not_split"))
+            }
+            _ => Ok(()),
         }
     }
 
@@ -391,6 +440,25 @@ mod tests {
         processor.click(&mut doc, [50.0, 50.0, 0.0]);
         assert!((length_of_all(&doc) - 20.0).abs() < 1e-9);
         assert!(processor.is_running());
+    }
+
+    #[test]
+    fn a_wall_clicked_at_the_part_step_is_refused_with_a_message() {
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let cutter = doc.add(Curve::line([3.0, -5.0, 0.0], [3.0, 5.0, 0.0]).unwrap());
+        let mut walls = Processor::default();
+        for step in ["wall", "height", "3000", "0,20", "10,20", ""] {
+            walls.submit(&mut doc, step);
+        }
+        let count = doc.state().objects.len();
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [8.0, 20.0, 0.0]);
+        assert!(!processor.is_running());
+        assert!(processor.log().last().unwrap().contains("cannot be split"));
+        assert_eq!(doc.state().objects.len(), count);
     }
 
     #[test]
