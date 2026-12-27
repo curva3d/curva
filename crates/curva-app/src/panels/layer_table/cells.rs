@@ -112,9 +112,7 @@ impl Curva {
         let mut colour = layer.print_colour.unwrap_or(layer.colour);
         let follows = layer.print_colour.is_none();
         if ui_kit::faint_if(ui, follows, |ui| ui_kit::cell_colour(ui, &mut colour)) {
-            for id in self.picked_with(layer.id) {
-                self.doc.set_layer_print_colour(id, Some(colour));
-            }
+            self.change_layers(layer.id, |doc, id| doc.set_layer_print_colour(id, Some(colour)));
         }
         let same = self
             .text
