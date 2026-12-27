@@ -1431,12 +1431,27 @@ fn changed_one_by_one(
         .count();
     let light = cx.previewing && bodies > MOST_GHOSTED_BODIES;
     for (object, change) in each {
+        // Hidden objects and those on locked layers never move. A copy of one is still made.
+        if !copy && (object.hidden || cx.doc.state().layer_locked(object.layer)) {
+            continue;
+        }
         if light && object.shape.body().is_some() {
             made.guides
                 .extend(object.shape.outlines().iter().map(|c| change.curve(c)));
             continue;
         }
-        let shape = change.shape(&object.shape);
+        let mut shape = change.shape(&object.shape);
+        // A wall that reaches the storey above keeps its height, which the storeys give; only its
+        // path scales.
+        if let (curva_document::Shape::Opo(before), curva_document::Shape::Opo(after)) =
+            (&object.shape, &mut shape)
+            && before.level.is_some_and(|level| level.reaches_above)
+            && let Some(height) = before.values.get("unconnected_height")
+        {
+            after
+                .values
+                .insert("unconnected_height".to_owned(), height.clone());
+        }
         if copy {
             made.derived.push(crate::recipe::Derived {
                 shape,
