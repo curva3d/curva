@@ -143,6 +143,40 @@ jobs:
             VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json LIBGL_ALWAYS_SOFTWARE=1 \
             target/ci/curva-app --ui-checks "$RUNNER_TEMP/smoke" --check smoke
 
+      - name: Window checks (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # Curva's window checks, one after another on a virtual display with Mesa's software
+          # renderer. Each prints a line "DONE <name>: N passed, M failed"; a check that fails, or
+          # a panic, is named in the log and the summary, and its pictures are kept as an artifact.
+          W="$RUNNER_TEMP/window"
+          mkdir -p "$W"
+          : > "$W/failed.txt"
+          for c in layouts closing typing panels architecture previews command-bar; do
+            mkdir -p "$W/$c"
+            timeout 170 xvfb-run -a -s "-screen 0 1280x800x24" env \
+              VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json LIBGL_ALWAYS_SOFTWARE=1 \
+              target/ci/curva-app --ui-checks "$W/$c" --check "$c" > "$W/$c/log.txt" 2>&1
+            code=$?
+            result=$(grep -o 'DONE .*' "$W/$c/log.txt" | tail -1)
+            if [ "$code" -ne 0 ] || ! echo "$result" | grep -q ' 0 failed'; then
+              echo "WINDOW CHECK FAILED: $c (exit $code): ${result:-no result line}" | tee -a "$W/failed.txt"
+            else
+              echo "$result"
+            fi
+          done
+          if [ -s "$W/failed.txt" ]; then
+            cat "$W/failed.txt" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Keep the window check pictures when a check fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: window-check-pictures
+          path: ${{ runner.temp }}/window
+          if-no-files-found: ignore
+
       - name: Tests
         run: cargo nextest run --locked --cargo-profile ci --profile ci
       - name: Same tests as cargo test
