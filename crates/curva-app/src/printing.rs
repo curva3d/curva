@@ -41,16 +41,7 @@ impl Curva {
         }
         // A sheet or a paper with no size cannot be drawn to: the print is refused with the reason
         // rather than fitting every page to nothing.
-        let sizeless = drawings
-            .iter()
-            .find(|(_, drawing, _)| !has_size(drawing.page.size))
-            .map(|(name, _, _)| format!("the sheet {name}"))
-            .or_else(|| {
-                job.output
-                    .paper
-                    .filter(|paper| !has_size(paper.size))
-                    .map(|paper| format!("the paper {}", paper.name))
-            });
+        let sizeless = sizeless_reason(&drawings, &job.output);
         if let Some(what) = sizeless {
             let line = self
                 .text
@@ -58,13 +49,7 @@ impl Curva {
             self.processor.note(line);
             return;
         }
-        let mut unhatched: Vec<String> = drawings
-            .iter()
-            .flat_map(|(_, drawing, _)| drawing.unhatched.iter().cloned())
-            .collect();
-        unhatched.sort();
-        unhatched.dedup();
-        self.notice_unhatched(&unhatched);
+        self.notice_unhatched(&unhatched_of(&drawings));
         let names: Vec<String> = drawings.iter().map(|(name, _, _)| name.clone()).collect();
         let pages = self.fitted_pages(drawings, job.output);
         let info = self.doc.page_info();
@@ -383,6 +368,35 @@ pub(crate) fn print_colour(
         JobColour::Grey => PrintColour::Grey,
         JobColour::Black => PrintColour::Black,
     }
+}
+
+/// The hatches the sheets could not draw, each named once, in order.
+fn unhatched_of(drawings: &[(String, curva_viewport::print::LayoutDrawing, bool)]) -> Vec<String> {
+    let mut unhatched: Vec<String> = drawings
+        .iter()
+        .flat_map(|(_, drawing, _)| drawing.unhatched.iter().cloned())
+        .collect();
+    unhatched.sort();
+    unhatched.dedup();
+    unhatched
+}
+
+/// The sheet or paper with no size, if one is, named as the message says it.
+fn sizeless_reason(
+    drawings: &[(String, curva_viewport::print::LayoutDrawing, bool)],
+    output: &curva_commands::PrintOutput,
+) -> Option<String> {
+    drawings
+        .iter()
+        .find(|(_, drawing, _)| !has_size(drawing.page.size))
+        .map(|(name, _, _)| format!("the sheet {name}"))
+        .or_else(|| {
+            output
+                .paper
+                .as_ref()
+                .filter(|paper| !has_size(paper.size))
+                .map(|paper| format!("the paper {}", paper.name))
+        })
 }
 
 /// Whether a sheet or paper has a size to draw to: both sides above zero and finite.

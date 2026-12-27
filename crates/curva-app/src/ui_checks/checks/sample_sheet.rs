@@ -184,19 +184,8 @@ fn write_outputs(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<St
         )
         .ok_or("a sheet has no page")?;
         if number == 0 {
-            let mut text = String::new();
-            for mark in &drawing.page.marks {
-                if let curva_document::drawing::Mark::Line {
-                    points,
-                    closed,
-                    width,
-                    ..
-                } = mark
-                {
-                    text.push_str(&format!("{closed} {width:.3} {points:?}\n"));
-                }
-            }
-            std::fs::write(run.folder.join("marks-1-100.txt"), text).map_err(debug_text)?;
+            std::fs::write(run.folder.join("marks-1-100.txt"), marks_listing(&drawing))
+                .map_err(debug_text)?;
         }
         let bytes = page_png(&drawing.page, DPI)?;
         std::fs::write(
@@ -220,6 +209,23 @@ fn write_outputs(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<St
     std::fs::write(run.folder.join("objects.txt"), listing).map_err(debug_text)?;
     curva_formats::write_3dm(&c.doc, &run.folder.join("sample-sheet.3dm"))?;
     verdict(true, format!("{} pictures", sheets.len()))
+}
+
+/// The line marks of a sheet, one per line: whether closed, the width and the points.
+fn marks_listing(drawing: &LayoutDrawing) -> String {
+    let mut text = String::new();
+    for mark in &drawing.page.marks {
+        if let curva_document::drawing::Mark::Line {
+            points,
+            closed,
+            width,
+            ..
+        } = mark
+        {
+            text.push_str(&format!("{closed} {width:.3} {points:?}\n"));
+        }
+    }
+    text
 }
 
 fn written(_c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {

@@ -680,12 +680,21 @@ mod numbers_tests {
     }
 
     #[test]
-    fn a_selected_window_in_a_six_metre_wall_gets_its_four_numbers() {
+    fn a_selected_window_in_a_six_metre_wall_gets_its_five_numbers() {
         let (doc, _, window) = wall_and_window();
         // 0.1 px/mm: the window's height is 210 px, well past the 80 px it needs.
         let numbers = opening_numbers(&doc, window, &view(0.1));
         let parts: Vec<Part> = numbers.iter().map(|n| n.part).collect();
-        assert_eq!(parts, vec![Part::Width, Part::Start, Part::End, Part::Sill]);
+        assert_eq!(
+            parts,
+            vec![
+                Part::Width,
+                Part::Start,
+                Part::End,
+                Part::Sill,
+                Part::Height
+            ]
+        );
         let width = numbers
             .iter()
             .find(|n| n.part == Part::Width)
@@ -722,6 +731,21 @@ mod numbers_tests {
         door.values.insert("nominal_height".to_owned(), json!(2.1));
         let door = doc.add_opo(door);
         let parts: Vec<Part> = opening_numbers(&doc, door, &view(0.1))
+            .iter()
+            .map(|n| n.part)
+            .collect();
+        assert_eq!(
+            parts,
+            vec![Part::Width, Part::Start, Part::End, Part::Height]
+        );
+    }
+
+    /// Seen straight from above, the sill and the height have no length on the screen, so they do not show.
+    #[test]
+    fn from_above_the_sill_and_height_do_not_show() {
+        let (doc, _, window) = wall_and_window();
+        let from_above = |p: Point| Some(egui::pos2((p[0] as f32) * 0.1, (p[1] as f32) * 0.1));
+        let parts: Vec<Part> = opening_numbers(&doc, window, &from_above)
             .iter()
             .map(|n| n.part)
             .collect();

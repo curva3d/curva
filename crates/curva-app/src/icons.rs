@@ -10,6 +10,7 @@ use eframe::egui::{self, Color32, Pos2, Stroke, epaint};
 
 mod architecture;
 mod curves;
+mod curves_late;
 mod documentation;
 mod editing;
 mod files;
@@ -370,9 +371,9 @@ fn draw(pen: &Pen<'_>, name: &str) -> bool {
         curves::curves_6,
         curves::curves_7,
         curves::curves_8,
-        curves::curves_9,
-        curves::curves_10,
-        curves::curves_11,
+        curves_late::curves_9,
+        curves_late::curves_10,
+        curves_late::curves_11,
         surfaces::surfaces_1,
         surfaces::surfaces_2,
         surfaces::surfaces_3,
