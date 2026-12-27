@@ -493,7 +493,6 @@ fn current_run(values: &[Value]) -> Vec<Point> {
     run
 }
 
-/// Each railing's points, split at the Enter that closed it; a railing with fewer than two is left out.
 /// Each railing's path, split at the Enter that closed it, with that Enter's index.
 fn runs_of(values: &[Value]) -> Vec<(Vec<Point>, Option<usize>)> {
     let mut runs: Vec<(Vec<Point>, Option<usize>)> = vec![(Vec::new(), None)];
@@ -544,7 +543,12 @@ mod tests {
         let made = railings(&doc);
         assert_eq!(made.len(), 1);
         assert_eq!(made[0].inputs["path"].len(), 3);
-        assert!(made[0].values.is_empty(), "{:?}", made[0].values);
+        // Only the toggles and the posts and rails are kept: no size the person did not type.
+        assert!(
+            !made[0].values.contains_key("height"),
+            "{:?}",
+            made[0].values
+        );
         assert!(made[0].built.is_some());
     }
 
