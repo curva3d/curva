@@ -2,6 +2,7 @@
 //! so the command line, viewport clicks and, later, scripts and agents all drive it the same way.
 
 pub mod commands;
+pub mod macro_text;
 mod processor;
 pub mod recipe;
 mod repairing;
