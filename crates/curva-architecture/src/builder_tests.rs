@@ -1410,6 +1410,40 @@ fn a_flipped_doors_plan_is_the_mirror_of_the_unflipped_plan() {
     }
 }
 
+#[test]
+fn a_saved_file_with_flipped_doors_draws_them_where_they_were_after_it_opens() {
+    // The flips are saved with the door's host, and the copy is built again when the file opens:
+    // the reopened door must stand where the saved one stood, flipped the same way.
+    let (doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host {
+            hinge_flipped: true,
+            swing_flipped: true,
+            ..Host::new(0, 3500.0)
+        }],
+    );
+    let before = bounds(&solids(&doc, doors[0]));
+    let path = std::env::temp_dir().join(format!("curva-flip-{}.curva", std::process::id()));
+    doc.write_copy(&path).expect("save");
+    let mut opened = Document::open(&path).expect("open");
+    let _ = std::fs::remove_file(&path);
+    opened.set_opo_builder(Some(rebuild));
+    opened.refresh_history();
+    let after = bounds(&solids(&opened, doors[0]));
+    for k in 0..3 {
+        assert!(
+            (before.0[k] - after.0[k]).abs() < 1.0,
+            "axis {k} {before:?} {after:?}"
+        );
+        assert!(
+            (before.1[k] - after.1[k]).abs() < 1.0,
+            "axis {k} {before:?} {after:?}"
+        );
+    }
+}
+
 /// A window in the first wall, at `distance` in the model's unit: its middle is that distance.
 fn window_middle_along_wall(unit: Unit, path: Vec<Point>, distance: f64) -> f64 {
     use crate::windows::WINDOW_TYPE;
