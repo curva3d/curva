@@ -918,7 +918,7 @@ mod tests {
         doc.refresh_history();
 
         let keep = |_: &[[f64; 3]]| true;
-        let view = Viewpoint::plan(0.0);
+        let view = Viewpoint::plan(1200.0);
         let mut keeper: ShapeKeeper<(u128, Option<Placed>)> = ShapeKeeper::new(1000.0);
         // Checks the kept plan against the full one, object by object, after the current state.
         let check =
