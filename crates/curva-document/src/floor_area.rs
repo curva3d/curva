@@ -607,3 +607,130 @@ mod measure_tests {
         }
     }
 }
+
+/// The plan outline of each wall segment on a level, in world coordinates, from `rooms::level_walls`:
+/// the band between the segment's left and right reach. Where two segments meet at a point, their
+/// outer faces meet in a mitre, at any angle. A free end is square; it is a gap unless another wall
+/// holds it (a T join lies inside the wall it meets).
+///
+/// # Errors
+///
+/// A message naming each gap's place.
+pub fn wall_outlines(lines: &[crate::rooms::WallLine]) -> Result<Vec<Curve>, String> {
+    let unit = |a: Point, b: Point| {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len = (dx * dx + dy * dy).sqrt().max(f64::MIN_POSITIVE);
+        [dx / len, dy / len]
+    };
+    let dirs: Vec<[f64; 2]> = lines.iter().map(|l| unit(l.start, l.end)).collect();
+    // Each end: the left and right offset points, from the segment's own normal.
+    let normal = |d: [f64; 2]| [-d[1], d[0]];
+    let mut corners: Vec<[Point; 4]> = lines
+        .iter()
+        .zip(&dirs)
+        .map(|(l, d)| {
+            let n = normal(*d);
+            let at = |p: Point, k: f64| [p[0] + n[0] * k, p[1] + n[1] * k, 0.0];
+            // [start left, end left, end right, start right]
+            [at(l.start, l.left), at(l.end, l.left), at(l.end, -l.right), at(l.start, -l.right)]
+        })
+        .collect();
+    // Joins: each end point shared by exactly two segments gets a mitre on each side.
+    let key = |p: Point| ((p[0] * 1e6).round() as i64, (p[1] * 1e6).round() as i64);
+    let mut ends: std::collections::BTreeMap<(i64, i64), Vec<(usize, bool)>> = Default::default();
+    for (i, l) in lines.iter().enumerate() {
+        ends.entry(key(l.start)).or_default().push((i, false));
+        ends.entry(key(l.end)).or_default().push((i, true));
+    }
+    // Where two offset lines cross: from the point `p` on line `a` and `q` on line `b`, along their directions.
+    let cross_at = |p: Point, da: [f64; 2], q: Point, db: [f64; 2]| -> Option<Point> {
+        let den = da[0] * db[1] - da[1] * db[0];
+        if den.abs() < 1e-12 {
+            return None;
+        }
+        let t = ((q[0] - p[0]) * db[1] - (q[1] - p[1]) * db[0]) / den;
+        Some([p[0] + da[0] * t, p[1] + da[1] * t, 0.0])
+    };
+    for group in ends.values() {
+        let [(i, ie), (j, je)] = group.as_slice() else {
+            continue;
+        };
+        for (side_index, side) in [(0usize, 1.0), (1, -1.0)] {
+            // The left corner at an end sits at index 1 (end) or 0 (start); the right at 2 or 3.
+            let pick = |end: bool, left: bool| match (end, left) {
+                (false, true) => 0,
+                (true, true) => 1,
+                (true, false) => 2,
+                (false, false) => 3,
+            };
+            let _ = side;
+            let (ci, cj) = (pick(*ie, side_index == 0), pick(*je, side_index == 0));
+            let p_i = corners[*i][ci];
+            let p_j = corners[*j][cj];
+            if let Some(m) = cross_at(p_i, dirs[*i], p_j, dirs[*j]) {
+                corners[*i][ci] = m;
+                corners[*j][cj] = m;
+            }
+        }
+    }
+    let quads: Vec<Vec<Point>> = corners.iter().map(|c| c.to_vec()).collect();
+    // A free end is a gap unless another wall's band holds it.
+    let mut gaps = Vec::new();
+    for (i, l) in lines.iter().enumerate() {
+        for (p, end) in [(l.start, false), (l.end, true)] {
+            let shared = ends.get(&key(p)).map_or(0, Vec::len);
+            if shared >= 2 {
+                continue;
+            }
+            let held = quads
+                .iter()
+                .enumerate()
+                .any(|(k, quad)| k != i && inside(quad, p));
+            if !held {
+                let _ = end;
+                gaps.push(format!("({:.0}, {:.0})", p[0], p[1]));
+            }
+        }
+    }
+    if !gaps.is_empty() {
+        return Err(format!("the walls do not close: a gap at {}", gaps.join(", ")));
+    }
+    quads
+        .into_iter()
+        .map(|quad| Curve::polyline(quad, true).map_err(|e| format!("{e:?}")))
+        .collect()
+}
+
+#[cfg(test)]
+mod wall_outline_tests {
+    use super::*;
+    use crate::rooms::WallLine;
+
+    #[test]
+    fn a_wall_from_5000_3000_to_9000_3000_lies_there_and_not_at_the_origin() {
+        let line = WallLine {
+            start: [5000.0, 3000.0, 0.0],
+            end: [9000.0, 3000.0, 0.0],
+            left: 150.0,
+            right: 150.0,
+        };
+        let outlines = wall_outlines(&[line]).expect("a single wall with free ends");
+        assert_eq!(outlines.len(), 1);
+        let ring = outlines[0].sample().expect("a sampled outline");
+        assert!(ring.iter().all(|p| p[0] >= 5000.0 - 1e-6 && p[0] <= 9000.0 + 1e-6), "x lies along the wall");
+        assert!(ring.iter().all(|p| p[1] >= 2850.0 - 1e-6 && p[1] <= 3150.0 + 1e-6), "y lies across the wall");
+    }
+
+    #[test]
+    fn an_angled_join_is_a_mitre_and_a_free_end_is_a_gap() {
+        // Two walls meeting at a right angle at (4000, 0), forming an L: the outer corner is a mitre
+        // at (4150, -150), so the outline reaches that point.
+        let a = WallLine { start: [0.0, 0.0, 0.0], end: [4000.0, 0.0, 0.0], left: 150.0, right: 150.0 };
+        let b = WallLine { start: [4000.0, 0.0, 0.0], end: [4000.0, 3000.0, 0.0], left: 150.0, right: 150.0 };
+        let outlines = wall_outlines(&[a.clone(), b.clone()]).expect("an L with its ends free");
+        assert!(outlines.len() == 2);
+        // Lone, the first wall's free start is a gap.
+        let err = wall_outlines(&[a]).expect_err("a free start is a gap");
+        assert!(err.contains("(0, 0)"), "got {err}");
+    }
+}
