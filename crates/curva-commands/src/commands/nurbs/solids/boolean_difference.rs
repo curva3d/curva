@@ -52,19 +52,10 @@ impl Recipe for BooleanDifference {
         let mut made = Made::default();
         for (id, body) in bodies_of(cx.doc, from) {
             let boxed = body.bounds().map_err(|e| failed(&e))?;
-            let mut left = Some(body);
-            // A cutter whose box does not touch this solid's box cannot change it, so it is
-            // not run at all.
-            for group in &cutters {
-                let Some(current) = left.take() else { break };
-                left = if touch(&boxed, &group.boxed) {
-                    current
-                        .combined(&group.body, Combine::Difference)
-                        .map_err(|e| failed(&e))?
-                } else {
-                    Some(current)
-                };
-            }
+            let left = match cut_through_grid(&boxed, &body, &cutters).map_err(|e| failed(&e))? {
+                Some(done) => Some(done),
+                None => cut_in_turn(body, &boxed, &cutters).map_err(|e| failed(&e))?,
+            };
             // A solid cut away entirely is gone, as in Rhino.
             made.derived.extend(left.map(|body| Derived {
                 shape: Shape::Body(body),
@@ -95,6 +86,71 @@ impl Recipe for BooleanDifference {
         ));
         Ok(made)
     }
+}
+
+/// From this many touching cutters on one solid, the solid is cut through a grid instead.
+const GRID_FROM: usize = 16;
+/// About this many cutters per grid cell.
+const PER_CELL: usize = 12;
+
+/// Cuts `body` by each cutter that touches its box, in turn. A cutter whose box misses the box
+/// cannot change the solid, so it is not run at all.
+fn cut_in_turn(body: Body, boxed: &Boxed, cutters: &[Group]) -> Result<Option<Body>, KernelError> {
+    let mut left = Some(body);
+    for group in cutters {
+        let Some(current) = left.take() else { break };
+        left = if touch(boxed, &group.boxed) {
+            current.combined(&group.body, Combine::Difference)?
+        } else {
+            Some(current)
+        };
+    }
+    Ok(left)
+}
+
+/// Cuts `body` through a grid of cells over its box: each cell's part is cut by the cutters that
+/// touch that cell, and the parts are joined back. Each cut then runs on a small part rather
+/// than on one ever larger solid. `None` when there are too few cutters for it, or when the parts
+/// cannot be joined; the caller then cuts in turn.
+fn cut_through_grid(
+    boxed: &Boxed,
+    body: &Body,
+    cutters: &[Group],
+) -> Result<Option<Body>, KernelError> {
+    let touching: Vec<&Group> = cutters.iter().filter(|g| touch(boxed, &g.boxed)).collect();
+    if touching.len() < GRID_FROM {
+        return Ok(None);
+    }
+    let n = ((touching.len() as f64 / PER_CELL as f64).sqrt().ceil() as usize).max(2);
+    let edge = |axis: usize, i: usize| {
+        if i == n {
+            boxed.1[axis]
+        } else {
+            boxed.0[axis] + (boxed.1[axis] - boxed.0[axis]) * i as f64 / n as f64
+        }
+    };
+    let mut parts = Vec::new();
+    for i in 0..n {
+        for j in 0..n {
+            let lo = [edge(0, i), edge(1, j), boxed.0[2] - 1.0];
+            let hi = [edge(0, i + 1), edge(1, j + 1), boxed.1[2] + 1.0];
+            let cell = Body::cuboid(lo, [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]])?;
+            let cell_box = cell.bounds()?;
+            let Some(part) = body.combined(&cell, Combine::Intersection)? else {
+                continue;
+            };
+            let mut left = Some(part);
+            for group in touching.iter().filter(|g| touch(&cell_box, &g.boxed)) {
+                let Some(current) = left.take() else { break };
+                left = current.combined(&group.body, Combine::Difference)?;
+            }
+            parts.extend(left.map(|body| (0u64, body)));
+        }
+    }
+    if parts.is_empty() {
+        return Ok(None);
+    }
+    united(&parts)
 }
 
 /// A solid to cut with, and the ids of the inputs it stands for.
@@ -264,5 +320,71 @@ mod grid_cut_tests {
             .map(|b| b.volume().unwrap())
             .sum();
         assert!((volume - (400.0 - 1.5 * 4.0)).abs() < 1e-3, "{volume}");
+    }
+
+    #[test]
+    fn many_cutters_cut_through_a_grid_with_the_same_volume() {
+        let mut doc = Document::default();
+        let base = doc.add_body(Body::cuboid([0.0; 3], [40.0, 40.0, 4.0]).unwrap());
+        // 20 cutters, 1 x 1 each, in rows of 5: enough to take the grid path.
+        let cutters: Vec<u64> = (0..20)
+            .map(|i| {
+                let x = (i % 5) as f64 * 7.0 + 3.0;
+                let y = (i / 5) as f64 * 9.0 + 3.0;
+                doc.add_body(Body::cuboid([x, y, -1.0], [1.0, 1.0, 6.0]).unwrap())
+            })
+            .collect();
+        doc.select(&[base]);
+        let mut processor = run(&mut doc, &["booleandifference"]);
+        doc.select(&cutters);
+        processor.submit(&mut doc, "");
+        while processor.working().is_some() {
+            processor.poll(&mut doc);
+        }
+        let volume: f64 = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| !o.hidden)
+            .filter_map(|o| o.shape.body())
+            .map(|b| b.volume().unwrap())
+            .sum();
+        assert!((volume - (6400.0 - 20.0 * 4.0)).abs() < 1e-3, "{volume}");
+    }
+}
+
+#[cfg(test)]
+mod escape_tests {
+    use crate::Processor;
+    use curva_document::Document;
+    use curva_kernel::Body;
+
+    #[test]
+    fn escape_stops_a_long_difference_at_once_and_leaves_the_model() {
+        let mut doc = Document::default();
+        doc.set_formats(curva_formats::all());
+        let base = doc.add_body(Body::cuboid([0.0; 3], [40.0, 40.0, 4.0]).unwrap());
+        let cutters: Vec<u64> = (0..60)
+            .map(|i| {
+                let x = (i % 10) as f64 * 4.0 + 0.5;
+                let y = (i / 10) as f64 * 6.0 + 0.5;
+                doc.add_body(Body::cuboid([x, y, -1.0], [1.0, 1.0, 6.0]).unwrap())
+            })
+            .collect();
+        doc.select(&[base]);
+        let mut processor = Processor::default();
+        processor.use_file_dialogs(true);
+        processor.submit(&mut doc, "booleandifference");
+        doc.select(&cutters);
+        processor.submit(&mut doc, "");
+        assert!(processor.working().is_some(), "the difference is running");
+        let before = doc.state().clone();
+        let start = std::time::Instant::now();
+        processor.cancel(&mut doc);
+        assert!(
+            start.elapsed().as_secs_f64() < 1.0,
+            "cancel waits for the work"
+        );
+        assert_eq!(doc.state(), &before, "Escape leaves the model as it was");
     }
 }
