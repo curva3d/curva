@@ -6,7 +6,8 @@
 //! the angle can be typed, Escape leaves the wall as it was, and the turn is one undo step.
 
 use crate::handle_layout::{self, Handle};
-use crate::rotate_grip::{PlanView, RADIUS, turn_drag, turn_handle};
+use crate::rotate_grip::{PlanView, turn_drag, turn_handle};
+use crate::ui_kit::ROTATE_RADIUS;
 use crate::wall_edit::{corners, move_corner_in_doc, walls};
 use crate::wall_handles;
 use crate::*;
@@ -191,7 +192,7 @@ impl Curva {
         let grab = self
             .frames
             .wall_rotate_grab
-            .unwrap_or_else(|| view.direction(turn.facing() + SIDE_TURN) * RADIUS);
+            .unwrap_or_else(|| view.direction(turn.facing() + SIDE_TURN) * ROTATE_RADIUS);
         let done = turn_drag(
             ui,
             &mut self.frames.wall_rotate_drag,
@@ -229,7 +230,7 @@ impl Curva {
                 .into_iter()
                 .map(Handle::fixed),
         );
-        handles.push(Handle::movable(centre + side * RADIUS));
+        handles.push(Handle::movable(centre + side * ROTATE_RADIUS));
         handle_layout::settle(&mut handles, side, GAP);
         handles.last().map_or(centre, |h| h.at)
     }
