@@ -1,18 +1,38 @@
 //! `Area`, as in Rhino: measures surfaces, polysurfaces and solids, meshes, and the area inside
 //! closed flat curves.
 
-use crate::commands::{ask_objects, bodies_of, curves_of, geometry_failed, objects_or_selection};
+use super::length::{UNITS, factor, objects_step, unit_named, units_step};
+use crate::commands::{bodies_of, curves_of, geometry_failed, objects_or_selection, unexpected};
 use crate::{Answer, Command, Message, Step};
-use curva_document::Document;
+use curva_document::{Document, Unit};
 
-/// The running command.
+/// The running command. `Units` shows the area in a chosen unit, as `Length` does.
 #[derive(Default)]
-pub struct Area;
+pub struct Area {
+    /// Waiting for the unit word after `Units`.
+    choosing: bool,
+    unit: Option<Unit>,
+}
 
 impl Command for Area {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        if self.choosing {
+            let Some(Answer::Option(word)) = answer else {
+                return unexpected();
+            };
+            let Some(unit) = unit_named(word) else {
+                return units_step();
+            };
+            self.choosing = false;
+            self.unit = Some(unit);
+            return objects_step("prompt.area.objects");
+        }
+        if matches!(answer, Some(Answer::Option(UNITS))) {
+            self.choosing = true;
+            return units_step();
+        }
         let Some(chosen) = objects_or_selection(doc, answer) else {
-            return ask_objects("prompt.area.objects");
+            return objects_step("prompt.area.objects");
         };
         let mut total = 0.0;
         for (_, curve) in curves_of(doc, &chosen) {
@@ -37,10 +57,15 @@ impl Command for Area {
                 total += mesh.area();
             }
         }
-        Step::Done(Some(Message::with(
-            "done.area",
-            vec![curva_document::units::format_area(total, doc.state().unit)],
-        )))
+        // An area is a square of lengths, so it converts by the factor squared.
+        let text = match self.unit {
+            Some(unit) => curva_document::units::format_area(
+                total * factor(doc.state().unit, unit).powi(2),
+                unit,
+            ),
+            None => curva_document::units::format_area(total, doc.state().unit),
+        };
+        Step::Done(Some(Message::with("done.area", vec![text])))
     }
 }
 

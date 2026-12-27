@@ -10,6 +10,7 @@
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
 use super::builder_steps::{keep_first_copies, sort_stale, walls_before};
+use crate::curtain_walls;
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins;
@@ -18,7 +19,7 @@ use crate::members;
 use crate::slabs;
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
-use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
+use curva_document::opo::{Host, PATH, Rebuilt, fitted_distance, host_frame};
 use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
@@ -104,7 +105,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         return Vec::new();
     }
     UNJOINED_NOW.with(|now| now.borrow_mut().clear());
-    let (walls, floors, column_beams) = sort_stale(doc, stale, corner_beams);
+    let (walls, floors, column_beams, curtains) = sort_stale(doc, stale, corner_beams);
     let was = walls_before(doc, &walls);
     let unit = doc.state().unit.millimetres();
     let all = joins::walls(doc);
@@ -123,6 +124,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .collect();
     report_unjoined();
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
+    curtain_walls::rebuild_each(doc, &curtains, unit, &mut out, &mut failed);
     members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
     report(&failed);
     keep_first_copies(doc, &mut out);
@@ -663,7 +665,10 @@ fn group_inputs(
         let in_wall = doc.hosted_by(id).into_iter().filter_map(|door| {
             let object = doc.opo_object(door).filter(|o| is_opening(&o.opo_type))?;
             let size = DoorSize::of(&object.opo_type, &object.values);
-            Some((door, object.host?, size))
+            let host = object.host?;
+            // Cut where it is placed: kept whole in the wall, as the placement keeps it.
+            let distance = fitted_distance(&path, object, 1.0, host.distance * unit) / unit;
+            Some((door, Host { distance, ..host }, size))
         });
         let new = new_door
             .as_ref()

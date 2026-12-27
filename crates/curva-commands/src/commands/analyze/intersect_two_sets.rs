@@ -49,7 +49,8 @@ impl Recipe for IntersectTwoSets {
         for (ida, a) in &curves_a {
             for (idb, b) in &curves_b {
                 if fresh(*ida, *idb) {
-                    for at in curva_kernel::crossings(a, b).unwrap_or_default() {
+                    let found = curva_kernel::crossings(a, b).map_err(|e| failed(&e))?;
+                    for at in found {
                         made.add.push(Shape::Curve(Curve::Point { at }));
                     }
                 }

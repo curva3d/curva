@@ -50,7 +50,7 @@ impl Recipe for Distribute {
             })
             .collect();
         if items.len() < 3 {
-            return Ok(Made::default());
+            return Err(Message::new("error.distribute.three"));
         }
         items.sort_by(|a, b| (a.2 + a.3).total_cmp(&(b.2 + b.3)));
         let count = items.len();

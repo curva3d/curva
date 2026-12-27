@@ -2,6 +2,7 @@
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
 pub(crate) mod beam_curves;
+pub(crate) mod curtain_wall;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod member;
@@ -13,6 +14,7 @@ pub(crate) mod wall_shapes;
 pub(crate) mod window;
 
 pub(crate) use beam_curves::BeamFromCurves;
+pub(crate) use curtain_wall::CurtainWall;
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
 pub(crate) use member::{Beam, Column};
@@ -36,6 +38,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("WallFromCurves", [], true, WallFromCurves),
     recipe!("Door", [], true, Door),
     recipe!("Slab", [], true, Slab),
+    recipe!("CurtainWall", [], true, CurtainWall),
     recipe!("Window", [], true, Window),
     listed!("Levels", [], false, false, Levels),
 ];
@@ -50,6 +53,7 @@ pub(crate) const WALLS: &[&str] = &[
     "WallRectangle",
     "WallFromCurves",
     "WallSetPath",
+    "CurtainWall",
 ];
 /// Floors and roofs.
 pub(crate) const FLOORS: &[&str] = &["Slab"];

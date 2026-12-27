@@ -258,6 +258,19 @@ impl crate::Document {
         }
         self.state.unit = unit;
     }
+
+    /// The drawing scale annotation in the model is sized at, as its denominator (see
+    /// [`State::annotation_scale`]).
+    #[must_use]
+    pub fn annotation_scale(&self) -> f64 {
+        self.state.annotation_scale
+    }
+
+    /// Sets the drawing scale annotation in the model is sized at, as its denominator; 1 keeps
+    /// annotation at its paper sizes, as old files have it.
+    pub fn set_annotation_scale(&mut self, denominator: f64) {
+        self.state.annotation_scale = denominator;
+    }
 }
 
 #[cfg(test)]
