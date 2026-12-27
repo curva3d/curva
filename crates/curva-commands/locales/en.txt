@@ -159,7 +159,6 @@ error.wallsplit.not_wall = Pick a wall: this is not one.
 error.wallsplit.short = The wall has no length to split.
 error.wallsplit.off_wall = The point is not on the wall: pick on the wall.
 error.wallsplit.end = A wall cannot be split at its end: pick a point along it.
-error.wallsplit.opening = The point is inside a door or window: split the wall beside it.
 done.wallsplit = The wall is now two walls.
 error.walljoin.two = Pick two walls to join, not more.
 error.walljoin.not_wall = Pick two walls: one of them is not a wall.

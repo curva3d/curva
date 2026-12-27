@@ -1,11 +1,11 @@
 //! `WallSplit`: pick a wall, then a point on it, and the wall becomes two walls meeting at that
-//! point, with the same settings on both. A door or window stays with the half it stands in. A
-//! point at the wall's end, or inside an opening, is refused with the reason. It is one undo step.
+//! point, with the same settings on both. A door or window goes with the half its centre is on, and
+//! slides in if its width now runs past the cut. A
+//! point at the wall's end is refused with the reason. It is one undo step.
 
 use crate::Message;
 use crate::commands::arguments::{objects, point};
 use crate::recipe::{Context, Derived, Edit, Made, OptionDef, Recipe, StepDef};
-use curva_architecture::doors::{DoorSize, FIT_WIDTH_MM};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Shape;
 use curva_document::opo::{OpoObject, PATH};
@@ -58,7 +58,7 @@ impl Recipe for WallSplit {
         if distance.along <= SAME || distance.along >= length - SAME {
             return Err(Message::new("error.wallsplit.end"));
         }
-        let moved = move_openings(cx, wall, distance.along, unit)?;
+        let moved = move_openings(cx, wall, distance.along);
         let (first, second) = split_path(&path, distance.along, on_path);
         // The far half is a new wall on the same layer as the first, with the same settings.
         let mut far: OpoObject = object.clone();
@@ -146,15 +146,10 @@ fn split_path(path: &[Point], along: f64, on: Point) -> (Vec<Point>, Vec<Point>)
     (first, second)
 }
 
-/// The openings the split at `along` leaves: each one past the cut moves onto the far wall, at its
-/// distance from the cut. One the cut runs through is refused, since it cannot be on either half.
-fn move_openings(
-    cx: &Context<'_>,
-    wall: u64,
-    along: f64,
-    unit: f64,
-) -> Result<Vec<(u64, OpoObject)>, Message> {
-    // Each opening's half-width, as the fit check measures it: its nominal width over two.
+/// The openings the split at `along` leaves: each one whose centre is past the cut moves onto the far
+/// wall, at its distance from the cut. The others stay on the near half; one that now runs past the
+/// cut is slid in by the fit, as every opening in a shortened wall is.
+fn move_openings(cx: &Context<'_>, wall: u64, along: f64) -> Vec<(u64, OpoObject)> {
     let mut moved = Vec::new();
     for opening in cx.doc.hosted_by(wall) {
         let Some(item) = cx.doc.opo_object(opening) else {
@@ -163,11 +158,6 @@ fn move_openings(
         let Some(host) = item.host else {
             continue;
         };
-        let size = DoorSize::of(&item.opo_type, &item.values);
-        let half = size.width.unwrap_or(FIT_WIDTH_MM) / unit / 2.0;
-        if host.distance - half < along && along < host.distance + half {
-            return Err(Message::new("error.wallsplit.opening"));
-        }
         if host.distance > along {
             let mut shifted = item.clone();
             shifted.host = Some(curva_document::opo::Host {
@@ -178,7 +168,7 @@ fn move_openings(
             moved.push((opening, shifted));
         }
     }
-    Ok(moved)
+    moved
 }
 
 #[cfg(test)]
@@ -271,22 +261,20 @@ mod tests {
     }
 
     #[test]
-    fn a_point_inside_a_door_is_refused_and_nothing_changes() {
+    fn a_point_inside_a_door_splits_and_the_door_stays_on_the_near_half() {
         let (mut doc, wall, _, _) = wall_with_doors();
         let before = walls(&doc).len();
         let mut processor = crate::Processor::default();
         processor.submit(&mut doc, "wallsplit");
         doc.select(&[wall]);
         processor.submit(&mut doc, "");
-        // 1 m is the middle of the near door, which spans 550 to 1450 mm.
+        // 1 m is the middle of the near door, which spans 550 to 1450 mm: its centre is on the cut.
         processor.submit(&mut doc, "1000,0");
-        assert_eq!(walls(&doc).len(), before);
-        assert_eq!(
-            doc.opo_object(wall)
-                .and_then(|o| o.inputs.get(PATH).cloned())
-                .map(|p| p.len()),
-            Some(2)
-        );
+        assert_eq!(walls(&doc).len(), before + 1, "the wall is split");
+        // Its centre is not past the cut, so it stays on the near half at its own distance.
+        let door = doc.hosted_by(wall)[0];
+        let host = doc.opo_object(door).and_then(|o| o.host).expect("a host");
+        assert_eq!((host.wall, host.distance), (wall, 1000.0));
     }
 
     #[test]
