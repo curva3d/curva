@@ -46,7 +46,15 @@ fn find_and_replace_changes_every_typed_text_as_one_undo_step() {
     doc.add_annotation(note("Kitchen 1"));
     doc.add_annotation(dimension(Some("Kitchen <>")));
     doc.add_annotation(note("Hall"));
-    assert_eq!(doc.replace_in_texts("Kitchen", "Living"), 2);
+    assert_eq!(
+        doc.find_replace(
+            "Kitchen",
+            "Living",
+            crate::find_text::FindOptions::default(),
+            None
+        ),
+        2
+    );
     assert_eq!(texts(&doc), ["Living 1", "Living <>", "Hall"]);
     assert!(doc.undo(), "the whole replace is one step");
     assert_eq!(texts(&doc), ["Kitchen 1", "Kitchen <>", "Hall"]);
@@ -56,8 +64,19 @@ fn find_and_replace_changes_every_typed_text_as_one_undo_step() {
 fn a_find_with_no_match_or_an_empty_find_changes_nothing_and_adds_no_step() {
     let mut doc = Document::default();
     doc.add_annotation(note("Hall"));
-    assert_eq!(doc.replace_in_texts("Kitchen", "Living"), 0);
-    assert_eq!(doc.replace_in_texts("", "x"), 0);
+    assert_eq!(
+        doc.find_replace(
+            "Kitchen",
+            "Living",
+            crate::find_text::FindOptions::default(),
+            None
+        ),
+        0
+    );
+    assert_eq!(
+        doc.find_replace("", "x", crate::find_text::FindOptions::default(), None),
+        0
+    );
     assert!(!doc.undo(), "nothing was changed, so nothing to undo");
 }
 
@@ -78,5 +97,8 @@ fn selected_only_changes_the_selected_texts() {
 fn a_dimension_without_typed_text_is_left_alone() {
     let mut doc = Document::default();
     doc.add_annotation(dimension(None));
-    assert_eq!(doc.replace_in_texts("<>", "x"), 0);
+    assert_eq!(
+        doc.find_replace("<>", "x", crate::find_text::FindOptions::default(), None),
+        0
+    );
 }

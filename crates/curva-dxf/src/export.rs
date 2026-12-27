@@ -348,9 +348,10 @@ impl Writer<'_> {
                 (dims::leader_out(l, state, object.space), "leaders")
             }
             // Level marks are plain lines and text, as Rhino's own are not dimensions.
-            Shape::Annotation(a @ (Annotation::Level(_) | Annotation::Slope(_))) => {
-                (self.plain(a, object), "level and slope marks")
-            }
+            Shape::Annotation(a @ (Annotation::Level(_) | Annotation::Slope(_))) => (
+                annotation::plain_out(a, self.doc.state(), object.space),
+                "level and slope marks",
+            ),
             Shape::Annotation(_) => (Vec::new(), "dots and other annotations"),
             Shape::Body(_) => self.as_mesh(object, "surfaces and solids written as meshes"),
             Shape::Mesh(mesh) => (meshes::mesh_out(mesh), "meshes"),
@@ -433,27 +434,6 @@ impl Writer<'_> {
                 })
                 .unwrap_or_default(),
         }
-    }
-
-    /// A level mark as plain lines and text, its filled triangle as its three edges: the parts it
-    /// draws, for a file that has no dimension of its kind.
-    fn plain(&self, a: &Annotation, object: &curva_document::Object) -> Vec<EntityType> {
-        let state = self.doc.state();
-        curva_document::shape::annotation_parts(a, state, object.space)
-            .map(|p| {
-                let edges = p
-                    .arrows
-                    .iter()
-                    .flat_map(|[x, y, z]| [(*x, *y), (*y, *z), (*z, *x)]);
-                p.lines
-                    .iter()
-                    .copied()
-                    .chain(edges)
-                    .map(|(s, e)| EntityType::Line(Line::from_points(v3(s), v3(e))))
-                    .chain(annotation::text_out(&p.text, &p.text.content))
-                    .collect()
-            })
-            .unwrap_or_default()
     }
 
     /// Annotation names its style: text by text style, dimensions and leaders by dimension

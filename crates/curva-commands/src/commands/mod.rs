@@ -411,6 +411,8 @@ mod tests {
         ("ExtrudeCrv", &[]),
         ("Revolve", &["0,0", "0,9"]),
         ("Pipe", &[]),
+        ("LevelMark", &["0,0", "3000,0,3000"]),
+        ("SlopeMark", &["0,0"]),
     ];
 
     /// These finish at once when objects are selected, so there is no moment to show a preview.

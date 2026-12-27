@@ -54,3 +54,54 @@ impl Command for DimSplit {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::DimSplit;
+    use crate::{Answer, Command, Step};
+    use curva_document::Document;
+    use curva_document::annotation::{Annotation, Dimension, DimensionKind};
+
+    fn dimension(doc: &mut Document) -> u64 {
+        doc.add_annotation(Annotation::Dimension(Dimension {
+            kind: DimensionKind::Horizontal,
+            first: [0.0; 3],
+            second: [1000.0, 0.0, 0.0],
+            line: [0.0, 300.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: 0,
+            text: None,
+            text_offset: None,
+        }))
+    }
+
+    #[test]
+    fn a_point_between_the_ends_splits_the_dimension() {
+        let mut doc = Document::default();
+        let id = dimension(&mut doc);
+        let mut command = DimSplit::default();
+        assert!(matches!(command.step(&mut doc, None), Step::Ask(_)));
+        assert!(matches!(
+            command.step(&mut doc, Some(Answer::Objects(vec![id]))),
+            Step::Ask(_)
+        ));
+        assert!(matches!(
+            command.step(&mut doc, Some(Answer::Point([400.0, 0.0, 0.0]))),
+            Step::Done(_)
+        ));
+    }
+
+    #[test]
+    fn a_point_outside_the_dimension_is_refused_and_asked_again() {
+        let mut doc = Document::default();
+        let id = dimension(&mut doc);
+        let mut command = DimSplit::default();
+        command.step(&mut doc, None);
+        command.step(&mut doc, Some(Answer::Objects(vec![id])));
+        assert!(matches!(
+            command.step(&mut doc, Some(Answer::Point([1500.0, 0.0, 0.0]))),
+            Step::Ask(_)
+        ));
+    }
+}

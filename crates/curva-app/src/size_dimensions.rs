@@ -64,6 +64,15 @@ pub(crate) struct SizeLine {
 }
 
 /// The sizes an object has, in the order they are numbered. Empty for an object with none.
+/// The hover text of a size's number: its name and its value in millimetres.
+fn size_hint(line: &SizeLine) -> String {
+    format!(
+        "{} {} mm",
+        line.name,
+        curva_document::units::rounded_text(line.mm, 0)
+    )
+}
+
 pub(crate) fn size_lines(doc: &Document, id: u64) -> Vec<SizeLine> {
     if let Some((start, end)) = plain_line(doc, id) {
         return vec![line_length(doc, start, end)];
@@ -654,14 +663,7 @@ impl crate::Curva {
                 ui.scope_id().with(("size dimension", id, index)),
                 egui::Sense::click(),
             );
-            let response = crate::ui_kit::whole_text(
-                response,
-                format!(
-                    "{} {} mm",
-                    line.name,
-                    curva_document::units::rounded_text(line.mm, 0)
-                ),
-            );
+            let response = crate::ui_kit::whole_text(response, size_hint(line));
             if response.clicked() {
                 let pointer = response.interact_pointer_pos().unwrap_or(place.label);
                 self.frames.size_edit = Some(SizeEdit {

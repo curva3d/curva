@@ -37,6 +37,18 @@ pub(crate) struct OpeningEdit {
 }
 
 /// The number a stored value gives, in millimetres (values are kept in metres).
+/// The hover text of an opening's number: what it measures, and its value in millimetres.
+fn opening_hint(part: Part, value: f64) -> String {
+    let mm = curva_document::units::rounded_text(value, 0);
+    match part {
+        Part::Width => format!("Width {mm} mm"),
+        Part::Sill => format!("Sill height {mm} mm"),
+        Part::Start => format!("Distance to the start {mm} mm"),
+        Part::End => format!("Distance to the end {mm} mm"),
+        Part::Height => format!("Height {mm} mm"),
+    }
+}
+
 fn stored_mm(opening: &OpoObject, key: &str) -> Option<f64> {
     opening
         .values
@@ -452,28 +464,7 @@ impl Curva {
                 colour,
                 panel,
             );
-            let hint = match number.part {
-                Part::Width => format!(
-                    "Width {} mm",
-                    curva_document::units::rounded_text(number.value, 0)
-                ),
-                Part::Sill => format!(
-                    "Sill height {} mm",
-                    curva_document::units::rounded_text(number.value, 0)
-                ),
-                Part::Start => format!(
-                    "Distance to the start {} mm",
-                    curva_document::units::rounded_text(number.value, 0)
-                ),
-                Part::End => format!(
-                    "Distance to the end {} mm",
-                    curva_document::units::rounded_text(number.value, 0)
-                ),
-                Part::Height => format!(
-                    "Height {} mm",
-                    curva_document::units::rounded_text(number.value, 0)
-                ),
-            };
+            let hint = opening_hint(number.part, number.value);
             let response = ui.interact(
                 label_rect,
                 ui.scope_id()

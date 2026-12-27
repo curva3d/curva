@@ -401,13 +401,6 @@ impl Document {
         id
     }
 
-    /// Replaces `find` with `with` in every typed text of the file: notes, leader notes, and the
-    /// typed text of dimensions, radial and angle dimensions. One undo step; returns how many texts
-    /// changed. An empty `find` changes nothing.
-    pub fn replace_in_texts(&mut self, find: &str, with: &str) -> usize {
-        self.find_replace(find, with, crate::find_text::FindOptions::default(), None)
-    }
-
     /// Find and replace over the file's texts: the annotation texts, and the title block texts of
     /// each sheet when `only` is not given. `only` limits the annotations to those ids (Selected).
     /// One undo step; returns how many texts changed. Fields such as `%<name>%` stay as they are.

@@ -163,6 +163,18 @@ pub(super) fn curves_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.arc((0.0, 5.0, 22.0, 22.0), 20.0, 140.0);
             pen.arc((8.0, 1.0, 6.0, 4.0), 0.0, 180.0);
         }
+        // A level mark: a point's triangle with its shelf and height beside it.
+        "levelmark" => {
+            pen.path(&[(6.0, 18.0), (2.0, 12.0), (10.0, 12.0)], true);
+            pen.line((10.0, 12.0), (21.0, 12.0));
+            pen.line((13.0, 6.0), (19.0, 6.0));
+        }
+        // A slope mark: an arrow down a slope.
+        "slopemark" => {
+            pen.line((3.0, 6.0), (21.0, 18.0));
+            pen.line((21.0, 18.0), (14.0, 17.0));
+            pen.line((21.0, 18.0), (19.0, 11.0));
+        }
         // A label box with a word in it, at a point.
         "dot" => {
             pen.path(&[(4.0, 6.0), (18.0, 6.0), (18.0, 15.0), (4.0, 15.0)], true);

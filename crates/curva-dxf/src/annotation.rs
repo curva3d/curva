@@ -14,7 +14,7 @@ use acadrust::entities::hatch::{
     BoundaryEdge, BoundaryPath, Hatch as CadHatch, HatchPattern, HatchPatternLine, PolylineEdge,
 };
 use acadrust::entities::text::{TextHorizontalAlignment, TextVerticalAlignment};
-use acadrust::entities::{AttributeEntity, EntityType, MText, Text as CadText};
+use acadrust::entities::{AttributeEntity, EntityType, Line, MText, Text as CadText};
 use acadrust::types::Vector2;
 use curva_document::annotation::{Hatch, LINE_SPACING, Text, TextAlign};
 use curva_document::hatch::{Pattern, PatternLine};
@@ -618,4 +618,28 @@ mod tests {
             "Ground\nfloor plan \\ x"
         );
     }
+}
+
+/// A level mark as plain lines and text, its filled triangle as its three edges: the parts it
+/// draws, for a file that has no dimension of its kind.
+pub(crate) fn plain_out(
+    a: &curva_document::annotation::Annotation,
+    state: &State,
+    space: Option<u64>,
+) -> Vec<EntityType> {
+    curva_document::shape::annotation_parts(a, state, space)
+        .map(|p| {
+            let edges = p
+                .arrows
+                .iter()
+                .flat_map(|[x, y, z]| [(*x, *y), (*y, *z), (*z, *x)]);
+            p.lines
+                .iter()
+                .copied()
+                .chain(edges)
+                .map(|(s, e)| EntityType::Line(Line::from_points(v3(s), v3(e))))
+                .chain(text_out(&p.text, &p.text.content))
+                .collect()
+        })
+        .unwrap_or_default()
 }
