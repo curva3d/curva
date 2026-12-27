@@ -158,6 +158,9 @@ pub enum SolidRole {
     Added,
     /// Taken away from the object.
     Cut,
+    /// Taken away from the object by an interference (`AddInterferences`): the solid stays where it
+    /// is in the model. Kept apart from `Cut` so that `RemoveInterferences` takes back only these.
+    Interference,
 }
 
 impl Recipe {

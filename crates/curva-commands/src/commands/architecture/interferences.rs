@@ -6,9 +6,10 @@
 //! is kept with the wall's solids, so `RemoveInterferences` takes it back out by matching the
 //! picked solid's box to the recorded cut.
 //!
+//! The cut is recorded with the role `SolidRole::Interference`, not `Cut`, so `RemoveInterferences`
+//! takes back only the cuts it can have made: a cut that `SubtractSolids` kept stays.
+//!
 //! Only walls take interferences for now: the solids record belongs to a wall (`Edit::WallSolids`).
-//! A solid that another command cut the same way (`SubtractSolids`) has the same record, so picking
-//! that solid in `RemoveInterferences` takes that cut out as well.
 
 use super::solid_plan::{NOT_TOUCHING, refuse_locked, touching};
 use crate::Message;
@@ -39,12 +40,12 @@ fn kept_inputs(cx: &Context<'_>, wall: u64) -> Vec<LoftInput> {
         .unwrap_or_default()
 }
 
-/// Whether a recorded input is a cut of this box.
-fn is_cut_by(input: &LoftInput, body: &Body) -> bool {
+/// Whether a recorded input is a cut of this box, made with `role`.
+fn is_cut_by(input: &LoftInput, body: &Body, role: SolidRole) -> bool {
     matches!(
         input,
-        LoftInput::Solid { role: SolidRole::Cut, body: recorded }
-            if recorded.bounds().ok() == body.bounds().ok()
+        LoftInput::Solid { role: kept, body: recorded }
+            if *kept == role && recorded.bounds().ok() == body.bounds().ok()
     )
 }
 
@@ -85,11 +86,14 @@ impl Recipe for AddInterferences {
             for &k in taken {
                 let body = &bodies[k].1;
                 // A cut already kept for this box is not kept twice.
-                if inputs.iter().any(|input| is_cut_by(input, body)) {
+                if inputs
+                    .iter()
+                    .any(|input| is_cut_by(input, body, SolidRole::Interference))
+                {
                     continue;
                 }
                 inputs.push(LoftInput::Solid {
-                    role: SolidRole::Cut,
+                    role: SolidRole::Interference,
                     body: body.clone(),
                 });
             }
@@ -139,7 +143,12 @@ impl Recipe for RemoveInterferences {
             let before = inputs.len();
             let kept: Vec<LoftInput> = inputs
                 .into_iter()
-                .filter(|input| !bodies.iter().any(|(_, body)| is_cut_by(input, body)))
+                // Only the cuts this command made: a cut from SubtractSolids stays.
+                .filter(|input| {
+                    !bodies
+                        .iter()
+                        .any(|(_, body)| is_cut_by(input, body, SolidRole::Interference))
+                })
                 .collect();
             let gone = before - kept.len();
             if gone == 0 {
@@ -186,7 +195,21 @@ mod tests {
                 record
                     .inputs()
                     .iter()
-                    .filter(|i| matches!(i, LoftInput::Solid { role: SolidRole::Cut, .. }))
+                    .filter(|i| matches!(i, LoftInput::Solid { role: SolidRole::Cut | SolidRole::Interference, .. }))
+                    .count()
+            })
+            .unwrap_or(0)
+    }
+
+    /// The interference cuts a wall keeps.
+    fn interference_count(doc: &Document, wall: u64) -> usize {
+        doc.recipe_of(wall)
+            .filter(Memory::is_solids)
+            .map(|record| {
+                record
+                    .inputs()
+                    .iter()
+                    .filter(|i| matches!(i, LoftInput::Solid { role: SolidRole::Interference, .. }))
                     .count()
             })
             .unwrap_or(0)
@@ -236,5 +259,27 @@ mod tests {
         assert!(!processor.is_running());
         assert_eq!(cut_count(&doc, wall), 0);
         assert!(doc.state().objects.iter().any(|o| o.id == cutter));
+    }
+
+    #[test]
+    fn remove_leaves_a_cut_made_by_subtract_solids() {
+        let mut doc = Document::default();
+        let wall = a_wall(&mut doc);
+        let cutter = a_cutter(&mut doc);
+        // A cut as SubtractSolids keeps it: role Cut, the same box.
+        let body = Body::cuboid([500.0, -150.0, 1000.0], [1000.0, 300.0, 1000.0]).unwrap();
+        doc.set_solids(wall, Memory::solids(vec![LoftInput::Solid { role: SolidRole::Cut, body }]));
+        pick_and_run(&mut doc, "removeinterferences", wall, &[cutter]);
+        assert_eq!(cut_count(&doc, wall), 1);
+        assert_eq!(interference_count(&doc, wall), 0);
+    }
+
+    #[test]
+    fn add_records_its_cut_with_its_own_role() {
+        let mut doc = Document::default();
+        let wall = a_wall(&mut doc);
+        let cutter = a_cutter(&mut doc);
+        pick_and_run(&mut doc, "addinterferences", wall, &[cutter]);
+        assert_eq!(interference_count(&doc, wall), 1);
     }
 }

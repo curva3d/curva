@@ -305,7 +305,7 @@ fn with_solids(doc: &Document, wall: u64, shapes: Vec<Shape>, openings: &[Body])
         if let LoftInput::Solid { role, body } = input {
             match role {
                 SolidRole::Added => added.push(body.clone()),
-                SolidRole::Cut => cut.push(body.clone()),
+                SolidRole::Cut | SolidRole::Interference => cut.push(body.clone()),
             }
         }
     }
