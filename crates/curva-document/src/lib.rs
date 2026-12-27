@@ -125,11 +125,12 @@ pub use save_problem::{
     SAVE_DISK_FULL, SAVE_IN_USE, SAVE_NETWORK_LOST, SAVE_READ_ONLY, save_problem_key,
 };
 
-/// One undo or redo step: the state to go back to, the selection with it, and about how many
-/// bytes it holds that the state next to it does not share.
+/// One undo or redo step: the state to go back to, the styles and the selection with it, and about
+/// how many bytes it holds that the state next to it does not share.
 #[derive(Debug)]
 struct Step {
     state: State,
+    styles: Vec<style::ViewStyle>,
     selection: BTreeSet<u64>,
     bytes: usize,
 }
@@ -467,10 +468,11 @@ impl Document {
     }
 
     /// `before` as an undo step, weighed against the state now.
-    fn step(&self, before: State, selection: BTreeSet<u64>) -> Step {
+    fn step(&self, before: State, styles: Vec<style::ViewStyle>, selection: BTreeSet<u64>) -> Step {
         Step {
             bytes: weigh(&before, &self.state),
             state: before,
+            styles,
             selection,
         }
     }
@@ -479,16 +481,16 @@ impl Document {
     /// group of commands can be undone as one. Does nothing if the model did not change.
     pub fn squash_undo(&mut self, mark: usize, before: State) {
         let mark = mark.saturating_sub(self.undo_dropped);
-        if self.state == before {
+        let (styles, selection) = match self.undo.get(mark) {
+            Some(step) => (step.styles.clone(), step.selection.clone()),
+            None => (self.styles.clone(), self.selection.clone()),
+        };
+        if self.state == before && self.styles == styles {
             self.undo.truncate(mark);
             return;
         }
-        let selection = self
-            .undo
-            .get(mark)
-            .map_or_else(|| self.selection.clone(), |step| step.selection.clone());
         self.undo.truncate(mark);
-        let step = self.step(before, selection);
+        let step = self.step(before, styles, selection);
         self.undo.push(step);
         self.trim_undo();
     }
@@ -596,6 +598,23 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
+        let styles = self.styles.clone();
+        self.record_before(before, styles);
+    }
+
+    /// Runs an edit of the model's styles as one undo step with the model, if it changed either.
+    pub(crate) fn styles_edit<R>(&mut self, edit: impl FnOnce(&mut Self) -> R) -> R {
+        let before = self.state.clone();
+        let styles = self.styles.clone();
+        let result = edit(self);
+        if self.state != before || self.styles != styles {
+            self.record_before(before, styles);
+        }
+        result
+    }
+
+    /// Records `before`, with the styles that were there, as one undo step.
+    fn record_before(&mut self, before: State, styles: Vec<style::ViewStyle>) {
         let earlier: std::collections::BTreeMap<u64, &Shape> =
             before.objects.iter().map(|o| (o.id, &o.shape)).collect();
         self.last_changed = self
@@ -605,7 +624,7 @@ impl Document {
             .filter(|o| earlier.get(&o.id) != Some(&&o.shape))
             .map(|o| o.id)
             .collect();
-        let step = self.step(before, self.selection.clone());
+        let step = self.step(before, styles, self.selection.clone());
         self.undo.push(step);
         self.redo.clear();
         self.trim_undo();
@@ -625,14 +644,18 @@ impl Document {
     /// Steps back one change. Returns false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
         let Some(Step {
-            state, selection, ..
+            state,
+            styles,
+            selection,
+            ..
         }) = self.undo.pop()
         else {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
+        let now_styles = std::mem::replace(&mut self.styles, styles);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let step = self.step(now, selection);
+        let step = self.step(now, now_styles, selection);
         self.redo.push(step);
         self.drop_missing_selection();
         true
@@ -641,14 +664,18 @@ impl Document {
     /// Repeats one undone change. Returns false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
         let Some(Step {
-            state, selection, ..
+            state,
+            styles,
+            selection,
+            ..
         }) = self.redo.pop()
         else {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
+        let now_styles = std::mem::replace(&mut self.styles, styles);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let step = self.step(now, selection);
+        let step = self.step(now, now_styles, selection);
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();
