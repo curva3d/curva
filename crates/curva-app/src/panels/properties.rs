@@ -59,6 +59,16 @@ impl Curva {
         ui_kit::section(ui, say("ui.detail"));
         let mut changed = detail.clone();
         let mut resized: Option<[f64; 2]> = None;
+        // The title: shown or not, and a number typed over the automatic one (empty takes it back).
+        let was_shown = self.doc.detail_title(frame).is_some_and(|t| t.shown);
+        let mut title_shown = was_shown;
+        let typed_number = self
+            .doc
+            .detail_title(frame)
+            .and_then(|t| t.number.clone())
+            .unwrap_or_default();
+        let mut title_number = typed_number.clone();
+        let mut title_lost_focus = false;
         egui::Grid::new("detail properties").show(ui, |ui| {
             ui.label(say("ui.detail.projection"));
             // A locked detail keeps its view: its projection is shown, not changed.
@@ -138,7 +148,25 @@ impl Curva {
             ui.label(say("ui.detail.locked"));
             ui_kit::tick(ui, &mut changed.locked);
             ui.end_row();
+            ui.label(say("ui.detail.title"));
+            ui_kit::tick(ui, &mut title_shown);
+            ui.end_row();
+            ui.label(say("ui.detail.title_number"));
+            let edit = ui.add(egui::TextEdit::singleline(&mut title_number).desired_width(60.0));
+            ui.end_row();
+            title_lost_focus = edit.lost_focus();
         });
+        if title_shown != was_shown {
+            self.undoable(|doc| {
+                doc.set_detail_title_shown(frame, title_shown);
+            });
+        }
+        if title_lost_focus && title_number != typed_number {
+            let number = title_number.clone();
+            self.undoable(|doc| {
+                doc.set_detail_title_number(frame, Some(number));
+            });
+        }
         self.commit_detail(frame, &detail, changed, resized);
     }
 

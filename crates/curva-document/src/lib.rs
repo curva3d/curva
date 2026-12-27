@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+mod detail_titles;
 mod ids;
 use ids::id_set;
 #[cfg(test)]

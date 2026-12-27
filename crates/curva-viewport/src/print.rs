@@ -376,6 +376,15 @@ pub fn layout_drawing_styled(
             CutStyle::for_view(view),
             &mut marks,
         ));
+        detail_title_marks(
+            doc,
+            layout,
+            detail.frame,
+            [low[0], low[1]],
+            to_mm,
+            colour_mode.ink(crate::CURVE_COLOUR),
+            &mut marks,
+        );
     }
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
     let placing = Placing {
@@ -406,6 +415,75 @@ pub fn layout_drawing_styled(
         },
         unhatched,
     })
+}
+
+/// The height of a detail's title letters on paper, in millimetres.
+const TITLE_HEIGHT_MM: f64 = 3.5;
+
+/// A detail's drawing title, when it has one shown: its words under the lower left corner `low` of its frame (sheet
+/// units), in the sheet's text style, drawn as the sheet's own text is. `to_mm` is the sheet unit's length in mm.
+fn detail_title_marks(
+    doc: &Document,
+    layout: u64,
+    frame: u64,
+    low: [f64; 2],
+    to_mm: f64,
+    colour: Colour,
+    marks: &mut Vec<Mark>,
+) {
+    let Some(content) = doc.detail_title_text(layout, frame) else {
+        return;
+    };
+    let height = TITLE_HEIGHT_MM / to_mm;
+    let text = curva_document::annotation::Text {
+        content,
+        origin: [low[0], low[1] - 1.5 * height, 0.0],
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        height,
+        font: None,
+        align: curva_document::annotation::TextAlign::Left,
+        style: 0,
+    };
+    let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
+    let placing = Placing {
+        project: &flat,
+        frame: None,
+        cuts: &[],
+    };
+    text_marks(&text, &placing, None, marks);
+    let drawing = curva_document::shape::annotation_drawing(
+        &curva_document::annotation::Annotation::Text(text),
+        doc.state(),
+        Some(layout),
+    );
+    let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
+    for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
+        if let Ok(points) = curve.sample() {
+            marks.push(Mark::Line {
+                points,
+                closed: false,
+                colour,
+                width: 0.0,
+                dashes: Vec::new(),
+                source: None,
+            });
+        }
+    }
+    for group in &drawing.fills {
+        let contours: Vec<Vec<[f64; 2]>> = group
+            .iter()
+            .filter_map(|c| c.sample().ok())
+            .filter_map(|points| placing.outline(&points))
+            .collect();
+        if !contours.is_empty() {
+            marks.push(Mark::Fill {
+                contours,
+                colour,
+                source: None,
+            });
+        }
+    }
 }
 
 /// The page a layout prints as; `None` when there is no such layout. See `layout_drawing`.
@@ -510,6 +588,59 @@ mod tests {
             (xs[0] - 50.0).abs() < 1e-6 && (xs[1] - 150.0).abs() < 1e-6,
             "{xs:?}"
         );
+    }
+
+    /// A sheet with one detail framed 50 to 150 mm, its scale 1:100, and the words its page prints.
+    fn detail_sheet(shown: bool) -> (Document, u64, Vec<String>) {
+        let mut doc = Document::default();
+        let paper = curva_document::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+        let frame = doc.add(
+            Curve::polyline(
+                vec![
+                    [50.0, 50.0, 0.0],
+                    [150.0, 50.0, 0.0],
+                    [150.0, 150.0, 0.0],
+                    [50.0, 150.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_detail(
+            sheet,
+            curva_document::layouts::Detail {
+                frame,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 1.0,
+                scale: Some(0.01),
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
+        );
+        doc.set_detail_title_shown(frame, shown);
+        let page =
+            layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
+        let words = page
+            .marks
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Text { content, .. } => Some(content.clone()),
+                _ => None,
+            })
+            .collect();
+        (doc, sheet, words)
+    }
+
+    #[test]
+    fn a_detail_title_prints_under_its_frame_and_a_hidden_one_does_not() {
+        let (_, _, words) = detail_sheet(true);
+        assert!(words.iter().any(|w| w == "1  1:100"), "{words:?}");
+        let (_, _, words) = detail_sheet(false);
+        assert!(!words.iter().any(|w| w.contains("1:100")), "{words:?}");
     }
 
     #[test]
