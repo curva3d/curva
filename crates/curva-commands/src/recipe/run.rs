@@ -470,7 +470,18 @@ impl<R: Recipe> RecipeCommand<R> {
         for (name, point) in remembered {
             remember_point(doc, name, *point);
         }
+        // Says how many openings no longer fit their walls when this made some that do not.
+        let out_before = doc.openings_out_of_wall().len();
         Self::apply(doc, made);
+        let out_after = doc.openings_out_of_wall().len();
+        let message = if out_after > out_before {
+            Some(Message::with(
+                "message.openings_not_fitting",
+                vec![out_after.to_string()],
+            ))
+        } else {
+            message
+        };
         match view {
             Some(view) => Step::View(view),
             None => Step::Done(message),
