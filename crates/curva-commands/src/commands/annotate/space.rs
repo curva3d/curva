@@ -15,7 +15,7 @@ use curva_document::Shape;
 use curva_document::annotation::{Annotation, Hatch as Fill, Text, TextAlign};
 use curva_document::room_spaces::{ROOM_KEY, ROOM_LEVEL_KEY, level_text, point_text};
 use curva_document::rooms::{Room, all_rooms, level_walls, room_at};
-use curva_document::space_summary::walking_order;
+use curva_document::space_summary::{inside_outline, walking_order};
 use curva_document::spaces::{
     AREA_BUILT, AREA_KEY, DEFAULT_TEMPLATE, HEIGHT_KEY, LEVEL_KEY, LabelFacts, NAME_KEY,
     NUMBER_KEY, OUTLINE_KEY, TEMPLATE_KEY, centre, label_words,
@@ -151,14 +151,21 @@ impl Recipe for Space {
         let way = cx.name(WAY_OPTION);
         let found = match way.as_str() {
             POINT => rooms_at(cx, look.level)?,
-            ALL => all_rooms(&level_walls(cx.doc, look.level))
-                .into_iter()
-                .map(|(at, outline)| Found::Room { outline, at })
-                .collect(),
+            ALL => {
+                // A room that already has its space, one of whose points lies in it, is skipped.
+                let taken = cx.doc.room_points_on(look.level);
+                all_rooms(&level_walls(cx.doc, look.level))
+                    .into_iter()
+                    .filter(|(_, outline)| {
+                        !taken.iter().any(|&p| inside_outline(p, outline))
+                    })
+                    .map(|(at, outline)| Found::Room { outline, at })
+                    .collect()
+            }
             _ => drawn_outlines(cx)?,
         };
         let numbers = if way == ALL {
-            walking_numbers(&found)
+            walking_numbers(&found, cx.doc.next_space_number(look.level))
         } else {
             Vec::new()
         };
@@ -167,7 +174,7 @@ impl Recipe for Space {
 }
 
 /// The place of each room in the walking order, from 1; a room with no outline has none.
-fn walking_numbers(found: &[Found]) -> Vec<Option<usize>> {
+fn walking_numbers(found: &[Found], first: usize) -> Vec<Option<usize>> {
     let centres: Vec<[f64; 2]> = found
         .iter()
         .map(|item| {
@@ -180,7 +187,7 @@ fn walking_numbers(found: &[Found]) -> Vec<Option<usize>> {
         .collect();
     let mut numbers = vec![None; found.len()];
     for (place, index) in walking_order(&centres).into_iter().enumerate() {
-        numbers[index] = Some(place + 1);
+        numbers[index] = Some(first + place);
     }
     numbers
 }

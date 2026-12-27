@@ -7,7 +7,7 @@ use crate::Shape;
 use crate::annotation::Annotation;
 use crate::outline_join::inside_ring;
 use crate::rooms::{Room, level_signature, level_walls, room_at};
-use crate::spaces::{LABEL_OFFSET_KEY, OUTLINE_KEY};
+use crate::spaces::{LABEL_OFFSET_KEY, NUMBER_KEY, OUTLINE_KEY};
 use curva_kernel::{Curve, Point};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -91,6 +91,30 @@ fn level_of(text: &str) -> Option<Option<u64>> {
 
 impl Document {
     /// The room spaces: those with a point, a level and an outline.
+    /// The points of the room spaces on `level`, one in each room they fill: a room with one of these
+    /// in it already has its space, so a fill of all rooms skips it.
+    #[must_use]
+    pub fn room_points_on(&self, level: Option<u64>) -> Vec<Point> {
+        self.room_spaces()
+            .into_iter()
+            .filter(|space| space.level == level)
+            .map(|space| space.point)
+            .collect()
+    }
+
+    /// The number the next new space on `level` takes: one more than the highest already there, or 1.
+    #[must_use]
+    pub fn next_space_number(&self, level: Option<u64>) -> usize {
+        let wanted = level_text(level);
+        self.state
+            .objects
+            .iter()
+            .filter(|o| o.user_text.get(ROOM_LEVEL_KEY).map(String::as_str) == Some(wanted.as_str()))
+            .filter_map(|o| o.user_text.get(NUMBER_KEY)?.parse::<usize>().ok())
+            .max()
+            .map_or(1, |highest| highest + 1)
+    }
+
     fn room_spaces(&self) -> Vec<RoomSpace> {
         self.state
             .objects

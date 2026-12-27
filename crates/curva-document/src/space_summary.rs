@@ -311,3 +311,35 @@ mod minimum_tests {
         );
     }
 }
+
+/// Whether a plan point lies inside a closed outline, in plan (even-odd).
+#[must_use]
+pub fn inside_outline(at: curva_kernel::Point, outline: &[curva_kernel::Point]) -> bool {
+    let p = [at[0], at[1]];
+    let mut inside = false;
+    let Some(mut j) = outline.len().checked_sub(1) else {
+        return false;
+    };
+    for i in 0..outline.len() {
+        let (a, b) = (outline[i], outline[j]);
+        if (a[1] > p[1]) != (b[1] > p[1])
+            && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
+        {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+#[cfg(test)]
+mod inside_tests {
+    use super::inside_outline;
+
+    #[test]
+    fn a_point_inside_a_room_is_inside_it_and_one_outside_is_not() {
+        let room = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0], [0.0, 3000.0, 0.0]];
+        assert!(inside_outline([2000.0, 1500.0, 0.0], &room));
+        assert!(!inside_outline([5000.0, 1500.0, 0.0], &room));
+    }
+}
