@@ -38,6 +38,7 @@ mod settings_pages;
 mod sheet_tab;
 mod side_by_side;
 mod slabs;
+mod smoke;
 mod snapping;
 mod solids;
 mod top_row;
@@ -57,6 +58,7 @@ use plan_hatch::*;
 use previews::*;
 use printing::*;
 use slabs::*;
+use smoke::*;
 use snapping::*;
 use solids::*;
 use top_row::*;
@@ -72,6 +74,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
     Ok(match options.check.as_str() {
         "" | "layouts" => layouts(options),
         "layout-names" => layout_names::layout_names(),
+        "smoke" => startup_smoke(),
         "print-steps" => print_steps::print_steps(),
         "typing" => typing(),
         "corner" => corner::corner(),
@@ -112,6 +115,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "plan-hatch" => plan_hatch_check(),
         "plan-print" => plan_print_check(),
         "plan-view" => plan_view_check(),
+        "grip-pictures" => slabs::grip_pictures(),
         "paper-plan-print" => paper_plan_print_check(),
         "joint-l" => joint_l_check(),
         "joint-t" => joint_t_check(),
@@ -123,6 +127,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-frame-after" => box_frame_after(),
         "wall-keyboard" => wall_keyboard(),
         "box-keyboard" => box_keyboard(),
+        "held-drag" => held_drag(),
         "live-boolean" => live_boolean(),
         other => {
             return Err(format!(

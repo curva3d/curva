@@ -5,11 +5,11 @@
 
 use super::{Placing, PrintColour, Style, marks_of, plan, prints, shape_lines, style_of};
 use crate::Camera;
-use crate::page_hatch::MODEL_VIEW_DENOMINATOR;
+use crate::page_hatch::{HatchScale, MODEL_VIEW_DENOMINATOR, PageSpace};
 use curva_document::annotation::Annotation;
 use curva_document::clipping::{ClipView, PlaneCut};
 use curva_document::cutting::{clipped_body, clipped_curve, sections};
-use curva_document::drawing::Mark;
+use curva_document::drawing::{Mark, PageArc};
 use curva_document::fields::FieldContext;
 use curva_document::layouts::Detail;
 use curva_document::shape_store::{ShapeKeeper, Viewpoint};
@@ -433,7 +433,9 @@ struct PlanLook<'a> {
     state: &'a State,
     cuts: &'a [PlaneCut],
     placing: &'a Placing<'a>,
-    denominator: f64,
+    /// How the page scales its plan hatches: paper millimetres on a sheet, the model's own on a
+    /// live model page, at the plan's denominator.
+    hatches: HatchScale,
     colour_mode: PrintColour,
     cut_style: Option<CutStyle>,
 }
@@ -534,7 +536,7 @@ fn plan_marks_of(
     plan::region_marks(
         &plan.regions,
         look.placing,
-        look.denominator,
+        look.hatches,
         look.colour_mode,
         style,
         object.id,
@@ -561,15 +563,25 @@ fn plan_marks_of(
     for (curves, line_look) in [(&plan.lines, &layer_look), (&plan.cut_outlines, &cut_look)] {
         for line in curves {
             for piece in clipped_curve(line, look.cuts, None) {
-                for points in shape_lines(&Shape::Curve(piece)) {
-                    push_lines(look.placing.line(&points), object.id, line_look, marks);
+                // A curve a cut has trimmed is sampled, as it was before; only a whole one keeps its arc.
+                let whole = piece == *line;
+                for points in shape_lines(&Shape::Curve(piece.clone())) {
+                    let arc = whole
+                        .then(|| look.placing.arc_of(Some(&piece), &points))
+                        .flatten();
+                    let runs = look.placing.line(&points);
+                    push_lines_arc(runs, object.id, line_look, arc, marks);
                 }
             }
         }
     }
     // The object's text, at the height it has on paper whatever the plan's scale.
     for text in &plan.texts {
-        let model = plan::text_at_scale(text, look.denominator, look.state.unit.millimetres());
+        let model = plan::text_at_scale(
+            text,
+            look.hatches.denominator,
+            look.state.unit.millimetres(),
+        );
         let drawing =
             curva_document::shape::annotation_drawing(&Annotation::Text(model), look.state, None);
         for glyph in &drawing.lines {
@@ -583,10 +595,13 @@ fn plan_marks_of(
 /// The marks of the plan of every visible object on the cut at `cut`, as a page: each object's
 /// lines, fills and text, with the object as each mark's source. `project` maps model points to the
 /// page's millimetres (`None` for a point it cannot place), and `frame` clips to a box on the page.
-/// Layers in `hidden_layers` are left out. This is the page a sheet's detail draws, so a plan on
-/// screen and in the PDF are the same marks. `keeper` holds the placed plans between builds, so only
-/// the objects that changed are placed again; what it holds for objects that are gone is dropped.
-#[allow(clippy::too_many_arguments)] // The keeper is the one argument over the usual seven.
+/// `space` says whether the page's coordinates are paper millimetres (a sheet) or the model's own (a
+/// live plan in a model view, where a paper hatch is drawn at `MODEL_VIEW_DENOMINATOR` times its
+/// sheet size and a model hatch at real size). Layers in `hidden_layers` are left out. This is the
+/// page a sheet's detail draws, so a plan on screen and in the PDF are the same marks. `keeper`
+/// holds the placed plans between builds, so only the objects that changed are placed again; what
+/// it holds for objects that are gone is dropped.
+#[allow(clippy::too_many_arguments)] // A page takes the keeper besides its cut, placing, space and look.
 pub fn plan_page(
     keeper: &mut PlanKeeper,
     state: &State,
@@ -594,6 +609,7 @@ pub fn plan_page(
     hidden_layers: &[u64],
     project: &dyn Fn(Point) -> Option<[f64; 2]>,
     frame: Option<[[f64; 2]; 2]>,
+    space: PageSpace,
     denominator: f64,
     colour_mode: PrintColour,
     cut_style: Option<CutStyle>,
@@ -623,7 +639,7 @@ pub fn plan_page(
         state,
         cuts,
         placing: &placing,
-        denominator,
+        hatches: HatchScale { space, denominator },
         colour_mode,
         cut_style,
     };
@@ -674,7 +690,10 @@ fn plan_marks(
         state,
         cuts,
         placing,
-        denominator,
+        hatches: HatchScale {
+            space: PageSpace::Sheet,
+            denominator,
+        },
         colour_mode,
         cut_style,
     };
@@ -692,6 +711,17 @@ fn plan_marks(
 
 /// Adds each run of points as a line in the style of its object.
 fn push_lines(runs: Vec<Vec<[f64; 2]>>, source: u64, style: &Style, marks: &mut Vec<Mark>) {
+    push_lines_arc(runs, source, style, None, marks);
+}
+
+/// Adds each run of points as a line in the style of its object, carrying `arc` on each.
+fn push_lines_arc(
+    runs: Vec<Vec<[f64; 2]>>,
+    source: u64,
+    style: &Style,
+    arc: Option<PageArc>,
+    marks: &mut Vec<Mark>,
+) {
     for points in runs {
         marks.push(Mark::Line {
             points,
@@ -700,6 +730,7 @@ fn push_lines(runs: Vec<Vec<[f64; 2]>>, source: u64, style: &Style, marks: &mut 
             width: style.width,
             dashes: style.dashes.clone(),
             source: Some(source),
+            arc: arc.clone(),
         });
     }
 }
