@@ -499,7 +499,7 @@ impl Outlines {
             best = Some(nearer);
         }
         if let Some((_, hit)) = best {
-            return Some(hit);
+            return Some(lowest_at_spot(self, camera, set, &seen, hit));
         }
         if !set.near {
             return None;
@@ -569,6 +569,39 @@ impl Outlines {
             (place, drawn) => place.or(drawn),
         }
     }
+}
+
+/// Looking straight down, a point and the one straight below it share a place on screen, and the
+/// snap would take whichever is first in the model: a wall's top rather than its base. So among
+/// the snap places a plan view puts on that same spot, the lowest one that `seen` lets through is
+/// the answer. Any other view keeps `hit` as it is.
+fn lowest_at_spot(
+    shapes: &Outlines,
+    camera: &Camera,
+    set: &SnapSet,
+    seen: &impl Fn(Point) -> bool,
+    hit: SnapHit,
+) -> SnapHit {
+    if !camera.is_parallel() || camera.forward()[2].abs() < 0.999 {
+        return hit;
+    }
+    let mut lowest = hit;
+    for site in &shapes.sites {
+        let same_spot = (site.point[0] - hit.point[0]).abs() < 1e-6
+            && (site.point[1] - hit.point[1]).abs() < 1e-6;
+        if same_spot
+            && site.point[2] < lowest.point[2] - 1e-6
+            && set.has(site.kind)
+            && seen(site.point)
+        {
+            lowest = SnapHit {
+                kind: site.kind,
+                point: site.point,
+                tie: shapes.ties.get(site.tie as usize).copied(),
+            };
+        }
+    }
+    lowest
 }
 
 /// As [`nearest_on`], searching the segments nearest the cursor first (#867): an answer there
@@ -1812,6 +1845,74 @@ mod block_snaps {
         assert!(
             hit.is_some_and(|h| h.point == [1000.0, 0.0, 0.0]),
             "block end missed: {hit:?}"
+        );
+    }
+
+    /// A wall 5000 long, 230 thick and 2700 high, seen from above: its top and base corners share
+    /// a place on screen, and the snap lands on the base, at the level, not the top.
+    #[test]
+    fn a_plan_snap_on_a_wall_lands_on_its_base() {
+        let mut doc = Document::default();
+        doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [5000.0, 230.0, 2700.0]).unwrap());
+        let shapes = Outlines::of(doc.state());
+        let mut camera = Camera::default();
+        camera.frame([-500.0, -500.0, 0.0], [5500.0, 1000.0, 2700.0]);
+        camera.plan(&CPlane::WORLD_XY);
+        let top = camera.project([0.0, 0.0, 2700.0], SIZE).unwrap();
+        let hit = shapes.snap(
+            &camera,
+            [top[0] + 4.0, top[1] - 3.0],
+            SIZE,
+            &only_end(),
+            None,
+        );
+        assert!(
+            hit.is_some_and(|h| h.point == [0.0, 0.0, 0.0]),
+            "plan snap on the top corner should land on the base: {hit:?}"
+        );
+    }
+
+    /// The middle of a wall's long side, seen from above, also lands on its base.
+    #[test]
+    fn a_plan_mid_on_a_wall_lands_on_its_base() {
+        let mut doc = Document::default();
+        doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [5000.0, 230.0, 2700.0]).unwrap());
+        let shapes = Outlines::of(doc.state());
+        let mut camera = Camera::default();
+        camera.frame([-500.0, -500.0, 0.0], [5500.0, 1000.0, 2700.0]);
+        camera.plan(&CPlane::WORLD_XY);
+        let top = camera.project([2500.0, 0.0, 2700.0], SIZE).unwrap();
+        let mid = SnapSet {
+            end: false,
+            mid: true,
+            ..only_end()
+        };
+        let hit = shapes.snap(&camera, [top[0] + 4.0, top[1] - 3.0], SIZE, &mid, None);
+        assert!(
+            hit.is_some_and(|h| h.point == [2500.0, 0.0, 0.0]),
+            "plan mid on the top edge should land on the base: {hit:?}"
+        );
+    }
+
+    /// A perspective view is left as it is: the snap keeps the point it found.
+    #[test]
+    fn a_perspective_snap_is_not_moved_to_the_base() {
+        let mut doc = Document::default();
+        doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [5000.0, 230.0, 2700.0]).unwrap());
+        let shapes = Outlines::of(doc.state());
+        let mut camera = Camera::default();
+        camera.frame([-500.0, -500.0, 0.0], [5500.0, 1000.0, 2700.0]);
+        let top = camera.project([0.0, 0.0, 2700.0], SIZE).unwrap();
+        let hit = shapes.snap(
+            &camera,
+            [top[0] + 4.0, top[1] - 3.0],
+            SIZE,
+            &only_end(),
+            None,
+        );
+        assert!(
+            hit.is_some_and(|h| h.point == [0.0, 0.0, 2700.0]),
+            "a perspective snap keeps the corner it found: {hit:?}"
         );
     }
 }
