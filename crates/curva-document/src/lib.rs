@@ -10,8 +10,9 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
     ids.iter().copied().collect()
 }
 
-mod bulk_tests;
 #[cfg(test)]
+mod bulk_tests;
+
 mod remembered;
 
 mod edges;
