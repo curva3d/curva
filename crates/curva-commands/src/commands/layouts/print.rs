@@ -10,11 +10,45 @@ const LAYOUTS: &str = "Layouts";
 const COLOUR: &str = "Colour";
 const OUTPUT: &str = "Output";
 
+/// The word the Colour option shows for a colour choice.
+fn colour_word(colour: crate::JobColour) -> &'static str {
+    match colour {
+        crate::JobColour::Colour => "Display",
+        crate::JobColour::Grey => "Grey",
+        crate::JobColour::Black => "Black",
+    }
+}
+
+/// The colour choice the Colour option moves to next: Display, then Grey, then Black, then Display.
+fn next_colour(colour: crate::JobColour) -> crate::JobColour {
+    match colour {
+        crate::JobColour::Colour => crate::JobColour::Grey,
+        crate::JobColour::Grey => crate::JobColour::Black,
+        crate::JobColour::Black => crate::JobColour::Colour,
+    }
+}
+
+#[cfg(test)]
+mod colour_option_tests {
+    use super::*;
+
+    #[test]
+    fn the_colour_option_cycles_display_grey_black() {
+        let first = crate::JobColour::default();
+        assert_eq!(colour_word(first), "Display");
+        let second = next_colour(first);
+        assert_eq!(colour_word(second), "Grey");
+        let third = next_colour(second);
+        assert_eq!(colour_word(third), "Black");
+        assert_eq!(next_colour(third), first);
+    }
+}
+
 /// The running `ExportPDF`.
 #[derive(Default)]
 pub struct ExportPdf {
     all: bool,
-    black: bool,
+    colour: crate::JobColour,
     printer: bool,
     asking_file: bool,
 }
@@ -38,7 +72,7 @@ impl ExportPdf {
         let options = vec![LAYOUTS, COLOUR, OUTPUT];
         let labels = vec![
             format!("{LAYOUTS}={}", if self.all { "All" } else { "Current" }),
-            format!("{COLOUR}={}", if self.black { "Black" } else { "Display" }),
+            format!("{COLOUR}={}", colour_word(self.colour)),
             format!("{OUTPUT}={}", if self.printer { "Printer" } else { "PDF" }),
         ];
         let request = if self.asking_file {
@@ -68,7 +102,8 @@ impl ExportPdf {
         }
         Step::View(ViewRequest::Print(PrintJob {
             layouts,
-            black: self.black,
+            colour: self.colour,
+            output: Default::default(),
             to,
         }))
     }
@@ -86,7 +121,7 @@ impl Command for ExportPdf {
                 self.ask(doc)
             }
             Some(Answer::Option(COLOUR)) => {
-                self.black = !self.black;
+                self.colour = next_colour(self.colour);
                 self.ask(doc)
             }
             Some(Answer::Option(OUTPUT)) => {
@@ -162,7 +197,8 @@ mod tests {
             processor.take_view_request(),
             Some(ViewRequest::Print(PrintJob {
                 layouts: vec![b],
-                black: false,
+                colour: crate::JobColour::Colour,
+                output: Default::default(),
                 to: PrintTo::Pdf("drawings/set.pdf".to_owned()),
             }))
         );
@@ -171,7 +207,8 @@ mod tests {
             processor.take_view_request(),
             Some(ViewRequest::Print(PrintJob {
                 layouts: vec![a, b],
-                black: true,
+                colour: crate::JobColour::Grey,
+                output: Default::default(),
                 to: PrintTo::Printer,
             }))
         );

@@ -55,6 +55,7 @@ fn dimension_of(doc: &Document, line: Line, z: f64) -> Option<Dimension> {
         y: [0.0, 1.0, 0.0],
         style: doc.current_annotation_style(),
         text: None,
+        text_offset: None,
     })
 }
 

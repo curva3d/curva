@@ -116,7 +116,17 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # cargo-nextest at a fixed version, so a new release can't change how the tests run.
+      # The Windows runners sometimes fail this install with "bash startup failure" (GitHub's
+      # partner-runner-images issue 169). A second try, only when the first failed, fixes it;
+      # the job still fails if both do.
       - name: Install cargo-deny and cargo-nextest
+        id: install
+        continue-on-error: true
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-nextest@0.9.152
+      - name: Install cargo-deny and cargo-nextest again
+        if: steps.install.outcome == 'failure'
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny,cargo-nextest@0.9.152

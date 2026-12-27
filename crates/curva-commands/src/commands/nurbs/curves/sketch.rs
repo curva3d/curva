@@ -20,6 +20,14 @@ impl Recipe for Sketch {
         run_steps(cx, |_| "prompt.sketch.point", |placed| placed >= 2)
     }
 
+    /// Ends only with enough points: the command stays open and asks again otherwise.
+    fn finish_check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        if run_points(cx).len() < 2 {
+            return Err(Message::new("error.sketch_two_points"));
+        }
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let placed = run_points(cx);
         if placed.len() < 2 {
@@ -74,5 +82,28 @@ mod tests {
         let curve = only_curve(&doc);
         let (start, end) = ends(&curve);
         assert!(gap(start, [0.0; 3]) < 1e-9 && gap(end, [4.0, 0.0, 0.0]) < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod finish_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    #[test]
+    fn one_point_then_enter_stays_open_with_the_reason() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["sketch", "0,0", ""]);
+        assert!(processor.prompt().unwrap().contains("two points"));
+        assert!(doc.state().objects.is_empty());
+    }
+
+    #[test]
+    fn enter_with_no_point_ends_with_one_line() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["sketch", ""]);
+        assert!(processor.prompt().is_none());
+        assert!(processor.log().last().is_some());
+        assert!(doc.state().objects.is_empty());
     }
 }
