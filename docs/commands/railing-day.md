@@ -20,3 +20,11 @@ path was read and fits what an architect expects. "Gap" means the feature is not
   rule for an architect's expected mitre.
 - On a slab's edge: no link to the slab. The railing takes the path the user gives, so a railing on a slab's edge follows
   only if the user draws its path there. Gap: a railing that picks up the slab's edge and its height is not offered.
+
+## Group 3: gates, gaps and style
+
+- Gates: none. The railing is one path with no opening in it. Gap: a gate is not offered.
+- Gaps: a gap in a railing is two railings, drawn by hand. Gap: no command makes a gap in a path. Open for the owner.
+- Style with posts and glass: works by reading. The infill offers Glass, Rails, Balusters, Mesh and Handrail (`Infill`), and
+  the command has Posts, MiddleRail and TopRail options (`0c40668fd`). The glass infill with posts is the style asked for.
+  No hand-worked test for the glass run was found.
