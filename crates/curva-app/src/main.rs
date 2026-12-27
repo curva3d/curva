@@ -636,6 +636,8 @@ impl Curva {
 fn main() -> Result<(), String> {
     // Lines a format writes for the log, such as a DWG's type codes, go to `curva.log` too.
     curva_document::log_file::set_log(notices::append_to_log);
+    // Print files left by earlier runs are removed; a file a viewer still uses stays.
+    printing::clear_old_print_files();
     let result = run();
     // A window check that failed ends the run with an error, whatever the window did.
     let result = match result {
