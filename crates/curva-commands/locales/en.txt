@@ -158,6 +158,7 @@ error.wallsetpath.straight = A wall follows only a line or polyline; curved wall
 error.wallsetpath.short = The line is too short to be a wall's path.
 done.wallsetpath.removed = {0} door(s) did not fit the new path and were removed.
 error.door.no_wall = Pick a wall: there is none near that point.
+error.opening.no_room = There is no room on this wall for the opening without it overlapping another.
 error.slab.closed = Pick closed flat polylines: a slab's outline and holes are straight-sided.
 error.file = The file could not be used: {0}
 error.save_disk_full = The disk is full, so the file was not saved. Your model is still open. Free some space and save again.

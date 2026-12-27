@@ -491,6 +491,45 @@ impl Document {
         }
     }
 
+    /// The distance along a wall at which an opening `width` wide (in model units) may stand: the
+    /// `distance` asked for when it is clear of the openings already in the wall, else the nearest
+    /// place that is, touching the edge of the one in the way. `None` when there is no such place.
+    #[must_use]
+    pub fn clear_distance(&self, wall: u64, distance: f64, width: f64) -> Option<f64> {
+        const TOUCH: f64 = 1e-9;
+        let path = self.wall_path(wall)?;
+        let length = path_length(&path);
+        let half = width / 2.0;
+        if 2.0 * half > length {
+            return None;
+        }
+        let unit_mm = self.state.unit.millimetres();
+        let others: Vec<(f64, f64)> = self
+            .hosted_by(wall)
+            .into_iter()
+            .filter_map(|id| {
+                let object = self.opo_object(id)?;
+                let centre = object.host?.distance;
+                Some((centre, width_units(object, unit_mm)? / 2.0))
+            })
+            .collect();
+        let clear = |x: f64| {
+            x >= half - TOUCH
+                && x <= length - half + TOUCH
+                && others
+                    .iter()
+                    .all(|(c, h)| (x - c).abs() >= h + half - TOUCH)
+        };
+        let asked = distance.clamp(half, length - half);
+        let edges = others
+            .iter()
+            .flat_map(|(c, h)| [c - h - half, c + h + half]);
+        std::iter::once(asked)
+            .chain(edges)
+            .filter(|x| clear(*x))
+            .min_by(|a, b| (a - asked).abs().total_cmp(&(b - asked).abs()))
+    }
+
     /// The openings in walls that do not fit them now: wider than their wall, or with their head
     /// above it. They stay in the model as they are, and fit again once the wall is long or high
     /// enough.

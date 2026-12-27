@@ -77,6 +77,12 @@ impl Recipe for Door {
                 Err(Message::new("error.door.no_wall"))
             };
         };
+        // Stands at the edge of any opening in the way, never over one.
+        let width = size.width.unwrap_or(TYPE_SIZE[0]) / cx.doc.state().unit.millimetres();
+        let Some(distance) = cx.doc.clear_distance(host.wall, host.distance, width) else {
+            return Err(Message::new("error.opening.no_room"));
+        };
+        let host = Host { distance, ..host };
         if cx.previewing {
             let add = door_preview(cx.doc, host.wall, host, size)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;

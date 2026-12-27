@@ -604,3 +604,18 @@ fn a_door_whose_head_is_above_a_lower_wall_is_reported_and_kept() {
         "the door is not cut or moved"
     );
 }
+
+#[test]
+fn an_opening_placed_on_another_stops_at_its_edge() {
+    let (mut doc, wall, _) = fit_case(4000.0, 3.0, 1000.0);
+    // The door of fit_case is 900 wide, centred at 1000: clear of it from 1900 on, or down to 100.
+    assert_eq!(doc.clear_distance(wall, 1200.0, 900.0), Some(1900.0));
+    assert_eq!(doc.clear_distance(wall, 3000.0, 900.0), Some(3000.0));
+    assert_eq!(doc.clear_distance(wall, 500.0, 900.0), Some(1900.0));
+}
+
+#[test]
+fn a_wall_too_short_for_the_opening_has_no_place_for_it() {
+    let (doc, wall, _) = fit_case(800.0, 3.0, 400.0);
+    assert_eq!(doc.clear_distance(wall, 400.0, 900.0), None);
+}
