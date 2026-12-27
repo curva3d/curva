@@ -911,6 +911,34 @@ mod tests {
         }
     }
 
+    /// The Display panel, brought back from Workspaces, covers no bar in the smallest window, also
+    /// with the interface at 150 % (#1473).
+    #[test]
+    fn the_display_panel_covers_no_bar_in_a_small_window() {
+        for scale in [1.0, 1.25, 1.5] {
+            let screen = window(1280.0 / scale, 680.0 / scale);
+            let layout = Layout {
+                command_lines: 3,
+                ..Layout::default()
+            };
+            let (placed, _) = layout.restored(Piece::Display, screen).arrange(screen);
+            let display = rect_of(&placed, Piece::Display);
+            for bar in [
+                Piece::Status,
+                Piece::Command,
+                Piece::Aids,
+                Piece::Corner,
+                Piece::CommandTabs,
+            ] {
+                let other = rect_of(&placed, bar);
+                assert!(
+                    !display.shrink(0.1).intersects(other),
+                    "at {scale}: Display {display:?} over {bar:?} {other:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn panels_can_dock_to_any_edge_or_float_inside_the_window() {
         let screen = window(1200.0, 800.0);
