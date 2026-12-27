@@ -83,6 +83,10 @@ pub struct State {
     /// The levels (spec `levels.md`); files leave this out until there is one.
     #[serde(default, skip_serializing_if = "levels::Levels::is_unused")]
     pub levels: levels::Levels,
+    /// The architecture styles (sizes for the size kinds, layers for walls, slabs and roofs); files
+    /// leave out an empty list, and a file saved before styles were kept has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub object_styles: Vec<crate::object_styles::ObjectStyle>,
     /// The layers' settings kept under names ([`crate::LayerState`]); files leave out an empty
     /// list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -370,6 +374,7 @@ impl State {
             linetypes,
             opo_types,
             levels,
+            object_styles,
             layer_states,
             section_lines,
             object_styles,
@@ -489,6 +494,7 @@ impl Default for State {
             linetypes: Vec::new(),
             opo_types: Vec::new(),
             levels: levels::Levels::default(),
+            object_styles: Vec::new(),
             layer_states: Vec::new(),
             section_lines: Vec::new(),
             object_styles: Vec::new(),
