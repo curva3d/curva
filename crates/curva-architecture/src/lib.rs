@@ -6,6 +6,7 @@
 
 pub mod builder;
 pub mod convert;
+pub mod legend_sketch;
 mod corner_geometry;
 mod corner_heights;
 pub mod doors;
