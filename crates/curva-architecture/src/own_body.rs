@@ -4,13 +4,15 @@
 //! second point. OPO is not asked for it.
 //!
 //! The profile is in millimetres; points and lengths are in the model's unit, and `unit` is that
-//! unit in millimetres, as in `members`. Roll, justification and the ends of the member are not
-//! applied here: the library profiles' functions take them, and this body will go through them
-//! when OPO takes a profile of its own.
+//! unit in millimetres, as in `members`. Roll and justification are applied here as OPO applies
+//! them to a library profile. The ends follow the same values: `start_extension` and
+//! `end_extension` lengthen the member, and a `plane` cut at `start_cut` or `end_cut` takes away
+//! the part beyond the end's plane (the corner cuts of beams, from `member_cuts`).
 
+use crate::convert::MM;
 use crate::walls::{WallError, failed};
 use curva_document::{OwnProfile, ProfileCurve};
-use curva_kernel::{Body, Curve, Point};
+use curva_kernel::{Body, Combine, Curve, Point};
 use serde_json::{Map, Value};
 
 fn dot(a: Point, b: Point) -> f64 {
@@ -142,17 +144,90 @@ pub fn solids_with(
     let u = add(scale(u0, c), scale(v0, s));
     let v = add(scale(u0, -s), scale(v0, c));
     let anchor = anchor(profile, values);
+    // The ends are lengthened first: the extrusion starts the extension before the first point.
+    let [extend_start, extend_end] = extensions(values, unit_mm);
+    let start = add(points[0], scale(axis, -extend_start));
+    let length = length + extend_start + extend_end;
     let mut loops = vec![loop_curve(
         &profile.outline,
         anchor,
-        (u, v, points[0]),
+        (u, v, start),
         unit_mm,
     )?];
     for hole in &profile.holes {
-        loops.push(loop_curve(hole, anchor, (u, v, points[0]), unit_mm)?);
+        loops.push(loop_curve(hole, anchor, (u, v, start), unit_mm)?);
     }
     let body = Body::extruded(&loops, axis, length, true).map_err(failed)?;
+    let body = trim_ends(body, end_cuts(values), points)?;
     Ok(vec![body])
+}
+
+/// How far each end is lengthened, in the model's unit: `start_extension` and `end_extension` are
+/// in metres in OPO's values, and `unit_mm` is the model's unit in millimetres.
+fn extensions(values: &Map<String, Value>, unit_mm: f64) -> [f64; 2] {
+    ["start_extension", "end_extension"].map(|name| {
+        let metres = values.get(name).and_then(Value::as_f64).unwrap_or(0.0);
+        metres * MM / unit_mm
+    })
+}
+
+/// The cut normal at each end the values give a `plane` cut to: `start_cut_nx`, `_ny`, `_nz` (and
+/// `end_cut_...`), pointing out of the member, as [`crate::member_cuts`] writes them.
+fn end_cuts(values: &Map<String, Value>) -> [Option<Point>; 2] {
+    ["start_cut", "end_cut"].map(|name| {
+        if values.get(name).and_then(Value::as_str) != Some("plane") {
+            return None;
+        }
+        let component = |axis: &str| {
+            values
+                .get(&format!("{name}_n{axis}"))
+                .and_then(Value::as_f64)
+        };
+        Some([component("x")?, component("y")?, component("z")?])
+    })
+}
+
+/// `body` with the part beyond each end's cut plane taken away. A plane passes through the
+/// member's end point, with the cut's normal, which points out of the member. Lengths are in the
+/// model's unit.
+///
+/// # Errors
+///
+/// When a cut would take away the whole member, or the kernel cannot make the cutting box.
+fn trim_ends(
+    mut body: Body,
+    ends: [Option<Point>; 2],
+    points: [Point; 2],
+) -> Result<Body, WallError> {
+    for (end, normal) in ends.into_iter().enumerate() {
+        let Some(normal) = normal else {
+            continue;
+        };
+        let (low, high) = body.bounds().map_err(failed)?;
+        // Twice the box's diagonal reaches past the whole member from its end point.
+        let reach = 2.0 * norm(add(high, scale(low, -1.0)));
+        let cutter = beyond(points[end], normal, reach)?;
+        body = body
+            .combined(&cutter, Combine::Difference)
+            .map_err(failed)?
+            .ok_or_else(|| WallError("an end cut takes away the whole member".to_owned()))?;
+    }
+    Ok(body)
+}
+
+/// A box that fills the space beyond the plane through `at` with normal `normal`, `reach` wide
+/// in each direction across the plane and `reach` deep past it.
+fn beyond(at: Point, normal: Point, reach: f64) -> Result<Body, WallError> {
+    let n = unit(normal).ok_or_else(|| WallError("an end cut has no normal".to_owned()))?;
+    let (x, y) = across(n).ok_or_else(|| WallError("an end cut has no plane".to_owned()))?;
+    // The box's sides are along x and y with x cross y along the normal, as the box is built.
+    let y = if dot(cross(x, y), n) < 0.0 {
+        scale(y, -1.0)
+    } else {
+        y
+    };
+    let corner: Point = [0, 1, 2].map(|k| at[k] - reach * (x[k] + y[k]));
+    Body::cuboid_on(corner, x, y, [2.0 * reach, 2.0 * reach, reach]).map_err(failed)
 }
 
 #[cfg(test)]
@@ -199,7 +274,10 @@ mod tests {
         let bodies = solids(&round, [[0.0; 3], [0.0, 0.0, 3000.0]], 1.0).expect("a solid");
         let frame = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0; 3]);
         let placed = loop_curve(&round.outline, [0.0, 0.0], frame, 1.0).expect("a loop");
-        assert!(matches!(placed, Curve::Circle { .. }), "the loop is kept as a circle");
+        assert!(
+            matches!(placed, Curve::Circle { .. }),
+            "the loop is kept as a circle"
+        );
         let expected = std::f64::consts::PI * 100.0 * 100.0 * 3000.0;
         assert!(
             (volume(&bodies) - expected).abs() / expected < 1e-4,
@@ -210,6 +288,88 @@ mod tests {
 
     fn volume(bodies: &[Body]) -> f64 {
         bodies.iter().map(|b| b.volume().expect("a solid")).sum()
+    }
+
+    /// A 100 mm square centred on the path, as a profile (its base at its centre).
+    fn centred_square() -> OwnProfile {
+        OwnProfile {
+            id: 4,
+            name: "Square".to_owned(),
+            outline: poly(&[[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]]),
+            holes: Vec::new(),
+            base: [50.0, 50.0],
+        }
+    }
+
+    /// Values that cut the start or the end with a plane of normal `normal`.
+    fn end_cut_values(name: &str, normal: [f64; 3]) -> Map<String, Value> {
+        let mut values = Map::new();
+        values.insert(name.to_owned(), serde_json::json!("plane"));
+        for (axis, component) in ["x", "y", "z"].into_iter().zip(normal) {
+            values.insert(format!("{name}_n{axis}"), serde_json::json!(component));
+        }
+        values
+    }
+
+    #[test]
+    fn an_end_cut_takes_away_the_half_beyond_its_plane_in_millimetres() {
+        // 100 mm square, 2 000 mm high: 2 × 10⁷ mm³. The plane through the top point with normal
+        // +X takes the half with x > 0: 1 × 10⁷ mm³.
+        let values = end_cut_values("end_cut", [1.0, 0.0, 0.0]);
+        let bodies = solids_with(
+            &centred_square(),
+            [[0.0; 3], [0.0, 0.0, 2000.0]],
+            1.0,
+            &values,
+        )
+        .expect("a cut column");
+        assert!(
+            (volume(&bodies) - 1.0e7).abs() < 10.0,
+            "{}",
+            volume(&bodies)
+        );
+    }
+
+    #[test]
+    fn the_same_end_cut_in_a_metre_model_takes_the_same_half_in_metres() {
+        // Path of 2 m in metres; the square is 0.1 m, so 0.02 m³ whole and 0.01 m³ after the cut.
+        let values = end_cut_values("end_cut", [1.0, 0.0, 0.0]);
+        let bodies = solids_with(
+            &centred_square(),
+            [[0.0; 3], [0.0, 0.0, 2.0]],
+            1000.0,
+            &values,
+        )
+        .expect("a cut column");
+        assert!((volume(&bodies) - 0.01).abs() < 1e-7, "{}", volume(&bodies));
+    }
+
+    #[test]
+    fn a_start_extension_lengthens_the_member_before_its_first_point() {
+        // A start extension of 0.5 m (500 mm in millimetres): 100 mm square over 2 000 + 500 mm
+        // is 10 000 × 2 500 = 2.5 × 10⁷ mm³. In a metre model it is 0.01 m² × 2.5 m = 0.025 m³.
+        let mut values = Map::new();
+        values.insert("start_extension".to_owned(), serde_json::json!(0.5));
+        let mm = solids_with(
+            &centred_square(),
+            [[0.0; 3], [0.0, 0.0, 2000.0]],
+            1.0,
+            &values,
+        )
+        .expect("a column");
+        assert!((volume(&mm) - 2.5e7).abs() < 1.0, "{}", volume(&mm));
+        let metres = solids_with(
+            &centred_square(),
+            [[0.0; 3], [0.0, 0.0, 2.0]],
+            1000.0,
+            &values,
+        )
+        .expect("a column");
+        assert!(
+            (volume(&metres) - 0.025).abs() < 1e-9,
+            "{}",
+            volume(&metres)
+        );
     }
 
     #[test]
