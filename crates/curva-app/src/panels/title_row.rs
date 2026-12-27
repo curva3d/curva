@@ -4,22 +4,6 @@
 use super::frames::PanelEvent;
 use crate::*;
 
-/// The command bar's title as a small chip on the middle of its top edge, half above it, with
-/// room for its name and, at its right end, the hide and close buttons. Paints the chip and returns
-/// its row, which the title's grip, name and buttons then use as any title row.
-fn title_chip(
-    ui: &egui::Ui,
-    place: &layout::Place,
-    rect: egui::Rect,
-    font: &egui::FontId,
-    text: &Translations,
-) -> egui::Rect {
-    let name = text.render(&Message::new(place.showing().name_key()));
-    let width = ui_kit::text_width(ui, &name, font);
-    // The name centred, with the buttons' room on both sides so it stays centred.
-    ui_kit::title_chip(ui, rect, width, 48.0)
-}
-
 /// The title of piece `index` at `tabs[index]`, in the title row of the panel at `frame`'s
 /// rectangle (`frame` is the row, then the panel). On a panel with several pieces it is a tab:
 /// clicked, it shows its piece; dragged out of the row, the piece comes out as a panel of its
@@ -159,13 +143,7 @@ impl Curva {
     ) -> PanelEvent {
         let mut event = PanelEvent::Nothing;
         let font = ui_kit::title_font();
-        let row = if place.is_command_alone() {
-            // The command bar's title floats on its top edge as a small chip, so all its height
-            // is left for the last lines and the prompt (owner, 22 November 2026).
-            title_chip(ui, place, rect, &font, &self.text)
-        } else {
-            title_row_in(rect)
-        };
+        let row = title_row_in(rect);
         // The command bar has no title, so the grip that moves it is the empty part between its
         // groups and Transform, leaving them their clicks.
         let tabs_alone = place.is_command_tabs_alone();
@@ -187,7 +165,7 @@ impl Curva {
         } else {
             row
         };
-        if let Some(grabbed) = self.title_grip(ui, grip, rect) {
+        if let Some(grabbed) = self.title_grip(ui, grip, rect, false) {
             event = grabbed;
         }
         let spacing = 18.0;
@@ -213,8 +191,15 @@ impl Curva {
         event
     }
 
-    /// The title row as a whole, which moves the panel, and its menu with Reset layout.
-    fn title_grip(&self, ui: &egui::Ui, row: egui::Rect, rect: egui::Rect) -> Option<PanelEvent> {
+    /// The title row as a whole, which moves the panel, and its menu with Reset layout and, for
+    /// one with no buttons of its own (`bare`), Hide and Close.
+    pub(super) fn title_grip(
+        &self,
+        ui: &egui::Ui,
+        row: egui::Rect,
+        rect: egui::Rect,
+        bare: bool,
+    ) -> Option<PanelEvent> {
         let mut event = None;
         let grip = ui
             .interact(
@@ -229,6 +214,15 @@ impl Curva {
             event = Some(PanelEvent::DragStarted(at - rect.min, None));
         }
         grip.context_menu(|ui| {
+            for (key, chosen) in [
+                ("ui.panel.hide", PanelEvent::Hide),
+                ("ui.panel.close", PanelEvent::Close),
+            ] {
+                if bare && ui.button(self.text.render(&Message::new(key))).clicked() {
+                    event = Some(chosen);
+                    ui.close();
+                }
+            }
             if ui
                 .button(self.text.render(&Message::new("ui.layout.reset")))
                 .clicked()
