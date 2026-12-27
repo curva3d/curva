@@ -132,12 +132,12 @@ pub fn rows(
         .objects
         .iter()
         .filter_map(|object| match &object.shape {
+            // The level is read from the object, not from its Level column, so hiding the column
+            // does not empty the table.
             Shape::Opo(opo) if types.iter().any(|kind| *kind == opo.opo_type) => {
-                let cells = object_cells(doc, object, opo, schedule, fields, per_unit);
-                let level_at = fields.iter().position(|field| field.key == "level");
-                let on_view =
-                    view.level.is_empty() || level_at.is_some_and(|at| cells[at] == view.level);
-                on_view.then_some(cells)
+                let on_view = view.level.is_empty()
+                    || level_name(doc, opo.level.as_ref().map(|on| on.id)) == view.level;
+                on_view.then(|| object_cells(doc, object, opo, schedule, fields, per_unit))
             }
             _ => None,
         })
@@ -161,13 +161,17 @@ fn room_rows(
     view: &View<'_>,
     per_unit: f64,
 ) -> Vec<Vec<String>> {
-    let level_at = fields.iter().position(|field| field.key == "level");
+    // The level is read from the room itself, so it lists the same rooms whether or not its Level
+    // column is shown.
     doc.state()
         .objects
         .iter()
         .filter(|object| object.user_text.contains_key(ROOM_KEY))
+        .filter(|object| {
+            view.level.is_empty()
+                || object.user_text.get(ROOM_LEVEL_KEY).map(String::as_str) == Some(view.level)
+        })
         .map(|object| room_cells(doc, object, fields, per_unit))
-        .filter(|cells| view.level.is_empty() || level_at.is_some_and(|at| cells[at] == view.level))
         .collect()
 }
 
@@ -778,3 +782,48 @@ impl Document {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod hidden_column_tests {
+    use super::{View, rows};
+    use crate::Document;
+    use crate::levels::OnLevel;
+    use crate::opo::OpoObject;
+    use crate::schedule_fields::{Field, fields_of};
+
+    fn door_on(doc: &mut Document, level: u64) -> u64 {
+        let id = doc.add_opo(OpoObject::new("door-single-swing"));
+        doc.edit_opo(id, |door| {
+            door.level = Some(OnLevel {
+                id: level,
+                reaches_above: false,
+            });
+        });
+        id
+    }
+
+    #[test]
+    fn a_level_view_lists_its_doors_when_the_level_column_is_hidden() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+        let upper = doc.add_level("Upper", 3000.0).expect("a level");
+        door_on(&mut doc, ground);
+        door_on(&mut doc, upper);
+        let types = vec!["door-single-swing".to_owned()];
+        let view = View {
+            level: "Ground floor",
+            ..View::default()
+        };
+        let all: Vec<&Field> = fields_of("doors").iter().collect();
+        let shown: Vec<&Field> = fields_of("doors")
+            .iter()
+            .filter(|field| field.key != "level")
+            .collect();
+        assert_eq!(rows(&doc, &types, "doors", &all, &view).len(), 1);
+        assert_eq!(
+            rows(&doc, &types, "doors", &shown, &view).len(),
+            1,
+            "hiding the Level column must not empty the table"
+        );
+    }
+}
