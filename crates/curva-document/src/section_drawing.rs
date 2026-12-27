@@ -108,4 +108,25 @@ mod tests {
         assert!(section_outlines(&missed, &cut).is_empty());
         assert!(!section_outlines(&wall, &cut).is_empty());
     }
+
+    #[test]
+    fn four_walls_cut_by_one_line_each_draw_their_own_outline() {
+        // A line across four walls, each 200 thick, 1000 deep in y and 3000 high, at y = 500.
+        let line = [[-100.0, 500.0, 0.0], [3300.0, 500.0, 0.0]];
+        let cut = cut_of_path(&line, false, 2000.0).expect("a cut");
+        for x in [0.0, 1000.0, 2000.0, 3000.0] {
+            let wall = Body::cuboid([x, 0.0, 0.0], [200.0, 1000.0, 3000.0]).expect("a wall");
+            let outlines = section_outlines(&wall, &cut);
+            assert!(!outlines.is_empty(), "the line cuts the wall at x = {x}");
+            let [(x_low, x_high), _, (z_low, z_high)] = extent(&outlines);
+            assert!(
+                (x_low - x).abs() < 1e-6 && (x_high - (x + 200.0)).abs() < 1e-6,
+                "the thickness"
+            );
+            assert!(
+                z_low.abs() < 1e-6 && (z_high - 3000.0).abs() < 1e-6,
+                "the height"
+            );
+        }
+    }
 }
