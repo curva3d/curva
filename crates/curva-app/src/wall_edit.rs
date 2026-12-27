@@ -314,7 +314,7 @@ impl Curva {
     /// Where the pointer puts a corner in a drag: an object snap in reach (not onto the dragged object
     /// itself), else the plane under the pointer with Ortho from the held corner and grid snap, as
     /// drawing does. Alt turns the snaps off and Shift flips Ortho, for the moment.
-    pub(crate) fn point_under(
+    fn point_under(
         &self,
         ui: &egui::Ui,
         response: &egui::Response,

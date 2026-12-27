@@ -283,6 +283,12 @@ impl Outlines {
         std::array::from_fn(|k| ((low[k] + high[k]) / 2000.0).round() * 1000.0)
     }
 
+    /// Adds fixed places to snap to, each of kind `kind`, such as a sheet's own corners.
+    pub fn add_snap_places(&mut self, kind: snap::SnapKind, points: &[Point]) {
+        self.sites
+            .extend(points.iter().map(|point| snap::site(kind, *point)));
+    }
+
     pub(crate) fn append(&mut self, other: &Self) {
         // The objects change, so the index over them is made again when next asked for.
         self.snap_index = snap::SnapIndex::default();

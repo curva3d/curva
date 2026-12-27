@@ -201,7 +201,7 @@ fn length(a: Point) -> f64 {
     dot(a, a).sqrt()
 }
 
-fn site(kind: SnapKind, point: Point) -> Site {
+pub(crate) fn site(kind: SnapKind, point: Point) -> Site {
     Site {
         kind,
         point,
