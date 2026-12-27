@@ -221,7 +221,7 @@ impl Curva {
     /// A locked detail keeps its view. When the person moves it, the command line says so; it says so once
     /// for each movement, and again after the pointer and the wheel are still.
     fn say_locked_once(&mut self, ui: &egui::Ui, frame: u64, moved: bool) {
-        let key = ui.id().with(("locked detail said", frame));
+        let key = ui.scope_id().with(("locked detail said", frame));
         if !moved {
             ui.data_mut(|data| data.remove::<bool>(key));
             return;
