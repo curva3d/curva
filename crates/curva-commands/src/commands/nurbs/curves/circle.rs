@@ -1,18 +1,22 @@
 //! `Circle`, as in Rhino. By default from its centre, then a radius, typed or picked; at the radius,
 //! `Diameter` takes the diameter instead. Options `2Point` (the ends of a diameter) and `3Point`
-//! (three points on the circle). Rhino's other ways are still to come
-//! (`docs/commands/rhino-reference.md`).
+//! (three points on the circle). `Vertical` stands the circle up on the construction plane, along
+//! the direction of the radius point; `Orientation` takes the direction perpendicular to the circle
+//! as well. Both are from Rhino's help page and not yet confirmed in Rhino. Rhino's other ways are
+//! still to come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value, point_run, run_points};
 use curva_document::Shape;
-use curva_kernel::{Curve, Point, gap};
+use curva_kernel::{Curve, Point, cross, dot, gap, sub, unit};
 
 const TWO_POINT: &str = "2Point";
 const THREE_POINT: &str = "3Point";
 const AROUND_CURVE: &str = "AroundCurve";
 const FIT_POINTS: &str = "FitPoints";
 const DIAMETER: &str = "Diameter";
+const VERTICAL: &str = "Vertical";
+const ORIENTATION: &str = "Orientation";
 
 /// The recipe.
 #[derive(Default)]
@@ -31,6 +35,94 @@ fn picked_curve(cx: &Context<'_>) -> Option<Curve> {
         .into_iter()
         .next()
         .map(|(_, curve)| curve)
+}
+
+/// `v` with its part along `normal` taken away, as a unit vector; `None` if nothing is left.
+fn flat_on(v: Point, normal: Point) -> Option<Point> {
+    let along = dot(v, normal);
+    unit(std::array::from_fn(|i| v[i] - normal[i] * along))
+}
+
+/// The radius of a circle from the radius step, and the direction it points in from the centre:
+/// the picked point's direction, or none when a number was typed. Diameter halves it.
+fn radius_and_base(cx: &Context<'_>, centre: Point) -> Option<(f64, Option<Point>)> {
+    let value = cx.values.get(1)?;
+    let (size, base) = match (value.point(), value.number()) {
+        (Some(p), _) => (gap(centre, p), Some(sub(p, centre))),
+        (None, Some(n)) => (n, None),
+        _ => return None,
+    };
+    Some((
+        if cx.toggle(DIAMETER) {
+            size / 2.0
+        } else {
+            size
+        },
+        base,
+    ))
+}
+
+/// The centre, radius and the two axes of a Vertical or Orientation circle. Vertical's circle
+/// holds the construction plane's normal and the radius's direction across it; Orientation's is
+/// perpendicular to the direction picked.
+fn plane_frame(cx: &Context<'_>) -> Option<(Point, f64, [Point; 2])> {
+    let [px, py] = cx.plane();
+    let centre = point(cx, 0)?;
+    let (radius, base) = radius_and_base(cx, centre)?;
+    if cx.mode == Some(ORIENTATION) {
+        let facing = point(cx, 2).and_then(|d| unit(sub(d, centre)))?;
+        let across = flat_on(base.unwrap_or(px), facing)?;
+        Some((centre, radius, [across, cross(facing, across)]))
+    } else {
+        let normal = unit(cross(px, py))?;
+        let across = flat_on(base.unwrap_or(px), normal)?;
+        Some((centre, radius, [across, normal]))
+    }
+}
+
+/// The centre and radius of a circle drawn from its centre and a typed or picked size; Diameter
+/// halves the size.
+fn centre_and_size(cx: &Context<'_>) -> Option<(Point, f64)> {
+    let centre = point(cx, 0)?;
+    let size = cx.values.get(1).and_then(Value::number)?;
+    Some((
+        centre,
+        if cx.toggle(DIAMETER) {
+            size / 2.0
+        } else {
+            size
+        },
+    ))
+}
+
+/// Vertical and Orientation: the centre, then the radius, picked or typed. Orientation then asks
+/// for the direction perpendicular to the circle.
+fn plane_steps(cx: &Context<'_>) -> Vec<StepDef> {
+    let mut steps = vec![StepDef::point("prompt.circle.centre").offering(&[
+        TWO_POINT,
+        THREE_POINT,
+        AROUND_CURVE,
+        FIT_POINTS,
+        VERTICAL,
+        ORIENTATION,
+    ])];
+    let Some(centre) = point(cx, 0) else {
+        return steps;
+    };
+    let prompt = if cx.toggle(DIAMETER) {
+        "prompt.circle.diameter"
+    } else {
+        "prompt.circle.radius"
+    };
+    steps.push(
+        StepDef::point_or_number(prompt)
+            .from(centre)
+            .offering(&[DIAMETER]),
+    );
+    if cx.mode == Some(ORIENTATION) && cx.values.get(1).is_some() {
+        steps.push(StepDef::point("prompt.circle.orientation").from(centre));
+    }
+    steps
 }
 
 /// AroundCurve: the curve, a point on it (the centre), then the radius, the circle standing
@@ -61,6 +153,8 @@ impl Recipe for Circle {
         OptionDef::mode(THREE_POINT),
         OptionDef::mode(AROUND_CURVE),
         OptionDef::mode(FIT_POINTS),
+        OptionDef::mode(VERTICAL),
+        OptionDef::mode(ORIENTATION),
         OptionDef::toggle(DIAMETER, false),
     ];
 
@@ -68,6 +162,7 @@ impl Recipe for Circle {
         let first = point(cx, 0);
         match cx.mode {
             Some(AROUND_CURVE) => around_steps(cx),
+            Some(VERTICAL | ORIENTATION) => plane_steps(cx),
             Some(FIT_POINTS) => {
                 point_run(cx, "prompt.circle.fit_first", "prompt.circle.fit_next", 3)
             }
@@ -96,6 +191,8 @@ impl Recipe for Circle {
                     THREE_POINT,
                     AROUND_CURVE,
                     FIT_POINTS,
+                    VERTICAL,
+                    ORIENTATION,
                 ])];
                 if let Some(centre) = first {
                     let prompt = if cx.toggle(DIAMETER) {
@@ -160,6 +257,13 @@ impl Recipe for Circle {
                 };
                 (centre, radius, Vec::new())
             }
+            Some(VERTICAL | ORIENTATION) => {
+                let Some((centre, radius, [across, up])) = plane_frame(cx) else {
+                    return Ok(Made::default());
+                };
+                [x, y] = [across, up];
+                (centre, radius, Vec::new())
+            }
             Some(FIT_POINTS) => {
                 let points = run_points(cx);
                 if points.len() < 3 {
@@ -169,16 +273,9 @@ impl Recipe for Circle {
                     .ok_or_else(|| Message::new("error.fit_points"))?;
                 (centre, radius, Vec::new())
             }
-            _ => match (point(cx, 0), cx.values.get(1).and_then(Value::number)) {
-                (Some(centre), Some(size)) => {
-                    let radius = if cx.toggle(DIAMETER) {
-                        size / 2.0
-                    } else {
-                        size
-                    };
-                    (centre, radius, Vec::new())
-                }
-                _ => return Ok(Made::default()),
+            _ => match centre_and_size(cx) {
+                Some((centre, radius)) => (centre, radius, Vec::new()),
+                None => return Ok(Made::default()),
             },
         };
         let circle = Curve::circle_on(centre, radius, x, y)
@@ -248,6 +345,37 @@ mod tests {
             let length = object.curve().unwrap().length().unwrap();
             assert!((length - TAU * 5.0).abs() < 1e-9);
         }
+    }
+
+    #[test]
+    fn vertical_stands_the_circle_up_along_the_plane_x_for_a_typed_radius() {
+        let mut doc = Document::default();
+        run(&mut doc, &["circle", "vertical", "0,0,0", "5"]);
+        let points = doc.state().objects[0].curve().unwrap().sample().unwrap();
+        assert!(points.iter().all(|p| p[1].abs() < 1e-9));
+        assert!(points.iter().any(|p| (p[2] - 5.0).abs() < 1e-6));
+    }
+
+    #[test]
+    fn vertical_takes_its_direction_from_the_radius_point() {
+        let mut doc = Document::default();
+        run(&mut doc, &["circle", "vertical", "0,0,0", "3,4,0"]);
+        assert!((length(&doc) - TAU * 5.0).abs() < 1e-9);
+        let points = doc.state().objects[0].curve().unwrap().sample().unwrap();
+        assert!(
+            points
+                .iter()
+                .all(|p| (4.0 * p[0] - 3.0 * p[1]).abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn orientation_puts_the_circle_perpendicular_to_the_direction_given() {
+        let mut doc = Document::default();
+        run(&mut doc, &["circle", "orientation", "0,0,0", "5", "0,1,0"]);
+        assert!((length(&doc) - TAU * 5.0).abs() < 1e-9);
+        let points = doc.state().objects[0].curve().unwrap().sample().unwrap();
+        assert!(points.iter().all(|p| p[1].abs() < 1e-9));
     }
 
     #[test]
