@@ -27,8 +27,14 @@ const TOUCHING: f64 = 1.0;
 /// The notice, as a catalogue key, that a wall or door could not be rebuilt (`ui.wall_not_rebuilt`
 /// in the catalogue of `curva-commands`).
 pub const NOT_REBUILT: &str = "ui.wall_not_rebuilt";
+/// The notice that some walls are built plain because their corners could not be joined.
+pub const NOT_JOINED: &str = "ui.wall_corners_not_joined";
 
 thread_local! {
+    /// The walls built plain in the last rebuild, because their corners could not be joined.
+    static UNJOINED_NOW: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The same, as the rebuild before.
+    static UNJOINED_BEFORE: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The objects of the groups that failed in the last rebuild. Kept per thread: the app
     /// rebuilds on its interface thread, for the one document open there. A second document
     /// rebuilt on the same thread would share this list, so its ids could quieten or say a
@@ -40,6 +46,20 @@ thread_local! {
 /// next one. A failure is said, and its reason logged, when a group has an object that was not
 /// failing before; a drag repeating the same failure says nothing. Objects that are fixed or gone
 /// drop out of the list.
+/// Tells the user, once, about walls built plain because their corners could not be joined.
+fn report_unjoined() {
+    let now = UNJOINED_NOW.with(|now| std::mem::take(&mut *now.borrow_mut()));
+    let before =
+        UNJOINED_BEFORE.with(|before| std::mem::replace(&mut *before.borrow_mut(), now.clone()));
+    let new: Vec<u64> = now.into_iter().filter(|id| !before.contains(id)).collect();
+    if !new.is_empty() {
+        let log = format!(
+            "Walls built plain, their corners not joined: objects {new:?}; their joins could not be worked out with the walls they cross"
+        );
+        curva_document::log_file::say(NOT_JOINED, Vec::new(), &log);
+    }
+}
+
 fn report(failed: &[(Vec<u64>, String)]) {
     let now: Vec<u64> = failed
         .iter()
@@ -74,8 +94,10 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
     if stale.is_empty() {
         FAILING.with(|failing| failing.borrow_mut().clear());
+        UNJOINED_BEFORE.with(|before| before.borrow_mut().clear());
         return Vec::new();
     }
+    UNJOINED_NOW.with(|now| now.borrow_mut().clear());
     let mut walls = BTreeSet::new();
     let mut floors = Vec::new();
     for &id in stale {
@@ -127,6 +149,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         })
         .flatten()
         .collect();
+    report_unjoined();
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
@@ -254,6 +277,7 @@ fn rebuild_group(
     moved: &[(u64, Vec<Point>)],
 ) -> Result<Vec<Rebuilt>, WallError> {
     let (mut runs, doors, hosted, _starts) = group_inputs(doc, walls, unit, new_door, moved)?;
+    let walls_of_runs = walls.to_vec();
     // The walls are joined about a local origin near their middle, so that a group far from the
     // model's origin (survey coordinates) is joined as one; the result is moved back by the same
     // offset.
@@ -264,6 +288,17 @@ fn rebuild_group(
         }
     }
     let pieces = build_pieces(&runs, &doors)?;
+    if pieces.len() > 1 {
+        // The walls built on their own had their corners left unjoined.
+        UNJOINED_NOW.with(|now| {
+            now.borrow_mut().extend(
+                pieces
+                    .iter()
+                    .filter(|p| p.runs.len() == 1)
+                    .map(|p| walls_of_runs[p.runs[0]]),
+            );
+        });
+    }
     let to_model = offset(scaled(1.0 / unit, 0.0), origin.map(|c| c / unit));
     let mut out = Vec::new();
     for piece in &pieces {
@@ -605,6 +640,10 @@ pub(crate) fn piece_at(path: &[Point], distance: f64) -> Option<(usize, f64)> {
 #[cfg(test)]
 #[path = "builder_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "builder_join_tests.rs"]
+mod join_tests;
 
 /// A wall's plan at medium detail: its layers' hatches in the model's frame, each with its
 /// material's definition (#987).
