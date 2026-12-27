@@ -18,6 +18,9 @@ pub struct Insert {
     scale: Option<f64>,
     /// Where the pointer is, for the preview until the insertion point is given.
     cursor: Option<Point>,
+    /// The preview's shapes, with the definition and placement they were built for: the preview is
+    /// asked every frame, and is rebuilt only when one of those changes.
+    shown: std::sync::Mutex<Option<(u64, Placement, Vec<Shape>)>>,
 }
 
 /// The placement of a block at `at`, scaled and turned about Z by `angle_degrees`.
@@ -83,7 +86,15 @@ impl Insert {
         else {
             return Vec::new();
         };
-        doc.definitions()
+        if let Ok(shown) = self.shown.lock()
+            && let Some((id, at, shapes)) = shown.as_ref()
+            && *id == definition
+            && *at == placement
+        {
+            return shapes.clone();
+        }
+        let shapes: Vec<Shape> = doc
+            .definitions()
             .iter()
             .find(|block| block.id == definition)
             .map_or_else(Vec::new, |block| {
@@ -92,7 +103,11 @@ impl Insert {
                     .iter()
                     .filter_map(|object| shape_placed(&object.shape, &placement))
                     .collect()
-            })
+            });
+        if let Ok(mut shown) = self.shown.lock() {
+            *shown = Some((definition, placement, shapes.clone()));
+        }
+        shapes
     }
 }
 
