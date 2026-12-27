@@ -131,6 +131,10 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
             );
         }
         // Two styles, one over the other, the front one half lit: the Style panel.
+        "matchviewsettings" => {
+            pen.camera();
+            pen.line_in((3.0, 19.0), (19.0, 19.0), pen.stroke());
+        }
         "styles" => {
             pen.rect(3.0, 7.0, 12.0, 12.0);
             pen.rect(7.0, 3.0, 12.0, 12.0);

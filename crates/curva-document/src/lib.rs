@@ -83,6 +83,7 @@ pub mod viewpoints;
 pub use view_browse::{Grouping, default_folder};
 mod free_space;
 mod view_folders;
+pub mod view_match;
 mod view_sheets;
 pub use free_space::{Placing, USUAL_SCALE};
 #[cfg(test)]
@@ -161,6 +162,8 @@ pub struct Document {
     pub(crate) entered_view: Option<u64>,
     /// The id the last saved view received, so no id is used twice this session. Not saved.
     next_view_id: u64,
+    /// The options the last match of view settings used, so the next match starts with them. Not saved.
+    pub match_options: crate::view_match::MatchOptions,
     /// How many of the oldest undo steps were dropped to keep within `undo_limits`, so that
     /// marks from [`Self::undo_mark`] stay valid.
     undo_dropped: usize,

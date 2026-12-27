@@ -237,6 +237,26 @@ impl Levels {
         })
     }
 
+    /// Sets a level's cut plane height and its top and bottom offsets, in the model's unit. False when there is no
+    /// such level.
+    pub fn set_level_cut(
+        &mut self,
+        id: u64,
+        cut_height: f64,
+        top_offset: f64,
+        bottom_offset: f64,
+    ) -> bool {
+        match self.list.iter_mut().find(|level| level.id == id) {
+            Some(level) => {
+                level.cut_height = cut_height;
+                level.top_offset = top_offset;
+                level.bottom_offset = bottom_offset;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Hides or shows a level. False when there is no such level, or when it is the current one
     /// and would be hidden: new walls go on the current level, so it stays shown.
     pub fn set_hidden(&mut self, id: u64, hidden: bool) -> bool {

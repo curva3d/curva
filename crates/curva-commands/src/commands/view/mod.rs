@@ -3,6 +3,7 @@
 pub(crate) mod cplane;
 pub(crate) mod four_view;
 pub(crate) mod front;
+mod match_settings;
 pub(crate) mod named_cplane;
 pub(crate) mod named_view;
 pub(crate) mod pan;
@@ -80,4 +81,11 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         set_display_mode::SetDisplayMode
     ),
     listed!("Styles", [], false, false, styles::Styles),
+    listed!(
+        "MatchViewSettings",
+        [],
+        false,
+        true,
+        match_settings::MatchViewSettings
+    ),
 ];
