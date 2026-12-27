@@ -151,6 +151,9 @@ impl Recipe for Slab {
         };
         let mut add: Vec<Shape> = side.map(Shape::Curve).into_iter().collect();
         if floors.is_empty() {
+            if !cx.previewing {
+                return Err(Message::new("error.slab.nothing"));
+            }
             return Ok(Made {
                 add,
                 ..Made::default()
@@ -750,5 +753,20 @@ mod tests {
         doc.select_faces(&[(solid, top)]);
         processor.submit(&mut doc, "");
         assert_eq!(slabs(&doc).len(), 1, "the picked face gives the slab");
+    }
+
+    #[test]
+    fn a_slab_from_two_corners_says_why_nothing_was_made() {
+        let mut doc = curva_document::Document::default();
+        let processor = crate::commands::run(&mut doc, &["Slab", "0,0", "3000,0", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("Pick the closed curves")),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects.len(), 0, "no slab");
     }
 }

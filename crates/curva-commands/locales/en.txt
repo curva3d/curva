@@ -2147,3 +2147,5 @@ prompt.slabadd.curve = Select the closed curves to add
 error.slabadd.apart = This curve does not join the slab, so the slab cannot be one slab: draw it so that it overlaps.
 error.slabadd.nothing = No picked curve adds anything to a slab, so nothing was changed.
 done.slabadd.joined = The curve is added to the slab.
+error.slab.nothing = Pick the closed curves to make slabs from first.
+error.slabsubtract.nothing = Pick a slab, then the curves to cut it with.

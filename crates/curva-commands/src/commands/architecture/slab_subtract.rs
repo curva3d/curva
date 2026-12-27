@@ -54,7 +54,10 @@ impl Recipe for SlabAdd {
 /// that overlap make one.
 fn cut_made(cx: &Context<'_>, keep: Keep) -> Result<Made, Message> {
     if objects(cx, 0).is_empty() || objects(cx, 1).is_empty() {
-        return Ok(Made::default());
+        if cx.previewing {
+            return Ok(Made::default());
+        }
+        return Err(Message::new("error.slabsubtract.nothing"));
     }
     let mut cutters: Vec<Vec<Point>> = Vec::new();
     for &id in objects(cx, 1) {
