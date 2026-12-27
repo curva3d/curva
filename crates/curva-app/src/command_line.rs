@@ -212,14 +212,18 @@ impl Curva {
         }
     }
 
-    /// What Escape and the row's cancel button do: the running command ends, and what was typed
-    /// goes. With nothing running and nothing typed the selection is cleared.
+    /// What Escape and the row's cancel button do: what was typed goes first. With nothing typed,
+    /// the running command ends; with nothing running and nothing typed the selection is cleared.
     fn escape(&mut self) {
-        if !self.processor.is_running() && self.typed.is_empty() {
+        // What is typed goes first, as in Rhino: only with nothing typed does Escape end the command.
+        if !self.typed.is_empty() {
+            self.typed.clear();
+            self.highlight = 0;
+            return;
+        }
+        if !self.processor.is_running() {
             self.select_nothing();
         }
-        self.typed.clear();
-        self.highlight = 0;
         self.processor.cancel(&mut self.doc);
     }
 
