@@ -791,12 +791,8 @@ impl Processor {
                 if let Some(active) = &active {
                     let_go_of_picks(doc, active);
                 }
-                if let Some(active) = active
-                    && active.def.records_undo
-                    && doc.state() != &active.before
-                {
-                    doc.record_change_with(active.before, &active.selection_before);
-                    doc.name_undo_step(active.def.name);
+                if let Some(active) = active {
+                    history::keep_undo(doc, active);
                 }
                 if let Some(message) = message {
                     self.say(&message);
@@ -808,12 +804,8 @@ impl Processor {
             }
             Step::View(request) => {
                 // A change made before a view is asked for is one undo step, as when done.
-                if let Some(active) = self.active.take()
-                    && active.def.records_undo
-                    && doc.state() != &active.before
-                {
-                    doc.record_change_with(active.before, &active.selection_before);
-                    doc.name_undo_step(active.def.name);
+                if let Some(active) = self.active.take() {
+                    history::keep_undo(doc, active);
                 }
                 self.history.end();
                 self.view_requests.push_back(request);
