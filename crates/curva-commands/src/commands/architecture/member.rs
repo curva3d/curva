@@ -329,7 +329,7 @@ pub(super) fn beam_shapes(cx: &Context<'_>, path: [Point; 2]) -> Result<Vec<Shap
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
-    use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
+    use curva_architecture::members::BEAM_TYPE;
     use curva_document::Document;
     use curva_document::opo::OpoObject;
     use curva_document::opo::PATH;

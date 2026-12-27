@@ -138,15 +138,6 @@ mod tests {
         (String::from_utf8(file.bytes).expect("utf-8"), file.left_out)
     }
 
-    /// The metres in one unit of length, as the file declares it.
-    fn declared_length_scale(text: &str) -> f64 {
-        if text.contains(".MILLI.,.METRE.") {
-            0.001
-        } else {
-            1.0
-        }
-    }
-
     /// The number a quantity holds in the file, read back from its line.
     fn quantity(text: &str, entity: &str, label: &str) -> f64 {
         let line = text
