@@ -130,6 +130,14 @@ pub(crate) const PANELS: &[Panel] = &[
         draw: |app, ui| app.layouts_panel(ui),
     },
     Panel {
+        piece: Piece::Views,
+        name: "ui.piece.views",
+        icon: icons::saved_views,
+        start: MIDDLE,
+        scroll: Some(Scroll::Both),
+        draw: |app, ui| app.views_list_panel(ui),
+    },
+    Panel {
         piece: Piece::AnnotationStyles,
         name: "ui.piece.annotationstyles",
         icon: icons::annotation_styles,
