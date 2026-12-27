@@ -124,6 +124,8 @@ pub const HEIGHT_DECIMALS_KEY: &str = ".curva.va.height.decimals";
 pub const HEIGHT_FILLED_KEY: &str = ".curva.va.height.filled";
 /// `1` while the mark's source is gone: its number is the last one it read.
 pub const HEIGHT_GONE_KEY: &str = ".curva.va.height.gone";
+/// The level that reads zero, by id, when the user chose one other than the ground floor.
+pub const HEIGHT_ZERO_KEY: &str = ".curva.va.height.zero";
 
 /// What a new height mark shows: where it reads, its relative or absolute number, its decimals,
 /// and whether its symbol is filled.
@@ -137,6 +139,8 @@ pub struct MarkOptions {
     pub decimals: usize,
     /// Whether its symbol is filled (a finished floor).
     pub filled: bool,
+    /// The level that reads '±0.00', by id; `None` for the ground floor.
+    pub zero: Option<u64>,
 }
 
 /// The user text that writes a mark's options and point, to store on its object.
@@ -159,6 +163,9 @@ pub fn user_text(point: curva_kernel::Point, options: MarkOptions) -> Vec<(Strin
     if options.filled {
         pairs.push((HEIGHT_FILLED_KEY.to_owned(), "1".to_owned()));
     }
+    if let Some(zero) = options.zero {
+        pairs.push((HEIGHT_ZERO_KEY.to_owned(), zero.to_string()));
+    }
     pairs
 }
 
@@ -178,6 +185,7 @@ pub fn read(
             .and_then(|d| d.parse().ok())
             .unwrap_or(2),
         filled: text.contains_key(HEIGHT_FILLED_KEY),
+        zero: text.get(HEIGHT_ZERO_KEY).and_then(|z| z.parse().ok()),
     };
     Some((point, options))
 }
@@ -205,14 +213,35 @@ impl crate::Document {
         model * self.state().unit.millimetres() / 1000.0
     }
 
-    /// The ground floor's height in metres: the lowest level, or zero with no levels.
+    /// The ground floor's height in metres: the level at zero, else the lowest level at or above
+    /// zero, else the highest one below it, else zero with no levels.
     #[must_use]
     pub fn ground_metres(&self) -> f64 {
-        self.state()
-            .levels
-            .highest_first()
-            .last()
-            .map_or(0.0, |level| self.metres_of(level.elevation))
+        self.zero_metres(None)
+    }
+
+    /// The height in metres of the level that reads zero: the one chosen by id, else the ground floor.
+    #[must_use]
+    pub fn zero_metres(&self, zero: Option<u64>) -> f64 {
+        let levels = self.state().levels.highest_first();
+        if let Some(level) = zero.and_then(|id| levels.iter().find(|l| l.id == id)) {
+            return self.metres_of(level.elevation);
+        }
+        let elevations: Vec<f64> = levels.iter().map(|l| l.elevation).collect();
+        let chosen = elevations
+            .iter()
+            .copied()
+            .filter(|e| *e == 0.0)
+            .next()
+            .or_else(|| {
+                elevations
+                    .iter()
+                    .copied()
+                    .filter(|e| *e >= 0.0)
+                    .reduce(f64::min)
+            })
+            .or_else(|| elevations.iter().copied().reduce(f64::max));
+        chosen.map_or(0.0, |e| self.metres_of(e))
     }
 
     /// The reading of a mark at `point`, in metres. A plan reads the floor below the point: the
@@ -269,7 +298,7 @@ impl crate::Document {
         let shown = if options.absolute {
             reading
         } else {
-            reading - self.ground_metres()
+            reading - self.zero_metres(options.zero)
         };
         Some(words(shown, options.decimals))
     }
@@ -351,6 +380,7 @@ mod mark_tests {
             absolute: false,
             decimals: 2,
             filled: true,
+            zero: None,
         }
     }
 
@@ -411,5 +441,61 @@ mod mark_tests {
             Shape::Annotation(Annotation::Text(t)) => assert_eq!(t.content, "+3.45"),
             other => panic!("not a text: {other:?}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod basement_tests {
+    use super::{MINUS, MarkOptions};
+    use crate::Document;
+
+    fn section(zero: Option<u64>) -> MarkOptions {
+        MarkOptions {
+            plan: false,
+            absolute: false,
+            decimals: 2,
+            filled: false,
+            zero,
+        }
+    }
+
+    #[test]
+    fn with_a_basement_the_ground_floor_reads_zero_and_the_basement_minus_2_70() {
+        let mut doc = Document::default();
+        // A millimetre model: a basement at -2700 mm and the ground floor at 0.
+        doc.add_level("Basement", -2700.0);
+        doc.add_level("Ground", 0.0);
+        assert_eq!(
+            doc.height_words([0.0, 0.0, 0.0], section(None)).as_deref(),
+            Some("±0.00")
+        );
+        assert_eq!(
+            doc.height_words([0.0, 0.0, -2700.0], section(None)).as_deref(),
+            Some(format!("{MINUS}2.70").as_str())
+        );
+    }
+
+    #[test]
+    fn a_chosen_zero_level_reads_zero_and_the_ground_floor_reads_above_it() {
+        let mut doc = Document::default();
+        let basement = doc.add_level("Basement", -2700.0).expect("a level");
+        doc.add_level("Ground", 0.0);
+        assert_eq!(
+            doc.height_words([0.0, 0.0, -2700.0], section(Some(basement)))
+                .as_deref(),
+            Some("±0.00")
+        );
+        assert_eq!(
+            doc.height_words([0.0, 0.0, 0.0], section(Some(basement))).as_deref(),
+            Some("+2.70")
+        );
+    }
+
+    #[test]
+    fn without_a_level_at_zero_the_lowest_level_at_or_above_zero_is_zero() {
+        let mut doc = Document::default();
+        doc.add_level("Basement", -2700.0);
+        doc.add_level("First", 3000.0);
+        assert_eq!(doc.ground_metres(), 3.0);
     }
 }
