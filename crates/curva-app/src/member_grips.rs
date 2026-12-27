@@ -10,9 +10,10 @@
 use crate::grip_drag::{self, GripSpot};
 use crate::*;
 use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE, PATH};
+use curva_commands::DisplayMode;
 use curva_document::Document;
 use curva_kernel::Point;
-use curva_viewport::CPlane;
+use curva_viewport::{CPlane, SnapSet, constrained};
 
 /// The least a column or beam may be, in millimetres, between its two ends.
 pub(crate) const MIN_MM: f64 = 100.0;
@@ -22,6 +23,9 @@ const GRIP: f32 = 9.0;
 
 /// How near a beam end the pointer must be to take its grip, in pixels.
 const REACH_PX: f32 = 12.0;
+
+/// How near a level, in pixels, a column end snaps to its height.
+const LEVEL_REACH_PX: f32 = 8.0;
 
 /// Draws a grip square at `at`.
 fn grip_square(painter: &egui::Painter, at: egui::Pos2, colour: egui::Color32) {
@@ -159,6 +163,31 @@ pub(crate) fn beam_end_point(point: Point, anchor: Point, axis: Point, keep_axis
     ]
 }
 
+/// How close, in millimetres, a snap may be to the beam itself and still count as not on it.
+const ON_BEAM_MM: f64 = 1.0;
+
+/// Where a beam end lands: the snap, unless it lies on the beam itself, else the plane point.
+fn pick_landing(hit: Option<Point>, plane: Option<Point>, beam: [Point; 2]) -> Option<Point> {
+    match hit {
+        Some(p) if distance_to_segment(p, beam[0], beam[1]) > ON_BEAM_MM => Some(p),
+        _ => plane,
+    }
+}
+
+/// The distance from a point to a segment, in millimetres.
+fn distance_to_segment(at: Point, a: Point, b: Point) -> f64 {
+    let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let len2: f64 = ab.iter().map(|v| v * v).sum();
+    let t = if len2 <= f64::EPSILON {
+        0.0
+    } else {
+        let ap = [at[0] - a[0], at[1] - a[1], at[2] - a[2]];
+        ((ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / len2).clamp(0.0, 1.0)
+    };
+    let q = [a[0] + ab[0] * t, a[1] + ab[1] * t, a[2] + ab[2] * t];
+    ((at[0] - q[0]).powi(2) + (at[1] - q[1]).powi(2) + (at[2] - q[2]).powi(2)).sqrt()
+}
+
 /// The angle of a beam in plan, in degrees from the model's x axis, for its direction from the
 /// anchor to its end.
 fn plan_angle(anchor: Point, end: Point) -> f64 {
@@ -236,6 +265,14 @@ impl Curva {
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
         let painter = ui.painter_at(rect);
+        let levels: Vec<f64> = self
+            .doc
+            .state()
+            .levels
+            .highest_first()
+            .iter()
+            .map(|l| l.elevation)
+            .collect();
         for end in [End::Start, End::End] {
             let value = member.height(end);
             let shown = self
@@ -263,6 +300,12 @@ impl Curva {
                 label: true,
             };
             let clamp = |mm: f64| clamp_height(&member, end, mm);
+            let level_snap = |cursor: egui::Pos2| {
+                levels.iter().copied().find(|&e| {
+                    screen(member.at_height(end, e))
+                        .is_some_and(|p| p.distance(cursor) <= LEVEL_REACH_PX)
+                })
+            };
             if let Some(now) = grip_drag::run_grip(
                 ui,
                 &painter,
@@ -270,6 +313,7 @@ impl Curva {
                 &spot,
                 value,
                 &clamp,
+                Some(&level_snap as &dyn Fn(egui::Pos2) -> Option<f64>),
             ) {
                 commit_member(&mut self.doc, id, &member.moved_height(end, now));
             }
@@ -339,7 +383,9 @@ impl Curva {
         }
         if response.dragged() {
             let keep_axis = ui.input(|i| i.modifiers.shift);
-            if let Some(target) = self.plane_point_under(ui, &response, pane, size, anchor[2]) {
+            if let Some(target) =
+                self.snapped_point_under(ui, &response, pane, size, anchor, [anchor, free.point])
+            {
                 free.point = beam_end_point(target, anchor, axis, keep_axis);
             }
             free.typed = grip_drag::typed_so_far(ui, &free.typed, false);
@@ -349,24 +395,61 @@ impl Curva {
         self.paint_beam_end_grip(ui, pane, rect, size, &free, anchor);
     }
 
-    /// The plan point under the pointer, level with `height`.
-    fn plane_point_under(
+    /// The plan point under the pointer on the beam's level: an object snap in reach that is not on
+    /// the beam itself, else the plane point with Ortho from the anchor and grid snap, as the corner
+    /// drags take it. Alt turns the snaps off and Shift flips Ortho.
+    fn snapped_point_under(
         &self,
         ui: &egui::Ui,
         response: &egui::Response,
         pane: usize,
         size: [f64; 2],
-        height: f64,
+        anchor: Point,
+        beam: [Point; 2],
     ) -> Option<Point> {
         let pos = ui.input(|i| i.pointer.interact_pos())?;
         let local = pos - response.rect.min;
         let level = CPlane {
-            origin: [0.0, 0.0, height],
+            origin: [0.0, 0.0, anchor[2]],
             ..CPlane::WORLD_XY
         };
-        self.panes[pane]
-            .camera
-            .plane_point([f64::from(local.x), f64::from(local.y)], size, &level)
+        let cursor = [f64::from(local.x), f64::from(local.y)];
+        let (shift, alt) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt));
+        let view = &self.panes[pane];
+        let hit = (!alt)
+            .then(|| self.snap_for_member(pane, cursor, size, &level))
+            .flatten();
+        let plane = view.camera.plane_point(cursor, size, &level).map(|at| {
+            constrained(
+                &level,
+                at,
+                Some(anchor),
+                self.ortho != shift,
+                self.grid_snap,
+            )
+        });
+        pick_landing(hit, plane, beam)
+    }
+
+    /// The object snap under the cursor in a pane, on the beam's level, as the corner drags take it.
+    fn snap_for_member(
+        &self,
+        pane: usize,
+        cursor: [f64; 2],
+        size: [f64; 2],
+        level: &CPlane,
+    ) -> Option<Point> {
+        let view = &self.panes[pane];
+        let set = SnapSet {
+            visible_only: !matches!(view.display, DisplayMode::Wireframe | DisplayMode::Ghosted),
+            ..self.snaps
+        };
+        let hit = self.outlines.snap(&view.camera, cursor, size, &set, None)?;
+        Some(if set.project {
+            crate::aiming::onto(level, hit.point)
+        } else {
+            hit.point
+        })
     }
 
     /// Draws a beam end's grip at its point, and while it is dragged its length and angle.
@@ -490,5 +573,22 @@ mod tests {
             "a member shows its own grips only"
         );
         assert!(doc.shown_grips().is_empty());
+    }
+
+    #[test]
+    fn a_beam_end_lands_on_a_snap_unless_it_is_on_the_beam_itself() {
+        let beam = [[0.0, 0.0, 3000.0], [4000.0, 0.0, 3000.0]];
+        let plane = Some([1.0, 1.0, 3000.0]);
+        assert_eq!(
+            pick_landing(Some([5000.0, 0.0, 3000.0]), plane, beam),
+            Some([5000.0, 0.0, 3000.0]),
+            "a snap to another point lands"
+        );
+        assert_eq!(
+            pick_landing(Some([2000.0, 0.0, 3000.0]), plane, beam),
+            plane,
+            "a snap onto the beam itself is not taken"
+        );
+        assert_eq!(pick_landing(None, plane, beam), plane);
     }
 }
