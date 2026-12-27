@@ -80,7 +80,11 @@ pub fn section_frame(points: &[Point], flip: bool) -> Option<(Point, [Point; 3],
 }
 
 /// Why a section line cannot be drawn: a piece runs back over an earlier one across the view.
-pub const RUNS_BACK: &str = "A section line cannot run back over an earlier piece across its view: each piece must go on along the view's width.";
+pub const RUNS_BACK: &str = "error.sectionline.runs_back";
+/// Why a section line cannot be drawn: a piece is at an angle to its first piece, neither parallel nor at a right angle.
+pub const OTHER_ANGLE: &str = "error.sectionline.other_angle";
+/// How far off parallel or a right angle a piece may be, as the sine of the angle: about half a degree.
+const ANGLE_TOLERANCE: f64 = 0.0087;
 
 /// Below this, two positions along the view's width are the same.
 const SPAN_EPSILON: f64 = 1e-9;
@@ -98,6 +102,17 @@ fn section_spans(points: &[Point]) -> Result<(), &'static str> {
     let across = |p: Point| (p[0] - first[0]) * right[0] + (p[1] - first[1]) * right[1];
     let mut spans: Vec<(f64, f64)> = Vec::new();
     for pair in points.windows(2) {
+        let (dx, dy) = (pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]);
+        let length = (dx * dx + dy * dy).sqrt();
+        if length > SPAN_EPSILON {
+            let across_first = right[0] * dy - right[1] * dx;
+            let along_first = right[0] * dx + right[1] * dy;
+            if across_first.abs() > ANGLE_TOLERANCE * length
+                && along_first.abs() > ANGLE_TOLERANCE * length
+            {
+                return Err(OTHER_ANGLE);
+            }
+        }
         let (ca, cb) = (across(pair[0]), across(pair[1]));
         let (from, to) = (ca.min(cb), ca.max(cb));
         if to - from <= SPAN_EPSILON {
@@ -112,6 +127,12 @@ fn section_spans(points: &[Point]) -> Result<(), &'static str> {
         spans.push((from, to));
     }
     Ok(())
+}
+
+/// The reason a section line through `points` cannot be drawn, as its message key, or None when it can.
+#[must_use]
+pub fn refusal(points: &[Point]) -> Option<&'static str> {
+    section_spans(points).err()
 }
 
 /// Whether a section line through `points` cannot be drawn: a piece runs back over an earlier one
@@ -470,7 +491,10 @@ impl Document {
 
 #[cfg(test)]
 mod tests {
-    use super::{DASH_MM, DEPTH_KEY, REFERENCE_KEY, VIEWER_KEY, reference_name, runs_back};
+    use super::{
+        DASH_MM, DEPTH_KEY, OTHER_ANGLE, REFERENCE_KEY, VIEWER_KEY, reference_name, refusal,
+        runs_back,
+    };
     use crate::Document;
     use curva_kernel::Curve;
     use curva_kernel::Point;
@@ -572,5 +596,17 @@ mod tests {
     #[test]
     fn a_single_piece_is_never_refused() {
         assert!(!runs_back(&[at(0.0, 0.0), at(1000.0, 0.0)]));
+    }
+
+    #[test]
+    fn a_piece_at_another_angle_is_refused_with_its_reason() {
+        let diagonal = [at(0.0, 0.0), at(0.0, 10.0), at(3.0, 13.0)];
+        assert_eq!(refusal(&diagonal), Some(OTHER_ANGLE));
+        let jogged = [at(0.0, 0.0), at(0.0, 10.0), at(3.0, 10.0), at(3.0, 20.0)];
+        assert_eq!(
+            refusal(&jogged),
+            None,
+            "a jog at a right angle, then a parallel piece"
+        );
     }
 }
