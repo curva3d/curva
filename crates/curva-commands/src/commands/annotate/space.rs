@@ -719,6 +719,9 @@ mod tests {
             height: 100.0,
             font: None,
             align: TextAlign::Centre,
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             style: 0,
         }));
         doc.points_on(&[text]);
