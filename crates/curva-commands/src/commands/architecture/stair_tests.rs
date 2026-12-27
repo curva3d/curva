@@ -349,3 +349,44 @@ fn a_stair_is_on_the_current_level_only_when_linked() {
     assert_eq!(linked(Some(7), false), None);
     assert_eq!(linked::<u32>(None, true), None);
 }
+
+#[test]
+fn enter_after_one_point_says_why_and_the_stair_still_takes_its_second_point() {
+    let mut doc = Document::default();
+    let mut processor = run(&mut doc, &["stair", "0,0", ""]);
+    assert!(
+        processor
+            .log()
+            .iter()
+            .any(|line| line.contains("Pick two points")),
+        "{:?}",
+        processor.log()
+    );
+    assert!(stairs(&doc).is_empty(), "no stair is made yet");
+    processor.submit(&mut doc, "4000,0");
+    processor.submit(&mut doc, "");
+    assert_eq!(
+        stairs(&doc).len(),
+        1,
+        "the stair is made from the two points"
+    );
+}
+
+#[test]
+fn a_second_stair_keeps_the_steps_typed_for_the_first() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &[
+            "stair", "height", "3000", "steps", "12", "0,0", "4000,0", "",
+        ],
+    );
+    run(&mut doc, &["stair", "0,5000", "4000,5000", ""]);
+    let made = stairs(&doc);
+    assert_eq!(made.len(), 2, "both stairs are made");
+    let limit = made[1].values["max_riser"].as_f64().expect("a riser limit");
+    assert!(
+        (limit - 0.25).abs() < 1e-6,
+        "the second kept 12 steps: {limit}"
+    );
+}
