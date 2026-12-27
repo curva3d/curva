@@ -66,6 +66,10 @@ These are declared as a length or number already in the model unit. Each gives 1
 | SectionStyle (`layouts/section_style.rs`) | Scale | `distance`, 1.0 | 1.0 (a ratio, unit-free) | 1.0 |
 | Mesh MaxDistance, QuadRemesh EdgeLength | | `distance`, 0 | 0 | 0 |
 
+Note: the plain model-unit defaults above (fillet radius, offset distance, chamfer distances, subd offset, extract by edge length, mesh offset, contour, extend length, fair tolerance and mesh max distance) are kept on purpose. They are to be confirmed in Rhino. Kept as is, to confirm in Rhino: Rhino also starts these at 1 in whatever unit the model has, and remembers the last value.
+
+Section hatch scale (SectionStyle Scale) is a factor, not a length, so a metre or inch model at 1.0 is fine. No change is needed there.
+
 ## Judgement calls and doubts
 
 1. SectionLine's Depth label and typed answer are in mm in every unit (`section_line.rs` `ask` and `Answer::Number` branch). The default is the right real size, but a metre model shows `Depth=10000`, not `10`. This matches the stored mm value, so it is a display choice rather than a wrong default.
