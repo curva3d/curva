@@ -86,6 +86,14 @@ pub struct OpoObject {
     /// Its built copy, a block definition the document keeps for OPO objects; none until built.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built: Option<u64>,
+    /// For a slab, the curve each of its holes was made from, by hole number: `None` for a hole with
+    /// no curve or whose curve is gone. A hole with a curve is remade when the curve changes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hole_curves: Vec<Option<u64>>,
+    /// For a slab, the curve each of its holes was made from, by hole number: `None` for a hole with
+    /// no curve or whose curve is gone. A hole with a curve is remade when the curve changes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hole_curves: Vec<Option<u64>>,
     /// Where its built copy is placed.
     pub placement: Placement,
     /// A fingerprint of what its built copy was built from ([`Document::opo_fingerprint`]): when
@@ -105,6 +113,8 @@ impl OpoObject {
             host: None,
             level: None,
             built: None,
+            hole_curves: Vec::new(),
+            hole_curves: Vec::new(),
             placement: PLACED_AS_IS,
             built_from: 0,
         }
@@ -424,6 +434,8 @@ impl Document {
     /// when moved on their own, and built copies out of date are rebuilt with the builder.
     pub(crate) fn refresh_opo(&mut self) {
         self.follow_hosts();
+        self.refresh_hole_links();
+        self.refresh_hole_links();
         self.rebuild_opo();
         self.drop_unused_built_copies();
     }

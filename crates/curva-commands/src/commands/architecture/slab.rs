@@ -34,6 +34,8 @@ pub struct Slab;
 struct Floor {
     outline: Vec<Point>,
     holes: Vec<Vec<Point>>,
+    /// The curve each hole was picked from, by hole number, so the hole follows it.
+    hole_curves: Vec<u64>,
 }
 
 impl Recipe for Slab {
@@ -110,6 +112,7 @@ impl Recipe for Slab {
                     floors.push(Floor {
                         outline,
                         holes: Vec::new(),
+                        hole_curves: Vec::new(),
                     });
                 } else if cx.previewing && open && i + 1 == count {
                     // Too few corners for a slab: the preview shows the side drawn so far.
@@ -149,6 +152,9 @@ impl Recipe for Slab {
             let mut slab = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, floor.outline.clone());
             for (n, hole) in floor.holes.iter().enumerate() {
                 slab = slab.with_input(&slabs::hole(n), hole.clone());
+                if let Some(&curve) = floor.hole_curves.get(n) {
+                    slab.link_hole(n, curve);
+                }
             }
             slab.values.clone_from(&values);
             slab.level = level.map(|level| OnLevel {
@@ -200,6 +206,7 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
                 .collect()
         })
         .collect();
+    let ids = objects(cx, 0);
     let floors = (0..rings.len())
         // Rings at an even depth are outlines; those one deeper are their holes.
         .filter(|&i| inside[i].len().is_multiple_of(2))
@@ -208,6 +215,10 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
             holes: (0..rings.len())
                 .filter(|&h| inside[h].len() == inside[i].len() + 1 && inside[h].contains(&i))
                 .map(|h| rings[h].clone())
+                .collect(),
+            hole_curves: (0..rings.len())
+                .filter(|&h| inside[h].len() == inside[i].len() + 1 && inside[h].contains(&i))
+                .map(|h| ids[h])
                 .collect(),
         })
         .collect();
