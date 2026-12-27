@@ -57,6 +57,9 @@ pub(crate) struct Pane {
     pub(crate) display: DisplayMode,
     /// The style it draws with, by name ([`Pane::set_style`]); `None` draws `display`'s.
     pub(crate) style: Option<String>,
+    /// The plan switch "Show what is above", when the pane is not a saved view: kept in memory only.
+    /// A saved view keeps its own in the model.
+    pub(crate) plan_above_off: bool,
     /// Views to step back to with `UndoView`, newest last, and the view they were left from.
     pub(crate) views_back: Vec<Camera>,
     /// Views stepped back from, for `RedoView`, newest last.
@@ -127,6 +130,7 @@ impl Pane {
             gestures: LeftGestures::default(),
             named: None,
             style: None,
+            plan_above_off: false,
             // As in Rhino, the perspective view starts shaded and the flat views in wireframe.
             display: if view == StandardView::Perspective {
                 DisplayMode::Shaded

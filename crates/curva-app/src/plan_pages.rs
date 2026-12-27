@@ -298,6 +298,28 @@ fn spawn(
 type PageDrawing = (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>);
 
 impl Curva {
+    /// Whether plan pane `pane` shows what lies above its cut: the switch of the saved view it shows,
+    /// or the pane's own when it is not a saved view.
+    pub(crate) fn pane_shows_above(&self, pane: usize) -> bool {
+        match self.panes[pane].named.as_deref() {
+            Some(name) if self.doc.saved_view(name).is_some() => self.doc.shows_above(name),
+            _ => !self.panes[pane].plan_above_off,
+        }
+    }
+
+    /// Sets the plan switch "Show what is above" of plan pane `pane`: kept on its saved view when it
+    /// shows one, otherwise on the pane.
+    // Used by the switch's place in the interface, which comes in the next commit.
+    #[allow(dead_code)]
+    pub(crate) fn set_pane_shows_above(&mut self, pane: usize, shown: bool) {
+        match self.panes[pane].named.clone() {
+            Some(name) if self.doc.saved_view(&name).is_some() => {
+                self.doc.set_shows_above(&name, shown);
+            }
+            _ => self.panes[pane].plan_above_off = !shown,
+        }
+    }
+
     /// The lines and faces viewport `pane` draws from its plan's page, or `None` when the setting is
     /// off, the pane is not a top view, or it shows a sheet.
     pub(crate) fn plan_page_drawing(&self, pane: usize) -> Option<PageDrawing> {
@@ -312,7 +334,12 @@ impl Curva {
         let state = self.doc.state();
         // The cut is the level's elevation plus the plan height of the pane's style, or of the
         // standard style when the pane has none; a model without a level cuts from height zero.
-        let style = crate::styles::style_of(&self.doc, &self.panes[pane]).into_owned();
+        let mut style = crate::styles::style_of(&self.doc, &self.panes[pane]).into_owned();
+        // The plan's switch "Show what is above": off hides what lies above the cut, as the style's
+        // Above setting does, so the plan and its page are built as one.
+        if !self.pane_shows_above(pane) {
+            style.drawings.above = curva_document::style::Above::Hide;
+        }
         let unit_mm = state.unit.millimetres();
         let cut = plan_screen::pane_plan_cut(
             state.levels.current(),
