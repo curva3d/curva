@@ -1858,6 +1858,25 @@ mod block_snaps {
         );
     }
 
+    /// A wall's location line ends snap where it ends, even with no built copy to snap to.
+    #[test]
+    fn a_wall_s_path_end_snaps_where_it_is() {
+        let mut doc = Document::default();
+        doc.add_opo(curva_document::opo::OpoObject::new("IfcWall").with_input(
+            curva_document::opo::PATH,
+            vec![[0.0; 3], [5000.0, 0.0, 0.0]],
+        ));
+        let shapes = Outlines::of(doc.state());
+        let mut camera = Camera::default();
+        camera.frame([-500.0, -500.0, 0.0], [5500.0, 500.0, 0.0]);
+        let at = camera.project([5000.0, 0.0, 0.0], SIZE).unwrap();
+        let hit = shapes.snap(&camera, [at[0] + 4.0, at[1] - 3.0], SIZE, &only_end(), None);
+        assert!(
+            hit.is_some_and(|h| h.point == [5000.0, 0.0, 0.0]),
+            "wall path end missed: {hit:?}"
+        );
+    }
+
     /// A wall 5000 long, 230 thick and 2700 high, seen from above: its top and base corners share
     /// a place on screen, and the snap lands on the base, at the level, not the top.
     #[test]

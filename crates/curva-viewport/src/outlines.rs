@@ -386,7 +386,24 @@ impl Outlines {
             outlines.push_pieces(object.id, pieces, look, kind, &seam, on_faces);
         }
         outlines.untie_unless_own(object);
+        if matches!(object.shape, Shape::Opo(_)) {
+            outlines.push_places(state, object.id);
+        }
         outlines
+    }
+
+    /// The named places of an architecture object (a wall's ends and middle, an opening's jambs and
+    /// centre, a slab's corners and holes): snap places only, nothing is drawn for them.
+    fn push_places(&mut self, state: &State, id: u64) {
+        let places = curva_document::snap_places::snap_places(state, id, state.unit.millimetres());
+        for (kind, at) in places.points {
+            let kind = match kind {
+                curva_document::snap_places::PlaceKind::End => snap::SnapKind::End,
+                curva_document::snap_places::PlaceKind::Mid => snap::SnapKind::Mid,
+                curva_document::snap_places::PlaceKind::Centre => snap::SnapKind::Center,
+            };
+            self.sites.push(snap::site(kind, at));
+        }
     }
 
     /// Drops the ties of an object whose pieces are not its own to tie: only an object's own

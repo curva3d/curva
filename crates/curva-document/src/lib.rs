@@ -60,6 +60,7 @@ pub mod meshing;
 pub mod opo;
 mod organise;
 pub mod plan;
+pub mod snap_places;
 pub mod primitive_sizes;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
