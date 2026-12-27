@@ -879,9 +879,7 @@ mod tests {
         use curva_document::levels::OnLevel;
         use curva_document::opo::{BOUNDARY, Host, OpoObject, PATH};
         use curva_document::shape_store::{ShapeKeeper, Viewpoint};
-        use curva_viewport::print::plan::{
-            Placed, placed_sheet, placed_sheet_cut, placed_sheet_kept,
-        };
+        use curva_viewport::print::plan::{Placed, placed_sheet_cut, placed_sheet_kept};
 
         let mut doc = Document::default();
         doc.set_opo_builder(Some(curva_architecture::builder::rebuild));

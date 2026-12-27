@@ -243,7 +243,14 @@ pub(super) fn parts_of(
         .filter_map(|line| Some((line.role, place(&line.curve)?)))
         .collect();
     let storey = storey_of(state, object_level);
-    let (lines, below, above) = sort_by_band(placed, cut, object_projection(object), storey)?;
+    // A window or door the cut passes through is across it by its own sill and head: its plan lines
+    // are flat, so their heights say nothing. Its roles then decide what shows, as a cut does.
+    let band_cut = if opening_across_cut(state, object, cut) {
+        None
+    } else {
+        cut
+    };
+    let (lines, below, above) = sort_by_band(placed, band_cut, object_projection(object), storey)?;
     let above_choice = above_choice_of(object);
     let texts: Vec<Text> = set
         .texts
@@ -357,6 +364,15 @@ fn opening_out_of_cut(state: &State, object: &Object, cut: Option<f64>) -> bool 
     };
     let head = sill + height * 1000.0 / state.unit.millimetres();
     misses_cut(cut, sill, head)
+}
+
+/// Whether an opening (a window or a door) is cut through by the plan at `cut`: its sill and head
+/// lie on either side of it.
+fn opening_across_cut(state: &State, object: &Object, cut: Option<f64>) -> bool {
+    let Shape::Opo(opo) = &object.shape else {
+        return false;
+    };
+    is_opening_type(&opo.opo_type) && cut.is_some() && !opening_out_of_cut(state, object, cut)
 }
 
 /// The placed plans of `objects`, drawn on one sheet: one entry for each object, `None` where it has
