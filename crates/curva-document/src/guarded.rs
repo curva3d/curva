@@ -10,6 +10,15 @@ impl Document {
         self.remove_all(&ids);
     }
 
+    /// Deletes objects as the user does: a wall takes the doors and windows hosted in it, so they
+    /// go in the same change, and one undo brings them back.
+    pub fn delete_with_hosted(&mut self, ids: &[u64]) {
+        let mut ids = self.count_left(ids);
+        let hosted: Vec<u64> = ids.iter().flat_map(|&wall| self.hosted_by(wall)).collect();
+        ids.extend(hosted);
+        self.remove_all(&ids);
+    }
+
     /// Removes objects, hidden and locked ones included: for a change that follows from the model,
     /// such as a live boolean's inputs when it is broken.
     pub(crate) fn remove_all(&mut self, ids: &[u64]) {

@@ -8,6 +8,7 @@
 
 use crate::slab_edit::{add_corner, move_edge, outline_slot, remove_corner};
 use crate::*;
+use curva_document::Document;
 use curva_kernel::Point;
 
 /// The corner picked for removal: the object and the corner's index.
@@ -15,6 +16,23 @@ type Pick = (u64, usize);
 
 fn pick_id(ui: &egui::Ui) -> egui::Id {
     ui.make_persistent_id("outline corner pick")
+}
+
+/// Adds a corner on an edge. A corner added drops the pick: the pick is an index, and a corner
+/// inserted before the picked one would leave it on the wrong corner, so Delete would remove that.
+fn add_corner_and_drop_pick(
+    ui: &egui::Ui,
+    doc: &mut Document,
+    id: u64,
+    slot: &str,
+    edge: usize,
+    at: Point,
+) -> bool {
+    let added = add_corner(doc, id, slot, edge, at);
+    if added {
+        ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id(ui)));
+    }
+    added
 }
 
 /// The outline's handles: the object, its slot and outline, and the view they are drawn in.
@@ -157,7 +175,7 @@ impl Curva {
                     .data_mut(|d| d.remove_temp::<bool>(cancel))
                     .unwrap_or(false);
             if response.double_clicked() {
-                add_corner(&mut self.doc, id, slot, edge, mid);
+                add_corner_and_drop_pick(ui, &mut self.doc, id, slot, edge, mid);
             } else if response.drag_stopped() && !cancelled {
                 let level = |h: f64| CPlane {
                     origin: [0.0, 0.0, h],
@@ -243,3 +261,37 @@ impl Curva {
 
 /// The side of a corner grip, in pixels.
 use crate::ui_kit::GRIP_SIDE as CORNER_SIDE;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curva_architecture::slabs::{BOUNDARY, SLAB_TYPE};
+    use curva_document::opo::OpoObject;
+
+    #[test]
+    fn adding_a_corner_clears_the_picked_corner() {
+        let mut doc = Document::default();
+        let ring = vec![
+            [0.0, 0.0, 0.0],
+            [6000.0, 0.0, 0.0],
+            [6000.0, 4000.0, 0.0],
+            [0.0, 4000.0, 0.0],
+        ];
+        let id = doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, ring));
+        let ctx = egui::Context::default();
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            // Corner 2 is picked, then a corner is added on edge 0, before it.
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(pick_id(ui), (id, 2usize)));
+            let added = add_corner_and_drop_pick(ui, &mut doc, id, BOUNDARY, 0, [3000.0, 0.0, 0.0]);
+            assert!(added);
+            let picked: Option<Pick> = ui.ctx().data(|d| d.get_temp(pick_id(ui)));
+            assert_eq!(picked, None);
+        });
+        output.drop_without_applying_deltas();
+        assert_eq!(
+            doc.opo_object(id).expect("a slab").inputs[BOUNDARY].len(),
+            5
+        );
+    }
+}

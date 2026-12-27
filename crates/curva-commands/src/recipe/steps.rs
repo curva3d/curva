@@ -31,6 +31,9 @@ pub struct StepDef {
     pub walls: bool,
     /// For objects: which sort it takes.
     pub only: Only,
+    /// For objects: a wall picked here is refused with a message, not skipped (walls are not yet
+    /// split, trimmed or extended).
+    pub refuses_walls: bool,
     /// For objects: how many it needs; with fewer it asks again.
     pub least: usize,
     /// For objects: how many it takes at most; with more it asks again.
@@ -96,6 +99,7 @@ impl StepDef {
             corner: false,
             walls: false,
             only: Only::Any,
+            refuses_walls: false,
             least: 1,
             most: usize::MAX,
             apart: false,
@@ -271,6 +275,13 @@ impl StepDef {
     #[must_use]
     pub fn curves(mut self) -> Self {
         self.only = Only::Curves;
+        self
+    }
+
+    /// Refuses a wall picked here with a message, rather than leaving it out silently.
+    #[must_use]
+    pub fn refusing_walls(mut self) -> Self {
+        self.refuses_walls = true;
         self
     }
 

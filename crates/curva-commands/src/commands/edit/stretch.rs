@@ -9,6 +9,8 @@
 
 use crate::commands::edit::support::{bounds_of, middle};
 use crate::{Kind, Message, Request};
+use curva_document::blocks::{PLACED_AS_IS, followed_by, stretched_by};
+use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, KernelError, Point, dot, sub};
 
@@ -83,6 +85,92 @@ pub(crate) fn moved_rigidly(
         })
         .collect()
 }
+
+/// The new shapes of the walls and other OPO objects among `ids` that a stretch by `along`, about
+/// `origin`, makes: their points stretched, and their height and base offset scaled by the
+/// vertical factor of the stretch, so they stay as they are unless the vertical is covered. Their
+/// layer thicknesses stay the same, as a construction does. The doors and windows in a stretched
+/// wall come with it, each at the same fraction of the wall's length along the wall, with its size
+/// kept. A door or window whose wall is not stretched is not in the list.
+pub(crate) fn opo_stretched(
+    doc: &Document,
+    ids: &[u64],
+    origin: Point,
+    along: &[(Point, f64)],
+) -> Vec<(u64, Shape)> {
+    let m = along.iter().fold(PLACED_AS_IS, |m, (axis, factor)| {
+        followed_by(&m, &stretched_by(origin, *axis, *factor))
+    });
+    let mut made = Vec::new();
+    for (id, opo) in doc.state().objects.iter().filter_map(|o| match &o.shape {
+        Shape::Opo(opo) if ids.contains(&o.id) && opo.host.is_none() => Some((o.id, opo)),
+        _ => None,
+    }) {
+        let stretched = opo.stretched(&m);
+        let before = opo.inputs.get(PATH).map_or(0.0, |path| path_length(path));
+        let after = stretched
+            .inputs
+            .get(PATH)
+            .map_or(0.0, |path| path_length(path));
+        let ratio = if before > f64::EPSILON {
+            after / before
+        } else {
+            1.0
+        };
+        for door in doc.hosted_by(id) {
+            let Some(mut hosted) = doc.opo_object(door).cloned() else {
+                continue;
+            };
+            if let Some(host) = hosted.host.as_mut() {
+                host.distance *= ratio;
+            }
+            made.push((door, Shape::Opo(hosted)));
+        }
+        made.push((id, Shape::Opo(stretched)));
+    }
+    made
+}
+
+/// The length of a path through its points, in three dimensions.
+fn path_length(path: &[Point]) -> f64 {
+    path.windows(2)
+        .map(|pair| dot(sub(pair[1], pair[0]), sub(pair[1], pair[0])).sqrt())
+        .sum()
+}
+
+/// The message that ends a stretch: how many of `ids` it stretched, what stayed the same, and how
+/// many it left alone, with why, so that none is skipped silently.
+pub(crate) fn stretch_report(ids: &[u64], made: &[(u64, Shape)]) -> Message {
+    let stretched = ids
+        .iter()
+        .filter(|id| made.iter().any(|(made_id, _)| made_id == *id))
+        .count();
+    let left = ids.len().saturating_sub(stretched);
+    let walls = made
+        .iter()
+        .any(|(_, shape)| matches!(shape, Shape::Opo(opo) if opo.host.is_none()));
+    let doors = made
+        .iter()
+        .any(|(_, shape)| matches!(shape, Shape::Opo(opo) if opo.host.is_some()));
+    let key = match (walls, doors, left > 0) {
+        (false, _, false) => "done.scale",
+        (false, _, true) => "done.scale_left",
+        (true, false, false) => "done.scale_walls",
+        (true, false, true) => "done.scale_walls_left",
+        (true, true, false) => "done.scale_doors",
+        (true, true, true) => "done.scale_doors_left",
+    };
+    let mut args = vec![stretched.to_string()];
+    if left > 0 {
+        args.push(left.to_string());
+        args.push(LEFT_ALONE.to_owned());
+    }
+    Message::with(key, args)
+}
+
+/// Why a stretch leaves some of the objects it was given alone.
+const LEFT_ALONE: &str =
+    "doors and windows without a stretched wall, and objects this command does not stretch";
 
 /// Puts the new shapes in place of their objects, and returns the ids that now hold them. For a
 /// copy, adds them as new objects on the objects' layers and leaves the objects as they were.

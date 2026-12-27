@@ -6,7 +6,9 @@
 //! Enter ends the copies once one is made, and Escape keeps the copies made (measured in Rhino 8,
 //! 14 December).
 
-use super::stretch::{Options, moved_rigidly, put, request, stretch_point};
+use super::stretch::{
+    Options, moved_rigidly, opo_stretched, put, request, stretch_point, stretch_report,
+};
 use crate::commands::{
     ask_objects, bodies_of, curves_of, guide, instances_of, objects_or_selection, opened,
     result_bodies, unexpected,
@@ -34,6 +36,8 @@ pub struct Scale1D {
     parts: bool,
     /// The copies placed so far with `Copy`, each from the objects as they were.
     placed: usize,
+    /// The message that ends the command, from the last stretch made.
+    report: Option<Message>,
 }
 
 fn reach(origin: Point, p: Point) -> f64 {
@@ -140,6 +144,8 @@ fn stretched(
             }),
         ));
     }
+    // Walls stretch with their paths, and their heights only where the direction is vertical.
+    made.extend(opo_stretched(doc, ids, origin, &[(axis, factor)]));
     Ok(made)
 }
 
@@ -263,6 +269,8 @@ impl Command for Scale1D {
                 let options = Options::read(doc, PREFIX);
                 match self.made(doc, &ids, origin, axis, factor, options) {
                     Ok(made) => {
+                        let report = stretch_report(&ids, &made);
+                        self.report = Some(report.clone());
                         put(doc, made, options.copy);
                         if !options.copy {
                             return done(doc, &ids);
@@ -315,7 +323,9 @@ impl Command for Scale1D {
 mod tests {
     use crate::commands::run;
     use curva_document::Document;
+    use curva_document::opo::{Host, OpoObject, PATH};
     use curva_kernel::{Curve, Point};
+    use serde_json::json;
 
     fn selected_diagonal() -> Document {
         let mut doc = Document::default();
@@ -465,6 +475,46 @@ mod tests {
         let mut doc = selected_diagonal();
         run(&mut doc, &["scale1d", "0,0", "rigid", "2", "9,0"]);
         assert_eq!(ends(&doc), [[2.5, 1.0, 0.0], [3.5, 2.0, 0.0]]);
+    }
+
+    /// A wall from (0, 0) to (5000, 0), 3 m high, stretched 2x along X: its path ends at 10000,
+    /// and as the stretch is in plan its height stays, its layers too (they are not in the values).
+    #[test]
+    fn a_wall_stretches_along_x_and_keeps_its_height() {
+        let mut doc = Document::default();
+        let id = doc.add_opo(
+            OpoObject::new("IfcWall")
+                .with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]])
+                .with_value("unconnected_height", json!(3.0)),
+        );
+        doc.select(&[id]);
+        run(&mut doc, &["scale1d", "0,0", "2", "XAxis"]);
+        let wall = doc.opo_object(id).unwrap();
+        assert_eq!(wall.inputs[PATH], [[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0]]);
+        assert_eq!(wall.values["unconnected_height"], json!(3.0));
+    }
+
+    /// A door 2 m along a wall from (0, 0) to (5000, 0), with its 900 wide size: stretched 2x along
+    /// X with the wall, the door moves to 4000 along it (the same fraction of the wall's length)
+    /// and keeps its size.
+    #[test]
+    fn a_door_keeps_its_size_and_its_place_on_a_stretched_wall() {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new("IfcWall")
+                .with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]])
+                .with_value("unconnected_height", json!(3.0)),
+        );
+        let door = doc.add_opo(
+            OpoObject::new("IfcDoor")
+                .hosted(Host::new(wall, 2000.0))
+                .with_value("width", json!(900.0)),
+        );
+        doc.select(&[wall]);
+        run(&mut doc, &["scale1d", "0,0", "2", "XAxis"]);
+        let hosted = doc.opo_object(door).unwrap();
+        assert_eq!(hosted.host.unwrap().distance, 4000.0);
+        assert_eq!(hosted.values["width"], json!(900.0));
     }
 
     #[test]

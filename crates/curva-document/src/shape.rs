@@ -142,6 +142,18 @@ impl Shape {
                 if let Some(host) = moved.host.as_mut() {
                     host.distance *= change.factor();
                 }
+                // A reflection turns a wall's path about, which would put its build-up on the
+                // other side. So the path's order is reversed, and a door's hinge goes to the
+                // other end, as in the mirror image; its swing side stays where it was. Its
+                // distance follows from its place, which the wall's refresh finds on the path.
+                if change.is_reflection() {
+                    if let Some(path) = moved.inputs.get_mut(crate::opo::PATH) {
+                        path.reverse();
+                    }
+                    if let Some(host) = moved.host.as_mut() {
+                        host.hinge_flipped = !host.hinge_flipped;
+                    }
+                }
                 // A wall's height grows with it; its path has already grown. Its thickness belongs
                 // to its type, so it stays.
                 if moved.opo_type.starts_with("IfcWall")

@@ -153,7 +153,26 @@ impl OpoObject {
         out.placement = followed_by(&self.placement, m);
         out
     }
+
+    /// The object stretched by the placement `m`, as a non-uniform stretch of its points: as
+    /// [`OpoObject::placed`], and its vertical lengths (a wall's height and base offset, in
+    /// metres) scaled by `m`'s vertical factor, `m[2][2]`, which is 1 when the stretch leaves the
+    /// vertical alone. Its values otherwise stay, so a wall's layer thicknesses stay the same.
+    #[must_use]
+    pub fn stretched(&self, m: &Placement) -> Self {
+        let mut out = self.placed(m);
+        for key in VERTICAL_LENGTHS {
+            if let Some(length) = out.values.get(key).and_then(serde_json::Value::as_f64) {
+                out.values
+                    .insert(key.to_owned(), serde_json::json!(length * m[2][2]));
+            }
+        }
+        out
+    }
 }
+
+/// The values of a wall that are lengths in the vertical: its height and its base offset.
+const VERTICAL_LENGTHS: [&str; 2] = ["unconnected_height", "base_offset"];
 
 /// What a builder made of one object.
 #[derive(Clone, Debug, Default, PartialEq)]

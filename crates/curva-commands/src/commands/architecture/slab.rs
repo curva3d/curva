@@ -81,7 +81,9 @@ impl Recipe for Slab {
                 if let Some(last) = run.last() {
                     step = step.from(*last);
                 }
-                if run.len() >= 3 {
+                // An Enter closes the outline at any count: with fewer than three corners it is refused
+                // with the reason, and the command waits for the next Enter to end.
+                if !run.is_empty() {
                     step = step.optional();
                 }
                 step
@@ -98,6 +100,8 @@ impl Recipe for Slab {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut side: Option<Curve> = None;
+        // The corner count of an outline closed with fewer than three corners, which makes no slab.
+        let mut too_few: Option<usize> = None;
         let floors = if cx.mode == Some(CURVES) {
             picked(cx)?
         } else {
@@ -114,14 +118,21 @@ impl Recipe for Slab {
                 } else if cx.previewing && open && i + 1 == count {
                     // Too few corners for a slab: the preview shows the side drawn so far.
                     side = Curve::polyline(outline, false).ok();
+                } else {
+                    too_few = Some(outline.len());
                 }
             }
             floors
         };
         let mut add: Vec<Shape> = side.map(Shape::Curve).into_iter().collect();
         if floors.is_empty() {
+            // Nothing is made: say why, when an outline was closed with too few corners.
+            let message = too_few
+                .filter(|_| !cx.previewing)
+                .map(|corners| Message::with("error.slab.corners", vec![corners.to_string()]));
             return Ok(Made {
                 add,
+                message,
                 ..Made::default()
             });
         }
@@ -310,6 +321,25 @@ mod tests {
         assert_eq!(slabs[0].values.len(), 1, "{:?}", slabs[0].values);
         assert_eq!(slabs[0].values["object_version"], "IfcSlab-newer");
         assert!(slabs[0].built.is_some());
+    }
+
+    #[test]
+    fn a_two_corner_outline_closed_by_enter_says_why_nothing_is_made() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["slab", "0,0", "6000,0", ""]);
+        assert!(
+            processor.is_running(),
+            "refused, the command waits for the next Enter"
+        );
+        let processor = run(&mut doc, &["slab", "0,0", "6000,0", "", ""]);
+        assert!(!processor.is_running(), "one more Enter ends it");
+        assert!(slabs(&doc).is_empty());
+        let line = processor
+            .log()
+            .iter()
+            .position(|line| line.contains("at least three corners"))
+            .expect("a message says why no slab was made");
+        assert!(processor.is_error_line(line));
     }
 
     #[test]

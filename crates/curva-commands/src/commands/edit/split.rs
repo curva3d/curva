@@ -21,7 +21,7 @@ impl Recipe for Split {
     const OPTIONS: &'static [OptionDef] = &[OptionDef::mode(POINT)];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::objects("prompt.split.objects")];
+        let mut steps = vec![StepDef::objects("prompt.split.objects").refusing_walls()];
         if cx.values.is_empty() {
             return steps;
         }
@@ -51,6 +51,7 @@ impl Recipe for Split {
         steps.push(
             StepDef::objects("prompt.split.cutters")
                 .curves()
+                .refusing_walls()
                 .offering(&[POINT]),
         );
         steps
@@ -219,6 +220,23 @@ mod tests {
             (areas[0] - 20.0).abs() < 1e-6 && (areas[1] - 30.0).abs() < 1e-6,
             "{areas:?}"
         );
+    }
+
+    #[test]
+    fn a_wall_picked_to_split_is_refused_with_a_message_and_left_alone() {
+        let mut doc = Document::default();
+        let mut processor = Processor::default();
+        for step in ["wall", "height", "3000", "0,0", "6000,0", ""] {
+            processor.submit(&mut doc, step);
+        }
+        let wall = doc.state().objects[0].id;
+        let count = doc.state().objects.len();
+        doc.select(&[wall]);
+        processor.submit(&mut doc, "split");
+        assert!(!processor.is_running());
+        assert!(processor.log().last().unwrap().contains("cannot be split"));
+        assert_eq!(doc.state().objects.len(), count);
+        assert!(doc.state().objects.iter().any(|o| o.id == wall));
     }
 
     fn crossing_lines() -> (Document, u64, u64) {
