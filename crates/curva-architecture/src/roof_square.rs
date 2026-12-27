@@ -84,6 +84,14 @@ pub fn roof_bodies(object: &OpoObject, unit: f64) -> Result<Vec<Body>, String> {
 }
 
 /// The middle of an outline's corners.
+/// The square cuts laid out on the roof's solids before any is cut, as the plan shows them.
+#[must_use]
+pub fn laid_cuts(bodies: &[Body], cuts: &[Vec<Point>]) -> Vec<Vec<Point>> {
+    cuts.iter()
+        .filter_map(|cut| laid_out(bodies, cut))
+        .collect()
+}
+
 /// The cut laid out on the roof as it now stands: its centre at the plan place it was drawn, on the top face
 /// there, and its two edges kept at the lengths they were drawn with, laid along that face. A roof whose
 /// slope changed keeps the cut's size: a 1000 square stays 1000 by 1000 on a steeper roof. `None` when no
@@ -335,5 +343,23 @@ mod tests {
             assert!((b[0] + a[0]).abs() < 1e-6, "x mirrored");
             assert!((b[1] - a[1]).abs() < 1e-6 && (b[2] - a[2]).abs() < 1e-6);
         }
+    }
+
+    /// A 1000 mm square on a 30 degree slope is 866 mm along the fall in plan (1000 times the cosine of 30
+    /// degrees) and 1000 mm across it. Its plan footprint is laid out at those two sizes.
+    #[test]
+    fn a_square_on_a_30_degree_slope_is_866_by_1000_in_plan() {
+        let bodies = shed();
+        let laid = laid_cuts(&bodies, &[square_on_slope(&bodies)]);
+        assert_eq!(laid.len(), 1);
+        let extent = |axis: usize| {
+            let low = laid[0].iter().map(|p| p[axis]).fold(f64::MAX, f64::min);
+            let high = laid[0].iter().map(|p| p[axis]).fold(f64::MIN, f64::max);
+            high - low
+        };
+        let mut plan = [extent(0), extent(1)];
+        plan.sort_by(f64::total_cmp);
+        assert!((plan[0] - 866.0).abs() < 1.0, "along the fall {}", plan[0]);
+        assert!((plan[1] - 1000.0).abs() < 1.0, "across {}", plan[1]);
     }
 }

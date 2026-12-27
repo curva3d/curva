@@ -337,7 +337,7 @@ mod edge_rule_tests {
             [2.0, 4.0],
             [0.0, 4.0],
         ]);
-        let data = plan_lines(&l, &[], &[]);
+        let data = plan_lines(&l, &[], &[], &[]);
         assert_eq!(data.curves.len(), 6, "six sides");
         let perimeter: f64 = data
             .curves
