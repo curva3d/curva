@@ -180,6 +180,16 @@ fn suggested_reference(doc: &Document) -> String {
     format!("{REFERENCE_PREFIX}{}", highest + 1)
 }
 
+/// The two texts a section line's mark shows: its reference above, and the sheet number its view is on below
+/// (`None` while the section is on no sheet). Read each time, so it follows renumbering, a detail moved to
+/// another sheet and a deleted detail.
+#[must_use]
+pub fn mark_texts(doc: &Document, line: u64) -> Option<(String, Option<String>)> {
+    let object = doc.state().objects.iter().find(|o| o.id == line)?;
+    let reference = object.user_text.get(REFERENCE_KEY)?.clone();
+    Some((reference, doc.section_sheet_number(line)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{DEPTH_KEY, LAYER, REFERENCE_KEY, VIEWER_KEY};
@@ -264,5 +274,67 @@ mod tests {
         let processor = run(&mut doc, &["sectionline", "0,0", ""]);
         assert!(processor.is_running());
         assert!(doc.state().objects.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod mark_text_tests {
+    use super::{REFERENCE_KEY, mark_texts};
+    use curva_document::layouts::paper_size;
+    use curva_document::{Document, SavedView, Shape};
+    use curva_kernel::Curve;
+
+    fn view(doc: &mut Document, name: &str) -> u64 {
+        doc.save_view(SavedView {
+            id: 0,
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 5.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            folder: None,
+            scale: Some(0.02),
+            look: None,
+            display: None,
+        });
+        doc.saved_view(name).unwrap().id
+    }
+
+    #[test]
+    fn a_section_mark_shows_its_reference_and_the_sheet_number_of_its_view_and_follows_renumbering()
+    {
+        let mut doc = Document::default();
+        let v = view(&mut doc, "Section S1");
+        let sheet = doc.add_layout("A".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_layout_text(sheet, "Number", "A-301");
+        doc.set_space(Some(sheet));
+        let frame = doc.add_shape(Shape::Curve(
+            Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap(),
+        ));
+        doc.set_space(None);
+        doc.place_view_on_layout(v, sheet, frame).unwrap();
+        let line = doc.add_shape(Shape::Curve(
+            Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap(),
+        ));
+        doc.set_user_text(&[line], REFERENCE_KEY, "S1");
+        assert_eq!(mark_texts(&doc, line), Some(("S1".to_owned(), None)));
+        doc.set_section_view(line, Some(v));
+        assert_eq!(
+            mark_texts(&doc, line),
+            Some(("S1".to_owned(), Some("A-301".to_owned())))
+        );
+        doc.set_layout_text(sheet, "Number", "A-302");
+        assert_eq!(
+            mark_texts(&doc, line),
+            Some(("S1".to_owned(), Some("A-302".to_owned())))
+        );
     }
 }
