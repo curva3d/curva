@@ -981,15 +981,24 @@ mod flat_view_tests {
             );
         }
         // Where the frames overlap, the one drawn last (the small one) is picked.
-        assert_eq!(doc.detail_at(sheet, [200.0, 40.0]).map(|(f, _)| f), Some(small));
+        assert_eq!(
+            doc.detail_at(sheet, [200.0, 40.0]).map(|(f, _)| f),
+            Some(small)
+        );
         // Where only the big one is, it is picked.
-        assert_eq!(doc.detail_at(sheet, [50.0, 40.0]).map(|(f, _)| f), Some(big));
+        assert_eq!(
+            doc.detail_at(sheet, [50.0, 40.0]).map(|(f, _)| f),
+            Some(big)
+        );
         // Nothing outside both frames.
         assert!(doc.detail_at(sheet, [500.0, 40.0]).is_none());
         // A frame on a hidden layer cannot be picked, so the big one shows through.
         let other = doc.add_layer("Hidden frame".to_owned());
         doc.move_to_layer(&[small], other);
         doc.set_layer_visible(other, false);
-        assert_eq!(doc.detail_at(sheet, [200.0, 40.0]).map(|(f, _)| f), Some(big));
+        assert_eq!(
+            doc.detail_at(sheet, [200.0, 40.0]).map(|(f, _)| f),
+            Some(big)
+        );
     }
 }
