@@ -214,13 +214,46 @@ pub struct Built {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WallError {
     text: String,
+    fault: Option<Fault>,
+}
+
+/// The failures a person can meet while placing a door or window or joining a wall: each has its
+/// own words in en.txt, which a command shows in place of the English.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// A door that does not fit at the point picked on the wall.
+    DoorDoesNotFit,
+    /// The picked object is not a wall with a path.
+    NotAWall,
+    /// The walls' corners could not be worked out.
+    CornersFailed,
+    /// A wall that the corners leave with nothing to draw.
+    CornersLeftEmpty,
 }
 
 impl WallError {
     /// A failure, with its words.
     #[must_use]
     pub fn raw(text: impl Into<String>) -> Self {
-        Self { text: text.into() }
+        Self {
+            text: text.into(),
+            fault: None,
+        }
+    }
+
+    /// A failure of a kind a command shows in its own words, with the English for the log.
+    #[must_use]
+    pub fn of(fault: Fault, text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            fault: Some(fault),
+        }
+    }
+
+    /// The kind of this failure, if it has one.
+    #[must_use]
+    pub fn fault(&self) -> Option<Fault> {
+        self.fault
     }
 }
 
@@ -295,7 +328,10 @@ fn put_in_place(
     if std::fs::rename(&tmp, file).is_err() {
         let _ = std::fs::remove_file(&tmp);
         if std::fs::read(file).ok().as_deref() != Some(bytes) {
-            return Err(WallError::raw(format!("could not write {}", file.display())));
+            return Err(WallError::raw(format!(
+                "could not write {}",
+                file.display()
+            )));
         }
     }
     Ok(())

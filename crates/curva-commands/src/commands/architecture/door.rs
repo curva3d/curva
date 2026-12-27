@@ -15,9 +15,22 @@ use curva_architecture::builder::{WallPick, door_preview, wall_near};
 use curva_architecture::doors::{DOOR_TYPE, DoorSize};
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
+use curva_architecture::walls::{Fault, WallError};
 use curva_document::Shape;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
+
+/// The message for a door or window whose preview cannot be made: the person's own words where
+/// the failure has a kind, and the failure's English otherwise.
+pub(super) fn preview_failure(error: WallError) -> Message {
+    match error.fault() {
+        Some(Fault::DoorDoesNotFit) => Message::new("error.door.no_fit"),
+        Some(Fault::NotAWall) => Message::new("error.wall.not_a_wall"),
+        Some(Fault::CornersFailed) => Message::new("error.wall.corners_failed"),
+        Some(Fault::CornersLeftEmpty) => Message::new("error.wall.corners_empty"),
+        None => Message::with("error.geometry", vec![error.to_string()]),
+    }
+}
 
 const WIDTH: &str = "Width";
 const HEIGHT: &str = "Height";
@@ -78,8 +91,7 @@ impl Recipe for Door {
             };
         };
         if cx.previewing {
-            let add = door_preview(cx.doc, host.wall, host, size)
-                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            let add = door_preview(cx.doc, host.wall, host, size).map_err(preview_failure)?;
             return Ok(Made {
                 add,
                 ..Made::default()
