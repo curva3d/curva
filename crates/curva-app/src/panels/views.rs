@@ -9,6 +9,8 @@ use eframe::egui;
 #[derive(Default)]
 pub(crate) struct ViewsUi {
     pub(crate) search: String,
+    /// The view whose delete is waiting for an answer, as it is on a sheet.
+    pub(crate) asked_delete: Option<String>,
 }
 
 /// The frame a placed view gets, in sheet units, at the sheet's top left. The person can move or
@@ -56,6 +58,7 @@ impl Curva {
         {
             ui.label(self.text.render(&Message::new("ui.views.no_match")));
         }
+        self.ask_delete(ui);
         if sheet.is_none() {
             let text = self.text.render(&Message::new("ui.views.no_sheet"));
             ui.label(text);
@@ -205,7 +208,7 @@ impl Curva {
                 .button(self.text.render(&Message::new("ui.views.delete")))
                 .clicked()
             {
-                self.delete_view_named(&current);
+                self.request_delete(&current);
             }
             self.lock_button(ui, id, &current);
         });
@@ -268,6 +271,51 @@ impl Curva {
             self.undoable(|doc| {
                 doc.set_view_locked(current, !locked);
             });
+        }
+    }
+
+    /// Deletes a view at once, unless it is on a sheet: then the question names the sheets first.
+    fn request_delete(&mut self, name: &str) {
+        let placed = self
+            .doc
+            .saved_view(name)
+            .is_some_and(|view| !self.doc.sheets_showing_view(view.id).is_empty());
+        if placed {
+            self.frames.views_ui.asked_delete = Some(name.to_owned());
+        } else {
+            self.delete_view_named(name);
+        }
+    }
+
+    /// The question for a placed view: its sheets are named, and Delete takes it off them too.
+    fn ask_delete(&mut self, ui: &mut egui::Ui) {
+        let Some(name) = self.frames.views_ui.asked_delete.clone() else {
+            return;
+        };
+        let sheets = self
+            .doc
+            .saved_view(&name)
+            .map(|view| self.doc.sheets_showing_view(view.id))
+            .unwrap_or_default()
+            .join(", ");
+        let text = self.text.render(&Message::with(
+            "ui.views.delete_placed",
+            vec![name.clone(), sheets],
+        ));
+        let title = self.text.render(&Message::new("ui.views.delete_title"));
+        let delete = self.text.render(&Message::new("ui.views.delete_yes"));
+        let keep = self.text.render(&Message::new("ui.views.keep"));
+        let choices = [ui_kit::other_choice(delete), ui_kit::main_choice(keep)];
+        let ctx = ui.ctx().clone();
+        match ui_kit::dialog(&ctx, "view delete", &title, &choices, |ui| {
+            ui.label(text);
+        }) {
+            Some(0) => {
+                self.frames.views_ui.asked_delete = None;
+                self.delete_view_named(&name);
+            }
+            Some(_) => self.frames.views_ui.asked_delete = None,
+            None => {}
         }
     }
 
