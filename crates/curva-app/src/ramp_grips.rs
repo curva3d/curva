@@ -20,6 +20,8 @@ pub(crate) enum GripKind {
     Flight,
     /// The right edge of a flight, which sets the width from the right side.
     Width,
+    /// The left edge of a flight, which sets the width from the left side.
+    WidthLeft,
     /// Above the top end, which sets the rise.
     Rise,
 }
@@ -109,6 +111,12 @@ impl Curva {
                 let half = self.width_model(ramp, unit) / 2.0;
                 Some([mid[0] + n[0] * half, mid[1] + n[1] * half, mid[2]])
             }
+            GripKind::WidthLeft => {
+                let mid = midpoint(*path.get(index)?, *path.get(index + 1)?);
+                let n = right_normal(path, index)?;
+                let half = self.width_model(ramp, unit) / 2.0;
+                Some([mid[0] - n[0] * half, mid[1] - n[1] * half, mid[2]])
+            }
             GripKind::Rise => {
                 let end = path.last()?;
                 let base = path.first()?[2];
@@ -128,6 +136,7 @@ impl Curva {
         places.extend((0..path.len().saturating_sub(1)).map(|leg| (GripKind::Flight, leg)));
         if let Some(leg) = middle_leg(&path) {
             places.push((GripKind::Width, leg));
+            places.push((GripKind::WidthLeft, leg));
         }
         places.push((GripKind::Rise, path.len().saturating_sub(1)));
         let held = self.ramp_drag.filter(|d| d.ramp == ramp);
@@ -160,7 +169,9 @@ impl Curva {
             };
             match kind {
                 GripKind::Flight => arrows.push(s),
-                GripKind::Point | GripKind::Width | GripKind::Rise => corners.push(s),
+                GripKind::Point | GripKind::Width | GripKind::WidthLeft | GripKind::Rise => {
+                    corners.push(s)
+                }
             }
         }
         Curva::paint_wall_marks(ui, rect, &corners, &arrows);
@@ -256,6 +267,18 @@ impl Curva {
                         .and_then(|o| ramp_object::number(&o.values, "width"))
                         .unwrap_or(0.0);
                     ramp_edit::set_width_from_right(&mut self.doc, held.ramp, now + grown)
+                }
+                None => Err(Refusal::NoSuchPoint),
+            },
+            GripKind::WidthLeft => match right_normal(&path, held.index) {
+                Some(n) => {
+                    let grown = -2.0 * (delta[0] * n[0] + delta[1] * n[1]) * unit;
+                    let now = self
+                        .doc
+                        .opo_object(held.ramp)
+                        .and_then(|o| ramp_object::number(&o.values, "width"))
+                        .unwrap_or(0.0);
+                    ramp_edit::set_width_from_left(&mut self.doc, held.ramp, now + grown)
                 }
                 None => Err(Refusal::NoSuchPoint),
             },

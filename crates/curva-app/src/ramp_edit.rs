@@ -154,12 +154,36 @@ pub(crate) fn set_width_from_right(
     ramp: u64,
     width_mm: f64,
 ) -> Result<(), Refusal> {
+    set_width_on_side(doc, ramp, width_mm, 1.0)
+}
+
+/// Sets a ramp's width from its left side, as one undo step: the mirror of [`set_width_from_right`], so the right
+/// side stays where it was.
+///
+/// # Errors
+/// As [`set_width_from_right`].
+pub(crate) fn set_width_from_left(
+    doc: &mut Document,
+    ramp: u64,
+    width_mm: f64,
+) -> Result<(), Refusal> {
+    set_width_on_side(doc, ramp, width_mm, -1.0)
+}
+
+/// Sets a ramp's width by pulling one side: `side` is 1 for the right and -1 for the left. The path moves by half
+/// the change towards the side pulled.
+fn set_width_on_side(
+    doc: &mut Document,
+    ramp: u64,
+    width_mm: f64,
+    side: f64,
+) -> Result<(), Refusal> {
     let unit = doc.state().unit.millimetres();
     let values = values_of(doc, ramp)?;
     let path = ramp_path(doc, ramp).ok_or(Refusal::NotARamp)?;
     let old =
         ramp_object::number(&ramp_object::in_model_units(&values, unit), "width").unwrap_or(0.0);
-    let half = (width_mm / unit - old) / 2.0;
+    let half = side * (width_mm / unit - old) / 2.0;
     let moved = offset_path(&path, half).ok_or(Refusal::TurnsBack)?;
     write(doc, ramp, moved, &[("width", width_mm)])
 }
@@ -408,6 +432,28 @@ mod tests {
         assert_eq!(set_flight_length(&mut doc, ramp, 0, 15000.0, 1), Ok(()));
         let moved = ramp_path(&doc, ramp).expect("a path");
         assert!((moved[1][0] - 15.0).abs() < 1e-9, "{moved:?}");
+    }
+
+    #[test]
+    fn widening_from_the_left_keeps_the_right_edge_where_it_was() {
+        let mut doc = Document::default();
+        let ramp = ramp_on(&mut doc, straight(50000.0));
+        let right_edge = |doc: &Document| -> Vec<Point> {
+            let width = ramp_object::number(&doc.opo_object(ramp).expect("a ramp").values, "width")
+                .expect("a width");
+            ramp_path(doc, ramp)
+                .expect("a path")
+                .iter()
+                .map(|p| [p[0], p[1] - width / 2.0, p[2]])
+                .collect()
+        };
+        let before = right_edge(&doc);
+        assert_eq!(set_width_from_left(&mut doc, ramp, 1500.0), Ok(()));
+        assert_eq!(right_edge(&doc), before, "the right edge does not move");
+        assert_eq!(
+            ramp_path(&doc, ramp),
+            Some(vec![[0.0, 150.0, 0.0], [50000.0, 150.0, 0.0]])
+        );
     }
 
     #[test]
