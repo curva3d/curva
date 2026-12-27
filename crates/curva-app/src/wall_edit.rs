@@ -715,7 +715,12 @@ fn landing(
 /// fall. A wall's path and a slab's outline stay level.
 fn may_rise(doc: &Document, drag: &CornerDrag) -> bool {
     drag.owner
-        .is_some_and(|owner| railing_edit::is_railing(doc.opo_object(owner)))
+        .is_some_and(|owner| is_railing(doc.opo_object(owner)))
+}
+
+/// Whether an object is a railing, whose library type starts with `railing`.
+fn is_railing(object: Option<&curva_document::opo::OpoObject>) -> bool {
+    object.is_some_and(|o| o.opo_type.starts_with("railing"))
 }
 
 /// Whether a point lies on one of the lines: on a segment, or at one of the points of a line.
