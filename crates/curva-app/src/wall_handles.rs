@@ -11,7 +11,6 @@
 use crate::grip_drag::{self, GripSpot};
 use crate::*;
 use curva_architecture::walls::WALL_TYPE;
-use curva_document::opo::PATH;
 use curva_kernel::Point;
 use serde_json::json;
 
@@ -316,6 +315,7 @@ mod tests {
     use curva_architecture::walls::Alignment;
     use curva_architecture::windows::WINDOW_TYPE;
     use curva_document::Document;
+    use curva_document::opo::PATH;
     use curva_document::opo::{Host, OpoObject};
 
     /// The point a distance along a path's polyline is at.
@@ -443,7 +443,7 @@ mod tests {
             Alignment::Centre
         );
         assert_eq!(
-            mirror_alignment(Alignment::CoreCentre),
+            curva_architecture::wall_flip::mirror_alignment(Alignment::CoreCentre),
             Alignment::CoreCentre
         );
     }

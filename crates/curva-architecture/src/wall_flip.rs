@@ -8,6 +8,8 @@ use curva_document::Shape;
 use curva_document::opo::PATH;
 use serde_json::json;
 
+/// Flips the wall `wall`: its path runs the other way and its doors and windows keep their places,
+/// as one undo step. Does nothing for an object that is not a wall with a path.
 pub fn flip_wall(doc: &mut Document, wall: u64) {
     let Some(path) = doc
         .opo_object(wall)

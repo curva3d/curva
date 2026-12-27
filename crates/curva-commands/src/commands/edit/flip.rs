@@ -79,6 +79,7 @@ impl Command for Flip {
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
+    use curva_architecture::walls::WALL_TYPE;
     use curva_document::Document;
     use curva_kernel::Curve;
 
@@ -128,9 +129,12 @@ mod tests {
 
     #[test]
     fn a_door_swing_turns_over_when_flipped() {
-        use curva_document::opo::{Host, OpoObject};
+        use curva_document::opo::{Host, OpoObject, PATH};
         let mut doc = Document::default();
-        let door = doc.add_opo(OpoObject::new("door-single-swing").hosted(Host::new(7, 500.0)));
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]),
+        );
+        let door = doc.add_opo(OpoObject::new("door-single-swing").hosted(Host::new(wall, 500.0)));
         doc.select(&[door]);
         run(&mut doc, &["flip"]);
         assert!(doc.opo_object(door).unwrap().host.unwrap().swing_flipped);
@@ -138,9 +142,12 @@ mod tests {
 
     #[test]
     fn a_door_swing_turns_over_and_it_is_one_undo_step() {
-        use curva_document::opo::{Host, OpoObject};
+        use curva_document::opo::{Host, OpoObject, PATH};
         let mut doc = Document::default();
-        let door = doc.add_opo(OpoObject::new("door-single-swing").hosted(Host::new(7, 500.0)));
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]),
+        );
+        let door = doc.add_opo(OpoObject::new("door-single-swing").hosted(Host::new(wall, 500.0)));
         doc.select(&[door]);
         // Flip turns the swing over, and undo puts it back: one step.
         run(&mut doc, &["flip", "undo"]);
@@ -150,10 +157,13 @@ mod tests {
     #[test]
     fn the_hinge_option_turns_the_hinge_and_the_arrow_gives_the_same_door() {
         use curva_document::OpeningSide;
-        use curva_document::opo::{Host, OpoObject};
+        use curva_document::opo::{Host, OpoObject, PATH};
         let mut doc = Document::default();
-        let door = doc.add_opo(OpoObject::new("door-single-swing").hosted(Host::new(7, 500.0)));
-        let arrow = doc.add_opo(OpoObject::new("door-single-swing").hosted(Host::new(7, 500.0)));
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]),
+        );
+        let door = doc.add_opo(OpoObject::new("door-single-swing").hosted(Host::new(wall, 500.0)));
+        let arrow = doc.add_opo(OpoObject::new("door-single-swing").hosted(Host::new(wall, 500.0)));
         // Typing Hinge at the question turns the option on, and the question is asked again.
         let processor = run(&mut doc, &["flip", "Hinge"]);
         assert!(processor.is_running());
