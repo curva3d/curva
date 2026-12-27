@@ -259,6 +259,7 @@ pub struct Settings {
 }
 
 /// What a recipe sees: the model, the answers so far, the mode chosen, and its options' values.
+#[derive(Clone)]
 pub struct Context<'a> {
     /// The settings each answer was given with, one for each of `values`.
     pub(crate) settings: &'a [Settings],
@@ -288,6 +289,11 @@ pub struct Context<'a> {
     set_aside: &'a [u64],
     /// The options for this run only ([`OptionKind::ThisRun`]) flipped so far in it.
     flipped: &'a [&'static str],
+    /// The options the user typed or chose in this run, whatever their kind.
+    typed_now: &'a [&'static str],
+    /// The answer whose recorded option values a number reads, when a make reads each point as it was
+    /// given ([`Context::at_answer`]); `None` for the current values.
+    at: Option<usize>,
     /// The recipe's starting value for a number option, from the model and the answers so far
     /// ([`Recipe::default_number`]).
     default_number: fn(&Document, &[Value], &str) -> Option<f64>,
@@ -347,6 +353,9 @@ impl Context<'_> {
 
     /// Whether the option `name` was typed for this recipe and remembered.
     pub fn typed(&self, name: &str) -> bool {
+        if self.typed_now.iter().copied().any(|typed| typed == name) {
+            return true;
+        }
         let key = key(self.command, name);
         self.doc.remembered_text(&key).is_some() || self.doc.remembered(&key).is_some()
     }
@@ -369,6 +378,16 @@ impl Context<'_> {
         self.settings.get(index)?.mode
     }
 
+    /// This context for answer `index`: a number option reads the value it had when that answer was
+    /// given, so a point keeps the size it was placed with when a later answer changes it.
+    #[must_use]
+    pub fn at_answer(&self, index: usize) -> Context<'_> {
+        Context {
+            at: Some(index),
+            ..self.clone()
+        }
+    }
+
     /// A number option's value.
     #[must_use]
     pub fn number(&self, name: &str) -> f64 {
@@ -376,6 +395,9 @@ impl Context<'_> {
             && held == name
         {
             return value;
+        }
+        if let Some(recorded) = self.at.and_then(|i| self.setting_at(i, name)?.parse().ok()) {
+            return recorded;
         }
         let Some(option) = self.options.iter().find(|o| o.name == name) else {
             return 0.0;
@@ -591,6 +613,7 @@ fn context_of<'a, R: Recipe>(
     cursor: Option<Point>,
     set_aside: &'a [u64],
     flipped: &'a [&'static str],
+    typed: &'a [&'static str],
 ) -> Context<'a> {
     Context {
         doc,
@@ -601,11 +624,13 @@ fn context_of<'a, R: Recipe>(
         options: R::OPTIONS,
         plane,
         held: None,
+        at: None,
         previewing: false,
         answered: values.len(),
         cursor,
         set_aside,
         flipped,
+        typed_now: typed,
         default_number: R::default_number,
     }
 }

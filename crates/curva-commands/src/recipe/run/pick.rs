@@ -30,6 +30,7 @@ impl<R: Recipe> RecipeCommand<R> {
                 let now = self.context(doc, &self.values).name(name);
                 let next = if now == first { second } else { first };
                 doc.remember_text(&key(R::NAME, name), next);
+                self.typed.push(name);
                 self.ask(doc)
             }
             Some(OptionKind::ThisRun(_)) => {

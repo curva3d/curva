@@ -431,6 +431,7 @@ about.SetDisplayMode = Wireframe, shaded, ghosted and other looks
 about.Styles = Open the panel of view styles
 about.Wall = Walls drawn like a polyline, joined at corners
 about.WallRectangle = Four joined walls from two corners
+about.WallFromSolid = Turns a box into a wall of the same size
 about.WallFromCurves = A wall along each line you pick
 about.WallSetPath = Make a wall follow another line
 about.CurtainWall = A glass wall drawn along a line, with mullions and panels

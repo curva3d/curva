@@ -388,7 +388,8 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
     };
     let on_level = level.map(|level| OnLevel {
         id: level.id,
-        reaches_above: cx.toggle(TO_ABOVE),
+        // A typed Height replaces reaching the level above, as it does for a column.
+        reaches_above: cx.toggle(TO_ABOVE) && !cx.typed(HEIGHT),
     });
     // A location line the type stores that Curva does not know is kept as stored; the reply says so.
     let unknown_line = (!cx.typed(ALIGNMENT))
@@ -722,6 +723,31 @@ mod tests {
         run(&mut doc, &["wall", "height", "3000", "0,0", "2000,0", ""]);
         let v = volumes(&doc);
         assert!((v[0] - 2000.0 * 230.0 * 3000.0).abs() < 5e5, "{v:?}");
+    }
+
+    /// Two levels, ground and one 3 m above it, the ground current.
+    fn two_levels(doc: &mut Document) {
+        doc.add_level("Ground", 0.0).expect("a level");
+        doc.add_level("First", 3000.0).expect("a level");
+    }
+
+    #[test]
+    fn without_a_typed_height_a_wall_reaches_the_level_above() {
+        let mut doc = Document::default();
+        two_levels(&mut doc);
+        run(&mut doc, &["wall", "0,0", "2000,0", ""]);
+        let v = volumes(&doc);
+        assert!((v[0] - 2000.0 * 230.0 * 3000.0).abs() < 5e5, "{v:?}");
+    }
+
+    #[test]
+    fn a_typed_height_replaces_reaching_the_level_above() {
+        let mut doc = Document::default();
+        two_levels(&mut doc);
+        run(&mut doc, &["wall", "height", "2000", "0,0", "2000,0", ""]);
+        let v = volumes(&doc);
+        // The typed 2 m stands, not the 3 m up to the level above.
+        assert!((v[0] - 2000.0 * 230.0 * 2000.0).abs() < 5e5, "{v:?}");
     }
 
     #[test]

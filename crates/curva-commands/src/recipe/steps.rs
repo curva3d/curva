@@ -67,6 +67,8 @@ pub enum Only {
     Any,
     /// Curves.
     Curves,
+    /// Curves, and surfaces, whose outline is taken.
+    CurvesOrSurfaces,
     /// Surfaces and solids.
     Bodies,
     /// What can be meshed: surfaces, solids and SubDs.
@@ -271,6 +273,13 @@ impl StepDef {
     #[must_use]
     pub fn curves(mut self) -> Self {
         self.only = Only::Curves;
+        self
+    }
+
+    /// Takes curves, and surfaces whose outline is taken.
+    #[must_use]
+    pub fn curves_or_surfaces(mut self) -> Self {
+        self.only = Only::CurvesOrSurfaces;
         self
     }
 

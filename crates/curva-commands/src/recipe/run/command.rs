@@ -198,6 +198,19 @@ impl<R: Recipe> Command for RecipeCommand<R> {
 }
 
 impl<R: Recipe> RecipeCommand<R> {
+    /// What a number option's value is measured in, written after it in the prompt: a length is in
+    /// the model's unit, as the wall's Height is, and any other number has none.
+    pub(super) fn value_suffix(doc: &Document, name: &str) -> &'static str {
+        let length = R::OPTIONS
+            .iter()
+            .any(|o| o.name == name && o.kind.is_length());
+        if length {
+            Measure::length(doc.state().unit).suffix()
+        } else {
+            ""
+        }
+    }
+
     /// A click on a wall's path, where the step takes walls, answers at the nearest point on the path.
     pub(super) fn snapped_to_wall(&self, doc: &Document, answer: Option<Answer>) -> Option<Answer> {
         if let Some(Answer::Point(at)) = answer

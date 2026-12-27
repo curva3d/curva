@@ -12,6 +12,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
+        "wallfromsolid" => wall_from_solid(pen),
         "wallsplit" => wall_split(pen),
         "walljoin" => wall_join(pen),
         "walltrim" => wall_trim(pen),
@@ -95,6 +96,13 @@ fn wall_from_curves(pen: &Pen<'_>) {
 }
 
 /// A wall laid along a bent path: the dashed path it takes, its own thick wall on it.
+/// A box with a wall standing in it: the box's outline, and the wall's two faces across it.
+fn wall_from_solid(pen: &Pen<'_>) {
+    pen.path(&[(3.0, 3.0), (19.0, 3.0), (19.0, 19.0), (3.0, 19.0)], true);
+    pen.path_in(&[(3.0, 9.0), (19.0, 9.0)], false, pen.stroke());
+    pen.path_in(&[(3.0, 13.0), (19.0, 13.0)], false, pen.stroke());
+}
+
 fn wall_set_path(pen: &Pen<'_>) {
     pen.dashed(&[(6.0, 20.0), (6.0, 6.0), (20.0, 6.0)], 1.0);
     pen.path_in(&[(2.0, 20.0), (2.0, 2.0), (20.0, 2.0)], false, pen.stroke());
