@@ -98,6 +98,40 @@ fn assert_door_at(solid: &Body, at: f64, probe: impl Fn(f64) -> (Point, Point)) 
 }
 
 #[test]
+fn a_door_on_the_ground_leaves_no_sliver_at_the_foot_of_its_wall() {
+    // The wall runs along x from the corner; its door reaches the floor at 2000 mm.
+    let doors = [DoorPlacement {
+        wall: 0,
+        at: 2000.0,
+        ..DoorPlacement::default()
+    }];
+    for flip in [false, true] {
+        let mut runs = rectangle();
+        // The wall with the door stands on the ground, not up on its raised base.
+        runs[0].2.clear();
+        for run in &mut runs {
+            run.1.flip = flip;
+        }
+        let built = built(&runs, &doors);
+        // Above the floor, across the door's opening, the wall is empty: no thin step is left.
+        assert!(
+            !material_in(
+                &built.solids[0],
+                [1600.0, -200.0, 0.5],
+                [800.0, 400.0, 20.0]
+            ),
+            "a sliver under the door (flip {flip})"
+        );
+        // The wall beside the door is still there, from the floor up.
+        assert!(material_in(
+            &built.solids[0],
+            [500.0, -50.0, 0.5],
+            [200.0, 100.0, 20.0]
+        ));
+    }
+}
+
+#[test]
 fn doors_stay_where_they_are_on_walls_that_run_on_at_their_start() {
     let doors = [
         DoorPlacement {

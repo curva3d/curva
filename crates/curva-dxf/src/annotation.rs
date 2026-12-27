@@ -27,6 +27,9 @@ pub(crate) fn dot_as_text(
     dot: &curva_document::annotation::Dot,
 ) -> curva_document::annotation::Text {
     curva_document::annotation::Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: dot.content.clone(),
         origin: dot.at,
         x: [1.0, 0.0, 0.0],
@@ -94,6 +97,9 @@ pub(crate) fn text_in(entity: &CadText) -> Option<Text> {
     };
     let at = from_object(p3(anchor), normal);
     (entity.height > 0.0 && !entity.value.trim().is_empty()).then(|| Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: entity.value.clone(),
         origin: std::array::from_fn(|i| at[i] - y[i] * drop),
         x,
@@ -183,6 +189,9 @@ pub(crate) fn mtext_in(entity: &MText) -> Option<Text> {
     let content = plain_mtext(&entity.value);
     let at = p3(&entity.insertion_point);
     (entity.height > 0.0 && !content.trim().is_empty()).then(|| Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content,
         origin: std::array::from_fn(|i| at[i] - y[i] * entity.height),
         x,
@@ -496,6 +505,9 @@ mod tests {
         let mut doc = Document::default();
         let (s, c) = 0.5_f64.sin_cos();
         doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "Hall\nKitchen".to_owned(),
             origin: [10.0, 20.0, 0.0],
             x: [c, s, 0.0],
@@ -532,6 +544,9 @@ mod tests {
         let mut doc = Document::default();
         doc.set_document_text("Project", "Pier");
         doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "%<DocumentText(\"Project\")>%".to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
