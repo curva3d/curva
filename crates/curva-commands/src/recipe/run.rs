@@ -572,6 +572,9 @@ impl<R: Recipe> RecipeCommand<R> {
                     doc.unlock_all();
                 }
                 edit @ (Edit::UserText(_) | Edit::SetNumbers(_)) => apply_table(doc, &added, edit),
+                Edit::RoomContour(room, curve) => {
+                    let _ = doc.set_room_outline_from_curve(room, curve);
+                }
                 Edit::WallPath(wall, path) => {
                     doc.edit_opo(wall, |o| {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);

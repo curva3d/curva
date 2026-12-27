@@ -174,6 +174,8 @@ pub enum Edit {
     Purge(curva_document::PurgeWhat),
     /// Sets a wall's path, as WallSetPath does; the wall rebuilds from it.
     WallPath(u64, Vec<curva_kernel::Point>),
+    /// Makes a closed curve the outline of a room, as SpaceSetContour does; a refused one changes nothing.
+    RoomContour(u64, u64),
     /// Writes user text onto objects just made, by their place in `add`: a table's marks.
     UserText(Vec<(usize, Vec<(String, String)>)>),
     /// Sets the number of existing objects, each by its id, where the number is blank.
