@@ -46,6 +46,13 @@ impl Recipe for ExtrudeCrvTapered {
         steps
     }
 
+    fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        if number(cx, 1).is_some_and(|d| d.abs() <= 1e-9) {
+            return Err(Message::new("error.bad_distance"));
+        }
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let Some(distance) = number(cx, 1).filter(|d| d.abs() > 1e-9) else {
             return Ok(Made::default());

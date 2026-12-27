@@ -9,6 +9,24 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 27 December 2026
+
+**Harness split (#1612, queued):** the mesh and SubD harness's awkward-meshes test took about
+116 s and failed on its time limit when the whole suite ran beside it. Now four normal tests, one per
+group of commands, on the quick fixtures, with no wall-clock pass or fail (about 9 s in debug, run
+side by side). The full sweep stays `#[ignore]`d for release, with the 30 s limit, the Escape-during-work
+check and the 100k-face fixtures (`HARNESS_HARD=1`).
+
+**CollapseMeshFacesByArea / ByAspectRatio (#1623, queued):** each collapse rebuilt the whole mesh and
+its edge table, so collapsing every face of a 100k-face mesh took over nine minutes and 6.9 GB. Now a
+collapse changes only the faces that use a point it moves. Same rules, same output: checked against
+the old code on random grids and on 5k to 7k face meshes. Release: 74k faces 0.36 s, 148k faces 0.82 s.
+The area and aspect predicates now take a face's corner points.
+
+**Still open:** the rest of the 100k-face hard-input sweep (commands after SplitMeshWithCurve), the
+Escape-during-work timings for those, and the mesh and SubD options missing from
+`docs/commands/rhino-reference.md`.
+
 ## 15 December 2026
 
 - **Merged or in the merge queue:** ExtractMeshPart (curva3d/curva#1110), MeshOutline (curva3d/curva#1101) and the three CollapseMeshFacesBy... commands (curva3d/curva#1126, on main).

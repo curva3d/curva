@@ -35,10 +35,12 @@ mod analyze;
 mod annotate;
 mod architecture;
 mod arguments;
+mod current_layer;
 mod documentation;
 mod edit;
 mod files;
 mod layouts;
+pub use layouts::layout::{new_sheet, usual_paper};
 pub mod mesh;
 #[cfg(test)]
 mod mesh_subd_harness;
@@ -53,10 +55,10 @@ mod view;
 use crate::Command;
 use curva_kernel::Point;
 pub(crate) use support::{
-    MOST_PREVIEW_OBJECTS, ask_objects, ask_point, bodies_of, circle_through, curve_at, curves_of,
-    cut_by, flip_option, geometry_failed, ghost_bodies, ghost_results, ghosts, guide, instances_of,
-    objects_or_selection, opened, option_on, plane_normal, plane_through, result_bodies,
-    unexpected, unexpected_step, yes_no,
+    MOST_PREVIEW_OBJECTS, WALL_PICK_REACH, ask_objects, ask_point, bodies_of, circle_through,
+    curve_at, curves_of, cut_by, flip_option, geometry_failed, ghost_bodies, ghost_results, ghosts,
+    guide, instances_of, objects_or_selection, opened, option_on, plane_normal, plane_through,
+    result_bodies, unexpected, unexpected_step, wall_point_at, yes_no,
 };
 
 /// How a command is listed.
@@ -324,6 +326,7 @@ mod tests {
     /// For each command that changes geometry, the typed steps that reach its live preview.
     /// A new command must be added here, which is how the preview rule in AGENTS.md is enforced.
     const PREVIEW_STEPS: &[(&str, &[&str])] = &[
+        ("GuideGrid", &["0,0", "0", "2 1000"]),
         ("SubDBox", &["0,0"]),
         ("SubDPlane", &["0,0"]),
         ("SubDSphere", &["0,0"]),
@@ -357,6 +360,7 @@ mod tests {
         ("Cylinder", &["0,0"]),
         ("Cone", &["0,0"]),
         ("TruncatedCone", &["0,0"]),
+        ("TruncatedPyramid", &["0,0"]),
         ("Torus", &["0,0"]),
         ("Tube", &["0,0"]),
         ("Polygon", &["0,0"]),
@@ -415,6 +419,9 @@ mod tests {
         "WallFromCurves",
         "SectionDraw",
         "WallSetPath",
+        "WallSplit",
+        "WallJoin",
+        "SelectSameWalls",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
@@ -511,10 +518,10 @@ mod tests {
         "DupFaceBorder",
         "TextObject",
         "Block",
-        "Insert",
         "BlockEdit",
         "ExplodeBlock",
         "ReplaceBlock",
+        "RenameBlock",
         "EditBoolean",
         "BreakBoolean",
         "ShrinkTrimmedSrf",
@@ -554,6 +561,14 @@ mod tests {
         "SelClosedMesh",
         "SelSubD",
         "SelID",
+        "SelWall",
+        "SelSlab",
+        "SelBeam",
+        "SelColumn",
+        "OneLayerOff",
+        "OneLayerOn",
+        "OneLayerLock",
+        "SetLayerToObject",
         "SelGroup",
         "Plan",
         "Lock",
@@ -567,6 +582,7 @@ mod tests {
         "HideSwap",
         "EvaluatePt",
         "Radius",
+        "Diameter",
         "What",
         "Join",
         "Explode",
@@ -594,10 +610,17 @@ mod tests {
 
     /// Commands whose preview needs its own setup, tested in their own files.
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
+        // Two picks on walls or lines: the preview after the first pick is tested in wall_corner.rs.
+        "WallTrim",
+        "WallExtendTo",
+        // The block's curves and solids follow the pointer; tested in insert.rs.
+        "Insert",
         // Needs a wall to place the door in.
         "Door",
         // Needs three corners before there is a slab, tested in its own file.
         "Slab",
+        // Needs two corners before there is a wall, tested in its own file.
+        "CurtainWall",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",
@@ -1271,6 +1294,7 @@ mod tests {
                 "Conic",
                 "CurveBoolean",
                 "CrvSeam",
+                "CountBlock",
                 "Count",
                 "ChangeLayer",
                 "Contour",
@@ -1291,7 +1315,8 @@ mod tests {
                 "CopyLayout",
                 "ClippingPlane",
                 "CPlane",
-                "Curve"
+                "Curve",
+                "CurtainWall"
             ]
         );
         assert_eq!(
@@ -1300,6 +1325,7 @@ mod tests {
                 "Copy",
                 "Cone",
                 "Conic",
+                "CountBlock",
                 "Count",
                 "Contour",
                 "CollapseMeshEdge",

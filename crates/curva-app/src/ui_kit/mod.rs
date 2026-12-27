@@ -31,34 +31,46 @@ use eframe::egui;
 mod bar;
 pub(crate) mod colours;
 mod command;
+mod command_line;
 mod containers;
 mod controls;
 mod describe;
 mod dialog;
+mod fields;
 mod form;
 pub(crate) mod glow;
 mod motion;
 mod panel_parts;
+mod pill;
 mod shapes;
 mod sizes;
 mod suggestions;
 mod table;
 mod text;
+mod view_heads;
+mod view_tabs;
+mod wide_table;
 
 pub(crate) use bar::*;
 pub(crate) use command::*;
+pub(crate) use command_line::*;
 pub(crate) use containers::*;
 pub(crate) use controls::*;
 pub(crate) use describe::*;
 pub(crate) use dialog::*;
+pub(crate) use fields::*;
 pub(crate) use form::*;
 pub(crate) use motion::*;
 pub(crate) use panel_parts::*;
+pub(crate) use pill::*;
 pub(crate) use shapes::*;
 pub(crate) use sizes::*;
 pub(crate) use suggestions::*;
 pub(crate) use table::*;
 pub(crate) use text::*;
+pub(crate) use view_heads::*;
+pub(crate) use view_tabs::*;
+pub(crate) use wide_table::*;
 
 /// Sets egui's own widgets to the kit's text sizes, spacing, row height and corners, so a stock
 /// button, field or slider matches the kit's own controls. Run after the theme's colours.

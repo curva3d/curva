@@ -15,7 +15,7 @@
 //! - The selection made beforehand does not answer the prompt, and is kept: the chain is added to
 //!   it.
 
-use super::support::{adding_to, clipping_frames};
+use super::support::{clipping_frames, with_added};
 use crate::Message;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
 use curva_kernel::{Curve, Point, Spline, dot, gap, unit};
@@ -76,17 +76,30 @@ impl Piece {
 
 /// The curves that can be picked, with their ends: hidden and locked ones, and clipping planes'
 /// frames, are left out.
-fn find_pieces(cx: &Context<'_>) -> Vec<Piece> {
+/// Also counts the curves that could not be read, which are left out and reported.
+fn find_pieces(cx: &Context<'_>) -> (Vec<Piece>, usize) {
     let frames = clipping_frames(cx.doc);
     let open: HashSet<u64> = cx.doc.selectable().into_iter().collect();
     let tolerance = cx.doc.state().unit.tolerance();
-    cx.doc
-        .state()
-        .objects
-        .iter()
-        .filter(|o| open.contains(&o.id) && !frames.contains(&o.id))
-        .filter_map(|o| Piece::of(o.id, o.curve()?, tolerance))
-        .collect()
+    let mut pieces = Vec::new();
+    let mut unread = 0;
+    for object in cx.doc.state().objects.iter() {
+        if !open.contains(&object.id) || frames.contains(&object.id) {
+            continue;
+        }
+        let Some(curve) = object.curve() else {
+            continue;
+        };
+        // A point is never a chain, so it is not counted as unread.
+        if matches!(curve, Curve::Point { .. }) {
+            continue;
+        }
+        match Piece::of(object.id, curve, tolerance) {
+            Some(piece) => pieces.push(piece),
+            None => unread += 1,
+        }
+    }
+    (pieces, unread)
 }
 
 /// How curves must meet to carry a chain on, from the options.
@@ -151,7 +164,8 @@ struct Chain {
 #[derive(Default)]
 pub struct SelChain {
     /// The curves that can be picked, found once a run: the model does not change while it asks.
-    pieces: OnceCell<Vec<Piece>>,
+    /// The pieces, and how many curves could not be read as pieces.
+    pieces: OnceCell<(Vec<Piece>, usize)>,
 }
 
 impl SelChain {
@@ -162,7 +176,7 @@ impl SelChain {
             return None;
         };
         let picked = *ids.first()?;
-        let pieces = self.pieces.get_or_init(|| find_pieces(cx));
+        let (pieces, _) = self.pieces.get_or_init(|| find_pieces(cx));
         let mut chain = Chain {
             curves: vec![picked],
             branch: Vec::new(),
@@ -270,20 +284,32 @@ impl Recipe for SelChain {
         steps
     }
 
-    fn accepts(&self, cx: &Context<'_>) -> bool {
+    /// The curve picked first must be one that can be chained, and a curve picked where the chain
+    /// branches must carry it on; any other is refused with the reason, and asked again.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
         match cx.values.split_last() {
-            // The curve picked first must be one that can be chained: not a point, nor a
-            // clipping plane's rectangle, which Rhino's curve prompt does not take.
             Some((Value::Objects(ids), [])) => {
-                let pieces = self.pieces.get_or_init(|| find_pieces(cx));
-                ids.iter()
+                let (pieces, _) = self.pieces.get_or_init(|| find_pieces(cx));
+                if ids
+                    .iter()
                     .all(|id| pieces.iter().any(|piece| piece.id == *id))
+                {
+                    Ok(())
+                } else {
+                    Err(Message::new("error.sel_chain.not_chained"))
+                }
             }
-            // A curve picked where the chain branches must be one that carries it on.
-            Some((Value::Objects(ids), earlier)) => self
-                .chain(cx, earlier)
-                .is_some_and(|chain| chain.branch.iter().any(|id| ids.contains(id))),
-            _ => true,
+            Some((Value::Objects(ids), earlier)) => {
+                let carries = self
+                    .chain(cx, earlier)
+                    .is_some_and(|chain| chain.branch.iter().any(|id| ids.contains(id)));
+                if carries {
+                    Ok(())
+                } else {
+                    Err(Message::new("error.sel_chain.not_chained"))
+                }
+            }
+            _ => Ok(()),
         }
     }
 
@@ -298,7 +324,23 @@ impl Recipe for SelChain {
             });
         }
         Ok(match found {
-            Some(chain) => adding_to(cx.set_aside().to_vec(), chain.curves),
+            Some(chain) => {
+                let unread = self.pieces.get().map_or(0, |(_, n)| *n);
+                let (selection, added) = with_added(cx.set_aside().to_vec(), chain.curves);
+                let message = if unread > 0 {
+                    Message::with(
+                        "done.select_unread",
+                        vec![added.to_string(), unread.to_string()],
+                    )
+                } else {
+                    Message::with("done.select", vec![added.to_string()])
+                };
+                Made {
+                    message: Some(message),
+                    edits: vec![Edit::Select(selection)],
+                    ..Made::default()
+                }
+            }
             // Enter with no curve picked ends it, with the selection as it was.
             None => Made {
                 edits: vec![Edit::Select(cx.set_aside().to_vec())],
@@ -340,6 +382,13 @@ mod tests {
         doc.select(&[curve]);
         processor.submit(doc, "");
         processor
+    }
+
+    /// The step is asked again with the reason the last answer was refused.
+    fn refused(processor: &crate::Processor) -> bool {
+        processor
+            .current_request()
+            .is_some_and(|request| request.prompt.key == "error.sel_chain.not_chained")
     }
 
     fn asked_at_a_branch(processor: &crate::Processor) -> bool {
@@ -444,7 +493,7 @@ mod tests {
         // One that does not carry the chain on is not taken, and the question is asked again.
         doc.select(&[s.cg]);
         processor.submit(&mut doc, "");
-        assert!(asked_at_a_branch(&processor));
+        assert!(refused(&processor));
         doc.select(&[s.cb]);
         processor.submit(&mut doc, "");
         let all = vec![s.ca, s.cb, s.cc, s.cd, s.ci];
@@ -638,7 +687,7 @@ mod tests {
         let asked = processor
             .current_request()
             .map(|request| request.prompt.key);
-        assert_eq!(asked, Some("prompt.selchain.curve"));
+        assert_eq!(asked, Some("error.sel_chain.not_chained"));
     }
 
     #[test]
