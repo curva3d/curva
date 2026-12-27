@@ -370,6 +370,8 @@ pub struct Settings<'a> {
     pub list: &'a str,
     pub heading: bool,
     pub totals: bool,
+    /// The headings a table gives its columns by hand, as `key=heading` lines.
+    pub titles: &'a str,
     /// How many rows are left out from the top: a table that carries on a longer one, under its heading.
     pub from: usize,
     pub view: View<'a>,
@@ -394,6 +396,7 @@ impl<'a> Settings<'a> {
             heading: text_of(marks, HEADING_KEY) == "1",
             totals: marks.get(TOTALS_KEY).is_none_or(|on| on != "0"),
             from: text_of(marks, FROM_KEY).parse().unwrap_or(0),
+            titles: text_of(marks, TITLES_KEY),
             view: View {
                 level: text_of(marks, LEVEL_FILTER_KEY),
                 sort: text_of(marks, SORT_KEY),
@@ -426,7 +429,12 @@ pub fn lines(doc: &Document, settings: &Settings<'_>) -> Lines {
     let totals_line = (total_rows == 1).then(|| totals_row(&fields, &rows));
     let mut cells: Vec<Vec<String>> = Vec::new();
     if settings.heading {
-        cells.push(fields.iter().map(|field| field.title.to_owned()).collect());
+        cells.push(
+            fields
+                .iter()
+                .map(|field| title_of(settings.titles, field.key, field.title))
+                .collect(),
+        );
     }
     cells.extend(rows.into_iter().skip(settings.from));
     cells.extend(totals_line);
@@ -464,6 +472,7 @@ pub fn words(
         heading,
         totals,
         from: 0,
+        titles: "",
         view: *view,
     };
     let table = lines(doc, &settings);
@@ -641,6 +650,37 @@ fn align_letter(align: &TextAlign) -> &'static str {
 pub const THEN_KEY: &str = ".curva.va.table.sort2";
 /// The rows a table lists only where a column is a value, as `column=value`.
 pub const ONLY_KEY: &str = ".curva.va.table.only";
+/// The headings a table gives its columns by hand, one `key=heading` line each.
+pub const TITLES_KEY: &str = ".curva.va.table.titles";
+
+/// The heading of the column `key` in a table's titles, or the schedule's own when none is given.
+#[must_use]
+pub fn title_of(titles: &str, key: &str, default: &str) -> String {
+    titles
+        .lines()
+        .find_map(|line| {
+            let (name, title) = line.split_once('=')?;
+            (name == key && !title.is_empty()).then(|| title.to_owned())
+        })
+        .unwrap_or_else(|| default.to_owned())
+}
+
+/// A column of a table as its Properties show it: its heading, whether it is shown, and its width
+/// and alignment in the table (zero width when hidden).
+#[derive(Clone, Debug)]
+pub struct TableColumn {
+    /// The column's key.
+    pub key: String,
+    /// The heading the table shows.
+    pub title: String,
+    /// Whether the table shows the column.
+    pub shown: bool,
+    /// The column's width in the model's unit.
+    pub width: f64,
+    /// The column's alignment.
+    pub align: TextAlign,
+}
+
 /// How many rows a table leaves out from the top of its schedule; empty or 0 for none.
 pub const FROM_KEY: &str = ".curva.va.table.from";
 /// The columns a table has hidden, each as `place@key`: the place it had in its list, so that showing
@@ -799,6 +839,124 @@ impl Document {
         let (list, hidden) = hidden_list(&list, &hidden, key, hide);
         self.set_user_text(&[id], FIELDS_KEY, &list);
         self.set_user_text(&[id], HIDDEN_KEY, &hidden);
+    }
+
+    /// The columns of a table, each as its Properties show it; empty when `id` is not a table.
+    #[must_use]
+    pub fn table_columns_of(&self, id: u64) -> Vec<TableColumn> {
+        let Some(object) = self.state.objects.iter().find(|o| o.id == id) else {
+            return Vec::new();
+        };
+        let Shape::Annotation(Annotation::Text(text)) = &object.shape else {
+            return Vec::new();
+        };
+        let Some(schedule) = object.user_text.get(SCHEDULE_KEY) else {
+            return Vec::new();
+        };
+        let all = chosen(schedule, default_fields(schedule));
+        let list = object
+            .user_text
+            .get(FIELDS_KEY)
+            .map_or(default_fields(schedule), String::as_str);
+        let visible = chosen(schedule, list);
+        let titles = object.user_text.get(TITLES_KEY).map_or("", String::as_str);
+        all.iter()
+            .map(|field| {
+                let at = visible.iter().position(|v| v.key == field.key);
+                let column = at.and_then(|at| text.columns.get(at));
+                TableColumn {
+                    key: field.key.to_owned(),
+                    title: title_of(titles, field.key, field.title),
+                    shown: at.is_some(),
+                    width: column.map_or(0.0, |c| c.width),
+                    align: column.map_or(TextAlign::Left, |c| c.align),
+                }
+            })
+            .collect()
+    }
+
+    /// The position of the column `key` among a table's shown columns, and how many it shows.
+    fn shown_position(&self, id: u64, key: &str) -> Option<(usize, usize)> {
+        let object = self.state.objects.iter().find(|o| o.id == id)?;
+        let schedule = object.user_text.get(SCHEDULE_KEY)?;
+        let list = object
+            .user_text
+            .get(FIELDS_KEY)
+            .map_or(default_fields(schedule), String::as_str);
+        let visible = chosen(schedule, list);
+        let at = visible.iter().position(|field| field.key == key)?;
+        Some((at, visible.len()))
+    }
+
+    /// The widths a table has by hand, one for each of its shown columns, `None` where worked out.
+    fn hand_widths_of(&self, id: u64, count: usize) -> Vec<Option<f64>> {
+        let stored = self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.user_text.get(WIDTHS_KEY).cloned())
+            .unwrap_or_default();
+        let mut widths: Vec<Option<f64>> = stored
+            .split(',')
+            .map(|width| width.parse::<f64>().ok())
+            .collect();
+        widths.resize(count, None);
+        widths
+    }
+
+    /// The alignments of a table's shown columns, as they are now.
+    fn aligns_of(&self, id: u64) -> Vec<TextAlign> {
+        match self.state.objects.iter().find(|o| o.id == id).map(|o| &o.shape) {
+            Some(Shape::Annotation(Annotation::Text(text))) => {
+                text.columns.iter().map(|c| c.align).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Sets the width of a shown column by hand; the other columns keep theirs.
+    pub fn set_table_width(&mut self, id: u64, key: &str, width: f64) {
+        let Some((at, count)) = self.shown_position(id, key) else {
+            return;
+        };
+        let mut widths = self.hand_widths_of(id, count);
+        widths[at] = Some(width);
+        let aligns = self.aligns_of(id);
+        self.set_table_columns(id, &widths, &aligns);
+    }
+
+    /// Sets the alignment of a shown column by hand; the other columns keep theirs.
+    pub fn set_table_align(&mut self, id: u64, key: &str, align: TextAlign) {
+        let Some((at, count)) = self.shown_position(id, key) else {
+            return;
+        };
+        let mut aligns = self.aligns_of(id);
+        aligns.resize(count, TextAlign::Left);
+        aligns[at] = align;
+        let widths = self.hand_widths_of(id, count);
+        self.set_table_columns(id, &widths, &aligns);
+    }
+
+    /// Gives a column of a table its own heading; an empty heading gives back the schedule's.
+    pub fn set_table_title(&mut self, id: u64, key: &str, title: &str) {
+        let current = self
+            .state
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.user_text.get(TITLES_KEY).cloned())
+            .unwrap_or_default();
+        let mut lines: Vec<String> = current
+            .lines()
+            .filter(|line| line.split_once('=').is_none_or(|(name, _)| name != key))
+            .map(str::to_owned)
+            .collect();
+        let title = title.replace(['\n', '\r'], " ");
+        if !title.is_empty() {
+            lines.push(format!("{key}={title}"));
+        }
+        self.set_user_text(&[id], TITLES_KEY, &lines.join("\n"));
     }
 
     /// Sets a table's column widths and alignments by hand. A width of `None` is worked out from the

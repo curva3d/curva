@@ -443,3 +443,28 @@ fn rows_sort_by_two_columns_and_keep_only_the_value_asked_for() {
     doc.refresh_schedules();
     assert_eq!(lengths(&doc), vec!["2.000", "2.000"]);
 }
+
+#[test]
+fn a_columns_width_alignment_and_heading_are_set_by_hand_and_seen_in_its_row() {
+    let mut doc = Document::default();
+    add_wall(&mut doc, 3000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.refresh_schedules();
+    doc.set_table_width(table, "length", 5000.0);
+    doc.set_table_align(table, "count", TextAlign::Centre);
+    doc.set_table_title(table, "length", "Len");
+    doc.refresh_schedules();
+    let columns = doc.table_columns_of(table);
+    let length = columns.iter().find(|c| c.key == "length").expect("length");
+    assert!(length.shown);
+    assert_eq!(length.width, 5000.0);
+    assert_eq!(length.title, "Len");
+    let count = columns.iter().find(|c| c.key == "count").expect("count");
+    assert_eq!(count.align, TextAlign::Centre);
+    assert!(content_of(&doc, table).lines().next().is_some_and(|heading| heading.contains("Len")));
+    doc.set_table_column_hidden(table, "count", true);
+    let hidden = doc.table_columns_of(table);
+    let count = hidden.iter().find(|c| c.key == "count").expect("count");
+    assert!(!count.shown);
+    assert_eq!(count.width, 0.0);
+}
