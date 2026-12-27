@@ -173,6 +173,7 @@ mod tests {
 
     fn note(content: &str) -> Annotation {
         Annotation::Text(Text {
+            width: None,
             content: content.to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],

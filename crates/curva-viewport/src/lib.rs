@@ -523,6 +523,7 @@ mod tests {
         use curva_document::annotation::{Annotation, Text, TextAlign};
         let mut doc = Document::default();
         let id = doc.add_annotation(Annotation::Text(Text {
+            width: None,
             content: "I".to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
@@ -547,6 +548,7 @@ mod tests {
         use curva_document::annotation::{Annotation, Text, TextAlign};
         let mut doc = Document::default();
         doc.add_annotation(Annotation::Text(Text {
+            width: None,
             content: "I".to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],

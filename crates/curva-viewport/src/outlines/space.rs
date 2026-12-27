@@ -298,6 +298,7 @@ mod tests {
         let (chair, first) = doc.define_block("Chair".to_owned(), [0.0; 3], &[leg, seat]);
         let (pair, _) = doc.define_block("Pair".to_owned(), [0.0; 3], &[first]);
         let label = doc.add_annotation(Annotation::Text(Text {
+            width: None,
             content: "A".to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],

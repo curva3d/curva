@@ -1101,6 +1101,7 @@ mod tests {
             text_offset: None,
         }));
         doc.add_annotation(Annotation::Text(Text {
+            width: None,
             content: "Kitchen".to_owned(),
             origin: [0.0, 2000.0, 0.0],
             x: [1.0, 0.0, 0.0],

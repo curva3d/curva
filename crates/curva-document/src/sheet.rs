@@ -506,6 +506,7 @@ mod tests {
 
     fn place(height: f64) -> Text {
         Text {
+            width: None,
             content: String::new(),
             origin: [10.0, 20.0, 0.0],
             x: [1.0, 0.0, 0.0],

@@ -68,6 +68,7 @@ mod tests {
 
     fn note(origin: [f64; 3]) -> Annotation {
         Annotation::Text(Text {
+            width: None,
             content: "Note".to_owned(),
             origin,
             x: [1.0, 0.0, 0.0],

@@ -52,6 +52,7 @@ impl ScaleBar {
         let [x, y] = doc.work_plane();
         Bar {
             at: Text {
+                width: None,
                 content: String::new(),
                 origin: at,
                 x,

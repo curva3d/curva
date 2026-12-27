@@ -218,6 +218,7 @@ fn end_circles(
         }
         if !line.reference.is_empty() {
             let text = Text {
+                width: None,
                 content: line.reference.clone(),
                 origin: [centre[0], centre[1] - TEXT_MM * u / 2.0, centre[2]],
                 x: [1.0, 0.0, 0.0],

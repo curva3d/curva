@@ -689,6 +689,7 @@ mod tests {
         doc.set_space(Some(sheet));
         doc.add_annotation(curva_document::annotation::Annotation::Text(
             curva_document::annotation::Text {
+                width: None,
                 content: "AB".to_owned(),
                 origin: [20.0, 20.0, 0.0],
                 x: [1.0, 0.0, 0.0],

@@ -157,6 +157,7 @@ impl Dimension {
             lines.push((middle, origin));
         }
         let text = Text {
+            width: None,
             content: shown,
             origin,
             x: reads,

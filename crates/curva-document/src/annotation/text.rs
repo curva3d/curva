@@ -37,6 +37,9 @@ pub struct Text {
     /// The annotation style it takes its looks from, by id.
     #[serde(default)]
     pub style: u64,
+    /// The width the lines wrap to, when set; words are only cut when one is longer than it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
 }
 
 /// The gap between lines of text, as a share of the capital height.

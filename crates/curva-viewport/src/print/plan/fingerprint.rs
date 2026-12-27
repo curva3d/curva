@@ -238,7 +238,7 @@ fn hash_samples(hash: &mut PlanHash, samples: &[Vec<Option<Vec<Point>>>]) {
     }
 }
 
-/// One label: its text, its anchor and axes, its height, font, alignment and style.
+/// One label: its text, its anchor and axes, its height, font, alignment, style and wrap width.
 fn hash_text(hash: &mut PlanHash, text: &Text) {
     let Text {
         content,
@@ -249,12 +249,20 @@ fn hash_text(hash: &mut PlanHash, text: &Text) {
         font,
         align,
         style,
+        width,
     } = text;
     hash.text(content);
     hash.point(origin);
     hash.point(x);
     hash.point(y);
     hash.number(*height);
+    match width {
+        None => hash.word(0),
+        Some(wrap) => {
+            hash.word(1);
+            hash.number(*wrap);
+        }
+    }
     match font {
         None => hash.word(0),
         Some(name) => {

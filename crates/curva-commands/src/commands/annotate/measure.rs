@@ -168,6 +168,7 @@ impl Measure {
             })
         } else {
             Annotation::Text(Text {
+                width: None,
                 content: self.words(id),
                 origin: *points.first()?,
                 x,

@@ -401,6 +401,7 @@ mod tests {
 
     fn note(content: &str, x: [f64; 3]) -> Text {
         Text {
+            width: None,
             content: content.to_owned(),
             origin: [100.0, 200.0, 0.0],
             x,
@@ -558,6 +559,7 @@ mod tests {
         let (mut doc, sheet) = sheet_with_walls(curva_document::Unit::Millimetres, [0.02, 0.005]);
         doc.set_space(Some(sheet));
         doc.add_annotation(Annotation::Text(Text {
+            width: None,
             content: "Oak floor".to_owned(),
             origin: [20.0, 20.0, 0.0],
             x: [1.0, 0.0, 0.0],
