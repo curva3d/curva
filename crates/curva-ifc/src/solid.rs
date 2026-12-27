@@ -1,5 +1,12 @@
 //! Any solid's faces written as an IFC shape: a triangulated face set (IfcTriangulatedFaceSet),
-//! closed when the body is closed. Lengths are in millimetres, the unit the file declares, so a
+//! closed when the         let reps: Vec<u32> = match &proxy.prism {
+            Some(prism) => vec![prism_shape(w, contexts, prism, proxy.to_mm)],
+            None => proxy
+                .bodies
+                .iter()
+                .filter_map(|body| solid_shape(w, contexts, body, proxy.to_mm).ok())
+                .collect(),
+        }; is closed. Lengths are in millimetres, the unit the file declares, so a
 //! model in other units is scaled by the caller's factor.
 
 use std::collections::BTreeMap;
@@ -104,6 +111,19 @@ fn is_closed(mesh: &BodyMesh) -> bool {
     !uses.is_empty() && uses.values().all(|&n| n == 2)
 }
 
+/// A solid that is an exact extrusion: a closed outline and its holes, swept up by `length`, in the
+/// model's units (scaled by the proxy's `to_mm`). A source that knows its solid is a prism gives it,
+/// and it is written exactly; any other body is written as faces.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Prism {
+    /// The outline, the last corner not repeating the first.
+    pub outline: Vec<[f64; 2]>,
+    /// The holes through it.
+    pub holes: Vec<Vec<[f64; 2]>>,
+    /// How far it is swept up, from the outline's plane.
+    pub length: f64,
+}
+
 /// A solid written in a building file as an IfcBuildingElementProxy: its name, its description (the
 /// layer it is on), and its body in model units; `to_mm` is millimetres per model unit.
 #[derive(Clone)]
@@ -114,6 +134,8 @@ pub struct Proxy {
     pub description: String,
     /// The solids it is made of, one body each; a roof is several.
     pub bodies: Vec<Body>,
+    /// The solid as an exact extrusion, when its source has one; it is written instead of `bodies`.
+    pub prism: Option<Prism>,
     /// Millimetres per model unit.
     pub to_mm: f64,
     /// The IFC entity it is written as, such as `IFCROOF` for a roof (see [`crate::kinds`]); `None`
@@ -161,6 +183,17 @@ pub(crate) fn write_proxies(
         written.push(id);
     }
     written
+}
+
+/// The exact extrusion of a prism, as a swept solid in its representation.
+fn prism_shape(w: &mut Writer, contexts: Contexts, prism: &Prism, to_mm: f64) -> u32 {
+    let scaled = |points: &[[f64; 2]]| -> Vec<[f64; 2]> {
+        points.iter().map(|c| [c[0] * to_mm, c[1] * to_mm]).collect()
+    };
+    let holes: Vec<Vec<[f64; 2]>> = prism.holes.iter().map(|hole| scaled(hole)).collect();
+    let profile = outline_profile(w, &scaled(&prism.outline), &holes);
+    let solid = extrude(w, profile, prism.length * to_mm);
+    representation(w, contexts.body, "Body", "SweptSolid", solid)
 }
 
 /// A file of solids, one IfcBuildingElementProxy each with its name, in one storey, for the

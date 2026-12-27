@@ -211,6 +211,7 @@ fn exported(doc: &Document) -> Exported {
                 name: object.name.clone(),
                 description: doc.state().layer_path(object.layer),
                 bodies: vec![body.clone()],
+                prism: None,
                 to_mm: unit,
                 entity: None,
             }),
