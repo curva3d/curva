@@ -8,6 +8,7 @@ pub(crate) mod bounding_box;
 pub(crate) mod contour;
 pub(crate) mod count;
 pub(crate) mod curvature_graph;
+pub(crate) mod diameter;
 pub(crate) mod dir;
 pub(crate) mod distance;
 pub(crate) mod draft_analysis;
@@ -43,6 +44,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Angle", [], true, angle::Angle),
     recipe!("EvaluatePt", [], true, evaluate_pt::EvaluatePt),
     recipe!("Radius", [], true, radius::Radius),
+    recipe!("Diameter", [], true, diameter::Diameter),
     recipe!("What", [], true, what::What),
     recipe!("AreaCentroid", [], true, area_centroid::AreaCentroid),
     recipe!("VolumeCentroid", [], true, volume_centroid::VolumeCentroid),

@@ -570,6 +570,7 @@ mod tests {
         "HideSwap",
         "EvaluatePt",
         "Radius",
+        "Diameter",
         "What",
         "Join",
         "Explode",

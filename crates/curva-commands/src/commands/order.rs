@@ -100,6 +100,7 @@ pub(super) const ORDER: &[&str] = &[
     "Angle",
     "EvaluatePt",
     "Radius",
+    "Diameter",
     "What",
     "SelLine",
     "SelPolyline",

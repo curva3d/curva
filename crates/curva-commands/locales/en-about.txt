@@ -95,6 +95,7 @@ about.ArrayLinear = Copy objects in a row
 about.Angle = Measure the angle between two lines
 about.EvaluatePt = Read the coordinates of a point
 about.Radius = Measure the radius of a circle or an arc
+about.Diameter = Measure the diameter of a circle or an arc
 about.What = Describe the chosen objects in words
 about.SelLine = Select every straight line
 about.SelPolyline = Select every polyline
