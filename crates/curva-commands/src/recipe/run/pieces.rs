@@ -95,3 +95,12 @@ pub(super) fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
         rest = after;
     }
 }
+
+/// Sets whether a wall reaches the level above, on its level.
+pub(super) fn set_reach(doc: &mut Document, wall: u64, reaches: bool) {
+    doc.edit_opo(wall, |o| {
+        if let Some(level) = o.level.as_mut() {
+            level.reaches_above = reaches;
+        }
+    });
+}

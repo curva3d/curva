@@ -440,6 +440,8 @@ pub(super) const ORDER: &[&str] = &[
     "WallTrim",
     "WallExtendTo",
     "WallJoin",
+    "ExtendUp",
+    "Unextend",
     "Door",
     "Slab",
     "CurtainWall",

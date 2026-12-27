@@ -422,6 +422,8 @@ mod tests {
         "WallSplit",
         "WallJoin",
         "SelectSameWalls",
+        "ExtendUp",
+        "Unextend",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
