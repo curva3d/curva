@@ -301,7 +301,7 @@ impl<R: Recipe> RecipeCommand<R> {
                         && match step.only {
                             Only::Any => true,
                             Only::Curves => o.curve().is_some(),
-                            Only::Bodies => o.shape.body().is_some(),
+                            Only::Bodies => has_body(doc, &o.shape),
                             Only::Measurable => {
                                 o.shape.body().is_some() || o.shape.mesh().is_some()
                             }

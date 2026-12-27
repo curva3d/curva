@@ -33,7 +33,7 @@ impl Recipe for Section {
         let normal =
             unit(cross(sub(b, a), up(cx))).ok_or_else(|| Message::new("error.reference_point"))?;
         let mut made = Made::default();
-        for (id, body) in bodies_of(cx.doc, objects(cx, 0)) {
+        for (id, body) in section_bodies(cx.doc, objects(cx, 0).to_vec()) {
             let cut = body.section(a, normal).map_err(|e| failed(&e))?;
             made.derived.extend(added_curves(cut, id));
         }
@@ -44,6 +44,22 @@ impl Recipe for Section {
         ));
         Ok(made)
     }
+}
+
+/// The solid bodies of the chosen objects, with their ids: a block or a wall's instance counts
+/// through the shapes it stands for, so a wall is cut as a solid.
+fn section_bodies(doc: &curva_document::Document, ids: Vec<u64>) -> Vec<(u64, curva_kernel::Body)> {
+    let mut out = bodies_of(doc, &ids);
+    for object in doc.state().objects.iter().filter(|o| ids.contains(&o.id)) {
+        if let Some(instance) = object.shape.as_instance() {
+            for (shape, _) in doc.instance_shapes(&instance) {
+                if let Some(body) = shape.body() {
+                    out.push((object.id, body.clone()));
+                }
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

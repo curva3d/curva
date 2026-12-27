@@ -374,3 +374,11 @@ impl StepDef {
         self
     }
 }
+
+/// Whether a shape is a body, or an instance (a wall, a block) standing for one.
+pub(super) fn has_body(doc: &curva_document::Document, shape: &curva_document::Shape) -> bool {
+    shape.body().is_some()
+        || shape.as_instance().is_some_and(|i| {
+            doc.instance_shapes(&i).iter().any(|(s, _)| s.body().is_some())
+        })
+}
