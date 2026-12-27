@@ -1244,6 +1244,7 @@ fn scale_bars_and_tables_go_out_as_their_plain_drawing() {
             title: None,
             width: None,
             unnamed: None,
+            sheet_list: false,
         })),
     );
     state.next_id = 3;

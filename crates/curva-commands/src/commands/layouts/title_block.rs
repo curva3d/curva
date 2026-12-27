@@ -30,15 +30,10 @@ const BLOCK: &str = "Block";
 /// The option that sets the office block new sheets get as their title block.
 const DEFAULT: &str = "Default";
 
-/// The field showing the sheet's main detail's scale, or "-" when it has none.
-fn scale_field(doc: &Document, layout: &curva_document::layouts::Layout, ansi: bool) -> String {
-    main_detail(doc, layout).map_or_else(
-        || "-".to_owned(),
-        |frame| {
-            let format = if ansi { "#=1" } else { "1:#" };
-            format!("%<DetailScale(\"{frame}\",\"{format}\")>%")
-        },
-    )
+/// The field showing the sheet's scale: the scale its details share, or the scales they have, or "As shown".
+fn scale_field(ansi: bool) -> String {
+    let format = if ansi { "#=1" } else { "1:#" };
+    format!("%<SheetScale(\"{format}\")>%")
 }
 
 /// The date format the title block shows, by the paper's convention.
@@ -54,7 +49,7 @@ pub(crate) fn place_block(doc: &mut Document, name: &str, at: [f64; 2]) -> Optio
     let sheet = doc.space()?;
     let layout = doc.layout(sheet)?;
     let ansi = layout.unit == PaperUnit::Inches;
-    let scale = scale_field(doc, layout, ansi);
+    let scale = scale_field(ansi);
     let date = format!("%<Date(\"{}\")>%", date_format(ansi));
     let definition = doc.definition_named(name)?.id;
     let fields = [
@@ -185,7 +180,7 @@ impl TitleBlock {
         // The block's lower left corner, in the border's lower right corner.
         let corner = self.at.unwrap_or([w - margins[1] - WIDE * k, margins[2]]);
         let lines = sheet_lines([w, h], margins, corner, k);
-        let scale = scale_field(doc, layout, ansi);
+        let scale = scale_field(ansi);
         let date = date_format(ansi);
         let style = doc.current_annotation_style();
         let text = |content: String, u: f64, v: f64, height: f64| Text {
@@ -215,6 +210,7 @@ impl TitleBlock {
             title: None,
             width: Some(WIDE * k),
             unnamed: None,
+            sheet_list: false,
         };
         Some(Placed {
             lines,
@@ -389,26 +385,6 @@ fn sheet_lines(size: [f64; 2], margins: [f64; 4], corner: [f64; 2], k: f64) -> V
     line([110.0, 0.0], [110.0, 27.0]);
     line([145.0, 0.0], [145.0, 27.0]);
     lines
-}
-
-/// The main detail on the sheet: the largest scaled one, by its frame.
-fn main_detail(doc: &Document, layout: &curva_document::layouts::Layout) -> Option<u64> {
-    layout
-        .details
-        .iter()
-        .filter(|d| d.scale.is_some())
-        .filter_map(|d| {
-            let (low, high) = doc
-                .state()
-                .objects
-                .iter()
-                .find(|o| o.id == d.frame)?
-                .shape
-                .bounds()?;
-            Some((d.frame, (high[0] - low[0]) * (high[1] - low[1])))
-        })
-        .max_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(frame, _)| frame)
 }
 
 /// The block's cells: where each lies, its label, and the field that fills it.

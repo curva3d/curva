@@ -1625,6 +1625,7 @@ done.sheetindex = Sheet index placed ({0} sheets); it follows the layouts.
 sheet.index_title = Sheet index
 sheet.heading.number = No.
 sheet.heading.sheet = Sheet
+sheet.heading.paper = Paper
 sheet.heading.title = Title
 sheet.heading.mark = Rev
 sheet.heading.date = Date

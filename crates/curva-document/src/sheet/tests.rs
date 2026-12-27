@@ -176,6 +176,7 @@ fn the_sheet_index_gives_a_sheets_scale_and_its_latest_date() {
         title: None,
         width: None,
         unnamed: None,
+        sheet_list: false,
     };
     let rows = table_rows(&table, doc.state());
     assert_eq!(rows[0][3], "1:100", "the details share a scale");
@@ -205,6 +206,7 @@ fn the_sheet_index_follows_the_layouts() {
         title: Some("Sheet index".into()),
         width: None,
         unnamed: None,
+        sheet_list: false,
     };
     assert_eq!(
         table_rows(&table, doc.state()),
@@ -251,6 +253,7 @@ fn a_revision_table_stretches_to_its_width_and_grows_upwards() {
         title: None,
         width: Some(180.0),
         unnamed: None,
+        sheet_list: false,
     };
     let empty = table_drawing(&table, doc.state());
     let (lo, hi) = span(&empty);
@@ -278,4 +281,39 @@ fn a_revision_table_stretches_to_its_width_and_grows_upwards() {
     let one = table_drawing(&table, doc.state());
     assert!((top(&one) - (20.0 + 10.0)).abs() < 1e-6, "two rows of 5 mm");
     assert!(top(&empty) < top(&one));
+}
+
+#[test]
+fn a_sheet_list_has_six_columns_and_its_scale_lists_the_scales_its_details_have() {
+    let mut doc = Document::default();
+    let paper = paper_size("A3").unwrap();
+    let sheet = doc.add_layout("Plans".to_owned(), paper, true);
+    detail_at(&mut doc, sheet, 10.0, 0.01);
+    detail_at(&mut doc, sheet, 120.0, 0.02);
+    let table = Table {
+        at: place(2.5),
+        kind: TableKind::SheetIndex,
+        headings: Vec::new(),
+        title: None,
+        width: None,
+        unnamed: None,
+        sheet_list: true,
+    };
+    let rows = table_rows(&table, doc.state());
+    assert_eq!(
+        rows[0].len(),
+        6,
+        "number, name, scale, paper, revision, date"
+    );
+    assert_eq!(rows[0][2], "1:100, 1:50");
+    assert_eq!(rows[0][3], "A3");
+    let old = Table {
+        sheet_list: false,
+        ..table
+    };
+    assert_eq!(
+        table_rows(&old, doc.state())[0].len(),
+        5,
+        "an older index keeps its five"
+    );
 }
