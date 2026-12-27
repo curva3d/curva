@@ -42,6 +42,7 @@ prompt.slab.curves = Pick closed polylines; one inside another is a hole
 prompt.window.place = Point by a wall, or a distance from its nearer end
 prompt.interpcrv.start = First point of curve
 prompt.interpcrv.next = Next point
+error.curve_sharp = Sharp needs at least three points, so the curve has a corner to close at.
 prompt.curve.start = Start of curve
 prompt.curve.next = Next point
 prompt.circle.centre = Center of circle
