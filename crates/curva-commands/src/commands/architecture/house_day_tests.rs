@@ -149,6 +149,27 @@ fn step_five_a_front_door_two_inner_doors_and_four_windows_at_their_distances() 
     );
 }
 
+#[test]
+fn step_six_moving_the_north_wall_500_mm_then_undo_and_redo() {
+    let mut doc = Document::default();
+    run(&mut doc, &["level", "Ground", ""]);
+    run(
+        &mut doc,
+        &["wallrectangle", "Thickness", "300", "8000,6000", "0,0"],
+    );
+    let walls = walls_of(&doc);
+    assert!((volume_m3(&doc) - 25.2).abs() < 1e-6, "{}", volume_m3(&doc));
+    // The north wall moves up by 500 mm; the east and west walls, joined to it, lengthen to
+    // 6500 mm, so the centre-line perimeter is 8 + 6.5 + 8 + 6.5 = 29 m: 29 x 0.3 x 3 = 26.1 m3.
+    doc.select(&[walls[2]]);
+    run(&mut doc, &["move", "0,0", "0,500"]);
+    assert!((volume_m3(&doc) - 26.1).abs() < 1e-6, "{}", volume_m3(&doc));
+    assert!(doc.undo(), "one undo takes the move back");
+    assert!((volume_m3(&doc) - 25.2).abs() < 1e-6, "{}", volume_m3(&doc));
+    assert!(doc.redo(), "one redo puts it back");
+    assert!((volume_m3(&doc) - 26.1).abs() < 1e-6, "{}", volume_m3(&doc));
+}
+
 // Step 4, the ground slab, is checked for count and outline only: the slab thickness comes from the
 // OPO slab type, which is not readable from main, so its volume is not hand-worked yet.
 #[test]
