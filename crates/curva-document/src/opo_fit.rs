@@ -9,6 +9,34 @@ fn metres_of(values: &serde_json::Map<String, serde_json::Value>, names: &[&str]
     names.iter().find_map(|name| values.get(*name)?.as_f64())
 }
 
+impl OpoObject {
+    /// The wall's total thickness in the model's unit: its layers' thicknesses, else its own
+    /// `thickness`, else none. Both are kept in metres, so `per_metre` is how many model units
+    /// make a metre.
+    #[must_use]
+    pub fn thickness(&self, per_metre: f64) -> f64 {
+        let layers = self
+            .values
+            .get("layers")
+            .and_then(serde_json::Value::as_array)
+            .filter(|layers| !layers.is_empty())
+            .map(|layers| {
+                layers
+                    .iter()
+                    .filter_map(|layer| layer.get("thickness").and_then(serde_json::Value::as_f64))
+                    .sum::<f64>()
+            });
+        let metres = layers
+            .or_else(|| {
+                self.values
+                    .get("thickness")
+                    .and_then(serde_json::Value::as_f64)
+            })
+            .unwrap_or(0.0);
+        metres * per_metre
+    }
+}
+
 /// An opening's width along its wall, in the units of `unit_mm` millimetres to a unit.
 fn width_units(opening: &OpoObject, unit_mm: f64) -> Option<f64> {
     metres_of(&opening.values, &["nominal_width", "width"]).map(|m| m * 1000.0 / unit_mm)
