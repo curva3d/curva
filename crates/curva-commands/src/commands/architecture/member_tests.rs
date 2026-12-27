@@ -192,6 +192,31 @@ fn a_two_point_polyline_guide_gives_its_column_at_its_crossing() {
     assert_eq!(columns[0].inputs[PATH][0], [5000.0, 0.0, 0.0]);
 }
 
+#[test]
+fn a_guide_grid_gives_a_column_at_each_of_its_crossings() {
+    // A grid of three rows and three columns between two corners makes six lines, each a guide.
+    // Its rows run along x at y = -1000, 3000 and 7000, and its columns along y at x = -1000,
+    // 4000 and 9000: nine crossings.
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &["Guide", "Grid", "-1000,-1000", "9000,7000", "3 3", ""],
+    );
+    let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+    assert_eq!(ids.len(), 6, "three rows and three columns");
+    doc.select(&ids);
+    run(&mut doc, &["column", "onguides"]);
+    let columns = members(&doc, COLUMN_TYPE);
+    assert_eq!(columns.len(), 9);
+    let spots: Vec<[f64; 2]> = columns
+        .iter()
+        .map(|c| [c.inputs[PATH][0][0], c.inputs[PATH][0][1]])
+        .collect();
+    assert!(spots.contains(&[-1000.0, -1000.0]));
+    assert!(spots.contains(&[4000.0, 3000.0]));
+    assert!(spots.contains(&[9000.0, 7000.0]));
+}
+
 /// Each corner is a justification of its own: top left is left across and top down.
 #[test]
 fn a_column_justified_at_a_corner_keeps_both_its_places() {
