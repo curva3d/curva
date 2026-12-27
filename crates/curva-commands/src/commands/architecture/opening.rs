@@ -518,3 +518,127 @@ mod wall_tests {
         assert!(made[0].host.is_some(), "the niche is hosted in the wall");
     }
 }
+
+#[cfg(test)]
+mod from_curves_table_tests {
+    use crate::Processor;
+    use crate::commands::run;
+    use curva_document::{Document, Unit};
+    use curva_kernel::Curve;
+
+    /// The three commands that make openings from curves, and the word their refusal names.
+    struct Case {
+        command: &'static str,
+        refusal: &'static str,
+    }
+
+    const CASES: [Case; 3] = [
+        Case {
+            command: "door",
+            refusal: "wall",
+        },
+        Case {
+            command: "window",
+            refusal: "wall",
+        },
+        Case {
+            command: "opening",
+            refusal: "slab",
+        },
+    ];
+
+    /// A wall along x, from 0 to 5000 in millimetres, or from 0 to 5 in metres.
+    fn wall_doc(metres: bool) -> Document {
+        let mut doc = Document::default();
+        if metres {
+            doc.set_unit(Unit::Metres, false);
+            run(&mut doc, &["wall", "0,0", "5,0", ""]);
+        } else {
+            run(&mut doc, &["wall", "0,0", "5000,0", ""]);
+        }
+        doc
+    }
+
+    /// A closed upright rectangle in the wall's plane (y = 0), from x0 to x1 and z0 to z1.
+    fn upright(doc: &mut Document, x0: f64, x1: f64, z0: f64, z1: f64) -> u64 {
+        let points = vec![
+            [x0, 0.0, z0],
+            [x1, 0.0, z0],
+            [x1, 0.0, z1],
+            [x0, 0.0, z1],
+            [x0, 0.0, z0],
+        ];
+        doc.add(Curve::polyline(points, false).expect("a curve"))
+    }
+
+    /// Picks the curve with the command's FromCurves and returns the processor's log.
+    fn from_curves(doc: &mut Document, command: &str, curve: u64) -> Vec<String> {
+        let mut processor = Processor::default();
+        processor.submit(doc, command);
+        processor.submit(doc, "fromcurves");
+        doc.select(&[curve]);
+        processor.submit(doc, "");
+        processor.log().to_vec()
+    }
+
+    #[test]
+    fn from_curves_makes_one_undo_step_for_each_command() {
+        for case in CASES {
+            let mut doc = wall_doc(false);
+            let curve = upright(&mut doc, 1000.0, 2000.0, 900.0, 2100.0);
+            let before = doc.state().objects.len();
+            from_curves(&mut doc, case.command, curve);
+            assert!(
+                doc.state().objects.len() > before,
+                "{} made one",
+                case.command
+            );
+            assert!(doc.undo(), "{}: an undo", case.command);
+            assert_eq!(
+                doc.state().objects.len(),
+                before,
+                "{}: one undo gives back all it made",
+                case.command
+            );
+        }
+    }
+
+    #[test]
+    fn a_curve_off_any_wall_is_refused_and_says_why() {
+        for case in CASES {
+            let mut doc = wall_doc(false);
+            let curve = upright(&mut doc, 9000.0, 10000.0, 900.0, 2100.0);
+            let before = doc.state().objects.len();
+            let log = from_curves(&mut doc, case.command, curve);
+            assert_eq!(
+                doc.state().objects.len(),
+                before,
+                "{}: nothing made",
+                case.command
+            );
+            assert!(
+                log.iter().any(|line| line.contains(case.refusal)),
+                "{}: the refusal names {}: {:?}",
+                case.command,
+                case.refusal,
+                log
+            );
+        }
+    }
+
+    #[test]
+    fn from_curves_in_a_metre_model_makes_one_for_each_command() {
+        for case in CASES {
+            let mut doc = wall_doc(true);
+            let curve = upright(&mut doc, 1.0, 2.0, 0.9, 2.1);
+            let before = doc.state().objects.len();
+            from_curves(&mut doc, case.command, curve);
+            assert_eq!(
+                doc.state().objects.len(),
+                before + 1,
+                "{}: one made from a metre curve",
+                case.command
+            );
+        }
+    }
+}
