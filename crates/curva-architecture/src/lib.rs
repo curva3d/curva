@@ -13,6 +13,8 @@ mod hatch_defs;
 pub mod ifc;
 pub mod ifc_format;
 mod ifc_slabs;
+#[cfg(test)]
+mod wall_meets_tests;
 mod ifc_storeys;
 mod joins;
 pub mod kinds;
