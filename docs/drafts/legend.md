@@ -27,3 +27,11 @@ block instance. These are decided in the first step of the build and noted in it
 **Build steps, one push each.** 1) The pure list: the types used in the model or in the sheet's views,
 with mark, name and main sizes, tested. 2) The sketch of each type, a block per type. 3) The command
 that places the legend on a sheet and refreshes it with the model. 4) Test positions on the sheet.
+
+**Update, step 3.** The door and window sketches are new geometry behind one function, `legend::sketch`,
+so the opening elevations can take its place later. The OpeningElevation command is not on this branch:
+it is on `check/opening-elevation-2` and `check/elevation-fixes`, `check/elevation-prompts` and
+`check/elevation-review` (its drawing is in `crates/curva-commands/src/commands/annotate/opening_elevation.rs`
+on those branches). A wall is one piece per layer, from outside to inside; each piece's hatch is for the
+caller to give, from the built-in material hatches in `curva-architecture` (`hatch_defs.rs`, not yet public).
+Line weights per layer are not yet taken from the plan.
