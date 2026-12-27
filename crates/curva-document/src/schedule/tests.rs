@@ -564,21 +564,21 @@ fn a_cell_wraps_at_words_inside_its_column_in_a_millimetre_and_a_metre_model() {
     let metres = |text: &str| 0.15 * text.chars().count() as f64;
     let words = ["Party", "wall", "north"];
     assert_eq!(
-        super::Document::wrap_text("Party wall north", Some(1000.0), &mm),
+        super::wrap_text("Party wall north", Some(1000.0), &mm),
         words
     );
     assert_eq!(
-        super::Document::wrap_text("Party wall north", Some(1.0), &metres),
+        super::wrap_text("Party wall north", Some(1.0), &metres),
         words
     );
     // A word wider than the column breaks: 20 characters in 6 give 6, 6, 6 and 2.
     assert_eq!(
-        super::Document::wrap_text("Supercalifragilistic", Some(1000.0), &mm),
+        super::wrap_text("Supercalifragilistic", Some(1000.0), &mm),
         ["Superc", "alifra", "gilist", "ic"]
     );
     // The row takes three lines; its one-line cell leaves the rest of its column empty.
     let row = vec![vec!["Party wall north".to_owned(), "5".to_owned()]];
-    let wrapped = super::Document::wrap_cells(&row, &[Some(1000.0), None], &mm);
+    let wrapped = super::wrap_cells(&row, &[Some(1000.0), None], &mm);
     assert_eq!(
         wrapped,
         vec![
@@ -588,7 +588,7 @@ fn a_cell_wraps_at_words_inside_its_column_in_a_millimetre_and_a_metre_model() {
         ]
     );
     assert_eq!(
-        super::Document::wrap_cells(&row, &[Some(1.0), None], &metres),
+        super::wrap_cells(&row, &[Some(1.0), None], &metres),
         wrapped
     );
 }
