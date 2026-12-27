@@ -512,6 +512,20 @@ mod tests {
     }
 
     #[test]
+    fn a_title_blocks_sheet_number_follows_a_renumbered_sheet() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "", "0"]);
+        let first = doc.layouts()[0].id;
+        doc.set_space(Some(first));
+        assert!(doc.set_layout_text(first, curva_document::layout_folders::NUMBER, "A-101"));
+        run(&mut doc, &["TitleBlock", "20,20"]);
+        assert!(doc.set_layout_text(first, curva_document::layout_folders::NUMBER, "A-102"));
+        let shown = shown(&doc, first);
+        assert!(shown.iter().any(|s| s == "A-102"), "{shown:?}");
+        assert!(!shown.iter().any(|s| s == "A-101"), "{shown:?}");
+    }
+
+    #[test]
     fn a_cell_typed_by_hand_stays_as_typed() {
         let mut doc = Document::default();
         run(&mut doc, &["Layout", "", "0"]);
