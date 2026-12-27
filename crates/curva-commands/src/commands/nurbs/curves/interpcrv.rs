@@ -30,6 +30,14 @@ impl Recipe for InterpCrv {
         steps
     }
 
+    /// Ends only with enough points: the command stays open and asks again otherwise.
+    fn finish_check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        if run_points(cx).len() < 2 {
+            return Err(Message::new("error.interpcrv_two_points"));
+        }
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let points = run_points(cx);
         if points.len() < 2 {
@@ -67,5 +75,28 @@ mod tests {
         let drawn = doc.state().objects[0].curve().unwrap().sample().unwrap();
         let last = drawn[drawn.len() - 1];
         assert!(last[0].abs() < 1e-6 && last[1].abs() < 1e-6);
+    }
+}
+
+#[cfg(test)]
+mod finish_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    #[test]
+    fn one_point_then_enter_stays_open_with_the_reason() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["interpcrv", "0,0", ""]);
+        assert!(processor.prompt().unwrap().contains("two points"));
+        assert!(doc.state().objects.is_empty());
+    }
+
+    #[test]
+    fn enter_with_no_point_ends_with_one_line() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["interpcrv", ""]);
+        assert!(processor.prompt().is_none());
+        assert!(processor.log().last().is_some());
+        assert!(doc.state().objects.is_empty());
     }
 }
