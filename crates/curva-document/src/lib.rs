@@ -238,6 +238,25 @@ impl Document {
         self.remembered_text.get(key).map(String::as_str)
     }
 
+    /// The values and names kept under `prefix`, as they stand now: a copy for a command that
+    /// repeats, so that its objects keep the options they were made with.
+    #[must_use]
+    pub fn remembered_under(&self, prefix: &str) -> (Vec<(String, f64)>, Vec<(String, String)>) {
+        let numbers = self
+            .remembered
+            .range(prefix.to_owned()..)
+            .take_while(|(key, _)| key.starts_with(prefix))
+            .map(|(key, value)| (key.clone(), *value))
+            .collect();
+        let texts = self
+            .remembered_text
+            .range(prefix.to_owned()..)
+            .take_while(|(key, _)| key.starts_with(prefix))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        (numbers, texts)
+    }
+
     /// Keeps a name for later runs of a command.
     pub fn remember_text(&mut self, key: &str, value: &str) {
         self.remembered_text
