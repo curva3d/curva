@@ -143,6 +143,8 @@ pub(super) fn organising_3(pen: &Pen<'_>, key: &str) -> bool {
         | "blockedit"
         | "explodeblock"
         | "replaceblock"
+        | "renameblock"
+        | "countblock"
         | "selblockinstancenamed" => {
             pen.rect(3.0, 6.0, 9.0, 9.0);
             pen.rect(10.0, 9.0, 9.0, 9.0);
@@ -156,6 +158,13 @@ pub(super) fn organising_3(pen: &Pen<'_>, key: &str) -> bool {
                 }
                 "replaceblock" => pen.arrow((4.0, 20.0), (12.0, 20.0)),
                 "selblockinstancenamed" => pen.dot(14.5, 13.5),
+                // A name written under the block; the count of its copies as three dots.
+                "renameblock" => pen.line_in((3.0, 21.0), (19.0, 21.0), pen.stroke()),
+                "countblock" => {
+                    for x in [4.0, 10.0, 16.0] {
+                        pen.dot(x, 19.0);
+                    }
+                }
                 "blockmanager" => {
                     for y in [3.0, 19.0] {
                         pen.line_in((3.0, y), (19.0, y), pen.stroke());

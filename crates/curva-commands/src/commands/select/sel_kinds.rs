@@ -46,10 +46,12 @@ enum Kind {
     OpenMesh,
     ClosedMesh,
     SubD,
+    /// An architecture object of this class (its opo_type).
+    Class(&'static str),
 }
 
 /// Each command's name and the kind it takes, in the order of the aliases below.
-const KINDS: [(&str, Kind); 19] = [
+const KINDS: [(&str, Kind); 23] = [
     ("SelClosedPolysrf", Kind::ClosedPolysrf),
     ("SelOpenPolysrf", Kind::OpenPolysrf),
     ("SelTrimmedSrf", Kind::TrimmedSrf),
@@ -69,6 +71,10 @@ const KINDS: [(&str, Kind); 19] = [
     ("SelOpenMesh", Kind::OpenMesh),
     ("SelClosedMesh", Kind::ClosedMesh),
     ("SelSubD", Kind::SubD),
+    ("SelWall", Kind::Class("IfcWall")),
+    ("SelSlab", Kind::Class("IfcSlab")),
+    ("SelBeam", Kind::Class("IfcBeam")),
+    ("SelColumn", Kind::Class("IfcColumn")),
 ];
 
 /// How flat Rhino 8's SelPlanarSrf wants a surface, whatever the model's tolerance: openNURBS's
@@ -135,6 +141,7 @@ impl Kind {
             Self::OpenMesh => matches!(&object.shape, Shape::Mesh(mesh) if !mesh.is_closed()),
             Self::ClosedMesh => matches!(&object.shape, Shape::Mesh(mesh) if mesh.is_closed()),
             Self::SubD => matches!(object.shape, Shape::SubD(_)),
+            Self::Class(class) => matches!(&object.shape, Shape::Opo(o) if o.opo_type == class),
         }
     }
 }
@@ -173,6 +180,14 @@ pub type SelDim = SelKindOf<4>;
 pub type SelText = SelKindOf<5>;
 /// `SelLeader`.
 pub type SelLeader = SelKindOf<6>;
+/// SelWall: architecture walls.
+pub type SelWall = SelKindOf<19>;
+/// SelSlab: architecture slabs.
+pub type SelSlab = SelKindOf<20>;
+/// SelBeam: architecture beams.
+pub type SelBeam = SelKindOf<21>;
+/// SelColumn: architecture columns.
+pub type SelColumn = SelKindOf<22>;
 /// `SelHatch`.
 pub type SelHatch = SelKindOf<7>;
 /// `SelDot`.
@@ -600,5 +615,16 @@ mod tests {
         doc.select(&[plain]);
         run(&mut doc, &["SelObjectsWithHistory"]);
         assert_eq!(doc.selection(), [plain, mirrored]);
+    }
+
+    #[test]
+    fn sel_wall_takes_walls_by_their_class() {
+        use curva_document::opo::OpoObject;
+        let mut doc = Document::default();
+        let wall = doc.add_opo(OpoObject::new("IfcWall"));
+        let slab = doc.add_opo(OpoObject::new("IfcSlab"));
+        run(&mut doc, &["SelWall"]);
+        assert!(doc.selection().contains(&wall));
+        assert!(!doc.selection().contains(&slab));
     }
 }

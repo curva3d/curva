@@ -74,6 +74,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     OptionKind::Name(_) | OptionKind::Flip(..) => {
                         format!("{}={}", o.name, cx.name(o.name))
                     }
+                    OptionKind::Pick { .. } => o.name.to_owned(),
                     OptionKind::Mode
                     | OptionKind::Finish
                     | OptionKind::Undo
