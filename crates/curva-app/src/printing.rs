@@ -407,6 +407,9 @@ mod tests {
             font: None,
         }));
         doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "Kitchen".to_owned(),
             origin: [0.0, 0.0, 0.0],
             x: [1.0, 0.0, 0.0],
