@@ -156,8 +156,8 @@ impl Recipe for Column {
         choices(option)
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        // One click places it, as a door or a window is placed.
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        // One click places it, as a door or a window is placed; a second turns it to face the point.
         let offered = [
             PROFILE,
             SECTION,
@@ -171,11 +171,25 @@ impl Recipe for Column {
             "Undo",
             MIRROR,
         ];
-        vec![StepDef::point("prompt.column.start").offering(&offered)]
+        let placed = clicks(cx);
+        if placed.is_empty() {
+            return vec![StepDef::point("prompt.column.start").offering(&offered)];
+        }
+        let mut steps = vec![StepDef::point("prompt.column.start")];
+        if placed.len() == 1 {
+            steps.push(
+                StepDef::point("prompt.column.turn")
+                    .from(placed[0])
+                    .optional()
+                    .offering(&offered),
+            );
+        }
+        steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let Some(&click) = clicks(cx).first() else {
+        let placed = clicks(cx);
+        let Some(&click) = placed.first() else {
             return Ok(Made::default());
         };
         let unit = cx.doc.state().unit.millimetres();
@@ -193,7 +207,11 @@ impl Recipe for Column {
             _ => cx.number(HEIGHT),
         };
         let top = [base[0], base[1], base[2] + height];
-        let sec = section(cx, unit, "Centre");
+        let mut sec = section(cx, unit, "Centre");
+        // The second click turns the column: its rotation is the angle from its place to that point.
+        if let Some(to) = placed.get(1) {
+            sec.roll += (to[1] - click[1]).atan2(to[0] - click[0]).to_degrees();
+        }
         let values = stored_values(cx, &sec);
         let solids = members::solids(Kind::Column, [base, top], &values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
@@ -401,6 +419,15 @@ mod tests {
         assert_eq!(beams[0].inputs["path"][0], [0.0, 0.0, 0.0]);
         assert_eq!(beams[0].inputs["path"][1], [6000.0, 0.0, 0.0]);
         assert!(beams[0].built.is_some());
+    }
+
+    #[test]
+    fn a_second_click_turns_the_column_to_face_it() {
+        let mut doc = Document::default();
+        run(&mut doc, &["column", "2000,2000", "2000,3000"]);
+        let turned = members(&doc, "IfcColumn").remove(0);
+        let roll = turned.values["roll"].as_f64().expect("a roll");
+        assert!((roll - 90.0).abs() < 1e-6, "{roll}");
     }
 
     #[test]
