@@ -2228,3 +2228,5 @@ ui.member.justification = Justification
 error.locked_layer = This is on a locked layer, so it can't be changed. Unlock the layer first.
 error.column.point = Pick the point where the column stands first
 error.beam.points = Pick both ends of the beam first
+error.beam.cut_level = A level beam has no horizontal cut: the cut would never end
+error.beam.cut_upright = A vertical beam has no plumb cut in plan

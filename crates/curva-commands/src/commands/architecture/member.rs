@@ -33,6 +33,11 @@ const COVERED: &str = "Covered";
 const EXTENSION: &str = "Extension";
 const OFFSET_X: &str = "OffsetX";
 const OFFSET_Y: &str = "OffsetY";
+/// The cut at each end of a beam: `Auto` keeps the corner rule, the others cut the end by a plane.
+const START_CUT: &str = "StartCut";
+const END_CUT: &str = "EndCut";
+/// The cuts an end of a beam can take.
+const CUTS: [&str; 4] = ["Auto", "Vertical", "Horizontal", "Perpendicular"];
 
 /// The profiles, as the command names them, with OPO's own name for each.
 const PROFILES: [(&str, &str); 5] = [
@@ -101,6 +106,8 @@ pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::name(SECTION, ""),
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(LOAD_BEARING, true),
+    OptionDef::name(START_CUT, "Auto"),
+    OptionDef::name(END_CUT, "Auto"),
     OptionDef::undo(),
 ];
 
@@ -146,6 +153,7 @@ fn stored_values(cx: &Context<'_>, sec: &Section) -> serde_json::Map<String, ser
 /// The profile and justification choices, for the options that have a list.
 pub(super) fn choices(option: &str) -> Option<Vec<String>> {
     match option {
+        START_CUT | END_CUT => Some(CUTS.iter().map(|name| (*name).to_owned()).collect()),
         PROFILE => Some(PROFILES.iter().map(|(n, _)| (*n).to_owned()).collect()),
         JUSTIFICATION => Some(
             JUSTIFICATIONS
@@ -403,6 +411,8 @@ impl Recipe for Beam {
             ROLL,
             ELEVATION,
             LOAD_BEARING,
+            START_CUT,
+            END_CUT,
             "Undo",
         ];
         let points = clicks(cx);
@@ -462,10 +472,51 @@ pub(super) fn beam_path(cx: &Context<'_>, first: Point, second: Point) -> [Point
 }
 
 /// The shapes of one beam on a path: the object, or while previewing its solids and its line.
+/// The normal of the cut at one end of a beam, pointing out of the beam, for the cut the option
+/// names. `Vertical` is a plumb cut, square to the beam in plan; `Perpendicular` is square to the
+/// beam's axis; `Horizontal` is level, pointing up at either end, and refused on a level beam,
+/// where it would never end. `Auto` gives no normal, so the corner rule applies.
+fn cut_normal(kind: &str, path: &[Point; 2], end: usize) -> Result<Option<[f64; 3]>, Message> {
+    let d = [
+        path[1][0] - path[0][0],
+        path[1][1] - path[0][1],
+        path[1][2] - path[0][2],
+    ];
+    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    if len == 0.0 {
+        return Ok(None);
+    }
+    let axis = d.map(|c| c / len);
+    let out = if end == 0 { -1.0 } else { 1.0 };
+    let normal = match kind {
+        "Vertical" => {
+            let plan = (axis[0] * axis[0] + axis[1] * axis[1]).sqrt();
+            if plan == 0.0 {
+                return Err(Message::new("error.beam.cut_upright"));
+            }
+            [axis[0] / plan * out, axis[1] / plan * out, 0.0]
+        }
+        "Horizontal" => {
+            if axis[2].abs() < 1e-9 {
+                return Err(Message::new("error.beam.cut_level"));
+            }
+            [0.0, 0.0, 1.0]
+        }
+        "Perpendicular" => axis.map(|c| c * out),
+        _ => return Ok(None),
+    };
+    Ok(Some(normal))
+}
+
 pub(super) fn beam_shapes(cx: &Context<'_>, path: [Point; 2]) -> Result<Vec<Shape>, Message> {
     let unit = cx.doc.state().unit.millimetres();
     let level = cx.doc.state().levels.current();
-    let stored = stored_values(cx, &section(cx, unit, "Centre"));
+    let mut stored = stored_values(cx, &section(cx, unit, "Centre"));
+    for (end, option) in [(0, START_CUT), (1, END_CUT)] {
+        if let Some(normal) = cut_normal(&cx.name(option), &path, end)? {
+            member_cuts::set_cut(&mut stored, end, normal);
+        }
+    }
     // The corner cuts are worked out from the geometry when built, and never stored.
     let values = member_cuts::with_corner_cuts(cx.doc, None, &path, &stored);
     let solids = members::solids(Kind::Beam, path, &values, unit)

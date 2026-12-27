@@ -425,3 +425,89 @@ fn a_slab_aligned_by_its_bottom_at_3000_stops_the_column_at_3000() {
         column_top(&doc)
     );
 }
+
+#[test]
+fn a_perpendicular_cut_is_square_to_the_beam_axis_at_each_end() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &[
+            "beam",
+            "StartCut",
+            "Perpendicular",
+            "EndCut",
+            "Perpendicular",
+            "0,0,0",
+            "6000,0,0",
+        ],
+    );
+    let beam = members(&doc, BEAM_TYPE).remove(0);
+    assert_eq!(beam.values["start_cut"], "plane");
+    assert!((beam.values["start_cut_nx"].as_f64().expect("a normal") + 1.0).abs() < 1e-9);
+    assert!((beam.values["end_cut_nx"].as_f64().expect("a normal") - 1.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_perpendicular_cut_on_a_sloped_beam_is_along_its_slope() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &["beam", "EndCut", "Perpendicular", "0,0,0", "6000,0,600"],
+    );
+    let beam = members(&doc, BEAM_TYPE).remove(0);
+    let length = (6000.0f64 * 6000.0 + 600.0 * 600.0).sqrt();
+    assert!((beam.values["end_cut_nx"].as_f64().expect("nx") - 6000.0 / length).abs() < 1e-9);
+    assert!((beam.values["end_cut_nz"].as_f64().expect("nz") - 600.0 / length).abs() < 1e-9);
+}
+
+#[test]
+fn a_vertical_cut_is_plumb_and_square_in_plan_on_a_sloped_beam() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &[
+            "beam",
+            "StartCut",
+            "Vertical",
+            "EndCut",
+            "Vertical",
+            "0,0,0",
+            "6000,0,600",
+        ],
+    );
+    let beam = members(&doc, BEAM_TYPE).remove(0);
+    assert!((beam.values["end_cut_nx"].as_f64().expect("nx") - 1.0).abs() < 1e-9);
+    assert!(beam.values["end_cut_nz"].as_f64().expect("nz").abs() < 1e-9);
+    assert!((beam.values["start_cut_nx"].as_f64().expect("nx") + 1.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_horizontal_cut_points_straight_up_on_a_sloped_beam() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &["beam", "EndCut", "Horizontal", "0,0,0", "6000,0,600"],
+    );
+    let beam = members(&doc, BEAM_TYPE).remove(0);
+    assert!((beam.values["end_cut_nz"].as_f64().expect("nz") - 1.0).abs() < 1e-9);
+    assert!(beam.values["end_cut_nx"].as_f64().expect("nx").abs() < 1e-9);
+}
+
+#[test]
+fn a_horizontal_cut_is_refused_on_a_level_beam() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &["beam", "EndCut", "Horizontal", "0,0,0", "6000,0,0"],
+    );
+    assert!(members(&doc, BEAM_TYPE).is_empty());
+}
+
+#[test]
+fn auto_leaves_the_ends_without_a_cut_of_their_own() {
+    let mut doc = Document::default();
+    run(&mut doc, &["beam", "0,0", "6000,0"]);
+    let beam = members(&doc, BEAM_TYPE).remove(0);
+    assert!(!beam.values.contains_key("start_cut"));
+    assert!(!beam.values.contains_key("end_cut"));
+}
