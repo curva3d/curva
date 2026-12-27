@@ -14,6 +14,7 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
 mod bulk_tests;
 
 mod edges;
+pub mod templates;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
 pub use mesh_picks::{MeshPart, MeshPick};
