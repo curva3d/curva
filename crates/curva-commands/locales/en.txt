@@ -1256,6 +1256,7 @@ prompt.insert.scale = Scale <1>
 prompt.insert.rotation = Rotation angle <0>
 done.insert = Inserted the block.
 error.no_block = There is no block named {0}.
+error.block_contains_itself = A block cannot contain itself. Take that instance out first.
 error.insert_file = Could not read {0}: {1}
 prompt.blockedit.instance = Select a block instance to edit its definition
 done.blockedit_started = Editing the block: change its objects, then run BlockEdit again to save it.
