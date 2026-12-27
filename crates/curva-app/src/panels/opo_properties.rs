@@ -16,6 +16,7 @@ use curva_document::opo::OpoObject;
 use curva_document::opo::{OpoObject, PATH};
 use curva_document::quantities;
 use serde_json::Value;
+use serde_json::json;
 use std::ops::RangeInclusive;
 
 /// The thickness limits OPO's wall type gives a layer, in metres.
@@ -553,6 +554,18 @@ impl Curva {
             });
         }
     }
+}
+
+/// Sets a wall's base offset in millimetres, stored in metres as the command stores it. One step.
+pub(crate) fn set_wall_base_offset(doc: &mut Document, id: u64, mm: f64) -> bool {
+    if !mm.is_finite() {
+        return false;
+    }
+    doc.edit_opo(id, |wall| {
+        wall.values
+            .insert("base_offset".to_owned(), json!(mm / 1000.0));
+    });
+    true
 }
 
 #[cfg(test)]

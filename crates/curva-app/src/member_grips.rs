@@ -18,21 +18,6 @@ use curva_viewport::{CPlane, SnapSet, constrained};
 /// The least a column or beam may be, in millimetres, between its two ends.
 pub(crate) const MIN_MM: f64 = 100.0;
 
-/// The side of a beam end's grip, in pixels.
-const GRIP: f32 = 9.0;
-
-/// How near a beam end the pointer must be to take its grip, in pixels.
-const REACH_PX: f32 = 12.0;
-
-/// How near a level, in pixels, a column end snaps to its height.
-const LEVEL_REACH_PX: f32 = 8.0;
-
-/// Draws a grip square at `at`.
-fn grip_square(painter: &egui::Painter, at: egui::Pos2, colour: egui::Color32) {
-    let square = egui::Rect::from_center_size(at, egui::Vec2::splat(GRIP));
-    painter.rect_filled(square, 0.0, colour);
-}
-
 /// Which end of the member's path a grip is at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum End {
@@ -294,7 +279,7 @@ impl Curva {
                 key: end,
                 drawn: at,
                 per_metre: up - at,
-                colour: theme::ACCENT,
+                colour: theme::HANDLE,
                 signed: false,
                 handle: true,
                 label: true,
@@ -303,7 +288,7 @@ impl Curva {
             let level_snap = |cursor: egui::Pos2| {
                 levels.iter().copied().find(|&e| {
                     screen(member.at_height(end, e))
-                        .is_some_and(|p| p.distance(cursor) <= LEVEL_REACH_PX)
+                        .is_some_and(|p| p.distance(cursor) <= crate::ui_kit::sizes::LEVEL_REACH_PX)
                 })
             };
             if let Some(now) = grip_drag::run_grip(
@@ -355,7 +340,8 @@ impl Curva {
         let Some(at) = screen(shown) else {
             return;
         };
-        let area = egui::Rect::from_center_size(at, egui::Vec2::splat(REACH_PX));
+        let area =
+            egui::Rect::from_center_size(at, egui::Vec2::splat(crate::ui_kit::sizes::REACH_PX));
         let response = ui.interact(
             area,
             ui.scope_id().with(("member end", id, end)),
@@ -468,7 +454,12 @@ impl Curva {
         };
         let at = rect.min + egui::vec2(p[0] as f32, p[1] as f32);
         let painter = ui.painter_at(rect);
-        grip_square(&painter, at, theme::GRIP_COLOUR);
+        crate::grips::handle_square_in(
+            &painter,
+            at,
+            crate::ui_kit::sizes::GRIP_SIDE,
+            theme::GRIP_COLOUR,
+        );
         let length = Member {
             column: false,
             a: anchor,
