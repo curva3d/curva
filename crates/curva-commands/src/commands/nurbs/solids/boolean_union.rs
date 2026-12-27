@@ -237,6 +237,8 @@ mod live_tests {
         run(&mut doc, &["editboolean"]);
         doc.select(&[b]);
         run(&mut doc, &["move", "0,0", "1,0"]);
+        // The union remakes in the background: wait for it before reading the result.
+        doc.finish_remakes(true);
         let union = doc
             .state()
             .objects
@@ -254,6 +256,7 @@ mod live_tests {
         run(&mut doc, &["editboolean"]);
         doc.select(&[result]);
         run(&mut doc, &["move", "0,0", "0,5"]);
+        doc.finish_remakes(true);
         assert!(
             doc.state()
                 .objects

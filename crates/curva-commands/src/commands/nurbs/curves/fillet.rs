@@ -4,6 +4,7 @@
 
 use super::corner::{EXTEND_ARCS, EXTEND_OTHERS, JOIN, TRIM, corner_made, offered, reach};
 use crate::Message;
+use crate::commands::architecture::wall_corner;
 use crate::commands::curve_at;
 use crate::recipe::{Context, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
@@ -64,7 +65,9 @@ pub struct Fillet;
 impl Recipe for Fillet {
     const NAME: &'static str = "fillet";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(RADIUS, 1.0, true),
+        // A starting radius of 1 mm in every unit: 1 m in a metre model would be a thousand times the
+        // millimetre one. A millimetre model keeps 1 mm.
+        OptionDef::size(RADIUS, 1.0, true),
         OptionDef::toggle(JOIN, false),
         OptionDef::toggle(TRIM, true),
         EXTEND_ARCS,
@@ -74,7 +77,7 @@ impl Recipe for Fillet {
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let pick = |prompt| {
-            let step = StepDef::pick(prompt).number_sets(RADIUS);
+            let step = StepDef::pick_curve_or_wall(prompt).number_sets(RADIUS);
             offered(cx, step, Some(RADIUS), &[DYNAMIC])
         };
         let mut steps = vec![pick("prompt.fillet.first")];
@@ -94,6 +97,17 @@ impl Recipe for Fillet {
         ) else {
             return Ok(Made::default());
         };
+        if let Some(made) = wall_corner::corner(cx, a, b) {
+            // Walls always meet in a sharp corner; a radius above 0 is said not to be used.
+            return if radius_of(cx) == 0.0 {
+                made
+            } else {
+                made.map(|mut made| {
+                    made.message = Some(Message::new("done.wallcorner.sharp"));
+                    made
+                })
+            };
+        }
         let failed =
             |e: curva_kernel::KernelError| Message::with("error.geometry", vec![e.to_string()]);
         let (Some((first_id, first)), Some((second_id, second))) = (
@@ -432,5 +446,36 @@ mod tests {
         let shown = processor.preview(&doc, Some([10.0, 9.0, 0.0]), "");
         assert_eq!(shown.len(), 3);
         assert_eq!(doc.state().objects.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod starting_radius_tests {
+    use crate::Processor;
+    use curva_document::{Document, Unit};
+
+    /// The radius shown when Fillet starts is 1 mm in whatever unit the model uses: 0.001 m in a metre
+    /// model, about 0.0033 ft in a feet model.
+    fn radius_label(unit: Unit) -> String {
+        let mut doc = Document::default();
+        doc.set_unit(unit, false);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "fillet");
+        processor
+            .options()
+            .into_iter()
+            .find(|(name, _)| *name == "Radius")
+            .map(|(_, label)| label)
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn the_starting_radius_is_one_millimetre_in_millimetres_metres_and_feet() {
+        assert!(radius_label(Unit::Millimetres).contains('1'));
+        assert!(radius_label(Unit::Metres).contains("0.001"));
+        assert!(
+            radius_label(Unit::Feet).contains("0.0032")
+                || radius_label(Unit::Feet).contains("0.0033")
+        );
     }
 }

@@ -19,6 +19,7 @@ pub struct Chamfer;
 impl Recipe for Chamfer {
     const NAME: &'static str = "chamfer";
     const OPTIONS: &'static [OptionDef] = &[
+        // Starts at 1 mm in every unit (the recipe converts it), as Fillet's radius does.
         OptionDef::distances(DISTANCES, 1.0),
         OptionDef::toggle(JOIN, false),
         OptionDef::toggle(TRIM, true),
@@ -175,5 +176,32 @@ mod tests {
         let last = processor.log().last().cloned().unwrap_or_default();
         assert!(last.contains("one curve"), "{last}");
         assert_eq!(doc.state().objects.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod starting_distance_tests {
+    use crate::Processor;
+    use curva_document::{Document, Unit};
+
+    /// Chamfer's two distances start at 1 mm in every unit: 0.001 m in a metre model, a millimetre model
+    /// keeps 1.
+    fn distances_label(unit: Unit) -> String {
+        let mut doc = Document::default();
+        doc.set_unit(unit, false);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "chamfer");
+        processor
+            .options()
+            .into_iter()
+            .find(|(name, _)| *name == "Distances")
+            .map(|(_, label)| label)
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn the_starting_distances_are_one_millimetre_in_each_unit() {
+        assert!(distances_label(Unit::Millimetres).contains('1'));
+        assert!(distances_label(Unit::Metres).contains("0.001"));
     }
 }
