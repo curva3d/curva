@@ -70,6 +70,8 @@ pub mod opening_drawing;
 pub mod opo;
 pub use opening_flip::OpeningSide;
 mod opening_flip;
+mod opening_shown;
+pub use opening_shown::OPENING_SHOWN;
 mod opo_fit;
 mod organise;
 pub mod plan;
@@ -779,10 +781,6 @@ impl Document {
         Ok(doc)
     }
 }
-
-/// Set once the model has been drawn for the first time (#1190): background repairs then use the
-/// cores the opening does not need.
-pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A wall that reaches the storey above keeps its height, which its storeys give: a change moves
 /// its path only. Any other shape is as `mapped` left it.

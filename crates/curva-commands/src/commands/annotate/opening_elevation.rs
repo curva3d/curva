@@ -203,6 +203,9 @@ impl OpeningElevation {
                 height: text_height,
                 font: None,
                 align: TextAlign::Left,
+                columns: Vec::new(),
+                heading_rows: 0,
+                total_rows: 0,
                 style,
             }));
             // The label is recorded, so it follows the opening's size.

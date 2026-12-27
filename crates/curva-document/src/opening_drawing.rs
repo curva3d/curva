@@ -322,6 +322,9 @@ pub fn annotations_for(doc: &Document, drawing: &OpeningDrawing, sill: f64) -> V
         height: drawing.text_height,
         font: None,
         align: TextAlign::Left,
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         style,
     })];
     // The width along the row, above the drawing, and the height up, beside it.
@@ -339,6 +342,7 @@ pub fn annotations_for(doc: &Document, drawing: &OpeningDrawing, sill: f64) -> V
             y,
             style,
             text: None,
+            text_offset: None,
         }));
     }
     // The sill, from the floor below up to the drawing's bottom, to its left.
@@ -354,6 +358,7 @@ pub fn annotations_for(doc: &Document, drawing: &OpeningDrawing, sill: f64) -> V
             y,
             style,
             text: None,
+            text_offset: None,
         }));
     }
     out
@@ -427,12 +432,20 @@ impl Document {
         };
         let tag = drawing.tag(self.state.unit.millimetres());
         for member in &drawing.members {
-            let Some(kind) = self
-                .opo_object(member.opening)
-                .map(|o| kind_of_type(&o.opo_type))
-            else {
+            let Some(opening) = self.opo_object(member.opening) else {
                 continue;
             };
+            // A member that already has a plan label keeps it: that label is its own, not this
+            // drawing's, and it must stay the one that follows the opening's size.
+            let has_plan = self
+                .state
+                .objects
+                .iter()
+                .any(|o| o.id == member.opening && o.user_text.contains_key(PLAN_KEY));
+            if has_plan {
+                continue;
+            }
+            let kind = kind_of_type(&opening.opo_type);
             self.set_user_text(&[member.opening], TAG_KEY, &tag);
             self.set_user_text(&[member.opening], PLAN_KEY, &format!("{label}\t{kind}"));
         }
