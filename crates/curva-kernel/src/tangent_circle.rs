@@ -84,8 +84,8 @@ fn solve_least_squares(jac: &[Vec<f64>], f: &[f64]) -> Option<Vec<f64>> {
             a[i][n] += row[i] * fi;
         }
     }
-    for i in 0..n {
-        a[i][i] += 1e-12;
+    for (i, row) in a.iter_mut().enumerate() {
+        row[i] += 1e-12;
     }
     for col in 0..n {
         let pivot = (col..n).max_by(|&p, &q| a[p][col].abs().total_cmp(&a[q][col].abs()))?;
@@ -96,8 +96,9 @@ fn solve_least_squares(jac: &[Vec<f64>], f: &[f64]) -> Option<Vec<f64>> {
         for row in 0..n {
             if row != col {
                 let factor = a[row][col] / a[col][col];
-                for k in col..=n {
-                    a[row][k] -= factor * a[col][k];
+                let pivot_row = a[col].clone();
+                for (cell, value) in a[row][col..=n].iter_mut().zip(&pivot_row[col..=n]) {
+                    *cell -= factor * value;
                 }
             }
         }
