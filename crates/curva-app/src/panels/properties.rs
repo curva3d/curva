@@ -500,6 +500,91 @@ impl Curva {
             }
         }
         self.made_from_property(ui, id);
+        self.shaft_properties(ui, id);
+    }
+
+    /// The rows of a shaft in the Properties panel: its Base and Top, in the model's unit, the
+    /// switch of its plan diagonals, and the slabs its outline touches without cutting them. Each
+    /// change is one undo step.
+    fn shaft_properties(&mut self, ui: &mut egui::Ui, id: u64) {
+        let Some(object) = self.doc.state().objects.iter().find(|o| o.id == id) else {
+            return;
+        };
+        let Some((base, top)) = object
+            .user_text
+            .get(curva_document::shafts::SHAFT_KEY)
+            .and_then(|text| curva_document::shafts::parse_span(text))
+        else {
+            return;
+        };
+        let diagonals = curva_document::shafts::diagonals_shown(
+            object
+                .user_text
+                .get(curva_document::shafts::SHAFT_DIAGONALS_KEY)
+                .map(String::as_str),
+        );
+        let ring: Vec<curva_kernel::Point> = match &object.shape {
+            curva_document::Shape::Curve(curve) => curve.control_points().unwrap_or_default(),
+            _ => return,
+        };
+        let unit = self.doc.state().unit.millimetres();
+        let to_model = |metres: f64| metres * 1000.0 / unit;
+        let to_metres = |model: f64| model * unit / 1000.0;
+        let range = -1.0e9..=1.0e9;
+        let base_label = self.text.render(&Message::new("ui.shaft.base"));
+        ui.horizontal(|ui| {
+            ui.label(base_label);
+            let key = egui::Id::new(("shaft_base", id));
+            if let Some(value) = super::opo_properties::committed_number(
+                ui,
+                key,
+                to_model(base),
+                range.clone(),
+                1.0,
+            ) {
+                let metres = to_metres(value);
+                self.undoable(|doc| {
+                    doc.set_shaft(id, metres, top);
+                });
+            }
+        });
+        let top_label = self.text.render(&Message::new("ui.shaft.top"));
+        ui.horizontal(|ui| {
+            ui.label(top_label);
+            let key = egui::Id::new(("shaft_top", id));
+            if let Some(value) = super::opo_properties::committed_number(
+                ui,
+                key,
+                to_model(top),
+                range,
+                1.0,
+            ) {
+                let metres = to_metres(value);
+                self.undoable(|doc| {
+                    doc.set_shaft(id, base, metres);
+                });
+            }
+        });
+        let mut on = diagonals;
+        let diagonals_label = self.text.render(&Message::new("ui.shaft.diagonals"));
+        if ui.checkbox(&mut on, diagonals_label).changed() {
+            let text = if on { "" } else { "0" };
+            self.undoable(|doc| {
+                doc.set_user_text(&[id], curva_document::shafts::SHAFT_DIAGONALS_KEY, text);
+            });
+        }
+        let touched = self.doc.slabs_touched_by(&ring);
+        if !touched.is_empty() {
+            let names = touched
+                .iter()
+                .map(u64::to_string)
+                .collect::<Vec<_>>()
+                .join(", ");
+            ui.label(
+                self.text
+                    .render(&Message::with("ui.shaft.touches", vec![names])),
+            );
+        }
     }
 
     /// The row "Made from" for an object that remembers how it was made: a button for each curve
