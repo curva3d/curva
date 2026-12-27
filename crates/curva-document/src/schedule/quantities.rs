@@ -178,7 +178,7 @@ pub(super) fn roof_cell(opo: &OpoObject, key: &str) -> String {
     let plan = opo
         .inputs
         .get(BOUNDARY)
-        .map(|outline| stored_area_m2(outline));
+        .map(|outline| stored_area_m2(outline) - hole_areas_m2(opo));
     let slope = opo.values.get("slope").and_then(Value::as_f64);
     match key {
         "form" => form_word(
@@ -191,11 +191,8 @@ pub(super) fn roof_cell(opo: &OpoObject, key: &str) -> String {
         "slope" => slope.map_or_else(String::new, |degrees| format!("{degrees:.1}")),
         "plan_area" => plan.map_or_else(String::new, |m2| format!("{m2:.2}")),
         "sloped_area" => plan
-            .zip(slope)
-            .filter(|_| single_slope(opo))
-            .map_or_else(String::new, |(m2, degrees)| {
-                format!("{:.2}", m2 / degrees.to_radians().cos())
-            }),
+            .and_then(|m2| sloped_m2(opo, m2))
+            .map_or_else(String::new, |m2| format!("{m2:.2}")),
         _ => String::new(),
     }
 }
@@ -204,11 +201,23 @@ pub(super) fn roof_cell(opo: &OpoObject, key: &str) -> String {
 pub(super) fn form_word(form: &str) -> &'static str {
     match form {
         "shed" => "Shed",
+        "flat" => "Flat",
         "gable" => "Gable",
         "hip" => "Hip",
         "by_edge" => "By edge",
         _ => "",
     }
+}
+
+/// A roof's sloped area from its plan area. A single slope divides by the cosine of its angle; a
+/// flat roof's fall is its rise per metre of run, so that cosine is 1 / sqrt(1 + fall squared).
+fn sloped_m2(opo: &OpoObject, plan: f64) -> Option<f64> {
+    if opo.values.get("form").and_then(Value::as_str) == Some("flat") {
+        let fall = opo.values.get("fall").and_then(Value::as_f64)?;
+        return Some(plan * (1.0 + fall * fall).sqrt());
+    }
+    let degrees = opo.values.get("slope").and_then(Value::as_f64)?;
+    single_slope(opo).then(|| plan / degrees.to_radians().cos())
 }
 
 /// Whether a roof has one slope for all its faces. A roof set by ridge height, or by edge, has a
@@ -467,5 +476,31 @@ mod roof_row_tests {
         roof.values.insert("form".to_owned(), json!("by_edge"));
         assert_eq!(roof_cell(&roof, "form"), "By edge");
         assert_eq!(roof_cell(&roof, "sloped_area"), "");
+    }
+
+    #[test]
+    fn a_flat_roof_row_leaves_its_holes_out_of_the_plan_and_takes_its_sloped_area_from_its_fall() {
+        let outline = vec![
+            [0.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [4.0, 3.0, 0.0],
+            [0.0, 3.0, 0.0],
+        ];
+        let hole = vec![
+            [1.0, 1.0, 0.0],
+            [2.0, 1.0, 0.0],
+            [2.0, 2.0, 0.0],
+            [1.0, 2.0, 0.0],
+        ];
+        let mut roof = OpoObject::new("IfcRoof")
+            .with_input(BOUNDARY, outline)
+            .with_input("hole 0", hole);
+        roof.values.insert("form".to_owned(), json!("flat"));
+        roof.values.insert("fall".to_owned(), json!(0.75));
+        assert_eq!(roof_cell(&roof, "form"), "Flat");
+        assert_eq!(roof_cell(&roof, "plan_area"), "11.00");
+        // 11 m2 over the cosine of a fall of 0.75 per metre (36.87 degrees, cosine 0.8): 13.75 m2.
+        assert_eq!(roof_cell(&roof, "sloped_area"), "13.75");
+        assert_eq!(roof_cell(&roof, "slope"), "");
     }
 }
