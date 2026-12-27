@@ -61,6 +61,9 @@ pub enum Place {
         /// Whether it is the right edge.
         right: bool,
     },
+    /// A face of a solid, by its number in the tie's `part`: the point on the face nearest to where
+    /// the tie was last seen. A slope mark on a face is tied this way.
+    Face,
 }
 
 /// Where a point is tied: an object, the part of it (a joined curve's segment, or an edge of a
@@ -120,7 +123,7 @@ pub fn place_on(curve: &Curve, place: Place) -> Option<Point> {
             (i < segments).then(|| middle(points[i], points[(i + 1) % points.len()]))
         }
         // Walls and openings are not curves: see `place_of` and `Document::tie_point`.
-        Place::WallFace { .. } | Place::OpeningEdge { .. } => None,
+        Place::WallFace { .. } | Place::OpeningEdge { .. } | Place::Face => None,
     }
 }
 
@@ -265,6 +268,7 @@ impl Document {
             (Place::OpeningEdge { right }, Shape::Opo(opening)) => {
                 self.opening_edge(opening, right, per_metre)
             }
+            (Place::Face, Shape::Body(body)) => body.face_closest_point(tie.part?, tie.at).ok(),
             _ => place_of(&object.shape, tie.part, tie.place, per_metre),
         }
     }
@@ -396,6 +400,7 @@ impl Document {
             if ties.iter().all(Option::is_none) {
                 ties.clear();
             }
+            let changed = self.reread_slope(changed, ties.first().copied().flatten());
             let shape_changed = changed != *annotation;
             if !shape_changed && ties == object.ties {
                 continue;

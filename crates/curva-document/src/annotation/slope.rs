@@ -4,7 +4,10 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::Shape;
+use crate::tie::{Place, Tie};
 use crate::units::rounded_text;
+use curva_kernel::Curve;
 
 /// How a slope mark writes its slope.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +66,66 @@ pub fn downhill_of_face(normal: Point) -> Option<Point> {
     });
     let length = dot(g, g).sqrt();
     (length > 1e-9).then(|| g.map(|c| c / length))
+}
+
+/// The two ends of the straight piece of `curve` a place is on: a line, or the segment of a
+/// polyline that the place names.
+fn line_ends(curve: &Curve, place: Place) -> Option<(Point, Point)> {
+    match curve {
+        Curve::Line { start, end } => Some((*start, *end)),
+        Curve::Polyline { points, .. } => {
+            let segment = match place {
+                Place::SegmentMid(i) => i,
+                Place::Corner(i) if i + 1 < points.len() => i,
+                Place::Corner(i) => i.checked_sub(1)?,
+                _ => return None,
+            };
+            Some((*points.get(segment)?, *points.get(segment + 1)?))
+        }
+        _ => None,
+    }
+}
+
+/// The downhill direction a slope mark reads from the part its tie names, on `shape` now: a face
+/// of a solid (its tie's part is the face, its place `Place::Face`), or a straight line or a
+/// straight segment of a joined curve. `None` when the part is level or is not there.
+#[must_use]
+pub fn downhill_on(shape: &Shape, tie: &Tie, at: Point) -> Option<Point> {
+    match (shape, tie.part, tie.place) {
+        (Shape::Body(body), Some(face), Place::Face) => {
+            downhill_of_face(body.face_normal_near(face, at).ok()?)
+        }
+        (Shape::Curve(curve), part, place) if place != Place::Face => {
+            let curve = match (curve, part) {
+                (Curve::Compound { segments }, Some(i)) => segments.get(i)?,
+                _ => curve,
+            };
+            let (a, b) = line_ends(curve, place)?;
+            downhill_of_line(a, b)
+        }
+        _ => None,
+    }
+}
+
+impl Document {
+    /// A slope mark with its downhill read again from the part its tie names, as it is now. Other
+    /// annotation, and a mark whose object is gone, come back as they were.
+    #[must_use]
+    pub fn reread_slope(&self, annotation: Annotation, tie: Option<Tie>) -> Annotation {
+        let Annotation::Slope(mark) = annotation.clone() else {
+            return annotation;
+        };
+        let Some(tie) = tie else {
+            return annotation;
+        };
+        let Some(object) = self.state.object(tie.object) else {
+            return annotation;
+        };
+        match downhill_on(&object.shape, &tie, mark.point) {
+            Some(down) => Annotation::Slope(SlopeMark { down, ..mark }),
+            None => annotation,
+        }
+    }
 }
 
 /// The rise over run of a downhill direction: its fall over its horizontal part. `None` for a

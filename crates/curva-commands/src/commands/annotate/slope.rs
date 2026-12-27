@@ -5,12 +5,10 @@
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step};
-use curva_document::annotation::{
-    Annotation, SlopeMark, SlopeUnit, downhill_of_face, downhill_of_line,
-};
+use curva_document::annotation::{Annotation, SlopeMark, SlopeUnit, downhill_on};
 use curva_document::tie::{Place, Tie};
-use curva_document::{Document, FacePick, Shape};
-use curva_kernel::{Curve, Point};
+use curva_document::{Document, FacePick};
+use curva_kernel::Point;
 
 const PERCENT: &str = "Percent";
 const DEGREES: &str = "Degrees";
@@ -76,15 +74,21 @@ impl Slope {
     /// Places a mark at `at`, reading the slope from the picked face, or else from the line
     /// `at` snapped to.
     fn place(&mut self, doc: &mut Document, at: Point) -> Step {
+        // A face picked is tied as a face (its number, `Place::Face`); a line snapped to is tied as
+        // the line's own place. Both are read again when their object changes.
         let tie = match self.face {
-            Some(_) => None,
+            Some((object, face)) => Some(Tie {
+                object,
+                part: Some(face),
+                place: Place::Face,
+                at,
+            }),
             None => doc.pick_tie_at(at),
         };
-        let down = match (self.face, tie) {
-            (Some((object, face)), _) => face_downhill(doc, object, face, at),
-            (None, Some(tie)) => line_downhill(doc, &tie),
-            (None, None) => None,
-        };
+        let down = tie.and_then(|tie| {
+            let object = doc.state().object(tie.object)?;
+            downhill_on(&object.shape, &tie, at)
+        });
         let Some(down) = down else {
             return Step::Failed(Message::new("error.slopemark.none"));
         };
@@ -100,44 +104,6 @@ impl Slope {
         self.face = None;
         self.asking = Asking::Face;
         self.ask()
-    }
-}
-
-/// The downhill direction of the face `face` of object `object`, near the point `near`.
-fn face_downhill(doc: &Document, object: u64, face: usize, near: Point) -> Option<Point> {
-    let shape = &doc.state().objects.iter().find(|o| o.id == object)?.shape;
-    let Shape::Body(body) = shape else {
-        return None;
-    };
-    let normal = body.face_normal_near(face, near).ok()?;
-    downhill_of_face(normal)
-}
-
-/// The downhill direction of the line a point is tied to, if the tied part is a straight piece.
-fn line_downhill(doc: &Document, tie: &Tie) -> Option<Point> {
-    let object = doc.state().objects.iter().find(|o| o.id == tie.object)?;
-    let Shape::Curve(curve) = &object.shape else {
-        return None;
-    };
-    let (a, b) = line_ends(curve, tie.place)?;
-    downhill_of_line(a, b)
-}
-
-/// The two ends of the straight piece of `curve` a place is on: a line, or the segment of a
-/// polyline that the place names.
-fn line_ends(curve: &Curve, place: Place) -> Option<(Point, Point)> {
-    match curve {
-        Curve::Line { start, end } => Some((*start, *end)),
-        Curve::Polyline { points, .. } => {
-            let segment = match place {
-                Place::SegmentMid(i) => i,
-                Place::Corner(i) if i + 1 < points.len() => i,
-                Place::Corner(i) => i.checked_sub(1)?,
-                _ => return None,
-            };
-            Some((*points.get(segment)?, *points.get(segment + 1)?))
-        }
-        _ => None,
     }
 }
 
@@ -170,5 +136,124 @@ impl Command for Slope {
             Some(Answer::Empty) if self.asking == Asking::Point && self.placed > 0 => self.done(),
             Some(_) => unexpected(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Slope;
+    use crate::{Answer, Command};
+    use curva_document::annotation::{Annotation, SlopeMark};
+    use curva_document::tie::{Place, Tie};
+    use curva_document::{Document, Shape};
+    use curva_kernel::{Body, Curve, Point, Similarity};
+
+    /// The slope marks in `doc`, in the order they were made.
+    fn marks(doc: &Document) -> Vec<SlopeMark> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Slope(mark)) => Some(mark.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The only slope mark in `doc`.
+    fn one_mark(doc: &Document) -> SlopeMark {
+        let mut all = marks(doc);
+        assert_eq!(all.len(), 1);
+        all.remove(0)
+    }
+
+    fn close(a: Point, b: Point) -> bool {
+        (0..3).all(|k| (a[k] - b[k]).abs() < 1e-6)
+    }
+
+    #[test]
+    fn a_mark_on_a_face_is_tied_to_the_face_and_follows_the_body() {
+        let mut doc = Document::default();
+        // A box of 10 units turned 30 degrees about the y axis. Its top face leans with a normal of
+        // (sin 30, 0, cos 30), so its rise over run is tan 30 = 0.57735: 57.7 %.
+        let turn = Similarity::rotation([0.0; 3], [0.0, 1.0, 0.0], 30f64.to_radians());
+        let body = doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap().mapped(&turn));
+        let Shape::Body(solid) = &doc.state().objects[0].shape else {
+            panic!("not a body");
+        };
+        // The top is the face whose normal leans most upwards: its z is cos 30, the sides' 0.5.
+        let faces = solid.face_surfaces().unwrap().len();
+        let top = (0..faces)
+            .max_by(|a, b| {
+                let up = |f| {
+                    solid
+                        .face_normal_near(f, [5.0; 3])
+                        .map_or(f64::MIN, |n| n[2])
+                };
+                up(*a).total_cmp(&up(*b))
+            })
+            .unwrap();
+        let at = solid.face_closest_point(top, [5.0; 3]).unwrap();
+
+        let mut slope = Slope::default();
+        let _ = slope.step(&mut doc, None);
+        let _ = slope.step(&mut doc, Some(Answer::Faces(vec![(body, top)])));
+        let _ = slope.step(&mut doc, Some(Answer::Point(at)));
+        let mark = one_mark(&doc);
+        assert_eq!(mark.text(), "57.7 %");
+        assert!(close(mark.point, at));
+        let ties = doc.ties_of(doc.state().objects[1].id);
+        assert!(ties[0].is_some_and(|t| t.object == body && t.place == Place::Face));
+
+        // Moved 20 units along x: the mark moves with the face, and reads the same slope.
+        doc.translate(&[body], [20.0, 0.0, 0.0]);
+        doc.refresh_history();
+        let mark = one_mark(&doc);
+        assert!(close(mark.point, [at[0] + 20.0, at[1], at[2]]));
+        assert_eq!(mark.text(), "57.7 %");
+
+        // Deleted: the mark stays where it was, untied.
+        doc.remove(&[body]);
+        doc.refresh_history();
+        let mark = one_mark(&doc);
+        assert!(close(mark.point, [at[0] + 20.0, at[1], at[2]]));
+    }
+
+    #[test]
+    fn a_mark_on_a_line_is_tied_to_it_and_reads_the_line_again_when_it_changes() {
+        let mut doc = Document::default();
+        // From (0,0,0) to (10,0,1): rise 1 over run 10, so 10 %.
+        let line = doc.add(Curve::Line {
+            start: [0.0, 0.0, 0.0],
+            end: [10.0, 0.0, 1.0],
+        });
+        let at = [5.0, 0.0, 0.5];
+        doc.set_pick_tie(Some(Tie {
+            object: line,
+            part: None,
+            place: Place::Mid,
+            at,
+        }));
+        let mut slope = Slope::default();
+        let _ = slope.step(&mut doc, None);
+        let _ = slope.step(&mut doc, Some(Answer::Empty));
+        let _ = slope.step(&mut doc, Some(Answer::Point(at)));
+        doc.set_pick_tie(None);
+        let mark = one_mark(&doc);
+        assert_eq!(mark.text(), "10 %");
+
+        // The line is made steeper, to (10,0,2): rise 2 over run 10, so 20 %. The mark's point
+        // moves to the new middle of the line, and the mark reads the new slope.
+        doc.replace_shape(
+            line,
+            Shape::Curve(Curve::Line {
+                start: [0.0, 0.0, 0.0],
+                end: [10.0, 0.0, 2.0],
+            }),
+        );
+        doc.refresh_history();
+        let mark = one_mark(&doc);
+        assert!(close(mark.point, [5.0, 0.0, 1.0]));
+        assert_eq!(mark.text(), "20 %");
     }
 }
