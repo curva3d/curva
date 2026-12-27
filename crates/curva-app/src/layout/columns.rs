@@ -63,10 +63,16 @@ impl Column {
     /// What it is called in a check.
     pub fn name(self) -> &'static str {
         match self {
+            Self::Name => "Name",
+            Self::InDetail => "In detail",
             Self::On => "On",
+            Self::Lock => "Lock",
+            Self::Colour => "Colour",
+            Self::Linetype => "Linetype",
             Self::PrintColour => "Print colour",
+            Self::PrintWidth => "Print width",
+            Self::SectionStyle => "Section style",
             Self::InNewDetails => "New detail on",
-            _ => "",
         }
     }
 

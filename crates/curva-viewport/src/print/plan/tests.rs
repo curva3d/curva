@@ -1519,6 +1519,7 @@ fn parts_with_every_field() -> Parts {
         lines: vec![line(2.0)],
         below: Vec::new(),
         above: Vec::new(),
+        above_choice: AboveChoice::ByStyle,
         texts: vec![Text {
             columns: Vec::new(),
             heading_rows: 0,

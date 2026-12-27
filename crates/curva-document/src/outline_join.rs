@@ -129,24 +129,116 @@ pub fn union_loops(
     }
     let pieces = cut_pieces(curves);
     let edges = boundary_edges(&pieces, &inside_any, nudge_of(&rings), (origin, x, y));
-    // Two walls that overlap share their outer faces: the same piece comes twice, a hair apart.
-    // Each piece is kept once, or its joins would not close.
-    let key = |p: &Point| ((p[0] * 1e6).round() as i64, (p[1] * 1e6).round() as i64);
+    join_all(&split_edges(&dedupe(edges))).map_err(|_| RegionError::Join)
+}
+
+/// Each piece once. Two walls that overlap share their outer faces, so the same piece comes twice,
+/// a hair apart; kept twice, the joins would not close.
+fn dedupe(edges: Vec<Curve>) -> Vec<Curve> {
     let mut seen = std::collections::HashSet::new();
-    let edges: Vec<Curve> = edges
+    edges
         .into_iter()
         .filter(|e| match e.sample() {
-            Ok(pts) => match (pts.first(), pts.last()) {
-                (Some(a), Some(b)) => {
-                    let (ka, kb) = (key(a), key(b));
-                    seen.insert(if ka <= kb { (ka, kb) } else { (kb, ka) })
-                }
-                _ => true,
-            },
-            Err(_) => true,
+            // Only a straight segment is a copy of another by its ends. A longer piece's first and
+            // last points do not tell it apart from a segment, so it is always kept.
+            Ok(pts) if pts.len() == 2 => {
+                let (ka, kb) = (key(pts[0]), key(pts[1]));
+                seen.insert(if ka <= kb { (ka, kb) } else { (kb, ka) })
+            }
+            _ => true,
+        })
+        .collect()
+}
+
+/// The outline of the face of the flat closed `curves` that holds `pick`: its outer outline, and
+/// the holes in it. The face is the set of points inside exactly the curves `pick` is inside, so
+/// a curve that the others do not reach splits nothing.
+///
+/// # Errors
+///
+/// `Outside` when `pick` is inside no curve; `Join` when the boundary does not close.
+pub fn region_of(
+    curves: &[Curve],
+    pick: Point,
+    [x, y]: [Point; 2],
+) -> Result<Vec<Curve>, RegionError> {
+    let rings: Vec<Vec<[f64; 2]>> = curves
+        .iter()
+        .map(|c| {
+            c.sample()
+                .map(|points| points.iter().map(|p| flat(*p, pick, x, y)).collect())
+                .unwrap_or_default()
         })
         .collect();
-    join_all(&split_edges(&edges)).map_err(|_| RegionError::Join)
+    let signature =
+        |p: [f64; 2]| -> Vec<bool> { rings.iter().map(|r| inside_ring(p, r)).collect() };
+    let at = [0.0, 0.0];
+    let wanted = signature(at);
+    if !wanted.iter().any(|inside| *inside) {
+        return Err(RegionError::Outside);
+    }
+    let held = |p: [f64; 2]| signature(p) == wanted;
+    let edges = boundary_edges(&cut_pieces(curves), &held, nudge_of(&rings), (pick, x, y));
+    // Two curves that touch share an edge, which comes twice: compared segment by segment, the
+    // copies are found, where a whole piece that holds one would hide it.
+    let segments: Vec<Curve> = edges
+        .iter()
+        .filter_map(|e| e.sample().ok())
+        .flat_map(|pts| {
+            pts.windows(2)
+                .filter_map(|w| Curve::line(w[0], w[1]).ok())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let joined = join_all(&split_edges(&dedupe(segments))).map_err(|_| RegionError::Join)?;
+    Ok(keep_around(joined, at, (pick, x, y)))
+}
+
+/// The outline that holds the flat point `at`, with the holes in it: of the outlines that hold
+/// `at`, the smallest, and the outlines whose smallest enclosing outline is that one.
+fn keep_around(
+    joined: Vec<Curve>,
+    at: [f64; 2],
+    (origin, x, y): (Point, Point, Point),
+) -> Vec<Curve> {
+    let rings: Vec<Vec<[f64; 2]>> = joined
+        .iter()
+        .map(|c| {
+            c.sample()
+                .unwrap_or_default()
+                .iter()
+                .map(|p| flat(*p, origin, x, y))
+                .collect()
+        })
+        .collect();
+    let area = |ring: &[[f64; 2]]| {
+        let (lo, hi) = ring
+            .iter()
+            .fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), p| {
+                (
+                    [lo[0].min(p[0]), lo[1].min(p[1])],
+                    [hi[0].max(p[0]), hi[1].max(p[1])],
+                )
+            });
+        (hi[0] - lo[0]) * (hi[1] - lo[1])
+    };
+    // The smallest outline holding `point`, other than `skip`.
+    let smallest_around = |point: [f64; 2], skip: usize| {
+        (0..rings.len())
+            .filter(|&j| j != skip && !rings[j].is_empty() && inside_ring(point, &rings[j]))
+            .min_by(|&a, &b| area(&rings[a]).total_cmp(&area(&rings[b])))
+    };
+    let Some(outer) = smallest_around(at, usize::MAX) else {
+        return Vec::new();
+    };
+    joined
+        .into_iter()
+        .enumerate()
+        .filter(|&(i, _)| {
+            i == outer || (!rings[i].is_empty() && smallest_around(rings[i][0], i) == Some(outer))
+        })
+        .map(|(_, c)| c)
+        .collect()
 }
 
 /// Two points closer than this are the same point, in the drawing's units.

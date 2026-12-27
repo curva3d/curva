@@ -102,13 +102,12 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         if self.values.is_empty() {
             self.plane = Some(doc.work_plane());
         }
-        if let (Some(Value::Number(n)), Some((name, _))) = (
-            Some(&value),
-            self.steps(doc)
-                .get(self.values.len())
-                .and_then(|s| s.remembered),
-        ) {
-            doc.remember(&key(R::NAME, name), *n);
+        let remembered = self
+            .steps(doc)
+            .get(self.values.len())
+            .and_then(|s| s.remembered.map(|(name, _)| (name, s.remembered_is_length)));
+        if let (Value::Number(n), Some((name, length))) = (&value, remembered) {
+            keep_number(doc, &key(R::NAME, name), *n, length);
         }
         let settings = self.snapshot(doc);
         self.values.push(value);

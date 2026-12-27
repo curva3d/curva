@@ -61,6 +61,7 @@ impl<R: Recipe> RecipeCommand<R> {
                         )
                     }
                     OptionKind::Number(_)
+                    | OptionKind::Area(_)
                     | OptionKind::Whole { .. }
                     | OptionKind::Distance { .. }
                     | OptionKind::SignedDistance { .. }
