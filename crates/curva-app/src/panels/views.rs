@@ -166,6 +166,7 @@ impl Curva {
             {
                 self.delete_view_named(&current);
             }
+            self.lock_button(ui, id, &current);
         });
         if picked {
             ui_kit::chosen_wash(ui.painter(), row.response.rect);
@@ -211,6 +212,21 @@ impl Curva {
                 let hint = self.text.render(&Message::new("ui.views.not_placed"));
                 response.on_hover_text(hint);
             }
+        }
+    }
+
+    /// Locks or unlocks a view, as one undo step. A locked view is marked; the viewport does not hold it still yet.
+    fn lock_button(&mut self, ui: &mut egui::Ui, id: u64, current: &str) {
+        let locked = self.doc.view_by_id(id).is_some_and(|view| view.locked);
+        let key = if locked {
+            "ui.views.unlock"
+        } else {
+            "ui.views.lock"
+        };
+        if ui.button(self.text.render(&Message::new(key))).clicked() {
+            self.undoable(|doc| {
+                doc.set_view_locked(current, !locked);
+            });
         }
     }
 

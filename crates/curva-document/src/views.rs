@@ -220,6 +220,21 @@ impl Document {
 
     /// Renames a saved view. False if there was none called `old`, or `new` is another one's
     /// name (#776).
+    /// Marks the view called `name` locked or unlocked. Returns whether there is such a view.
+    pub fn set_view_locked(&mut self, name: &str, locked: bool) -> bool {
+        match self
+            .views
+            .iter_mut()
+            .find(|v| v.name.eq_ignore_ascii_case(name))
+        {
+            Some(view) => {
+                view.locked = locked;
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn rename_view(&mut self, old: &str, new: &str) -> bool {
         let taken = self
             .views
