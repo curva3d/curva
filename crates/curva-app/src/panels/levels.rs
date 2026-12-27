@@ -111,6 +111,8 @@ impl Curva {
                 }
                 Change::Height(id, height) => {
                     doc.set_level_elevation(id, height);
+                    // The walls on the level below take their height from this one.
+                    curva_architecture::wall_openings::warn_all_taller_openings(doc);
                 }
                 Change::Delete(id) => {
                     doc.remove_level(id);

@@ -566,6 +566,7 @@ fn set_wall_height(doc: &mut Document, id: u64, mm: f64, _near: usize) -> bool {
         wall.values
             .insert("unconnected_height".to_owned(), json!(mm / 1000.0));
     });
+    curva_architecture::wall_openings::warn_taller_openings(doc, &[id]);
     true
 }
 

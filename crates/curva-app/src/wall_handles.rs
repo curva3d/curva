@@ -289,6 +289,7 @@ fn height_grip(
             wall.values
                 .insert("unconnected_height".to_owned(), json!(metres));
         });
+        curva_architecture::wall_openings::warn_taller_openings(doc, &[grip.wall]);
     }
     if grip.dragging {
         height_label(painter, grip.centre, grip.shown_mm, grip.colour);

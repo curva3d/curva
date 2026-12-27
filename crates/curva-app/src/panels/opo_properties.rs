@@ -461,6 +461,9 @@ impl Curva {
             }
             store(&mut object.values, &name, value, &default);
         });
+        if name == "unconnected_height" {
+            curva_architecture::wall_openings::warn_taller_openings(&self.doc, &[id]);
+        }
     }
 
     /// A wall's layers, each with its thickness. Returns the whole list when one of

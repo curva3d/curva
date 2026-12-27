@@ -12,6 +12,28 @@ fn opening_height(opening: &OpoObject) -> Option<f64> {
         .find_map(|key| opening.values.get(*key).and_then(serde_json::Value::as_f64))
 }
 
+/// The height a wall is built to, in metres: its own `unconnected_height`, or, when it reaches the
+/// level above, the height its level gives it (taken from the level's elevation as its base).
+fn effective_height(doc: &Document, object: &OpoObject) -> Option<f64> {
+    if let Some(level) = object.level.filter(|level| level.reaches_above) {
+        let levels = &doc.state().levels;
+        let unit = doc.state().unit.millimetres();
+        let base = levels.get(level.id)?.elevation * unit;
+        let values =
+            crate::levels::values_on_level(levels, unit, Some(level), &object.values, base);
+        if let Some(height) = values
+            .get("unconnected_height")
+            .and_then(serde_json::Value::as_f64)
+        {
+            return Some(height);
+        }
+    }
+    object
+        .values
+        .get("unconnected_height")
+        .and_then(serde_json::Value::as_f64)
+}
+
 /// How many openings `wall` hosts are taller than the wall's height, in metres. Zero for an
 /// object that is not a wall, or a wall with no height of its own.
 #[must_use]
@@ -22,11 +44,7 @@ pub fn taller_openings(doc: &Document, wall: u64) -> usize {
     if object.opo_type != WALL_TYPE {
         return 0;
     }
-    let Some(height) = object
-        .values
-        .get("unconnected_height")
-        .and_then(serde_json::Value::as_f64)
-    else {
+    let Some(height) = effective_height(doc, object) else {
         return 0;
     };
     doc.hosted_by(wall)
@@ -34,6 +52,34 @@ pub fn taller_openings(doc: &Document, wall: u64) -> usize {
         .filter_map(|id| doc.opo_object(id))
         .filter(|opening| opening_height(opening).is_some_and(|h| h > height))
         .count()
+}
+
+/// The one check after a wall's height changes, whichever command, dialog or panel changed it:
+/// counts the openings the walls host that are taller than them, and says so once to the user
+/// when there are any. Returns the count; nothing is changed.
+pub fn warn_taller_openings(doc: &Document, walls: &[u64]) -> usize {
+    let count: usize = walls.iter().map(|wall| taller_openings(doc, *wall)).sum();
+    if count > 0 {
+        curva_document::log_file::say(
+            "ui.openings_taller",
+            vec![count.to_string()],
+            &format!("{count} hosted openings are taller than their wall"),
+        );
+    }
+    count
+}
+
+/// The same check over every wall in the document, for a change that can move any wall's height,
+/// such as a level's elevation. Returns the count of taller openings; says it once when any.
+pub fn warn_all_taller_openings(doc: &Document) -> usize {
+    let walls: Vec<u64> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| matches!(&o.shape, curva_document::Shape::Opo(x) if x.opo_type == WALL_TYPE))
+        .map(|o| o.id)
+        .collect();
+    warn_taller_openings(doc, &walls)
 }
 
 #[cfg(test)]
