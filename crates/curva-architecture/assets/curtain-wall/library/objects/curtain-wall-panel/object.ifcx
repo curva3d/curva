@@ -1,0 +1,508 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/curtain-wall-panel/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.1.0",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "b27d0d0c-ba03-5832-b64e-4f96489f065f",
+      "children": {
+        "Model_glass_1": "9c0de879-bd34-5a5b-b013-ea0759cefd8a",
+        "Plan_cut_1": "a78b71ce-5d55-5bae-9651-5512ff5387b5",
+        "Plan_projected": "a28816b6-78d5-587e-9674-b2c693de5319"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcPlate",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcPlate"
+        },
+        "bsi::ifc::prop::Name": "Curtain wall panel",
+        "bsi::ifc::prop::TypeName": "Curtain wall panel",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/curtain-wall-panel",
+          "name": "Curtain wall panel",
+          "version": "0.1.0",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "A curtain wall infill panel for one grid cell (a rectangle, or a polygon of any number of corners at a sloping edge): an insulating glass unit (vision) or opaque glass with an insulated back panel (spandrel). Fills the panel interface. Defaults are illustrative design values.",
+          "tags": [
+            "curtain wall",
+            "panel",
+            "glazing",
+            "component"
+          ],
+          "references": [
+            {
+              "role": "IFC parameters",
+              "name": "IFC 4.3 ADD2 IfcPlate, IfcPlateTypeEnum and its property and quantity set templates",
+              "used": "Class and the CURTAIN_PANEL predefined type.",
+              "license": "buildingSMART",
+              "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcPlate"
+            }
+          ]
+        },
+        "opo::parameters": [
+          {
+            "name": "kind",
+            "type": "choice",
+            "default": "vision",
+            "label": "Panel",
+            "group": "Panel",
+            "options": [
+              "vision",
+              "spandrel"
+            ],
+            "option_labels": {
+              "vision": "Vision (insulating glass unit)",
+              "spandrel": "Spandrel (opaque glass with an insulated back panel)"
+            }
+          },
+          {
+            "name": "glass_thickness",
+            "type": "length",
+            "default": 0.032,
+            "label": "Glass unit thickness",
+            "group": "Panel",
+            "limits": {
+              "min": 0.006,
+              "max": 0.08
+            }
+          },
+          {
+            "name": "back_panel_thickness",
+            "type": "length",
+            "default": 0.1,
+            "label": "Insulated back panel",
+            "group": "Panel",
+            "visible": "kind = \"spandrel\"",
+            "limits": {
+              "min": 0.02,
+              "max": 0.3
+            }
+          },
+          {
+            "name": "back_panel_gap",
+            "type": "length",
+            "default": 0.02,
+            "label": "Gap behind the glass",
+            "group": "Panel",
+            "visible": "kind = \"spandrel\"",
+            "limits": {
+              "min": 0.0,
+              "max": 0.1
+            }
+          },
+          {
+            "name": "glass_material",
+            "type": "material",
+            "default": "glass",
+            "label": "Glass",
+            "group": "Material",
+            "options": "materials"
+          },
+          {
+            "name": "glass_shift",
+            "type": "length",
+            "default": 0.0,
+            "label": "Glass centre in front of the grid line",
+            "group": "Placement",
+            "limits": {
+              "min": -0.5,
+              "max": 0.5
+            },
+            "description": "Passed by the curtain wall from where its drawn line sits on the glass (outer face, centre or inner face) and its offset; the panel moves with the glass."
+          },
+          {
+            "name": "back_material",
+            "type": "material",
+            "default": "mineral_wool",
+            "label": "Back panel",
+            "group": "Material",
+            "options": "materials",
+            "visible": "kind = \"spandrel\""
+          }
+        ],
+        "opo::slots": [
+          {
+            "name": "outline",
+            "type": "polyline3",
+            "default": [[0.0, 0.0, 0.0], [1.5, 0.0, 0.0], [1.5, 0.0, 2.4], [0.0, 0.0, 2.4]],
+            "description": "Panel outline, counter-clockwise from the front (panel interface: the cell inset by half the frame widths)."
+          },
+          {
+            "name": "normal",
+            "type": "point",
+            "default": [0.0, -1.0, 0.0],
+            "description": "Front of the façade (panel interface)."
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "edge1",
+              "expr": "for k in 1..3 return outline[2][k] - outline[1][k]"
+            },
+            {
+              "name": "edge1_length",
+              "expr": "sqrt(edge1[1] * edge1[1] + edge1[2] * edge1[2] + edge1[3] * edge1[3])"
+            },
+            {
+              "name": "flat_length",
+              "expr": "sqrt(normal[1] * normal[1] + normal[2] * normal[2])"
+            },
+            {
+              "name": "across",
+              "expr": "if flat_length < 0.001 then (for k in 1..3 return edge1[k] / edge1_length) else [-normal[2] / flat_length, normal[1] / flat_length, 0]",
+              "note": "The cell's x axis: horizontal in the plane of the panel (the first edge of a horizontal panel)."
+            },
+            {
+              "name": "vert",
+              "expr": "[normal[2] * across[3] - normal[3] * across[2], normal[3] * across[1] - normal[1] * across[3], normal[1] * across[2] - normal[2] * across[1]]"
+            },
+            {
+              "name": "us",
+              "expr": "for p in outline return p[1] * across[1] + p[2] * across[2] + p[3] * across[3]"
+            },
+            {
+              "name": "vs",
+              "expr": "for p in outline return p[1] * vert[1] + p[2] * vert[2] + p[3] * vert[3]"
+            },
+            {
+              "name": "width",
+              "expr": "max(us) - min(us)",
+              "note": "Extent of the outline along the cell's x axis, as the cell reports it (any number of corners)."
+            },
+            {
+              "name": "height",
+              "expr": "max(vs) - min(vs)",
+              "note": "Extent of the outline up the panel."
+            },
+            {
+              "name": "corners",
+              "expr": "count(outline)"
+            },
+            {
+              "name": "thickness",
+              "expr": "glass_thickness",
+              "note": "Reported to the curtain wall (panel interface)."
+            },
+            {
+              "name": "offset",
+              "expr": "glass_shift + glass_thickness / 2",
+              "note": "Reported: from the grid line to the front face."
+            },
+            {
+              "name": "rear",
+              "expr": "glass_thickness / 2 + (if kind = \"spandrel\" then back_panel_gap + back_panel_thickness else 0)",
+              "note": "Reported: how far the panel reaches behind the centre of the glass (the back panel of a spandrel included)."
+            },
+            {
+              "name": "area",
+              "expr": "abs(sum(for k in 1..count(outline) return us[k] * vs[if k = count(outline) then 1 else k + 1] - us[if k = count(outline) then 1 else k + 1] * vs[k])) / 2",
+              "note": "Area of the outline (a polygon of any number of corners)."
+            }
+          ],
+          "checks": [
+            {
+              "id": "outline_is_a_polygon",
+              "expr": "corners >= 3",
+              "severity": "error",
+              "message": "The panel outline needs at least three corners (the frames may be wider than the cell)."
+            },
+            {
+              "id": "size_positive",
+              "expr": "width > 0.01 and height > 0.01",
+              "severity": "error",
+              "message": "The panel outline is too small (the frames are wider than the cell)."
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "glass",
+            "op": "loft",
+            "args": {
+              "sections": "[for p in outline return [p[1] + normal[1] * (glass_shift + glass_thickness / 2), p[2] + normal[2] * (glass_shift + glass_thickness / 2), p[3] + normal[3] * (glass_shift + glass_thickness / 2)], for p in outline return [p[1] + normal[1] * (glass_shift - glass_thickness / 2), p[2] + normal[2] * (glass_shift - glass_thickness / 2), p[3] + normal[3] * (glass_shift - glass_thickness / 2)]]"
+            },
+            "note": "The outline (any number of corners) pulled through the thickness of the glass."
+          },
+          {
+            "id": "back",
+            "op": "loft",
+            "when": "kind = \"spandrel\"",
+            "args": {
+              "sections": "[for p in outline return [p[1] + normal[1] * (glass_shift - glass_thickness / 2 - back_panel_gap), p[2] + normal[2] * (glass_shift - glass_thickness / 2 - back_panel_gap), p[3] + normal[3] * (glass_shift - glass_thickness / 2 - back_panel_gap)], for p in outline return [p[1] + normal[1] * (glass_shift - glass_thickness / 2 - back_panel_gap - back_panel_thickness), p[2] + normal[2] * (glass_shift - glass_thickness / 2 - back_panel_gap - back_panel_thickness), p[3] + normal[3] * (glass_shift - glass_thickness / 2 - back_panel_gap - back_panel_thickness)]]"
+            }
+          },
+          {
+            "id": "plan_glass",
+            "op": "line",
+            "plane": "xy",
+            "args": {
+              "start": "[outline[1][1] + normal[1] * glass_shift, outline[1][2] + normal[2] * glass_shift]",
+              "end": "[outline[2][1] + normal[1] * glass_shift, outline[2][2] + normal[2] * glass_shift]"
+            }
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "glass",
+                "material": "glass_material",
+                "part": "Glazing"
+              },
+              {
+                "geometry": "back",
+                "material": "back_material",
+                "part": "Back panel"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "glass",
+                "material": "glass_material",
+                "part": "Glazing"
+              },
+              {
+                "geometry": "back",
+                "material": "back_material",
+                "part": "Back panel"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "glass",
+                "material": "glass_material",
+                "part": "Glazing"
+              },
+              {
+                "geometry": "back",
+                "material": "back_material",
+                "part": "Back panel"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.low",
+              "method": "cut"
+            }
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.medium",
+              "method": "cut_or_project"
+            }
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.high",
+              "method": "cut_or_project"
+            }
+          }
+        ],
+        "opo::materials": {
+          "glass": {
+            "label": "Glass",
+            "category": "glass",
+            "colour": "#cfe3ea",
+            "cut": {
+              "hatch": "solid_light"
+            },
+            "density": 2500,
+            "ifc_name": "Glass"
+          },
+          "mineral_wool": {
+            "label": "Mineral wool insulation",
+            "category": "insulation",
+            "colour": "#e9d27a",
+            "cut": {
+              "hatch": "insulation_soft"
+            },
+            "ifc_name": "Mineral wool insulation"
+          },
+          "sheet_metal": {
+            "label": "Sheet metal, coated",
+            "category": "metal",
+            "colour": "#d9dbde",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "ifc_name": "Sheet metal, coated"
+          },
+          "aluminium": {
+            "label": "Aluminium",
+            "category": "metal",
+            "colour": "#c9ccd0",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "density": 2700,
+            "ifc_name": "Aluminium"
+          }
+        },
+        "opo::hatches": {
+          "solid_light": {
+            "label": "Solid, light grey",
+            "kind": "solid",
+            "colour": "#d4d4d4"
+          },
+          "insulation_soft": {
+            "label": "Insulation, soft (zigzag)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 51.34019174590991,
+                "origin": [0, 0],
+                "offset": [0.001952172, 0.001561738],
+                "dashes": [0.003201562, -0.003201562]
+              },
+              {
+                "angle": -51.34019174590991,
+                "origin": [0.002, 0.0025],
+                "offset": [-0.001952172, 0.001561738],
+                "dashes": [0.003201562, -0.003201562]
+              }
+            ]
+          },
+          "solid_dark": {
+            "label": "Solid, dark",
+            "kind": "solid",
+            "colour": "#3a3a3a"
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcPlate",
+          "predefinedType": "\"CURTAIN_PANEL\"",
+          "parameter_pset": "OPO_Parameters"
+        },
+        "opo::interface": {
+          "name": "panel",
+          "inputs": [
+            "outline",
+            "normal",
+            "insets"
+          ],
+          "reports": [
+            "thickness",
+            "offset",
+            "rear"
+          ]
+        }
+      }
+    },
+    {
+      "path": "9c0de879-bd34-5a5b-b013-ea0759cefd8a",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.0, -0.016, 2.4], [1.5, -0.016, 2.4], [1.5, -0.016, 0.0], [0.0, -0.016, 0.0], [0.0, 0.016, 2.4], [1.5, 0.016, 2.4], [1.5, 0.016, 0.0], [0.0, 0.016, 0.0]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "glass",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "a78b71ce-5d55-5bae-9651-5512ff5387b5",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.0, 0.016000001, 0.0], [0.0, -0.016000001, 0.0], [1.5, -0.016000001, 0.0], [1.5, 0.016000001, 0.0], [0.0, 0.016000001, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut",
+        "bsi::ifc::material": {
+          "code": "glass",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "a28816b6-78d5-587e-9674-b2c693de5319",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.0, -0.016, 0.0], [0.0, 0.016, 0.0], [0.0, -0.016, 0.0], [1.5, -0.016, 0.0], [1.5, -0.016, 0.0], [1.5, 0.016, 0.0], [1.5, 0.016, 0.0], [0.0, 0.016, 0.0]],
+          "curveVertexCounts": [2, 2, 2, 2]
+        },
+        "opo::line_class": "projected"
+      }
+    }
+  ]
+}
