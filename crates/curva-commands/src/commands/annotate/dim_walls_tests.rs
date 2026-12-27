@@ -57,17 +57,18 @@ fn the_south_side_draws_the_overall_length_and_the_openings_row() {
     // The walls row repeats the overall row, so it is left out: one overall dimension and five
     // openings dimensions.
     assert_eq!(dims.len(), 6, "{} dimensions", dims.len());
-    // The outer face of the south wall is at -150; the overall row is 1000 out from it, the
-    // openings row a spacing of 700 further out.
+    // The outer face of the south wall is at -150. The openings row sits at the distance, 1000
+    // out from it, nearest the wall; the walls row (skipped) would be a spacing further out, and
+    // the overall row the spacing after that, so the overall is at -1850.
     let mut overall: Vec<&Dimension> = dims
         .iter()
-        .filter(|d| (d.line[1] + 1150.0).abs() < 1e-6)
+        .filter(|d| (d.line[1] + 1850.0).abs() < 1e-6)
         .collect();
     assert_eq!(overall.len(), 1, "overall row");
     assert!((length(overall.remove(0)) - 8000.0).abs() < 1e-6);
     let mut openings: Vec<f64> = dims
         .iter()
-        .filter(|d| (d.line[1] + 1850.0).abs() < 1e-6)
+        .filter(|d| (d.line[1] + 1150.0).abs() < 1e-6)
         .map(length)
         .collect();
     openings.sort_by(|a, b| a.total_cmp(b));

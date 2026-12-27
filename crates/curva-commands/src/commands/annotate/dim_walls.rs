@@ -329,8 +329,12 @@ fn side_dimensions(doc: &Document, walls: &[u64], side: Side, o: SideOptions) ->
     let rows = dim_walls::chain_rows(&runs, &gaps);
     let kept = kept_rows(rows, o);
     let mut shapes = Vec::new();
+    // The innermost row sits at the distance from the wall, and each row out from it a spacing
+    // further: openings nearest the wall, then the walls, then the overall outermost.
+    let last = kept.len().saturating_sub(1);
     for (k, row) in kept.iter().enumerate() {
-        let across = edge + side.outward() * (o.distance + k as f64 * o.spacing);
+        let step = (last - k) as f64;
+        let across = edge + side.outward() * (o.distance + step * o.spacing);
         for pair in row.windows(2) {
             let (from, to) = (pair[0].at, pair[1].at);
             shapes.push(dimension(
