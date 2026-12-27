@@ -14,27 +14,33 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
 mod bulk_tests;
 
 mod edges;
+pub mod find_text;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
 pub use mesh_picks::{MeshPart, MeshPick};
 mod borrowed;
 mod part_moves;
 pub use part_moves::CornerPick;
+mod drag_steps;
 mod extrude;
 mod extrude_height;
 mod grips;
-mod history;
+pub mod history;
 mod identity;
 mod network;
 mod patch_record;
 mod record_surfaces;
 mod undo_budget;
+mod used_by;
+pub use drag_steps::DragSteps;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod disk;
+mod layer_states;
+mod reading;
 pub use disk::DiskState;
 mod layers;
 mod live;
@@ -51,9 +57,12 @@ pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
 pub mod levels;
+pub mod measure;
+pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+mod opo_fit;
 mod organise;
 pub mod plan;
 pub mod primitive_sizes;
@@ -62,6 +71,7 @@ pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 mod repairs;
 pub mod section;
+pub mod section_line;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
@@ -76,18 +86,20 @@ mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::{
-    ExtrudeOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions,
-    SweepOptions,
+    ExtrudeOptions, HatchOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe,
+    RevolveOptions, SweepOptions,
 };
 pub use network::network_families;
 pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
+mod copying;
 mod groups;
 mod linetype;
 mod object;
 mod snapshot;
 mod state;
 pub use groups::numbered_group_name;
+pub use layer_states::LayerState;
 pub use layers::*;
 pub use linetype::*;
 pub use object::*;
@@ -132,6 +144,12 @@ struct Step {
 /// An open model.
 #[derive(Debug, Default)]
 pub struct Document {
+    /// The objects that could not be read when the file was opened, each named (kind, layer,
+    /// id, and the reason). The first save asks before writing the model again.
+    skipped_on_open: Vec<String>,
+    /// The fields the file has that this Curva does not know, by their path. Kept aside, and
+    /// dropped by the first save unless the user says otherwise.
+    unknown_on_open: Vec<String>,
     state: State,
     selection: BTreeSet<u64>,
     /// Earlier states, each with the selection that came with it, newest last.
@@ -161,6 +179,12 @@ pub struct Document {
     /// For each object made with History: its inputs as they were and the object it made, so a
     /// refresh remakes only what changed since (#912). Not saved, and not part of undo.
     history_made: std::collections::BTreeMap<u64, history::Made>,
+    /// Live results whose remake failed since the app last asked, so it can say so. Not saved.
+    remake_failed: Vec<u64>,
+    /// Live remakes running in the background, applied when they finish. Not saved.
+    pending_remakes: Vec<live::PendingRemake>,
+    /// How long a remake may take on the spot; `None` for [`live::REMAKE_WAIT`]. Not saved.
+    remake_wait: Option<std::time::Duration>,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
@@ -205,6 +229,8 @@ pub struct Document {
     /// Whether this model has just replaced another, as Open does, and the views have not yet been
     /// fitted to it (#479). Not saved, and not part of undo.
     just_opened: bool,
+    /// How many times this model was replaced by another, counting on from the one before it.
+    arrivals: u64,
     /// The views a file just opened was saved with, for the viewports to take up (#479). Not
     /// saved, and not part of undo.
     opened_views: Vec<views::SavedView>,
@@ -409,6 +435,11 @@ impl Document {
         shown
     }
 
+    /// The live results whose remake failed since this was last asked. Each is reported once.
+    pub fn take_remake_failures(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.remake_failed)
+    }
+
     /// Where the undo history stands, for [`Self::squash_undo`].
     #[must_use]
     pub fn undo_mark(&self) -> usize {
@@ -498,6 +529,7 @@ impl Document {
     /// Removes objects by id.
     pub fn remove(&mut self, ids: &[u64]) {
         let ids = id_set(ids);
+        self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
@@ -524,68 +556,6 @@ impl Document {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = object.shape.mapped(change);
                 object.recipe = None;
-            }
-        }
-    }
-
-    /// Adds turned, mirrored or resized copies of objects and returns the new ids.
-    pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.mapped(change))
-    }
-
-    /// Adds moved copies of objects and returns the new ids.
-    pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.translated(by))
-    }
-
-    /// Adds copies of objects, changed by `change`, and gives loft copies their memory (#loft
-    /// memory). Returns the new ids.
-    fn copy_with(&mut self, ids: &[u64], change: impl Fn(&Shape) -> Shape) -> Vec<u64> {
-        let ids = id_set(ids);
-        let copies: Vec<(u64, Shape, u64)> = self
-            .state
-            .objects
-            .iter()
-            .filter(|object| ids.contains(&object.id))
-            .map(|object| (object.id, change(&object.shape), object.layer))
-            .collect();
-        let originals: Vec<u64> = copies.iter().map(|(id, ..)| *id).collect();
-        let new: Vec<u64> = copies
-            .into_iter()
-            .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
-            .collect();
-        self.copy_memory(&originals, &new, &change);
-        self.copy_details(&originals, &new);
-        new
-    }
-
-    /// Gives each copy what its original has that the copy does not get from its shape: name,
-    /// colour, line type, print width and user text. A door or window copied with its wall is
-    /// hosted by the copy of that wall; one copied alone stays in the wall it was in.
-    fn copy_details(&mut self, originals: &[u64], copies: &[u64]) {
-        let pairs: Vec<(u64, u64)> = originals
-            .iter()
-            .copied()
-            .zip(copies.iter().copied())
-            .collect();
-        for &(original, copy) in &pairs {
-            let Some(source) = self.state.object(original).cloned() else {
-                continue;
-            };
-            let Some(object) = self.state.object_mut(copy) else {
-                continue;
-            };
-            let object = std::sync::Arc::make_mut(object);
-            object.name.clone_from(&source.name);
-            object.colour = source.colour;
-            object.linetype = source.linetype;
-            object.print_width = source.print_width;
-            object.user_text.clone_from(&source.user_text);
-            if let Shape::Opo(opo) = &mut object.shape
-                && let Some(host) = opo.host.as_mut()
-                && let Some((_, wall)) = pairs.iter().find(|(old, _)| *old == host.wall)
-            {
-                host.wall = *wall;
             }
         }
     }
@@ -701,9 +671,13 @@ impl Document {
 
     /// Writes the document to a file and remembers the location.
     pub fn save(&mut self, path: &Path) -> Result<(), FileError> {
+        // A live remake still running gets a moment to finish; otherwise its last good shape is saved.
+        self.finish_remakes_for_save();
         self.write_copy(path)?;
         self.path = Some(path.to_owned());
         self.disk = disk::Stamp::of_file(path);
+        self.skipped_on_open.clear();
+        self.unknown_on_open.clear();
         self.mark_saved();
         Ok(())
     }
@@ -746,6 +720,26 @@ impl Document {
         result
     }
 
+    /// The objects that were left out when this model was opened, each named by its kind, layer,
+    /// id and the reason. Empty for a model read whole, and once it has been saved.
+    #[must_use]
+    pub fn skipped_on_open(&self) -> &[String] {
+        &self.skipped_on_open
+    }
+
+    /// The fields in the file that this Curva does not know, by their path, as read on opening.
+    #[must_use]
+    pub fn unknown_on_open(&self) -> &[String] {
+        &self.unknown_on_open
+    }
+
+    /// Whether a save would drop something the file had: an object left out, or a field this
+    /// Curva does not know.
+    #[must_use]
+    pub fn left_out_on_open(&self) -> bool {
+        !self.skipped_on_open.is_empty() || !self.unknown_on_open.is_empty()
+    }
+
     /// Reads a document from a file. The undo history starts empty.
     pub fn open(path: &Path) -> Result<Self, FileError> {
         let failed = |e: &dyn std::fmt::Display| FileError(e.to_string());
@@ -770,8 +764,10 @@ impl Document {
             )));
         }
         crate::migrate::upgrade(&mut file).map_err(FileError)?;
-        let contents: FileContents = serde_json::from_value(file).map_err(|e| failed(&e))?;
+        let (contents, skipped_on_open, unknown_on_open) = reading::read_contents(&mut file)?;
         let mut doc = Self {
+            skipped_on_open,
+            unknown_on_open,
             state: contents.state,
             views: contents.views,
             cplanes: contents.cplanes,
@@ -783,6 +779,8 @@ impl Document {
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
         doc.refresh_opo();
+        // A result whose inputs changed after its last remake (or was saved out of date) is remade here.
+        doc.refresh_live();
         Ok(doc)
     }
 }
