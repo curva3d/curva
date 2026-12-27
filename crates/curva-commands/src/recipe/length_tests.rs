@@ -80,6 +80,56 @@ fn a_length_survives_a_unit_change_and_back() {
     assert_eq!(lengths(&doc).number("Length"), 3000.0);
 }
 
+/// A recipe with one area option, `Area`, in the model's unit squared.
+#[derive(Default)]
+struct Areas;
+
+impl Recipe for Areas {
+    const NAME: &'static str = "areastest";
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::area("Area", 1.0)];
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        Vec::new()
+    }
+
+    fn make(&self, _cx: &Context<'_>) -> Result<Made, Message> {
+        Ok(Made::default())
+    }
+}
+
+fn areas(doc: &Document) -> Context<'_> {
+    Context {
+        doc,
+        values: &[],
+        mode: None,
+        command: Areas::NAME,
+        options: Areas::OPTIONS,
+        settings: &[],
+        plane: None,
+        held: None,
+        previewing: false,
+        answered: 0,
+        cursor: None,
+        set_aside: &[],
+        flipped: &[],
+        default_number: |_, _, _| None,
+    }
+}
+
+#[test]
+fn an_area_typed_in_metres_is_kept_in_square_millimetres_and_offered_in_metres() {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Metres, false);
+    // 2 m² typed in a metre model: 2 × 1000 × 1000 = 2 000 000 mm² kept.
+    keep_for(&mut doc, "areastest.area", 2.0, &OptionKind::Area(1.0));
+    assert_eq!(doc.remembered("areastest.area"), Some(2_000_000.0));
+    // Offered again in the metre model: 2 000 000 / (1000 × 1000) = 2.0 m².
+    assert_eq!(areas(&doc).number("Area"), 2.0);
+    // In a millimetre model the same kept value is 2 000 000 mm².
+    doc.set_unit(Unit::Millimetres, false);
+    assert_eq!(areas(&doc).number("Area"), 2_000_000.0);
+}
+
 #[test]
 fn a_number_that_is_not_a_length_is_kept_as_it_is() {
     let mut doc = Document::default();

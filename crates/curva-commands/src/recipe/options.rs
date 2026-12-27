@@ -14,6 +14,9 @@ pub enum OptionKind {
     ThisRun(bool),
     /// A number, typed after choosing it; remembered between runs.
     Number(f64),
+    /// An area, typed after choosing it in the model's unit squared; remembered between runs in
+    /// square millimetres, as a length is kept in millimetres (see `Document::remember_area`).
+    Area(f64),
     /// A whole number from `low` to `high`, typed after choosing it, such as a curve's degree;
     /// remembered between runs.
     Whole {
@@ -183,6 +186,16 @@ impl OptionDef {
         Self {
             name,
             kind: OptionKind::Number(default),
+            per: None,
+        }
+    }
+
+    /// An area option, in the model's unit squared, remembered in square millimetres.
+    #[must_use]
+    pub const fn area(name: &'static str, default: f64) -> Self {
+        Self {
+            name,
+            kind: OptionKind::Area(default),
             per: None,
         }
     }

@@ -76,6 +76,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     Some((def.name, if yes { "Yes" } else { "No" }.to_owned()))
                 }
                 OptionKind::Number(_)
+                | OptionKind::Area(_)
                 | OptionKind::Whole { .. }
                 | OptionKind::Distance { .. }
                 | OptionKind::SignedDistance { .. }
@@ -141,6 +142,7 @@ impl<R: Recipe> RecipeCommand<R> {
                         )
                     }
                     OptionKind::Number(_)
+                    | OptionKind::Area(_)
                     | OptionKind::Whole { .. }
                     | OptionKind::Distance { .. }
                     | OptionKind::SignedDistance { .. }
@@ -370,11 +372,10 @@ impl<R: Recipe> RecipeCommand<R> {
             return Step::Failed(message);
         }
         let memory = self.context(doc, &self.values).memory_key(option);
-        let length = option.kind.is_length();
-        keep_number(doc, &memory, value, length);
+        keep_for(doc, &memory, value, &option.kind);
         // One number for a two-length option is both.
         if matches!(option.kind, OptionKind::Distances(_)) {
-            keep_number(doc, &second_key(&memory), value, length);
+            keep_for(doc, &second_key(&memory), value, &option.kind);
         }
         self.ask(doc)
     }
@@ -744,6 +745,7 @@ impl<R: Recipe> RecipeCommand<R> {
             }
             Some(
                 OptionKind::Number(_)
+                | OptionKind::Area(_)
                 | OptionKind::Whole { .. }
                 | OptionKind::Distance { .. }
                 | OptionKind::SignedDistance { .. }
