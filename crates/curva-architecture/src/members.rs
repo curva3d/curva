@@ -10,9 +10,9 @@ use crate::convert::{self, MM, Report};
 use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
 use curva_kernel::{Body, Point};
+use geo::{Area, BooleanOps, Coord, LineString, MultiPolygon, Polygon};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
-use geo::{Area, BooleanOps, Coord, LineString, MultiPolygon, Polygon};
 
 /// The type key of the built-in beam.
 pub const BEAM_TYPE: &str = "IfcBeam";
@@ -280,7 +280,11 @@ fn rebuild(
 /// is drawn with, so a preview shows the real section, its notch and its holes.
 #[must_use]
 pub fn outline_curves(shapes: &[curva_document::Shape]) -> Vec<Curve> {
-    beam_plan(shapes).curves.into_iter().map(|c| c.curve).collect()
+    beam_plan(shapes)
+        .curves
+        .into_iter()
+        .map(|c| c.curve)
+        .collect()
 }
 
 /// A beam's or column's plan lines: the outline of its built solids seen from above, the union of
@@ -414,9 +418,11 @@ mod tests {
     fn the_i_section_thicknesses_the_ifc_falls_back_to_are_the_beam_types_defaults() {
         let asset: Value = serde_json::from_slice(super::BEAM_OBJECT).expect("the asset is JSON");
         assert_eq!(asset_default(&asset, "web_thickness"), Some(super::I_WEB_M));
-        assert_eq!(asset_default(&asset, "flange_thickness"), Some(super::I_FLANGE_M));
+        assert_eq!(
+            asset_default(&asset, "flange_thickness"),
+            Some(super::I_FLANGE_M)
+        );
     }
-
 
     /// A column edited after it was placed is rebuilt at its true height, in a millimetre model and in a
     /// metre model. Its path is stored in the model's unit: 3 m is 3000 in mm and 3 in metres, and
@@ -694,7 +700,11 @@ mod tests {
         let plan = projected(&positions, &triangles);
         assert_eq!(plan.0.len(), 1);
         assert!(plan.0[0].interiors().is_empty());
-        assert!((plan.unsigned_area() - 27500.0).abs() < 1e-6, "{}", plan.unsigned_area());
+        assert!(
+            (plan.unsigned_area() - 27500.0).abs() < 1e-6,
+            "{}",
+            plan.unsigned_area()
+        );
     }
 }
 
@@ -720,7 +730,8 @@ mod column_plan_tests {
 
     #[test]
     fn an_axes_mark_is_two_lines_through_the_insert_point() {
-        let plan = column_plan(&[], [1000.0, 2000.0, 0.0], &values("axes"), 1.0, false).expect("a plan");
+        let plan =
+            column_plan(&[], [1000.0, 2000.0, 0.0], &values("axes"), 1.0, false).expect("a plan");
         assert_eq!(plan.curves.len(), 2);
     }
 

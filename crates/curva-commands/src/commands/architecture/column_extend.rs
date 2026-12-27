@@ -74,18 +74,17 @@ impl Recipe for UnextendColumns {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let replace = cx
-            .doc
-            .state()
-            .objects
-            .iter()
-            .filter_map(|object| match &object.shape {
-                Shape::Opo(opo) => {
-                    without_column_extensions(opo).map(|changed| (object.id, Shape::Opo(changed)))
-                }
-                _ => None,
-            })
-            .collect();
+        let replace =
+            cx.doc
+                .state()
+                .objects
+                .iter()
+                .filter_map(|object| match &object.shape {
+                    Shape::Opo(opo) => without_column_extensions(opo)
+                        .map(|changed| (object.id, Shape::Opo(changed))),
+                    _ => None,
+                })
+                .collect();
         Ok(Made {
             replace,
             ..Made::default()

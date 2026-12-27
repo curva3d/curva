@@ -164,7 +164,10 @@ fn section_of(values: &Map<String, Value>) -> Result<Option<Section>, String> {
 /// the values), and the length the two add, in the model's unit.
 fn extended_ends(o: &OpoObject, first: Point, last: Point, unit_mm: f64) -> (Point, Point, f64) {
     let metres = |name: &str| o.values.get(name).and_then(Value::as_f64).unwrap_or(0.0);
-    let (start, end) = (metres("start_extension") * 1000.0 / unit_mm, metres("end_extension") * 1000.0 / unit_mm);
+    let (start, end) = (
+        metres("start_extension") * 1000.0 / unit_mm,
+        metres("end_extension") * 1000.0 / unit_mm,
+    );
     let d = [last[0] - first[0], last[1] - first[1], last[2] - first[2]];
     let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
     if len <= 0.0 {

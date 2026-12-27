@@ -3,8 +3,8 @@
 //! so a change to one beam is found by its key and built again (see [`corner_changes`]).
 
 use crate::members::{BEAM_TYPE, PATH};
-use curva_kernel::Point;
 pub use curva_document::joints::{Joint, JointRecord, clear_joint, joints_of, set_joint};
+use curva_kernel::Point;
 
 const CUT_NAMES: [&str; 2] = ["start_cut", "end_cut"];
 use serde_json::{Map, Value, json};
@@ -81,7 +81,9 @@ impl BeamGrid {
         let joints = beams
             .iter()
             .map(|(id, _)| {
-                let at = doc.opo_object(*id).map_or([None, None], |o| joints_of(&o.values));
+                let at = doc
+                    .opo_object(*id)
+                    .map_or([None, None], |o| joints_of(&o.values));
                 (*id, at)
             })
             .collect();
@@ -484,7 +486,9 @@ pub fn end_cut_normal(path: &[Point; 2], end: usize, cut: EndCut) -> Option<Poin
                 return None;
             }
             let t = degrees.to_radians();
-            axis.map(|x| x * t.cos()).zip([0.0, 0.0, t.sin()]).map(|(a, b)| a + b)
+            axis.map(|x| x * t.cos())
+                .zip([0.0, 0.0, t.sin()])
+                .map(|(a, b)| a + b)
         }
     };
     let len = length(normal);
@@ -493,7 +497,12 @@ pub fn end_cut_normal(path: &[Point; 2], end: usize, cut: EndCut) -> Option<Poin
 
 /// Writes `cut` at `end` into a beam's values, as a plane cut with its normal. False, and nothing
 /// written, when the cut has no normal for this beam (see [`end_cut_normal`]).
-pub fn set_end_cut(values: &mut Map<String, Value>, path: &[Point; 2], end: usize, cut: EndCut) -> bool {
+pub fn set_end_cut(
+    values: &mut Map<String, Value>,
+    path: &[Point; 2],
+    end: usize,
+    cut: EndCut,
+) -> bool {
     match end_cut_normal(path, end, cut) {
         Some(normal) => {
             set_cut(values, end, normal);
@@ -535,15 +544,24 @@ mod end_cut_tests {
     #[test]
     fn a_square_cut_is_perpendicular_to_the_axis_at_each_end() {
         let path = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]];
-        assert!(close(end_cut_normal(&path, 1, EndCut::Square).expect("a normal"), [1.0, 0.0, 0.0]));
-        assert!(close(end_cut_normal(&path, 0, EndCut::Square).expect("a normal"), [-1.0, 0.0, 0.0]));
+        assert!(close(
+            end_cut_normal(&path, 1, EndCut::Square).expect("a normal"),
+            [1.0, 0.0, 0.0]
+        ));
+        assert!(close(
+            end_cut_normal(&path, 0, EndCut::Square).expect("a normal"),
+            [-1.0, 0.0, 0.0]
+        ));
     }
 
     #[test]
     fn a_vertical_cut_of_a_sloped_beam_keeps_the_plane_vertical() {
         // The axis rises 45 degrees; its horizontal part is along x, so the cut's normal is along x.
         let path = [[0.0, 0.0, 0.0], [1000.0, 0.0, 1000.0]];
-        assert!(close(end_cut_normal(&path, 1, EndCut::Vertical).expect("a normal"), [1.0, 0.0, 0.0]));
+        assert!(close(
+            end_cut_normal(&path, 1, EndCut::Vertical).expect("a normal"),
+            [1.0, 0.0, 0.0]
+        ));
     }
 
     #[test]
@@ -556,7 +574,10 @@ mod end_cut_tests {
     fn an_angle_cut_leans_the_square_normal_toward_the_vertical() {
         let path = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]];
         let h = std::f64::consts::FRAC_1_SQRT_2;
-        assert!(close(end_cut_normal(&path, 1, EndCut::Angle(45.0)).expect("a normal"), [h, 0.0, h]));
+        assert!(close(
+            end_cut_normal(&path, 1, EndCut::Angle(45.0)).expect("a normal"),
+            [h, 0.0, h]
+        ));
         assert_eq!(end_cut_normal(&path, 1, EndCut::Angle(90.0)), None);
     }
 
@@ -653,8 +674,28 @@ mod joint_rule_tests {
 
     /// Joins end `ea` of `a` to end `eb` of `b`, as JoinBeams does for a mitre.
     fn mitre_join(doc: &mut Document, a: u64, ea: usize, b: u64, eb: usize) {
-        doc.edit_opo(a, |o| set_joint(&mut o.values, ea, JointRecord { with: b, kind: Joint::Mitre, butted: false }));
-        doc.edit_opo(b, |o| set_joint(&mut o.values, eb, JointRecord { with: a, kind: Joint::Mitre, butted: false }));
+        doc.edit_opo(a, |o| {
+            set_joint(
+                &mut o.values,
+                ea,
+                JointRecord {
+                    with: b,
+                    kind: Joint::Mitre,
+                    butted: false,
+                },
+            )
+        });
+        doc.edit_opo(b, |o| {
+            set_joint(
+                &mut o.values,
+                eb,
+                JointRecord {
+                    with: a,
+                    kind: Joint::Mitre,
+                    butted: false,
+                },
+            )
+        });
     }
 
     fn cut_at(doc: &Document, id: u64, end: usize) -> Option<Point> {
@@ -663,7 +704,12 @@ mod joint_rule_tests {
         if object.values.get(name)? != "plane" {
             return None;
         }
-        let n = |axis: &str| object.values.get(&format!("{name}_n{axis}")).and_then(Value::as_f64);
+        let n = |axis: &str| {
+            object
+                .values
+                .get(&format!("{name}_n{axis}"))
+                .and_then(Value::as_f64)
+        };
         Some([n("x")?, n("y")?, n("z")?])
     }
 
@@ -676,12 +722,21 @@ mod joint_rule_tests {
         let before = cut_at(&doc, a, 1).expect("a mitre at a's end");
         // Move b's far end: its direction changes, so the mitre on a changes with it.
         doc.edit_opo(b, |o| {
-            o.inputs.insert(PATH.into(), vec![[1000.0, 0.0, 0.0], [1000.0, -3000.0, 0.0]]);
+            o.inputs.insert(
+                PATH.into(),
+                vec![[1000.0, 0.0, 0.0], [1000.0, -3000.0, 0.0]],
+            );
         });
         let moved = {
             let grid = BeamGrid::of(&doc);
-            let path = doc.opo_object(a).and_then(|o| o.inputs.get(PATH)).expect("a path");
-            let joints = doc.opo_object(a).map(|o| joints_of(&o.values)).expect("a beam");
+            let path = doc
+                .opo_object(a)
+                .and_then(|o| o.inputs.get(PATH))
+                .expect("a path");
+            let joints = doc
+                .opo_object(a)
+                .map(|o| joints_of(&o.values))
+                .expect("a beam");
             cuts_in(&grid, Some(a), &[path[0], path[1]], &joints)[1]
         };
         assert!(moved.is_some());
@@ -694,13 +749,28 @@ mod joint_rule_tests {
         let a = beam(&mut doc, [0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]);
         let b = beam(&mut doc, [1000.0, 0.0, 0.0], [1000.0, -1000.0, 0.0]);
         doc.edit_opo(a, |o| {
-            set_end_cut(&mut o.values, &[[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]], 1, EndCut::Square);
+            set_end_cut(
+                &mut o.values,
+                &[[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]],
+                1,
+                EndCut::Square,
+            );
         });
         mitre_join(&mut doc, a, 1, b, 0);
-        assert!(doc.opo_object(a).expect("a").values.contains_key("kept_end_cut"));
+        assert!(
+            doc.opo_object(a)
+                .expect("a")
+                .values
+                .contains_key("kept_end_cut")
+        );
         doc.edit_opo(a, |o| clear_joint(&mut o.values, 1));
         assert!(doc.opo_object(a).expect("a").values.contains_key("end_cut"));
-        assert!(!doc.opo_object(a).expect("a").values.contains_key("kept_end_cut"));
+        assert!(
+            !doc.opo_object(a)
+                .expect("a")
+                .values
+                .contains_key("kept_end_cut")
+        );
     }
 
     #[test]

@@ -1,16 +1,16 @@
 //! Architecture commands: walls, doors and other OPO objects (the architecture stream's folder,
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
+pub(crate) mod beam_cut;
+pub(crate) mod column_extend;
 pub(crate) mod curtain_from_surface;
 pub(crate) mod curtain_wall;
 pub(crate) mod door;
+pub(crate) mod join_beams;
 pub(crate) mod levels;
-pub(crate) mod beam_cut;
+pub(crate) mod member;
 #[cfg(test)]
 mod member_command_tests;
-pub(crate) mod column_extend;
-pub(crate) mod join_beams;
-pub(crate) mod member;
 pub(crate) mod profile_from_curve;
 pub(crate) mod renumber_marks;
 pub(crate) mod slab;
@@ -22,12 +22,12 @@ pub(crate) mod wall_shapes;
 pub(crate) mod wall_split;
 pub(crate) mod window;
 
-pub(crate) use curtain_wall::CurtainWall;
-pub(crate) use door::Door;
-pub(crate) use levels::Levels;
 pub(crate) use beam_cut::BeamCut;
 pub(crate) use column_extend::{ColumnExtend, UnextendColumns};
+pub(crate) use curtain_wall::CurtainWall;
+pub(crate) use door::Door;
 pub(crate) use join_beams::JoinBeams;
+pub(crate) use levels::Levels;
 pub(crate) use member::{Beam, Column};
 pub(crate) use profile_from_curve::ProfileFromCurve;
 pub(crate) use renumber_marks::RenumberMarks;
@@ -97,3 +97,5 @@ mod levels_tests;
 #[cfg(test)]
 #[path = "profile_from_curve_tests.rs"]
 mod profile_from_curve_tests;
+#[cfg(test)]
+mod wall_thickness_tests;

@@ -15,10 +15,7 @@ const SQUARE: &str = "Square";
 const VERTICAL: &str = "Vertical";
 const ANGLE: &str = "Angle";
 
-const CUT_OPTIONS: &[OptionDef] = &[
-    OptionDef::name(END, START),
-    OptionDef::name(CUT, SQUARE),
-];
+const CUT_OPTIONS: &[OptionDef] = &[OptionDef::name(END, START), OptionDef::name(CUT, SQUARE)];
 
 /// The recipe for `BeamCut`: pick a beam, choose its end and the cut, and an angle when the cut is
 /// by angle.
@@ -32,7 +29,11 @@ impl Recipe for BeamCut {
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
             END => Some(vec![START.to_owned(), END_WORD.to_owned()]),
-            CUT => Some(vec![SQUARE.to_owned(), VERTICAL.to_owned(), ANGLE.to_owned()]),
+            CUT => Some(vec![
+                SQUARE.to_owned(),
+                VERTICAL.to_owned(),
+                ANGLE.to_owned(),
+            ]),
             _ => None,
         }
     }

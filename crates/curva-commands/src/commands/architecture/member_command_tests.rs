@@ -28,13 +28,19 @@ fn columnextend_takes_a_typed_length_at_the_top_and_refuses_a_beam() {
     // 500 is typed in the model's unit, millimetres here: 0.5 m at the top.
     run(&mut doc, &["columnextend", "", "500"]);
     assert_eq!(
-        object(&doc, column).values.get("end_extension").and_then(|v| v.as_f64()),
+        object(&doc, column)
+            .values
+            .get("end_extension")
+            .and_then(|v| v.as_f64()),
         Some(0.5)
     );
     let beam = beam_between(&mut doc, "0,0", "6000,0");
     doc.select(&[beam]);
     run(&mut doc, &["columnextend", "", "500"]);
-    assert!(!object(&doc, beam).values.contains_key("end_extension"), "a beam is refused");
+    assert!(
+        !object(&doc, beam).values.contains_key("end_extension"),
+        "a beam is refused"
+    );
 }
 
 #[test]
@@ -54,15 +60,27 @@ fn beamcut_cuts_the_start_square_and_refuses_a_column() {
     doc.select(&[beam]);
     run(&mut doc, &["beamcut", ""]);
     let values = object(&doc, beam).values;
-    assert_eq!(values.get("start_cut").and_then(|v| v.as_str()), Some("plane"));
-    assert_eq!(values.get("start_cut_kind").and_then(|v| v.as_str()), Some("square"));
+    assert_eq!(
+        values.get("start_cut").and_then(|v| v.as_str()),
+        Some("plane")
+    );
+    assert_eq!(
+        values.get("start_cut_kind").and_then(|v| v.as_str()),
+        Some("square")
+    );
     // Square at the start: the normal points out of the beam, back along -x.
-    assert_eq!(values.get("start_cut_nx").and_then(|v| v.as_f64()), Some(-1.0));
+    assert_eq!(
+        values.get("start_cut_nx").and_then(|v| v.as_f64()),
+        Some(-1.0)
+    );
 
     let column = column_at(&mut doc, "2000,1000");
     doc.select(&[column]);
     run(&mut doc, &["beamcut", ""]);
-    assert!(!object(&doc, column).values.contains_key("start_cut"), "a column is refused");
+    assert!(
+        !object(&doc, column).values.contains_key("start_cut"),
+        "a column is refused"
+    );
 }
 
 #[test]
@@ -72,7 +90,11 @@ fn joinbeams_joins_two_beams_that_meet_and_refuses_two_that_do_not() {
     let b = beam_between(&mut doc, "6000,0", "6000,-6000");
     doc.select(&[a, b]);
     run(&mut doc, &["joinbeams", "", ""]);
-    let joint = object(&doc, a).values.get("joint_end").cloned().expect("a joint at a's end");
+    let joint = object(&doc, a)
+        .values
+        .get("joint_end")
+        .cloned()
+        .expect("a joint at a's end");
     assert_eq!(joint.get("with").and_then(|v| v.as_u64()), Some(b));
     assert_eq!(joint.get("kind").and_then(|v| v.as_str()), Some("mitre"));
 

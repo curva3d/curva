@@ -183,9 +183,8 @@ fn a_column_on_an_own_profile_comes_back_naming_that_profile_in_a_metre_model() 
     let profile = doc
         .add_own_profile("Square", square, Vec::new(), [50.0, 50.0])
         .expect("a name");
-    let column = doc.add_opo(
-        OpoObject::new(COLUMN).with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]]),
-    );
+    let column = doc
+        .add_opo(OpoObject::new(COLUMN).with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]]));
     doc.edit_opo(column, |object| object.own_profile = Some(profile));
     doc.refresh_history();
 
@@ -199,5 +198,9 @@ fn a_column_on_an_own_profile_comes_back_naming_that_profile_in_a_metre_model() 
         Shape::Opo(opo) if opo.opo_type == COLUMN => Some(opo.own_profile),
         _ => None,
     });
-    assert_eq!(named, Some(Some(profile)), "the column names the profile it had");
+    assert_eq!(
+        named,
+        Some(Some(profile)),
+        "the column names the profile it had"
+    );
 }

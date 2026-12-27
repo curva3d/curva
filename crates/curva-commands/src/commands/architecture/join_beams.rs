@@ -100,7 +100,11 @@ impl Recipe for JoinBeams {
                 clear_joint(&mut vb, eb);
             }
             word => {
-                let joint = if word == BUTT { Joint::Butt } else { Joint::Mitre };
+                let joint = if word == BUTT {
+                    Joint::Butt
+                } else {
+                    Joint::Mitre
+                };
                 // The beam that does not run through is the one stopped square against the other:
                 // 0 for the first beam, 1 for the second.
                 let butted = if cx.name(THROUGH) == FIRST { 1 } else { 0 };
@@ -134,10 +138,7 @@ impl Recipe for JoinBeams {
         let mut changed_b = b.clone();
         changed_b.values = vb;
         Ok(Made {
-            replace: vec![
-                (a_id, Shape::Opo(changed_a)),
-                (b_id, Shape::Opo(changed_b)),
-            ],
+            replace: vec![(a_id, Shape::Opo(changed_a)), (b_id, Shape::Opo(changed_b))],
             ..Made::default()
         })
     }
