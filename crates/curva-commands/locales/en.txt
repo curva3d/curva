@@ -1889,6 +1889,7 @@ done.collapsemeshedges = Collapsed {0} edges.
 prompt.unweldvertex.vertices = Select mesh vertices to unweld, then press Enter
 error.unweldvertex_none = Choose mesh vertices to unweld.
 error.extractmeshfaces_none = No mesh faces were picked.
+error.extractmeshborder_none = The picked faces have no border to draw.
 error.extractconnectedmeshfaces_none = No mesh face was picked.
 prompt.extractmeshfacesbyarea.objects = Select meshes, then press Enter
 prompt.extractmeshfacesbyarea.options = Change option or press Enter to accept
