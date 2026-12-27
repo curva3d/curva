@@ -72,9 +72,9 @@ pub(crate) const WALLS: &[&str] = &[
 /// Floors and roofs.
 pub(crate) const FLOORS: &[&str] = &["Slab"];
 /// Levels and stairs.
-pub(crate) const LEVELS: &[&str] = &["Levels"];
 /// Placed objects: elements and furniture.
 pub(crate) const OBJECTS: &[&str] = &["Element", "Furniture"];
+pub(crate) const LEVELS: &[&str] = &["Levels", "CopyStorey"];
 
 #[cfg(test)]
 #[path = "acceptance_tests.rs"]

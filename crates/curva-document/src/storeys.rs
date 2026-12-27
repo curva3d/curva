@@ -233,6 +233,21 @@ mod storey_tests {
     }
 
     #[test]
+    fn plain_objects_between_the_two_heights_are_counted_and_stay() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        doc.add_shape(crate::Shape::Curve(
+            curva_kernel::Curve::circle([0.0, 0.0, 1500.0], 500.0).expect("a circle"),
+        ));
+        doc.add_shape(crate::Shape::Curve(
+            curva_kernel::Curve::circle([0.0, 0.0, 5000.0], 500.0).expect("a circle"),
+        ));
+        let plan = doc.plan_storey(ground, Some(3000.0), &[]).expect("a plan");
+        assert_eq!(plan.left_behind, 1, "the circle at 1.5 m is between 0 and 3 m; the one at 5 m is not");
+        assert!(plan.ids.is_empty());
+    }
+
+    #[test]
     fn a_copy_at_the_same_height_is_refused() {
         let mut doc = Document::default();
         let ground = doc.add_level("Ground", 0.0).expect("a level");
