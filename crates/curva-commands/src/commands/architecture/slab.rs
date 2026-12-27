@@ -260,7 +260,7 @@ pub(crate) fn ring(curve: &Curve) -> Option<Vec<Point>> {
 }
 
 /// Whether `p` is inside the outline `ring`, in plan.
-pub(crate) fn contains(ring: &[Point], p: Point) -> bool {
+pub(super) fn contains(ring: &[Point], p: Point) -> bool {
     let mut inside = false;
     for i in 0..ring.len() {
         let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
