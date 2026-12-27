@@ -23,3 +23,18 @@ Status: reading of the code only. Nothing compiled or run on this PC. The last l
 - Hidden and locked objects: whether a locked layer's walls are offered as snaps.
 - Tab lock and one-shot snaps with them.
 - Speed with 800 walls.
+
+## Round 2
+
+- Work-plane height: where plan places stack, the place nearest `SnapSet::level` wins, the lower on a tie. The app passes the plane's height (mouse.rs, wall_edit.rs). Tests: walls at 0 and 3000 give 3000 upstairs and 0 on the ground.
+- Named places of architecture objects (`curva-document/src/snap_places.rs`): a wall's path ends and middles; a door or window's jambs, centre and sill (nominal width, default 900 mm); a beam's path ends and middle; a slab's corners, edge middles and holes. Added to Outlines as snap places only. Tests by position in snap_places.rs and one snap test on a wall's path end.
+- Equal distance: End, then Mid, then Cen, then the rest, before model order (`snap/places.rs`). Intersections are not in the place trees, so they still lose a tie to a place.
+
+## Still open
+
+- Columns: no column type is created anywhere in the Rust code (the IfcColumn asset is not wired), so there is no axis to read. Not done.
+- Location lines for Near, Perp and Int: snap_places returns the lines, but the search does not read them yet.
+- Intersections at equal distance against a place are not ranked as End, Int, Mid, Cen, Near; only the places are ranked.
+- Caching: the places are computed each time Outlines is built, not cached per object revision. Not measured.
+- Timing with 800 walls: left for the thread that builds it.
+- Hidden and locked: hidden objects never snap (of_object returns early); locked objects do. Read from the code, not tested in the app.
