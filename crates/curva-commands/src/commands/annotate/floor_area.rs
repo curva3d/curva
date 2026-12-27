@@ -5,7 +5,7 @@
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_document::Shape;
-use curva_document::floor_area::{Measure, all_footprints, measure_outline, wall_outlines};
+use curva_document::floor_area::{Measure, all_footprints, free_ends, gap_message, measure_outline, wall_outlines};
 use curva_document::rooms::level_walls;
 use curva_kernel::Curve;
 
@@ -45,6 +45,12 @@ impl Recipe for FloorArea {
         let outlines = wall_outlines(&lines).map_err(gap)?;
         let buildings = all_footprints(&outlines, &[], cx.doc.state().unit.millimetres())
             .map_err(|e| Message::with("error.floorarea.gap", vec![e]))?;
+        if buildings.is_empty() {
+            let ends = free_ends(&lines);
+            if !ends.is_empty() {
+                return Err(gap(gap_message(&ends)));
+            }
+        }
         let mut made = Made::default();
         for building in buildings {
             let outline = measure_outline(&outlines, &building.outline, measure)
