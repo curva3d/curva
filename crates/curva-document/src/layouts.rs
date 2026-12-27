@@ -49,6 +49,10 @@ pub struct Layout {
     /// `layouts-and-views-panels.md` §3); they do not touch the print margin. Files leave out zeros.
     #[serde(default, skip_serializing_if = "no_margins")]
     pub margins: [f64; 4],
+    /// The fingerprint of the page as its last print wrote it (spec `drawing-output.md` §1, Changed
+    /// only); a sheet never printed has none, and files leave out none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub print_fingerprint: Option<u64>,
 }
 
 /// Whether a sheet has no drawing margins, which files leave out.
@@ -377,6 +381,7 @@ impl Document {
             user_text: std::collections::BTreeMap::new(),
             revisions: Vec::new(),
             margins: [0.0; 4],
+            print_fingerprint: None,
         });
         // Beside the sheet being worked on.
         let open = self.space.and_then(|open| self.layout(open));

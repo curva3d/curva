@@ -91,6 +91,7 @@ pub mod tie;
 pub mod units;
 pub use shape::Shape;
 pub mod clone_sheets;
+pub mod print_fingerprint;
 mod file_error;
 mod save_problem;
 mod sheet_stamp;

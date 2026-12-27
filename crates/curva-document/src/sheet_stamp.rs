@@ -12,6 +12,7 @@
 //! content makes it unchanged again.
 
 use crate::Document;
+use crate::print_fingerprint::fnv1a;
 
 impl Document {
     /// The stamp of a sheet as it is now, or `None` when there is no such sheet.
@@ -51,16 +52,6 @@ fn push_json<T: serde::Serialize + ?Sized>(text: &mut String, value: &T) {
         text.push_str(&json);
         text.push('\n');
     }
-}
-
-/// FNV-1a, 64 bits: the same hash for the same bytes on every build, unlike the standard library's
-/// hashers, whose seeds and algorithms may change between Rust releases.
-fn fnv1a(bytes: &[u8]) -> u64 {
-    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-    const PRIME: u64 = 0x0000_0100_0000_01b3;
-    bytes.iter().fold(OFFSET, |hash, byte| {
-        (hash ^ u64::from(*byte)).wrapping_mul(PRIME)
-    })
 }
 
 #[cfg(test)]
