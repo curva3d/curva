@@ -95,12 +95,25 @@ impl Document {
             }
             let slab = slab.clone();
             let outline = slab.inputs.get(BOUNDARY).cloned().unwrap_or_default();
+            // Shaft holes are remade by the shaft sync, which also closes them when their shaft goes.
+            let shaft_owned: Vec<u64> = self.state.objects[index]
+                .user_text
+                .get(crate::shafts::SLAB_SHAFTS_KEY)
+                .map(|text| {
+                    text.split_whitespace()
+                        .filter_map(|s| s.parse().ok())
+                        .collect()
+                })
+                .unwrap_or_default();
             let mut updated = slab.clone();
             let mut stale = false;
             for (hole, link) in slab.hole_curves.iter().enumerate() {
                 let Some(curve) = *link else {
                     continue;
                 };
+                if shaft_owned.contains(&curve) {
+                    continue;
+                }
                 let ring = self.state.object(curve).and_then(|o| match &o.shape {
                     Shape::Curve(c) => closed_corners(c),
                     _ => None,
