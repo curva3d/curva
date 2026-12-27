@@ -125,7 +125,14 @@ impl Curva {
         let paste_keys = keymap::shortcuts_for(keys, Action::Paste);
         let all_keys = keymap::shortcuts_for(keys, Action::SelectAll);
         let anything_selected = !self.doc.selection().is_empty();
-        let (copy, cut, paste, all) = ctx.input_mut(|input| {
+        let (copy, cut, paste, all, pasted) = ctx.input_mut(|input| {
+            // A Curva clip on the system clipboard, read before the paste is taken out of events.
+            let pasted = input.events.iter().find_map(|event| match event {
+                egui::Event::Paste(text) if curva_document::clipboard::is_clip(text) => {
+                    Some(text.clone())
+                }
+                _ => None,
+            });
             let (mut copy, mut cut, mut paste) = (
                 keymap::consume(input, &copy_keys),
                 keymap::consume(input, &cut_keys),
@@ -137,18 +144,29 @@ impl Curva {
             cut |= wanted == Some(menus::EditAction::Cut);
             paste |= wanted == Some(menus::EditAction::Paste);
             let all = keymap::consume(input, &all_keys);
-            (copy, cut, paste, all)
+            (copy, cut, paste, all, pasted)
         });
         if copy || cut {
             self.copy_to_clipboard();
             if !self.clipboard.is_empty() {
-                ctx.copy_text(CLIPBOARD_MARK.to_owned());
+                ctx.copy_text(self.clip_text());
             }
         }
         if cut && !self.clipboard.is_empty() {
             self.run_from_button("delete");
         }
-        if paste && !self.clipboard.is_empty() {
+        // A clip copied in another window is pasted from its text. This window's own copies paste
+        // from memory, which keeps each object's wall and memory as they were.
+        let other = pasted
+            .as_deref()
+            .and_then(curva_document::clipboard::Clip::decode)
+            .filter(|clip| clip.source != self.doc.identity());
+        if paste && let Some(clip) = other {
+            self.undoable(|doc| {
+                let added = doc.paste_clip(&clip);
+                doc.select(&added);
+            });
+        } else if paste && !self.clipboard.is_empty() {
             // Pasted in place, as in Rhino, and selected.
             let copied = self.clipboard.clone();
             let source = self.clipboard_source;
@@ -173,5 +191,28 @@ impl Curva {
             })
             .collect();
         self.clipboard_source = self.doc.identity();
+    }
+
+    /// The text a copy leaves on the system clipboard: the objects copied, with the layers they
+    /// are on, for another Curva window to paste. Curva's mark if that text cannot be written.
+    fn clip_text(&self) -> String {
+        let used: std::collections::BTreeSet<u64> = self
+            .clipboard
+            .iter()
+            .map(|(object, _)| object.layer)
+            .collect();
+        let layers = self
+            .doc
+            .layers()
+            .iter()
+            .filter(|layer| used.contains(&layer.id))
+            .map(|layer| (layer.id, layer.name.clone(), layer.colour))
+            .collect();
+        let clip = curva_document::clipboard::Clip {
+            source: self.doc.identity(),
+            objects: self.clipboard.clone(),
+            layers,
+        };
+        clip.encode().unwrap_or_else(|| CLIPBOARD_MARK.to_owned())
     }
 }

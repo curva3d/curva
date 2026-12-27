@@ -214,7 +214,9 @@ pub(crate) fn clipboard_requests(
             cut = true;
             false
         }
-        egui::Event::Paste(text) if text == CLIPBOARD_MARK => {
+        egui::Event::Paste(text)
+            if text == CLIPBOARD_MARK || curva_document::clipboard::is_clip(text) =>
+        {
             paste = true;
             false
         }
