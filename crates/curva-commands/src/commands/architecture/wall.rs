@@ -8,7 +8,7 @@
 //! the first point.
 
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run_with, run_points};
 use curva_architecture::levels::values_on_level;
 use curva_architecture::wall_types::{DEFAULT_NAME, wall_type_values, wall_types};
 use curva_architecture::walls::{Alignment, Detail, Run, WALL_TYPE, WallSettings, build_runs};
@@ -22,6 +22,7 @@ const CHAIN: &str = "Chain";
 pub(super) const HEIGHT: &str = "Height";
 pub(super) const ALIGNMENT: &str = "Alignment";
 pub(super) const FLIP: &str = "Flip";
+const LOAD_BEARING: &str = "LoadBearing";
 pub(super) const OFFSET: &str = "Offset";
 pub(super) const BASE_OFFSET: &str = "BaseOffset";
 pub(super) const TYPE: &str = "Type";
@@ -122,9 +123,10 @@ fn closes_on_start(points: &[Point]) -> bool {
 impl Recipe for Wall {
     const NAME: &'static str = "wall";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(HEIGHT, 3000.0, false),
+        OptionDef::size(HEIGHT, 3000.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
+        OptionDef::toggle(LOAD_BEARING, true),
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::signed_distance(BASE_OFFSET, 0.0),
         OptionDef::name(TYPE, DEFAULT_NAME),
@@ -142,7 +144,13 @@ impl Recipe for Wall {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = point_run(cx, "prompt.wall.start", "prompt.wall.next", 2);
+        let mut steps = point_run_with(
+            cx,
+            "prompt.wall.start",
+            "prompt.wall.next",
+            "prompt.wall.more",
+            2,
+        );
         // Without Chain the command is one wall: it ends at the second point.
         let single = !cx.toggle(CHAIN) && run_points(cx).len() >= 2;
         if single || closes_on_start(&run_points(cx)) {
@@ -150,8 +158,26 @@ impl Recipe for Wall {
             return steps;
         }
         let offered: &[&'static str] = match run_points(cx).len() {
-            0 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE, CHAIN],
-            1 | 2 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE, "Undo"],
+            0 => &[
+                HEIGHT,
+                ALIGNMENT,
+                FLIP,
+                OFFSET,
+                BASE_OFFSET,
+                TYPE,
+                LOAD_BEARING,
+                CHAIN,
+            ],
+            1 | 2 => &[
+                HEIGHT,
+                ALIGNMENT,
+                FLIP,
+                OFFSET,
+                BASE_OFFSET,
+                TYPE,
+                LOAD_BEARING,
+                "Undo",
+            ],
             _ => &[
                 HEIGHT,
                 ALIGNMENT,
@@ -184,9 +210,25 @@ impl Recipe for Wall {
 /// Each run with the command's settings and the values its wall object keeps: the wall type's
 /// (its layers and others) with the command's own on top. The type's location line applies
 /// unless an alignment has been typed; a typed alignment wins.
-fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> Vec<Run> {
-    let mut values = wall_type_values(&cx.name(TYPE)).unwrap_or_default();
-    let mut alignment = Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default();
+fn with_type(
+    cx: &Context<'_>,
+    flip: bool,
+    unit: f64,
+    runs: Vec<Vec<Point>>,
+) -> Result<Vec<Run>, Message> {
+    // A name typed in the command must be one Curva has; it is refused, not replaced by a default.
+    let type_name = cx.name(TYPE);
+    let stored = wall_type_values(&type_name);
+    if cx.typed(TYPE) && stored.is_none() {
+        return Err(Message::with("error.wall.type", vec![type_name]));
+    }
+    let mut values = stored.unwrap_or_default();
+    let alignment_name = cx.name(ALIGNMENT);
+    let named = Alignment::named(&alignment_name);
+    if cx.typed(ALIGNMENT) && named.is_none() {
+        return Err(Message::with("error.wall.alignment", vec![alignment_name]));
+    }
+    let mut alignment = named.unwrap_or_default();
     if !cx.typed(ALIGNMENT) {
         let line = values
             .get("location_line")
@@ -202,13 +244,16 @@ fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> 
         flip,
     };
     values.extend(settings.values());
+    // A load-bearing wall is a structure the model keeps: the wall type says so.
+    values.insert("load_bearing".into(), cx.toggle(LOAD_BEARING).into());
     values.insert(
         "base_offset".into(),
         (cx.number(BASE_OFFSET) * unit / 1000.0).into(),
     );
-    runs.into_iter()
+    Ok(runs
+        .into_iter()
         .map(|run| (run, settings, values.clone()))
-        .collect()
+        .collect())
 }
 
 /// `offered`, with `ToLevelAbove` too when there is a level above the current one to reach.
@@ -222,6 +267,14 @@ pub(super) fn with_above(cx: &Context<'_>, offered: &[&'static str]) -> Vec<&'st
         offered.push(TO_ABOVE);
     }
     offered
+}
+
+/// The location line a wall type stores, when it is one Curva does not know: the default alignment
+/// is used for it, and the line is kept as stored.
+fn unknown_stored_line(type_name: &str) -> Option<String> {
+    let values = wall_type_values(type_name)?;
+    let line = values.get("location_line")?.as_str()?;
+    Alignment::from_opo(line).is_none().then(|| line.to_owned())
 }
 
 /// The runs with every point at `height`.
@@ -274,6 +327,18 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         .collect::<Option<_>>()
         .ok_or_else(|| Message::new("error.offset_collapsed"))?;
     let pieces: usize = runs.iter().map(|r| sides(r, unit).count()).sum();
+    // A side under a millimetre is no wall: nothing made says why, and a few made say how many were left out.
+    let tiny = runs
+        .iter()
+        .map(|r| r.len().saturating_sub(1))
+        .sum::<usize>()
+        - pieces;
+    if pieces == 0 && tiny > 0 {
+        if cx.previewing {
+            return Ok(Made::default());
+        }
+        return Err(Message::new("error.wall.tiny"));
+    }
     let key = if pieces == 1 {
         "done.wall.one"
     } else {
@@ -289,9 +354,20 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         id: level.id,
         reaches_above: cx.toggle(TO_ABOVE),
     });
-    let message = Some(Message::with(key, vec![pieces.to_string()]));
+    // A location line the type stores that Curva does not know is kept as stored; the reply says so.
+    let unknown_line = (!cx.typed(ALIGNMENT))
+        .then(|| unknown_stored_line(&cx.name(TYPE)))
+        .flatten();
+    let message = Some(if tiny > 0 {
+        Message::with("done.wall.tiny", vec![pieces.to_string(), tiny.to_string()])
+    } else {
+        match unknown_line {
+            Some(line) => Message::with("done.wall.kept_line", vec![pieces.to_string(), line]),
+            None => Message::with(key, vec![pieces.to_string()]),
+        }
+    });
     let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
-    let typed = with_type(cx, flip, unit, runs);
+    let typed = with_type(cx, flip, unit, runs)?;
     if !cx.previewing {
         let add = wall_objects(typed, flip, unit, on_level);
         return Ok(Made {
@@ -311,6 +387,18 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         })
         .collect();
     let built = build_runs(&built_runs, &[], Detail::Medium).map_err(|e| failed(&e))?;
+    Ok(Made {
+        add: to_model_unit(built.solids, unit).map_err(|e| failed(&e))?,
+        message,
+        ..Made::default()
+    })
+}
+
+/// The built solids in the model's unit: they are built in millimetres, scaled back by `unit`.
+fn to_model_unit(
+    solids: Vec<curva_kernel::Body>,
+    unit: f64,
+) -> Result<Vec<Shape>, curva_kernel::KernelError> {
     let back = 1.0 / unit;
     let scale = [
         [back, 0.0, 0.0, 0.0],
@@ -318,19 +406,16 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         [0.0, 0.0, back, 0.0],
         [0.0, 0.0, 0.0, 1.0],
     ];
-    let mut add = Vec::new();
-    for body in built.solids {
-        add.push(Shape::Body(if (unit - 1.0).abs() < f64::EPSILON {
-            body
-        } else {
-            body.transformed(scale).map_err(|e| failed(&e))?
-        }));
-    }
-    Ok(Made {
-        add,
-        message,
-        ..Made::default()
-    })
+    solids
+        .into_iter()
+        .map(|body| {
+            Ok(Shape::Body(if (unit - 1.0).abs() < f64::EPSILON {
+                body
+            } else {
+                body.transformed(scale)?
+            }))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -339,6 +424,7 @@ mod tests {
     use crate::commands::run;
     use curva_architecture::walls::WALL_TYPE;
     use curva_document::Document;
+    use curva_document::Shape;
     use curva_document::opo::OpoObject;
     use curva_document::opo::PATH;
 
@@ -351,6 +437,102 @@ mod tests {
             .flat_map(|i| doc.instance_shapes(&i))
             .filter_map(|(s, _)| s.body().map(|b| b.volume().unwrap()))
             .collect()
+    }
+
+    #[test]
+    fn after_two_corners_the_prompt_says_enter_ends_the_wall() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["wall", "0,0", "5000,0"]);
+        let question = processor.question().unwrap_or_default();
+        assert!(question.contains("Press Enter"), "{question}");
+    }
+
+    #[test]
+    fn enter_after_one_corner_says_a_wall_needs_a_second_corner() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["wall", "0,0", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("A wall needs a second corner.")),
+            "{:?}",
+            processor.log()
+        );
+    }
+
+    #[test]
+    fn a_piece_under_a_millimetre_is_refused_with_a_reason() {
+        // 0.5 mm long, in a millimetre model: under the 1 mm a wall needs, so nothing is made.
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["wall", "0,0", "0.5,0", ""]);
+        assert!(doc.state().objects.is_empty());
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("at least a millimetre")),
+            "{:?}",
+            processor.log()
+        );
+    }
+
+    #[test]
+    fn a_wall_meeting_another_at_a_t_leaves_the_through_wall_whole() {
+        // Decision 0026: cores join core, so the through wall is not cut, and the other ends on it.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "10000,0", ""]);
+        run(&mut doc, &["wall", "5000,-3000", "5000,0", ""]);
+        assert_eq!(
+            paths(&doc),
+            vec![
+                vec![[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0]],
+                vec![[5000.0, -3000.0, 0.0], [5000.0, 0.0, 0.0]],
+            ]
+        );
+    }
+
+    #[test]
+    fn a_cross_keeps_both_walls_whole() {
+        // Decision 0026: the cores join, so both walls stay as drawn: two walls, not four.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "10000,0", ""]);
+        run(&mut doc, &["wall", "5000,-3000", "5000,3000", ""]);
+        assert_eq!(paths(&doc).len(), 2);
+        assert_eq!(
+            paths(&doc)[1],
+            vec![[5000.0, -3000.0, 0.0], [5000.0, 3000.0, 0.0]]
+        );
+    }
+
+    #[test]
+    fn escape_halfway_leaves_nothing_behind() {
+        // The model after the first wall is the model the cancelled command leaves.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "10000,0", ""]);
+        let finished = doc.state().clone();
+        let mut processor = run(&mut doc, &["wall", "0,0", "0,5000"]);
+        processor.cancel(&mut doc);
+        assert_eq!(doc.state(), &finished);
+    }
+
+    #[test]
+    fn walls_of_different_height_keep_their_own_heights_where_they_meet() {
+        // OPO keeps a height in metres: 2000 mm is 2.0 and 3000 mm is 3.0.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2000", "0,0", "10000,0", ""]);
+        run(
+            &mut doc,
+            &["wall", "height", "3000", "10000,0", "10000,5000", ""],
+        );
+        let heights: Vec<f64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .map(|w| w.values["unconnected_height"].as_f64().unwrap())
+            .collect();
+        assert_eq!(heights, vec![2.0, 3.0]);
     }
 
     #[test]
@@ -488,11 +670,56 @@ mod tests {
     }
 
     #[test]
+    fn enter_on_the_defaults_makes_the_same_wall_in_a_metre_model() {
+        let mut millimetres = Document::default();
+        run(&mut millimetres, &["wall", "0,0", "2000,0", ""]);
+        let mut metres = Document::default();
+        metres.set_unit(curva_document::Unit::Metres, false);
+        run(&mut metres, &["wall", "0,0", "2,0", ""]);
+        let (mm, m) = (volumes(&millimetres)[0], volumes(&metres)[0] * 1e9);
+        assert!((mm - m).abs() < 1e-6 * mm, "{mm} {m}");
+    }
+
+    #[test]
     fn height_is_an_option() {
         let mut doc = Document::default();
         run(&mut doc, &["wall", "height", "3000", "0,0", "2000,0", ""]);
         let v = volumes(&doc);
         assert!((v[0] - 2000.0 * 230.0 * 3000.0).abs() < 5e5, "{v:?}");
+    }
+
+    #[test]
+    fn load_bearing_is_an_option_that_starts_on_and_is_kept_by_the_wall() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "2000,0", ""]);
+        let kept = |doc: &Document| {
+            doc.state().objects.iter().find_map(|o| match &o.shape {
+                Shape::Opo(opo) if opo.opo_type == WALL_TYPE => {
+                    opo.values.get("load_bearing").and_then(|v| v.as_bool())
+                }
+                _ => None,
+            })
+        };
+        assert_eq!(
+            kept(&doc),
+            Some(true),
+            "it starts on, as the wall type does"
+        );
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "LoadBearing=No", "0,0", "2000,0", ""]);
+        assert_eq!(
+            kept(&doc),
+            Some(false),
+            "a wall drawn with it off is not load-bearing"
+        );
+        // Typing the option's name alone flips it, so the wall is not load-bearing either.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "loadbearing", "0,0", "2000,0", ""]);
+        assert_eq!(
+            kept(&doc),
+            Some(false),
+            "typing the name alone turns it off too"
+        );
     }
 
     #[test]

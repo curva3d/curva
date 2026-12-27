@@ -10,10 +10,12 @@ pub(crate) struct Frames {
     pub(crate) focus: bool,
     /// The command line's own state.
     pub(crate) command: crate::command_line::CommandLook,
+    /// The command whose settings Properties shows.
+    pub(crate) brought: super::properties::Brought,
     /// The widest one of the pointer's coordinates has been.
     pub(crate) coordinate_width: f32,
-    /// How wide the coordinates and the drawing aids were when last drawn.
-    pub(crate) bar_widths: Option<[f32; 2]>,
+    /// How wide the coordinates, the drawing aids and the corner were when last drawn.
+    pub(crate) bar_widths: Option<[f32; 3]>,
     /// The Layers panel's own state: the layer picked in it, the search and the filters.
     pub(crate) layers_ui: super::layer_tools::LayersUi,
     /// The Layouts panel's own state.
@@ -29,8 +31,17 @@ pub(crate) struct Frames {
     pub(crate) resize_from: Option<layout::Layout>,
     /// An opening's size being typed or dragged in the view, if any.
     pub(crate) opening_edit: Option<crate::opening_dimensions::OpeningEdit>,
+    /// A window's sill or head being dragged, if any.
+    pub(crate) sill_drag: Option<crate::window_sill_head::SillDrag>,
+    /// An opening's slide along its wall being dragged, if any.
+    pub(crate) slide_drag: Option<crate::grip_drag::Drag<()>>,
+    /// A wall's side or down arrow being dragged, if any.
+    pub(crate) arrow_drag: Option<crate::wall_arrows::ArrowDrag>,
+    /// A wall's height grip being dragged, if any.
+    pub(crate) height_drag: Option<crate::wall_handles::HeightDrag>,
     /// A size line of the selected object being typed in the view, if any.
     pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
+    pub(crate) side_edit: Option<crate::side_dimensions::SideEdit>,
     /// The window as the panels were last laid out in it: when it changes, they follow at once.
     laid_out_in: Option<egui::Rect>,
 }
@@ -171,6 +182,7 @@ impl Curva {
         let full_window = window;
         let window = self.top_bar_slot(ctx, window);
         self.fit_command_tabs();
+        self.follow_command_settings();
         self.layout.command_lines = self.past_lines();
         if let Some(widths) = self.frames.bar_widths {
             self.layout.fit_bars(widths, window);
@@ -209,13 +221,16 @@ impl Curva {
         if pass.released && self.frames.resize_from.take().is_some() {
             self.save_layout();
         }
-        self.version_label(ctx, full_window);
         self.focus_tab(ctx, full_window);
+        self.open_views_row(ctx, free, full_window);
         // In focus mode the viewports take the window, short of the tabs left at its edges.
         if self.frames.focus {
             let shrunk = full_window.shrink(layout::STRIP);
             return (shrunk, shrunk);
         }
+        // What a view frames stays clear of the open views' tabs too.
+        let tabs = ui_kit::VIEW_TABS_HEIGHT + ui_kit::VIEW_TABS_GAP;
+        let free = free.with_max_y((free.max.y - tabs).max(free.min.y));
         // The viewports reach under the glass panels, so there is something to see through
         // them; their titles and frames stay in the free area.
         (free, full_window)

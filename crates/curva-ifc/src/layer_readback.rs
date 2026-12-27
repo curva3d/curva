@@ -53,6 +53,7 @@ fn wall_with(layers: Vec<Layer>, offset: Option<f64>, load_bearing: Option<bool>
             openings: Vec::new(),
             is_external: Some(false),
             footprint: None,
+            faces: None,
             layers,
             load_bearing,
             layer_offset: offset,

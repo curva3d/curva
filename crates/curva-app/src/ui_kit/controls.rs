@@ -117,6 +117,35 @@ pub(crate) fn popup_above(opener: &egui::Response, width: f32, add: impl FnOnce(
         });
 }
 
+/// What a click on `opener` opens under it, as wide as a menu.
+pub(crate) fn popup_below(opener: &egui::Response, add: &mut dyn FnMut(&mut egui::Ui)) {
+    egui::Popup::menu(opener)
+        .gap(super::MENU_GAP)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_width(super::MENU_WIDTH);
+            super::scroll_list(ui, super::SHEET_TALLEST, add);
+        });
+}
+
+/// What `opener` opens above it when it was just `asked`; asking again, a
+/// click elsewhere or Escape closes it.
+pub(crate) fn popup_above_when(
+    opener: &egui::Response,
+    asked: bool,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    egui::Popup::from_response(opener)
+        .open_memory(asked.then_some(egui::SetOpenCommand::Toggle))
+        .align(egui::RectAlign::TOP_START)
+        .gap(super::MENU_GAP)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_width(super::MENU_WIDTH);
+            super::scroll_list(ui, super::SHEET_TALLEST, add);
+        });
+}
+
 /// A tab among others: lit when it is the one showing.
 pub(crate) fn tab(
     ui: &mut egui::Ui,
@@ -231,18 +260,6 @@ pub(crate) fn pick<T: PartialEq>(
         response.mark_changed();
     }
     response
-}
-
-/// A dropdown with its name beside it.
-pub(crate) fn labelled_dropdown<R>(
-    ui: &mut egui::Ui,
-    label: impl Into<egui::WidgetText>,
-    selected: impl Into<egui::WidgetText>,
-    add: impl FnOnce(&mut egui::Ui) -> R,
-) -> egui::InnerResponse<Option<R>> {
-    egui::ComboBox::from_label(label)
-        .selected_text(selected)
-        .show_ui(ui, add)
 }
 
 /// A control that opens something, filling the row: a quiet `prefix`, the `name` it shows, and

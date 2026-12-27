@@ -6,12 +6,58 @@ use super::preview::shown_shapes;
 use super::*;
 use std::ops::ControlFlow;
 
+impl<R: Recipe> RecipeCommand<R> {
+    /// The answer to a pick that fills option `name`: the number the recipe gives it goes into
+    /// the option, and the options come back. Nothing picked, or no value for it, asks again.
+    fn take_pick(
+        &mut self,
+        doc: &mut Document,
+        name: &'static str,
+        answer: Option<Answer>,
+    ) -> Step {
+        let Some(OptionKind::Pick { fills, prompt }) =
+            R::OPTIONS.iter().find(|o| o.name == name).map(|o| o.kind)
+        else {
+            return crate::commands::unexpected_step();
+        };
+        let picked = match answer {
+            Some(Answer::MeshParts(parts)) => parts.first().copied(),
+            _ => None,
+        };
+        let Some(picked) = picked else {
+            // Enter at the pick: back to the options, as Escape is.
+            return self.ask(doc);
+        };
+        let value = self
+            .recipe
+            .value_of_pick(&self.context(doc, &self.values), name, picked);
+        let Some(value) = value else {
+            return self.ask_pick(name, prompt);
+        };
+        let options: Vec<&OptionDef> = fills
+            .iter()
+            .filter_map(|fill| R::OPTIONS.iter().find(|o| o.name == *fill))
+            .collect();
+        if options.len() != fills.len() || options.iter().any(|o| o.refuses(value).is_some()) {
+            return self.ask_pick(name, prompt);
+        }
+        for option in options {
+            let memory = self.context(doc, &self.values).memory_key(option);
+            doc.remember(&memory, value);
+        }
+        self.ask(doc)
+    }
+}
+
 impl<R: Recipe> Command for RecipeCommand<R> {
     fn note_cursor(&mut self, cursor: Option<Point>) {
         self.cursor = cursor;
     }
 
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        if let Some(name) = self.picking.take() {
+            return self.take_pick(doc, name, answer);
+        }
         if let Some(name) = self.typing_option.take() {
             let option = R::OPTIONS.iter().find(|o| o.name == name);
             if option.is_some_and(|o| matches!(o.kind, OptionKind::Distances(_))) {
@@ -27,6 +73,7 @@ impl<R: Recipe> Command for RecipeCommand<R> {
                 _ => self.ask(doc),
             };
         }
+        let answer = self.snapped_to_wall(doc, answer);
         if let Some(step) = self.answered_early(doc, &answer) {
             return step;
         }
@@ -48,10 +95,11 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         let settings = self.snapshot(doc);
         self.values.push(value);
         self.settings.push(settings);
-        if !self.recipe.accepts(&self.context(doc, &self.values)) {
+        if let Err(reason) = self.recipe.accepts(&self.context(doc, &self.values)) {
             self.values.pop();
             self.settings.pop();
-            return self.ask(doc);
+            self.refusal = Some(reason);
+            return self.ask_again(doc);
         }
         if let Err(message) = self.recipe.check(&self.context(doc, &self.values)) {
             return Step::Failed(message);
@@ -76,6 +124,11 @@ impl<R: Recipe> Command for RecipeCommand<R> {
             }
         }
         self.ask(doc)
+    }
+
+    fn escape_back(&mut self, doc: &mut Document) -> Option<Step> {
+        self.picking.take()?;
+        Some(self.ask(doc))
     }
 
     fn keeps_on_cancel(&self) -> bool {
@@ -123,5 +176,31 @@ impl<R: Recipe> Command for RecipeCommand<R> {
             .iter()
             .filter_map(|shape| shape.body().cloned())
             .collect()
+    }
+}
+
+impl<R: Recipe> RecipeCommand<R> {
+    /// A click on a wall's path, where the step takes walls, answers at the nearest point on the path.
+    pub(super) fn snapped_to_wall(&self, doc: &Document, answer: Option<Answer>) -> Option<Answer> {
+        if let Some(Answer::Point(at)) = answer
+            && let Some(step) = self.steps(doc).get(self.values.len())
+            && step.kind == Kind::PickPart
+            && step.walls
+            && !matches!(crate::commands::curve_at(doc, at, ON_CURVE), Ok(Some(_)))
+            && let Some(on) =
+                crate::commands::wall_point_at(doc, at, crate::commands::WALL_PICK_REACH)
+        {
+            return Some(Answer::Point(on));
+        }
+        answer
+    }
+    pub(super) fn ask_name_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
+        self.typing_option = Some(name);
+        let value = self.context(doc, &self.values).name(name);
+        Step::Ask(Request {
+            prompt: Message::with("prompt.option.name", vec![name.to_owned(), value]),
+            allow_empty: true,
+            ..Request::new("prompt.option.name", Kind::Path)
+        })
     }
 }

@@ -13,13 +13,16 @@ use std::path::{Path, PathBuf};
 use crate::panels::list::{Opening, PANELS, Start};
 pub(crate) use crate::ui_kit::{
     AIDS_WIDTH, ALIGN_REACH, BAR_HEIGHT, COMMAND_HEIGHT, COMMAND_LEAST, COMMAND_SQUEEZED,
-    COMMAND_TABS_HEIGHT, COMMAND_WIDTH, DISPLAY_WIDTH, DOCK_REACH, FLOATING_GAP, FLOATING_STANDARD,
-    GAP, LEAST_LAYER_COLUMNS, MIN_PANEL, PAST_GAP, PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH,
-    STANDARD_LAYER_COLUMNS, STATUS_LEAST, STATUS_WIDTH, STRIP, TAB_LENGTH, TOP_BAR_HEIGHT,
+    COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DISPLAY_CORNER, DOCK_REACH,
+    FLOATING_GAP, FLOATING_STANDARD, GAP, MIN_PANEL, NAVIGATION_HEIGHT, NAVIGATION_WIDTH, PAST_GAP,
+    PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH, STATUS_LEAST, STATUS_WIDTH, STRIP, TAB_LENGTH,
+    TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT,
 };
 
 mod arrange;
+mod columns;
 use arrange::across;
+pub use columns::{Column, Columns};
 mod drop;
 pub use drop::*;
 mod widths;
@@ -58,6 +61,8 @@ pub enum Piece {
     Levels,
     /// The current level, where the pointer is and the current layer.
     Status,
+    /// The display style, the unit and the version, with the view's buttons over them.
+    Corner,
     /// The drawing aids: Ortho, Grid, Gumball, Planar, the object snaps and the filter.
     Aids,
 }
@@ -148,7 +153,7 @@ impl Place {
     }
 
     /// Whether it is one of the bars along the bottom, with one row and round ends and no title:
-    /// the command line, the coordinates or the drawing aids, alone.
+    /// the command line, the coordinates, the drawing aids or the corner, alone.
     #[must_use]
     pub fn is_bar(&self) -> bool {
         self.is_command_alone() || self.is_fitted_bar()
@@ -157,7 +162,10 @@ impl Place {
     /// Whether it is a bar as wide and as tall as what it holds, which is not resized by hand.
     #[must_use]
     pub fn is_fitted_bar(&self) -> bool {
-        matches!(self.pieces.as_slice(), [Piece::Status | Piece::Aids])
+        matches!(
+            self.pieces.as_slice(),
+            [Piece::Status | Piece::Aids | Piece::Corner]
+        )
     }
 
     /// The panel's name: its first piece.
@@ -201,10 +209,9 @@ pub struct Layout {
     /// Pieces closed with their cross, to be brought back from Settings.
     #[serde(default)]
     pub closed: Vec<Piece>,
-    /// The Layers panel's column widths, in points: Name, On, Lock, Colour, Linetype and Print
-    /// width (spec `feedback-0.4.2.md` §6).
-    #[serde(default = "standard_layer_columns")]
-    pub layer_columns: [f32; 6],
+    /// The Layers panel's columns: how wide each is and which are shown.
+    #[serde(default)]
+    pub layer_table: Columns,
     /// Whether the command line is folded to the one row being typed in.
     #[serde(default)]
     pub command_folded: bool,
@@ -216,10 +223,6 @@ pub struct Layout {
 
 fn past_lines() -> usize {
     PAST_LINES
-}
-
-fn standard_layer_columns() -> [f32; 6] {
-    STANDARD_LAYER_COLUMNS
 }
 
 impl Default for Layout {
@@ -250,6 +253,12 @@ impl Default for Layout {
                     [STATUS_WIDTH, BAR_HEIGHT],
                 ),
                 Place::new(
+                    vec![Piece::Corner],
+                    Dock::Bottom,
+                    Align::End,
+                    [CORNER_WIDTH, BAR_HEIGHT],
+                ),
+                Place::new(
                     vec![Piece::Aids],
                     Dock::Bottom,
                     Align::End,
@@ -261,23 +270,13 @@ impl Default for Layout {
                     Align::Fill,
                     [SIDE_WIDTH, 0.0],
                 ),
-                // The display mode button, below the top-left panel.
-                Place::new(
-                    vec![Piece::Display],
-                    Dock::Floating {
-                        x: GAP,
-                        y: GAP + COMMAND_TABS_HEIGHT + GAP,
-                    },
-                    Align::Fill,
-                    [DISPLAY_WIDTH, 64.0],
-                ),
             ],
             closed: PANELS
                 .iter()
                 .filter(|panel| panel.start != Start::Placed)
                 .map(|panel| panel.piece)
                 .collect(),
-            layer_columns: STANDARD_LAYER_COLUMNS,
+            layer_table: Columns::default(),
             command_folded: false,
             command_lines: PAST_LINES,
         }
@@ -294,6 +293,9 @@ fn opening_place(piece: Piece, window: Rect) -> (Pos2, Vec2) {
         let size = vec2(width, free.max(FLOATING_STANDARD.y));
         let x = window.width() - SIDE_WIDTH - 2.0 * GAP - width;
         return (pos2(x.max(GAP), 2.0 * GAP + COMMAND_TABS_HEIGHT), size);
+    }
+    if let Start::Called(Opening::Small([x, y])) = piece.entry().start {
+        return (DISPLAY_CORNER.to_pos2(), vec2(x, y));
     }
     let size = FLOATING_STANDARD;
     (window.center() - size / 2.0 - window.min.to_vec2(), size)
@@ -399,8 +401,7 @@ impl Layout {
         });
         Self {
             places,
-            closed: self.closed.clone(),
-            ..*self
+            ..self.clone()
         }
     }
 
@@ -756,6 +757,7 @@ mod older;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui_kit::DISPLAY_WIDTH;
     use crate::ui_kit::OLD_SIDE_WIDTH;
 
     fn window(width: f32, height: f32) -> Rect {
@@ -798,6 +800,11 @@ mod tests {
         placed.iter().find(|(p, _)| *p == panel).unwrap().1
     }
 
+    /// The standard arrangement with the Display panel opened.
+    fn with_display() -> Layout {
+        Layout::default().restored(Piece::Display, window(1600.0, 1000.0))
+    }
+
     fn index_of(layout: &Layout, panel: PanelId) -> usize {
         layout.places.iter().position(|p| p.id() == panel).unwrap()
     }
@@ -828,36 +835,43 @@ mod tests {
         for (width, height) in [(1280.0, 800.0), (1920.0, 1080.0), (800.0, 600.0)] {
             let screen = window(width, height);
             let mut layout = Layout::default();
-            layout.fit_bars([STATUS_WIDTH, AIDS_WIDTH], screen);
+            layout.fit_bars([STATUS_WIDTH, AIDS_WIDTH, CORNER_WIDTH], screen);
             let (placed, free) = layout.arrange(screen);
             let tabs = rect_of(&placed, Piece::CommandTabs);
             let side = rect_of(&placed, Piece::Layers);
             let bar = rect_of(&placed, Piece::Command);
             let aids = rect_of(&placed, Piece::Aids);
+            let corner = rect_of(&placed, Piece::Corner);
+            let status = rect_of(&placed, Piece::Status);
             assert_eq!(tabs.min, pos2(GAP, GAP));
             assert_eq!(tabs.width(), width - 2.0 * GAP);
-            // The command line is centred at the bottom, level with the drawing aids in the
-            // bottom-right corner, or over them in a window too narrow for both.
+            // The command line is at the bottom, between the coordinates and the drawing aids,
+            // or over them in a window too narrow for all.
             if width > 1000.0 {
                 assert_eq!(bar.max.y, height - GAP);
+                assert!(bar.min.x >= status.max.x + GAP && bar.max.x <= aids.min.x - GAP);
+                assert_eq!(aids.max.x, corner.min.x - GAP);
             } else {
-                assert_eq!(bar.max.y, aids.min.y - GAP);
+                assert!(bar.max.y <= aids.min.y - GAP);
             }
             assert!(bar.width() <= COMMAND_WIDTH);
-            assert!((bar.center().x - width / 2.0).abs() < 0.5);
-            assert_eq!(aids.max, pos2(width - GAP, height - GAP));
+            if width != 1280.0 {
+                assert!((bar.center().x - width / 2.0).abs() < 0.5);
+            }
+            assert_eq!(corner.max, pos2(width - GAP, height - GAP));
             // The side panel fits between them, against the right edge, a gap from each.
             assert_eq!(side.max.x, width - GAP);
             assert_eq!(side.min.y, tabs.max.y + GAP);
-            let under = if bar.max.x > side.min.x {
-                bar.min.y
+            let under = if bar.max.x > side.min.x && bar.max.y < corner.min.y {
+                // Over the open views' tabs, which stand over the command line.
+                bar.min.y - VIEW_TABS_GAP - VIEW_TABS_HEIGHT
             } else {
-                aids.min.y
+                // Over the view's buttons, which stand over the corner.
+                corner.min.y - CORNER_GAP - NAVIGATION_HEIGHT
             };
             assert_eq!(side.max.y, under - GAP);
             // The viewports get the rest, and no panel overlaps them or another panel.
-            // The Display panel floats over the viewports, by design; the docked ones do not.
-            for (_, rect) in placed.iter().filter(|(p, _)| *p != Piece::Display) {
+            for (_, rect) in &placed {
                 assert!(!rect.intersects(free.shrink(0.5)), "{rect:?} over {free:?}");
                 assert!(screen.contains_rect(*rect));
             }
@@ -867,6 +881,34 @@ mod tests {
                 }
             }
             assert!(free.width() > 0.0 && free.height() > 0.0);
+        }
+    }
+
+    /// The Display panel, brought back from Workspaces, covers no bar in the smallest window, also
+    /// with the interface at 150 % (#1473).
+    #[test]
+    fn the_display_panel_covers_no_bar_in_a_small_window() {
+        for scale in [1.0, 1.25, 1.5] {
+            let screen = window(1280.0 / scale, 680.0 / scale);
+            let layout = Layout {
+                command_lines: 3,
+                ..Layout::default()
+            };
+            let (placed, _) = layout.restored(Piece::Display, screen).arrange(screen);
+            let display = rect_of(&placed, Piece::Display);
+            for bar in [
+                Piece::Status,
+                Piece::Command,
+                Piece::Aids,
+                Piece::Corner,
+                Piece::CommandTabs,
+            ] {
+                let other = rect_of(&placed, bar);
+                assert!(
+                    !display.shrink(0.1).intersects(other),
+                    "at {scale}: Display {display:?} over {bar:?} {other:?}"
+                );
+            }
         }
     }
 
@@ -954,8 +996,8 @@ mod tests {
                 Edge::Bottom,
                 Edge::Bottom,
                 Edge::Bottom,
-                Edge::Right,
-                Edge::Left
+                Edge::Bottom,
+                Edge::Right
             ]
         );
         // A hidden panel leaves its space to the viewports but keeps its place to slide from.
@@ -1057,7 +1099,7 @@ mod tests {
             assert_eq!(side(&old.completed()), opens);
         }
         // Docked on the left, a panel takes the standard width it fits.
-        let display = Layout::default().moved(Piece::Display, Dock::Left, Vec2::ZERO);
+        let display = with_display().moved(Piece::Display, Dock::Left, Vec2::ZERO);
         let place = display.places.iter().find(|p| p.pieces == [Piece::Display]);
         assert!(PANEL_WIDTHS.contains(&place.unwrap().size[0]), "{place:?}");
     }
@@ -1066,7 +1108,8 @@ mod tests {
     #[test]
     fn a_layout_saved_by_0_2_0_opens_with_the_new_sizes() {
         let standard = Layout::default();
-        let mut old = standard.clone();
+        let mut old = with_display();
+        old.places.retain(|p| p.pieces != [Piece::Corner]);
         for place in &mut old.places {
             match place.id() {
                 Piece::Command => place.size = [720.0, 128.0],
@@ -1323,7 +1366,7 @@ mod tests {
         assert_eq!(place.showing(), Piece::Command);
         // A file without the newer pieces gains them.
         let mut old = Layout::default();
-        old.places.retain(|p| p.pieces != [Piece::Display]);
+        old.places.retain(|p| p.pieces != [Piece::Status]);
         old.closed.clear();
         assert!(old.completed().is_complete());
     }
@@ -1336,8 +1379,8 @@ mod tests {
             let place = layout.places.iter().find(|p| p.pieces == [Piece::Display]);
             place.unwrap().size[0]
         };
-        assert_eq!(width(&Layout::default()), DISPLAY_WIDTH);
-        let mut old = Layout::default();
+        assert_eq!(width(&with_display()), DISPLAY_WIDTH);
+        let mut old = with_display();
         for wide in [180.0, 320.0] {
             for place in &mut old.places {
                 if place.pieces == [Piece::Display] {

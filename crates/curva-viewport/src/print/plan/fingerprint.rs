@@ -175,6 +175,8 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
         regions,
         samples,
         lines,
+        below,
+        above,
         texts,
     }) = part
     else {
@@ -190,6 +192,12 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
     hash.count(lines.len());
     for line in lines {
         hash_curve(&mut hash, line);
+    }
+    for group in [below, above] {
+        hash.count(group.len());
+        for line in group {
+            hash_curve(&mut hash, line);
+        }
     }
     hash.count(texts.len());
     for text in texts {
@@ -249,6 +257,9 @@ fn hash_text(hash: &mut PlanHash, text: &Text) {
         font,
         align,
         style,
+        columns,
+        heading_rows,
+        total_rows,
     } = text;
     hash.text(content);
     hash.point(origin);
@@ -268,6 +279,18 @@ fn hash_text(hash: &mut PlanHash, text: &Text) {
         TextAlign::Right => 2,
     });
     hash.word(*style);
+    // A table's columns and rows: a change of width, alignment or rows redraws the plan.
+    hash.word(columns.len() as u64);
+    for column in columns {
+        hash.number(column.width);
+        hash.word(match column.align {
+            TextAlign::Left => 0,
+            TextAlign::Centre => 1,
+            TextAlign::Right => 2,
+        });
+    }
+    hash.word(*heading_rows as u64);
+    hash.word(*total_rows as u64);
 }
 
 /// The box of an object's sampled plan points in the sheet's plane, or a point at the origin when it

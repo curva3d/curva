@@ -46,6 +46,10 @@ pub(crate) fn page_on_desk(
 pub(crate) const DOWN: egui::Vec2 = egui::Vec2::DOWN;
 /// The way up.
 pub(crate) const UP: egui::Vec2 = egui::Vec2::UP;
+/// Towards the left, for a chevron that goes back.
+pub(crate) const LEFT: egui::Vec2 = egui::Vec2::LEFT;
+/// Towards the right, for a chevron that goes on.
+pub(crate) const RIGHT: egui::Vec2 = egui::Vec2::RIGHT;
 
 /// An X centred on `centre`, as the close control draws it.
 pub(crate) fn cross(painter: &egui::Painter, centre: egui::Pos2, stroke: egui::Stroke) {
@@ -78,6 +82,12 @@ pub(crate) fn chosen_mark(painter: &egui::Painter, rect: egui::Rect) {
 /// Marks `rect` as chosen with corners of `radius`, for a part inside a rounded control.
 pub(crate) fn chosen_mark_inside(painter: &egui::Painter, rect: egui::Rect, radius: u8) {
     painter.rect_filled(rect, radius, colours::chosen_fill());
+}
+
+/// `colour` with nothing showing through it.
+pub(crate) fn solid(colour: egui::Color32) -> egui::Color32 {
+    let [r, g, b, _] = colour.to_srgba_unmultiplied();
+    egui::Color32::from_rgb(r, g, b)
 }
 
 /// The wash behind a chosen row of a list or table.

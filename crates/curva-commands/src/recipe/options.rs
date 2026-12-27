@@ -27,10 +27,13 @@ pub enum OptionKind {
     /// A length, typed after choosing it: more than zero, or zero too when `zero` is set;
     /// remembered between runs.
     Distance {
-        /// Its value until another is typed.
+        /// Its value until another is typed. In millimetres when `millimetres` is set, else in the model's unit.
         default: f64,
         /// Whether zero is allowed, as for a fillet's radius.
         zero: bool,
+        /// Whether `default` is a real size in millimetres, which the recipe converts to the model's
+        /// unit (a metre model starts at 3 m, not 3000 m); what is typed is kept in millimetres too.
+        millimetres: bool,
     },
     /// A length of either sign, typed after choosing it: a positive one is to the left of the
     /// drawn line and a negative one to its right, zero is the line itself; remembered between
@@ -69,10 +72,36 @@ pub enum OptionKind {
     /// A name, typed after choosing it, such as a hatch pattern's; one of the recipe's
     /// [`Recipe::choices`](super::Recipe::choices) when it gives them. Remembered between runs.
     Name(&'static str),
+    /// A pick on a mesh, a face or an edge, that fills the number option `fills`: chosen, it asks
+    /// for the pick (`prompt`), then the value the recipe gives the pick
+    /// ([`Recipe::value_of_pick`](super::Recipe::value_of_pick)) goes into `fills`, and the options
+    /// come back. Enter, or Escape at the pick, goes back to the options with nothing changed, and
+    /// a pick that gives no value asks again. Rhino's window buttons, such as "Select smallest
+    /// face", are this.
+    Pick {
+        /// The number options the pick fills, each with the same value.
+        fills: &'static [&'static str],
+        /// The prompt that asks for the pick.
+        prompt: &'static str,
+    },
     /// One of two names, flipped by choosing it, as Rhino's `ExtendArcsBy` flips between `Arc`
     /// and `Line` (#845): the first until the other is chosen. Read with
     /// [`Context::name`](super::Context::name); remembered between runs.
     Flip(&'static str, &'static str),
+}
+
+impl OptionKind {
+    /// Whether the option's number is a length, shown and typed in the model's unit.
+    #[must_use]
+    pub fn is_length(&self) -> bool {
+        matches!(
+            self,
+            Self::Distance { .. }
+                | Self::SignedDistance { .. }
+                | Self::Distances(_)
+                | Self::Tolerance
+        )
+    }
 }
 
 /// One option of a command.
@@ -175,7 +204,26 @@ impl OptionDef {
     pub const fn distance(name: &'static str, default: f64, zero: bool) -> Self {
         Self {
             name,
-            kind: OptionKind::Distance { default, zero },
+            kind: OptionKind::Distance {
+                default,
+                zero,
+                millimetres: false,
+            },
+            per: None,
+        }
+    }
+
+    /// A length option whose default is a real size in millimetres, such as a wall's Height of
+    /// 3000 mm: a model in another unit starts at the same real size.
+    #[must_use]
+    pub const fn size(name: &'static str, default_mm: f64, zero: bool) -> Self {
+        Self {
+            name,
+            kind: OptionKind::Distance {
+                default: default_mm,
+                zero,
+                millimetres: true,
+            },
             per: None,
         }
     }
@@ -261,6 +309,20 @@ impl OptionDef {
         Self {
             name,
             kind: OptionKind::Finish,
+            per: None,
+        }
+    }
+
+    /// A pick on a mesh that fills number option `fills` (see [`OptionKind::Pick`]).
+    #[must_use]
+    pub const fn pick(
+        name: &'static str,
+        fills: &'static [&'static str],
+        prompt: &'static str,
+    ) -> Self {
+        Self {
+            name,
+            kind: OptionKind::Pick { fills, prompt },
             per: None,
         }
     }

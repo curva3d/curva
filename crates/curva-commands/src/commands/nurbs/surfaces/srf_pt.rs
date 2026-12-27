@@ -71,7 +71,7 @@ mod tests {
         run(&mut doc, &["srfpt", "0,0,0", "4,0,0", "4,4,3", "0,4,3"]);
         doc.select(&[doc.state().objects[0].id]);
         run(&mut doc, &["extrudesrf", "2"]);
-        let solid = doc.state().objects[0].shape.body().unwrap();
+        let solid = doc.state().objects[1].shape.body().unwrap();
         assert!(
             (solid.volume().unwrap() - 32.0).abs() < 1e-3,
             "{}",
@@ -87,7 +87,7 @@ mod tests {
         run(&mut doc, &["plane", "0,0", "4,5"]);
         doc.select(&[doc.state().objects[0].id]);
         run(&mut doc, &["extrudesrf", "BothSides", "2"]);
-        let solid = doc.state().objects[0].shape.body().unwrap();
+        let solid = doc.state().objects[1].shape.body().unwrap();
         assert!((solid.volume().unwrap() - 80.0).abs() < 1e-3);
     }
 }
