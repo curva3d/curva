@@ -203,14 +203,23 @@ impl Curva {
         };
         self.pane_areas[DETAIL_PANE] = Some((shown, shown));
         let id = ui.scope_id().with(("detail pane", frame));
-        let response = ui.interact(shown, id, egui::Sense::click_and_drag());
+        // A locked detail keeps its view, so over it only clicks are sensed; the wheel and drag
+        // reach the sheet beneath, which moves instead.
+        let locked = self.detail_locked(frame);
+        let sense = if locked {
+            egui::Sense::click()
+        } else {
+            egui::Sense::click_and_drag()
+        };
+        let response = ui.interact(shown, id, sense);
         let size = pane_size(shown);
-        self.handle_mouse(ui, DETAIL_PANE, &response, size);
+        if !locked {
+            self.handle_mouse(ui, DETAIL_PANE, &response, size);
+        }
         // Only once the view stands still: a changed layout draws the whole model again.
         let moving = ui.input(|input| {
             input.pointer.any_down() || input.smooth_scroll_delta != egui::Vec2::ZERO
         });
-        let locked = self.detail_locked(frame);
         self.say_locked_once(ui, frame, moving && locked);
         if !moving || locked {
             self.keep_detail_view(frame);
