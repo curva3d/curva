@@ -110,6 +110,26 @@ pub(crate) fn set_spiral_turn(doc: &mut Document, id: u64, counter_clockwise: bo
     true
 }
 
+/// The Left and Right choices of a spiral's turn. Some(true) when Left is picked, Some(false) for
+/// Right, and None when the turn stays as it is.
+fn turn_row(ui: &mut egui::Ui, stair: &OpoObject) -> Option<bool> {
+    let counter_clockwise = stair
+        .values
+        .get("direction")
+        .and_then(Value::as_str)
+        .is_none_or(|d| d == "ccw");
+    let mut turn = None;
+    ui.horizontal(|ui| {
+        if ui.selectable_label(counter_clockwise, "Left").clicked() && !counter_clockwise {
+            turn = Some(true);
+        }
+        if ui.selectable_label(!counter_clockwise, "Right").clicked() && counter_clockwise {
+            turn = Some(false);
+        }
+    });
+    turn
+}
+
 impl Curva {
     /// A spiral stair's own rows. Only a spiral shows them.
     pub(crate) fn spiral_rows(&mut self, ui: &mut egui::Ui, id: u64, stair: &OpoObject) {
@@ -170,19 +190,7 @@ impl Curva {
             ui.end_row();
 
             ui.label("Turn");
-            let counter_clockwise = stair
-                .values
-                .get("direction")
-                .and_then(Value::as_str)
-                .is_none_or(|d| d == "ccw");
-            ui.horizontal(|ui| {
-                if ui.selectable_label(counter_clockwise, "Left").clicked() && !counter_clockwise {
-                    turn = Some(true);
-                }
-                if ui.selectable_label(!counter_clockwise, "Right").clicked() && counter_clockwise {
-                    turn = Some(false);
-                }
-            });
+            turn = turn_row(ui, stair);
             ui.end_row();
         });
         for (key, value) in diameters {
