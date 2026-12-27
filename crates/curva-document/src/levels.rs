@@ -288,12 +288,18 @@ impl Document {
                 continue;
             };
             let target = elevation + rise;
+            // A rise typed in the model's unit may be rounded (3.28 ft for a storey at 3.28084 ft), so
+            // a storey within half a millimetre counts, and the nearest one wins.
+            let tolerance = 0.5 / self.state.unit.millimetres();
             let storey = self
                 .state
                 .levels
                 .list
                 .iter()
-                .find(|l| (l.elevation - target).abs() < 1e-6)
+                .filter(|l| (l.elevation - target).abs() <= tolerance)
+                .min_by(|a, b| {
+                    (a.elevation - target).abs().total_cmp(&(b.elevation - target).abs())
+                })
                 .map(|l| l.id);
             self.put_on_level(copy, storey);
             // A column copy that reaches the level above reaches the one above its new storey.
@@ -601,6 +607,25 @@ mod copy_level_tests {
         assert_eq!(on.level.map(|l| l.id), Some(first));
         assert_eq!(on.inputs[PATH][0][2], 3.0);
         assert_eq!(on.inputs[PATH][1][2], 6.5, "the top is on the roof, 6.5 m");
+    }
+
+    #[test]
+    fn a_rise_typed_in_feet_and_rounded_still_lands_a_copy_on_the_storey_it_is_meant_for() {
+        // In a feet model a storey one metre up is at 3.28084 ft. Typed as 3.28 ft, the copy's
+        // rise misses it by less than half a millimetre, and it still lands on the first floor.
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Feet, false);
+        let ground = doc.add_level("Ground floor", 0.0).unwrap();
+        let first = doc.add_level("First floor", 3.28084).unwrap();
+        let mut column = OpoObject::new("IfcColumn")
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 9.84252]]);
+        column.level = Some(OnLevel {
+            id: ground,
+            reaches_above: false,
+        });
+        let id = doc.add_opo(column);
+        let copy = doc.copy(&[id], [0.0, 0.0, 3.28])[0];
+        assert_eq!(doc.opo_object(copy).unwrap().level.map(|l| l.id), Some(first));
     }
 
     #[test]
