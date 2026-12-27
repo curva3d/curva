@@ -71,7 +71,7 @@ pub struct Level {
     /// Its height above the model's zero, in the model's unit.
     pub elevation: f64,
     /// The level this one is a sub-level of, by id; `None` for a level of the model. A sub-level
-    /// moves with its parent, one step deep only (spec `level-model.md`, part 2). A file from before
+    /// moves with its parent, at any depth (spec `level-model.md`, part 2). A file from before
     /// sub-levels has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<u64>,
@@ -370,16 +370,12 @@ impl Document {
     }
 
     /// Adds a sub-level of `parent`, `offset` above the parent's elevation, and returns its id. None
-    /// when the parent is missing or is itself a sub-level (one step deep only), the name is empty or
-    /// taken, or the offset is not a number.
+    /// when the parent is missing, the name is empty or taken, or the offset is not a number.
     pub fn add_sub_level(&mut self, parent: u64, name: &str, offset: f64) -> Option<u64> {
         if !offset.is_finite() {
             return None;
         }
         let base = self.state.levels.get(parent)?;
-        if base.parent.is_some() {
-            return None;
-        }
         let elevation = base.elevation + offset;
         let building = base.building;
         let id = self.add_level(name, elevation)?;
@@ -588,7 +584,7 @@ impl Document {
             level.offset = elevation - parent;
         }
         self.move_level_objects(id, rise);
-        // A level's sub-levels move with it, each keeping its offset (one step deep only).
+        // A level's sub-levels move with it, each keeping its offset (at any depth).
         let children: Vec<(u64, f64)> = self
             .state
             .levels

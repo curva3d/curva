@@ -43,6 +43,7 @@ pub(crate) const WALLS: &[&str] = &[
     "WallRectangle",
     "WallFromCurves",
     "WallSetPath",
+    "SetDefaultLayer",
 ];
 /// Floors and roofs.
 pub(crate) const FLOORS: &[&str] = &["Slab"];

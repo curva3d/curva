@@ -343,6 +343,14 @@ mod cut_tests {
             id: 1,
             name: "Ground".to_string(),
             elevation: 0.0,
+            parent: None,
+            offset: 0.0,
+            building: None,
+            hidden: false,
+            locked: false,
+            cut_height: 1400.0,
+            top_offset: -350.0,
+            bottom_offset: -50.0,
         };
         assert_eq!(pane_plan_cut(Some(&level), 1.2, 1.0), 1200.0);
     }
