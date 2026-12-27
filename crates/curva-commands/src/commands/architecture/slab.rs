@@ -216,7 +216,7 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
 
 /// The outlines drawn so far: the corners between one Enter and the next, the open one last. An
 /// Enter with no corners closes nothing.
-fn outlines(values: &[Value]) -> Vec<Vec<Point>> {
+pub(crate) fn outlines(values: &[Value]) -> Vec<Vec<Point>> {
     let mut outlines = Vec::new();
     let mut run = Vec::new();
     for value in values {
