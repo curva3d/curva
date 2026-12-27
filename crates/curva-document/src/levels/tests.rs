@@ -266,6 +266,7 @@ fn raising_a_level_moves_its_plain_objects_and_undo_brings_them_back() {
     let id = plain_box(&mut doc, 3500.0);
     assert!(doc.put_object_on_level(id, Some(first)));
     let before = doc.state().clone();
+    let low_before = lowest(&doc, id);
     assert!(doc.set_level_elevation(first, 3800.0));
     doc.record_change(before);
     assert!(
@@ -273,6 +274,10 @@ fn raising_a_level_moves_its_plain_objects_and_undo_brings_them_back() {
         "the object rises with its level"
     );
     assert_eq!(object_level(&doc, id).map(|l| l.offset), Some(0.5));
+    assert!(
+        (lowest(&doc, id) - low_before - 800.0).abs() < 1e-9,
+        "a millimetre model: the object moves the level's 800 mm, and keeps its 500 mm offset"
+    );
     assert!(doc.undo());
     assert!(
         (lowest(&doc, id) - 3500.0).abs() < 1e-9,
