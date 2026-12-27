@@ -19,6 +19,23 @@ pub(crate) struct TypedDim {
     pub(crate) object: u64,
     pub(crate) name: &'static str,
     pub(crate) text: String,
+    /// Whether a typed zero is a value here.
+    pub(crate) zero: bool,
+}
+
+/// The value typed in: zero only where zero means something.
+fn typed_entry(dim: &TypedDim) -> Option<f64> {
+    let value = dim
+        .text
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())?;
+    if dim.zero {
+        (value >= 0.0).then_some(value)
+    } else {
+        typed_value(&dim.text)
+    }
 }
 
 /// Whether an object's values show on view: stairs, railings and roofs.
@@ -55,7 +72,7 @@ impl Curva {
                 Typing::Pending => {}
                 Typing::Cancel => self.frames.typed_dim = None,
                 Typing::Apply => {
-                    let typed = typed_value(&dim.text);
+                    let typed = typed_entry(dim);
                     self.frames.typed_dim = None;
                     if let Some(mm) = typed {
                         self.doc.edit_opo(object, |o| (value.write)(o, mm));
@@ -86,6 +103,7 @@ impl Curva {
                 object,
                 name: value.name,
                 text: format!("{stored:.*}", value.decimals),
+                zero: value.zero_allowed,
             });
         }
     }

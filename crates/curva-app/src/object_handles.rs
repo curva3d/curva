@@ -60,6 +60,8 @@ pub(crate) struct ValueHandle {
     pub(crate) step: f64,
     pub(crate) min: f64,
     pub(crate) max: f64,
+    /// Whether a typed zero means something here, such as no overhang; lengths refuse zero.
+    pub(crate) zero_allowed: bool,
 }
 
 /// A kind of object with handles.
@@ -369,6 +371,7 @@ const ROOF_OVERHANG: ValueHandle = ValueHandle {
     step: 10.0,
     min: 0.0,
     max: 2000.0,
+    zero_allowed: true,
 };
 
 fn roof_overhang_mm(o: &OpoObject) -> f64 {
@@ -398,6 +401,7 @@ const ROOF_SLOPE: ValueHandle = ValueHandle {
     step: 0.5,
     min: roofs::MIN_SLOPE,
     max: roofs::MAX_SLOPE,
+    zero_allowed: false,
 };
 
 impl Curva {
