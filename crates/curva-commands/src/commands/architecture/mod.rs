@@ -70,3 +70,5 @@ mod acceptance_tests;
 #[cfg(test)]
 #[path = "levels_tests.rs"]
 mod levels_tests;
+#[cfg(test)]
+mod wall_thickness_tests;

@@ -541,3 +541,45 @@ fn a_sloped_half_space_cuts_a_gable_end_by_its_own_volume_both_ways() {
         );
     }
 }
+
+#[test]
+fn an_unreadable_product_is_left_out_and_named_and_the_rest_of_the_file_comes_in() {
+    // A good column first, then a column whose profile has no width: the second cannot be read.
+    let extra = "#20=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,400.,400.);\n\
+#21=IFCEXTRUDEDAREASOLID(#20,#3,#5,2700.);\n\
+#22=IFCSHAPEREPRESENTATION($,'Body','SweptSolid',(#21));\n\
+#23=IFCPRODUCTDEFINITIONSHAPE($,$,(#22));\n\
+#24=IFCCOLUMN('good',$,'Good column',$,$,#9,#23,$);\n\
+#25=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,0.,400.);\n\
+#26=IFCEXTRUDEDAREASOLID(#25,#3,#5,2700.);\n\
+#27=IFCSHAPEREPRESENTATION($,'Body','SweptSolid',(#26));\n\
+#28=IFCPRODUCTDEFINITIONSHAPE($,$,(#27));\n\
+#29=IFCCOLUMN('bad',$,'Broken column',$,$,#9,#28,$);\n\
+#30=IFCRELCONTAINEDINSPATIALSTRUCTURE('r2',$,$,$,#11,(#24,#29));\n";
+    let text = wall_file("#6", extra);
+    let path = std::env::temp_dir().join(format!("curva-ifc-unread-{}.ifc", std::process::id()));
+    std::fs::write(&path, &text).expect("written");
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    let done = import(&mut doc, &path, "unread.ifc");
+    let _ = std::fs::remove_file(&path);
+    let done = done.expect("the import completes");
+    assert!(
+        done.args[1].contains("could not be read"),
+        "{}",
+        done.args[1]
+    );
+    assert!(done.args[1].contains("IFCCOLUMN #29"), "{}", done.args[1]);
+    let columns = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.user_text.get("IFC class").map(String::as_str) == Some("IFCCOLUMN"))
+        .count();
+    assert_eq!(
+        columns, 1,
+        "the good column comes in, the broken one does not"
+    );
+    let walls = doc.state().objects.len() + doc.state().blocks.len();
+    assert!(walls >= 1, "the wall still comes in");
+}
