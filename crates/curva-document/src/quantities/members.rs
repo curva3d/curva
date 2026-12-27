@@ -6,7 +6,11 @@ use curva_kernel::Point;
 /// The length of a path in the document's units: the sum of its segments.
 pub fn path_length_units(path: &[Point]) -> f64 {
     path.windows(2)
-        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
+        .map(|pair| {
+            let (a, b) = (pair[0], pair[1]);
+            (b[0] - a[0], b[1] - a[1], b[2] - a[2])
+        })
+        .map(|(dx, dy, dz)| (dx * dx + dy * dy + dz * dz).sqrt())
         .sum()
 }
 
@@ -89,12 +93,12 @@ mod member_tests {
 
     #[test]
     fn an_i_section_is_its_two_flanges_and_its_web() {
-        // 200 by 300 mm, flanges 20 mm, web 10 mm: 2*0.2*0.02 + 0.26*0.01 = 0.0066 m2.
+        // 200 by 300 mm, flanges 20 mm, web 10 mm: 2*0.2*0.02 + 0.26*0.01 = 0.008 + 0.0026 = 0.0106 m2.
         let mut values = member("i_section", 0.2, 0.3);
         values.insert("flange_thickness".into(), json!(0.02));
         values.insert("web_thickness".into(), json!(0.01));
         let area = profile_area_m2(&values).expect("an area");
-        assert!((area - 0.0066).abs() < 1e-12, "got {area}");
+        assert!((area - 0.0106).abs() < 1e-12, "got {area}");
     }
 
     #[test]

@@ -35,7 +35,7 @@ pub(crate) fn member_of(o: &OpoObject, id: u64, unit_mm: f64) -> Result<Member, 
         }
     };
     let length_m = path_length_units(path) * (unit_mm / 1000.0);
-    let area_m2 = outline_area_m2(&section).ok_or_else(|| "it has no outline".to_owned())?;
+    let area_m2 = section_area_mm2(&section) / 1.0e6;
     let quantities = Quantities {
         length_m,
         area_m2,
@@ -226,19 +226,26 @@ mod tests {
     }
 
     #[test]
-    fn a_profile_with_no_ifc_shape_is_written_as_its_outline() {
+    fn an_unknown_profile_is_left_out_with_its_reason_and_the_other_members_are_written() {
         let mut doc = Document::default();
         doc.set_unit(Unit::Metres, false);
-        let object = OpoObject::new(COLUMN_TYPE)
-            .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]])
-            .with_value("profile_kind", json!("made_up"))
-            .with_value("width", json!(0.3))
-            .with_value("depth", json!(0.2));
-        doc.add_opo(object);
+        let bad = doc.add_opo(
+            OpoObject::new(COLUMN_TYPE)
+                .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]])
+                .with_value("profile_kind", json!("made_up"))
+                .with_value("width", json!(0.3))
+                .with_value("depth", json!(0.2)),
+        );
+        column(&mut doc, 0.0, 3.0);
         let (text, left_out) = written(&doc);
-        assert!(text.contains("=IFCCOLUMN("), "{text}");
-        assert!(text.contains("=IFCARBITRARYCLOSEDPROFILEDEF("), "{text}");
-        assert!(left_out.is_empty(), "{left_out:?}");
+        // The file still holds the good column, and no arbitrary profile for the bad one.
+        assert_eq!(text.matches("=IFCCOLUMN(").count(), 1, "{text}");
+        assert!(!text.contains("=IFCARBITRARYCLOSEDPROFILEDEF("), "{text}");
+        // The export report names the member that was left out, and why.
+        assert_eq!(left_out.len(), 1, "{left_out:?}");
+        assert!(left_out[0].starts_with(&format!("member {bad}:")), "{left_out:?}");
+        assert!(left_out[0].contains("profile_kind"), "{left_out:?}");
+        assert!(left_out[0].contains("left out"), "{left_out:?}");
     }
 
     #[test]
@@ -335,6 +342,31 @@ fn shoelace(ring: &[[f64; 2]]) -> f64 {
         })
         .sum::<f64>()
         / 2.0
+}
+
+/// The area of a section in square millimetres, for every kind of section: a closed outline less
+/// its holes, or the area of the rectangle, circle or I section it is.
+pub(crate) fn section_area_mm2(section: &Section) -> f64 {
+    use std::f64::consts::FRAC_PI_4;
+    match section {
+        Section::Outline { outer, holes } => {
+            shoelace(outer).abs() - holes.iter().map(|h| shoelace(h).abs()).sum::<f64>()
+        }
+        Section::Rectangle { width, depth } => width * depth,
+        Section::RectangleHollow { width, depth, wall } => {
+            width * depth - (width - 2.0 * wall).max(0.0) * (depth - 2.0 * wall).max(0.0)
+        }
+        Section::Circle { diameter } => FRAC_PI_4 * diameter * diameter,
+        Section::CircleHollow { diameter, wall } => {
+            FRAC_PI_4 * (diameter * diameter - (diameter - 2.0 * wall).max(0.0).powi(2))
+        }
+        Section::IShape {
+            width,
+            depth,
+            web,
+            flange,
+        } => 2.0 * width * flange + (depth - 2.0 * flange).max(0.0) * web,
+    }
 }
 
 /// The area of a section's outline in square metres: its outer loop less its holes.

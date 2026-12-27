@@ -342,6 +342,46 @@ fn hull(mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
 
 #[cfg(test)]
 mod tests {
+
+    /// A column edited after it was placed is rebuilt at its true height, in a millimetre model and in a
+    /// metre model. The rebuild runs through `rebuild_each`, the same path the commands take.
+    #[test]
+    fn an_edited_column_is_rebuilt_at_its_true_height_in_mm_and_metres() {
+        use curva_document::opo::OpoObject;
+        use curva_document::{Document, Unit};
+        for (unit, scale) in [(Unit::Millimetres, 1000.0), (Unit::Metres, 1.0)] {
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            let model_unit = doc.state().unit.millimetres();
+            let id = doc.add_opo(
+                OpoObject::new(COLUMN_TYPE)
+                    .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]])
+                    .with_value("profile_kind", json!("rectangle"))
+                    .with_value("width", json!(0.3))
+                    .with_value("depth", json!(0.2))
+                    .with_value("material", json!("Steel")),
+            );
+            doc.edit_opo(id, |o| {
+                o.inputs
+                    .insert(PATH.into(), vec![[0.0, 0.0, 0.0], [0.0, 0.0, 6.0]]);
+            });
+            let mut out = Vec::new();
+            let mut failed = Vec::new();
+            rebuild_each(&doc, &[id], model_unit, &mut out, &mut failed);
+            assert!(failed.is_empty(), "{failed:?}");
+            let shapes = out[0].shapes.as_ref().expect("a rebuilt copy");
+            let Shape::Body(body) = &shapes[0] else {
+                panic!("a column is a body");
+            };
+            let (lo, hi) = body.bounds().expect("bounds");
+            let height = hi[2] - lo[2];
+            let expected = 6.0 * scale;
+            assert!(
+                (height - expected).abs() < 1e-6 * expected,
+                "unit {unit:?}: height {height}, expected {expected}"
+            );
+        }
+    }
     use super::*;
     use curva_document::Shape;
 

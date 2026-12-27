@@ -514,6 +514,17 @@ mod tests {
     }
 
     #[test]
+    fn an_outline_section_is_written_as_an_arbitrary_closed_profile() {
+        let square = vec![[0.0, 0.0], [300.0, 0.0], [300.0, 200.0], [0.0, 200.0]];
+        let text = written(vec![column(Section::Outline {
+            outer: square,
+            holes: Vec::new(),
+        })]);
+        assert!(text.contains("=IFCARBITRARYCLOSEDPROFILEDEF("), "{text}");
+        assert!(text.contains("=IFCCOLUMN("), "{text}");
+    }
+
+    #[test]
     fn the_quantities_read_back_in_si_units() {
         let text = written(vec![column(Section::Rectangle {
             width: 300.0,
