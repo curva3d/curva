@@ -336,7 +336,7 @@ impl Context<'_> {
     /// This context for answer `index`: a number option reads the value it had when that answer was
     /// given, so a point keeps the size it was placed with when a later answer changes it.
     #[must_use]
-    pub fn at_answer(&self, index: usize) -> Context<'a> {
+    pub fn at_answer(&self, index: usize) -> Context<'_> {
         Context {
             at: Some(index),
             ..self.clone()

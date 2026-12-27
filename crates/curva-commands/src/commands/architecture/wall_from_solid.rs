@@ -231,4 +231,75 @@ mod tests {
         let all = corners(4000.0, 240.0, 3000.0, 0.0);
         assert_eq!(box_wall(&all[..7]), None);
     }
+
+    /// Volume of a wall's built solids, in mm³.
+    fn built_volume(doc: &curva_document::Document, wall: u64) -> f64 {
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| o.id == wall)
+            .and_then(|o| o.shape.as_instance())
+            .map(|i| {
+                doc.instance_shapes(&i)
+                    .iter()
+                    .filter_map(|(s, _)| s.body().map(|b| b.volume().unwrap()))
+                    .sum()
+            })
+            .unwrap_or(0.0)
+    }
+
+    /// A box 4 m long, 0.3 m thick and 3 m high, made in a metre model and picked: it becomes a
+    /// wall of the same volume, thickness and height, and one undo brings the box back.
+    #[test]
+    fn a_box_in_a_metre_model_becomes_a_wall_and_one_undo_brings_it_back() {
+        let mut doc = curva_document::Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        crate::commands::run(&mut doc, &["box", "0,0", "4,0.3", "3"]);
+        let solid = doc.state().objects[0].id;
+        doc.select(&[solid]);
+        crate::commands::run(&mut doc, &["wallfromsolid"]);
+        let walls: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| {
+                doc.opo_object(o.id)
+                    .is_some_and(|w| w.opo_type == WALL_TYPE)
+            })
+            .map(|o| o.id)
+            .collect();
+        assert_eq!(walls.len(), 1, "the box should become one wall");
+        let wall = walls[0];
+        // The model is in metres: the box is 4 m x 0.3 m x 3 m, and the wall is built in metres.
+        let expected = 4.0 * 0.3 * 3.0;
+        let volume = built_volume(&doc, wall);
+        assert!(
+            (volume - expected).abs() <= expected * 1e-6,
+            "wall volume {volume} m³, box volume {expected} m³"
+        );
+        let object = doc.opo_object(wall).expect("the wall");
+        let thickness = object.values["layers"][0]["thickness"]
+            .as_f64()
+            .expect("a thickness");
+        assert!((thickness - 0.3).abs() < 1e-9, "thickness {thickness} m");
+        let height = WallSettings::from_values(&object.values).height;
+        assert!((height - 3000.0).abs() < 1e-6, "height {height} mm");
+        assert!(doc.undo(), "the command should be one undo step");
+        assert!(
+            doc.state().objects.iter().all(|o| o.id != wall),
+            "the wall is still there after undo"
+        );
+        let box_back = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == solid)
+            .and_then(|o| o.shape.body())
+            .map(|b| b.volume().unwrap());
+        let box_back = box_back.expect("the box is back after undo");
+        assert!(
+            (box_back - expected).abs() <= expected * 1e-6,
+            "box volume {box_back}"
+        );
+    }
 }
