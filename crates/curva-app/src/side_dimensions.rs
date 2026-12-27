@@ -131,6 +131,16 @@ pub(crate) fn set_side_length(doc: &mut Document, id: u64, side: usize, length: 
 /// A slab's thickness in the model's unit: the total of its layers, which OPO keeps in metres. A
 /// slab with no layers of its own has the type's default layers. Zero when there are none.
 pub(crate) fn thickness_of(slab: &OpoObject, unit: Unit) -> f64 {
+    // An older slab stores its thickness and no layers: that is its thickness, in metres.
+    if !slab.values.contains_key("layers")
+        && let Some(metres) = slab
+            .values
+            .get("thickness")
+            .and_then(serde_json::Value::as_f64)
+        && metres > 0.0
+    {
+        return metres * 1000.0 / unit.millimetres();
+    }
     let layers = slab.values.get("layers").cloned().or_else(|| {
         settings::parameters(SLAB_TYPE)
             .into_iter()
@@ -701,5 +711,16 @@ mod tests {
         assert!((side_length(&ring_of(&doc, id), 0) - 4500.0).abs() < 1e-6);
         let thick = layered_slab(&[1.0]);
         assert!((thickness_of(&thick, unit) - 1000.0).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod old_thickness_tests {
+    use super::*;
+
+    #[test]
+    fn an_old_slab_shows_its_stored_thickness() {
+        let slab = OpoObject::new(SLAB_TYPE).with_value("thickness", serde_json::json!(0.2));
+        assert!((thickness_of(&slab, Unit::Millimetres) - 200.0).abs() < 1e-9);
     }
 }

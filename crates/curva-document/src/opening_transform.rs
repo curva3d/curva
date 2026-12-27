@@ -297,13 +297,14 @@ mod tests {
         let mirror = Similarity::mirror([2500.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
         doc.transform(&[wall, door], &mirror);
         let host = host_of(&doc, door);
+        // The wall's path is reversed by a mirror, so the door is 3000 from the new start (2000 from
+        // the old one, counted from the far end). Its hinge goes to the other end, and the leaf
+        // still swings to the same side in the world.
         assert_eq!(
-            host.distance, 2000.0,
-            "the door is 2000 from the wall's new start"
+            host.distance, 3000.0,
+            "the door is 3000 from the wall's new start"
         );
-        // The leaf still swings to the same side of the room; the reversed wall counts that side as
-        // the other one, so the swing flag is set.
-        assert!(!host.hinge_flipped && host.swing_flipped, "{host:?}");
+        assert!(host.hinge_flipped && !host.swing_flipped, "{host:?}");
     }
 
     #[test]

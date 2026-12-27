@@ -592,9 +592,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     return ControlFlow::Break(crate::commands::unexpected_step());
                 };
                 if step.refuses_walls && wall_among(doc, &ids) {
-                    return ControlFlow::Break(Step::Failed(Message::new(
-                        "error.walls_not_split",
-                    )));
+                    return ControlFlow::Break(Step::Failed(Message::new("error.walls_not_split")));
                 }
                 let chosen = self.chosen(doc, &step, ids);
                 if !(step.least..=step.most).contains(&chosen.len()) {

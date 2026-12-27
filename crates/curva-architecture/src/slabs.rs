@@ -110,10 +110,53 @@ fn evaluate(
     };
     let mut inputs = Map::new();
     inputs.insert(BOUNDARY.to_owned(), ring(outline, unit));
-    let holes = holes.iter().map(|h| ring(h, unit)).collect();
+    let holes: Vec<Value> = holes.iter().map(|h| ring(h, unit)).collect();
     inputs.insert("holes".to_owned(), Value::Array(holes));
-    slab.evaluate(library, values, &inputs, None)
-        .map_err(failed)
+    let stored = values
+        .get("thickness")
+        .and_then(Value::as_f64)
+        .filter(|t| t.is_finite() && *t > 0.0);
+    match stored {
+        // An older slab stores its thickness and no layers: its default layers, scaled to that thickness.
+        Some(total) if !values.contains_key("layers") => {
+            let default = slab
+                .evaluate(library, values, &inputs, None)
+                .map_err(failed)?
+                .value("layers")
+                .map_err(failed)?;
+            let mut values = values.clone();
+            values.insert("layers".to_owned(), scaled_layers(default, total));
+            slab.evaluate(library, &values, &inputs, None)
+                .map_err(failed)
+        }
+        _ => slab
+            .evaluate(library, values, &inputs, None)
+            .map_err(failed),
+    }
+}
+
+/// The layers scaled so that their thicknesses, in metres, add up to `total`.
+fn scaled_layers(layers: Value, total: f64) -> Value {
+    let mut layers = layers;
+    let sum: f64 = layers
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|l| l.get("thickness").and_then(Value::as_f64))
+                .sum()
+        })
+        .unwrap_or(0.0);
+    if sum > 0.0
+        && let Some(items) = layers.as_array_mut()
+    {
+        for layer in items.iter_mut() {
+            if let Some(t) = layer.get("thickness").and_then(Value::as_f64) {
+                layer["thickness"] = serde_json::json!(t * total / sum);
+            }
+        }
+    }
+    layers
 }
 
 /// One of the values of the slab so set, such as its layers.
@@ -308,5 +351,30 @@ mod tests {
         let id = doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline(0.0)));
         doc.refresh_history();
         assert!(doc.opo_object(id).and_then(|o| o.built).is_some());
+    }
+}
+
+#[cfg(test)]
+mod old_thickness_tests {
+    use super::*;
+
+    /// A slab made before layers existed stores its thickness: 200 mm stays 200 mm, built.
+    #[test]
+    fn an_old_slab_with_a_stored_thickness_is_built_at_that_thickness() {
+        let outline = vec![
+            [0.0, 0.0, 0.0],
+            [6000.0, 0.0, 0.0],
+            [6000.0, 4000.0, 0.0],
+            [0.0, 4000.0, 0.0],
+        ];
+        let mut values = Map::new();
+        values.insert("thickness".to_owned(), serde_json::json!(0.2));
+        let solids = solids(&outline, &[], &values, 1.0).unwrap();
+        let volume: f64 = solids.iter().map(|b| b.volume().unwrap()).sum();
+        let expected = 6000.0 * 4000.0 * 200.0;
+        assert!(
+            (volume - expected).abs() < 1e-6 * expected,
+            "{volume} against {expected}"
+        );
     }
 }

@@ -199,7 +199,7 @@ fn doors_alike_share_one_built_copy_flipped_or_not() {
 fn a_deleted_wall_takes_its_door_and_one_undo_brings_both_back() {
     let (mut doc, wall, door) = wall_with_door();
     let before = doc.state().clone();
-    doc.remove(&[wall]);
+    doc.delete_with_hosted(&[wall]);
     doc.refresh_history();
     doc.record_change(before.clone());
     // Neither the wall nor its door is left, and the wall's built copy went with them.
@@ -436,10 +436,28 @@ fn a_mirrored_wall_and_its_door_keep_the_door_in_its_wall_at_the_far_distance() 
         !host.swing_flipped,
         "the door still swings to the same side"
     );
+    // In world coordinates, the mirrored door is the reflection of the original: its place, its
+    // along-the-wall axis (which the mirror turns about) and its swing axis (which lies in the
+    // mirror plane's normal direction only through the wall, so it stays put).
+    let before = doc.opo_object(door).unwrap().placement;
+    let after = doc.opo_object(new_door).unwrap().placement;
+    let reflect = |v: [f64; 3]| [-v[0], v[1], v[2]];
+    let axis = |m: [[f64; 4]; 4], row: usize| [m[row][0], m[row][1], m[row][2]];
+    let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-6);
     let at = door_at(&doc, new_door);
     assert!(
         (at[0] - 3000.0).abs() < 1e-3 && at[1].abs() < 1e-3,
         "the mirrored door sits where it was reflected: {at:?}"
+    );
+    assert!(
+        near(axis(after, 0), reflect(axis(before, 0))),
+        "the along-the-wall axis is the reflection of the original's: {:?}",
+        axis(after, 0)
+    );
+    assert!(
+        near(axis(after, 1), axis(before, 1)),
+        "the swing axis stays where it was in the world: {:?}",
+        axis(after, 1)
     );
 }
 

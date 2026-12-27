@@ -81,7 +81,9 @@ impl Recipe for Slab {
                 if let Some(last) = run.last() {
                     step = step.from(*last);
                 }
-                if run.len() >= 3 {
+                // An Enter closes the outline at any count: with fewer than three corners it is refused
+                // with the reason, and the command waits for the next Enter to end.
+                if !run.is_empty() {
                     step = step.optional();
                 }
                 step
@@ -324,8 +326,13 @@ mod tests {
     #[test]
     fn a_two_corner_outline_closed_by_enter_says_why_nothing_is_made() {
         let mut doc = Document::default();
+        let processor = run(&mut doc, &["slab", "0,0", "6000,0", ""]);
+        assert!(
+            processor.is_running(),
+            "refused, the command waits for the next Enter"
+        );
         let processor = run(&mut doc, &["slab", "0,0", "6000,0", "", ""]);
-        assert!(!processor.is_running());
+        assert!(!processor.is_running(), "one more Enter ends it");
         assert!(slabs(&doc).is_empty());
         let line = processor
             .log()
