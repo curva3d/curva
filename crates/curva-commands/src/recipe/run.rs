@@ -305,6 +305,11 @@ impl<R: Recipe> RecipeCommand<R> {
                                 o.curve().is_some_and(|c| c.is_closed().unwrap_or(false))
                                     && !doc.state().clipping_planes.iter().any(|c| c.frame == o.id)
                             }
+                            Only::Walls => matches!(
+                                &o.shape,
+                                curva_document::Shape::Opo(x)
+                                    if x.opo_type == curva_architecture::walls::WALL_TYPE
+                            ),
                         }
                 })
             })

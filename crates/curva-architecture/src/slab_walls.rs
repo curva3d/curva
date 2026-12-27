@@ -7,9 +7,8 @@ use curva_document::Document;
 use curva_document::Shape;
 use curva_document::blocks::shape_placed;
 use curva_document::cutting::cut_outlines;
-use curva_document::floor_area::{
-    Measure, footprints_from_outlines, measured_outline, offset_loop,
-};
+use curva_document::floor_area::Measure;
+use curva_document::follows_walls::{FollowsWalls, outline_again};
 use curva_document::opo::PATH;
 use curva_kernel::Point;
 
@@ -64,7 +63,6 @@ pub fn walls_outline(doc: &Document, walls: &[u64], edge: Edge) -> Result<Vec<Ve
     let millimetres = doc.state().unit.millimetres();
     let mut outlines = Vec::new();
     let mut picks = Vec::new();
-    let mut thickness: f64 = 0.0;
     let mut base: f64 = 0.0;
     for &id in walls {
         let Some(object) = doc.opo_object(id).filter(|o| o.opo_type == WALL_TYPE) else {
@@ -77,7 +75,6 @@ pub fn walls_outline(doc: &Document, walls: &[u64], edge: Edge) -> Result<Vec<Ve
         let last = path[path.len() - 1];
         picks.push([(first[0] + last[0]) / 2.0, (first[1] + last[1]) / 2.0, 0.0]);
         base = first[2];
-        thickness = thickness.max(thickness_of(doc, id));
         let Some(built) = object.built else {
             return Err("a wall has no built copy yet".to_owned());
         };
@@ -95,25 +92,28 @@ pub fn walls_outline(doc: &Document, walls: &[u64], edge: Edge) -> Result<Vec<Ve
     if picks.is_empty() {
         return Ok(Vec::new());
     }
-    let footprints = footprints_from_outlines(&outlines, &picks, &[], &[], millimetres)?;
-    Ok(footprints
-        .into_iter()
-        .map(|footprint| {
-            // The footprints' loops are the outer faces; the centre line is half a thickness in.
-            let centre = offset_loop(&footprint.outline, thickness / 2.0);
-            let mut loop_ = measured_outline(&centre, thickness, edge.measure());
-            for point in &mut loop_ {
-                point[2] = base;
-            }
-            loop_
-        })
-        .collect())
+    let record = FollowsWalls {
+        walls: walls.to_vec(),
+        measure: edge.measure(),
+        offset: 0.0,
+    };
+    let mut loops: Vec<Vec<Point>> = Vec::new();
+    for pick in &picks {
+        let mut loop_ = outline_again(&outlines, *pick, millimetres, &record)?;
+        for point in &mut loop_ {
+            point[2] = base;
+        }
+        if !loops.contains(&loop_) {
+            loops.push(loop_);
+        }
+    }
+    Ok(loops)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use curva_document::floor_area::square_metres;
+    use curva_document::floor_area::{measured_outline, offset_loop, square_metres};
 
     /// A square 8000 by 6000 with its corners at the origin, counter-clockwise.
     fn rectangle() -> Vec<Point> {

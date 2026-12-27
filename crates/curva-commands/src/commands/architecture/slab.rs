@@ -8,7 +8,9 @@ use super::wall::OFFSET;
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
+use curva_architecture::slab_walls::{Edge, walls_outline};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
+use curva_architecture::walls::WALL_TYPE;
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::OpoObject;
@@ -16,6 +18,9 @@ use curva_kernel::{Curve, Point};
 
 const REFERENCE: &str = "Reference";
 const CURVES: &str = "Curves";
+const FROM_WALLS: &str = "FromWalls";
+const EDGE: &str = "Edge";
+const WALLS: &str = "prompt.slab.walls";
 const START: &str = "prompt.slab.start";
 const NEXT: &str = "prompt.slab.next";
 
@@ -42,14 +47,23 @@ impl Recipe for Slab {
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::name(REFERENCE, "Top"),
         OptionDef::mode(CURVES),
+        OptionDef::mode(FROM_WALLS),
+        OptionDef::name(EDGE, "OuterFace"),
         OptionDef::undo(),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        if option == EDGE {
+            return Some(EDGES.iter().map(|name| (*name).to_owned()).collect());
+        }
         (option == REFERENCE).then(|| FACES.iter().map(|(name, _)| (*name).to_owned()).collect())
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(FROM_WALLS) {
+            // Walls picked, or an Enter with none picked for every wall on the current level.
+            return vec![StepDef::objects(WALLS).walls().optional().offering(&[EDGE])];
+        }
         if cx.mode == Some(CURVES) {
             return vec![
                 StepDef::objects("prompt.slab.curves")
@@ -100,6 +114,8 @@ impl Recipe for Slab {
         let mut side: Option<Curve> = None;
         let floors = if cx.mode == Some(CURVES) {
             picked(cx)?
+        } else if cx.mode == Some(FROM_WALLS) {
+            from_walls(cx)?
         } else {
             let open = matches!(cx.values.last(), Some(value) if *value != Value::Empty);
             let outlines = outlines(cx.values);
@@ -163,6 +179,42 @@ impl Recipe for Slab {
             ..Made::default()
         })
     }
+}
+
+/// The `Edge` option's names: the outer face, the centre line and the inner face.
+const EDGES: [&str; 3] = ["OuterFace", "Center", "Inner"];
+
+/// The floors of the walls picked, or of every wall on the current level when none is picked, each
+/// outline at the edge the `Edge` option names.
+fn from_walls(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
+    let picked = objects(cx, 0);
+    let walls: Vec<u64> = if !picked.is_empty() {
+        picked.to_vec()
+    } else if let Some(level) = cx.doc.state().levels.current() {
+        cx.doc.state().levels.walls_on_level(level.id)
+    } else {
+        cx.doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| matches!(&o.shape, Shape::Opo(x) if x.opo_type == WALL_TYPE))
+            .map(|o| o.id)
+            .collect()
+    };
+    let edge = match cx.name(EDGE).as_str() {
+        "Center" => Edge::Center,
+        "Inner" => Edge::Inner,
+        _ => Edge::OuterFace,
+    };
+    let loops = walls_outline(cx.doc, &walls, edge)
+        .map_err(|e| Message::with("error.geometry", vec![e]))?;
+    Ok(loops
+        .into_iter()
+        .map(|outline| Floor {
+            outline,
+            holes: Vec::new(),
+        })
+        .collect())
 }
 
 /// The settings the options ask for: only what differs from the type's own.
