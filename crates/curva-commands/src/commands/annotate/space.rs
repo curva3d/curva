@@ -239,6 +239,9 @@ fn label(cx: &Context<'_>, look: &Look, outline: &[Point]) -> Text {
         height: look.text_height,
         font: None,
         align: TextAlign::Centre,
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         style: cx.doc.current_annotation_style(),
     }
 }
