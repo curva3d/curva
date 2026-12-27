@@ -29,6 +29,31 @@ pub(crate) fn field_group(ui: &mut egui::Ui, name: &str) {
     name_text(ui, rect, text.color(colours::text()), room);
 }
 
+/// [`field_group`] with rows that can be folded away: `more` at its right says what a click on the
+/// row does, "More (3)" or "Less". Returns whether it was clicked.
+pub(crate) fn field_group_with_more(ui: &mut egui::Ui, name: &str, more: &str) -> bool {
+    ui.add_space(CHIP_GAP);
+    let (rect, row) = whole_row(ui, ROW, egui::Sense::click());
+    let text = egui::RichText::new(name).font(super::name_font());
+    let room = rect.width() / 2.0 - CONTROL_PAD;
+    name_text(ui, rect, text.color(colours::text()), room);
+    let colour = if row.hovered() || row.has_focus() {
+        colours::text()
+    } else {
+        colours::quiet()
+    };
+    ui.painter().text(
+        egui::pos2(rect.max.x - CONTROL_PAD, rect.center().y),
+        egui::Align2::RIGHT_CENTER,
+        more,
+        egui::TextStyle::Body.resolve(ui.style()),
+        colour,
+    );
+    let says = format!("{name}, {more}");
+    row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &says));
+    row.clicked()
+}
+
 /// One row to change: `name` at the left and, at the right, what `add` puts there from the right
 /// edge inwards. Its controls show their value alone, with no ground of their own.
 pub(crate) fn field_row<R>(
