@@ -114,6 +114,7 @@ mod angle_grip;
 mod object_handles;
 mod opening_grips;
 mod window_grips;
+mod slab_grips;
 mod window_sill_head;
 
 #[allow(clippy::wildcard_imports)]
