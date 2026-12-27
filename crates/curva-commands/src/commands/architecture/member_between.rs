@@ -175,6 +175,34 @@ mod tests {
     }
 
     #[test]
+    fn columns_a_few_millimetres_off_a_straight_grid_keep_it_straight() {
+        // The 6000 by 4000 grid with each column 2 to 3 mm off: the turn is 0.03 degrees, not 45.
+        let bases = [
+            p(0.0, 0.0),
+            p(6003.0, -2.0),
+            p(-2.0, 4000.0),
+            p(6000.0, 4001.0),
+        ];
+        assert!(grid_turn(&bases).to_degrees().abs() < 0.1);
+        assert_eq!(pairs(&bases, true, 5.0).len(), 4);
+    }
+
+    #[test]
+    fn a_grid_turned_89_9_degrees_is_the_same_as_turned_minus_a_tenth_of_a_degree() {
+        // Averaging the folded angles would call 0.1 and 89.9 degrees 45; a grid at 89.9 is one
+        // a tenth of a degree back from straight, so its turn is -0.1 degrees.
+        let base = [
+            p(0.0, 0.0),
+            p(6000.0, 0.0),
+            p(0.0, 4000.0),
+            p(6000.0, 4000.0),
+        ];
+        let bases = turned(&base, 89.9);
+        assert!((grid_turn(&bases).to_degrees() + 0.1).abs() < 1e-6);
+        assert_eq!(pairs(&bases, true, 1.0).len(), 4);
+    }
+
+    #[test]
     fn a_column_between_two_others_on_a_line_stops_the_join_across_it() {
         // Along x at y = 0: 0, 3000 and 6000. The beams are 0 to 3000 and 3000 to 6000, not 0 to 6000.
         let bases = [p(0.0, 0.0), p(3000.0, 0.0), p(6000.0, 0.0)];
