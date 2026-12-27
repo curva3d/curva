@@ -7,8 +7,8 @@ mod drawing_frames;
 mod memory;
 mod object;
 mod running;
-mod space_text;
 mod shared;
+mod space_text;
 mod view;
 
 pub(crate) use running::Brought;
