@@ -83,6 +83,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     Some((def.name, if yes { "Yes" } else { "No" }.to_owned()))
                 }
                 OptionKind::Number(_)
+                | OptionKind::Area(_)
                 | OptionKind::Whole { .. }
                 | OptionKind::Distance { .. }
                 | OptionKind::SignedDistance { .. }
@@ -235,7 +236,7 @@ impl<R: Recipe> RecipeCommand<R> {
             Some((name, starting)) => Message::with(
                 step.prompt,
                 vec![
-                    doc.remembered(&key(R::NAME, name))
+                    kept_number(doc, &key(R::NAME, name), step.remembered_is_length)
                         .unwrap_or(starting)
                         .to_string(),
                 ],
@@ -320,7 +321,7 @@ impl<R: Recipe> RecipeCommand<R> {
             }
             let memory = self.context(doc, &self.values).memory_key(option);
             let memory = if second { second_key(&memory) } else { memory };
-            doc.remember(&memory, value);
+            keep_number(doc, &memory, value, option.kind.is_length());
         }
         if second {
             self.ask(doc)
@@ -339,21 +340,10 @@ impl<R: Recipe> RecipeCommand<R> {
             return Step::Failed(message);
         }
         let memory = self.context(doc, &self.values).memory_key(option);
-        let kept = if matches!(
-            option.kind,
-            OptionKind::Distance {
-                millimetres: true,
-                ..
-            }
-        ) {
-            value * doc.state().unit.millimetres()
-        } else {
-            value
-        };
-        doc.remember(&memory, kept);
+        keep_for(doc, &memory, value, &option.kind);
         // One number for a two-length option is both.
         if matches!(option.kind, OptionKind::Distances(_)) {
-            doc.remember(&second_key(&memory), value);
+            keep_for(doc, &second_key(&memory), value, &option.kind);
         }
         self.ask(doc)
     }
@@ -628,9 +618,12 @@ impl<R: Recipe> RecipeCommand<R> {
             Some(Answer::MeshParts(picked)) => Value::MeshParts(picked),
             Some(Answer::Edges(picked)) => Value::Edges(picked),
             Some(Answer::Faces(picked)) => Value::Faces(picked),
-            Some(Answer::Empty) => match step.and_then(|s| s.remembered) {
-                Some((name, starting)) => {
-                    Value::Number(doc.remembered(&key(R::NAME, name)).unwrap_or(starting))
+            Some(Answer::Empty) => match step
+                .as_ref()
+                .and_then(|s| s.remembered.map(|r| (r, s.remembered_is_length)))
+            {
+                Some(((name, starting), length)) => {
+                    Value::Number(kept_number(doc, &key(R::NAME, name), length).unwrap_or(starting))
                 }
                 None => Value::Empty,
             },

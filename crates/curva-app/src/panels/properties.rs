@@ -6,6 +6,7 @@ mod annotations;
 mod drawing_frames;
 mod memory;
 mod object;
+mod plan;
 mod running;
 mod shared;
 mod view;
