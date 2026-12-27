@@ -212,6 +212,7 @@ impl Document {
                 continue;
             };
             let remade = combine(live.how, &first, &second);
+            let was_stale = live.stale;
             let object = self.state.object_mut(result);
             let Some(object) = object else { continue };
             match remade {
@@ -228,6 +229,9 @@ impl Document {
                     if let Some(l) = std::sync::Arc::make_mut(object).live.as_mut() {
                         l.inputs_print = inputs_now;
                         l.stale = true;
+                    }
+                    if !was_stale {
+                        self.remake_failed.push(result);
                     }
                 }
             }
@@ -370,5 +374,9 @@ mod tests {
                 .unwrap()
                 .stale
         );
+        // Reported once, not again for the same failure.
+        assert_eq!(doc.take_remake_failures(), vec![r]);
+        doc.refresh_history();
+        assert!(doc.take_remake_failures().is_empty());
     }
 }

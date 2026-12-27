@@ -452,6 +452,21 @@ impl Curva {
         };
         ui.label(self.text.render(&Message::new("ui.properties.made_from")));
         let live = !linked.is_empty();
+        let stale = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.live.as_ref())
+            .is_some_and(|l| l.stale);
+        if stale {
+            ui.colored_label(
+                egui::Color32::from_rgb(214, 140, 40),
+                self.text
+                    .render(&Message::new("ui.properties.made_from_stale")),
+            );
+        }
         ui.horizontal_wrapped(|ui| {
             for input in linked {
                 let label = self.text.render(&Message::with(
@@ -476,6 +491,17 @@ impl Curva {
                 "ui.properties.made_from_copies",
                 vec![copies.to_string()],
             )));
+        }
+    }
+
+    /// Says, once for each live result that could not be remade from its inputs, that its last
+    /// good shape is kept.
+    pub(crate) fn report_remake_failures(&mut self) {
+        for id in self.doc.take_remake_failures() {
+            let line = self
+                .text
+                .render(&Message::with("error.remake_failed", vec![id.to_string()]));
+            self.processor.note(line);
         }
     }
 
