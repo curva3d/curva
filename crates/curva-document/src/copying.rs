@@ -36,7 +36,34 @@ impl Document {
         self.keep_covers(&originals, &new);
         let made: Vec<(u64, u64)> = originals.iter().copied().zip(new.iter().copied()).collect();
         self.copy_section_lines(&made);
+        self.keep_joints(&made);
         new
+    }
+
+    /// A joint copied with its beams points at the copy of its partner, when that is copied too.
+    /// A joint whose partner is left behind is taken off, and the cut kept with it comes back.
+    fn keep_joints(&mut self, made: &[(u64, u64)]) {
+        use crate::joints::{JointRecord, clear_joint, joints_of, set_joint};
+        for &(_, copy) in made {
+            self.edit_opo(copy, |object| {
+                for end in 0..2 {
+                    let Some(record) = joints_of(&object.values)[end] else {
+                        continue;
+                    };
+                    match made.iter().find(|(original, _)| *original == record.with) {
+                        Some(&(_, partner)) => set_joint(
+                            &mut object.values,
+                            end,
+                            JointRecord {
+                                with: partner,
+                                ..record
+                            },
+                        ),
+                        None => clear_joint(&mut object.values, end),
+                    }
+                }
+            });
+        }
     }
 
     /// Gives each copy what its original has that the copy does not get from its shape: name,
@@ -110,6 +137,7 @@ impl Document {
         for ((object, _), (_, new)) in copied.iter().zip(&made) {
             self.apply_details(*new, object);
         }
+        self.keep_joints(&made);
         for (_, new) in &made {
             let copied_wall = |wall: u64| {
                 made.iter()
@@ -227,5 +255,37 @@ mod copy_style_tests {
             panic!("the copy is a member");
         };
         assert_eq!(opo.own_profile, Some(profile), "the copy keeps its own profile");
+    }
+}
+
+#[cfg(test)]
+mod joint_copy_tests {
+    use super::*;
+    use crate::joints::{Joint, JointRecord, joints_of, set_joint};
+    use crate::opo::{OpoObject, PATH};
+
+    #[test]
+    fn copying_two_joined_beams_joins_the_copies_and_copying_one_leaves_it_unjoined() {
+        let mut doc = Document::default();
+        let a = doc.add_opo(
+            OpoObject::new("IfcBeam").with_input(PATH, vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]]),
+        );
+        let b = doc.add_opo(OpoObject::new("IfcBeam").with_input(
+            PATH,
+            vec![[1000.0, 0.0, 0.0], [1000.0, -1000.0, 0.0]],
+        ));
+        doc.edit_opo(a, |o| {
+            set_joint(&mut o.values, 1, JointRecord { with: b, kind: Joint::Mitre, butted: false });
+        });
+        doc.edit_opo(b, |o| {
+            set_joint(&mut o.values, 0, JointRecord { with: a, kind: Joint::Mitre, butted: false });
+        });
+        let copies = doc.copy(&[a, b], [0.0, 5000.0, 0.0]);
+        let (copy_a, copy_b) = (copies[0], copies[1]);
+        let joint = joints_of(&doc.opo_object(copy_a).expect("a copy").values)[1].expect("a joint");
+        assert_eq!(joint.with, copy_b, "the copy points at the copy of its partner");
+
+        let alone = doc.copy(&[a], [0.0, 9000.0, 0.0])[0];
+        assert!(joints_of(&doc.opo_object(alone).expect("a copy").values)[1].is_none());
     }
 }

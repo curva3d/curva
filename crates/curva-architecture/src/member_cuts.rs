@@ -4,6 +4,9 @@
 
 use crate::members::{BEAM_TYPE, PATH};
 use curva_kernel::Point;
+pub use curva_document::joints::{Joint, JointRecord, clear_joint, joints_of, set_joint};
+
+const CUT_NAMES: [&str; 2] = ["start_cut", "end_cut"];
 use serde_json::{Map, Value, json};
 
 /// `end_cut` for end 1, with the normal of the plane, which points out of the beam.
@@ -569,14 +572,6 @@ mod end_cut_tests {
     }
 }
 
-/// The kind of joint between two beams' ends: a mitre, both ends cut to the corner, or a butt, one
-/// beam stopped square against the other, which runs through.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Joint {
-    Mitre,
-    Butt,
-}
-
 /// The cut normals of a joint between end `end_a` of beam `a` and end `end_b` of beam `b`, as
 /// `(a, b)`. A mitre gives both ends the mitre; a butt gives the butted beam (`butted`, 0 for `a` and
 /// 1 for `b`) its square cut and leaves the beam that runs through uncut. None where the two ends do
@@ -627,70 +622,6 @@ mod joint_tests {
         let b = [[1000.0, 0.0, 0.0], [1000.0, -1000.0, 0.0]];
         let normals = joint_normals(&a, 1, &b, 0, Joint::Mitre, 0).expect("a mitre");
         assert!(normals[0].is_some() && normals[1].is_some());
-    }
-}
-
-/// A joint the user made at one end of a beam: the partner beam's id, the kind, and for a butt
-/// whether this beam is the one stopped square against the other.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct JointRecord {
-    pub with: u64,
-    pub kind: Joint,
-    pub butted: bool,
-}
-
-const JOINT_KEYS: [&str; 2] = ["joint_start", "joint_end"];
-const CUT_NAMES: [&str; 2] = ["start_cut", "end_cut"];
-const CUT_SUFFIXES: [&str; 6] = ["", "_nx", "_ny", "_nz", "_kind", "_angle"];
-const KEPT: &str = "kept_";
-
-/// The joint at each end of a beam, read from its values. An end with no joint, or a value that is
-/// not one, has `None`.
-#[must_use]
-pub fn joints_of(values: &Map<String, Value>) -> [Option<JointRecord>; 2] {
-    [0, 1].map(|end| {
-        let record = values.get(JOINT_KEYS[end])?;
-        let kind = match record.get("kind")?.as_str()? {
-            "mitre" => Joint::Mitre,
-            "butt" => Joint::Butt,
-            _ => return None,
-        };
-        Some(JointRecord {
-            with: record.get("with")?.as_u64()?,
-            kind,
-            butted: record.get("butted")?.as_bool()?,
-        })
-    })
-}
-
-/// Makes the joint at `end` of a beam. A cut the user put on that end is kept aside, under `kept_`,
-/// and comes back when the joint is taken off.
-pub fn set_joint(values: &mut Map<String, Value>, end: usize, record: JointRecord) {
-    let cut = CUT_NAMES[end];
-    for suffix in CUT_SUFFIXES {
-        if let Some(value) = values.remove(&format!("{cut}{suffix}")) {
-            values.insert(format!("{KEPT}{cut}{suffix}"), value);
-        }
-    }
-    let kind = match record.kind {
-        Joint::Mitre => "mitre",
-        Joint::Butt => "butt",
-    };
-    values.insert(
-        JOINT_KEYS[end].into(),
-        json!({ "with": record.with, "kind": kind, "butted": record.butted }),
-    );
-}
-
-/// Takes the joint off `end` of a beam, and brings back the cut the user kept aside there, unless
-/// the end has a cut now.
-pub fn clear_joint(values: &mut Map<String, Value>, end: usize) {
-    let cut = CUT_NAMES[end];
-    values.remove(JOINT_KEYS[end]);
-    for suffix in CUT_SUFFIXES {
-        if let Some(value) = values.remove(&format!("{KEPT}{cut}{suffix}")) {
-            values.entry(format!("{cut}{suffix}")).or_insert(value);
-        }
     }
 }
 
