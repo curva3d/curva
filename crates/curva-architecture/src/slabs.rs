@@ -100,9 +100,6 @@ pub fn values(reference: &str, offset: f64) -> Values {
 /// that name: a slab that uses it keeps the layers it was saved with.
 pub const DEFAULT_STYLE: &str = "Default";
 
-/// The keys of a slab's style settings, kept with its values: its own thicknesses by layer id
-/// (metres), and whether it is load bearing. The style it uses is the object's `style`
-/// ([`OpoObject::style`]), as columns and beams keep theirs, so that a renamed style finds it.
 /// The key of a slab's own thicknesses (an object of layer id to metres).
 pub const OWN_KEY: &str = "own_thicknesses";
 /// The key of a slab's load-bearing flag.
@@ -111,6 +108,10 @@ pub const LOAD_BEARING_KEY: &str = "load_bearing";
 /// A slab's style settings: the style's name, its own thicknesses, and whether it is load bearing.
 /// A slab from a file before styles has none of them (`style` is `None`, and `load_bearing` is
 /// `None`: IFC then writes no property).
+///
+/// The keys of a slab's style settings, kept with its values: its own thicknesses by layer id
+/// (metres), and whether it is load bearing. The style it uses is the object's `style`
+/// ([`OpoObject::style`]), as columns and beams keep theirs, so that a renamed style finds it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct StyleSettings {
     /// The name of the style the slab uses, from the object's `style`; `None` for a slab from
