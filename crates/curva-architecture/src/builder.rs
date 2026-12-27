@@ -13,6 +13,7 @@ use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
 use crate::slabs::{self, SLAB_TYPE};
+use crate::stairs;
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
@@ -100,6 +101,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     UNJOINED_NOW.with(|now| now.borrow_mut().clear());
     let mut walls = BTreeSet::new();
     let mut floors = Vec::new();
+    let mut flights = Vec::new();
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
             continue;
@@ -113,6 +115,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
                 walls.insert(id);
             }
             None if object.opo_type == SLAB_TYPE => floors.push(id),
+            None if stairs::is_stair(&object.opo_type) => flights.push(id),
             None => {}
         }
     }
@@ -151,6 +154,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .collect();
     report_unjoined();
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
+    stairs::rebuild_each(doc, &flights, unit, &mut out, &mut failed);
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.

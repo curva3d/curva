@@ -8,6 +8,45 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wall" => wall(pen),
         "door" => door(pen),
         "slab" => slab(pen),
+        "slabsubtractstairclearance" => {
+            pen.rect(3.0, 3.0, 16.0, 16.0);
+            pen.line((3.0, 11.0), (19.0, 11.0));
+        }
+        "stair" => {
+            // A stair from the side: four steps climbing right, the walking line accented.
+            pen.path(
+                &[
+                    (2.0, 19.0),
+                    (2.0, 15.0),
+                    (7.0, 15.0),
+                    (7.0, 11.0),
+                    (12.0, 11.0),
+                    (12.0, 7.0),
+                    (17.0, 7.0),
+                    (17.0, 3.0),
+                    (20.0, 3.0),
+                    (20.0, 19.0),
+                ],
+                true,
+            );
+            pen.line_in((4.0, 13.0), (17.0, 5.0), pen.stroke());
+        }
+        "stairclearancecontour" => {
+            // The head room over a stair: the stair's line of steps with a dashed ceiling above it, in a box centred on (11, 11).
+            pen.path(
+                &[
+                    (2.0, 19.0),
+                    (2.0, 11.0),
+                    (7.0, 11.0),
+                    (7.0, 7.0),
+                    (12.0, 7.0),
+                    (12.0, 3.0),
+                    (20.0, 3.0),
+                ],
+                false,
+            );
+            pen.dashed(&[(2.0, 3.0), (20.0, 3.0)], 1.0);
+        }
         "window" => window(pen),
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
