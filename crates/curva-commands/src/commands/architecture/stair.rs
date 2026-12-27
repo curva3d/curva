@@ -8,12 +8,14 @@
 
 use super::wall::offset_run;
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use crate::recipe::{
+    Context, Made, OptionDef, Recipe, RunOptions, StepDef, Value, point_run, run_points,
+};
 use curva_architecture::convert::MM;
 use curva_architecture::stairs::{self, PATH, STRAIGHT, Size, Style, WALKLINE};
-use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::OpoObject;
+use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
 const HEIGHT: &str = "Height";
@@ -87,6 +89,33 @@ impl Recipe for Stair {
         OptionDef::toggle(LINK, true),
         OptionDef::undo(),
     ];
+
+    /// The steps a stair starts with: the fewest its risers need under the limit, for the rise as
+    /// the options give it (typed, else to the level above, else a storey), so the prompt shows it
+    /// as the height is typed.
+    fn default_number(
+        doc: &Document,
+        _values: &[Value],
+        options: &RunOptions<'_>,
+        option: &str,
+    ) -> Option<f64> {
+        if option != STEPS {
+            return None;
+        }
+        let unit = doc.state().unit.millimetres();
+        let rise = options.number(HEIGHT).unwrap_or_else(|| {
+            let levels = &doc.state().levels;
+            levels
+                .current()
+                .and_then(|current| {
+                    let next = levels.above(current.id)?;
+                    let rise = next.elevation - current.elevation;
+                    (rise > 0.0).then_some(rise)
+                })
+                .unwrap_or(STOREY)
+        });
+        Some((rise * unit / stairs::MAX_RISER).ceil().max(2.0))
+    }
 
     fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         // Balanced corners are not made on a walkline stair, so once the path is one only the
