@@ -440,6 +440,7 @@ pub(super) const ORDER: &[&str] = &[
     "CurtainWall",
     "Window",
     "Levels",
+    "CopyStorey",
     "SectionLine",
     "SectionDraw",
 ];

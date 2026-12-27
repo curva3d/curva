@@ -1,6 +1,5 @@
 //! Copying a storey: a new level, and a copy of what is on the old one, lifted to it. The copies
-//! come with their hosts, details and joints the way any copy does (`copy`), and the whole copy is
-//! one undo step.
+//! come with their hosts, details and joints the way any copy does (`copy`).
 
 use crate::{Document, Shape};
 
@@ -8,20 +7,42 @@ use crate::{Document, Shape};
 /// 3 m, in the model's unit.
 const DEFAULT_STOREY_MM: f64 = 3000.0;
 
+/// What a storey copy would do, worked out without changing anything, so a command can report it
+/// before it runs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoreyPlan {
+    /// The height of the new level.
+    pub elevation: f64,
+    /// The OPO objects on the old level that will be copied.
+    pub ids: Vec<u64>,
+    /// Plain objects, which have no level, that stand between the two heights and so stay where
+    /// they are.
+    pub left_behind: usize,
+}
+
+/// What a storey copy made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StoreyCopy {
+    /// The new level.
+    pub level: u64,
+    /// The objects copied onto it.
+    pub copied: usize,
+}
+
 impl Document {
-    /// Copies a storey. A new level is made at `elevation`, or just above the highest level when
-    /// `elevation` is `None` (the gap to the next storey above `level`, else 3 m). Each object on
-    /// `level` whose type is in `kinds` (all, when `kinds` is empty) is copied onto the new level,
-    /// its copies made by `copy`. The new level is named `<name> - Copy 01` (then 02…, the first
-    /// free). Returns the new level's id, or `None` when there is no such level, or the new level
-    /// would be at the source's own elevation. One undo step.
-    pub fn copy_storey(
-        &mut self,
+    /// What copying `level` would do: the new height, the objects that go along, and the plain
+    /// objects left behind. `elevation` is the new level's height, or `None` for just above the
+    /// highest level (the gap to the next storey above `level`, else 3 m). `kinds` names the OPO
+    /// types that go along (all, when empty). `None` when there is no such level, or the new level
+    /// would be at the source's own elevation.
+    #[must_use]
+    pub fn plan_storey(
+        &self,
         level: u64,
         elevation: Option<f64>,
         kinds: &[&str],
-    ) -> Option<u64> {
-        let source = self.state.levels.get(level)?.clone();
+    ) -> Option<StoreyPlan> {
+        let source = self.state.levels.get(level)?;
         let unit_mm = self.state.unit.millimetres();
         let elevation = elevation.unwrap_or_else(|| {
             let top = self
@@ -40,8 +61,7 @@ impl Document {
                 });
             top + step
         });
-        let rise = elevation - source.elevation;
-        if rise.abs() < 1e-9 {
+        if (elevation - source.elevation).abs() < 1e-9 || !elevation.is_finite() {
             return None;
         }
         let ids: Vec<u64> = self
@@ -58,16 +78,66 @@ impl Document {
                 _ => None,
             })
             .collect();
+        let (low, high) = (source.elevation.min(elevation), source.elevation.max(elevation));
+        let left_behind = self
+            .state
+            .objects
+            .iter()
+            .filter(|object| !matches!(object.shape, Shape::Opo(_)))
+            .filter(|object| {
+                object
+                    .shape
+                    .bounds()
+                    .is_some_and(|(a, b)| b[2] >= low && a[2] <= high)
+            })
+            .count();
+        Some(StoreyPlan {
+            elevation,
+            ids,
+            left_behind,
+        })
+    }
+
+    /// Copies a storey as [`Self::plan_storey`] plans it, and records it as one undo step. The new
+    /// level is named `Level N`, for the first N that no level has, as the Levels panel names one.
+    pub fn copy_storey(
+        &mut self,
+        level: u64,
+        elevation: Option<f64>,
+        kinds: &[&str],
+    ) -> Option<StoreyCopy> {
         let before = self.state.clone();
-        let name = (1..)
-            .map(|n| format!("{} - Copy {n:02}", source.name))
-            .find(|name| self.state.levels.named(name).is_none())?;
-        let new_level = self.state.levels.add(&name, elevation)?;
-        if !ids.is_empty() {
-            self.copy(&ids, [0.0, 0.0, rise]);
-        }
+        let made = self.make_storey(level, elevation, kinds)?;
         self.record_change(before);
-        Some(new_level)
+        Some(made)
+    }
+
+    /// As [`Self::copy_storey`], without recording an undo step, for a command whose run is
+    /// already one step.
+    pub fn make_storey(
+        &mut self,
+        level: u64,
+        elevation: Option<f64>,
+        kinds: &[&str],
+    ) -> Option<StoreyCopy> {
+        let plan = self.plan_storey(level, elevation, kinds)?;
+        let source_elevation = self.state.levels.get(level)?.elevation;
+        let name = {
+            let levels = &self.state.levels;
+            let mut n = levels.list().len() + 1;
+            while levels.named(&format!("Level {n}")).is_some() {
+                n += 1;
+            }
+            format!("Level {n}")
+        };
+        let new_level = self.state.levels.add(&name, plan.elevation)?;
+        if !plan.ids.is_empty() {
+            self.copy(&plan.ids, [0.0, 0.0, plan.elevation - source_elevation]);
+        }
+        Some(StoreyCopy {
+            level: new_level,
+            copied: plan.ids.len(),
+        })
     }
 }
 
@@ -84,23 +154,28 @@ mod storey_tests {
         beam
     }
 
+    fn on_level(doc: &Document, level: u64) -> Vec<u64> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id).map(|opo| (o.id, opo)))
+            .filter(|(_, opo)| opo.level.is_some_and(|l| l.id == level))
+            .map(|(id, _)| id)
+            .collect()
+    }
+
     #[test]
     fn a_copied_storey_has_its_members_on_the_new_level_and_the_old_ones_stay() {
         let mut doc = Document::default();
         let ground = doc.add_level("Ground", 0.0).expect("a level");
         let beam = beam_on(&mut doc, ground);
-        let new = doc.copy_storey(ground, Some(3000.0), &[]).expect("a new storey");
-        assert_eq!(doc.state().levels.get(new).expect("the level").name, "Ground - Copy 01");
-        let copies: Vec<_> = doc
-            .state()
-            .objects
-            .iter()
-            .filter(|o| o.id != beam)
-            .filter_map(|o| doc.opo_object(o.id))
-            .filter(|o| o.level.is_some_and(|l| l.id == new))
-            .collect();
+        let made = doc.copy_storey(ground, Some(3000.0), &[]).expect("a new storey");
+        assert_eq!(doc.state().levels.get(made.level).expect("the level").name, "Level 2");
+        assert_eq!(made.copied, 1);
+        let copies = on_level(&doc, made.level);
         assert_eq!(copies.len(), 1, "one beam copied up");
-        assert_eq!(copies[0].inputs[PATH][0][2], 3000.0);
+        let copy = doc.opo_object(copies[0]).expect("the copy");
+        assert_eq!(copy.inputs[PATH][0][2], 3000.0);
         assert_eq!(doc.opo_object(beam).expect("the original").inputs[PATH][0][2], 0.0);
     }
 
@@ -114,15 +189,9 @@ mod storey_tests {
                 .with_input(PATH, vec![[2000.0, 1000.0, 0.0], [2000.0, 1000.0, 2700.0]]),
         );
         assert!(doc.put_on_level(column, Some(ground)));
-        let new = doc.copy_storey(ground, Some(3000.0), &[COLUMN_TYPE]).expect("a new storey");
-        let on_new = doc
-            .state()
-            .objects
-            .iter()
-            .filter_map(|o| doc.opo_object(o.id))
-            .filter(|o| o.level.is_some_and(|l| l.id == new))
-            .count();
-        assert_eq!(on_new, 1, "only the column went along");
+        let made = doc.copy_storey(ground, Some(3000.0), &[COLUMN_TYPE]).expect("a new storey");
+        assert_eq!(made.copied, 1, "only the column went along");
+        assert_eq!(on_level(&doc, made.level).len(), 1);
     }
 
     #[test]
@@ -132,10 +201,17 @@ mod storey_tests {
         doc.add_level("First", 3000.0).expect("a level");
         beam_on(&mut doc, ground);
         let levels_before = doc.state().levels.list().len();
-        let new = doc.copy_storey(ground, None, &[]).expect("a new storey");
+        let made = doc.copy_storey(ground, None, &[]).expect("a new storey");
         // Ground's gap to the next storey is 3000; the top is First at 3000, so the new one is at 6000.
-        assert_eq!(doc.state().levels.get(new).expect("the level").elevation, 6000.0);
+        assert_eq!(doc.state().levels.get(made.level).expect("the level").elevation, 6000.0);
         doc.undo();
         assert_eq!(doc.state().levels.list().len(), levels_before, "one undo removes the copy");
+    }
+
+    #[test]
+    fn a_copy_at_the_same_height_is_refused() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        assert!(doc.plan_storey(ground, Some(0.0), &[]).is_none());
     }
 }

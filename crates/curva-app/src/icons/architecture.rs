@@ -14,6 +14,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallsetpath" => wall_set_path(pen),
         "curtainwall" => curtain_wall(pen),
         "levels" => levels(pen),
+        "copystorey" => copy_storey(pen),
         _ => return false,
     }
     true
@@ -118,4 +119,13 @@ fn slab(pen: &Pen<'_>) {
         false,
     );
     pen.line_in((12.0, 15.0), (12.0, 18.0), pen.stroke());
+}
+
+/// A storey and a copy of it above, with an arrow up between them.
+fn copy_storey(pen: &Pen<'_>) {
+    pen.line((2.0, 16.0), (16.0, 16.0));
+    pen.line((2.0, 8.0), (16.0, 8.0));
+    pen.line((9.0, 3.0), (9.0, 6.0));
+    pen.path(&[(7.0, 4.5), (9.0, 2.5), (11.0, 4.5)], false);
+    pen.dot(4.0, 12.0);
 }
