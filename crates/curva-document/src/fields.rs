@@ -229,7 +229,9 @@ impl Evaluator<'_> {
     fn call(&self, name: &str, args: &[Value]) -> Option<Value> {
         match name {
             "PageName" | "PageNumber" | "NumPages" | "PageWidth" | "PageHeight" | "PaperName"
-            | "LayoutUserText" | "DetailScale" => self.page_field(name, args),
+            | "RevisionMark" | "RevisionDate" | "LayoutUserText" | "DetailScale" => {
+                self.page_field(name, args)
+            }
             "ModelUnits" | "FileName" | "Date" | "DateModified" | "DocumentText" | "Notes" => {
                 self.document_field(name, args)
             }
@@ -244,6 +246,16 @@ impl Evaluator<'_> {
         #[allow(clippy::cast_precision_loss)]
         let count = |n: usize| Some(Value::Number(n as f64));
         match name {
+            // The latest revision of the sheet: the last one added, so a title block reads the newest.
+            "RevisionMark" | "RevisionDate" => {
+                let (_, layout) = self.page(args)?;
+                let revision = layout.revisions.last()?;
+                text(if name == "RevisionMark" {
+                    &revision.mark
+                } else {
+                    &revision.date
+                })
+            }
             "PageName" => {
                 let (index, layout) = self.page(args)?;
                 if layout.name.is_empty() {
@@ -631,6 +643,27 @@ mod tests {
             "#### and ####"
         );
         assert_eq!(show("no fields", None), "no fields");
+    }
+
+    #[test]
+    fn a_sheet_shows_its_latest_revision_and_none_without_one() {
+        let mut doc = Document::default();
+        let paper = crate::layouts::paper_size("A3").unwrap();
+        let sheet = doc.add_layout("Plans".to_owned(), paper, true);
+        let plain = doc.add_layout("Notes".to_owned(), paper, true);
+        let revision = |mark: &str, date: &str| crate::sheet::Revision {
+            mark: mark.to_owned(),
+            date: date.to_owned(),
+            description: String::new(),
+            by: String::new(),
+        };
+        doc.add_revision(sheet, revision("A", "2026-12-01"));
+        doc.add_revision(sheet, revision("B", "2026-12-20"));
+        let state = doc.state();
+        let show = |text: &str, space| resolve(text, state, space, &context());
+        assert_eq!(show("%<RevisionMark()>%", Some(sheet)), "B");
+        assert_eq!(show("%<RevisionDate()>%", Some(sheet)), "2026-12-20");
+        assert_eq!(show("%<RevisionMark()>%", Some(plain)), "####");
     }
 
     #[test]
