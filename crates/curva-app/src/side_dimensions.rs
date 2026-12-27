@@ -369,13 +369,15 @@ impl Curva {
                 colour,
                 panel,
             );
-            let response = ui
-                .interact(
-                    label_rect,
-                    ui.scope_id().with(("slab side", id, side)),
-                    egui::Sense::click(),
-                )
-                .on_hover_text(format!("Side {} length {value:.0} mm", side + 1));
+            let response = ui.interact(
+                label_rect,
+                ui.scope_id().with(("slab side", id, side)),
+                egui::Sense::click(),
+            );
+            let response = crate::ui_kit::whole_text(
+                response,
+                format!("Side {} length {value:.0} mm", side + 1),
+            );
             if response.clicked() {
                 self.frames.side_edit = Some(SideEdit {
                     pane,
