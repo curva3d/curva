@@ -233,7 +233,7 @@ fn label(cx: &Context<'_>, look: &Look, outline: &[Point]) -> Text {
                 per_unit: look.per_unit,
             },
         ),
-        origin: centre(outline),
+        origin: curva_document::spaces::label_point(outline),
         x,
         y,
         height: look.text_height,

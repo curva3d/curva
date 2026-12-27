@@ -276,7 +276,7 @@ impl Document {
                     per_unit,
                 },
             );
-            let base = centre(&points);
+            let base = label_point(&points);
             let offset = label_offset(&self.state.objects[index].user_text, text.origin, base);
             let origin = [
                 base[0] + offset[0],
@@ -388,5 +388,85 @@ mod tests {
                 _ => None,
             })
             .unwrap_or_default()
+    }
+}
+
+/// A point inside a space's outline, where its label goes: the middle of the outline's box when it
+/// lies inside, as before, else the middle of the widest run inside the outline. A U shape's notch
+/// or a ring's courtyard is never where the words go.
+#[must_use]
+pub fn label_point(points: &[Point]) -> Point {
+    let middle = centre(points);
+    let ring: Vec<[f64; 2]> = points.iter().map(|p| [p[0], p[1]]).collect();
+    if ring.len() < 3 || crate::outline_join::inside_ring([middle[0], middle[1]], &ring) {
+        return middle;
+    }
+    let lo = ring
+        .iter()
+        .fold([f64::MAX; 2], |a, p| [a[0].min(p[0]), a[1].min(p[1])]);
+    let hi = ring
+        .iter()
+        .fold([f64::MIN; 2], |a, p| [a[0].max(p[0]), a[1].max(p[1])]);
+    const ROWS: usize = 24;
+    const COLS: usize = 240;
+    let mut best: Option<(f64, [f64; 2])> = None;
+    for row in 0..=ROWS {
+        let y = lo[1] + (hi[1] - lo[1]) * row as f64 / ROWS as f64;
+        let mut start: Option<f64> = None;
+        for col in 0..=COLS {
+            let x = lo[0] + (hi[0] - lo[0]) * col as f64 / COLS as f64;
+            let inside = crate::outline_join::inside_ring([x, y], &ring);
+            match (inside, start) {
+                (true, None) => start = Some(x),
+                (false, Some(from)) => {
+                    let run = x - from;
+                    if best.is_none_or(|(length, _)| run > length) {
+                        best = Some((run, [(from + x) / 2.0, y]));
+                    }
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+    }
+    match best {
+        Some((_, [x, y])) => [x, y, middle[2]],
+        None => middle,
+    }
+}
+
+#[cfg(test)]
+mod label_point_tests {
+    use super::*;
+
+    #[test]
+    fn a_u_shapes_label_is_inside_it_not_in_the_notch() {
+        let u = [
+            [0.0, 0.0, 0.0],
+            [3000.0, 0.0, 0.0],
+            [3000.0, 3000.0, 0.0],
+            [2000.0, 3000.0, 0.0],
+            [2000.0, 1000.0, 0.0],
+            [1000.0, 1000.0, 0.0],
+            [1000.0, 3000.0, 0.0],
+            [0.0, 3000.0, 0.0],
+        ];
+        let at = label_point(&u);
+        let ring: Vec<[f64; 2]> = u.iter().map(|p| [p[0], p[1]]).collect();
+        assert!(
+            crate::outline_join::inside_ring([at[0], at[1]], &ring),
+            "the label is inside the U: {at:?}"
+        );
+    }
+
+    #[test]
+    fn a_plain_rectangles_label_stays_at_its_middle() {
+        let rect = [
+            [0.0, 0.0, 0.0],
+            [4000.0, 0.0, 0.0],
+            [4000.0, 2000.0, 0.0],
+            [0.0, 2000.0, 0.0],
+        ];
+        assert_eq!(label_point(&rect), centre(&rect));
     }
 }
