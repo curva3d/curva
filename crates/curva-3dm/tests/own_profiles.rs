@@ -163,3 +163,41 @@ fn a_column_on_an_own_profile_comes_back_naming_that_profile() {
         "the column names the profile it had"
     );
 }
+
+#[test]
+fn a_column_on_an_own_profile_comes_back_naming_that_profile_in_a_metre_model() {
+    // The same column in a metre model: the profile is still drawn in millimetres, and the file
+    // keeps its id, so the column names it when the file is opened.
+    let mut doc = Document::default();
+    doc.set_unit(curva_document::Unit::Metres, false);
+    doc.set_opo_builder(Some(build_column));
+    doc.add_opo_type(OpoType {
+        key: COLUMN.to_owned(),
+        bytes: Arc::from(&b"column type"[..]),
+    });
+    let square = ProfileCurve::from_points(
+        &[[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]],
+        true,
+    )
+    .expect("a square");
+    let profile = doc
+        .add_own_profile("Square", square, Vec::new(), [50.0, 50.0])
+        .expect("a name");
+    let column = doc.add_opo(
+        OpoObject::new(COLUMN).with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]]),
+    );
+    doc.edit_opo(column, |object| object.own_profile = Some(profile));
+    doc.refresh_history();
+
+    let (back, _) = curva_3dm::import::open(&through_a_file(&doc));
+
+    assert_eq!(
+        back.own_profile(profile).map(|p| p.name.as_str()),
+        Some("Square")
+    );
+    let named = back.state().objects.iter().find_map(|o| match &o.shape {
+        Shape::Opo(opo) if opo.opo_type == COLUMN => Some(opo.own_profile),
+        _ => None,
+    });
+    assert_eq!(named, Some(Some(profile)), "the column names the profile it had");
+}
