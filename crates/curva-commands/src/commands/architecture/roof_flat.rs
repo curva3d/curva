@@ -9,6 +9,7 @@ use curva_architecture::convert::MM;
 use curva_architecture::flat_roofs;
 use curva_architecture::roof_overhang;
 use curva_architecture::roofs::{self, Values};
+use curva_document::Document;
 use curva_kernel::{Body, Point};
 use serde_json::json;
 
@@ -20,6 +21,9 @@ pub(super) const FALL: &str = "Fall";
 pub(super) const PARAPET: &str = "Parapet";
 pub(super) const PARAPET_HEIGHT: &str = "Parapet height";
 pub(super) const PARAPET_THICKNESS: &str = "Parapet thickness";
+/// The parapet's starting height and thickness, in millimetres: 0.3 m and 0.2 m.
+pub(super) const PARAPET_HEIGHT_MM: f64 = 300.0;
+pub(super) const PARAPET_THICKNESS_MM: f64 = 200.0;
 
 /// The options that only a flat roof takes, offered with its `Type`.
 pub(super) const OPTIONS: [&str; 4] = [FALL, PARAPET, PARAPET_HEIGHT, PARAPET_THICKNESS];
@@ -71,6 +75,17 @@ fn check_length(mm: f64, option: &str, (low, high): (f64, f64)) -> Result<(), Me
     }
     let args = vec![option.to_owned(), format!("{low:?}"), format!("{high:?}")];
     Err(Message::with("error.roof.length_range", args))
+}
+
+/// The starting value of the parapet's height and thickness, in the document's unit. The values are
+/// millimetres, so a metre model starts at 0.3 and 0.2 m, and a millimetre model at 300 and 200.
+pub(super) fn default_number(doc: &Document, option: &str) -> Option<f64> {
+    let mm = match option {
+        PARAPET_HEIGHT => PARAPET_HEIGHT_MM,
+        PARAPET_THICKNESS => PARAPET_THICKNESS_MM,
+        _ => return None,
+    };
+    Some(mm / doc.state().unit.millimetres())
 }
 
 /// The `Low edge` step a flat roof asks after its outline: optional, so Enter keeps the longest edge.
@@ -252,6 +267,29 @@ mod command_tests {
     use crate::commands::run;
     use curva_architecture::roofs::ROOF_TYPE;
     use curva_document::{Document, Shape, Unit};
+
+    /// The one flat roof in the model.
+    fn the_flat_roof(doc: &Document) -> &curva_document::opo::OpoObject {
+        doc.state()
+            .objects
+            .iter()
+            .find_map(|o| match &o.shape {
+                Shape::Opo(opo) if opo.opo_type == ROOF_TYPE => Some(opo),
+                _ => None,
+            })
+            .expect("a flat roof")
+    }
+
+    #[test]
+    fn the_parapet_starts_at_0_3_and_0_2_m_in_a_metre_model() {
+        // 300 mm and 200 mm, which are 0.3 m and 0.2 m in a metre model; the roof stores metres.
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        flat_roof(&mut doc, &[], ["0,0", "6,0", "6,4", "0,4"]);
+        let roof = the_flat_roof(&doc);
+        assert!((roof.values["parapet_height"].as_f64().unwrap() - 0.3).abs() < 1e-9);
+        assert!((roof.values["parapet_thickness"].as_f64().unwrap() - 0.2).abs() < 1e-9);
+    }
 
     /// The flat roofs in the model.
     fn flat_roofs(doc: &Document) -> usize {

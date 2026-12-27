@@ -37,7 +37,6 @@ const DESCRIPTION: &str = "Description";
 /// The option that names the roofs made: each gets this as its own name, as a schedule lists it.
 const NAME_OPTION: &str = "Name";
 const TAG: &str = "Tag";
-
 /// The ridge choices for a gable: the longer side, or along x or y of the roof.
 const RIDGES: [&str; 3] = ["Auto", "LongSide", "ShortSide"];
 
@@ -111,8 +110,8 @@ impl Recipe for Roof {
         OptionDef::mode(TWO_CORNERS),
         OptionDef::number(FALL, 2.0),
         OptionDef::toggle(PARAPET, true),
-        OptionDef::distance(PARAPET_HEIGHT, 300.0, false),
-        OptionDef::distance(PARAPET_THICKNESS, 200.0, false),
+        OptionDef::distance(PARAPET_HEIGHT, roof_flat::PARAPET_HEIGHT_MM, false),
+        OptionDef::distance(PARAPET_THICKNESS, roof_flat::PARAPET_THICKNESS_MM, false),
         OptionDef::undo(),
     ];
 
@@ -134,6 +133,10 @@ impl Recipe for Roof {
             RIDGE => Some(RIDGES.iter().map(|name| (*name).to_owned()).collect()),
             _ => None,
         }
+    }
+
+    fn default_number(doc: &Document, _: &[Value], option: &str) -> Option<f64> {
+        roof_flat::default_number(doc, option)
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
