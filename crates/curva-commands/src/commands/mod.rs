@@ -47,6 +47,8 @@ mod nurbs;
 mod order;
 mod organise;
 mod select;
+#[cfg(test)]
+mod size_guard_tests;
 mod subd;
 mod support;
 mod view;
