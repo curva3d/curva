@@ -112,8 +112,8 @@ pub struct Proxy {
     pub name: String,
     /// What the object is on, such as its layer's path.
     pub description: String,
-    /// The solid.
-    pub body: Body,
+    /// The solids it is made of, one body each; a roof is several.
+    pub bodies: Vec<Body>,
     /// Millimetres per model unit.
     pub to_mm: f64,
     /// The IFC entity it is written as, such as `IFCROOF` for a roof (see [`crate::kinds`]); `None`
@@ -132,11 +132,16 @@ pub(crate) fn write_proxies(
 ) -> Vec<u32> {
     let mut written = Vec::with_capacity(proxies.len());
     for proxy in proxies {
-        let Ok(rep) = solid_shape(w, contexts, &proxy.body, proxy.to_mm) else {
+        let reps: Vec<u32> = proxy
+            .bodies
+            .iter()
+            .filter_map(|body| solid_shape(w, contexts, body, proxy.to_mm).ok())
+            .collect();
+        if reps.is_empty() {
             continue;
-        };
+        }
         let at = product_placement(w, placement, [0.0; 3]);
-        let shape = product_definition(w, &[rep]);
+        let shape = product_definition(w, &reps);
         let g = ids.next();
         let entity = proxy.entity.unwrap_or("IFCBUILDINGELEMENTPROXY");
         let id = w.add(

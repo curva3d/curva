@@ -210,7 +210,7 @@ fn exported(doc: &Document) -> Exported {
             Shape::Body(body) => proxies.push(Proxy {
                 name: object.name.clone(),
                 description: doc.state().layer_path(object.layer),
-                body: body.clone(),
+                bodies: vec![body.clone()],
                 to_mm: unit,
                 entity: None,
             }),
