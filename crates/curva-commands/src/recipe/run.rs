@@ -611,21 +611,6 @@ impl<R: Recipe> RecipeCommand<R> {
         added
     }
 
-    /// A click on a wall's path, where the step takes walls, answers at the nearest point on the path.
-    pub(super) fn snapped_to_wall(&self, doc: &Document, answer: Option<Answer>) -> Option<Answer> {
-        if let Some(Answer::Point(at)) = answer
-            && let Some(step) = self.steps(doc).get(self.values.len())
-            && step.kind == Kind::PickPart
-            && step.walls
-            && !matches!(crate::commands::curve_at(doc, at, ON_CURVE), Ok(Some(_)))
-            && let Some(on) =
-                crate::commands::wall_point_at(doc, at, crate::commands::WALL_PICK_REACH)
-        {
-            return Some(Answer::Point(on));
-        }
-        answer
-    }
-
     /// Answers taken before the step's own: a number that sets an option, a pick that missed, and a word at a choice step.
     fn answered_early(&mut self, doc: &mut Document, answer: &Option<Answer>) -> Option<Step> {
         if let Some(Answer::Number(value)) = *answer
@@ -739,16 +724,6 @@ impl<R: Recipe> RecipeCommand<R> {
     }
 
     /// Asks for a name to set the option to.
-    fn ask_name_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
-        self.typing_option = Some(name);
-        let value = self.context(doc, &self.values).name(name);
-        Step::Ask(Request {
-            prompt: Message::with("prompt.option.name", vec![name.to_owned(), value]),
-            allow_empty: true,
-            ..Request::new("prompt.option.name", Kind::Path)
-        })
-    }
-
     fn choose_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
         match R::OPTIONS.iter().find(|o| o.name == name).map(|o| o.kind) {
             Some(OptionKind::Toggle(_)) => {

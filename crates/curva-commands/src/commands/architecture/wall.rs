@@ -355,6 +355,18 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         })
         .collect();
     let built = build_runs(&built_runs, &[], Detail::Medium).map_err(|e| failed(&e))?;
+    Ok(Made {
+        add: to_model_unit(built.solids, unit).map_err(|e| failed(&e))?,
+        message,
+        ..Made::default()
+    })
+}
+
+/// The built solids in the model's unit: they are built in millimetres, scaled back by `unit`.
+fn to_model_unit(
+    solids: Vec<curva_kernel::Body>,
+    unit: f64,
+) -> Result<Vec<Shape>, curva_kernel::KernelError> {
     let back = 1.0 / unit;
     let scale = [
         [back, 0.0, 0.0, 0.0],
@@ -362,19 +374,16 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         [0.0, 0.0, back, 0.0],
         [0.0, 0.0, 0.0, 1.0],
     ];
-    let mut add = Vec::new();
-    for body in built.solids {
-        add.push(Shape::Body(if (unit - 1.0).abs() < f64::EPSILON {
-            body
-        } else {
-            body.transformed(scale).map_err(|e| failed(&e))?
-        }));
-    }
-    Ok(Made {
-        add,
-        message,
-        ..Made::default()
-    })
+    solids
+        .into_iter()
+        .map(|body| {
+            Ok(Shape::Body(if (unit - 1.0).abs() < f64::EPSILON {
+                body
+            } else {
+                body.transformed(scale)?
+            }))
+        })
+        .collect()
 }
 
 #[cfg(test)]
