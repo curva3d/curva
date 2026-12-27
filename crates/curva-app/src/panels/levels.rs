@@ -40,9 +40,15 @@ impl Curva {
             })
             .collect();
         let mut change = None;
+        let place = |id: u64| {
+            let highest = rows.first().is_some_and(|row| row.0 == id);
+            if highest { "highest" } else { "lower" }
+        };
         for (id, name, elevation, walls) in &rows {
             ui.horizontal(|ui| {
-                if ui.radio(current == Some(*id), "").clicked() {
+                let dot = ui.radio(current == Some(*id), "");
+                ui_checks::note_spot(ui.ctx(), ("level-dot", place(*id)), dot.rect);
+                if dot.clicked() {
                     change = Some(Change::Current(*id));
                 }
                 let key = ui.make_persistent_id(("level-name", *id));
@@ -61,7 +67,10 @@ impl Curva {
                 }
                 let key = ui.make_persistent_id(("level-height", *id));
                 let speed = unit.tolerance() * 100.0;
-                if let Some(height) = committed_number(ui, key, *elevation, -1e9..=1e9, speed) {
+                let height =
+                    ui.scope(|ui| committed_number(ui, key, *elevation, -1e9..=1e9, speed));
+                ui_checks::note_spot(ui.ctx(), ("level-height", place(*id)), height.response.rect);
+                if let Some(height) = height.inner {
                     change = Some(Change::Height(*id, height));
                 }
                 ui.label(unit.symbol());
@@ -80,7 +89,9 @@ impl Curva {
         } else {
             "ui.levels.add"
         };
-        if ui.button(self.text.render(&Message::new(add))).clicked() {
+        let add = ui.button(self.text.render(&Message::new(add)));
+        ui_checks::note_spot(ui.ctx(), ("levels", "add"), add.rect);
+        if add.clicked() {
             self.add_level();
         }
         if let Some(change) = change {
