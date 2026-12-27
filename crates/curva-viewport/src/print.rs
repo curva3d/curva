@@ -317,38 +317,59 @@ fn marks_of(
             }
             // Dots are drawn on the screen and do not print yet.
             Shape::Annotation(curva_document::annotation::Annotation::Dot(_)) => {}
-            Shape::Annotation(annotation) => {
-                let shown = crate::shown_annotation(annotation, state, object.space, fields);
-                // A model note on a page at a scale is drawn at its paper size at that scale, as a
-                // model dimension is: its height is its paper height, in model units at the
-                // document's drawing scale, times the page's denominator.
-                let shown = note_at_page_scale(shown, state, placing.denominator, object.space);
-                // A model annotation on a page at a scale keeps its paper sizes at that scale; a
-                // sheet's own annotation takes its paper, and other model annotation the document's
-                // drawing scale.
-                let drawing = match (placing.denominator, object.space) {
-                    (Some(denominator), None) => curva_document::shape::annotation_drawing_on_page(
-                        &shown,
-                        state,
-                        denominator,
-                    ),
-                    _ => curva_document::shape::annotation_drawing(&shown, state, object.space),
-                };
-                let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
-                if let curva_document::annotation::Annotation::Text(text) = &shown {
-                    text_marks(text, placing, Some(object.id), marks);
-                }
-                // Letters and arrowheads print filled; their outlines are not drawn again.
-                let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
-                for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
-                    if let Ok(points) = curve.sample() {
-                        line(&points, None, marks);
-                    }
-                }
-                fill_marks(&drawing.fills, placing, colour, object.id, marks);
-            }
+            Shape::Annotation(annotation) => annotation_marks(
+                state,
+                object,
+                annotation,
+                placing,
+                fields,
+                (colour, &line),
+                marks,
+            ),
         }
     }
+}
+
+/// A text or dimension annotation's marks on a page: its drawing, sized by the page's scale and the
+/// document's drawing scale, its text as invisible text, and its fills.
+/// How a curve's points are drawn as marks in the object's colour and width.
+type LineDraw<'a> = &'a dyn Fn(&[Point], Option<&Curve>, &mut Vec<Mark>);
+
+fn annotation_marks(
+    state: &State,
+    object: &Object,
+    annotation: &curva_document::annotation::Annotation,
+    placing: &Placing<'_>,
+    fields: &FieldContext,
+    (colour, line): ([f32; 3], LineDraw<'_>),
+    marks: &mut Vec<Mark>,
+) {
+    let shown = crate::shown_annotation(annotation, state, object.space, fields);
+    // A model note on a page at a scale is drawn at its paper size at that scale, as a
+    // model dimension is: its height is its paper height, in model units at the
+    // document's drawing scale, times the page's denominator.
+    let shown = note_at_page_scale(shown, state, placing.denominator, object.space);
+    // A model annotation on a page at a scale keeps its paper sizes at that scale; a
+    // sheet's own annotation takes its paper, and other model annotation the document's
+    // drawing scale.
+    let drawing = match (placing.denominator, object.space) {
+        (Some(denominator), None) => {
+            curva_document::shape::annotation_drawing_on_page(&shown, state, denominator)
+        }
+        _ => curva_document::shape::annotation_drawing(&shown, state, object.space),
+    };
+    let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
+    if let curva_document::annotation::Annotation::Text(text) = &shown {
+        text_marks(text, placing, Some(object.id), marks);
+    }
+    // Letters and arrowheads print filled; their outlines are not drawn again.
+    let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
+    for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
+        if let Ok(points) = curve.sample() {
+            line(&points, None, marks);
+        }
+    }
+    fill_marks(&drawing.fills, placing, colour, object.id, marks);
 }
 
 /// A text annotation's lines as invisible text where its outlines are, so a reader can search and
