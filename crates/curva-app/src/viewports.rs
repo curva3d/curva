@@ -586,10 +586,13 @@ impl Curva {
         if let Some(&(_, rect, _)) = shown.first() {
             shown.extend(self.lay_out_detail(ui, rect));
         }
-        // A viewport not laid out this frame keeps no plan page, so a closed or hidden one holds none,
-        // and with no plan open no page is kept at all.
-        let laid: Vec<bool> = self.pane_areas.iter().map(Option::is_some).collect();
-        self.plan_pages.borrow_mut().forget_hidden(&laid);
+        // A viewport that is not laid out while another is maximised keeps its page, so switching back
+        // is quick; it is only rebuilt when shown again. Otherwise a viewport not laid out is closed, and
+        // with no plan open no page is kept at all.
+        if self.maximised.is_none() {
+            let laid: Vec<bool> = self.pane_areas.iter().map(Option::is_some).collect();
+            self.plan_pages.borrow_mut().forget_hidden(&laid);
+        }
         shown
     }
 
