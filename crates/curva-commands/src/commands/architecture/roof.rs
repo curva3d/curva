@@ -18,7 +18,7 @@ use curva_kernel::{Curve, Point};
 use super::roof_corners::{three_point_corners, two_corners};
 use super::roof_from_walls::{self, FROM_WALLS};
 use super::roof_flat::{self, FALL, FLAT, PARAPET, PARAPET_HEIGHT, PARAPET_THICKNESS};
-use super::roof_settings::settings;
+use super::roof_settings::settings_on;
 use super::slab::{Floor, picked};
 
 pub(super) const TYPE: &str = "Type";
@@ -175,8 +175,8 @@ impl Recipe for Roof {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut followed = None;
         let floors = if cx.mode == Some(FROM_WALLS) {
-            let (floors, record) = roof_from_walls::floors(cx)?;
-            followed = Some(record);
+            let (floors, walls) = roof_from_walls::floors(cx)?;
+            followed = Some(walls);
             floors
         } else if cx.mode == Some(CURVES) {
             picked(cx, "error.roof.closed")?
@@ -215,7 +215,7 @@ impl Recipe for Roof {
         let level = cx.doc.state().levels.current();
         let unit = cx.doc.state().unit.millimetres();
         // What the solids are built from.
-        let built = settings(cx);
+        let built = settings_on(cx, followed.as_ref().and_then(|walls| walls.top));
         let mut add = Vec::new();
         for floor in floors {
             let (mut outline, mut holes) = (floor.outline, floor.holes);
@@ -245,7 +245,12 @@ impl Recipe for Roof {
         Ok(Made {
             add,
             edits,
-            message: (!cx.previewing).then(|| Message::new("done.roof")),
+            message: (!cx.previewing).then(|| {
+                followed
+                    .as_ref()
+                    .and_then(roof_from_walls::heights_message)
+                    .unwrap_or_else(|| Message::new("done.roof"))
+            }),
             ..Made::default()
         })
     }
