@@ -546,7 +546,7 @@ mod tests {
             .iter()
             .filter_map(|m| match m {
                 Mark::Line { points, .. } => Some(points),
-                Mark::Fill { .. } => None,
+                Mark::Fill { .. } | Mark::Hatch { .. } => None,
                 Mark::Text { .. } => None,
             })
             .collect()

@@ -85,7 +85,7 @@ fn printed(doc: &Document, sheet: u64) -> Vec<Mark> {
 }
 
 fn lines_from(marks: &[Mark], object: u64) -> usize {
-    marks
+    curva_document::drawing::with_strokes(marks)
         .iter()
         .filter(|mark| matches!(mark, Mark::Line { source: Some(s), .. } if *s == object))
         .count()
@@ -93,7 +93,7 @@ fn lines_from(marks: &[Mark], object: u64) -> usize {
 
 /// The x of every point of the lines `object` prints on the sheet.
 fn line_xs(marks: &[Mark], object: u64) -> Vec<f64> {
-    marks
+    curva_document::drawing::with_strokes(marks)
         .iter()
         .filter_map(|mark| match mark {
             Mark::Line {

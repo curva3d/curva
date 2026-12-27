@@ -790,11 +790,11 @@ mod tests {
 
     /// The objects the printed lines come from.
     fn line_sources(marks: &[Mark]) -> Vec<u64> {
-        marks
+        curva_document::drawing::with_strokes(marks)
             .iter()
             .filter_map(|mark| match mark {
                 Mark::Line { source, .. } => *source,
-                Mark::Fill { .. } => None,
+                Mark::Fill { .. } | Mark::Hatch { .. } => None,
                 Mark::Text { .. } => None,
             })
             .collect()
