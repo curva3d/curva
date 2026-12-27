@@ -22,6 +22,7 @@ use curva_kernel::{Curve, Point};
 
 const FROM_CURVES: &str = "FromCurves";
 const ON_OBJECT: &str = "OnObject";
+const RE_SIDE: &str = "ReSide";
 const INSET: &str = "Inset";
 const START: &str = "prompt.railing.start";
 const NEXT: &str = "prompt.railing.next";
@@ -115,6 +116,7 @@ impl Recipe for Railing {
         OptionDef::name(TOP_RAIL, "Auto"),
         OptionDef::mode(FROM_CURVES),
         OptionDef::mode(ON_OBJECT),
+        OptionDef::mode(RE_SIDE),
         OptionDef::distance(INSET, 50.0, false),
         OptionDef::undo(),
     ];
@@ -138,6 +140,10 @@ impl Recipe for Railing {
         if cx.mode == Some(ON_OBJECT) {
             settings.push(INSET);
             return on_object_steps(cx, &settings);
+        }
+        if cx.mode == Some(RE_SIDE) {
+            settings.push(INSET);
+            return side_steps(cx.values, &settings);
         }
         if cx.mode == Some(FROM_CURVES) {
             settings.push(DELETE_INPUT);
@@ -202,6 +208,9 @@ impl Recipe for Railing {
         if cx.mode == Some(ON_OBJECT) {
             return on_object(cx);
         }
+        if cx.mode == Some(RE_SIDE) {
+            return re_side(cx);
+        }
         if cx.mode == Some(FROM_CURVES) {
             let mut used = Vec::new();
             let paths = curve_paths(cx, &mut used)?;
@@ -234,16 +243,20 @@ fn railing_run(curve: &Curve) -> Option<Vec<Point>> {
 /// The steps of a railing on a slab's sides: the slab, then the sides picked, each a point near it,
 /// and an Enter that ends them. An Enter straight after the slab takes the whole outline.
 fn on_object_steps(cx: &Context<'_>, settings: &[&'static str]) -> Vec<StepDef> {
-    let values = cx.values;
     let mut steps = vec![StepDef::objects("prompt.railing.slab").slabs().one()];
-    if values.is_empty() {
-        return steps;
+    if !cx.values.is_empty() {
+        steps.extend(side_steps(&cx.values[1..], settings));
     }
-    let ended = values.iter().any(|v| *v == Value::Empty);
-    for _ in 1..values.len() {
-        steps.push(StepDef::point("prompt.railing.side").optional());
-    }
-    if !ended {
+    steps
+}
+
+/// The steps picking sides: a point for each side so far, and one more while no Enter has ended them.
+fn side_steps(values: &[Value], settings: &[&'static str]) -> Vec<StepDef> {
+    let mut steps: Vec<StepDef> = values
+        .iter()
+        .map(|_| StepDef::point("prompt.railing.side").optional())
+        .collect();
+    if !values.iter().any(|v| *v == Value::Empty) {
         steps.push(
             StepDef::point("prompt.railing.side")
                 .optional()
@@ -393,7 +406,64 @@ fn values_of(cx: &Context<'_>, unit: f64) -> Values {
     values
 }
 
-/// The railings of `paths`, made with the options `cx` gives: for a path closed by an Enter, the
+/// The selected railing that lost its slab's side is put on new sides of its slab: the new railings
+/// take its settings, and it is removed.
+fn re_side(cx: &Context<'_>) -> Result<Made, Message> {
+    let Some(&old) = cx.doc.selection().first() else {
+        return Err(Message::new("error.railing.not_on_slab"));
+    };
+    let Some(on) = cx.doc.opo_object(old).and_then(|o| o.on_slab.clone()) else {
+        return Err(Message::new("error.railing.not_on_slab"));
+    };
+    let rings = on_slab::rings(cx.doc, on.slab);
+    if rings.is_empty() {
+        return Err(Message::new("error.railing.not_slab"));
+    }
+    let values = cx.values.iter().filter_map(Value::point);
+    let picks: Vec<Side> = values.filter_map(|p| nearest_side(&rings, p)).collect();
+    let sides: Vec<Side> = if picks.is_empty() {
+        (0..rings[0].len()).map(|edge| (0, edge)).collect()
+    } else {
+        picks
+    };
+    let unit = cx.doc.state().unit.millimetres();
+    let kept = cx
+        .doc
+        .opo_object(old)
+        .map(|o| o.values.clone())
+        .unwrap_or_default();
+    let level = cx.doc.opo_object(on.slab).and_then(|o| o.level);
+    let mut add = Vec::new();
+    for sides in runs_of_sides(&rings, &sides) {
+        let on = OnSlab {
+            slab: on.slab,
+            sides,
+            inset: cx.number(INSET),
+            base: cx.number(ELEVATION),
+            lost: false,
+        };
+        let path = on_slab::path_of(cx.doc, &on).map_err(|gone| match gone {
+            Gone::Slab | Gone::Side => Message::new("error.railing.not_slab"),
+            Gone::Collapsed => Message::new("error.offset_collapsed"),
+        })?;
+        if cx.previewing {
+            add.extend(preview(&path, &values_of(cx, unit), unit)?);
+            continue;
+        }
+        let mut railing = OpoObject::new(RAILING_TYPE).with_input(PATH, path);
+        railing.values.clone_from(&kept);
+        railing.level = level;
+        railing.on_slab = Some(on);
+        add.push(Shape::Opo(railing));
+    }
+    Ok(Made {
+        add,
+        remove: if cx.previewing { Vec::new() } else { vec![old] },
+        message: (!cx.previewing).then(|| Message::new("done.railing")),
+        ..Made::default()
+    })
+}
+
 /// options as they stood then.
 fn railings_of(cx: &Context<'_>, paths: Vec<Vec<Point>>, used: Vec<u64>) -> Result<Made, Message> {
     if paths.is_empty() {
