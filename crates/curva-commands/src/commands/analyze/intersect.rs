@@ -24,8 +24,12 @@ impl Recipe for Intersect {
         let bodies = bodies_of(cx.doc, ids);
         let curves = curves_of(cx.doc, ids);
         let mut made = Made::default();
+        let boxes = boxes_of(&bodies).map_err(|e| failed(&e))?;
         for (i, (id, a)) in bodies.iter().enumerate() {
-            for (_, b) in &bodies[i + 1..] {
+            for (j, (_, b)) in bodies.iter().enumerate().skip(i + 1) {
+                if !boxes_meet(boxes[i], boxes[j]) {
+                    continue;
+                }
                 made.derived.extend(added_curves(
                     a.intersections(b).map_err(|e| failed(&e))?,
                     *id,
@@ -45,5 +49,28 @@ impl Recipe for Intersect {
             vec![(made.derived.len() + made.add.len()).to_string()],
         ));
         Ok(made)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_kernel::Body;
+    use std::time::Instant;
+
+    #[test]
+    fn bodies_with_apart_boxes_are_skipped_and_overlapping_ones_still_intersect() {
+        let mut doc = Document::default();
+        let near = Body::cuboid([0.0; 3], [800.0, 4000.0, 3000.0]).unwrap();
+        let cutter = Body::cuboid([500.0, 0.0, 0.0], [800.0, 4000.0, 3000.0]).unwrap();
+        let far = Body::cuboid([50_000.0, 0.0, 0.0], [800.0, 4000.0, 3000.0]).unwrap();
+        let ids = [doc.add_body(near), doc.add_body(cutter), doc.add_body(far)];
+        doc.select(&ids);
+        let t = Instant::now();
+        run(&mut doc, &["intersect"]);
+        let made = doc.state().objects.len() - 3;
+        assert!(made > 0, "the two overlapping boxes must still meet");
+        assert!(t.elapsed().as_secs() < 30, "apart boxes must not cost a body test");
     }
 }
