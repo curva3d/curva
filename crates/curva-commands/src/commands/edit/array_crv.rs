@@ -15,9 +15,6 @@ use curva_kernel::{Curve, KernelError, Point, Similarity, Spline, cross, dot, ga
 const MOST_ITEMS: usize = 10_000;
 /// Most items previewed, so that a large array does not stall the window.
 const MOST_PREVIEWED: usize = 200;
-/// How near the two ends of a path must be to count it as closed: 1e-3 model units, as `places`
-/// has no document to take the unit from.
-const CLOSED_GAP: f64 = 1e-3;
 
 const NO_ROTATION: &str = "NoRotation";
 const ROADLIKE: &str = "Roadlike";
@@ -68,13 +65,14 @@ fn valid_distance(typed: f64) -> Option<f64> {
     (typed.is_finite() && typed > 0.0).then_some(typed)
 }
 
-/// The places on the path, the first being where the originals are.
-fn places(path: &Curve, spacing: Spacing) -> Result<Vec<Point>, KernelError> {
+/// The places on the path, the first being where the originals are. The path is closed when its
+/// two ends are nearer than `closed_gap`, the model unit's tolerance.
+fn places(path: &Curve, spacing: Spacing, closed_gap: f64) -> Result<Vec<Point>, KernelError> {
     match spacing {
         Spacing::Items(items) => {
             let closed = {
                 let samples = path.sample()?;
-                gap(samples[0], samples[samples.len() - 1]) < CLOSED_GAP
+                gap(samples[0], samples[samples.len() - 1]) < closed_gap
             };
             // An open curve needs at least one item to take the place of its start; zero items
             // would underflow the count.
@@ -109,8 +107,9 @@ fn moves(
     spacing: Spacing,
     orientation: Orientation,
     base: Option<Point>,
+    closed_gap: f64,
 ) -> Result<Vec<(Point, Option<Similarity>)>, KernelError> {
-    let places = places(path, spacing)?;
+    let places = places(path, spacing, closed_gap)?;
     let Some(&first) = places.first() else {
         return Ok(Vec::new());
     };
@@ -186,7 +185,8 @@ impl ArrayCrv {
 
     /// Makes the copies along the path, then moves the originals if a base point was picked.
     fn make(&self, doc: &mut Document, ids: &[u64], path: &Curve, spacing: Spacing) -> Step {
-        match moves(path, spacing, self.orientation, self.base) {
+        let closed_gap = doc.state().unit.tolerance();
+        match moves(path, spacing, self.orientation, self.base, closed_gap) {
             Ok(list) => {
                 let mut made = 0;
                 // With a base point, the first entry moves the originals onto the first place.
@@ -268,17 +268,23 @@ impl Command for ArrayCrv {
         ) else {
             return Vec::new();
         };
-        moves(path, spacing, self.orientation, self.base)
-            .unwrap_or_default()
-            .into_iter()
-            .take(MOST_PREVIEWED)
-            .flat_map(|(by, turn)| {
-                ghosts(doc, ids, |curve| match &turn {
-                    Some(turn) => curve.mapped(turn).translated(by),
-                    None => curve.translated(by),
-                })
+        moves(
+            path,
+            spacing,
+            self.orientation,
+            self.base,
+            doc.state().unit.tolerance(),
+        )
+        .unwrap_or_default()
+        .into_iter()
+        .take(MOST_PREVIEWED)
+        .flat_map(|(by, turn)| {
+            ghosts(doc, ids, |curve| match &turn {
+                Some(turn) => curve.mapped(turn).translated(by),
+                None => curve.translated(by),
             })
-            .collect()
+        })
+        .collect()
     }
 }
 
@@ -311,7 +317,57 @@ mod tests {
     #[test]
     fn zero_items_on_an_open_curve_is_an_error_not_a_crash() {
         let path = Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap();
-        assert!(super::places(&path, super::Spacing::Items(0)).is_err());
+        assert!(super::places(&path, super::Spacing::Items(0), 1e-3).is_err());
+    }
+
+    /// Four sides of `side`, then a last point `gap` from the start: closed when the gap is
+    /// within the closed gap.
+    fn square_path(side: f64, gap: f64) -> Curve {
+        let points = vec![
+            [0.0; 3],
+            [side, 0.0, 0.0],
+            [side, side, 0.0],
+            [0.0, side, 0.0],
+            [gap, 0.0, 0.0],
+        ];
+        Curve::polyline(points, false).unwrap()
+    }
+
+    /// Hand-worked, in millimetres: the sides are 1000 mm, so the path is 4000 mm long. With a
+    /// gap of 0.005 mm the path is closed, and three items are at 0, 1/3 and 2/3 of it, so the
+    /// second is at (1000 mm, 333.33 mm). With a gap of 5 mm it is open, and the three items are
+    /// at 0, half and the end, so the second is at (1000 mm, 1000 mm). The unit's tolerance is
+    /// 0.01 mm in mm, 1 mm in m, 0.0254 mm in in and 0.03048 mm in ft, so 0.005 mm closes in every
+    /// unit and 5 mm opens in every unit. The check is the same in each unit, scaled.
+    #[test]
+    fn the_closed_gap_is_the_units_tolerance_in_every_unit() {
+        use curva_document::Unit;
+        for unit in [Unit::Millimetres, Unit::Metres, Unit::Feet, Unit::Inches] {
+            let per_mm = 1.0 / unit.millimetres();
+            let side = 1000.0 * per_mm;
+            let tolerance = unit.tolerance();
+            let closed = super::places(
+                &square_path(side, 0.005 * per_mm),
+                super::Spacing::Items(3),
+                tolerance,
+            )
+            .expect("a closed path");
+            let open = super::places(
+                &square_path(side, 5.0 * per_mm),
+                super::Spacing::Items(3),
+                tolerance,
+            )
+            .expect("an open path");
+            let near = |p: Point, want: [f64; 2]| {
+                (p[0] - want[0]).abs() < 1e-6 * side && (p[1] - want[1]).abs() < 1e-6 * side
+            };
+            assert!(
+                near(closed[1], [side, side / 3.0]),
+                "{unit:?} closed: {:?}",
+                closed[1]
+            );
+            assert!(near(open[1], [side, side]), "{unit:?} open: {:?}", open[1]);
+        }
     }
 
     #[test]
