@@ -2,8 +2,9 @@
 //! rename it, type its height, delete it, and click one to make it the level new walls are drawn
 //! on. Each change is one undo step.
 
-use crate::panels::opo_properties::committed_number;
+use crate::panels::opo_properties::committed_drag;
 use crate::*;
+use curva_document::units::parse_length;
 
 /// What a row asked for.
 enum Change {
@@ -67,8 +68,14 @@ impl Curva {
                 }
                 let key = ui.make_persistent_id(("level-height", *id));
                 let speed = unit.tolerance() * 100.0;
-                let height =
-                    ui.scope(|ui| committed_number(ui, key, *elevation, -1e9..=1e9, speed));
+                let height = ui.scope(|ui| {
+                    committed_drag(ui, key, *elevation, |number| {
+                        egui::DragValue::new(number)
+                            .range(-1e9..=1e9)
+                            .speed(speed)
+                            .custom_parser(move |typed| parse_length(typed, unit))
+                    })
+                });
                 ui_checks::note_spot(ui.ctx(), ("level-height", place(*id)), height.response.rect);
                 if let Some(height) = height.inner {
                     change = Some(Change::Height(*id, height));
@@ -143,7 +150,7 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::free_name;
-    use curva_document::Document;
+    use curva_document::{Document, Unit, units::parse_length};
 
     #[test]
     fn a_new_level_takes_a_number_no_level_has() {
@@ -152,5 +159,12 @@ mod tests {
         doc.add_level("Level 3", 3000.0);
         let name = free_name(&doc.state().levels, |n| format!("Level {n}"));
         assert_eq!(name, "Level 4");
+    }
+
+    #[test]
+    fn a_typed_height_is_read_in_the_models_unit() {
+        // In a millimetre model `3 m` is 3000, and a bare `3000` already is millimetres.
+        assert_eq!(parse_length("3 m", Unit::Millimetres), Some(3000.0));
+        assert_eq!(parse_length("3000", Unit::Millimetres), Some(3000.0));
     }
 }
