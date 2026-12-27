@@ -16,6 +16,7 @@ pub(crate) mod hatch_base;
 pub(crate) mod hatch_patterns;
 pub(crate) mod leader;
 pub(crate) mod measure;
+pub(crate) mod opening_elevation;
 pub(crate) mod ordinate;
 pub(crate) mod radial;
 pub(crate) mod section_line;
@@ -69,6 +70,15 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         repeatable: true,
         records_undo: true,
         make: || Box::<section_line::SectionLine>::default(),
+        options: &[],
+        recipe: false,
+    },
+    crate::commands::CommandDef {
+        name: "OpeningElevation",
+        aliases: &[],
+        repeatable: true,
+        records_undo: true,
+        make: || Box::<opening_elevation::OpeningElevation>::default(),
         options: &[],
         recipe: false,
     },
