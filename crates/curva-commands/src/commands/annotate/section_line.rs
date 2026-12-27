@@ -166,6 +166,10 @@ impl SectionLine {
         if doc.section_reference_taken(&reference, u64::MAX) {
             return Step::Failed(Message::with("error.sectionline.taken", vec![reference]));
         }
+        // A piece that runs back over an earlier one across the view is refused, with the reason.
+        if curva_document::section_line::runs_back(&self.points) {
+            return Step::Failed(Message::new("error.sectionline.runs_back"));
+        }
         let depth_mm = doc.remembered(DEPTH_KEY).unwrap_or(DEFAULT_DEPTH_MM);
         let depth = depth_mm / unit_mm(doc);
         match doc.add_section_line(self.points.clone(), depth, &reference) {

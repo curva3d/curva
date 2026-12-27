@@ -53,6 +53,74 @@ pub struct SectionLine {
     pub arrows_stored: bool,
 }
 
+/// The view of a section line with these points, looking to its left (or its right when `flip`):
+/// its middle as the target, the side as forward, the line's direction as right and up as the
+/// model's up, and the line's length as the distance. `None` for a line with no length.
+#[must_use]
+pub fn section_frame(points: &[Point], flip: bool) -> Option<(Point, [Point; 3], f64)> {
+    // Only the first piece sets the frame: a line of several pieces is cut along that piece.
+    let first = *points.first()?;
+    let last = *points.get(1)?;
+    let (dx, dy) = (last[0] - first[0], last[1] - first[1]);
+    let length = (dx * dx + dy * dy).sqrt();
+    if length <= 0.0 {
+        return None;
+    }
+    let sign = if flip { -1.0 } else { 1.0 };
+    let forward = [sign * -dy / length, sign * dx / length, 0.0];
+    // Forward crossed with up, so the view's right runs along the line.
+    let right = [forward[1], -forward[0], 0.0];
+    let up = [0.0, 0.0, 1.0];
+    let target = [
+        (first[0] + last[0]) / 2.0,
+        (first[1] + last[1]) / 2.0,
+        first[2],
+    ];
+    Some((target, [forward, right, up], length))
+}
+
+/// Why a section line cannot be drawn: a piece runs back over an earlier one across the view.
+pub const RUNS_BACK: &str = "A section line cannot run back over an earlier piece across its view: each piece must go on along the view's width.";
+
+/// Below this, two positions along the view's width are the same.
+const SPAN_EPSILON: f64 = 1e-9;
+
+/// The pieces of a section line that the view sees. A piece that runs in the viewing direction
+/// (no span along the right axis) cuts nothing to see and is left out. Err when a piece runs back
+/// over an earlier one along the right axis. The view's axes are those of the first piece.
+fn section_spans(points: &[Point]) -> Result<(), &'static str> {
+    let Some(first) = points.first().copied() else {
+        return Ok(());
+    };
+    let Some((_, [_, right, _], _)) = section_frame(points, false) else {
+        return Ok(());
+    };
+    let across = |p: Point| (p[0] - first[0]) * right[0] + (p[1] - first[1]) * right[1];
+    let mut spans: Vec<(f64, f64)> = Vec::new();
+    for pair in points.windows(2) {
+        let (ca, cb) = (across(pair[0]), across(pair[1]));
+        let (from, to) = (ca.min(cb), ca.max(cb));
+        if to - from <= SPAN_EPSILON {
+            continue;
+        }
+        if spans
+            .iter()
+            .any(|&(a, b)| from < b - SPAN_EPSILON && a < to - SPAN_EPSILON)
+        {
+            return Err(RUNS_BACK);
+        }
+        spans.push((from, to));
+    }
+    Ok(())
+}
+
+/// Whether a section line through `points` cannot be drawn: a piece runs back over an earlier one
+/// across the view (`RUNS_BACK`). A command checks this before it makes the line.
+#[must_use]
+pub fn runs_back(points: &[Point]) -> bool {
+    section_spans(points).is_err()
+}
+
 /// The reference for the `n`th section, counting from zero: A to Z, then AA, AB, and so on.
 #[must_use]
 pub fn reference_name(mut n: usize) -> String {
@@ -390,9 +458,10 @@ impl Document {
 
 #[cfg(test)]
 mod tests {
-    use super::{DASH_MM, DEPTH_KEY, REFERENCE_KEY, VIEWER_KEY, reference_name};
+    use super::{DASH_MM, DEPTH_KEY, REFERENCE_KEY, VIEWER_KEY, reference_name, runs_back};
     use crate::Document;
     use curva_kernel::Curve;
+    use curva_kernel::Point;
 
     fn line(doc: &mut Document, reference: &str) -> u64 {
         doc.add_section_line(vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]], 3.0, reference)
@@ -470,5 +539,26 @@ mod tests {
             "a mark is not the whole line: {longest}"
         );
         assert!(DASH_MM > 0.0);
+    }
+
+    fn at(x: f64, y: f64) -> Point {
+        [x, y, 0.0]
+    }
+
+    #[test]
+    fn a_piece_that_runs_on_along_the_view_is_allowed() {
+        let line = [at(0.0, 0.0), at(1000.0, 0.0), at(2000.0, 0.0)];
+        assert!(!runs_back(&line));
+    }
+
+    #[test]
+    fn a_piece_that_runs_back_over_an_earlier_one_is_refused() {
+        let line = [at(0.0, 0.0), at(1000.0, 0.0), at(500.0, 0.0)];
+        assert!(runs_back(&line));
+    }
+
+    #[test]
+    fn a_single_piece_is_never_refused() {
+        assert!(!runs_back(&[at(0.0, 0.0), at(1000.0, 0.0)]));
     }
 }
