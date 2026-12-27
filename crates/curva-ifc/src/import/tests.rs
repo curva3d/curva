@@ -55,6 +55,17 @@ fn a_rectangle_extrusion_has_the_volume_of_its_box_in_cubic_millimetres() {
 }
 
 #[test]
+fn a_wall_read_from_a_file_encloses_its_full_volume_with_faces_out() {
+    // The path from the file to the product: 2000 long, 230 thick, 2700 high, in millimetres. The
+    // prism's volume is positive, so its faces point out; the body-level check is in curva-architecture.
+    let file = read(FILE).expect("a file");
+    let found = products(&file).expect("products");
+    let volume = found.imported[0].prisms[0].volume();
+    assert!(volume > 0.0, "faces point in: {volume}");
+    assert!((volume - 2000.0 * 230.0 * 2700.0).abs() < 1e-3, "{volume}");
+}
+
+#[test]
 fn a_hollow_rectangle_leaves_its_hole_out_of_the_volume() {
     // Outer 2000 by 230, a wall of 30 all round: the hole is 1940 by 170.
     let text = FILE.replace(
@@ -379,7 +390,10 @@ fn a_bounded_half_space_carries_its_boundary_in_millimetres() {
 
 #[test]
 fn a_wall_cut_by_a_half_space_carries_the_clip_in_millimetres() {
-    // The wall's extrusion (#6) minus the half-space above z = 1350 on the plane's normal.
+    // The wall's extrusion (#6) minus a half-space at z = 1350 with the plane's normal +z and
+    // agreement TRUE. The material is on the side the normal points to, so the removed half-space
+    // is the side it points away from (below 1350): the clip's normal is -z, as the four-case test
+    // expects for the same operator and agreement.
     let extra = "#61=IFCCARTESIANPOINT((0.,0.,1350.));\n\
 #62=IFCDIRECTION((0.,0.,1.));\n\
 #63=IFCDIRECTION((1.,0.,0.));\n\
@@ -405,7 +419,7 @@ fn a_wall_cut_by_a_half_space_carries_the_clip_in_millimetres() {
         clip[0].origin
     );
     assert!(
-        (clip[0].normal[2] - 1.0).abs() < 1e-9,
+        (clip[0].normal[2] + 1.0).abs() < 1e-9,
         "{:?}",
         clip[0].normal
     );

@@ -129,8 +129,11 @@ pub struct Imported {
 /// `SINGLE_SWING_LEFT`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Opening {
+    /// Width in millimetres, when the file gives one.
     pub width: Option<f64>,
+    /// Height in millimetres, when the file gives one.
     pub height: Option<f64>,
+    /// The operation the file names, when it gives one.
     pub operation: Option<String>,
 }
 
@@ -142,8 +145,11 @@ pub use crate::materials::MaterialLayer;
 /// offset from the reference line, in millimetres.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LayerStack {
+    /// The layers, in the order the file lists them.
     pub layers: Vec<MaterialLayer>,
+    /// Unit world direction the layers run in, signed by the file's sense.
     pub direction: Point,
+    /// Offset from the reference line, in millimetres.
     pub offset: f64,
 }
 

@@ -59,6 +59,7 @@ pub(crate) struct SlabPlan {
 
 impl SlabPlan {
     /// The area of the slab in square millimetres: the outline less its holes.
+    #[cfg(test)]
     pub(crate) fn area(&self) -> f64 {
         ring_area(&self.outer) - self.holes.iter().map(|h| ring_area(h)).sum::<f64>()
     }
@@ -474,6 +475,8 @@ fn hosted_opening(
         width: opening.width,
         height: opening.height,
         kind,
+        choices: Default::default(),
+        version: None,
     };
     let host = Host {
         hinge_flipped,
@@ -515,6 +518,7 @@ fn name_layers(doc: &mut Document, id: u64, stack: &Stack) {
     }
 }
 
+#[cfg(test)]
 fn ring_area(ring: &[P]) -> f64 {
     let n = ring.len();
     let twice: f64 = (0..n)

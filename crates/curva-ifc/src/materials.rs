@@ -11,8 +11,11 @@ use std::collections::{BTreeMap, HashMap};
 /// thickness in millimetres.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MaterialLayer {
+    /// The material's name.
     pub material: String,
+    /// The layer's own name, or the material's when it has none.
     pub name: String,
+    /// Thickness in millimetres.
     pub thickness: f64,
 }
 
@@ -21,9 +24,13 @@ pub struct MaterialLayer {
 /// from the reference line, in millimetres.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LayerSet {
+    /// The layers, in the order the file lists them.
     pub layers: Vec<MaterialLayer>,
+    /// The axis the layers run along (`AXIS1`, `AXIS2` or `AXIS3`).
     pub direction: String,
+    /// Whether the layers run in the positive sense of that axis.
     pub sense_positive: bool,
+    /// Offset from the reference line, in millimetres.
     pub offset: f64,
 }
 
@@ -143,7 +150,7 @@ mod tests {
 #8=IFCWALL('w',$,'W',$,$,$,$,$,$);\n\
 #9=IFCRELASSOCIATESMATERIAL('r',$,$,$,(#8),#7);\n\
 ENDSEC;\nEND-ISO-10303-21;\n",
-            usage = "'AXIS2'",
+            usage = usage,
             sense = ".POSITIVE."
         ))
         .expect("reads")
