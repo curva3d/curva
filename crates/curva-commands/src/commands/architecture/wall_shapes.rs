@@ -28,7 +28,7 @@ pub struct WallRectangle;
 impl Recipe for WallRectangle {
     const NAME: &'static str = "wallrectangle";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(HEIGHT, 3000.0, false),
+        OptionDef::size(HEIGHT, 3000.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
         OptionDef::signed_distance(OFFSET, 0.0),
@@ -99,7 +99,7 @@ pub struct WallFromCurves;
 impl Recipe for WallFromCurves {
     const NAME: &'static str = "wallfromcurves";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(HEIGHT, 3000.0, false),
+        OptionDef::size(HEIGHT, 3000.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
         OptionDef::name(TYPE, DEFAULT_NAME),

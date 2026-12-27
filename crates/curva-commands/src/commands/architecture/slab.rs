@@ -183,7 +183,7 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
     let face = FACES
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(&typed));
-    slabs::values(
+    slabs::new_values(
         face.map_or("top", |(_, face)| face),
         cx.number(OFFSET) * unit,
     )
@@ -343,7 +343,9 @@ mod tests {
         assert_eq!(slabs.len(), 1);
         assert_eq!(slabs[0].opo_type, "IfcSlab");
         assert_eq!(slabs[0].inputs["boundary"].len(), 4);
-        assert!(slabs[0].values.is_empty(), "the type's own");
+        // A new slab is made with the newer object, and no other setting is changed.
+        assert_eq!(slabs[0].values.len(), 1, "{:?}", slabs[0].values);
+        assert_eq!(slabs[0].values["object_version"], "IfcSlab-newer");
         assert!(slabs[0].built.is_some());
     }
 
