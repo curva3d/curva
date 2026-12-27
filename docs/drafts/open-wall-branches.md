@@ -39,3 +39,26 @@ Written 27 Dec 2026 against main at 08dc3ab7. Positions are commits behind (`beh
 
 - Which of check/wall-extend, PR #1480 and PR #1668 should survive? They all take on the extend and trim commands.
 - Does check/walls-2-corners join three or more walls in a T, a cross or a Y? Crossings are left plain; a T is not confirmed.
+
+## Answers, read from the code (27 Dec 2026)
+
+### 1. T, cross and Y today
+
+- **Grouping (in this repo, on main):** `crates/curva-architecture/src/joins.rs` `groups` puts walls that meet (an end of one on the other, within the touching tolerance) into one group. `builder.rs` builds each group as one joined build.
+- **Joint geometry (not in this repo):** the corners, T junctions and crosses are made by the OPO engine (`opo-engine`, git rev 40709fd, `crates/curva-architecture/Cargo.toml`). Its own decision 0026 covers T junctions. So per-layer behaviour, and whether a T's core runs into the through wall's core, is decided in opo-rs, and it cannot be read or run on this PC.
+- **T:** handled by OPO. Test: `ifc.rs` `walls_meet_at_the_corner_and_the_t_without_overlapping` (main). It checks that the house's three walls do not overlap in plan (under 1 mm²). It does not check layers or 3D.
+- **Cross (X and #):** main builds them as one joined build (`builder_join_tests.rs` `crossing_walls_in_an_x_and_a_hash_are_joined_as_one_build`). On check/walls-2-corners, if that joined build fails, the crossing walls are built plain, each on its own, and the rest are joined (`builder.rs` `build_pieces`). The test above is unchanged on that branch.
+- **Y at odd angles:** no test on main or walls-2-corners. Its joint is OPO's generic corner join; not confirmed.
+- **Plan and 3D, per layer:** the repo tests only plan outline overlap for the T. Nothing checks per-layer joins or gaps. That gap is the first thing a test should cover.
+
+### 2. Overlaps between #1668, #1480 and check/wall-extend
+
+- **#1480 (feat/wall-extend-up, 6d0dc363) and check/wall-extend (e9ea2ced):** both add `crates/curva-commands/src/commands/architecture/wall_reach.rs`, with the same `walls_on_a_level` and `volume` functions and the same recipe steps and make. check/wall-extend adds `walls_in`, `follow_edits` and `flat_note`. The two files will conflict. The extend-up behaviour is the same in both. **Keep check/wall-extend's version**: it is the superset, and it already has the followed-height note. Drop #1480's copy of the file when it lands.
+- **#1668 (check/walls-pick-fix, 8b8a55ee) and check/walls-2-corners (5e4aec57):** both add `crates/curva-commands/src/commands/architecture/wall_corner.rs` with different functions. walls-2-corners has `trim`, `trim_of`, `extend` and `extend_of`. walls-pick-fix has `wall_at`, `meet`, `move_end`, `two_walls`, `corner` and `corner_of`. The file conflicts. **Keep both sets of functions**: they do different jobs (trim and extend in walls-2-corners, the on-screen pick in walls-pick-fix). Merge them into one module, and check that neither redefines the other's helpers.
+- **check/wall-extend and check/walls-2-corners:** both reach the extend command, but in different files (`wall_reach.rs` for the level reach, `wall_corner.rs` for extend to a wall). Not a duplicate.
+
+### What this means for check/wall-meets
+
+- T and cross are already joined by OPO, so the coordinator's condition ("if not handled anywhere") is not met for them. Y has no test; it may be handled, and that is unconfirmed.
+- The per-layer rules (core into core, outer layers kept, priority wall through) are OPO joint rules. Changing them in this repo would mean overriding OPO's joint output, and this PC cannot build or run it to check. No check/wall-meets branch has been started.
+- Recommended: write the per-layer test cases first (plan overlap and gaps per layer for T, cross and Y, equal and different thicknesses), in a cloud lane. Then decide whether the change belongs in opo-rs, as a draft OPO request, or in a post-process here.
