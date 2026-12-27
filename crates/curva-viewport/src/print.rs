@@ -17,6 +17,7 @@ use curva_document::fields::FieldContext;
 pub const DEFAULT_PRINT_WIDTH: f64 = 0.13;
 
 mod detail;
+mod join;
 pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_page};
 pub mod plan;
 mod raster;

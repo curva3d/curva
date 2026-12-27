@@ -3,7 +3,7 @@
 //! edge; a shaded one prints the lines in front, from the exact hidden lines Make2D draws, so a
 //! solid hides what is behind it. Section fills print in their colours.
 
-use super::{Placing, PrintColour, Style, marks_of, plan, prints, shape_lines, style_of};
+use super::{Placing, PrintColour, Style, join, marks_of, plan, prints, shape_lines, style_of};
 use crate::Camera;
 use crate::page_hatch::{HatchScale, MODEL_VIEW_DENOMINATOR, PageSpace};
 use curva_document::annotation::Annotation;
@@ -336,33 +336,85 @@ fn fill_marks(
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
     let (camera, placing) = (picture.camera, picture.placing);
+    // The faces of solids with the same fills and colour are joined into one body, so a wall and
+    // the slab it stands on print as one outline; other materials stay apart.
+    // A column that stands in another solid wins its own area: the other solids' cut faces stop at
+    // the column's outline, on a plan and in a section.
+    let mut pieces: Vec<(u64, Vec<[f32; 3]>, [f32; 3], join::Face)> = Vec::new();
+    let mut hatches: Vec<(u64, [f32; 3], Vec<Vec<[f64; 2]>>)> = Vec::new();
     for section in sections(state, cuts, |object| {
         prints(state, object, &detail.hidden_layers).is_some()
     }) {
-        let contours: Vec<Vec<[f64; 2]>> = section
+        let face: join::Face = section
             .loops
             .iter()
             .filter_map(|outline| outline.sample().ok())
             .map(|points| in_front(&points, true, camera))
             .filter_map(|points| placing.outline(&points))
             .collect();
-        if !contours.is_empty() {
-            for colour in &section.fills {
-                marks.push(Mark::Fill {
-                    contours: contours.clone(),
-                    colour: colour_mode.ink(*colour),
-                    source: Some(section.object),
-                });
-            }
+        if !face.is_empty() {
+            pieces.push((section.object, section.fills.clone(), section.colour, face));
         }
+        for &(a, b) in &section.hatch {
+            let line = in_front(&[a, b], false, camera);
+            hatches.push((section.object, section.colour, placing.line(&line)));
+        }
+    }
+    let columns: Vec<join::Face> = pieces
+        .iter()
+        .filter(|(object, ..)| is_column(state, *object))
+        .map(|(_, _, _, face)| face.clone())
+        .collect();
+    // A hatch line stops at a column that stands in its wall, as the fill does.
+    for (object, colour, runs) in hatches {
+        let runs = if columns.is_empty() || is_column(state, object) {
+            runs
+        } else {
+            join::clip_runs(runs, &columns)
+        };
         let hatch = Style {
-            colour: colour_mode.ink(section.colour),
+            colour: colour_mode.ink(colour),
             width: super::paper_weights::HATCH_MM,
             dashes: Vec::new(),
         };
-        for &(a, b) in &section.hatch {
-            let line = in_front(&[a, b], false, camera);
-            push_lines(placing.line(&line), section.object, &hatch, marks);
+        push_lines(runs, object, &hatch, marks);
+    }
+    let mut bodies: Vec<(String, u64, Vec<[f32; 3]>, Vec<join::Face>)> = Vec::new();
+    for (object, fills, colour, face) in pieces {
+        let face: join::Face = if columns.is_empty() || is_column(state, object) {
+            face
+        } else {
+            join::cut_away(&[face], &columns)
+        };
+        if face.is_empty() {
+            continue;
+        }
+        if plan::is_plan(cuts) {
+            // On a plan the outlines stay as they were: a plan joins walls by its own rule.
+            for colour in &fills {
+                marks.push(Mark::Fill {
+                    contours: face.clone(),
+                    colour: colour_mode.ink(*colour),
+                    source: Some(object),
+                });
+            }
+        } else {
+            let key = join::body_key(&fills, colour);
+            match bodies.iter_mut().find(|(k, ..)| *k == key) {
+                Some((_, _, _, faces)) => faces.push(face),
+                None => bodies.push((key, object, fills.clone(), vec![face])),
+            }
+        }
+    }
+    for (_, object, fills, faces) in bodies {
+        // One outline for the faces of one material and style, joined where they meet.
+        let contours: Vec<Vec<[f64; 2]>> = join::union(&faces);
+        for colour in &fills {
+            marks.push(Mark::Fill {
+                contours: contours.clone(),
+                colour: colour_mode.ink(*colour),
+                source: Some(object),
+            });
         }
     }
     if plan::is_plan(cuts) {
@@ -370,6 +422,13 @@ fn fill_marks(
     } else {
         Vec::new()
     }
+}
+
+/// Whether an object is a column, which keeps its own area where another solid stands in it.
+fn is_column(state: &State, object: u64) -> bool {
+    state.objects.iter().any(|o| {
+        o.id == object && matches!(&o.shape, Shape::Opo(x) if x.opo_type == "IfcColumn")
+    })
 }
 
 /// Whether an object's outline, projected onto the sheet, overlaps the detail's frame. With no frame

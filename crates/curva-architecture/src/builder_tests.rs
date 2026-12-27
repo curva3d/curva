@@ -1343,3 +1343,26 @@ fn a_window_in_a_metre_model_has_its_middle_at_the_host_distance() {
     let middle = window_middle_along_wall(Unit::Metres, path, 2.5);
     assert!((middle - 2.5).abs() < 1e-3, "{middle}");
 }
+
+#[test]
+fn a_column_in_a_wall_takes_its_shared_volume_off_wherever_the_wall_stands() {
+    // A 1000 mm wall, 230 thick and 3000 high: 0.69 m³. A 230 x 230 x 3000 mm column in its middle
+    // shares 0.1587 m³ with it, so 0.5313 m³ is left. Moved 50 m along x, the answer is the same.
+    for shift in [0.0, 50000.0] {
+        let path = vec![[shift, 0.0, 0.0], [shift + 1000.0, 0.0, 0.0]];
+        let (mut doc, wall, _) = house(Unit::Millimetres, WallSettings::default(), path, &[]);
+        let (lo, hi) = bounds(&shapes(&doc, wall));
+        let (cx, cy) = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0);
+        doc.add_opo(
+            OpoObject::new("IfcColumn")
+                .with_input(PATH, vec![[cx, cy, 0.0], [cx, cy, 3000.0]])
+                .with_value("profile_kind", serde_json::json!("rectangle"))
+                .with_value("width", serde_json::json!(0.23))
+                .with_value("depth", serde_json::json!(0.23)),
+        );
+        doc.refresh_history();
+        let net = curva_document::quantities::walls::of_wall(&doc, wall).expect("a built wall");
+        assert!(!net.failed, "a kernel boolean failed");
+        assert!((net.m3 - 0.5313).abs() < 1e-4, "at {shift} mm: got {}", net.m3);
+    }
+}
