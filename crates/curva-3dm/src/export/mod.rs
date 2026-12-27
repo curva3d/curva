@@ -564,15 +564,28 @@ fn stamp_definitions(model: &mut Model) {
     }
 }
 
-/// A fingerprint of a definition's geometry: its members' geometry as text, so any change to a
-/// member's points or kind shows.
+/// A fingerprint of a definition's geometry: every number in its members' geometry, rounded to a
+/// millionth and sorted, so a re-save that writes the same numbers in another order, or with
+/// rounding noise, keeps it, and any change of a point or a size shows.
 #[must_use]
 pub fn definition_fingerprint(model: &Model, def: &crate::model::Block) -> u64 {
-    let mut text = String::new();
+    let mut numbers: Vec<i64> = Vec::new();
     for id in &def.objects {
         if let Some(member) = model.objects.iter().find(|o| o.attributes.id == *id) {
-            text.push_str(&format!("{:?};", member.geometry));
+            let text = format!("{:?}", member.geometry);
+            for token in
+                text.split(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | 'e')))
+            {
+                if let Ok(value) = token.parse::<f64>()
+                    && value.is_finite()
+                {
+                    #[allow(clippy::cast_possible_truncation)]
+                    numbers.push((value * 1e6).round() as i64);
+                }
+            }
         }
     }
-    crate::own_record::fingerprint(text.as_bytes())
+    numbers.sort_unstable();
+    let bytes: Vec<u8> = numbers.iter().flat_map(|n| n.to_le_bytes()).collect();
+    crate::own_record::fingerprint(&bytes)
 }
