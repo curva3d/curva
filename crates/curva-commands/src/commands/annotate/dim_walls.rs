@@ -8,7 +8,6 @@
 //! Limits for now: a wall's runs are its path's ends, so the walls row is on the axes; a curved or
 //! multi-segment wall is measured along the line from its first point to its last. The Axes option
 //! is left out until it measures something different.
-//! line from its first point to its last.
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
