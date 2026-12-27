@@ -12,8 +12,13 @@ pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
     let scale = dpi / 25.4;
     let width = (page.size[0] * scale).ceil().max(1.0) as usize;
     let height = (page.size[1] * scale).ceil().max(1.0) as usize;
-    let mut pixels = vec![255_u8; width * height * 3];
-    let to_px = |p: [f64; 2]| [p[0] * scale, height as f64 - p[1] * scale];
+    // The page is drawn SUPERSAMPLE times finer and averaged down, so edges are smoothed, and a
+    // line keeps at least one output pixel wherever it falls.
+    let wide = width * SUPERSAMPLE;
+    let tall = height * SUPERSAMPLE;
+    let fine = scale * SUPERSAMPLE as f64;
+    let mut pixels = vec![255_u8; wide * tall * 3];
+    let to_px = |p: [f64; 2]| [p[0] * fine, tall as f64 - p[1] * fine];
     for mark in &page.marks {
         match mark {
             Mark::Fill {
@@ -26,7 +31,7 @@ pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
                         edges.push((points[i], points[(i + 1) % points.len()]));
                     }
                 }
-                fill(&mut pixels, width, height, &edges, *colour);
+                fill(&mut pixels, wide, tall, &edges, *colour);
             }
             Mark::Line {
                 points,
@@ -39,21 +44,16 @@ pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
                 if *closed && points.len() > 1 {
                     points.push(points[0]);
                 }
-                let radius = (line_width * scale / 2.0).max(0.5);
+                // At least half an output pixel either side of the line, so a thin line never
+                // vanishes between two rounded positions.
+                let radius = (line_width * fine / 2.0).max(0.5 * SUPERSAMPLE as f64);
                 for pair in points.windows(2) {
-                    stroke(
-                        &mut pixels,
-                        width,
-                        height,
-                        pair[0],
-                        pair[1],
-                        radius,
-                        *colour,
-                    );
+                    stroke(&mut pixels, wide, tall, pair[0], pair[1], radius, *colour);
                 }
             }
         }
     }
+    let pixels = downsample(&pixels, wide, width, height);
     let mut out = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut out, width as u32, height as u32);
@@ -65,6 +65,30 @@ pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
             .map_err(|error| error.to_string())?;
     }
     Ok(out)
+}
+
+/// How many times finer the page is drawn than the picture it is written to.
+const SUPERSAMPLE: usize = 2;
+
+/// The fine picture averaged down by [`SUPERSAMPLE`] in each direction, to `width` by `height`.
+fn downsample(fine: &[u8], fine_width: usize, width: usize, height: usize) -> Vec<u8> {
+    let mut out = vec![0_u8; width * height * 3];
+    let area = (SUPERSAMPLE * SUPERSAMPLE) as u32;
+    for y in 0..height {
+        for x in 0..width {
+            for channel in 0..3 {
+                let mut sum = 0_u32;
+                for dy in 0..SUPERSAMPLE {
+                    for dx in 0..SUPERSAMPLE {
+                        let at = ((y * SUPERSAMPLE + dy) * fine_width + (x * SUPERSAMPLE + dx)) * 3;
+                        sum += u32::from(fine[at + channel]);
+                    }
+                }
+                out[(y * width + x) * 3 + channel] = ((sum + area / 2) / area) as u8;
+            }
+        }
+    }
+    out
 }
 
 /// The colour as bytes.
@@ -159,6 +183,38 @@ fn stroke(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_thin_line_has_no_gaps_at_150_dpi() {
+        // A 0.1 mm line along a 40 mm page, at 150 dpi (about 0.6 pixels wide): every column of
+        // the line must have ink somewhere in the rows the line covers.
+        let page = Page {
+            name: "thin".to_owned(),
+            size: [40.0, 40.0],
+            marks: vec![Mark::Line {
+                points: vec![[0.0, 20.0], [40.0, 20.0]],
+                closed: false,
+                colour: [0.0, 0.0, 0.0],
+                width: 0.1,
+                dashes: Vec::new(),
+                source: None,
+            }],
+        };
+        let bytes = page_png(&page, 150.0).expect("encodes");
+        let decoder = png::Decoder::new(std::io::Cursor::new(&bytes));
+        let mut reader = decoder.read_info().expect("reads");
+        let mut buffer = vec![0_u8; reader.output_buffer_size().expect("a size")];
+        let info = reader.next_frame(&mut buffer).expect("frame");
+        let (width, height) = (info.width as usize, info.height as usize);
+        let line_row = ((40.0_f64 - 20.0) * 150.0 / 25.4).round() as usize;
+        for x in 2..width - 2 {
+            let inked = (line_row - 2..=line_row + 2).any(|y| buffer[(y * width + x) * 3] < 200);
+            assert!(
+                inked,
+                "gap in the thin line at column {x} of {width} (height {height})"
+            );
+        }
+    }
 
     #[test]
     fn a_square_and_a_line_draw_as_png() {
