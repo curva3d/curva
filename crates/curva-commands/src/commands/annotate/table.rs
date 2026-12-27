@@ -252,3 +252,20 @@ mod level_tests {
         assert!(kept.contains(&(SORT_DESC_KEY.to_owned(), "1".to_owned())));
     }
 }
+
+#[cfg(test)]
+mod sheet_height_tests {
+    use crate::commands::annotate::text::usual_height;
+    use curva_document::Document;
+
+    #[test]
+    fn a_table_on_a_sheet_is_as_tall_as_the_text_height_on_paper() {
+        let mut doc = Document::default();
+        let paper = curva_document::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+        doc.set_space(Some(sheet));
+        let style = doc.annotation_style(doc.current_annotation_style());
+        let unit = doc.layout(sheet).unwrap().unit;
+        assert!((usual_height(&doc) * unit.millimetres() - style.text_height).abs() < 1e-9);
+    }
+}
