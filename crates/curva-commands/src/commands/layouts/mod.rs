@@ -6,6 +6,7 @@ pub(crate) mod detail;
 pub(crate) mod layout;
 pub(crate) mod layouts_panel;
 pub(crate) mod make2d;
+pub(crate) mod north_arrow;
 pub(crate) mod print;
 pub(crate) mod revision;
 pub(crate) mod scale_bar;
@@ -54,6 +55,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         true,
         section_style::SectionStyle
     ),
+    recipe!("NorthArrow", [], true, north_arrow::AddNorthArrow),
 ];
 
 /// The buttons of the Layouts tab, in order (spec `docs/specs/command-groups.md` §2).

@@ -21,6 +21,7 @@ mod mesh;
 mod organising;
 pub(crate) mod panels;
 mod selection;
+mod sheet_symbols;
 mod solids;
 mod subd_edit;
 mod surfaces;
@@ -373,6 +374,7 @@ fn draw(pen: &Pen<'_>, name: &str) -> bool {
         curves::curves_9,
         curves::curves_10,
         curves::curves_11,
+        sheet_symbols::sheet_symbols,
         surfaces::surfaces_1,
         surfaces::surfaces_2,
         surfaces::surfaces_3,

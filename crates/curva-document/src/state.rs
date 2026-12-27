@@ -90,6 +90,9 @@ pub struct State {
     /// The section lines' records (spec `section-line.md`); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub section_lines: Vec<crate::section_line::SectionLine>,
+    /// The model's north, in degrees clockwise from +Y, as the sun's compass counts; files leave out 0.
+    #[serde(default, skip_serializing_if = "is_no_turn")]
+    pub north_angle: f64,
 }
 
 impl State {
@@ -368,6 +371,7 @@ impl State {
             levels,
             layer_states,
             section_lines,
+            north_angle,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -385,6 +389,7 @@ impl State {
             && *next_block == other.next_block
             && *block_edit == other.block_edit
             && *length_display == other.length_display
+            && *north_angle == other.north_angle
             && *layouts == other.layouts
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
@@ -459,6 +464,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             objects: Vec::new(),
+            north_angle: 0.0,
             next_id: 0,
             layers: standard_layers(),
             current_layer: 0,
@@ -487,6 +493,11 @@ impl Default for State {
             section_lines: Vec::new(),
         }
     }
+}
+
+/// Whether a north angle is the usual one, so files leave it out.
+fn is_no_turn(angle: &f64) -> bool {
+    *angle == 0.0
 }
 
 #[cfg(test)]

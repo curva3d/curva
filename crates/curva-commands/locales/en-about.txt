@@ -380,6 +380,7 @@ about.ExportPDF = Save sheets or views as a PDF
 about.Make2D = Flat drawings of the model, as views see it
 about.TitleBlock = A border and title block on the open sheet
 about.ScaleBar = A scale bar that follows its detail's scale
+about.NorthArrow = A north arrow for a detail, turned the way the detail looks
 about.SheetIndex = A table of every sheet that keeps itself current
 about.Revision = Add a row to the sheet's revision table
 about.Text = Write text in the model or on a sheet

@@ -147,6 +147,7 @@ fn annotation_kind(annotation: &Annotation) -> &'static str {
         Annotation::Dot(_) => "ui.dot",
         Annotation::Hatch(_) => "ui.hatch",
         Annotation::ScaleBar(_) => "ui.kind.scale_bar",
+        Annotation::NorthArrow(_) => "ui.kind.north_arrow",
         Annotation::Table(_) => "ui.kind.table",
         _ => "ui.dimension",
     }
