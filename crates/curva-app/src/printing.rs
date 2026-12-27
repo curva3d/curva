@@ -13,11 +13,7 @@ impl Curva {
     /// Makes the job's pages and sends them where it asks, reporting on the command line.
     pub(crate) fn print(&mut self, job: &PrintJob) {
         let fields = curva_document::fields::FieldContext::now(self.doc.path());
-        let colour = if job.black {
-            curva_viewport::print::PrintColour::Black
-        } else {
-            curva_viewport::print::PrintColour::Display
-        };
+        let colour = print_colour(job.colour);
         let mut drawings = Vec::new();
         let mut skipped = 0;
         for id in &job.layouts {
@@ -50,7 +46,7 @@ impl Curva {
         let names: Vec<String> = drawings.iter().map(|(name, _)| name.clone()).collect();
         let pages: Vec<Page> = drawings
             .into_iter()
-            .map(|(_, drawing)| drawing.page)
+            .map(|(_, drawing)| fit_output(drawing.page, job.output))
             .collect();
         let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
@@ -335,6 +331,33 @@ fn send_to_printer(shown: &str) -> Result<(), String> {
     command.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// The colours a job prints in, as the page drawing takes them.
+pub(crate) fn print_colour(
+    colour: curva_commands::JobColour,
+) -> curva_viewport::print::PrintColour {
+    use curva_commands::JobColour;
+    use curva_viewport::print::PrintColour;
+    match colour {
+        JobColour::Colour => PrintColour::Display,
+        JobColour::Grey => PrintColour::Grey,
+        JobColour::Black => PrintColour::Black,
+    }
+}
+
+/// The page as the job's output size makes it: fitted to the chosen paper, or as it is.
+fn fit_output(
+    page: curva_document::drawing::Page,
+    output: curva_commands::PrintOutput,
+) -> curva_document::drawing::Page {
+    match output.paper {
+        Some(paper) => {
+            let mm = paper.size.map(|side| side * paper.unit.millimetres());
+            curva_viewport::print::fit_page(&page, mm, output.scale_widths)
+        }
+        None => page,
+    }
+}
+
 #[cfg(test)]
 mod name_tests {
     use super::{unused_name, write_each_sheet};
@@ -407,6 +430,9 @@ mod tests {
             font: None,
         }));
         doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "Kitchen".to_owned(),
             origin: [0.0, 0.0, 0.0],
             x: [1.0, 0.0, 0.0],
