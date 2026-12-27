@@ -386,6 +386,18 @@ mod tests {
     }
 
     #[test]
+    fn the_next_corner_prompt_says_enter_finishes_and_undo_takes_back() {
+        // The English line as shipped; the prompt is shown from it.
+        let locale = include_str!("../../../locales/en.txt");
+        let line = locale
+            .lines()
+            .find(|l| l.starts_with("prompt.wall.next = "))
+            .expect("the prompt is in the locale file");
+        assert!(line.contains("Press Enter when done"), "{line}");
+        assert!(line.contains("Undo"), "{line}");
+    }
+
+    #[test]
     fn two_clicks_make_one_wall() {
         let mut doc = Document::default();
         let processor = run(&mut doc, &["wall", "0,0", "5000,0", ""]);
