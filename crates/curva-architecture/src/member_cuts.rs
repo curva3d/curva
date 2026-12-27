@@ -494,6 +494,16 @@ pub fn set_end_cut(values: &mut Map<String, Value>, path: &[Point; 2], end: usiz
     match end_cut_normal(path, end, cut) {
         Some(normal) => {
             set_cut(values, end, normal);
+            let name = if end == 0 { "start_cut" } else { "end_cut" };
+            let word = match cut {
+                EndCut::Square => "square",
+                EndCut::Vertical => "vertical",
+                EndCut::Angle(_) => "angle",
+            };
+            values.insert(format!("{name}_kind"), json!(word));
+            if let EndCut::Angle(degrees) = cut {
+                values.insert(format!("{name}_angle"), json!(degrees));
+            }
             true
         }
         None => false,
@@ -504,6 +514,8 @@ pub fn set_end_cut(values: &mut Map<String, Value>, path: &[Point; 2], end: usiz
 pub fn clear_end_cut(values: &mut Map<String, Value>, end: usize) {
     let name = if end == 0 { "start_cut" } else { "end_cut" };
     values.remove(name);
+    values.remove(&format!("{name}_kind"));
+    values.remove(&format!("{name}_angle"));
     for axis in ["x", "y", "z"] {
         values.remove(&format!("{name}_n{axis}"));
     }
@@ -629,7 +641,7 @@ pub struct JointRecord {
 
 const JOINT_KEYS: [&str; 2] = ["joint_start", "joint_end"];
 const CUT_NAMES: [&str; 2] = ["start_cut", "end_cut"];
-const CUT_SUFFIXES: [&str; 4] = ["", "_nx", "_ny", "_nz"];
+const CUT_SUFFIXES: [&str; 6] = ["", "_nx", "_ny", "_nz", "_kind", "_angle"];
 const KEPT: &str = "kept_";
 
 /// The joint at each end of a beam, read from its values. An end with no joint, or a value that is
