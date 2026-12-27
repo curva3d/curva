@@ -30,8 +30,19 @@ const TYPE_PANELS: u64 = 2;
 
 /// Stores a setting, or takes it away when it is the type's own, so an object keeps only the
 /// values that differ from its type (spec §9, decision 3).
+/// The member sizes the IFC export reads from the values: they are kept even at the type's default,
+/// so the file never depends on a default the values do not hold.
+const KEPT_SIZES: [&str; 6] = [
+    "width",
+    "depth",
+    "diameter",
+    "wall_thickness",
+    "web_thickness",
+    "flange_thickness",
+];
+
 fn store(values: &mut serde_json::Map<String, Value>, name: &str, value: Value, default: &Value) {
-    if value == *default {
+    if value == *default && !KEPT_SIZES.contains(&name) {
         values.remove(name);
     } else {
         values.insert(name.to_owned(), value);

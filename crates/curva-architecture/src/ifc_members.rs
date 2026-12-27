@@ -127,6 +127,9 @@ fn section_of(values: &Map<String, Value>) -> Result<Option<Section>, String> {
             .map(|m| m * 1000.0)
             .ok_or_else(|| format!("its {key} is not set"))
     };
+    let need_or = |key: &str, default_m: f64| {
+        Ok::<f64, String>(values.get(key).and_then(Value::as_f64).unwrap_or(default_m) * 1000.0)
+    };
     let profile = text(values, "profile_kind").unwrap_or_else(|| "rectangle".into());
     let section = match profile.as_str() {
         "rectangle" => Section::Rectangle {
@@ -148,15 +151,15 @@ fn section_of(values: &Map<String, Value>) -> Result<Option<Section>, String> {
         "i_section" => Section::IShape {
             width: need("width")?,
             depth: need("depth")?,
-            web: need("web_thickness")?,
-            flange: need("flange_thickness")?,
+            // The command never writes the thicknesses; they fall back to the IfcBeam type defaults.
+            web: need_or("web_thickness", 0.008)?,
+            flange: need_or("flange_thickness", 0.012)?,
         },
         _ => return Ok(None),
     };
     Ok(Some(section))
 }
 
-/// A non-empty text value.
 /// The two ends of a member's axis with its `start_extension` and `end_extension` added (metres in
 /// the values), and the length the two add, in the model's unit.
 fn extended_ends(o: &OpoObject, first: Point, last: Point, unit_mm: f64) -> (Point, Point, f64) {
@@ -173,6 +176,7 @@ fn extended_ends(o: &OpoObject, first: Point, last: Point, unit_mm: f64) -> (Poi
     (a, b, start + end)
 }
 
+/// A non-empty text value.
 fn text(values: &Map<String, Value>, key: &str) -> Option<String> {
     values
         .get(key)
@@ -338,6 +342,20 @@ mod tests {
         );
         // Two flanges of 200 by 20 mm and a web of 10 mm by 260 mm: 0.0106 m2.
         assert!((quantity(&text, "IFCQUANTITYAREA", "CrossSectionArea") - 0.0106).abs() < 1e-9);
+    }
+
+    #[test]
+    fn an_i_section_column_with_no_thickness_values_still_exports_with_the_type_defaults() {
+        // The command writes only the width and depth of an I section; the thicknesses come from
+        // the type default, so the member is still written.
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let id = column(&mut doc, 0.0, 3.0);
+        doc.edit_opo(id, |o| {
+            o.values.insert("profile_kind".into(), json!("i_section"));
+        });
+        let (_, left_out) = written(&doc);
+        assert!(left_out.is_empty(), "{left_out:?}");
     }
 
     #[test]
