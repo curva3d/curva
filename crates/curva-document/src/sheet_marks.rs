@@ -73,6 +73,61 @@ pub fn callout_scale(parent: Option<f64>) -> Option<f64> {
     parent.map(|scale| scale * CALLOUT_FACTOR)
 }
 
+/// The diameter of a section mark's circle on paper, in millimetres.
+pub const MARK_DIAMETER_MM: f64 = 10.0;
+/// The height of a section mark's letter and sheet number on paper, in millimetres.
+pub const MARK_TEXT_MM: f64 = 2.5;
+
+/// One end of a section mark, in model millimetres: a circle split by a horizontal line, the letter above the
+/// line and the sheet number below it (`None` while the view is on no numbered sheet). Made at the drawing's scale,
+/// so the paper size is the same at any scale.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MarkEnd {
+    /// The centre of the circle, at the end of the section line.
+    pub centre: [f64; 3],
+    /// The radius of the circle.
+    pub radius: f64,
+    /// The letter, such as S1.
+    pub letter: String,
+    /// Where the letter's bottom left is.
+    pub letter_at: [f64; 3],
+    /// The sheet number shown below the line, if any.
+    pub sheet_number: Option<String>,
+    /// Where the sheet number's bottom left is.
+    pub number_at: [f64; 3],
+    /// The height of the text.
+    pub text_height: f64,
+}
+
+impl Document {
+    /// The two ends of a section line's mark at `scale` (paper millimetres per model millimetre, 1:50 is 0.02),
+    /// or `None` if the object is not a line with two ends. The sheet number is read from the sheets now, so a
+    /// mark made before a renumbering is not the one made after it.
+    #[must_use]
+    pub fn section_mark_ends(&self, line: u64, letter: &str, scale: f64) -> Option<[MarkEnd; 2]> {
+        if scale <= 0.0 {
+            return None;
+        }
+        let object = self.state.object(line)?;
+        let curve = object.curve()?;
+        let ends = curve.divided(1).ok()?;
+        let [start, end] = [ends.first()?, ends.last()?];
+        let radius = MARK_DIAMETER_MM / 2.0 / scale;
+        let text = MARK_TEXT_MM / scale;
+        let sheet_number = self.section_sheet_number(line);
+        let make = |c: &[f64; 3]| MarkEnd {
+            centre: *c,
+            radius,
+            letter: letter.to_owned(),
+            letter_at: [c[0] - text / 2.0, c[1] + radius * 0.2, c[2]],
+            sheet_number: sheet_number.clone(),
+            number_at: [c[0] - text / 2.0, c[1] - radius * 0.2 - text, c[2]],
+            text_height: text,
+        };
+        Some([make(start), make(end)])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,5 +367,98 @@ mod detail_move_tests {
         assert_eq!(doc.mark_sheet_number(v).as_deref(), Some("A-102"));
         doc.remove(&[f2]);
         assert_eq!(doc.view_sheet(v), None);
+    }
+}
+
+#[cfg(test)]
+mod section_mark_tests {
+    use super::*;
+    use crate::Shape;
+    use crate::layouts::paper_size;
+    use curva_kernel::Curve;
+
+    fn section(doc: &mut Document) -> u64 {
+        doc.add_shape(Shape::Curve(
+            Curve::line([0.0; 3], [10_000.0, 0.0, 0.0]).unwrap(),
+        ))
+    }
+
+    fn view(doc: &mut Document) -> u64 {
+        doc.save_view(crate::SavedView {
+            id: 0,
+            name: "Section S1".to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 5.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            folder: None,
+            scale: Some(0.02),
+            look: None,
+            display: None,
+        });
+        doc.saved_view("Section S1").unwrap().id
+    }
+
+    #[test]
+    fn the_circles_are_ten_millimetres_across_on_paper_at_any_scale() {
+        let mut doc = Document::default();
+        let line = section(&mut doc);
+        let at_fifty = doc.section_mark_ends(line, "S1", 0.02).unwrap();
+        let at_hundred = doc.section_mark_ends(line, "S1", 0.01).unwrap();
+        assert!(
+            (at_fifty[0].radius * 0.02 - 5.0).abs() < 1e-9,
+            "5 mm radius on paper"
+        );
+        assert!((at_hundred[0].radius * 0.01 - 5.0).abs() < 1e-9);
+        assert_eq!(at_fifty[0].centre, [0.0, 0.0, 0.0]);
+        assert_eq!(at_fifty[1].centre, [10_000.0, 0.0, 0.0]);
+        assert!((at_fifty[0].text_height * 0.02 - MARK_TEXT_MM).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_letter_is_above_the_line_and_the_sheet_number_below_it() {
+        let mut doc = Document::default();
+        let line = section(&mut doc);
+        let ends = doc.section_mark_ends(line, "S1", 0.02).unwrap();
+        assert!(ends[0].letter_at[1] > ends[0].centre[1]);
+        assert!(ends[0].number_at[1] + ends[0].text_height < ends[0].centre[1]);
+        assert_eq!(ends[0].letter, "S1");
+        assert_eq!(
+            ends[0].sheet_number, None,
+            "no sheet yet: the lower half is empty"
+        );
+    }
+
+    #[test]
+    fn drawing_again_after_renumbering_shows_the_new_number() {
+        let mut doc = Document::default();
+        let v = view(&mut doc);
+        let line = section(&mut doc);
+        doc.set_section_view(line, Some(v));
+        let sheet = doc.add_layout("A".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_layout_text(sheet, "Number", "A-301");
+        doc.set_space(Some(sheet));
+        let frame = doc.add_shape(Shape::Curve(
+            Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap(),
+        ));
+        doc.set_space(None);
+        doc.place_view_on_layout(v, sheet, frame).unwrap();
+        let first = doc.section_mark_ends(line, "S1", 0.02).unwrap();
+        assert_eq!(first[0].sheet_number.as_deref(), Some("A-301"));
+        doc.set_layout_text(sheet, "Number", "A-302");
+        let second = doc.section_mark_ends(line, "S1", 0.02).unwrap();
+        assert_eq!(second[0].sheet_number.as_deref(), Some("A-302"));
+        assert_ne!(
+            first, second,
+            "a page drawn before the renumbering is out of date"
+        );
     }
 }
