@@ -39,7 +39,10 @@ fn number_shown<R: Recipe>(step: &StepDef, doc: &Document, live: &Live) -> Optio
         .filter(|size| size.abs() > f64::EPSILON)
         .or_else(|| {
             let (name, starting) = step.remembered?;
-            Some(doc.remembered(&key(R::NAME, name)).unwrap_or(starting))
+            Some(
+                kept_number(doc, &key(R::NAME, name), step.remembered_is_length)
+                    .unwrap_or(starting),
+            )
         })
         .map(Value::Number)
 }

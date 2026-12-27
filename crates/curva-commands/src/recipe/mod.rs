@@ -22,6 +22,8 @@ mod default_tests;
 #[cfg(test)]
 mod last_line_tests;
 #[cfg(test)]
+mod length_tests;
+#[cfg(test)]
 mod mesh_faces_tests;
 mod options;
 #[cfg(test)]
@@ -387,6 +389,7 @@ impl Context<'_> {
                 ..
             } => default / self.doc.state().unit.millimetres(),
             OptionKind::Number(default)
+            | OptionKind::Area(default)
             | OptionKind::Distance { default, .. }
             | OptionKind::SignedDistance { default }
             | OptionKind::Distances(default) => default,
@@ -404,18 +407,8 @@ impl Context<'_> {
                 .find(|(value, _)| value.eq_ignore_ascii_case(&by))
                 .map_or(default, |(_, start)| *start)
         });
-        let in_mm = matches!(
-            option.kind,
-            OptionKind::Distance {
-                millimetres: true,
-                ..
-            }
-        );
-        let unit = self.doc.state().unit.millimetres();
-        self.doc
-            .remembered(&self.memory_key(option))
-            .map(|kept| if in_mm { kept / unit } else { kept })
-            .unwrap_or(starting)
+        let key = self.memory_key(option);
+        kept_for(self.doc, &key, &option.kind).unwrap_or(starting)
     }
 
     /// The second of a two-length option's values ([`OptionKind::Distances`]).
@@ -428,7 +421,7 @@ impl Context<'_> {
             return 0.0;
         };
         self.doc
-            .remembered(&second_key(&self.memory_key(option)))
+            .remembered_length(&second_key(&self.memory_key(option)))
             .unwrap_or(default)
     }
 
@@ -454,6 +447,46 @@ impl Context<'_> {
 /// Where an option's value is remembered.
 fn key(command: &str, option: &str) -> String {
     format!("{command}.{option}").to_lowercase()
+}
+
+/// The number kept under `key`, as a length in the model's unit when `length` is set (kept in
+/// millimetres, see [`Document::remembered_length`]), else as it is kept. The one place that
+/// reads a remembered value for a step or an option.
+pub(super) fn kept_number(doc: &Document, key: &str, length: bool) -> Option<f64> {
+    if length {
+        doc.remembered_length(key)
+    } else {
+        doc.remembered(key)
+    }
+}
+
+/// Keeps `value` under `key`: a length given in the model's unit is kept in millimetres (see
+/// [`Document::remember_length`]), anything else as it is. The one place that writes one.
+pub(super) fn keep_number(doc: &mut Document, key: &str, value: f64, length: bool) {
+    if length {
+        doc.remember_length(key, value);
+    } else {
+        doc.remember(key, value);
+    }
+}
+
+/// The number kept under `key` for an option of `kind`: an area in the model's unit squared, a
+/// length in the model's unit, anything else as it is kept.
+pub(super) fn kept_for(doc: &Document, key: &str, kind: &OptionKind) -> Option<f64> {
+    match kind {
+        OptionKind::Area(_) => doc.remembered_area(key),
+        _ if kind.is_length() => doc.remembered_length(key),
+        _ => doc.remembered(key),
+    }
+}
+
+/// Keeps `value` under `key` for an option of `kind`, as [`kept_for`] reads it back.
+pub(super) fn keep_for(doc: &mut Document, key: &str, value: f64, kind: &OptionKind) {
+    match kind {
+        OptionKind::Area(_) => doc.remember_area(key, value),
+        _ if kind.is_length() => doc.remember_length(key, value),
+        _ => doc.remember(key, value),
+    }
 }
 
 /// Where the second of a two-length option's values is remembered.
