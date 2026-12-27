@@ -87,7 +87,12 @@ pub fn format_volume(value: f64, unit: Unit) -> String {
 /// Up to `precision` decimals, without trailing zeros.
 fn decimals(value: f64, precision: u32) -> String {
     let text = format!("{value:.prec$}", prec = precision.min(6) as usize);
-    let text = text.trim_end_matches('0').trim_end_matches('.');
+    // Zeros are trimmed only after a decimal point: with no decimals, 100 stays 100.
+    let text = if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        text.as_str()
+    };
     if text == "-0" {
         "0".to_owned()
     } else {
@@ -283,7 +288,7 @@ impl crate::Document {
     /// Sets the grid's snap step, spacing and major-line count; `None` takes the unit's usual value
     /// (spacing `None` is spaced by distance, as before).
     pub fn set_grid(&mut self, snap: Option<f64>, spacing: Option<f64>, major: Option<i32>) {
-        self.state.grid_snap = snap;
+        self.state.grid_snap = snap.filter(|s| s.is_finite() && *s > 0.0);
         self.state.grid_spacing = spacing;
         self.state.grid_major = major;
     }
@@ -445,5 +450,30 @@ mod tolerance_tests {
         assert!((doc.tolerance() - 0.0005).abs() < 1e-12);
         doc.set_unit(Unit::Metres, false);
         assert!((doc.tolerance() - 0.0005).abs() < 1e-12);
+    }
+}
+
+#[cfg(test)]
+mod review_tests {
+    use super::*;
+
+    #[test]
+    fn zero_decimals_keep_the_whole_number() {
+        let none = LengthDisplay {
+            decimals: true,
+            precision: 0,
+            ..LengthDisplay::default()
+        };
+        assert_eq!(format_length(100.0, Unit::Feet, none), "100'");
+        assert_eq!(format_length(0.4, Unit::Feet, none), "0'");
+    }
+
+    #[test]
+    fn a_grid_step_that_is_not_positive_is_not_kept() {
+        let mut doc = crate::Document::default();
+        doc.set_grid(Some(0.0), None, None);
+        assert_eq!(doc.grid_snap_step(), 100.0);
+        doc.set_grid(Some(5.0), None, None);
+        assert_eq!(doc.grid_snap_step(), 5.0);
     }
 }
