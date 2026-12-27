@@ -85,34 +85,34 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::undo(),
 ];
 
+/// The options every beam command shares, written once: `Beam` adds its own after them, so the two
+/// lists cannot drift apart.
+macro_rules! beam_options {
+    ($($own:expr),* $(,)?) => {
+        &[
+            OptionDef::name(PROFILE, "Rectangle"),
+            OptionDef::distance(WIDTH, BEAM_SIZE, false),
+            OptionDef::distance(DEPTH, BEAM_SIZE, false),
+            OptionDef::name(JUSTIFICATION, "Centre"),
+            OptionDef::distance(ELEVATION, 0.0, true),
+            OptionDef::number(ROLL, 0.0),
+            OptionDef::toggle(LOAD_BEARING, true),
+            OptionDef::toggle(MIRROR, false),
+            $($own,)*
+            OptionDef::undo(),
+        ]
+    };
+}
+
 /// The options of a beam, shared by `Beam` and `BeamFromCurves`.
-pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
-    OptionDef::name(PROFILE, "Rectangle"),
-    OptionDef::distance(WIDTH, BEAM_SIZE, false),
-    OptionDef::distance(DEPTH, BEAM_SIZE, false),
-    OptionDef::name(JUSTIFICATION, "Centre"),
-    OptionDef::distance(ELEVATION, 0.0, true),
-    OptionDef::number(ROLL, 0.0),
-    OptionDef::toggle(LOAD_BEARING, true),
-    OptionDef::toggle(MIRROR, false),
-    OptionDef::undo(),
-];
+pub(super) const BEAM_OPTIONS: &[OptionDef] = beam_options!();
 
 /// The options of `Beam` alone: the beam's own, and `BetweenColumns` and `Neighbours`, which
 /// `BeamFromCurves` has no use for and so does not offer.
-const BEAM_OWN_OPTIONS: &[OptionDef] = &[
-    OptionDef::name(PROFILE, "Rectangle"),
-    OptionDef::distance(WIDTH, BEAM_SIZE, false),
-    OptionDef::distance(DEPTH, BEAM_SIZE, false),
-    OptionDef::name(JUSTIFICATION, "Centre"),
-    OptionDef::distance(ELEVATION, 0.0, true),
-    OptionDef::number(ROLL, 0.0),
-    OptionDef::toggle(LOAD_BEARING, true),
-    OptionDef::toggle(MIRROR, false),
+const BEAM_OWN_OPTIONS: &[OptionDef] = beam_options!(
     OptionDef::toggle(BETWEEN_COLUMNS, false),
     OptionDef::toggle(NEIGHBOURS, false),
-    OptionDef::undo(),
-];
+);
 
 /// The section the options ask for, in OPO's terms. A name not in the lists keeps `default`'s.
 fn section(cx: &Context<'_>, unit: f64, default: &str) -> Section {
