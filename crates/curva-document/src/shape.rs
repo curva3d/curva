@@ -197,6 +197,20 @@ pub fn annotation_text_points(
     (!points.is_empty()).then_some(points)
 }
 
+/// The outlines of a mark's parts for its extent: its lines, and its filled arrowheads' edges.
+fn marks_extent(parts: crate::annotation::DimensionParts) -> Vec<Curve> {
+    let edges = parts
+        .arrows
+        .iter()
+        .filter_map(|t| Curve::polyline(t.to_vec(), true).ok());
+    parts
+        .lines
+        .into_iter()
+        .filter_map(|(a, b)| Curve::line(a, b).ok())
+        .chain(edges)
+        .collect()
+}
+
 /// The outlines of an annotation, for its extent: a text's letters; for a dimension, the lines
 /// between its points (what it draws depends on its style, which [`annotation_drawing`] reads).
 #[must_use]
@@ -233,22 +247,12 @@ pub fn annotation_curves(annotation: &crate::annotation::Annotation) -> Vec<Curv
                 .collect()
         }
         crate::annotation::Annotation::Level(l) => {
-            let parts = l.parts(
-                &crate::annotation::standard_styles(false)[1],
-                1.0,
-                String::new(),
-            );
-            parts
-                .lines
-                .into_iter()
-                .filter_map(|(a, b)| Curve::line(a, b).ok())
-                .chain(
-                    parts
-                        .arrows
-                        .iter()
-                        .filter_map(|t| Curve::polyline(t.to_vec(), true).ok()),
-                )
-                .collect()
+            let style = &crate::annotation::standard_styles(false)[1];
+            marks_extent(l.parts(style, 1.0, String::new()))
+        }
+        crate::annotation::Annotation::Slope(s) => {
+            let style = &crate::annotation::standard_styles(false)[1];
+            marks_extent(s.parts(style, 1.0, String::new()))
         }
         crate::annotation::Annotation::Leader(l) => Curve::polyline(l.points.clone(), false)
             .into_iter()
@@ -431,6 +435,7 @@ fn annotation_parts_at(
                 crate::annotation::level_text(l.height(), places),
             )
         }
+        Annotation::Slope(s) => s.parts(&style, scale, s.text()),
         Annotation::ArcLength(a) => a.parts(&style, scale, typed(&a.text, length(a.value()))),
         Annotation::Leader(l) => l.parts(&style, scale, l.content.clone()),
     };

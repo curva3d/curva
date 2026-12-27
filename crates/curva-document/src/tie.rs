@@ -220,6 +220,7 @@ pub fn tied_points(annotation: &Annotation) -> Vec<Point> {
         Annotation::Dimension(d) => vec![d.first, d.second],
         Annotation::Ordinate(d) => vec![d.point],
         Annotation::Level(l) => vec![l.point],
+        Annotation::Slope(s) => vec![s.point],
         _ => Vec::new(),
     }
 }
@@ -234,6 +235,7 @@ fn with_tied_points(annotation: &Annotation, points: &[Point]) -> Annotation {
         }
         (Annotation::Ordinate(d), [point]) => d.point = *point,
         (Annotation::Level(l), [point]) => l.point = *point,
+        (Annotation::Slope(s), [point]) => s.point = *point,
         _ => {}
     }
     moved
