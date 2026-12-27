@@ -23,12 +23,23 @@ impl Recipe for BooleanDifference {
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::objects("prompt.booleandifference.from").bodies()];
+        // DeleteCutters does nothing unless DeleteInput is on, so it is not offered without it.
+        let offered: &[&str] = if cx.toggle(DELETE_INPUT) {
+            &[DELETE_INPUT, DELETE_CUTTERS]
+        } else {
+            &[DELETE_INPUT]
+        };
+        let mut steps = vec![
+            StepDef::objects("prompt.booleandifference.from")
+                .bodies()
+                .offering(offered),
+        ];
         if !cx.values.is_empty() {
             steps.push(
                 StepDef::objects("prompt.booleandifference.with")
                     .bodies()
-                    .apart(),
+                    .apart()
+                    .offering(offered),
             );
         }
         steps
@@ -42,13 +53,24 @@ impl Recipe for BooleanDifference {
         };
         let cutters = bodies_of(cx.doc, with);
         let mut made = Made::default();
+        let (mut bodies, mut cut) = (0_usize, 0_usize);
         for (id, body) in bodies_of(cx.doc, from) {
+            bodies += 1;
+            let before = body.volume().map_err(|e| failed(&e))?;
             let mut left = Some(body);
             for (_, cutter) in &cutters {
                 let Some(current) = left else { break };
                 left = current
                     .combined(cutter, Combine::Difference)
                     .map_err(|e| failed(&e))?;
+            }
+            // A solid counts as cut when a cutter took something from it, or took it all.
+            let changed = match &left {
+                Some(current) => current.volume().map_err(|e| failed(&e))? < before - 1e-9,
+                None => true,
+            };
+            if changed {
+                cut += 1;
             }
             // A solid cut away entirely is gone, as in Rhino.
             made.derived.extend(left.map(|body| Derived {
@@ -74,10 +96,21 @@ impl Recipe for BooleanDifference {
                 cutters.iter().map(|(id, _)| *id).collect(),
             ));
         }
-        made.message = Some(Message::with(
-            "done.booleandifference",
-            vec![from.len().to_string()],
-        ));
+        if bodies == 0 {
+            return Err(Message::new("error.boolean_none"));
+        }
+        if cut == 0 {
+            return Err(Message::new("error.boolean_missed"));
+        }
+        let (missed, left_out) = (bodies - cut, from.len() - bodies);
+        made.message = Some(if missed == 0 && left_out == 0 {
+            Message::with("done.booleandifference", vec![cut.to_string()])
+        } else {
+            Message::with(
+                "done.booleandifference_detail",
+                vec![cut.to_string(), missed.to_string(), left_out.to_string()],
+            )
+        });
         Ok(made)
     }
 }

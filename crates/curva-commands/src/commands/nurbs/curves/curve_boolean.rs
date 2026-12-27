@@ -162,7 +162,10 @@ impl Recipe for CurveBoolean {
             .filter(|(_, c)| c.is_closed().unwrap_or(false))
             .collect();
         let picks: Vec<Point> = cx.values[1..].iter().filter_map(Value::point).collect();
-        if curves.is_empty() || picks.is_empty() {
+        if curves.is_empty() {
+            return Err(Message::new("error.curveboolean.open"));
+        }
+        if picks.is_empty() {
             return Ok(Made::default());
         }
         let only: Vec<Curve> = curves.iter().map(|(_, c)| c.clone()).collect();
