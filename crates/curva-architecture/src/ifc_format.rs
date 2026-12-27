@@ -617,4 +617,163 @@ mod tests {
         );
         assert_eq!(decode(bytes), text);
     }
+
+    /// A 2000 by 230 wall of height 2700, centred on the origin (so its ends are at x = ±1000), as
+    /// the file gives it, with `body` as the items of its body representation and `extra` entities
+    /// appended to the data section.
+    fn wall_file(body: &str, extra: &str) -> String {
+        format!(
+            "ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4X3_ADD2'));\nENDSEC;\nDATA;\n\
+#1=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);\n\
+#2=IFCCARTESIANPOINT((0.,0.,0.));\n\
+#3=IFCAXIS2PLACEMENT3D(#2,$,$);\n\
+#4=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,2000.,230.);\n\
+#5=IFCDIRECTION((0.,0.,1.));\n\
+#6=IFCEXTRUDEDAREASOLID(#4,#3,#5,2700.);\n\
+#7=IFCSHAPEREPRESENTATION($,'Body','SweptSolid',({body}));\n\
+#8=IFCPRODUCTDEFINITIONSHAPE($,$,(#7));\n\
+#9=IFCLOCALPLACEMENT($,#3);\n\
+#10=IFCWALL('2wall',$,'Wall A',$,$,#9,#8,$);\n\
+#11=IFCBUILDINGSTOREY('s',$,'Level 1',$,$,$,$,$,.ELEMENT.,0.);\n\
+#12=IFCRELCONTAINEDINSPATIALSTRUCTURE('r',$,$,$,#11,(#10));\n\
+{extra}ENDSEC;\nEND-ISO-10303-21;\n"
+        )
+    }
+
+    /// An opening `w` wide and `h` high from `x0` and `z0`, through the whole thickness of the wall:
+    /// its own placement runs along the wall's y, and its rectangle is drawn from its corner. Its
+    /// entities start at `n`, and it is void of wall #10.
+    fn opening_entities(n: u32, x0: f64, z0: f64, w: f64, h: f64) -> String {
+        format!(
+            "#{a}=IFCCARTESIANPOINT(({x0}.,200.,{z0}.));\n\
+#{b}=IFCAXIS2PLACEMENT3D(#{a},#{d},#{e});\n\
+#{d}=IFCDIRECTION((0.,-1.,0.));\n\
+#{e}=IFCDIRECTION((1.,0.,0.));\n\
+#{c}=IFCLOCALPLACEMENT(#9,#{b});\n\
+#{f}=IFCCARTESIANPOINT(({hw}.,{hh}.));\n\
+#{g}=IFCAXIS2PLACEMENT2D(#{f},$);\n\
+#{p}=IFCRECTANGLEPROFILEDEF(.AREA.,$,#{g},{w}.,{h}.);\n\
+#{x}=IFCEXTRUDEDAREASOLID(#{p},#3,#5,400.);\n\
+#{r}=IFCSHAPEREPRESENTATION($,'Body','SweptSolid',(#{x}));\n\
+#{s}=IFCPRODUCTDEFINITIONSHAPE($,$,(#{r}));\n\
+#{o}=IFCOPENINGELEMENT('o{n}',$,'Opening',$,$,#{c},#{s},$);\n\
+#{v}=IFCRELVOIDSELEMENT('v{n}',$,$,$,#10,#{o});\n",
+            a = n,
+            b = n + 1,
+            d = n + 2,
+            e = n + 3,
+            c = n + 4,
+            f = n + 5,
+            g = n + 6,
+            p = n + 7,
+            x = n + 8,
+            r = n + 9,
+            s = n + 10,
+            o = n + 11,
+            v = n + 12,
+            hw = w / 2.0,
+            hh = h / 2.0,
+        )
+    }
+
+    /// Reads a file with its wall, and returns each wall body's volume, whether it closes in a
+    /// solid, and its face, edge and corner counts.
+    fn walls_read(name: &str, text: &str) -> Vec<(f64, bool, [usize; 3])> {
+        let path =
+            std::env::temp_dir().join(format!("curva-ifc-{name}-{}.ifc", std::process::id()));
+        std::fs::write(&path, text).expect("written");
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Millimetres, false);
+        let done = import(&mut doc, &path, "wall.ifc");
+        let _ = std::fs::remove_file(&path);
+        assert!(done.is_ok(), "{done:?}");
+        doc.state()
+            .objects
+            .iter()
+            .filter(|o| o.user_text.get("IFC class").map(String::as_str) == Some("IFCWALL"))
+            .filter_map(|o| match &o.shape {
+                Shape::Body(b) => Some((
+                    b.volume().expect("a volume"),
+                    b.is_solid(),
+                    b.counts().expect("counts"),
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+
+    const WALL_VOLUME: f64 = 2000.0 * 230.0 * 2700.0;
+
+    #[test]
+    fn a_door_lined_up_with_the_wall_end_is_cut_cleanly_out_of_its_full_volume() {
+        // A 900 by 2100 opening from the wall's end (x = -1000) through its thickness.
+        let extra = opening_entities(30, -1000.0, 0.0, 900.0, 2100.0);
+        let bodies = walls_read("door-end", &wall_file("#6", &extra));
+        assert_eq!(bodies.len(), 1, "{bodies:?}");
+        let (volume, solid, _) = bodies[0];
+        assert!(solid, "the wall closes in a solid");
+        assert!(
+            (volume - (WALL_VOLUME - 900.0 * 230.0 * 2100.0)).abs() < 1.0,
+            "{volume}"
+        );
+    }
+
+    #[test]
+    fn a_hole_not_touching_the_wall_leaves_it_whole() {
+        // An opening from x = 1500 to 2400, beyond the wall's end at x = 1000.
+        let extra = opening_entities(30, 1500.0, 0.0, 900.0, 2100.0);
+        let bodies = walls_read("hole-away", &wall_file("#6", &extra));
+        assert_eq!(bodies.len(), 1, "{bodies:?}");
+        let (volume, solid, counts) = bodies[0];
+        assert!(solid);
+        assert!((volume - WALL_VOLUME).abs() < 1.0, "{volume}");
+        assert_eq!(counts[0], 6, "a box still has six faces: {counts:?}");
+    }
+
+    #[test]
+    fn a_hole_all_the_way_through_leaves_two_pieces_with_the_rest_of_the_volume() {
+        // A 400 wide opening from the floor to above the top, through the whole thickness: the wall
+        // falls into two pieces, each a closed solid of 12 faces in all.
+        let extra = opening_entities(30, -200.0, -100.0, 400.0, 2900.0);
+        let bodies = walls_read("through", &wall_file("#6", &extra));
+        assert_eq!(bodies.len(), 1, "{bodies:?}");
+        let (volume, solid, counts) = bodies[0];
+        assert!(solid, "the pieces close in solids");
+        assert!(
+            (volume - (WALL_VOLUME - 400.0 * 230.0 * 2700.0)).abs() < 1.0,
+            "{volume}"
+        );
+        assert_eq!(counts[0], 12, "two boxes of six faces: {counts:?}");
+    }
+
+    #[test]
+    fn a_half_space_at_2000_keeps_the_side_its_normal_points_to_when_agreement_is_true() {
+        // The plane at z = 2000 with normal +z: agreement TRUE keeps the side the normal points to,
+        // so the wall above 2000 remains (2000 x 230 x 700).
+        let extra = "#60=IFCCARTESIANPOINT((0.,0.,2000.));\n\
+#61=IFCAXIS2PLACEMENT3D(#60,#5,$);\n\
+#62=IFCPLANE(#61);\n\
+#63=IFCHALFSPACESOLID(#62,.T.);\n\
+#64=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#6,#63);\n";
+        let bodies = walls_read("half-true", &wall_file("#64", extra));
+        assert_eq!(bodies.len(), 1, "{bodies:?}");
+        let (volume, solid, _) = bodies[0];
+        assert!(solid);
+        assert!((volume - 2000.0 * 230.0 * 700.0).abs() < 1.0, "{volume}");
+    }
+
+    #[test]
+    fn a_half_space_at_2000_keeps_the_side_its_normal_points_away_from_when_agreement_is_false() {
+        // The same plane with agreement FALSE: the wall below 2000 remains (2000 x 230 x 2000).
+        let extra = "#60=IFCCARTESIANPOINT((0.,0.,2000.));\n\
+#61=IFCAXIS2PLACEMENT3D(#60,#5,$);\n\
+#62=IFCPLANE(#61);\n\
+#63=IFCHALFSPACESOLID(#62,.F.);\n\
+#64=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#6,#63);\n";
+        let bodies = walls_read("half-false", &wall_file("#64", extra));
+        assert_eq!(bodies.len(), 1, "{bodies:?}");
+        let (volume, solid, _) = bodies[0];
+        assert!(solid);
+        assert!((volume - 2000.0 * 230.0 * 2000.0).abs() < 1.0, "{volume}");
+    }
 }
