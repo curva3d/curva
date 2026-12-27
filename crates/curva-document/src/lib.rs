@@ -156,6 +156,9 @@ pub struct Document {
     /// belongs to that view, and the model shows that view's own annotation (spec
     /// `layouts-and-views-panels.md` §2.2a). Not saved.
     pub(crate) active_view: Option<u64>,
+    /// The title block answer the last new sheet gave, so the next one starts the same way. Not saved; None until a
+    /// sheet has been asked for, which means on.
+    pub new_sheet_title_block: Option<bool>,
     /// The view of the detail being worked in on a sheet, if any; it wins over `active_view`
     /// for new annotation. Not saved.
     pub(crate) entered_view: Option<u64>,

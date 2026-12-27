@@ -1314,6 +1314,7 @@ ui.print.no_hatch = No hatch definition for {0}: drawn as an outline with no fil
 ui.settings.in_applications = Show Curva in the applications menu
 prompt.layout.size = Paper size (Enter for A3, or ANSI B in an imperial model)
 prompt.layout.details = Number of details (0 to 4)
+prompt.layout.name = Name of the new sheet (Enter for {0})
 error.layout_details = A new layout has from 0 to 4 details.
 done.layout = New layout on {0}.
 done.copylayout = Layout copied.

@@ -337,7 +337,7 @@ mod tests {
         let mut doc = Document::default();
         doc.add(Curve::line([0.0; 3], [10_000.0, 0.0, 0.0]).unwrap());
         doc.add(Curve::line([0.0; 3], [0.0, 5_000.0, 0.0]).unwrap());
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         doc
     }
 
@@ -472,7 +472,7 @@ mod tests {
     fn a_detail_frames_walls_where_they_stand() {
         let mut doc = Document::default();
         wall_from(&mut doc, 30_000.0);
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         run(&mut doc, &["Detail", "20,20", "220,170"]);
         assert!(
             (target_x(&doc) - 32_500.0).abs() < 1e-6,
@@ -485,7 +485,7 @@ mod tests {
     fn a_detail_frames_a_block_where_it_stands() {
         let mut doc = Document::default();
         block_from(&mut doc, 40_000.0);
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         run(&mut doc, &["Detail", "20,20", "220,170"]);
         assert!(
             (target_x(&doc) - 40_500.0).abs() < 1e-6,
@@ -500,7 +500,7 @@ mod tests {
         doc.add_body(Body::cuboid([0.0; 3], [1_000.0; 3]).unwrap());
         wall_from(&mut doc, 30_000.0);
         block_from(&mut doc, 40_000.0);
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         run(&mut doc, &["Detail", "20,20", "220,170"]);
         // The extent runs from 0 (the solid) to 41 m (the block's far face): its middle is 20.5 m.
         assert!(

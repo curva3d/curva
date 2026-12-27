@@ -6,36 +6,52 @@ use curva_document::Document;
 
 /// Each sheet command with the lines that set up a sheet for it, and the command's own lines.
 const SHEET_COMMANDS: &[(&str, &[&str], &[&str])] = &[
-    ("Layout", &[], &["Layout", "", "0"]),
-    ("CopyLayout", &["Layout", "", "0"], &["CopyLayout"]),
+    ("Layout", &[], &["Layout", "", "0", ""]),
+    ("CopyLayout", &["Layout", "", "0", ""], &["CopyLayout"]),
     (
         "DuplicateLayout",
-        &["Layout", "", "0"],
+        &["Layout", "", "0", ""],
         &["DuplicateLayout"],
     ),
-    ("UseAsTemplate", &["Layout", "", "0"], &["UseAsTemplate"]),
+    (
+        "UseAsTemplate",
+        &["Layout", "", "0", ""],
+        &["UseAsTemplate"],
+    ),
     (
         "NumberSheets",
-        &["Layout", "", "0", "Layout", "", "0"],
+        &["Layout", "", "0", "", "Layout", "", "0", ""],
         &["NumberSheets", "S-", "10"],
     ),
-    ("NorthArrow", &["Layout", "", "0"], &["NorthArrow", "30,30"]),
-    ("SheetIndex", &["Layout", "", "0"], &["SheetIndex", "0,0"]),
-    ("TitleBlock", &["Layout", "", "0"], &["TitleBlock", "20,20"]),
+    (
+        "NorthArrow",
+        &["Layout", "", "0", ""],
+        &["NorthArrow", "30,30"],
+    ),
+    (
+        "SheetIndex",
+        &["Layout", "", "0", ""],
+        &["SheetIndex", "0,0"],
+    ),
+    (
+        "TitleBlock",
+        &["Layout", "", "0", ""],
+        &["TitleBlock", "20,20"],
+    ),
     (
         "Revision",
-        &["Layout", "", "0"],
+        &["Layout", "", "0", ""],
         &["Revision", "", "Doors moved", "AB"],
     ),
     (
         "Detail",
-        &["Circle", "0,0", "50", "Layout", "", "0"],
+        &["Circle", "0,0", "50", "Layout", "", "0", ""],
         &["Detail", "20,20", "220,170"],
     ),
     (
         "ScaleBar",
         &[
-            "Circle", "0,0", "50", "Layout", "", "0", "Detail", "20,20", "220,170",
+            "Circle", "0,0", "50", "Layout", "", "0", "", "Detail", "20,20", "220,170",
         ],
         &["ScaleBar", "Length", "5", "Divisions", "5", "240,20"],
     ),
@@ -61,7 +77,7 @@ fn each_sheet_command_is_one_undo_step_that_brings_the_document_back() {
 fn a_locked_detail_keeps_its_size_and_scale_and_says_why() {
     let mut doc = Document::default();
     run(&mut doc, &["Circle", "0,0", "50"]);
-    run(&mut doc, &["Layout", "", "0"]);
+    run(&mut doc, &["Layout", "", "0", ""]);
     run(&mut doc, &["Detail", "20,20", "220,170"]);
     let frame = doc.state().objects.last().unwrap().id;
     doc.select(&[frame]);
@@ -89,7 +105,7 @@ fn a_locked_detail_keeps_its_size_and_scale_and_says_why() {
 fn a_locked_detail_frame_is_not_deleted() {
     let mut doc = Document::default();
     run(&mut doc, &["Circle", "0,0", "50"]);
-    run(&mut doc, &["Layout", "", "0"]);
+    run(&mut doc, &["Layout", "", "0", ""]);
     run(&mut doc, &["Detail", "20,20", "220,170"]);
     let frame = doc.state().objects.last().unwrap().id;
     doc.select(&[frame]);
@@ -117,7 +133,7 @@ fn an_object_on_a_locked_layer_is_not_deleted() {
 fn a_locked_detail_refuses_a_change_of_view_and_takes_a_change_of_display() {
     let mut doc = Document::default();
     run(&mut doc, &["Circle", "0,0", "50"]);
-    run(&mut doc, &["Layout", "", "0"]);
+    run(&mut doc, &["Layout", "", "0", ""]);
     run(&mut doc, &["Detail", "20,20", "220,170"]);
     let frame = doc.state().objects.last().unwrap().id;
     doc.select(&[frame]);
@@ -142,7 +158,7 @@ fn a_locked_detail_refuses_a_change_of_view_and_takes_a_change_of_display() {
 fn enter_with_too_little_says_why_and_makes_nothing() {
     let mut doc = Document::default();
     run(&mut doc, &["Circle", "0,0", "50"]);
-    run(&mut doc, &["Layout", "", "0"]);
+    run(&mut doc, &["Layout", "", "0", ""]);
     let before = doc.state().clone();
     let processor = run(&mut doc, &["Detail", "20,20", ""]);
     assert!(

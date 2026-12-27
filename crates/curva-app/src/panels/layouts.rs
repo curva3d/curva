@@ -118,9 +118,12 @@ impl Curva {
                         ui.separator();
                     }
                     for paper in ["A4", "A3", "A2", "A1", "A0"] {
-                        if ui_kit::menu_item(ui, true, paper.to_owned(), None).clicked() {
-                            asked = Some(Asked::NewSheet(paper.to_owned()));
-                            ui.close();
+                        for orientation in ["Portrait", "Landscape"] {
+                            let name = format!("{paper} {orientation}");
+                            if ui_kit::menu_item(ui, true, name.clone(), None).clicked() {
+                                asked = Some(Asked::NewSheet(name));
+                                ui.close();
+                            }
                         }
                     }
                 });

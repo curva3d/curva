@@ -381,7 +381,7 @@ mod tests {
         run(
             &mut doc,
             &[
-                "Layout", "", "0", "Detail", "40,60", "300,250", "Layout", "", "0",
+                "Layout", "", "0", "", "Detail", "40,60", "300,250", "Layout", "", "0", "",
             ],
         );
         let first = doc.layouts()[0].id;
@@ -442,7 +442,7 @@ mod tests {
         let mut doc = Document::default();
         doc.set_unit(curva_document::Unit::Feet, false);
         run(&mut doc, &["SetDocumentUserText", "Project", "Pier"]);
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         let mut command = super::TitleBlock::default();
         command.step(&mut doc, None);
         let live = Live {
@@ -481,7 +481,7 @@ mod tests {
     #[test]
     fn the_names_and_numbers_are_read_when_drawn_and_undo_goes_back() {
         let mut doc = Document::default();
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         let first = doc.layouts()[0].id;
         doc.set_space(Some(first));
         run(
@@ -514,7 +514,7 @@ mod tests {
     #[test]
     fn a_title_blocks_sheet_number_follows_a_renumbered_sheet() {
         let mut doc = Document::default();
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         let first = doc.layouts()[0].id;
         doc.set_space(Some(first));
         assert!(doc.set_layout_text(first, curva_document::layout_folders::NUMBER, "A-101"));
@@ -528,7 +528,7 @@ mod tests {
     #[test]
     fn a_cell_typed_by_hand_stays_as_typed() {
         let mut doc = Document::default();
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         let first = doc.layouts()[0].id;
         doc.set_space(Some(first));
         assert!(doc.set_layout_text(first, curva_document::layout_folders::NUMBER, "A-101"));
@@ -560,7 +560,7 @@ mod tests {
     #[test]
     fn an_unset_number_shows_the_placeholder_as_the_project_does() {
         let mut doc = Document::default();
-        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Layout", "", "0", ""]);
         let first = doc.layouts()[0].id;
         doc.set_space(Some(first));
         run(&mut doc, &["TitleBlock", "20,20"]);
@@ -571,7 +571,7 @@ mod tests {
     #[test]
     fn the_block_is_placed_where_asked() {
         let mut doc = Document::default();
-        run(&mut doc, &["Layout", "", "0", "TitleBlock", "30,40"]);
+        run(&mut doc, &["Layout", "", "0", "", "TitleBlock", "30,40"]);
         assert!(!texts(&doc).is_empty());
     }
 

@@ -383,8 +383,14 @@ impl Document {
         let mut layout = self.state.layouts[index].clone();
         layout.id = copy;
         layout.name = name;
-        // No two sheets have the same number.
+        // The copy takes the next number, so no two sheets have the same one.
+        let number = self.next_sheet_number();
         layout.user_text.remove(crate::layout_folders::NUMBER);
+        if !number.is_empty() {
+            layout
+                .user_text
+                .insert(crate::layout_folders::NUMBER.to_owned(), number);
+        }
         self.state.layouts.insert(index + 1, layout);
         let on_it: Vec<Object> = self
             .state
