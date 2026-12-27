@@ -332,7 +332,15 @@ impl Curva {
         self.doc.select(&[id]);
         self.processor.submit(&mut self.doc, "ZoomSelected");
         let active = self.active;
-        self.panes[active].camera.zoom(3.0);
+        // Frame the object's own box by hand: its outline is not known to the picture run yet.
+        let (centre, half) = if path {
+            ([15000.0, -12000.0, 0.0], [4000.0, 1000.0, 1000.0])
+        } else {
+            ([12000.0, -12000.0, 0.0], [1000.0, 1000.0, 1000.0])
+        };
+        let far = std::array::from_fn::<f64, 3, _>(|k| centre[k] - half[k]);
+        let near = std::array::from_fn::<f64, 3, _>(|k| centre[k] + half[k]);
+        self.panes[active].camera.frame(far, near);
         self.gumball_on = gumball;
     }
 
