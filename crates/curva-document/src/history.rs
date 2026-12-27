@@ -121,6 +121,15 @@ pub enum Placement {
 }
 
 impl Placement {
+    /// The change that undoes this one.
+    #[must_use]
+    pub fn inverse(&self) -> Self {
+        match self {
+            Self::Move(by) => Self::Move([-by[0], -by[1], -by[2]]),
+            Self::Turn(change) => Self::Turn(change.inverse()),
+        }
+    }
+
     /// The shape with this change applied.
     #[must_use]
     pub fn apply(&self, shape: &Shape) -> Shape {
@@ -316,6 +325,31 @@ impl Recipe {
     /// Copied curves change with it when every linked input moves too; otherwise the object keeps
     /// its linked inputs where they are, and the change is its own placement, so a remake keeps it
     /// moved (spec §7).
+    /// Whether the maker gives, for inputs moved, turned or resized together, the same result
+    /// as the change of its old result: true for lofts and meshes, whose options hold no points
+    /// or directions. A maker whose options hold geometry (a mirror plane, a revolve axis, an
+    /// offset's normal) would keep the old geometry, so it is not exact.
+    fn is_exact(&self) -> bool {
+        matches!(self.maker.as_str(), LOFT | MESH_OF)
+    }
+
+    /// The placements of this recipe after the same change `how` is applied to it and to its
+    /// inputs together: the change conjugated, `how⁻¹`, then the old placements, then `how`, so
+    /// that the remake of the moved inputs gives the moved result exactly once.
+    fn conjugated(&self, how: &Placement) -> Vec<Placement> {
+        if self.placements.is_empty() {
+            return Vec::new();
+        }
+        let mut placements = vec![how.inverse()];
+        placements.extend(self.placements.iter().cloned());
+        placements.push(how.clone());
+        placements
+    }
+
+    /// The recipe of an object changed by `how` on its own, or together with the objects `moved`.
+    /// Moved together with all its linked inputs it keeps them, and its placements are conjugated
+    /// (see [`Self::conjugated`]); a maker that is not exact gives `None`, and the object forgets how
+    /// it was made. Otherwise the change is its own placement, after the maker, so a remake keeps it.
     pub(crate) fn followed(&self, moved: &dyn Fn(u64) -> bool, how: &Placement) -> Option<Recipe> {
         let linked: Vec<u64> = self
             .inputs
@@ -327,10 +361,7 @@ impl Recipe {
             .collect();
         let with_inputs = !linked.is_empty() && linked.iter().all(|id| moved(*id));
         if with_inputs {
-            // Moved with its inputs: the remake from them already puts it in place, so the move
-            // is not repeated. A placement would be applied after inputs that have moved too,
-            // which is not the same place, so such an object is not remembered any more.
-            if !self.placements.is_empty() {
+            if !self.is_exact() {
                 return None;
             }
             let inputs = self
@@ -345,10 +376,11 @@ impl Recipe {
                 .collect();
             return Some(Self {
                 inputs,
+                placements: self.conjugated(how),
                 ..self.clone()
             });
         }
-        // Moved on its own, or with no input to move with: the change is its own placement.
+        // Moved on its own, or with no linked input to move with: the change is its own placement.
         let mut placements = self.placements.clone();
         placements.push(how.clone());
         Some(Self {
@@ -375,6 +407,7 @@ impl Recipe {
             .collect();
         Self {
             inputs,
+            placements: self.conjugated(how),
             ..self.clone()
         }
     }
@@ -587,9 +620,9 @@ impl Document {
             else {
                 continue;
             };
-            // A copy with a placement of its own is made alone, so the placement is applied once,
-            // after its own curves (see `copied_together`).
-            let together = recipe.placements.is_empty()
+            // A copy of a maker that is exact is made with its inputs (see `copied_together`); any
+            // other copy is made alone, with its own curves and the change as its placement.
+            let together = recipe.is_exact()
                 && recipe.inputs().iter().all(|input| match input {
                     LoftInput::Linked(id) => originals.contains(id),
                     LoftInput::Copied(_) => true,
@@ -1073,19 +1106,19 @@ mod tests {
     }
 
     #[test]
-    fn a_copy_together_with_its_line_links_to_the_copied_line() {
+    fn a_copy_together_with_its_lines_links_to_the_copied_lines() {
         let mut doc = Document::default();
-        let (source, solid) = revolved(&mut doc);
-        let copies = doc.copy(&[source, solid], [0.0, 0.0, 5.0]);
-        assert_eq!(copies.len(), 2);
-        let copied_solid = *copies
-            .iter()
-            .find(|id| doc.recipe_of(**id).is_some())
-            .expect("the copied solid keeps its memory");
-        let recipe = doc.recipe_of(copied_solid).unwrap();
+        let (a, b, surface) = lofted(&mut doc);
+        let copies = doc.copy(&[a, b, surface], [0.0, 0.0, 5.0]);
+        assert_eq!(copies.len(), 3);
+        let copied_surface = copies[2];
+        let recipe = doc.recipe_of(copied_surface).expect("the copy keeps its memory");
         assert!(
-            matches!(&recipe.inputs()[0], LoftInput::Linked(id) if copies.contains(id)),
-            "linked to the copied line, not the original"
+            recipe.inputs().iter().all(|input| matches!(
+                input,
+                LoftInput::Linked(id) if copies[..2].contains(id)
+            )),
+            "linked to the copied lines, not the originals"
         );
     }
 
@@ -1110,6 +1143,117 @@ mod tests {
         doc.translate(&[source], [0.0, 0.0, 1.0]);
         doc.refresh_history();
         assert!(doc.recipe_of(solid).is_some(), "the turn is kept as a placement");
+    }
+
+    /// A recording document with a loft through two lines; returns (line, line, loft).
+    fn lofted(doc: &mut Document) -> (u64, u64, u64) {
+        doc.set_recording_history(true);
+        let a = doc.add(Curve::line([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]).unwrap());
+        let b = doc.add(Curve::line([1.0, 1.0, 0.0], [2.0, 1.0, 1.0]).unwrap());
+        let recipe = Recipe::loft(vec![LoftInput::Linked(a), LoftInput::Linked(b)]);
+        let shape_of = |doc: &Document, id: u64| {
+            doc.state()
+                .objects
+                .iter()
+                .find(|o| o.id == id)
+                .unwrap()
+                .shape
+                .clone()
+        };
+        let made = recipe
+            .make(&[&shape_of(doc, a), &shape_of(doc, b)])
+            .unwrap();
+        let surface = doc.add_shape(made);
+        doc.record_recipe(surface, recipe);
+        (a, b, surface)
+    }
+
+    /// The bounds of an object's shape, as corners.
+    fn bounds_of(doc: &Document, id: u64) -> (Point, Point) {
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .unwrap()
+            .shape
+            .bounds()
+            .unwrap()
+    }
+
+    fn assert_same_bounds(actual: (Point, Point), expected: (Point, Point)) {
+        for k in 0..3 {
+            assert!((actual.0[k] - expected.0[k]).abs() < 1e-6, "{actual:?} {expected:?}");
+            assert!((actual.1[k] - expected.1[k]).abs() < 1e-6, "{actual:?} {expected:?}");
+        }
+    }
+
+    #[test]
+    fn a_loft_moved_alone_then_turned_with_its_inputs_does_not_jump() {
+        let mut doc = Document::default();
+        let (a, b, surface) = lofted(&mut doc);
+        doc.translate(&[surface], [0.0, 0.0, 3.0]);
+        doc.refresh_history();
+        let before = bounds_of(&doc, surface);
+        let turn = Similarity::rotation([0.0; 3], [0.0, 0.0, 1.0], std::f64::consts::FRAC_PI_2);
+        let expected = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == surface)
+            .unwrap()
+            .shape
+            .mapped(&turn)
+            .bounds()
+            .unwrap();
+        assert!(before.0[2] > 2.9);
+        doc.transform(&[a, b, surface], &turn);
+        doc.refresh_history();
+        assert_same_bounds(bounds_of(&doc, surface), expected);
+    }
+
+    #[test]
+    fn a_loft_moved_alone_then_turned_with_its_inputs_does_not_jump_in_metres() {
+        let mut doc = Document::default();
+        doc.set_unit(crate::state::Unit::Metres, false);
+        let (a, b, surface) = lofted(&mut doc);
+        doc.translate(&[surface], [0.0, 0.0, 3.0]);
+        doc.refresh_history();
+        let turn = Similarity::rotation([0.0; 3], [0.0, 0.0, 1.0], std::f64::consts::FRAC_PI_2);
+        let expected = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == surface)
+            .unwrap()
+            .shape
+            .mapped(&turn)
+            .bounds()
+            .unwrap();
+        doc.transform(&[a, b, surface], &turn);
+        doc.refresh_history();
+        assert_same_bounds(bounds_of(&doc, surface), expected);
+    }
+
+    #[test]
+    fn a_scaled_copy_keeps_its_memory_and_does_not_follow_its_original() {
+        let mut doc = Document::default();
+        let (a, _, surface) = lofted(&mut doc);
+        let before = bounds_of(&doc, surface);
+        let copies = doc.copy_transformed(
+            &[surface],
+            &Similarity::scaling([0.0; 3], 2.0),
+        );
+        assert_eq!(copies.len(), 1);
+        let copy = copies[0];
+        assert!(doc.recipe_of(copy).is_some(), "the scaled copy keeps how it was made");
+        let scaled = (
+            before.0.map(|v| v * 2.0),
+            before.1.map(|v| v * 2.0),
+        );
+        assert_same_bounds(bounds_of(&doc, copy), scaled);
+        doc.translate(&[a], [0.0, 0.0, 1.0]);
+        doc.refresh_history();
+        assert_same_bounds(bounds_of(&doc, copy), scaled);
     }
 
     fn mirror() -> Similarity {

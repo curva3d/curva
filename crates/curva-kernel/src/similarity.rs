@@ -120,6 +120,17 @@ impl Similarity {
         ((trace - 1.0) / 2.0).clamp(-1.0, 1.0).acos()
     }
 
+    /// The change that undoes this one: the same origin, the rotation turned back, and the size
+    /// taken back (the reciprocal factor).
+    #[must_use]
+    pub fn inverse(&self) -> Self {
+        Self {
+            origin: self.origin,
+            rows: std::array::from_fn(|i| std::array::from_fn(|j| self.rows[j][i])),
+            scale: 1.0 / self.scale,
+        }
+    }
+
     /// Where a point goes.
     #[must_use]
     pub fn point(&self, p: Point) -> Point {
