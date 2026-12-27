@@ -1343,3 +1343,76 @@ fn a_window_in_a_metre_model_has_its_middle_at_the_host_distance() {
     let middle = window_middle_along_wall(Unit::Metres, path, 2.5);
     assert!((middle - 2.5).abs() < 1e-3, "{middle}");
 }
+
+#[test]
+fn a_widened_door_moves_the_dimension_tied_to_its_edges() {
+    // The door sits 2500 mm along a wall from 0 to 5000 mm, 0.9 m wide (900 mm, nominal width in
+    // metres): its edges are 2500 - 450 = 2050 mm and 2500 + 450 = 2950 mm, on the centre line.
+    let (mut doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2500.0)],
+    );
+    let door = doors[0];
+    doc.edit_opo(door, |o| {
+        o.values
+            .insert("nominal_width".into(), serde_json::json!(0.9));
+    });
+    let edge = |doc: &curva_document::Document, right: bool| {
+        let tie = curva_document::tie::Tie {
+            object: door,
+            part: None,
+            place: curva_document::tie::Place::OpeningEdge { right },
+            at: [0.0; 3],
+        };
+        doc.tie_point(&tie).expect("the door's edge")
+    };
+    let (left, right) = (edge(&doc, false), edge(&doc, true));
+    assert!((left[0] - 2050.0).abs() < 1e-6, "{left:?}");
+    assert!((right[0] - 2950.0).abs() < 1e-6, "{right:?}");
+    // A dimension of the two edges, 900 mm, its line 500 mm above them, tied to the edges.
+    let id = doc.add_annotation(curva_document::annotation::Annotation::Dimension(
+        curva_document::annotation::Dimension {
+            kind: curva_document::annotation::DimensionKind::Aligned,
+            first: left,
+            second: right,
+            line: [left[0], 500.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: 0,
+            text: None,
+            text_offset: None,
+        },
+    ));
+    let tie_to = |right: bool, at: Point| {
+        Some(curva_document::tie::Tie {
+            object: door,
+            part: None,
+            place: curva_document::tie::Place::OpeningEdge { right },
+            at,
+        })
+    };
+    doc.set_ties(id, vec![tie_to(false, left), tie_to(true, right)]);
+    // Widened to 1.2 m: 600 mm either side of 2500 mm, so the edges go to 1900 mm and 3100 mm.
+    doc.edit_opo(door, |o| {
+        o.values
+            .insert("nominal_width".into(), serde_json::json!(1.2));
+    });
+    let shape = doc
+        .state()
+        .objects
+        .iter()
+        .find(|o| o.id == id)
+        .map(|o| o.shape.clone())
+        .expect("the dimension");
+    let curva_document::Shape::Annotation(curva_document::annotation::Annotation::Dimension(d)) =
+        shape
+    else {
+        panic!("not a dimension");
+    };
+    assert!((d.first[0] - 1900.0).abs() < 1e-6, "{:?}", d.first);
+    assert!((d.second[0] - 3100.0).abs() < 1e-6, "{:?}", d.second);
+    // Its value is now 3100 - 1900 = 1200 mm, where it was 900 mm.
+    assert!((d.value() - 1200.0).abs() < 1e-6, "{}", d.value());
+}
