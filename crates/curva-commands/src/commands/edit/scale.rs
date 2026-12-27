@@ -216,6 +216,36 @@ impl Recipe for Scale {
             let change = Change::Map(Similarity::scaling(origin, first));
             changed_or_parts(cx, ids, change, false, |_, _| None)?
         };
+        // A wall with no height of its own takes the one its type gives, scaled, as its own value.
+        // A wall reaching the storey above keeps none: its storeys give its height.
+        let effective = |id: u64| -> Option<f64> {
+            let object = cx.doc.state().objects.iter().find(|o| o.id == id)?;
+            let curva_document::Shape::Opo(opo) = &object.shape else {
+                return None;
+            };
+            let unset = !opo.values.contains_key("unconnected_height");
+            let on_storeys = opo.level.is_some_and(|level| level.reaches_above);
+            (opo.opo_type.starts_with("IfcWall") && unset && !on_storeys).then(|| {
+                curva_architecture::walls::WallSettings::from_values(&opo.values).height
+                    / curva_architecture::convert::MM
+            })
+        };
+        for (id, shape) in made.replace.iter_mut() {
+            if let curva_document::Shape::Opo(new) = shape
+                && let Some(height) = effective(*id)
+            {
+                new.values
+                    .insert("unconnected_height".to_owned(), (height * first).into());
+            }
+        }
+        for derived in made.derived.iter_mut() {
+            if let curva_document::Shape::Opo(new) = &mut derived.shape
+                && let Some(height) = effective(derived.from)
+            {
+                new.values
+                    .insert("unconnected_height".to_owned(), (height * first).into());
+            }
+        }
         made.guides.append(&mut guides);
         made.message = Some(if left > 0 {
             Message::with(
@@ -312,6 +342,25 @@ mod tests {
         let last = processor.log().len() - 1;
         assert!(!processor.is_error_line(last), "{:?}", processor.log());
         assert_eq!(doc.opo_object(door).unwrap().host.unwrap().distance, 5000.0);
+    }
+
+    /// A wall with no height of its own takes the height its type gives, scaled, as its own value.
+    #[test]
+    fn a_wall_with_no_height_of_its_own_takes_its_type_height_scaled() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.last().unwrap().id;
+        let mut opo = doc.opo_object(wall).unwrap().clone();
+        opo.values.remove("unconnected_height");
+        doc.replace_shape(wall, curva_document::Shape::Opo(opo));
+        doc.select(&[wall]);
+        run(&mut doc, &["scale", "0,0", "2"]);
+        let type_height = curva_architecture::walls::WallSettings::default().height
+            / curva_architecture::convert::MM;
+        assert_eq!(
+            doc.opo_object(wall).unwrap().values["unconnected_height"].as_f64(),
+            Some(type_height * 2.0)
+        );
     }
 
     #[test]
