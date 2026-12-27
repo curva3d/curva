@@ -86,4 +86,14 @@ impl Document {
             None => false,
         }
     }
+
+    /// Removes the stored style of `kind` named `name`. Returns false when there is none. The caller
+    /// first moves the members that use it, and records the change with [`Self::record_change`].
+    pub fn remove_object_style(&mut self, kind: &str, name: &str) -> bool {
+        let before = self.state.object_styles.len();
+        self.state
+            .object_styles
+            .retain(|s| !(s.kind == kind && s.name == name));
+        self.state.object_styles.len() != before
+    }
 }

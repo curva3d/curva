@@ -109,6 +109,55 @@ impl Refresh {
     }
 }
 
+/// The values `record` gives an object of its kind when it takes the style: for a size kind, the
+/// named size's width and depth and the values taken from the style; for a wall or slab, its
+/// layers; for an opening, its values. `object` is read only for a slab's own layers.
+fn given_by_style(
+    record: &ObjectStyle,
+    size: Option<&str>,
+    object: &curva_document::opo::OpoObject,
+) -> Vec<(String, Value)> {
+    match takes(&record.kind) {
+        Some(Takes::Size) => {
+            match size.and_then(|name| record.sizes.iter().find(|z| z.name == name)) {
+                Some(size) => {
+                    let mut given = vec![
+                        ("width".to_owned(), json!(size.width / crate::convert::MM)),
+                        ("depth".to_owned(), json!(size.height / crate::convert::MM)),
+                    ];
+                    given.extend(crate::members::taken_from_style(record, Some(size)));
+                    given
+                }
+                None => Vec::new(),
+            }
+        }
+        Some(Takes::Layers) => {
+            let own = if record.kind == "slab" {
+                crate::slabs::read_style(&object.values).own
+            } else {
+                Default::default()
+            };
+            vec![("layers".to_owned(), crate::slabs::layers_of(record, &own))]
+        }
+        Some(Takes::Opening(_)) => record
+            .values
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect(),
+        None => Vec::new(),
+    }
+}
+
+/// Whether the person typed `key` on `object`: the object has a value of its own for it, which
+/// its style does not give. A typed value stays when the style changes.
+fn is_typed(
+    member: &StyleRef,
+    object: &curva_document::opo::OpoObject,
+    key: &str,
+) -> bool {
+    object.values.contains_key(key) && !member.from_style.iter().any(|k| k == key)
+}
+
 /// What the member `object` must change to follow `record`, its style, for `kind`.
 fn refresh_of(
     kind: &str,
@@ -123,29 +172,22 @@ fn refresh_of(
         let Some(size_name) = member.size.as_deref() else {
             return refresh;
         };
-        match record.sizes.iter().find(|z| z.name == size_name) {
-            Some(size) => {
-                let width = json!(size.width / crate::convert::MM);
-                let depth = json!(size.height / crate::convert::MM);
-                if object.values.get("width") != Some(&width) {
-                    refresh.values.push(("width".to_owned(), width));
-                }
-                if object.values.get("depth") != Some(&depth) {
-                    refresh.values.push(("depth".to_owned(), depth));
-                }
-                for (key, value) in crate::members::taken_from_style(record, Some(size)) {
-                    if object.values.get(&key) != Some(&value) {
-                        refresh.values.push((key, value));
-                    }
-                }
+        if !record.sizes.iter().any(|z| z.name == size_name) {
+            refresh.style = Some(StyleRef {
+                from_style: Vec::new(),
+                name: record.name.clone(),
+                size: None,
+            });
+            return refresh;
+        }
+        for (key, value) in given_by_style(record, Some(size_name), object) {
+            if is_typed(member, object, &key) {
+                continue;
             }
-            None => {
-                refresh.style = Some(StyleRef {
-                    from_style: Vec::new(),
-                    name: record.name.clone(),
-                    size: None,
-                });
+            if object.values.get(&key) != Some(&value) {
+                refresh.values.push((key.clone(), value));
             }
+            refresh.from_style.push(key);
         }
     }
     if let Some(Takes::Opening(names)) = takes(kind) {
@@ -235,7 +277,7 @@ pub fn refresh_members(doc: &mut Document, style: &str) -> usize {
             continue;
         }
         let from_style = refresh.from_style;
-        doc.edit_opo_by_style(id, |object| {
+        doc.edit_opo_by_style_unrecorded(id, |object| {
             for (key, value) in refresh.values {
                 object.values.insert(key, value);
             }
@@ -251,10 +293,54 @@ pub fn refresh_members(doc: &mut Document, style: &str) -> usize {
     changed
 }
 
+/// Marks the values a member took from its style before the style kept a record of them. A member
+/// with no record gets, as its style's, each value equal to what its style gives now; any other
+/// value stays the person's. It runs before the style changes, so the values still match the style.
+/// The caller records the change.
+fn adopt_untracked(doc: &mut Document, style: &str) {
+    let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+    for id in ids {
+        let Some(object) = doc.opo_object(id) else {
+            continue;
+        };
+        let Some(kind) = style_kind(&object.opo_type) else {
+            continue;
+        };
+        let Some(member) = object.style.as_ref() else {
+            continue;
+        };
+        if member.name != style || !member.from_style.is_empty() {
+            continue;
+        }
+        let Some(record) = doc
+            .object_styles()
+            .iter()
+            .find(|s| s.kind == kind && s.name == style)
+            .cloned()
+        else {
+            continue;
+        };
+        let keys: Vec<String> = given_by_style(&record, member.size.as_deref(), object)
+            .into_iter()
+            .filter(|(key, value)| object.values.get(key) == Some(value))
+            .map(|(key, _)| key)
+            .collect();
+        if keys.is_empty() {
+            continue;
+        }
+        doc.edit_opo_by_style_unrecorded(id, |object| {
+            if let Some(member) = object.style.as_mut() {
+                member.from_style = keys;
+            }
+        });
+    }
+}
+
 /// Changes a style with `edit`, and brings every member that uses it up to the style, as one undo
 /// step: one undo takes the edit and every member's change back. Returns how many members changed.
 pub fn change_style(doc: &mut Document, name: &str, edit: impl FnOnce(&mut Document)) -> usize {
     let before = doc.state().clone();
+    adopt_untracked(doc, name);
     edit(doc);
     let changed = refresh_members(doc, name);
     doc.record_change(before);
@@ -274,6 +360,7 @@ pub fn take_style(
     // What the style can give, that the person did not type, is replaced by the style's: the
     // command's own defaults for those keys go first.
     let mut gives: Vec<String> = record.values.keys().cloned().collect();
+    gives.extend(given_by_style(record, size, object).into_iter().map(|(key, _)| key));
     if !record.layers.is_empty() {
         gives.push("layers".to_owned());
     }
@@ -342,4 +429,73 @@ pub fn rename_style(doc: &mut Document, kind: &str, from: &str, to: &str) -> Opt
         renamed += 1;
     }
     Some(renamed)
+}
+
+/// Why a style could not be deleted.
+#[derive(Debug, PartialEq, Eq)]
+pub enum DeleteError {
+    /// Members use the style and no other style was picked to take them: how many use it.
+    InUse(usize),
+    /// The style picked to take the members is not another style of the kind, or does not exist.
+    NoReplacement(String),
+    /// There is no style of that kind and name.
+    NoSuchStyle,
+}
+
+/// Deletes the style `name` of `kind`. A style no member uses just goes. A style members use goes
+/// only when `replace` names another style of the kind: its members move to that style, the values
+/// the deleted style gave them go, and the other style gives its own. One undo takes the whole
+/// change back. Returns how many members moved.
+pub fn delete_style(
+    doc: &mut Document,
+    kind: &str,
+    name: &str,
+    replace: Option<&str>,
+) -> Result<usize, DeleteError> {
+    let exists = |doc: &Document, style: &str| {
+        doc.object_styles()
+            .iter()
+            .any(|s| s.kind == kind && s.name == style)
+    };
+    if !exists(doc, name) {
+        return Err(DeleteError::NoSuchStyle);
+    }
+    let users: Vec<u64> = doc
+        .state()
+        .objects
+        .iter()
+        .map(|o| o.id)
+        .filter(|&id| {
+            doc.opo_object(id).is_some_and(|o| {
+                style_kind(&o.opo_type) == Some(kind)
+                    && o.style.as_ref().is_some_and(|m| m.name == name)
+            })
+        })
+        .collect();
+    if !users.is_empty() {
+        match replace {
+            None => return Err(DeleteError::InUse(users.len())),
+            Some(other) if other == name || !exists(doc, other) => {
+                return Err(DeleteError::NoReplacement(other.to_owned()));
+            }
+            Some(_) => {}
+        }
+    }
+    let before = doc.state().clone();
+    if let Some(other) = replace.filter(|_| !users.is_empty()) {
+        for &id in &users {
+            doc.edit_opo_unrecorded(id, |object| {
+                let size = object.style.as_ref().and_then(|m| m.size.clone());
+                object.style = Some(StyleRef {
+                    name: other.to_owned(),
+                    size,
+                    from_style: Vec::new(),
+                });
+            });
+        }
+        refresh_members(doc, other);
+    }
+    doc.remove_object_style(kind, name);
+    doc.record_change(before);
+    Ok(users.len())
 }

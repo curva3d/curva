@@ -363,16 +363,27 @@ impl Document {
     /// with it), and records the whole edit as one undo step, if anything changed. An edit of an
     /// id that is no OPO object does nothing. Model-following changes use this, not the user's.
     pub fn edit_opo(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject)) {
-        self.edit_opo_as(id, edit, true);
+        self.edit_opo_as(id, edit, true, true);
     }
 
     /// Edits an OPO object as its style does: the values the edit sets are the style's, so they keep
     /// following it. See [`Document::edit_opo`].
     pub fn edit_opo_by_style(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject)) {
-        self.edit_opo_as(id, edit, false);
+        self.edit_opo_as(id, edit, false, true);
     }
 
-    fn edit_opo_as(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject), typed: bool) {
+    /// As [`Document::edit_opo`], without its own undo step: the caller records the whole change once.
+    pub fn edit_opo_unrecorded(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject)) {
+        self.edit_opo_as(id, edit, true, false);
+    }
+
+    /// As [`Document::edit_opo_by_style`], without its own undo step: the caller records the whole
+    /// change once, so one undo takes back every member the style brought up to date.
+    pub fn edit_opo_by_style_unrecorded(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject)) {
+        self.edit_opo_as(id, edit, false, false);
+    }
+
+    fn edit_opo_as(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject), typed: bool, record: bool) {
         let Some(mut object) = self.opo_object(id).cloned() else {
             return;
         };
@@ -411,7 +422,7 @@ impl Document {
         }
         self.replace_shape_all(id, Shape::Opo(object));
         self.refresh_history();
-        if self.state != before {
+        if record && self.state != before {
             self.record_change(before);
         }
     }
