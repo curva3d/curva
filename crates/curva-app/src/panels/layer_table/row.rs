@@ -42,6 +42,7 @@ impl Curva {
             (Some(from), Some(to)) if keys.shift => {
                 let run = &listed[from.min(to)..=from.max(to)];
                 layers.picked = run.iter().copied().collect();
+                layers.selected = Some(id);
                 return;
             }
             _ if keys.command => {
