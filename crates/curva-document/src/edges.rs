@@ -55,6 +55,12 @@ impl Document {
         if self.movable_of(&[id]).is_empty() {
             return;
         }
+        self.replace_shape_all(id, shape);
+    }
+
+    /// Replaces an object's shape even when it is locked or hidden: for a wall rebuilding its own
+    /// corners, or a live input following its boolean.
+    pub(crate) fn replace_shape_all(&mut self, id: u64, shape: Shape) {
         if let Some(object) = self.state.object_mut(id) {
             let object = std::sync::Arc::make_mut(object);
             object.shape = shape;

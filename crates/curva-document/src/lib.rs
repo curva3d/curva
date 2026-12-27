@@ -531,9 +531,15 @@ impl Document {
         self.selection.retain(|id| !ids.contains(id));
     }
 
-    /// Moves objects by a vector.
+    /// Moves objects by a vector. Hidden objects and those on a locked layer do not move.
     pub fn translate(&mut self, ids: &[u64], by: Point) {
-        let ids = &self.movable_of(ids);
+        let ids = self.movable_of(ids);
+        self.translate_all(&ids, by);
+    }
+
+    /// Moves objects by a vector, locked or hidden ones included: for changes that are not an edit
+    /// by the user, such as a level moving with its walls.
+    pub(crate) fn translate_all(&mut self, ids: &[u64], by: Point) {
         let places = self.places_of(ids);
         let ids = id_set(ids);
         for object in &mut self.state.objects {
@@ -547,9 +553,15 @@ impl Document {
             self.rehost_places(&places, |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]]);
     }
 
-    /// Turns, mirrors or resizes objects.
+    /// Turns, mirrors or resizes objects. Hidden objects and those on a locked layer do not move.
     pub fn transform(&mut self, ids: &[u64], change: &Similarity) {
-        let ids = &self.movable_of(ids);
+        let ids = self.movable_of(ids);
+        self.transform_all(&ids, change);
+    }
+
+    /// Turns, mirrors or resizes objects, locked or hidden ones included: for changes that are not
+    /// an edit by the user, such as a unit change.
+    pub(crate) fn transform_all(&mut self, ids: &[u64], change: &Similarity) {
         let places = self.places_of(ids);
         let ids = id_set(ids);
         for object in &mut self.state.objects {
@@ -809,6 +821,35 @@ mod tests {
 
     fn line(x: f64) -> Curve {
         Curve::line([0.0; 3], [x, 0.0, 0.0]).unwrap()
+    }
+
+    /// A hidden and a locked object: a user's move leaves both where they are, while a change the
+    /// document makes itself (a level moving, a unit change) reaches both.
+    #[test]
+    fn locked_and_hidden_objects_stay_for_an_edit_but_not_for_the_document() {
+        let mut doc = Document::default();
+        let hidden = doc.add(line(1.0));
+        let locked = doc.add(line(2.0));
+        let shown = doc.add(line(3.0));
+        std::sync::Arc::make_mut(doc.state.object_mut(hidden).unwrap()).hidden = true;
+        let layer = doc.add_layer("Locked".to_owned());
+        std::sync::Arc::make_mut(doc.state.object_mut(locked).unwrap()).layer = layer;
+        doc.set_layer_locked(layer, true);
+        let ids = [hidden, locked, shown];
+        doc.translate(&ids, [0.0, 5.0, 0.0]);
+        assert_eq!(doc.movable_of(&ids), vec![shown]);
+        doc.translate_all(&ids, [0.0, 5.0, 0.0]);
+        let moved = doc
+            .state()
+            .objects
+            .iter()
+            .find(|object| object.id == hidden)
+            .unwrap()
+            .curve()
+            .unwrap()
+            .sample()
+            .unwrap();
+        assert!((moved[0][1] - 5.0).abs() < 1e-9, "{moved:?}");
     }
 
     #[test]
