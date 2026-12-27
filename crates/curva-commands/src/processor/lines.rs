@@ -12,6 +12,20 @@ impl Processor {
         }
     }
 
+    /// Says how many objects the last command made plain objects, having forgotten how they were
+    /// made (a move with an old mirror record, a flip), once.
+    pub(super) fn say_memory_forgotten(&mut self, doc: &mut Document) {
+        let forgot = doc.take_memory_forgotten();
+        if forgot > 0 {
+            self.say(&Message::with(
+                "note.memory_forgotten",
+                vec![forgot.to_string()],
+            ));
+        }
+    }
+
+    /// Says how many doors and windows the last transform left where they were, once, so that
+    /// it does not look like a bug.
     /// Says how many doors and windows the last transform left where they were, once, so that
     /// it does not look like a bug.
     pub(super) fn say_openings_stayed(&mut self, doc: &mut Document) {

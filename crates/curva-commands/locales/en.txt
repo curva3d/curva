@@ -98,6 +98,7 @@ done.circle = Created a circle.
 done.move = Moved {0} objects.
 done.copy = Copied {0} objects.
 note.openings_stayed = {0} door(s) or window(s) stayed where they were: their new place is not along their wall.
+note.memory_forgotten = {0} object(s) forgot how they were made and are plain objects now.
 done.delete = Deleted {0} objects.
 done.undo = Undone.
 done.undo_named = Undone: {0}.
