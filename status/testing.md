@@ -19,6 +19,128 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 23 December 2026
+
+**Self-checks on main `344d08ff` (23 December, release build).** Main moved 15 commits since the 0.2.0 check (`2d4eb4b8`): #810, #1486, #1465, #1466, #1470, #1403, #1397, #1393, #1363, #1092, #1326, #1352, #1381, #1373, #1379. All 18 `--ui-checks` checks pass: **60 passed, 0 failed** (dimensions run against `details.3dm`). Reports: `C:\curva-scratch\testing\checks-344d08ff\<check>\report.txt`; summary in `summary.txt` there.
+
+| Check | Passed | Check | Passed |
+|---|---|---|---|
+| layouts | 4 | typing | 2 |
+| options | 6 | escape | 3 |
+| previews | 3 | snapping | 6 |
+| fillet-edge | 2 | clipboard | 1 |
+| closing | 3 | architecture | 2 |
+| slabs | 2 | levels | 4 |
+| windows | 2 | dimensions | 3 |
+| panels | 5 | print | 4 |
+| plan-print | 5 | gumball | 3 |
+
+- **plan-print is now 5 checks** (was 4 on 22 December): Pl5, the two plans written as PNG pictures (#1373, merged 22 December), passes; Pl1–Pl4 unchanged.
+- **Main moved once more while this session ran:** `f9231d89` (#1479), three new test files only (damaged files, random undo); the self-check build was `344d08ff`, one commit before it.
+- `dimensions` on a fresh start still passes its three checks and fails its first step ("show the first sheet: no sheet in the model"); with `--open details.3dm` it is 3 passed, 0 failed, as on 22 December.
+- **Build:** 7 min 25 s incremental release build of `curva-app` from origin/main in worktree `C:\curva-wt\testing-main-23dec` (all `.rs` and `Cargo.toml` touched first), reusing `E:\curva-scratch\testing\target-release`, because **`C:` had only 7.7 GB free of 476 GB (99 % used)** when the session started. `C:\curva-target\testing` does not exist (the orchestrator emptied it on 21 December). The build worktree was removed afterwards; no code was changed.
+
+**Waiting on a Rhino 8 session (no Rhino tools in the cron profile):** re-measure #1297 and #733; confirm the sphere's bounding box in Rhino (#1046).
+
+**Next here, in order:** mesh volume of the 1.25e-3 body (needs the 356 MB large copy and a probe; not started) → self-checks on each new main → re-measure #1297 and #733 in Rhino 8 when a session has Rhino.
+
+**For the orchestrator:** `C:` was back at 7.7 GB free (99 %) at 03:30 on 23 December; `C:\curva-target\debug` 23 GB, `features` 17.5 GB, `display` 6 GB, `C:\curva-wt` 10 GB.
+
+## Testing stream — 22 December 2026
+
+**Self-checks on 0.2.0 (main `2d4eb4b8`, release build, 22 December).** All 18 `--ui-checks` checks pass: **59 passed, 0 failed** (with `dimensions` run against `details.3dm`). Reports: `C:\curva-scratch\testing\checks-2d4eb4b8\<check>\report.txt`.
+
+| Check | Passed | Check | Passed |
+|---|---|---|---|
+| layouts | 4 | typing | 2 |
+| options | 6 | escape | 3 |
+| previews | 3 | snapping | 6 |
+| fillet-edge | 2 | clipboard | 1 |
+| closing | 3 | architecture | 2 |
+| slabs | 2 | levels | 4 |
+| windows | 2 | dimensions | 3 |
+| panels | 5 | print | 4 |
+| plan-print | 4 | gumball | 3 |
+
+- `dimensions` on a fresh start still passes its three checks and fails its first step ("show the first sheet: no sheet in the model"); with `--open details.3dm` it is 3 passed, 0 failed, as on 18 December.
+- The release notes of 0.2.0 said the in-app checks had not been run for that release. They are the eight the notes list (snapping, options, typing after a viewport click, previews, Escape, panels, gumball, clipboard), and all pass on this build.
+
+**0.2.0's new items, checked without a screen or Rhino:**
+- **Paper display style (#1366):** `SetDisplayMode` offers `Paper` and an unknown name lists it with the others. A headless picture (`curva-app --picture`, Paper in the script) of a 10 mm box shows a white background, black edges and outlines, no grid and no shadows; the faces are lit as Massing's (white lit, so they read light grey to dark grey): `C:\curva-scratch\testing\paper-020\paper-box.png`. Not seen in the app window (no screen this session).
+- **Sphere bounding box after a .3dm round trip (#1046, #1355):** not re-measured; it needs Rhino 8 to read Curva's file back.
+
+**Waiting on a Rhino 8 session (no Rhino tools in the cron profile):** re-measure #1297 and #733; confirm the sphere's bounding box in Rhino (#1046).
+
+**Build:** 23 min 36 s release build of `curva-app` from main in worktree `E:\curva-wt\testing-main-22dec`, reusing `E:\curva-scratch\testing\target-release` (C: had 36 GB free). The worktree is removed afterwards; no code was changed.
+
+**Next here, in order:** self-checks on each new main → re-measure #1297 and #733 in Rhino 8 (needs Rhino) → mesh volume of the 1.25e-3 body.
+
+## Testing stream — 21 December 2026
+
+**Plan-hatch self-check (#1186): #1331 now has eight checks.** Its branch was merged with main (43c8de37; the two conflicts in `ui_checks.rs` and `checks.rs` kept both `plan-hatch` and the new `plan-print`), and two checks were added. Release build (on `E:` because `C:` had 9.3 GB free), `C:\curva-scratch\testing\plan-hatch12\report.txt`: **8 passed, 0 failed**.
+
+- **Ph7 (item 5):** a second wall of the same type, drawn by the `Wall` command, turns a corner at the first wall's end. On a 1:50 plan sheet centred on the corner, each wall's 45° and 135° block lines near the joint lie on one 2.8 mm paper lattice (45°: 6 lines each; 135°: 4 and 3): aligned true. Every plan hatch starts at the model origin, so the lines carry through the joint.
+- **Ph8 (item 13):** the Print panel's notice is due only for shaded or ghosted details (after #1341). A clipped wireframe plan sheet gives no notice; a ghosted detail gives `ui.print.differs` ("Some details print differently from the screen: the print draws their visible edges, without shading."). The rule is one function, `panels::print::print_notice`, used by the panel and the check.
+- Regressions: `--check print` 4/4, `--check plan-print` 4/4. `cargo fmt --check` and `cargo clippy -p curva-app --all-targets -- -D warnings` clean. No existing test changed.
+- CI's Linux "Tests" step caught the tidy limit: `plan_hatch.rs` had grown to 959 lines (the limit is 800). Split into `plan_hatch.rs` (578 lines) and `plan_hatch/library.rs` (390); `cargo test -p curva-size-check` passes and `--check plan-hatch` was rerun: 8 passed, 0 failed (`plan-hatch13\report.txt`).
+- **Items 4 and 6 wait on the screen drawing plans:** only the print path (`layout_drawing`, used by the PDF and the Print panel's preview) draws OPO plan hatches and plan symbols. A sheet detail on screen (`sheets.rs` → `Outlines::of_space`) draws the model's solids and curves only, and a model view has no plan marks; `page_hatch::model_view_scale` is called only from its own unit test. So there is no live model view with paper hatches at 1:50 to check (#987), and the screen cannot be compared with the print yet (#911) — both display's. Noted on #1186.
+- **Queue:** cron cannot add pull requests to the merge queue. #1331 (head 559c6bcd) and #1332 (this page) have checks running; both need the orchestrator or an interactive session to queue.
+- Build folder this session: `E:\curva-scratch\testing\target-release` (fresh release build, 55 min; `C:` was at 9.3 GB free). `C:\curva-target\testing` holds a 17 GB debug folder from 20 December.
+
+**Next here, in order:** re-measure #1297 and #733 in Rhino 8 (needs a session with the Rhino tools) → mesh volume of the 1.25e-3 body → self-checks on each new main.
+
+## Testing stream — 20 December 2026
+
+**Plan-hatch self-check (#1186, part of #987): new `--check plan-hatch`, draft pull request #1331.** Six checks on main b26927e (release build), 6 passed, 0 failed; report in `C:\curva-scratch\testing\plan-hatch11\report.txt`.
+
+- Ph1–Ph3: a cavity wall drawn with the `Wall` command, on plan sheets at 1:50 and 1:100. Its block hatch prints 2.8 mm apart on paper at both scales (135° family 26 lines at 1:50 and 13 at 1:100; 45° family 25 and 12). Its insulation prints at ±51.34° (50 + 50 lines at 1:50, 26 + 24 at 1:100). No material of the wall's plan is named without a hatch.
+- Ph4: the library's paper hatches of `assets/IfcWall/object.ifcx` (block 2.8 mm, insulation 1.562 mm across and 3.202 mm dashes, plaster dots 1.3 mm along and 0.9 mm between rows, plasterboard solid #d4d4d4) measure the same on paper at 1:50 and 1:100.
+- Ph5: real-size brickwork (75 mm courses, model scale) is 1.5 mm apart at 1:50 and 0.75 mm at 1:100; its 75 mm bricks turn 1.5 and 0.75 mm.
+- Ph6: a material with no hatch definition is named once (`made_up_one`), draws its outline and no hatch, and has no fill.
+- Not covered yet: item 4 (live model view with no sheet), item 5 (two walls meeting at their joint, at app level; the unit test in `page_hatch.rs` covers the rule), item 6 (screen against print), item 13 (the clipped-wireframe notice).
+- Regression: `--check print` still 4 passed, 0 failed. `cargo fmt --check` and `cargo clippy -p curva-app --all-targets -- -D warnings` are clean. No existing test changed.
+- Rhino 8 was not driven this session (no Rhino tools in the cron profile): #1297 and #733 re-measurements still wait for one.
+
+**Next here, in order:** the four plan-hatch items left (4, 5, 6, 13) → re-measure #1297 and #733 in Rhino 8 → mesh volume of the 1.25e-3 body → self-checks on each new main.
+
+## Testing stream — 19 December 2026
+
+**#1190 (clicks stall in the large model), re-measured on main b26927e (15 December, the current main tip), release build.** The same 356 MB copy (6,148 objects, 23 sheets): `escape` three runs, `previews` three runs and `typing` once, with `CURVA_FRAME_LOG`; every check passed (3/3, 3/3, 2/2). Logs in `C:\curva-scratch\testing\s1190m\`; the table is posted as a comment on #1190.
+
+| Check | Opening wait | Largest post-open gap, three runs | In #1190 (14 Dec) |
+|---|---|---|---|
+| escape (Copy) | 30.4 / 25.7 / 25.8 s | 1.01, 0.81, 0.93 s | 4.6, 4.1, 4.2 s |
+| previews (Box) | 26.6 / 26.3 / 24.9 s | 7.08 s; none (0.16 s); 2.18 + 5.44 s | 6.7, 5.9, 5.9 s |
+| typing (control) | 25.5 s | none (0.09 s) | none |
+
+- Copy's stall is gone (about 1 s or less in all three runs). Box's stall remains intermittent: 2 of 3 runs, 5.4 to 7.1 s, mostly Curva's own work before drawing (Bevy 242 to 256 ms of the long frames, 0 new pipelines). For display, with #1002.
+- The opening wait is about the same as before (25 to 30 s here; 27 to 46 s in the issue).
+
+**Next here, in order:** #1186 remaining plan-hatch checks (waits on display's `987-plan-marks`) → re-measure #1297 and #733 in Rhino 8 → mesh volume of the 1.25e-3 body → self-checks on each new main.
+
+## Testing stream — 18 December 2026
+
+**Self-checks on main b26927e (15 December's last daily main; release build, 18 December).** All 17 `--ui-checks` checks pass: **55 passed, 0 failed**.
+
+| Check | Passed | Check | Passed |
+|---|---|---|---|
+| layouts | 4 | architecture | 2 |
+| typing | 2 | slabs | 2 |
+| options | 6 | levels | 4 |
+| escape | 3 | windows | 2 |
+| previews | 3 | dimensions | 3 |
+| snapping | 6 | panels | 5 |
+| fillet-edge | 2 | print | 4 |
+| clipboard | 1 | gumball | 3 |
+| closing | 3 | | |
+
+- Reports: `C:\curva-scratch\testing\checks-b26927e\<check>\report.txt`; build took 22 m 42 s (4 jobs, `C:\curva-target\testing`). Run script `C:\curva-scratch\testing\run-checks-b26927e.sh`.
+- **`dimensions` needs a model with a sheet:** run with `--open details.3dm` (the copy from 15 December, now in `checks-b26927e\details.3dm`), or its first step fails ("show the first sheet: no sheet in the model") though its three checks pass. Checked both ways; the run with the opened model gives 3 passed, 0 failed.
+- **The print check** (#1267, merged 15 December; answers part of #1186) runs Pr1–Pr4 and writes `print-details.pdf` into its folder: wireframe prints the line under the box, shaded hides the line the box hides, clipped keeps its side and fills the cut, and the three sheets print to a PDF.
+- **#1186 updated** with this run: items 8–12 covered by `--check print`; items 1–7 (plan hatches) and 13 (the clipped-wireframe notice) still have no check.
+- **Open `rhino-parity` issues with testing's part done:** #1297 (collapse by area/aspect ratio: the single-face case is exact; multi-face grids still differ, mesh stream's call), #733 (Mesh from NURBS quads; fixes #1292 and #1308 merged 15 December, not re-measured in Rhino yet).
+- **No new issues filed** (the wind-down direction of 14 December still stands: start no new issue).
+
 ## Testing stream — 15 December 2026
 
 **Extract commands (moved here from the mesh stream).** Four built as measured in Rhino 8: `ExtractNonManifoldMeshEdges` (#1244, merged), then `ExtractMeshFacesByEdgeLength`, `ByAspectRatio` and `ByDraftAngle` (#1269, merged).
