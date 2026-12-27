@@ -153,7 +153,12 @@ impl Curva {
             pane_size(rect),
             PICK_REACH,
         );
-        let under = self.filtered_picks(self.cropped_by_centre(&camera, all));
+        let under = self.filtered_picks(self.cropped_pick(
+            &camera,
+            [f64::from(local.x), f64::from(local.y)],
+            pane_size(rect),
+            all,
+        ));
         if under.len() < 2 {
             return;
         }
