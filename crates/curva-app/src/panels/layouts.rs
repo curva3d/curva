@@ -673,11 +673,9 @@ impl Curva {
                     .view_by_id(view)
                     .map(|v| v.name.clone())
                     .unwrap_or_default();
-                let middle = self
-                    .doc
-                    .layout(layout)
-                    .map(|l| [l.size[0] / 2.0, l.size[1] / 2.0]);
-                self.place_view(view, &name, layout, middle);
+                // Dropped on a row, the view goes to the sheet's first free space at its own scale
+                // (spec layouts-and-views-panels.md §6.4); a drop on the sheet itself uses the spot.
+                self.place_view(view, &name, layout, None);
             }
             Asked::Fold(name) => {
                 if !self.frames.layouts_ui.shut.remove(&name) {

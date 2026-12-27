@@ -264,9 +264,11 @@ impl Curva {
         Some((DETAIL_PANE, shown, response))
     }
 
-    /// Whether a detail's view cannot move.
+    /// Whether a detail's view cannot move: the detail is locked, or the saved view it shows is
+    /// (spec layouts-and-views-panels.md §4).
     fn detail_locked(&self, frame: u64) -> bool {
         self.doc.detail_of(frame).is_some_and(|(_, d)| d.locked)
+            || self.doc.detail_view(frame).is_some_and(|view| view.locked)
     }
 
     /// What is drawn of the model: in a detail, without the layers hidden in it.
@@ -297,7 +299,7 @@ impl Curva {
         };
         let kept = self.detail_camera(&detail, height);
         let camera = self.panes[DETAIL_PANE].camera;
-        if detail.locked {
+        if self.detail_locked(frame) {
             self.panes[DETAIL_PANE].camera = kept;
             return;
         }

@@ -171,7 +171,7 @@ impl Document {
 mod tests {
     use super::*;
     use crate::Shape;
-    use crate::layouts::paper_size;
+    use crate::layouts::{PaperUnit, paper_size};
     use curva_kernel::Curve;
 
     fn sheet(doc: &mut Document, name: &str) -> u64 {
@@ -347,6 +347,21 @@ mod tests {
             .unwrap();
         assert_eq!(doc.layout(a).unwrap().details.len(), 1);
         assert_eq!(doc.sheets_using_view(plan), vec![a]);
+    }
+
+    #[test]
+    fn a_view_dropped_on_a_row_goes_to_the_first_free_space_at_its_own_scale() {
+        let mut doc = Document::default();
+        // A 297 by 210 mm sheet: the first 80 by 60 mm frame sits 10 mm from the left and 10 mm
+        // below the top, and the next one 10 mm to its right.
+        let a = doc.add_layout_sized("A-101".to_owned(), [297.0, 210.0], PaperUnit::Millimetres);
+        let first = view(&mut doc, "Plan one");
+        let second = view(&mut doc, "Plan two");
+        let one = doc.place_view_in_free_space(first, a, None, None).unwrap();
+        assert_eq!(one.corner, [10.0, 140.0]);
+        assert_eq!(one.scale, Some(0.02));
+        let two = doc.place_view_in_free_space(second, a, None, None).unwrap();
+        assert_eq!(two.corner, [100.0, 140.0]);
     }
 }
 
