@@ -122,6 +122,7 @@ impl DoorSize {
             width: get(NOMINAL[0]),
             height: get(NOMINAL[1]),
             kind: Kind::Door,
+            opo_type: None,
             choices: kept(values),
             version: version_of(values),
         }
@@ -133,7 +134,10 @@ impl DoorSize {
         if opo_type == WINDOW_TYPE {
             windows::size_from_values(values)
         } else {
-            Self::from_values(values)
+            // A door of another kind keeps its object, so it is built from that kind's file.
+            let mut size = Self::from_values(values);
+            size.opo_type = (opo_type != DOOR_TYPE).then(|| opo_type.to_owned());
+            size
         }
     }
 

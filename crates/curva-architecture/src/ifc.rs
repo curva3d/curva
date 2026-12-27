@@ -776,6 +776,52 @@ mod tests {
     }
 
     #[test]
+    fn no_other_kind_is_written_as_a_single_swing() {
+        use curva_document::opo::{Host, OpoObject};
+        for kind in [
+            "door-double-swing",
+            "door-sliding",
+            "door-folding",
+            "door-pocket",
+            "door-garage",
+        ] {
+            let mut doc = Document::default();
+            let wall = doc.add_opo(
+                OpoObject::new(WALL_TYPE)
+                    .with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+            );
+            doc.add_opo(OpoObject::new(kind).hosted(Host::new(wall, 1000.0)));
+            let export = export(&doc, "2026-12-27T00:00:00").expect("exports");
+            let text = String::from_utf8(export.bytes).expect("UTF-8 text");
+            assert!(
+                !text.contains("SINGLE_SWING"),
+                "{kind} written as a single swing"
+            );
+        }
+    }
+
+    #[test]
+    fn a_double_door_is_written_as_a_double_swing() {
+        use curva_document::opo::{Host, OpoObject};
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new("door-double-swing").hosted(Host::new(wall, 1000.0)));
+        let export = export(&doc, "2026-12-27T00:00:00").expect("exports");
+        let text = String::from_utf8(export.bytes).expect("UTF-8 text");
+        assert_eq!(text.matches("=IFCDOOR(").count(), 1);
+        assert!(
+            text.contains("DOUBLE_DOOR_SINGLE_SWING"),
+            "a double door is a double swing"
+        );
+        assert!(
+            !text.contains("SINGLE_SWING_LEFT"),
+            "not written as a single swing"
+        );
+    }
+
+    #[test]
     fn export_writes_the_wall_and_its_door_and_lists_what_it_leaves_out() {
         use curva_document::opo::{Host, OpoObject};
         let mut doc = Document::default();
