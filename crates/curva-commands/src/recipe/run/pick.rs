@@ -16,6 +16,10 @@ impl<R: Recipe> RecipeCommand<R> {
     pub(super) fn choose_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
         match R::OPTIONS.iter().find(|o| o.name == name).map(|o| o.kind) {
             Some(OptionKind::Pick { prompt, .. }) => self.ask_pick(name, prompt),
+            Some(OptionKind::Aim { prompt }) => {
+                self.picking = Some(name);
+                Step::Ask(Request::new(prompt, Kind::Point))
+            }
             Some(OptionKind::Toggle(_)) => {
                 let now = self.context(doc, &self.values).toggle(name);
                 doc.remember(&key(R::NAME, name), f64::from(u8::from(!now)));

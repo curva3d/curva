@@ -12,6 +12,8 @@ use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
 #[cfg(test)]
+mod aim_tests;
+#[cfg(test)]
 mod choice_tests;
 #[cfg(test)]
 mod cursor_tests;
@@ -56,6 +58,14 @@ pub enum Value {
     Empty,
     /// Words typed at a step asking for them, such as a name or an id ([`StepDef::text`]).
     Text(String),
+    /// The point given to an option that takes one ([`OptionKind::Aim`]), by its name. It is an
+    /// answer like any other: Undo takes it back.
+    Aim {
+        /// The option it answers.
+        option: &'static str,
+        /// The point picked.
+        at: Point,
+    },
 }
 
 impl Value {
@@ -309,6 +319,15 @@ impl Context<'_> {
 
     /// Whether a name option has been typed or chosen before, so its value is not the default.
     #[must_use]
+    /// The point given to the option `name` ([`OptionKind::Aim`]), the last one given.
+    pub fn aim(&self, name: &str) -> Option<Point> {
+        self.values.iter().rev().find_map(|value| match value {
+            Value::Aim { option, at } if *option == name => Some(*at),
+            _ => None,
+        })
+    }
+
+    /// Whether the option `name` was typed for this recipe and remembered.
     pub fn typed(&self, name: &str) -> bool {
         self.doc.remembered_text(&key(self.command, name)).is_some()
     }
