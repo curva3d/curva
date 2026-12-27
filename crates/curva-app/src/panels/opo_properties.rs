@@ -11,7 +11,7 @@ use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
-use curva_document::opo::{OpoObject, width_shift};
+use curva_document::opo::{OpoObject, Side, width_shift};
 use serde_json::Value;
 use std::ops::RangeInclusive;
 
@@ -427,6 +427,34 @@ impl Curva {
                 if let Some(host) = object.host.as_mut() {
                     host.hinge_flipped = hinge;
                     host.swing_flipped = flipped;
+                }
+            });
+        }
+        // Which end the click gave: it says which side stays in place when the width changes.
+        let insert = match host.insert {
+            Some(Side::Left) => "Left",
+            Some(Side::Right) => "Right",
+            None => "Centre",
+        };
+        let mut chosen = insert.to_owned();
+        let label = self.text.render(&Message::new("ui.opo.insert"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            ui_kit::dropdown(ui, ("opo-insert", id), insert, |ui| {
+                for option in ["Left", "Centre", "Right"] {
+                    ui_kit::pick(ui, &mut chosen, option.to_owned(), option);
+                }
+            });
+        });
+        if chosen != insert {
+            let side = match chosen.as_str() {
+                "Left" => Some(Side::Left),
+                "Right" => Some(Side::Right),
+                _ => None,
+            };
+            self.doc.edit_opo(id, |object| {
+                if let Some(host) = object.host.as_mut() {
+                    host.insert = side;
                 }
             });
         }
