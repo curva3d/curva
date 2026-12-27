@@ -422,7 +422,17 @@ impl Processor {
     /// As [`Self::submit`], with where the pointer aims in the model, if over a view: the running
     /// command can read it with the answer (`Context::cursor`), so a typed amount goes on the
     /// side the pointer is on, as in Rhino. Typed distances and angles held apply to it.
+    ///
+    /// Remakes of live results still running in the background (#live-booleans) are applied
+    /// before the command reads the document, and again before this returns: a command, and the
+    /// caller after it, always see the result as its inputs are now, however fast the remake was.
     pub fn submit_at(&mut self, doc: &mut Document, typed: &str, cursor: Option<Point>) {
+        doc.finish_remakes(true);
+        self.submit_line(doc, typed, cursor);
+        doc.finish_remakes(true);
+    }
+
+    fn submit_line(&mut self, doc: &mut Document, typed: &str, cursor: Option<Point>) {
         let cursor = cursor.map(|at| self.constrained(doc, at));
         if let Some(active) = self.active.as_mut() {
             active.command.note_cursor(cursor);
