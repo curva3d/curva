@@ -36,20 +36,27 @@ impl Curva {
             .into_iter()
             .map(|(_, drawing)| drawing.page)
             .collect();
+        let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
         let failed = |error: String| Message::with("error.print_failed", vec![error]);
         let report = match &job.to {
             PrintTo::Svg(path) => match formats.all().iter().find_map(|f| f.drawing) {
-                Some(write) => written(write(&pages, std::path::Path::new(path), path), failed),
+                Some(write) => written(
+                    write(&pages, std::path::Path::new(path), path, &info),
+                    failed,
+                ),
                 None => failed("no drawing format".to_owned()),
             },
             PrintTo::Pdf(path) => match printer {
-                Some(write) => written(write(&pages, std::path::Path::new(path), path), failed),
+                Some(write) => written(
+                    write(&pages, std::path::Path::new(path), path, &info),
+                    failed,
+                ),
                 None => failed("no printing format".to_owned()),
             },
             PrintTo::PdfEachSheet(folder) => match printer {
-                Some(write) => match write_each_sheet(write, &names, &pages, folder) {
+                Some(write) => match write_each_sheet(write, &names, &pages, folder, &info) {
                     Ok(count) => {
                         Message::with("done.print_each", vec![count.to_string(), folder.clone()])
                     }
@@ -62,7 +69,8 @@ impl Curva {
                     let file = std::env::temp_dir()
                         .join(format!("curva-print-{}.pdf", std::process::id()));
                     let shown = file.display().to_string();
-                    match write(&pages, &file, &shown).and_then(|_| send_to_printer(&shown)) {
+                    match write(&pages, &file, &shown, &info).and_then(|_| send_to_printer(&shown))
+                    {
                         Ok(()) => {
                             Message::with("done.print_printer", vec![pages.len().to_string()])
                         }
@@ -110,12 +118,13 @@ impl Curva {
 }
 
 /// Writes each page as its own PDF in `folder`, named as in `names`, a name repeated getting a
-/// number after it. Returns how many were written, or the first error.
+/// number after it, and titled as in `info` with that name after it. Returns how many were written, or the first error.
 fn write_each_sheet(
     write: curva_document::formats::PageWriter,
     names: &[String],
     pages: &[curva_document::drawing::Page],
     folder: &str,
+    info: &curva_document::formats::PageInfo,
 ) -> Result<usize, String> {
     let folder = std::path::Path::new(folder);
     let mut used: Vec<String> = Vec::new();
@@ -123,7 +132,16 @@ fn write_each_sheet(
         let name = unused_name(name, &used);
         let file = folder.join(format!("{name}.pdf"));
         let shown = file.display().to_string();
-        write(std::slice::from_ref(page), &file, &shown)?;
+        let title = [info.title.as_str(), name.as_str()]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let info = curva_document::formats::PageInfo {
+            title,
+            ..info.clone()
+        };
+        write(std::slice::from_ref(page), &file, &shown, &info)?;
         used.push(name);
     }
     Ok(used.len())
@@ -185,7 +203,34 @@ fn send_to_printer(shown: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod name_tests {
-    use super::unused_name;
+    use super::{unused_name, write_each_sheet};
+    use curva_document::{
+        drawing::Page,
+        formats::{Done, PageInfo},
+    };
+
+    /// Reports what it was told about the file instead of writing it.
+    fn told(_: &[Page], _: &std::path::Path, _: &str, info: &PageInfo) -> Result<Done, String> {
+        Err(format!("{}|{}|{}", info.title, info.author, info.subject))
+    }
+
+    #[test]
+    fn a_file_for_each_sheet_says_the_project_and_the_sheet() {
+        let info = PageInfo {
+            title: "Harbour Library".to_owned(),
+            author: "Studio".to_owned(),
+            subject: "Tender".to_owned(),
+        };
+        let pages = [Page {
+            name: "A-101 Plan".to_owned(),
+            size: [420.0, 297.0],
+            marks: Vec::new(),
+        }];
+        let name = ["A-101 Plan".to_owned()];
+        let said = |info: &PageInfo| write_each_sheet(told, &name, &pages, ".", info).unwrap_err();
+        assert_eq!(said(&info), "Harbour Library, A-101 Plan|Studio|Tender");
+        assert_eq!(said(&PageInfo::default()), "A-101 Plan||");
+    }
 
     #[test]
     fn a_repeated_sheet_name_gets_a_number_after_it() {

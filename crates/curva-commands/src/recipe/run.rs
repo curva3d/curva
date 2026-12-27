@@ -29,38 +29,13 @@ type Preview = (
     Option<Point>,
 );
 
-/// The context a recipe makes from, for the answers and the run's settings.
-fn context_of<'a, R: Recipe>(
-    doc: &'a Document,
-    values: &'a [Value],
-    mode: Option<&'static str>,
-    plane: Option<[Point; 2]>,
-    cursor: Option<Point>,
-    set_aside: &'a [u64],
-    flipped: &'a [&'static str],
-) -> Context<'a> {
-    Context {
-        doc,
-        values,
-        mode,
-        command: R::NAME,
-        options: R::OPTIONS,
-        plane,
-        held: None,
-        previewing: false,
-        answered: values.len(),
-        cursor,
-        set_aside,
-        flipped,
-        default_number: R::default_number,
-    }
-}
-
 /// Runs a [`Recipe`] as a [`Command`].
 #[derive(Default)]
 pub struct RecipeCommand<R: Recipe> {
     recipe: R,
     values: Vec<Value>,
+    /// The settings each of `values` was given with, kept in step with it.
+    settings: Vec<Settings>,
     mode: Option<&'static str>,
     /// Waiting for a number option's new value.
     typing_option: Option<&'static str>,
@@ -89,10 +64,33 @@ pub struct RecipeCommand<R: Recipe> {
 }
 
 impl<R: Recipe> RecipeCommand<R> {
+    /// The settings as they stand now: the mode, and each option's value (toggles and numbers).
+    fn snapshot(&self, doc: &Document) -> Settings {
+        let cx = self.context(doc, &self.values);
+        let options = R::OPTIONS
+            .iter()
+            .filter_map(|def| match def.kind {
+                OptionKind::Toggle(_) | OptionKind::ThisRun(_) => {
+                    let yes = cx.toggle(def.name);
+                    Some((def.name, if yes { "Yes" } else { "No" }.to_owned()))
+                }
+                OptionKind::Number(_) | OptionKind::Whole { .. } => {
+                    Some((def.name, cx.number(def.name).to_string()))
+                }
+                _ => None,
+            })
+            .collect();
+        Settings {
+            mode: self.mode,
+            options,
+        }
+    }
+
     fn context<'a>(&'a self, doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         context_of::<R>(
             doc,
             values,
+            &self.settings,
             self.mode,
             self.plane,
             self.cursor,
@@ -421,6 +419,7 @@ impl<R: Recipe> RecipeCommand<R> {
         let (mode, plane, cursor) = (self.mode, self.plane, self.cursor);
         let set_aside = self.set_aside.clone().unwrap_or_default();
         let flipped = self.flipped.clone();
+        let settings = self.settings.clone();
         let remembered = self.points_to_remember(doc);
         let chose = Arc::clone(&self.chose);
         let job = Job::start("job.recipe", Vec::new());
@@ -429,7 +428,9 @@ impl<R: Recipe> RecipeCommand<R> {
             let on_copy = copy.document();
             let stopping = || stop.stopping();
             let result = work(
-                &context_of::<R>(&on_copy, &values, mode, plane, cursor, &set_aside, &flipped),
+                &context_of::<R>(
+                    &on_copy, &values, &settings, mode, plane, cursor, &set_aside, &flipped,
+                ),
                 &stopping,
             );
             Box::new(move |doc: &mut Document| {
@@ -668,6 +669,31 @@ impl<R: Recipe> RecipeCommand<R> {
         })
     }
 
+    /// Asks for a number to set the option to.
+    fn ask_number_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
+        self.typing_option = Some(name);
+        let value = self.context(doc, &self.values).number(name);
+        Step::Ask(Request {
+            prompt: Message::with(
+                "prompt.option.number",
+                vec![name.to_owned(), value.to_string()],
+            ),
+            allow_empty: true,
+            ..Request::new("prompt.option.number", Kind::Number)
+        })
+    }
+
+    /// Asks for a name to set the option to.
+    fn ask_name_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
+        self.typing_option = Some(name);
+        let value = self.context(doc, &self.values).name(name);
+        Step::Ask(Request {
+            prompt: Message::with("prompt.option.name", vec![name.to_owned(), value]),
+            allow_empty: true,
+            ..Request::new("prompt.option.name", Kind::Path)
+        })
+    }
+
     fn choose_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
         match R::OPTIONS.iter().find(|o| o.name == name).map(|o| o.kind) {
             Some(OptionKind::Toggle(_)) => {
@@ -694,28 +720,9 @@ impl<R: Recipe> RecipeCommand<R> {
                 | OptionKind::Distance { .. }
                 | OptionKind::SignedDistance { .. }
                 | OptionKind::Tolerance,
-            ) => {
-                self.typing_option = Some(name);
-                let value = self.context(doc, &self.values).number(name);
-                Step::Ask(Request {
-                    prompt: Message::with(
-                        "prompt.option.number",
-                        vec![name.to_owned(), value.to_string()],
-                    ),
-                    allow_empty: true,
-                    ..Request::new("prompt.option.number", Kind::Number)
-                })
-            }
+            ) => self.ask_number_option(doc, name),
             Some(OptionKind::Distances(_)) => self.ask_length(doc, name, false),
-            Some(OptionKind::Name(_)) => {
-                self.typing_option = Some(name);
-                let value = self.context(doc, &self.values).name(name);
-                Step::Ask(Request {
-                    prompt: Message::with("prompt.option.name", vec![name.to_owned(), value]),
-                    allow_empty: true,
-                    ..Request::new("prompt.option.name", Kind::Path)
-                })
-            }
+            Some(OptionKind::Name(_)) => self.ask_name_option(doc, name),
             Some(OptionKind::Mode) => {
                 self.mode = Some(name);
                 self.ask(doc)
@@ -729,10 +736,13 @@ impl<R: Recipe> RecipeCommand<R> {
             }
             Some(OptionKind::Undo) => {
                 self.values.pop();
+                self.settings.pop();
                 self.ask(doc)
             }
             Some(OptionKind::Act) => {
+                let settings = self.snapshot(doc);
                 self.values.push(Value::Word(name));
+                self.settings.push(settings);
                 self.ask(doc)
             }
             Some(OptionKind::Last) => match remembered_point(doc, &key(R::NAME, name)) {
@@ -741,7 +751,11 @@ impl<R: Recipe> RecipeCommand<R> {
             },
             Some(OptionKind::LastLine) => {
                 if let Some(line) = remembered_line(doc, &key(R::NAME, name)) {
-                    self.values.extend(line.map(Value::Point));
+                    let settings = self.snapshot(doc);
+                    for point in line {
+                        self.values.push(Value::Point(point));
+                        self.settings.push(settings.clone());
+                    }
                 }
                 self.ask(doc)
             }
