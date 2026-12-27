@@ -115,6 +115,33 @@ fn left_normal(a: Point, b: Point) -> [f64; 2] {
     }
 }
 
+/// The other walls on the same storey that share one of the moved ends, with their new paths.
+fn followers_of(
+    doc: &Document,
+    wall: u64,
+    level: Option<u64>,
+    ends: &[(Point, Point)],
+) -> Vec<(u64, Vec<Point>)> {
+    doc.state()
+        .objects
+        .iter()
+        .filter_map(|object| {
+            let Shape::Opo(opo) = &object.shape else {
+                return None;
+            };
+            if object.id == wall || opo.opo_type != WALL_TYPE || opo.level.map(|l| l.id) != level {
+                return None;
+            }
+            let mut runs = vec![opo.inputs.get(PATH)?.clone()];
+            let moved: usize = ends
+                .iter()
+                .map(|(from, to)| move_corner(&mut runs, *from, *to))
+                .sum();
+            (moved > 0).then(|| (object.id, runs.remove(0)))
+        })
+        .collect()
+}
+
 /// Makes the wall `thickness_mm` thick by changing its core layer, from the face `left` or the right
 /// one, as one undo step. The path moves as `path_shift` says, and the ends of walls joined to it on
 /// the same storey follow. False, and nothing changes, when there is no path, no layer that changes,
@@ -168,25 +195,7 @@ pub fn set_thickness_from_face(
         let last = path.len() - 1;
         ends.push((path[last], new_path[last]));
     }
-    let followers: Vec<(u64, Vec<Point>)> = doc
-        .state()
-        .objects
-        .iter()
-        .filter_map(|object| {
-            let Shape::Opo(opo) = &object.shape else {
-                return None;
-            };
-            if object.id == wall || opo.opo_type != WALL_TYPE || opo.level.map(|l| l.id) != level {
-                return None;
-            }
-            let mut runs = vec![opo.inputs.get(PATH)?.clone()];
-            let moved: usize = ends
-                .iter()
-                .map(|(from, to)| move_corner(&mut runs, *from, *to))
-                .sum();
-            (moved > 0).then(|| (object.id, runs.remove(0)))
-        })
-        .collect();
+    let followers = followers_of(doc, wall, level, &ends);
 
     let mark = doc.undo_mark();
     let before = doc.state().clone();
