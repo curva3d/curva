@@ -39,6 +39,8 @@ pub struct LabelFacts<'a> {
     pub level: &'a str,
     /// Millimetres per model unit.
     pub per_unit: f64,
+    /// The outlines of the holes in the space: courtyards, shafts and cores, not counted in its area.
+    pub holes: &'a [Vec<Point>],
 }
 
 /// The words of a label: its template, with each field replaced. Fields are `name`, `area`,
@@ -46,7 +48,10 @@ pub struct LabelFacts<'a> {
 #[must_use]
 pub fn label_words(template: &str, facts: &LabelFacts) -> String {
     crate::template::fill(template, |field| {
-        let square = square_metres(area(facts.outline) + facts.extra, facts.per_unit);
+        let square = square_metres(
+            area_within(facts.outline, facts.holes) + facts.extra,
+            facts.per_unit,
+        );
         match field {
             "name" => Some(facts.name.to_owned()),
             "area" => Some(m2_text(square)),
@@ -75,6 +80,9 @@ pub const LABEL_OFFSET_KEY: &str = ".curva.va.space.label.offset";
 /// The origin the label had when the space last wrote it, as `x y z`. A label whose origin is
 /// not this was moved by hand, and its offset is taken from where it now is.
 pub const LABEL_AT_KEY: &str = ".curva.va.space.label.at";
+
+/// The prefix of the keys that link a room space to its holes: `.N` is the number of the hole.
+pub const HOLE_KEY: &str = ".curva.va.space.hole";
 
 /// The offset a label keeps from the centre of its outline: the one stored, unless the label was
 /// moved by hand since the space last wrote it, in which case its offset is where it now is.
@@ -256,6 +264,7 @@ impl Document {
                 .cloned()
                 .unwrap_or_default();
             let extra = self.built_extra_of(index, &points);
+            let holes = holes_of(&self.state.objects, &self.state.objects[index].user_text);
             let user_text = &self.state.objects[index].user_text;
             let template = user_text
                 .get(TEMPLATE_KEY)
@@ -270,6 +279,7 @@ impl Document {
                 &LabelFacts {
                     name: &name,
                     outline: &points,
+                    holes: &holes,
                     extra,
                     height,
                     level: &level,
@@ -468,5 +478,79 @@ mod label_point_tests {
             [0.0, 2000.0, 0.0],
         ];
         assert_eq!(label_point(&rect), centre(&rect));
+    }
+}
+
+/// The key a room space's hole is linked by: the label's key with the hole's number.
+#[must_use]
+pub fn hole_key(index: usize) -> String {
+    format!("{HOLE_KEY}.{index}")
+}
+
+/// The outlines of a space's holes, in the order they were linked: the inner outlines of its room,
+/// each a curve the label keeps by id. A hole whose curve is gone is skipped.
+#[must_use]
+pub fn holes_of(
+    objects: &[std::sync::Arc<crate::Object>],
+    user_text: &std::collections::BTreeMap<String, String>,
+) -> Vec<Vec<Point>> {
+    let prefix = format!("{HOLE_KEY}.");
+    let mut linked: Vec<(usize, u64)> = user_text
+        .iter()
+        .filter_map(|(key, value)| {
+            let index = key.strip_prefix(prefix.as_str())?.parse::<usize>().ok()?;
+            Some((index, value.parse::<u64>().ok()?))
+        })
+        .collect();
+    linked.sort_unstable();
+    linked
+        .into_iter()
+        .filter_map(|(_, id)| {
+            objects
+                .iter()
+                .find(|o| o.id == id)?
+                .shape
+                .curve()?
+                .sample()
+                .ok()
+        })
+        .collect()
+}
+
+/// The area inside a space's outline, less the holes in it, in the outline's units squared.
+#[must_use]
+pub fn area_within(outline: &[Point], holes: &[Vec<Point>]) -> f64 {
+    area(outline) - holes.iter().map(|hole| area(hole)).sum::<f64>()
+}
+
+#[cfg(test)]
+mod hole_area_tests {
+    use super::*;
+
+    /// A square of `side` from `at` in both directions, closed.
+    fn square(side: f64, at: f64) -> Vec<Point> {
+        vec![
+            [at, at, 0.0],
+            [at + side, at, 0.0],
+            [at + side, at + side, 0.0],
+            [at, at + side, 0.0],
+        ]
+    }
+
+    #[test]
+    fn a_ten_metre_room_less_its_two_point_four_metre_core_is_94_24_m2_in_metres() {
+        // The core is 2 m inside 200 mm walls each side: 2.4 m square, from 3.8 m.
+        let room = square(10.0, 0.0);
+        let core = square(2.4, 3.8);
+        let area = square_metres(area_within(&room, &[core]), 1000.0);
+        assert!((area - 94.24).abs() < 1e-9, "{area}");
+    }
+
+    #[test]
+    fn a_ten_metre_room_less_its_two_point_four_metre_core_is_94_24_m2_in_millimetres() {
+        let room = square(10000.0, 0.0);
+        let core = square(2400.0, 3800.0);
+        let area = square_metres(area_within(&room, &[core]), 1.0);
+        assert!((area - 94.24).abs() < 1e-9, "{area}");
     }
 }

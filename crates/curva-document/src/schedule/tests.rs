@@ -339,7 +339,11 @@ fn hand_set_widths_and_alignments_survive_an_update_of_the_table() {
     let wall = add_wall(&mut doc, 3000.0);
     let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
     doc.refresh_schedules();
-    doc.set_table_columns(table, &[None, Some(5000.0), None], &[TextAlign::Left, TextAlign::Right, TextAlign::Centre]);
+    doc.set_table_columns(
+        table,
+        &[None, Some(5000.0), None],
+        &[TextAlign::Left, TextAlign::Right, TextAlign::Centre],
+    );
     let columns_of = |doc: &Document| {
         doc.state()
             .objects
@@ -414,7 +418,11 @@ fn a_table_that_carries_on_keeps_the_heading_and_leaves_out_the_rows_above() {
     assert_eq!(carried.lines().next(), all.lines().next());
     assert_eq!(carried.lines().count() + 1, all.lines().count());
     // The totals line sums the whole table, 6 m, on the carried part too.
-    assert!(all.lines().last().is_some_and(|line| line.contains("6.000")));
+    assert!(
+        all.lines()
+            .last()
+            .is_some_and(|line| line.contains("6.000"))
+    );
     assert_eq!(carried.lines().last(), all.lines().last());
     doc.set_table_from(table, 0);
     assert_eq!(content_of(&doc, table), all);
@@ -463,7 +471,12 @@ fn a_columns_width_alignment_and_heading_are_set_by_hand_and_seen_in_its_row() {
     assert_eq!(length.title, "Len");
     let count = columns.iter().find(|c| c.key == "count").expect("count");
     assert_eq!(count.align, TextAlign::Centre);
-    assert!(content_of(&doc, table).lines().next().is_some_and(|heading| heading.contains("Len")));
+    assert!(
+        content_of(&doc, table)
+            .lines()
+            .next()
+            .is_some_and(|heading| heading.contains("Len"))
+    );
     doc.set_table_column_hidden(table, "count", true);
     let hidden = doc.table_columns_of(table);
     let count = hidden.iter().find(|c| c.key == "count").expect("count");
@@ -489,8 +502,16 @@ fn a_second_sheet_carries_on_from_the_last_row_the_first_one_shows_and_follows_i
     // The heading, then the third wall alone, and the totals of the whole table, 6 m.
     let rest = content_of(&doc, second);
     assert_eq!(rest.lines().count(), 3);
-    assert!(rest.lines().nth(1).is_some_and(|line| line.contains("3.000")));
-    assert!(rest.lines().last().is_some_and(|line| line.contains("6.000")));
+    assert!(
+        rest.lines()
+            .nth(1)
+            .is_some_and(|line| line.contains("3.000"))
+    );
+    assert!(
+        rest.lines()
+            .last()
+            .is_some_and(|line| line.contains("6.000"))
+    );
     // The first sheet shows all its rows: nothing is left for the second, which keeps its heading
     // and the totals line.
     doc.set_table_rows(first, 0);
@@ -510,9 +531,17 @@ fn a_name_or_number_typed_into_a_cell_goes_to_its_object_and_the_rest_is_refused
     assert_eq!(doc.set_table_cell(table, 1, 1, "D01"), Ok(()));
     doc.refresh_schedules();
     let shown = content_of(&doc, table);
-    assert!(shown.lines().nth(1).is_some_and(|line| line.starts_with("Party") && line.contains("D01")));
+    assert!(
+        shown
+            .lines()
+            .nth(1)
+            .is_some_and(|line| line.starts_with("Party") && line.contains("D01"))
+    );
     // The length is worked out from the wall, so it is refused with the reason.
-    assert_eq!(doc.set_table_cell(table, 1, 2, "5000"), Err(super::CELL_WORKED_OUT));
+    assert_eq!(
+        doc.set_table_cell(table, 1, 2, "5000"),
+        Err(super::CELL_WORKED_OUT)
+    );
     // The heading and the totals line are not objects.
     assert!(doc.set_table_cell(table, 0, 0, "x").is_err());
     // Two walls of one length, grouped into one line, are several objects: refused.
@@ -522,7 +551,10 @@ fn a_name_or_number_typed_into_a_cell_goes_to_its_object_and_the_rest_is_refused
     let joined = place_table(&mut grouped_doc, "Walls=IfcWall", "walls", "name,length");
     grouped_doc.set_user_text(&[joined], super::GROUP_KEY, "1");
     grouped_doc.refresh_schedules();
-    assert_eq!(grouped_doc.set_table_cell(joined, 1, 0, "x"), Err(super::CELL_JOINED));
+    assert_eq!(
+        grouped_doc.set_table_cell(joined, 1, 0, "x"),
+        Err(super::CELL_JOINED)
+    );
 }
 
 #[test]
@@ -531,8 +563,14 @@ fn a_cell_wraps_at_words_inside_its_column_in_a_millimetre_and_a_metre_model() {
     let mm = |text: &str| 150.0 * text.chars().count() as f64;
     let metres = |text: &str| 0.15 * text.chars().count() as f64;
     let words = ["Party", "wall", "north"];
-    assert_eq!(super::wrap_text("Party wall north", Some(1000.0), &mm), words);
-    assert_eq!(super::wrap_text("Party wall north", Some(1.0), &metres), words);
+    assert_eq!(
+        super::wrap_text("Party wall north", Some(1000.0), &mm),
+        words
+    );
+    assert_eq!(
+        super::wrap_text("Party wall north", Some(1.0), &metres),
+        words
+    );
     // A word wider than the column breaks: 20 characters in 6 give 6, 6, 6 and 2.
     assert_eq!(
         super::wrap_text("Supercalifragilistic", Some(1000.0), &mm),
@@ -549,7 +587,10 @@ fn a_cell_wraps_at_words_inside_its_column_in_a_millimetre_and_a_metre_model() {
             vec!["north".to_owned(), String::new()],
         ]
     );
-    assert_eq!(super::wrap_cells(&row, &[Some(1.0), None], &metres), wrapped);
+    assert_eq!(
+        super::wrap_cells(&row, &[Some(1.0), None], &metres),
+        wrapped
+    );
 }
 
 #[test]
@@ -583,12 +624,12 @@ fn an_areas_table_gives_each_level_its_building_area_and_follows_the_walls() {
         let mut wall = OpoObject::new("IfcWall");
         wall.values
             .insert("unconnected_height".to_owned(), serde_json::json!(3.0));
-        wall.values
-            .insert("layers".to_owned(), serde_json::json!([{ "thickness": 0.3 }]));
-        wall.inputs.insert(
-            PATH.to_owned(),
-            vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0]],
+        wall.values.insert(
+            "layers".to_owned(),
+            serde_json::json!([{ "thickness": 0.3 }]),
         );
+        wall.inputs
+            .insert(PATH.to_owned(), vec![[a[0], a[1], 0.0], [b[0], b[1], 0.0]]);
         let id = doc.add_opo(wall);
         assert!(doc.put_on_level(id, Some(ground)));
         walls.push(id);

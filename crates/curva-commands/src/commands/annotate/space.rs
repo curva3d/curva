@@ -17,7 +17,7 @@ use curva_document::room_spaces::{ROOM_KEY, ROOM_LEVEL_KEY, level_text, point_te
 use curva_document::rooms::{Room, all_rooms, level_walls, room_at};
 use curva_document::spaces::{
     AREA_BUILT, AREA_KEY, DEFAULT_TEMPLATE, HEIGHT_KEY, LEVEL_KEY, LabelFacts, NAME_KEY,
-    OUTLINE_KEY, TEMPLATE_KEY, centre, label_words,
+    OUTLINE_KEY, TEMPLATE_KEY, centre, hole_key, label_words,
 };
 use curva_kernel::{Curve, Point};
 
@@ -54,6 +54,8 @@ enum Found {
     Room {
         /// Its outline, closed.
         outline: Vec<Point>,
+        /// The inner outlines of its room: courtyards, shafts and cores, not in its area.
+        holes: Vec<Vec<Point>>,
         /// A point inside it, where the space is kept.
         at: Point,
     },
@@ -144,10 +146,19 @@ impl Recipe for Space {
         };
         let found = match cx.name(WAY_OPTION).as_str() {
             POINT => rooms_at(cx, look.level)?,
-            ALL => all_rooms(&level_walls(cx.doc, look.level))
-                .into_iter()
-                .map(|(at, outline)| Found::Room { outline, at })
-                .collect(),
+            ALL => {
+                let walls = level_walls(cx.doc, look.level);
+                all_rooms(&walls)
+                    .into_iter()
+                    .map(|(at, outline)| {
+                        let holes = match room_at(&walls, &[], at) {
+                            Some(Room::Closed { holes, .. }) => holes,
+                            _ => Vec::new(),
+                        };
+                        Found::Room { outline, holes, at }
+                    })
+                    .collect()
+            }
             _ => drawn_outlines(cx)?,
         };
         Ok(spaces(cx, &look, &found))
@@ -177,12 +188,12 @@ fn rooms_at(cx: &Context<'_>, level: Option<u64>) -> Result<Vec<Found>, Message>
     let walls = level_walls(cx.doc, level);
     let mut found: Vec<Found> = Vec::new();
     for at in run_points(cx) {
-        if let Some(Room::Closed { outline, .. }) = room_at(&walls, &[], at)
+        if let Some(Room::Closed { outline, holes }) = room_at(&walls, &[], at)
             && !found
                 .iter()
                 .any(|f| matches!(f, Found::Room { outline: o, .. } if *o == outline))
         {
-            found.push(Found::Room { outline, at });
+            found.push(Found::Room { outline, holes, at });
         }
     }
     if found.is_empty() {
@@ -219,7 +230,7 @@ fn outline_of(item: &Found) -> &[Point] {
 }
 
 /// The label of a space: its words, set at the centre of its outline.
-fn label(cx: &Context<'_>, look: &Look, outline: &[Point]) -> Text {
+fn label(cx: &Context<'_>, look: &Look, outline: &[Point], holes: &[Vec<Point>]) -> Text {
     let [x, y] = look.plane;
     Text {
         content: label_words(
@@ -231,6 +242,7 @@ fn label(cx: &Context<'_>, look: &Look, outline: &[Point]) -> Text {
                 height: Some(look.height),
                 level: &look.level_name,
                 per_unit: look.per_unit,
+                holes,
             },
         ),
         origin: curva_document::spaces::label_point(outline),
@@ -303,12 +315,27 @@ fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
                 Some(made.add.len() - 1)
             }
         };
+        // The holes of a room are curves of their own, linked to the label by their number.
+        let holes: &[Vec<Point>] = match item {
+            Found::Room { holes, .. } => holes.as_slice(),
+            Found::Drawn { .. } => &[],
+        };
+        let mut hole_ats = Vec::new();
+        for hole in holes {
+            if let Ok(curve) = Curve::polyline(hole.clone(), true) {
+                made.add.push(Shape::Curve(curve));
+                hole_ats.push(made.add.len() - 1);
+            }
+        }
         let label_at = made.add.len();
         made.add.push(Shape::Annotation(Annotation::Text(label(
-            cx, look, outline,
+            cx, look, outline, holes,
         ))));
         if let (Found::Room { .. }, Some(curve_at)) = (item, outline_at) {
             joins.push((label_at, OUTLINE_KEY.to_owned(), curve_at));
+        }
+        for (n, curve_at) in hole_ats.into_iter().enumerate() {
+            joins.push((label_at, hole_key(n), curve_at));
         }
         links.push((label_at, link_pairs(look, item)));
         made.add.extend(hatch(look, outline));
@@ -858,5 +885,72 @@ mod tests {
         doc.undo();
         let object = doc.state().objects.iter().find(|o| o.id == label).unwrap();
         assert!(!object.user_text.contains_key(ROOM_OPEN_KEY));
+    }
+}
+
+#[cfg(test)]
+mod hole_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::spaces::{area, area_within, hole_key, holes_of, m2_text, square_metres};
+
+    /// A 6 by 4 m box of walls, with a core of walls inside it, 2 m by 2 m.
+    fn box_with_core(doc: &mut Document) {
+        for line in [
+            ["0,0", "6000,0"],
+            ["6000,0", "6000,4000"],
+            ["6000,4000", "0,4000"],
+            ["0,4000", "0,0"],
+            ["2000,1000", "4000,1000"],
+            ["4000,1000", "4000,3000"],
+            ["4000,3000", "2000,3000"],
+            ["2000,3000", "2000,1000"],
+        ] {
+            run(doc, &["wall", line[0], line[1], ""]);
+        }
+    }
+
+    #[test]
+    fn a_room_round_a_core_keeps_the_core_out_of_its_area() {
+        let mut doc = Document::default();
+        box_with_core(&mut doc);
+        run(&mut doc, &["Space", "Point", "1000,2000"]);
+        let label = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| {
+                o.user_text
+                    .contains_key(curva_document::room_spaces::ROOM_KEY)
+            })
+            .expect("a room label");
+        assert!(
+            label.user_text.contains_key(&hole_key(0)),
+            "the core is linked as a hole"
+        );
+        let holes = holes_of(&doc.state().objects, &label.user_text);
+        assert_eq!(holes.len(), 1, "{holes:?}");
+        let outline: Vec<[f64; 3]> = {
+            let id: u64 = label.user_text[curva_document::spaces::OUTLINE_KEY]
+                .parse()
+                .unwrap();
+            doc.state()
+                .objects
+                .iter()
+                .find(|o| o.id == id)
+                .and_then(|o| o.shape.curve())
+                .and_then(|c| c.sample().ok())
+                .expect("the outline curve")
+        };
+        let per_unit = doc.state().unit.millimetres();
+        let want = square_metres(area_within(&outline, &holes), per_unit);
+        assert!(want < square_metres(area(&outline), per_unit));
+        let content = match &label.shape {
+            curva_document::Shape::Annotation(curva_document::annotation::Annotation::Text(t)) => {
+                t.content.clone()
+            }
+            _ => panic!("a label is a text"),
+        };
+        assert!(content.contains(&m2_text(want)), "{content} vs {want}");
     }
 }
