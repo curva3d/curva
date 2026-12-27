@@ -1,0 +1,181 @@
+//! Followers: the slabs and roofs whose outline is their walls' outline. When a change moves,
+//! re-thicknesses, re-types, re-heights or deletes walls, each follower made from them takes its new
+//! outline inside that same undo step. The document calls [`update`] once per change, through its
+//! follower hook. A follower whose walls no longer close keeps its last outline, and one line on the
+//! command bar says so, once for the change.
+
+use crate::roofs::ROOF_TYPE;
+use crate::slab_walls::{outline_for_record, record_of};
+use crate::slabs::SLAB_TYPE;
+use curva_document::Document;
+use curva_document::Shape;
+use curva_document::follows_walls::FollowsWalls;
+use curva_document::opo::BOUNDARY;
+use curva_kernel::Point;
+
+/// The kinds of follower, by OPO type: a slab or a roof made from walls.
+const KINDS: &[&str] = &[SLAB_TYPE, ROOF_TYPE];
+
+/// The follower hook: updates each follower whose walls the change touched, and says whether any
+/// outline changed. Its outlines are set without a record of their own, so they are one step with
+/// the change that moved their walls.
+pub fn update(doc: &mut Document, touched: &[u64]) -> bool {
+    // Spaces first: a slab from a space is worked out from its space's new boundary.
+    let spaces = crate::slab_spaces::update(doc, touched);
+    let followers: Vec<(u64, FollowsWalls)> = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|object| match &object.shape {
+            Shape::Opo(opo) if KINDS.contains(&opo.opo_type.as_str()) => {
+                record_of(&opo.values).map(|record| (object.id, record))
+            }
+            _ => None,
+        })
+        .filter(|(_, record)| record.walls.iter().any(|wall| touched.contains(wall)))
+        .collect();
+    let mut changed = false;
+    let mut gap = None;
+    for (id, record) in followers {
+        match outline_for_record(doc, &record) {
+            Ok(loops) => {
+                if let Some(outline) = loops.into_iter().next() {
+                    set_boundary(doc, id, outline);
+                    changed = true;
+                }
+            }
+            Err(message) => gap = gap.or(Some(message)),
+        }
+    }
+    if let Some(message) = gap {
+        curva_document::log_file::say("ui.followers_gap", Vec::new(), &message);
+    }
+    changed || spaces
+}
+
+/// Puts `outline` on a follower without recording a step: the change that called the hook is the
+/// step, and an undo of it restores the follower too.
+fn set_boundary(doc: &mut Document, id: u64, outline: Vec<Point>) {
+    let Some(mut object) = doc.opo_object(id).cloned() else {
+        return;
+    };
+    object.inputs.insert(BOUNDARY.to_owned(), outline);
+    doc.replace_shape(id, Shape::Opo(object));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::slab_walls::{FOLLOWS, record_value};
+    use crate::walls::WALL_TYPE;
+    use curva_document::floor_area::Measure;
+    use curva_document::opo::{OpoObject, PATH};
+    use serde_json::json;
+
+    /// A wall of `thickness_m` metres, from `a` to `b`, in millimetres.
+    fn wall(a: Point, b: Point, thickness_m: f64) -> OpoObject {
+        let mut object = OpoObject::new(WALL_TYPE).with_input(PATH, vec![a, b]);
+        let mut values = serde_json::Map::new();
+        values.insert("layers".into(), json!([{ "thickness": thickness_m }]));
+        values.insert("unconnected_height".into(), json!(3.0));
+        object.values = values;
+        object
+    }
+
+    /// A follower of `record`, with the outline it has now.
+    fn follower(kind: &str, record: &FollowsWalls, outline: Vec<Point>) -> OpoObject {
+        let mut object = OpoObject::new(kind).with_input(BOUNDARY, outline);
+        object
+            .values
+            .insert(FOLLOWS.to_owned(), record_value(record));
+        object
+    }
+
+    /// An 8000 by 6000 mm house of four 300 mm walls, with a slab and a roof (500 mm overhang)
+    /// following them. Returns the document, the walls, the slab and the roof.
+    fn house() -> (Document, Vec<u64>, u64, u64) {
+        curva_document::set_follower_hook(update);
+        let mut doc = Document::default();
+        let p = |x: f64, y: f64| [x, y, 0.0];
+        let corners = [
+            (p(0.0, 0.0), p(8000.0, 0.0)),
+            (p(8000.0, 0.0), p(8000.0, 6000.0)),
+            (p(8000.0, 6000.0), p(0.0, 6000.0)),
+            (p(0.0, 6000.0), p(0.0, 0.0)),
+        ];
+        let walls: Vec<u64> = corners
+            .into_iter()
+            .map(|(a, b)| doc.add_opo(wall(a, b, 0.3)))
+            .collect();
+        let slab_record = FollowsWalls {
+            walls: walls.clone(),
+            measure: Measure::Outer,
+            offset: 0.0,
+        };
+        let roof_record = FollowsWalls {
+            walls: walls.clone(),
+            measure: Measure::Outer,
+            offset: 500.0,
+        };
+        let slab_outline =
+            outline_for_record(&doc, &slab_record).expect("the walls close")[0].clone();
+        let roof_outline =
+            outline_for_record(&doc, &roof_record).expect("the walls close")[0].clone();
+        let slab = doc.add_opo(follower(SLAB_TYPE, &slab_record, slab_outline));
+        let roof = doc.add_opo(follower(ROOF_TYPE, &roof_record, roof_outline));
+        (doc, walls, slab, roof)
+    }
+
+    fn extent(doc: &Document, id: u64) -> (f64, f64) {
+        let outline = doc
+            .opo_object(id)
+            .and_then(|o| o.inputs.get(BOUNDARY))
+            .expect("an outline");
+        let xs = outline.iter().map(|p| p[0]);
+        let max = xs.clone().fold(f64::MIN, f64::max);
+        let min = xs.fold(f64::MAX, f64::min);
+        (min, max)
+    }
+
+    #[test]
+    fn a_wall_thicker_by_100_mm_widens_its_slab_and_roof_together_and_one_undo_puts_both_back() {
+        let (mut doc, walls, slab, roof) = house();
+        let (slab_before, roof_before) = (extent(&doc, slab), extent(&doc, roof));
+        // The east wall grows from 300 to 400 mm: its outer face moves out by 50 mm.
+        doc.edit_opo(walls[1], |object| {
+            object
+                .values
+                .insert("layers".into(), json!([{ "thickness": 0.4 }]));
+        });
+        let (slab_after, roof_after) = (extent(&doc, slab), extent(&doc, roof));
+        assert!(
+            (slab_after.1 - slab_before.1 - 50.0).abs() < 1e-6,
+            "slab {slab_after:?}"
+        );
+        assert!(
+            (roof_after.1 - roof_before.1 - 50.0).abs() < 1e-6,
+            "roof {roof_after:?}"
+        );
+        assert!(doc.undo(), "the change is one undo step");
+        assert_eq!(extent(&doc, slab), slab_before);
+        assert_eq!(extent(&doc, roof), roof_before);
+    }
+
+    #[test]
+    #[ignore = "waiting for check/wall-day-review: a moved wall lengthens its neighbours there"]
+    fn moving_a_wall_moves_its_slab_and_roof_and_one_undo_puts_both_back() {
+        let (mut doc, walls, slab, roof) = house();
+        let (slab_before, roof_before) = (extent(&doc, slab), extent(&doc, roof));
+        // The east wall moves 500 mm east; with its neighbours lengthened, the outer face moves too.
+        doc.edit_opo(walls[1], |object| {
+            for point in object.inputs.get_mut(PATH).into_iter().flatten() {
+                point[0] += 500.0;
+            }
+        });
+        assert!((extent(&doc, slab).1 - slab_before.1 - 500.0).abs() < 1e-6);
+        assert!((extent(&doc, roof).1 - roof_before.1 - 500.0).abs() < 1e-6);
+        assert!(doc.undo());
+        assert_eq!(extent(&doc, slab), slab_before);
+        assert_eq!(extent(&doc, roof), roof_before);
+    }
+}

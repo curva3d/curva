@@ -43,7 +43,11 @@ pub(crate) fn move_corner(doc: &mut Document, id: u64, from: Point, to: Point) -
     if !is_slab || from == to {
         return false;
     }
-    doc.edit_opo(id, |slab| *slab = moved(slab, from, to));
+    doc.edit_opo(id, |slab| {
+        *slab = moved(slab, from, to);
+        // Editing the outline by hand ends the link to the walls.
+        slab.values.remove(curva_architecture::slab_walls::FOLLOWS);
+    });
     true
 }
 

@@ -67,6 +67,23 @@ pub fn values(reference: &str, offset: f64) -> Values {
     values
 }
 
+/// A slab's settings for one structural concrete layer `thickness` metres thick, with its
+/// `reference` face `offset` millimetres from the height it is drawn on: a slab with no finishes.
+#[must_use]
+pub fn bare_concrete(reference: &str, offset: f64, thickness: f64) -> Values {
+    let mut values = values(reference, offset);
+    values.insert(
+        "layers".to_owned(),
+        json!([{
+            "material": "reinforced_concrete",
+            "thickness": thickness,
+            "function": "structure",
+            "core": true
+        }]),
+    );
+    values
+}
+
 /// OPO's slab for this outline, these holes and these settings.
 fn evaluate(
     outline: &[Point],

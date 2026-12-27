@@ -500,7 +500,7 @@ fn placed_plans(
         placed_plans_kept(&mut plan_keeper(state), state, objects, cut, in_frame)
     } else {
         let shown_level = plan::shown_level(&state.levels, cut);
-        plan::placed_sheet(state, shown_level, objects, in_frame)
+        plan::placed_sheet_cut(state, shown_level, Some(cut), objects, in_frame)
     }
 }
 
@@ -764,6 +764,7 @@ mod tests {
             .filter_map(|mark| match mark {
                 Mark::Line { source, .. } => *source,
                 Mark::Fill { .. } => None,
+                Mark::Text { .. } => None,
             })
             .collect()
     }

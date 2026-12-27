@@ -45,9 +45,12 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         ) {
             doc.remember(&key(R::NAME, name), *n);
         }
+        let settings = self.snapshot(doc);
         self.values.push(value);
+        self.settings.push(settings);
         if !self.recipe.accepts(&self.context(doc, &self.values)) {
             self.values.pop();
+            self.settings.pop();
             return self.ask(doc);
         }
         if let Err(message) = self.recipe.check(&self.context(doc, &self.values)) {
@@ -120,5 +123,18 @@ impl<R: Recipe> Command for RecipeCommand<R> {
             .iter()
             .filter_map(|shape| shape.body().cloned())
             .collect()
+    }
+}
+
+impl<R: Recipe> RecipeCommand<R> {
+    /// Asks for the number of option `name` again, with the reason it was refused as the prompt.
+    pub(super) fn ask_again(&mut self, name: &'static str, refusal: Message) -> Step {
+        self.typing_option = Some(name);
+        let key = refusal.key;
+        Step::Ask(Request {
+            prompt: refusal,
+            allow_empty: true,
+            ..Request::new(key, Kind::Number)
+        })
     }
 }
