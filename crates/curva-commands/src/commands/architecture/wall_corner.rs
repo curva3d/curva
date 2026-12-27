@@ -381,11 +381,21 @@ mod tests {
     #[test]
     fn trim_and_extend_show_a_preview_and_change_nothing_until_the_second_pick() {
         for command in ["walltrim", "wallextendto"] {
-            let (mut doc, across, _) = crossing();
+            let (mut doc, across, _) = if command == "walltrim" {
+                crossing()
+            } else {
+                short_of_the_boundary()
+            };
             let before = path_of(&doc, across);
             let mut processor = crate::Processor::default();
             processor.submit(&mut doc, command);
-            processor.click(&mut doc, [500.0, 0.0, 0.0]);
+            // The end nearer the boundary: a trim takes the part picked, an extend the end picked.
+            let first = if command == "walltrim" {
+                [500.0, 0.0, 0.0]
+            } else {
+                [1400.0, 0.0, 0.0]
+            };
+            processor.click(&mut doc, first);
             let shown = processor.preview(&doc, Some([2000.0, 500.0, 0.0]), "");
             assert!(!shown.is_empty(), "{command} shows no preview");
             assert_eq!(
@@ -394,6 +404,47 @@ mod tests {
                 "{command} changed the wall early"
             );
         }
+    }
+
+    /// A wall from the origin that stops at x = 1500, with a wall across at x = 2000 for it to reach.
+    fn short_of_the_boundary() -> (Document, u64, u64) {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "1500,0", ""]);
+        run(&mut doc, &["wall", "2000,-1000", "2000,1000", ""]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        (doc, ids[0], ids[1])
+    }
+
+    #[test]
+    fn extending_to_where_the_wall_already_ends_refuses_and_shows_no_preview() {
+        let (mut doc, across, _) = crossing();
+        let before = path_of(&doc, across);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "wallextendto");
+        processor.click(&mut doc, [500.0, 0.0, 0.0]);
+        let shown = processor.preview(&doc, Some([4000.0, 500.0, 0.0]), "");
+        assert!(shown.is_empty(), "a refused extend showed a preview");
+        processor.click(&mut doc, [4000.0, 500.0, 0.0]);
+        assert_eq!(
+            path_of(&doc, across),
+            before,
+            "a refused extend changed the wall"
+        );
+    }
+
+    #[test]
+    fn a_click_on_a_walls_body_at_any_height_picks_it_at_its_path() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+        let wall = doc.state().objects[0].id;
+        let half = 115.0;
+        let on = crate::commands::wall_point_at(&doc, [2000.0, -half, 2000.0], 50.0)
+            .expect("the wall, clicked on its face at 2 m height");
+        assert!(near(on, 2000.0, 0.0), "{on:?}");
+        assert!(
+            crate::commands::wall_point_at(&doc, [2000.0, -half - 60.0, 2000.0], 50.0).is_none(),
+            "a click 60 mm outside the face picked the wall"
+        );
     }
 
     #[test]
