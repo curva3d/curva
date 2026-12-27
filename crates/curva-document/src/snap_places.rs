@@ -69,8 +69,9 @@ fn along_path(path: &[Point], places: &mut SnapPlaces) {
     }
 }
 
-/// An opening in its wall: jambs at each side, the centre, and the sill under the centre. The
-/// width is the nominal width in millimetres, converted to model units by `unit`.
+/// An opening in its wall: jambs at each side, the centre, and the sill under the centre. Its
+/// stored sizes are in metres, as the openings keep them; they are converted to model units by
+/// `unit`, millimetres per model unit.
 fn opening(object: &OpoObject, host: Host, wall: &OpoObject, unit: f64, places: &mut SnapPlaces) {
     let Some(path) = wall.inputs.get(PATH).filter(|p| p.len() >= 2) else {
         return;
@@ -79,7 +80,7 @@ fn opening(object: &OpoObject, host: Host, wall: &OpoObject, unit: f64, places: 
         .values
         .get("nominal_width")
         .and_then(|v| v.as_f64())
-        .unwrap_or(DEFAULT_WIDTH_MM);
+        .map_or(DEFAULT_WIDTH_MM, |metres| metres * 1000.0);
     let half = width_mm / unit / 2.0;
     for distance in [host.distance - half, host.distance + half] {
         if let Some(at) = point_along(path, distance) {
@@ -92,7 +93,7 @@ fn opening(object: &OpoObject, host: Host, wall: &OpoObject, unit: f64, places: 
             .values
             .get("sill_height")
             .and_then(|v| v.as_f64())
-            .unwrap_or(0.0);
+            .map_or(0.0, |metres| metres * 1000.0);
         let sill = [centre[0], centre[1], centre[2] + sill_mm / unit];
         places.points.push((PlaceKind::End, sill));
     }
@@ -212,6 +213,37 @@ mod tests {
             places
                 .points
                 .contains(&(PlaceKind::Centre, [2000.0, 0.0, 0.0]))
+        );
+    }
+
+    /// Sizes are stored in metres: a 0.8 m door with a 1.1 m sill, centred at 2000, has its jambs
+    /// at 1600 and 2400 and its sill 1100 above the centre.
+    #[test]
+    fn an_opening_reads_its_sizes_in_metres() {
+        let (mut doc, wall) = wall_doc(vec![[0.0; 3], [5000.0, 0.0, 0.0]]);
+        let door = doc.add_opo(
+            OpoObject {
+                host: Some(Host::new(wall, 2000.0)),
+                ..OpoObject::new("door-single-swing")
+            }
+            .with_value("nominal_width", serde_json::json!(0.8))
+            .with_value("sill_height", serde_json::json!(1.1)),
+        );
+        let places = snap_places(doc.state(), door, 1.0);
+        assert!(
+            places
+                .points
+                .contains(&(PlaceKind::End, [1600.0, 0.0, 0.0]))
+        );
+        assert!(
+            places
+                .points
+                .contains(&(PlaceKind::End, [2400.0, 0.0, 0.0]))
+        );
+        assert!(
+            places
+                .points
+                .contains(&(PlaceKind::End, [2000.0, 0.0, 1100.0]))
         );
     }
 
