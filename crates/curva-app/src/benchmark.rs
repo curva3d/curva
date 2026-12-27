@@ -1020,6 +1020,7 @@ mod tests {
             .map(|mark| match mark {
                 Mark::Line { source, .. }
                 | Mark::Fill { source, .. }
+                | Mark::Hatch { source, .. }
                 | Mark::Text { source, .. } => *source,
             })
             .collect();
