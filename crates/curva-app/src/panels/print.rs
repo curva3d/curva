@@ -178,6 +178,12 @@ impl Curva {
             ui.label(say("error.print_no_layouts"));
             return;
         }
+        // The sheets that print differently since they were last printed or exported.
+        let changed_sheets: Vec<u64> = layouts
+            .iter()
+            .map(|(id, _)| *id)
+            .filter(|id| self.doc.changed_since_print(*id))
+            .collect();
         let panel = &mut self.print_panel;
         let chosen = panel
             .chosen
@@ -194,6 +200,11 @@ impl Curva {
             ui_checks::note_spot(ui.ctx(), ("print", "none"), none.rect);
             if none.clicked() {
                 chosen.clear();
+            }
+            let changed = ui.button(say("ui.print.changed"));
+            ui_checks::note_spot(ui.ctx(), ("print", "changed"), changed.rect);
+            if changed.clicked() {
+                *chosen = changed_sheets.clone();
             }
         });
         layout_ticks(ui, chosen, &layouts);

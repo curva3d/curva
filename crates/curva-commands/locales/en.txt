@@ -1494,6 +1494,7 @@ ui.notes.hint = Notes about this model, kept with the file
 ui.print.layouts = Layouts to print
 ui.print.all = All
 ui.print.none = None
+ui.print.changed = Changed since last print
 ui.print.display = Display colours
 ui.print.black = Black
 ui.print.printer = Printer

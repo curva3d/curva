@@ -258,3 +258,77 @@ mod field_tests {
         assert_eq!(doc.set_field_on_sheets(&[999], "Status", "Issued"), 0);
     }
 }
+
+/// The layout user text holding the fingerprint a sheet had when it was last printed or exported.
+pub const PRINTED: &str = "PrintedFingerprint";
+
+/// A stable 64-bit hash of a text (FNV-1a), the same in every build.
+fn fnv1a(text: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+impl Document {
+    /// A fingerprint of what a sheet prints: its own record, without the fingerprint it was last printed with.
+    #[must_use]
+    pub fn sheet_fingerprint(&self, id: u64) -> Option<String> {
+        let mut layout = self.layout(id)?.clone();
+        layout.user_text.remove(PRINTED);
+        serde_json::to_string(&layout).ok().map(|text| fnv1a(&text))
+    }
+
+    /// Whether a sheet differs from when it was last printed or exported. One never printed counts as changed.
+    #[must_use]
+    pub fn changed_since_print(&self, id: u64) -> bool {
+        let Some(now) = self.sheet_fingerprint(id) else {
+            return false;
+        };
+        self.layout(id)
+            .and_then(|layout| layout.user_text.get(PRINTED))
+            .is_none_or(|was| *was != now)
+    }
+
+    /// Records that the chosen sheets are printed as they are now.
+    pub fn mark_printed(&mut self, ids: &[u64]) {
+        for id in ids {
+            if let Some(now) = self.sheet_fingerprint(*id) {
+                self.set_layout_text(*id, PRINTED, &now);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod print_tests {
+    use crate::Document;
+    use crate::layouts::paper_size;
+
+    #[test]
+    fn a_sheet_is_changed_until_it_is_printed_and_again_after_an_edit() {
+        let mut doc = Document::default();
+        let id = doc.add_layout(String::new(), paper_size("A3").unwrap(), true);
+        assert!(
+            doc.changed_since_print(id),
+            "never printed counts as changed"
+        );
+        doc.mark_printed(&[id]);
+        assert!(!doc.changed_since_print(id));
+        doc.set_layout_text(id, "Title", "Ground floor plan");
+        assert!(doc.changed_since_print(id));
+        doc.mark_printed(&[id]);
+        assert!(!doc.changed_since_print(id));
+    }
+
+    #[test]
+    fn recording_the_print_does_not_itself_count_as_a_change() {
+        let mut doc = Document::default();
+        let id = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+        doc.mark_printed(&[id]);
+        doc.mark_printed(&[id]);
+        assert!(!doc.changed_since_print(id));
+    }
+}
