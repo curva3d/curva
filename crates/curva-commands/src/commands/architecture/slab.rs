@@ -98,25 +98,31 @@ impl Recipe for Slab {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut side: Option<Curve> = None;
-        let floors = if cx.mode == Some(CURVES) {
-            picked(cx)?
+        // Each floor is paired with the answer whose options it takes; a picked curve has none and
+        // takes the options as they stand.
+        let (floors, answers) = if cx.mode == Some(CURVES) {
+            let floors = picked(cx)?;
+            let answers = vec![None; floors.len()];
+            (floors, answers)
         } else {
             let open = matches!(cx.values.last(), Some(value) if *value != Value::Empty);
-            let outlines = outlines(cx.values);
-            let count = outlines.len();
+            let runs = outline_runs(cx.values);
+            let count = runs.len();
             let mut floors = Vec::new();
-            for (i, outline) in outlines.into_iter().enumerate() {
+            let mut answers = Vec::new();
+            for (i, (answer, outline)) in runs.into_iter().enumerate() {
                 if outline.len() >= 3 {
                     floors.push(Floor {
                         outline,
                         holes: Vec::new(),
                     });
+                    answers.push(Some(answer));
                 } else if cx.previewing && open && i + 1 == count {
                     // Too few corners for a slab: the preview shows the side drawn so far.
                     side = Curve::polyline(outline, false).ok();
                 }
             }
-            floors
+            (floors, answers)
         };
         let mut add: Vec<Shape> = side.map(Shape::Curve).into_iter().collect();
         if floors.is_empty() {
@@ -138,8 +144,10 @@ impl Recipe for Slab {
             points.for_each(|p| p[2] = level.elevation);
         }
         let unit = cx.doc.state().unit.millimetres();
-        let values = settings(cx, unit);
-        for floor in &floors {
+        for (floor, answer) in floors.iter().zip(answers) {
+            // The slab takes the options it was drawn with, so a later change leaves it as it was.
+            let at = answer.map(|i| cx.at_answer(i));
+            let values = settings(at.as_ref().unwrap_or(cx), unit);
             let solids = slabs::solids(&floor.outline, &floor.holes, &values, unit)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
             if cx.previewing {
@@ -214,24 +222,26 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
     Ok(floors)
 }
 
-/// The outlines drawn so far: the corners between one Enter and the next, the open one last. An
-/// Enter with no corners closes nothing.
-fn outlines(values: &[Value]) -> Vec<Vec<Point>> {
-    let mut outlines = Vec::new();
-    let mut run = Vec::new();
-    for value in values {
+/// The outlines of the corners given, each with the answer of its last corner, which is the answer
+/// whose options it takes. An Enter closes an outline.
+fn outline_runs(values: &[Value]) -> Vec<(usize, Vec<Point>)> {
+    let mut runs = Vec::new();
+    let mut run: Vec<Point> = Vec::new();
+    let mut last = 0;
+    for (i, value) in values.iter().enumerate() {
         if *value == Value::Empty {
             if !run.is_empty() {
-                outlines.push(std::mem::take(&mut run));
+                runs.push((last, std::mem::take(&mut run)));
             }
         } else if let Some(p) = value.point() {
             run.push(p);
+            last = i;
         }
     }
     if !run.is_empty() {
-        outlines.push(run);
+        runs.push((last, run));
     }
-    outlines
+    runs
 }
 
 /// The corners since the last Enter, which closed the outline before them.
@@ -355,6 +365,32 @@ mod tests {
         );
         assert!(!processor.is_running());
         assert_eq!(slabs(&doc).len(), 2, "one slab for each outline");
+    }
+
+    #[test]
+    fn a_slab_keeps_the_offset_it_was_drawn_with_when_a_later_offset_is_typed() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "slab",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+                "Offset",
+                "300",
+                "10000,0",
+                "12000,0",
+                "12000,2000",
+                "10000,2000",
+                "",
+            ],
+        );
+        let made = slabs(&doc);
+        assert_eq!(made.len(), 2);
+        assert_ne!(made[0].values, made[1].values, "each keeps its own offset");
     }
 
     #[test]
