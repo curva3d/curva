@@ -229,16 +229,21 @@ fn mark(at: [f64; 2], round: bool) -> Vec<[f64; 2]> {
 pub struct Gumball {
     /// Where its handles start.
     pub centre: Point,
-    /// The lowest and highest corners of the box around the selection, which the scale squares
-    /// sit on, one per axis on its negative side, as in Rhino 8 (#693); `None` shows no squares.
+    /// The lowest and highest offsets from the centre, along each of [`Self::axes`], of the box
+    /// around the selection, which the scale squares sit on, one per axis on its negative side,
+    /// as in Rhino 8 (#693); `None` shows no squares.
     pub extent: Option<(Point, Point)>,
+    /// The frame the handles, box and typed values follow: one unit vector per axis. World axes
+    /// unless the gumball is aligned to a construction plane or an object (`GumballAlignment`).
+    pub axes: [Point; 3],
 }
 
 impl Gumball {
     /// How many model units one pixel covers at the gumball, so its size stays the same on screen.
     fn units_per_pixel(&self, camera: &Camera, size: [f64; 2]) -> Option<f64> {
         let at = camera.project(self.centre, size)?;
-        let pixels = AXES
+        let pixels = self
+            .axes
             .iter()
             .filter_map(|axis| camera.project(plus(self.centre, *axis, 1.0), size))
             .map(|p| (p[0] - at[0]).hypot(p[1] - at[1]))
@@ -258,7 +263,7 @@ impl Gumball {
         };
         let length = ARROW_PIXELS * unit;
         let mut found = Vec::new();
-        for (index, axis) in AXES.iter().enumerate() {
+        for (index, axis) in self.axes.iter().enumerate() {
             let along = |part: f64| camera.project(plus(self.centre, *axis, length * part), size);
             // An axis pointing nearly at the viewer is too short to hold its handles.
             let seen = along(1.0).is_some_and(|tip| {
@@ -274,7 +279,7 @@ impl Gumball {
             if seen && let Some(square) = square.and_then(|p| camera.project(p, size)) {
                 found.push((Handle::Scale(index), mark(square, false)));
             }
-            let (u, v) = (AXES[(index + 1) % 3], AXES[(index + 2) % 3]);
+            let (u, v) = (self.axes[(index + 1) % 3], self.axes[(index + 2) % 3]);
             // A quarter of a circle, from one of the other axes to the next.
             let radius = ARC_PIXELS * unit;
             let run: Option<Vec<[f64; 2]>> = (0..=ARC_STEPS)
@@ -316,8 +321,8 @@ impl Gumball {
     pub fn square_point(&self, camera: &Camera, size: [f64; 2], index: usize) -> Option<Point> {
         let (low, _) = self.extent?;
         let shortest = 3.0 * MARK_PIXELS * self.units_per_pixel(camera, size)?;
-        let back = (self.centre[index] - low[index]).max(shortest);
-        Some(plus(self.centre, AXES[index], -back))
+        let back = (-low[index]).max(shortest);
+        Some(plus(self.centre, self.axes[index], -back))
     }
 
     /// The dotted line from the centre to each scale square, on screen, for each axis in order.
@@ -390,7 +395,7 @@ impl Gumball {
         let at = camera.project(self.centre, size)?;
         // How far a drag goes along an axis, in model units.
         let along_axis = |index: usize| -> Option<f64> {
-            let axis = AXES[index];
+            let axis = self.axes[index];
             let tip = camera.project(plus(self.centre, axis, 1.0), size)?;
             let per_unit = [tip[0] - at[0], tip[1] - at[1]];
             let square = per_unit[0] * per_unit[0] + per_unit[1] * per_unit[1];
@@ -402,11 +407,11 @@ impl Gumball {
         match handle {
             Handle::Move(index) => Some(GumballChange::Move(plus(
                 [0.0; 3],
-                AXES[index],
+                self.axes[index],
                 along_axis(index)?,
             ))),
             Handle::Extrude(index) => Some(GumballChange::Extrude {
-                axis: AXES[index],
+                axis: self.axes[index],
                 distance: along_axis(index)?,
             }),
             Handle::Turn(index) => Some(self.turn_change(camera, at, index, [from, to], turn_step)),
@@ -418,9 +423,9 @@ impl Gumball {
                 };
                 let plane = CPlane {
                     origin: self.centre,
-                    x: AXES[(index + 1) % 3],
-                    y: AXES[(index + 2) % 3],
-                    normal: AXES[index],
+                    x: self.axes[(index + 1) % 3],
+                    y: self.axes[(index + 2) % 3],
+                    normal: self.axes[index],
                 };
                 let start = camera.plane_point(from, size, &plane)?;
                 let end = camera.plane_point(to, size, &plane)?;
@@ -441,7 +446,7 @@ impl Gumball {
         let angle_at = |p: [f64; 2]| (p[1] - at[1]).atan2(p[0] - at[0]);
         // Screen Y points down, so an increasing screen angle looks clockwise.
         let looks_counterclockwise = angle_at(from) - angle_at(to);
-        let axis = AXES[index];
+        let axis = self.axes[index];
         let facing_viewer = dot(axis, camera.forward()) < 0.0;
         let angle = if facing_viewer {
             looks_counterclockwise
@@ -466,7 +471,7 @@ impl Gumball {
         [from, to]: [[f64; 2]; 2],
         even: bool,
     ) -> Option<GumballChange> {
-        let axis = AXES[index];
+        let axis = self.axes[index];
         let tip = camera.project(plus(self.centre, axis, 1.0), size)?;
         let per_unit = [tip[0] - at[0], tip[1] - at[1]];
         let reach = |p: [f64; 2]| (p[0] - at[0]) * per_unit[0] + (p[1] - at[1]) * per_unit[1];
@@ -506,7 +511,11 @@ impl Gumball {
             Handle::Extrude(index) | Handle::Scale(index) => (index, EXTRUDE_AT),
             _ => return None,
         };
-        Some(plus(self.centre, AXES[index], ARROW_PIXELS * unit * part))
+        Some(plus(
+            self.centre,
+            self.axes[index],
+            ARROW_PIXELS * unit * part,
+        ))
     }
 
     /// The change a value typed for a handle makes: a distance for an arrow, a circle or a plane
@@ -517,14 +526,14 @@ impl Gumball {
             return None;
         }
         Some(match handle {
-            Handle::Move(index) => GumballChange::Move(plus([0.0; 3], AXES[index], value)),
+            Handle::Move(index) => GumballChange::Move(plus([0.0; 3], self.axes[index], value)),
             Handle::Extrude(index) => GumballChange::Extrude {
-                axis: AXES[index],
+                axis: self.axes[index],
                 distance: value,
             },
             Handle::Turn(index) => GumballChange::Turn(Similarity::rotation(
                 self.centre,
-                AXES[index],
+                self.axes[index],
                 value.to_radians(),
             )),
             Handle::Scale(index) if value > 0.0 => {
@@ -533,13 +542,13 @@ impl Gumball {
                 } else {
                     GumballChange::Stretch {
                         origin: self.centre,
-                        axis: AXES[index],
+                        axis: self.axes[index],
                         factor: value,
                     }
                 }
             }
             Handle::Plane(index) => {
-                GumballChange::Move(plus([0.0; 3], AXES[(index + 1) % 3], value))
+                GumballChange::Move(plus([0.0; 3], self.axes[(index + 1) % 3], value))
             }
             Handle::Scale(_) | Handle::Centre => return None,
         })
@@ -575,6 +584,7 @@ mod tests {
         Gumball {
             centre: [0.0; 3],
             extent: None,
+            axes: AXES,
         }
     }
 
@@ -655,6 +665,7 @@ mod tests {
         let gumball = Gumball {
             centre: [5.0, 0.0, 0.0],
             extent: None,
+            axes: AXES,
         };
         let at = camera.project([5.0, 0.0, 0.0], SIZE).unwrap();
         let change = gumball
@@ -761,7 +772,8 @@ mod tests {
     fn on_a_box() -> (Gumball, Camera) {
         let gumball = Gumball {
             centre: [5.0, 2.5, 1.5],
-            extent: Some(([0.0; 3], [10.0, 5.0, 3.0])),
+            extent: Some(([-5.0, -2.5, -1.5], [5.0, 2.5, 1.5])),
+            axes: AXES,
         };
         let mut camera = StandardView::Top.camera();
         camera.frame([-10.0, -10.0, 0.0], [20.0, 15.0, 3.0]);
@@ -797,6 +809,7 @@ mod tests {
         assert!(!handles.contains(&Handle::Scale(2)));
         let bare = Gumball {
             extent: None,
+            axes: AXES,
             ..gumball
         };
         assert!(bare.square_point(&camera, SIZE, 0).is_none());

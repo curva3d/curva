@@ -153,22 +153,34 @@ impl Curva {
             let sum = points.iter().fold([0.0; 3], |total, p| {
                 [total[0] + p[0], total[1] + p[1], total[2] + p[2]]
             });
-            // The scale squares sit on the picked points' box, as on an object's (#693).
-            let low = std::array::from_fn(|k| points.iter().map(|p| p[k]).fold(f64::MAX, f64::min));
-            let high =
-                std::array::from_fn(|k| points.iter().map(|p| p[k]).fold(f64::MIN, f64::max));
+            let centre = sum.map(|value| value / count);
+            let selection = self.doc.selection();
+            let axes = self.gumball_axes(&selection, centre);
+            // The scale squares sit on the picked points' box, in the frame, as on an object's
+            // (#693).
+            let extent = crate::gumball_frame::offsets(points.iter().copied(), centre, &axes);
             return Some(Gumball {
-                centre: sum.map(|value| value / count),
-                extent: Some((low, high)),
+                centre,
+                extent,
+                axes,
             });
         }
         let selection = self.doc.selection();
         let centre = self.outlines.centre_of(&selection)?;
-        // The scale squares sit on the selection's box, on each axis's negative side, as in
-        // Rhino 8 (#693).
+        let axes = self.gumball_axes(&selection, centre);
+        // The scale squares sit on the selection's box, in the frame, on each axis's negative side,
+        // as in Rhino 8 (#693).
+        let extent = self.outlines.bounds_of(&selection).and_then(|(low, high)| {
+            crate::gumball_frame::offsets(
+                crate::gumball_frame::box_corners(low, high),
+                centre,
+                &axes,
+            )
+        });
         Some(Gumball {
             centre,
-            extent: self.outlines.bounds_of(&selection),
+            extent,
+            axes,
         })
     }
 
@@ -200,8 +212,8 @@ impl Curva {
         else {
             return Some(change);
         };
-        let axis_of =
-            |index: usize| -> Point { std::array::from_fn(|i| f64::from(u8::from(i == index))) };
+        // The handles' axes are the gumball's own frame, world unless it is aligned otherwise.
+        let axis_of = |index: usize| -> Point { gumball.axes[index] };
         let from_centre = |p: Point| -> Point { std::array::from_fn(|i| p[i] - gumball.centre[i]) };
         let to_hit = from_centre(hit.point);
         let along = |v: Point, axis: Point| (0..3).map(|i| v[i] * axis[i]).sum::<f64>();

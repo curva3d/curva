@@ -15,6 +15,7 @@ pub(crate) mod distribute;
 pub(crate) mod explode;
 pub(crate) mod flip;
 pub(crate) mod flow;
+pub(crate) mod gumball_alignment;
 pub(crate) mod history;
 pub(crate) mod join;
 mod join_bodies;
@@ -69,6 +70,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Split", [], true, split::Split),
     recipe!("Trim", ["tr"], true, trim::Trim),
     listed!("Orient3Pt", [], true, true, orient3pt::Orient3Pt),
+    listed!(
+        "GumballAlignment",
+        [],
+        true,
+        false,
+        gumball_alignment::Alignment
+    ),
     recipe!("Rotate3D", [], true, rotate3d::Rotate3D),
     listed!("Scale1D", [], true, true, scale1d::Scale1D),
     listed!("Scale2D", [], true, true, scale2d::Scale2D),

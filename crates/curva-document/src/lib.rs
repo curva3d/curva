@@ -49,6 +49,7 @@ pub mod cutting;
 pub mod drawing;
 pub mod fields;
 pub mod formats;
+pub mod gumball_alignment;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;

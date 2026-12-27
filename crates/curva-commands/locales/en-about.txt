@@ -15,6 +15,7 @@ about.ArrayCrv = Copy objects at equal distances along a curve
 about.Point = Place a single point
 about.Divide = Mark a curve with evenly spaced points
 about.Orient = Move and turn objects so two points land on two others
+about.GumballAlignment = Which frame the gumball follows: the construction plane, an object's own frame, or the world
 about.Rebuild = Redraw a curve or surface with evenly spread points
 about.PointsOn = Show control points, so they can be moved
 about.PointsOff = Hide every control point

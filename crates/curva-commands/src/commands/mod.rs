@@ -405,6 +405,7 @@ mod tests {
         ("Orient", &["0,0"]),
         ("SetPt", &["SetX", "SetZ"]),
         ("Orient3Pt", &["0,0", "2,0", "0,2", "5,0,0", "5,2,0"]),
+        ("GumballAlignment", &["World"]),
         ("Smooth", &[]),
         ("Dir", &[]),
         ("Box", &["0,0", "5,5"]),
@@ -884,6 +885,7 @@ mod tests {
         ("Scale2D", &["0,0", "5,0"]),
         ("Orient", &["0,0", "1,0"]),
         ("Orient3Pt", &["0,0", "2,0", "0,2", "5,0,0", "5,2,0"]),
+        ("GumballAlignment", &["World"]),
     ];
 
     /// One object of each kind the model holds, chosen for a transform: what each should show

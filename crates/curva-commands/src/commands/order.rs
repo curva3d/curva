@@ -74,6 +74,7 @@ pub(super) const ORDER: &[&str] = &[
     "FilletCorners",
     "TweenCurves",
     "Orient3Pt",
+    "GumballAlignment",
     "Chamfer",
     "Ellipse",
     "Rotate3D",

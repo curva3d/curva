@@ -53,6 +53,7 @@ mod gestures;
 mod grid;
 mod grips;
 mod gumball;
+mod gumball_frame;
 mod gumball_relocate;
 mod held_preview;
 mod icons;
