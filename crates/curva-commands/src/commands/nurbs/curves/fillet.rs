@@ -4,6 +4,7 @@
 
 use super::corner::{EXTEND_ARCS, EXTEND_OTHERS, JOIN, TRIM, corner_made, offered, reach};
 use crate::Message;
+use crate::commands::architecture::wall_corner;
 use crate::commands::curve_at;
 use crate::recipe::{Context, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
@@ -94,6 +95,17 @@ impl Recipe for Fillet {
         ) else {
             return Ok(Made::default());
         };
+        if let Some(made) = wall_corner::corner(cx, a, b) {
+            // Walls always meet in a sharp corner; a radius above 0 is said not to be used.
+            return if radius_of(cx) == 0.0 {
+                made
+            } else {
+                made.map(|mut made| {
+                    made.message = Some(Message::new("done.wallcorner.sharp"));
+                    made
+                })
+            };
+        }
         let failed =
             |e: curva_kernel::KernelError| Message::with("error.geometry", vec![e.to_string()]);
         let (Some((first_id, first)), Some((second_id, second))) = (
