@@ -624,9 +624,12 @@ impl Body {
             },
         )
         .map_err(|e| failed(if chamfer { "chamfering" } else { "filleting" }, e))?;
+        // The engine's body is kept as it is: its native text is written only when asked for
+        // (`Body::native`), as for extrusions (#1500). Writing and reading the text here was a full
+        // save and a full load of every filleted result.
         let made = Self {
             placement: self.placement,
-            ..Self::made(&unplaced)?
+            ..Self::held(unplaced)
         };
         // Rhino cuts a chamfer's corners flat where all their edges were chamfered (#683).
         if chamfer {
@@ -920,6 +923,33 @@ mod tests {
         );
         let bevel = body.blended(&[edge], 2.0, true).unwrap();
         assert!(close(bevel.volume().unwrap(), 1000.0 - 2.0 * 10.0));
+    }
+
+    #[test]
+    fn a_filleted_box_survives_a_save_and_reopen_with_its_volume_and_faces() {
+        // A fillet's result keeps its engine form, its text written only when it is saved, so a
+        // save and a reopen must give back the same solid: the same volume and the same faces.
+        let body = Body::cuboid([0.0; 3], [10.0, 10.0, 10.0]).unwrap();
+        let edges = body.mesh().unwrap().edge_ids.clone();
+        let filleted = body.blended(&edges, 1.0, false).unwrap();
+        let faces = |b: &Body| {
+            b.mesh()
+                .unwrap()
+                .triangle_faces
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+        };
+        let text = serde_json::to_string(&filleted).unwrap();
+        let back: Body = serde_json::from_str(&text).unwrap();
+        assert!(
+            close(back.volume().unwrap(), filleted.volume().unwrap()),
+            "{:?} {:?}",
+            back.volume(),
+            filleted.volume()
+        );
+        assert!(faces(&filleted) > 6, "a fillet adds faces");
+        assert_eq!(faces(&back), faces(&filleted));
     }
 
     #[test]
