@@ -42,8 +42,7 @@ const SHEET_COMMANDS: &[(&str, &[&str], &[&str])] = &[
 ];
 
 #[test]
-fn each_sheet_command_is_one_undo_step
-_that_brings_the_document_back() {
+fn each_sheet_command_is_one_undo_step_that_brings_the_document_back() {
     for (name, setup, command) in SHEET_COMMANDS {
         let mut doc = Document::default();
         run(&mut doc, setup);
