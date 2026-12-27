@@ -11,7 +11,7 @@
 
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
-use crate::joins::{self, Bounds};
+use crate::joins::{self, Bounds, TOUCHING};
 use crate::slabs::{self, SLAB_TYPE};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
@@ -20,9 +20,6 @@ use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, Plan
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 use std::collections::{BTreeSet, HashSet};
-
-/// How near, in millimetres, the end of a wall must come to another wall to meet it.
-const TOUCHING: f64 = 1.0;
 
 /// The notice, as a catalogue key, that a wall or door could not be rebuilt (`ui.wall_not_rebuilt`
 /// in the catalogue of `curva-commands`).
