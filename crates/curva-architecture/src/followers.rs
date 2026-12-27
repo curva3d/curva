@@ -51,6 +51,31 @@ pub fn update(doc: &mut Document, touched: &[u64]) -> bool {
     changed
 }
 
+/// The followers (slab, roof) whose walls include any of `walls`, named once each, slab first. Deleting walls
+/// does not run the follower hook, so these keep their last outline; the delete says so, naming them.
+#[must_use]
+pub fn followers_of_walls(doc: &Document, walls: &[u64]) -> Vec<&'static str> {
+    let mut names: Vec<&'static str> = Vec::new();
+    for object in &doc.state().objects {
+        let Shape::Opo(opo) = &object.shape else {
+            continue;
+        };
+        let name = match opo.opo_type.as_str() {
+            SLAB_TYPE => "the slab",
+            ROOF_TYPE => "the roof",
+            _ => continue,
+        };
+        let Some(record) = record_of(&opo.values) else {
+            continue;
+        };
+        if record.walls.iter().any(|wall| walls.contains(wall)) && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names.sort_by_key(|name| *name != "the slab");
+    names
+}
+
 /// Puts `outline` on a follower without recording a step: the change that called the hook is the
 /// step, and an undo of it restores the follower too.
 fn set_boundary(doc: &mut Document, id: u64, outline: Vec<Point>) {
@@ -175,5 +200,19 @@ mod tests {
         assert!(doc.undo());
         assert_eq!(extent(&doc, slab), slab_before);
         assert_eq!(extent(&doc, roof), roof_before);
+    }
+
+    #[test]
+    fn deleting_a_wall_leaves_the_slab_and_roof_with_their_last_outline_and_names_them() {
+        let (mut doc, walls, slab, roof) = house();
+        let before = extent(&doc, slab);
+        assert_eq!(
+            followers_of_walls(&doc, &walls[..1]),
+            vec!["the slab", "the roof"]
+        );
+        assert!(followers_of_walls(&doc, &[999_999]).is_empty());
+        doc.remove(&walls[..1]);
+        assert_eq!(extent(&doc, slab), before);
+        assert!(doc.opo_object(roof).is_some());
     }
 }

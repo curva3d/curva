@@ -13,10 +13,18 @@ impl Command for Delete {
         let Some(chosen) = objects_or_selection(doc, answer) else {
             return ask_objects("prompt.delete.objects");
         };
+        // A slab or roof that follows a deleted wall keeps its last outline: the done line says so, once.
+        let kept = curva_architecture::followers::followers_of_walls(doc, &chosen);
         doc.remove(&chosen);
+        if kept.is_empty() {
+            return Step::Done(Some(Message::with(
+                "done.delete",
+                vec![chosen.len().to_string()],
+            )));
+        }
         Step::Done(Some(Message::with(
-            "done.delete",
-            vec![chosen.len().to_string()],
+            "done.delete_followers",
+            vec![chosen.len().to_string(), kept.join(" and ")],
         )))
     }
 }

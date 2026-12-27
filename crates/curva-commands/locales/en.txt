@@ -94,6 +94,7 @@ done.circle = Created a circle.
 done.move = Moved {0} objects.
 done.copy = Copied {0} objects.
 done.delete = Deleted {0} objects.
+done.delete_followers = Deleted {0} objects. Kept the last outline of {1}, as its walls are gone.
 done.undo = Undone.
 done.redo = Redone.
 done.save = Saved {0}.

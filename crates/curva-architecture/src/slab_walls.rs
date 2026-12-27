@@ -87,8 +87,7 @@ pub fn outline_for_record(
         .find_map(|&id| doc.opo_object(id).and_then(|o| o.level))
         .map(|level| level.id);
     // The picked walls' path segments, by their end points: only their footprints are united.
-    let key = |p: Point| ((p[0] * 1e3).round() as i64, (p[1] * 1e3).round() as i64);
-    let mut segments = std::collections::HashSet::new();
+    let mut segments: Vec<(Point, Point)> = Vec::new();
     let mut picks = Vec::new();
     let mut base: f64 = 0.0;
     for &id in walls {
@@ -99,8 +98,7 @@ pub fn outline_for_record(
             continue;
         };
         for pair in path.windows(2) {
-            segments.insert((key(pair[0]), key(pair[1])));
-            segments.insert((key(pair[1]), key(pair[0])));
+            segments.push((pair[0], pair[1]));
         }
         let first = path[0];
         let last = path[path.len() - 1];
@@ -112,7 +110,7 @@ pub fn outline_for_record(
     }
     let lines: Vec<WallLine> = level_walls(doc, level)
         .into_iter()
-        .filter(|line| segments.contains(&(key(line.start), key(line.end))))
+        .filter(|line| on_a_segment(line.start, line.end, &segments))
         .collect();
     let outlines = wall_outlines(&lines)?;
     let mut loops: Vec<Vec<Point>> = Vec::new();
@@ -230,5 +228,35 @@ mod tests {
         // In millimetres, one unit to the millimetre: 8 m by 6 m.
         let area = square_metres(&rectangle(), 1.0);
         assert!((area - 48.0 * 1e6 / 1e6).abs() < 1e-9, "area {area}");
+    }
+}
+
+/// How close two end points must be to be the same point, in model units: a micron at most.
+pub const MATCH_TOLERANCE: f64 = 1e-6;
+
+/// Whether the segment from `a` to `b` is one of `segments`, in either direction, by distance within
+/// [`MATCH_TOLERANCE`] of each end, so an end on any rounding edge matches its own wall.
+#[must_use]
+pub fn on_a_segment(a: Point, b: Point, segments: &[(Point, Point)]) -> bool {
+    let same = |p: Point, q: Point| (p[0] - q[0]).hypot(p[1] - q[1]) <= MATCH_TOLERANCE;
+    segments
+        .iter()
+        .any(|&(p, q)| (same(p, a) && same(q, b)) || (same(p, b) && same(q, a)))
+}
+
+#[cfg(test)]
+mod match_tests {
+    use super::*;
+
+    #[test]
+    fn an_end_on_a_rounding_edge_still_matches_its_wall() {
+        // In millimetres the two ends sit either side of the half-micron key boundary (0.0005 mm) that the old
+        // rounded keys split on; a second, different wall does not match.
+        let path = [[0.0004999999, 0.0, 0.0], [4000.0, 0.0, 0.0]];
+        let line = ([0.0005000001, 0.0, 0.0], [4000.0, 0.0, 0.0]);
+        let segments = [(path[0], path[1])];
+        assert!(on_a_segment(line.0, line.1, &segments));
+        assert!(on_a_segment(line.1, line.0, &segments));
+        assert!(!on_a_segment([0.0, 1.0, 0.0], line.1, &segments));
     }
 }
