@@ -494,3 +494,98 @@ impl crate::Document {
             .collect()
     }
 }
+
+impl crate::Document {
+    /// The objects of `class` that hold a value for the parameter `name`.
+    pub fn custom_parameter_holders(&self, class: &str, name: &str) -> usize {
+        let key = format!("{PREFIX}{name}");
+        self.state
+            .objects
+            .iter()
+            .filter(|o| {
+                matches!(&o.shape, crate::Shape::Opo(op) if op.opo_type == class && op.values.contains_key(&key))
+            })
+            .count()
+    }
+
+    /// Renames the parameter `old` of `class`, and the value key of every object of the class that
+    /// holds one, so they keep their values. Refused when the new name is empty, has a colon, or is
+    /// taken by another parameter of the class. Returns how many objects were renamed.
+    ///
+    /// # Errors
+    ///
+    /// [`ParamError::Name`] for a bad or taken new name, or when `old` is not defined for `class`.
+    pub fn rename_custom_parameter(
+        &mut self,
+        class: &str,
+        old: &str,
+        new: &str,
+    ) -> Result<usize, ParamError> {
+        let new = new.trim();
+        if new.is_empty() || new.contains(':') {
+            return Err(ParamError::Name);
+        }
+        let index = self
+            .state
+            .custom_parameters
+            .iter()
+            .position(|d| d.class == class && d.parameter.name.eq_ignore_ascii_case(old))
+            .ok_or(ParamError::Name)?;
+        let taken = self
+            .state
+            .custom_parameters
+            .iter()
+            .enumerate()
+            .any(|(i, d)| {
+                i != index && d.class == class && d.parameter.name.eq_ignore_ascii_case(new)
+            });
+        if taken {
+            return Err(ParamError::Name);
+        }
+        let old_key = format!(
+            "{PREFIX}{}",
+            self.state.custom_parameters[index].parameter.name
+        );
+        let new_key = format!("{PREFIX}{new}");
+        self.state.custom_parameters[index].parameter.name = new.to_owned();
+        let ids: Vec<u64> = self
+            .state
+            .objects
+            .iter()
+            .filter(|o| {
+                matches!(&o.shape, crate::Shape::Opo(op) if op.opo_type == class && op.values.contains_key(&old_key))
+            })
+            .map(|o| o.id)
+            .collect();
+        for id in &ids {
+            self.edit_opo(*id, |o| {
+                if let Some(value) = o.values.remove(&old_key) {
+                    o.values.insert(new_key.clone(), value);
+                }
+            });
+        }
+        Ok(ids.len())
+    }
+
+    /// Deletes the parameter `name` of `class`, and the value every object of the class holds for it.
+    /// Returns how many objects lost a value.
+    pub fn delete_custom_parameter(&mut self, class: &str, name: &str) -> usize {
+        let key = format!("{PREFIX}{name}");
+        let ids: Vec<u64> = self
+            .state
+            .objects
+            .iter()
+            .filter(|o| {
+                matches!(&o.shape, crate::Shape::Opo(op) if op.opo_type == class && op.values.contains_key(&key))
+            })
+            .map(|o| o.id)
+            .collect();
+        for id in &ids {
+            self.edit_opo(*id, |o| {
+                o.values.remove(&key);
+            });
+        }
+        remove(&mut self.state.custom_parameters, class, name);
+        ids.len()
+    }
+}

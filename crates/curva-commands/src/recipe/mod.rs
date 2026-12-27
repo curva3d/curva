@@ -169,6 +169,10 @@ pub enum Edit {
     UserTextNew(String, String),
     /// Defines a custom parameter for a class in the file.
     DefineParameter(curva_document::parameters::CustomDef),
+    /// Renames a custom parameter of a class (class, old name, new name), with its values.
+    RenameParameter(String, String, String),
+    /// Deletes a custom parameter of a class (class, name), and the values of it.
+    DeleteParameter(String, String),
 }
 
 /// A new object made from an existing one, such as an offset.

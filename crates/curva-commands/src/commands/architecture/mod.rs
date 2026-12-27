@@ -28,6 +28,18 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Door", [], true, Door),
     recipe!("Slab", [], true, Slab),
     recipe!("AddParameter", [], true, custom_parameter::AddParameter),
+    recipe!(
+        "RenameParameter",
+        [],
+        true,
+        custom_parameter::RenameParameter
+    ),
+    recipe!(
+        "DeleteParameter",
+        [],
+        true,
+        custom_parameter::DeleteParameter
+    ),
     recipe!("Window", [], true, Window),
     listed!("Levels", [], false, false, Levels),
 ];

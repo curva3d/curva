@@ -98,6 +98,115 @@ impl Recipe for AddParameter {
     }
 }
 
+/// `DeleteParameter`: deletes a custom parameter of the class of the object picked, with the value
+/// every object of the class holds for it. The message says how many objects lost a value.
+#[derive(Default)]
+pub struct DeleteParameter;
+
+impl Recipe for DeleteParameter {
+    const NAME: &'static str = "DeleteParameter";
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![
+            StepDef::text("prompt.parameter.delete.name"),
+            StepDef::objects("prompt.parameter.delete.objects"),
+        ]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let name = cx.values.get(0).and_then(Value::text).map_or("", str::trim);
+        let picked = objects(cx, 1);
+        if name.is_empty() || picked.is_empty() {
+            return Ok(Made::default());
+        }
+        let Some(class) = picked
+            .iter()
+            .find_map(|&id| cx.doc.opo_object(id))
+            .map(|o| o.opo_type.clone())
+        else {
+            return Err(Message::new("error.parameter.class"));
+        };
+        // The stored name, so a typed case that differs does not leave values behind.
+        let Some(stored) = cx
+            .doc
+            .custom_parameters_of(&class)
+            .iter()
+            .find(|p| p.name.eq_ignore_ascii_case(name))
+            .map(|p| p.name.clone())
+        else {
+            return Err(Message::new("error.parameter.unknown"));
+        };
+        let holders = cx.doc.custom_parameter_holders(&class, &stored);
+        Ok(Made {
+            message: Some(Message::with(
+                "done.parameter.deleted",
+                vec![stored.clone(), holders.to_string()],
+            )),
+            edits: vec![Edit::DeleteParameter(class, stored)],
+            ..Made::default()
+        })
+    }
+}
+
+/// `RenameParameter`: renames a custom parameter of the class of the object picked. Every object of
+/// the class keeps its value under the new name.
+#[derive(Default)]
+pub struct RenameParameter;
+
+impl Recipe for RenameParameter {
+    const NAME: &'static str = "RenameParameter";
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![
+            StepDef::text("prompt.parameter.rename.old"),
+            StepDef::text("prompt.parameter.rename.new"),
+            StepDef::objects("prompt.parameter.rename.objects"),
+        ]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let text = |i: usize| cx.values.get(i).and_then(Value::text).map_or("", str::trim);
+        let (old, new) = (text(0), text(1));
+        let picked = objects(cx, 2);
+        if old.is_empty() || new.is_empty() || picked.is_empty() {
+            return Ok(Made::default());
+        }
+        let Some(class) = picked
+            .iter()
+            .find_map(|&id| cx.doc.opo_object(id))
+            .map(|o| o.opo_type.clone())
+        else {
+            return Err(Message::new("error.parameter.class"));
+        };
+        let defined = cx.doc.custom_parameters_of(&class);
+        let Some(stored) = defined
+            .iter()
+            .find(|p| p.name.eq_ignore_ascii_case(old))
+            .map(|p| p.name.clone())
+        else {
+            return Err(Message::new("error.parameter.unknown"));
+        };
+        if new.contains(':') {
+            return Err(Message::new("error.parameter.name"));
+        }
+        if defined
+            .iter()
+            .any(|p| p.name.eq_ignore_ascii_case(new) && !p.name.eq_ignore_ascii_case(&stored))
+        {
+            return Err(Message::new("error.parameter.exists"));
+        }
+        let holders = cx.doc.custom_parameter_holders(&class, &stored);
+        Ok(Made {
+            message: Some(Message::with(
+                "done.parameter.renamed",
+                vec![new.to_owned(), holders.to_string()],
+            )),
+            edits: vec![Edit::RenameParameter(class, stored, new.to_owned())],
+            ..Made::default()
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::Processor;
@@ -136,5 +245,65 @@ mod tests {
         add_text(&mut doc, wall, "Fire rating", "EI60");
         add_text(&mut doc, wall, "fire rating", "EI90");
         assert_eq!(doc.custom_parameters_of("IfcWall").len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod rename_delete_tests {
+    use crate::Processor;
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+    use serde_json::json;
+
+    fn wall_with_rating(doc: &mut Document) -> u64 {
+        let wall = doc.add_opo(OpoObject::new("IfcWall"));
+        let mut processor = Processor::default();
+        processor.submit(doc, "AddParameter");
+        processor.submit(doc, "Fire rating");
+        processor.submit(doc, "text");
+        processor.submit(doc, "EI60");
+        processor.submit(doc, "");
+        doc.select(&[wall]);
+        processor.submit(doc, "");
+        doc.edit_opo(wall, |o| {
+            o.values
+                .insert("custom:Fire rating".to_owned(), json!("EI90"));
+        });
+        wall
+    }
+
+    #[test]
+    fn renaming_keeps_each_objects_value_under_the_new_name() {
+        let mut doc = Document::default();
+        let wall = wall_with_rating(&mut doc);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "RenameParameter");
+        processor.submit(&mut doc, "Fire rating");
+        processor.submit(&mut doc, "Fire class");
+        doc.select(&[wall]);
+        processor.submit(&mut doc, "");
+        let defs = doc.custom_parameters_of("IfcWall");
+        assert_eq!(defs[0].name, "Fire class");
+        let values = &doc.opo_object(wall).unwrap().values;
+        assert_eq!(values.get("custom:Fire class"), Some(&json!("EI90")));
+        assert!(!values.contains_key("custom:Fire rating"));
+    }
+
+    #[test]
+    fn deleting_removes_the_definition_and_each_objects_value() {
+        let mut doc = Document::default();
+        let wall = wall_with_rating(&mut doc);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "DeleteParameter");
+        processor.submit(&mut doc, "Fire rating");
+        doc.select(&[wall]);
+        processor.submit(&mut doc, "");
+        assert!(doc.custom_parameters_of("IfcWall").is_empty());
+        assert!(
+            !doc.opo_object(wall)
+                .unwrap()
+                .values
+                .contains_key("custom:Fire rating")
+        );
     }
 }
