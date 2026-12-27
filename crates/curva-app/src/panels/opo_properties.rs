@@ -288,6 +288,9 @@ impl Curva {
             return;
         };
         let shapes = part == Part::Shapes;
+        if shapes && chosen.all(|o| o.opo_type == WALL_TYPE) {
+            self.wall_length_row(ui, &chosen.ids);
+        }
         if shapes && chosen.all(|o| o.opo_type == WALL_TYPE || o.opo_type == SLAB_TYPE) {
             self.wall_level(ui, &chosen);
         }
@@ -433,6 +436,46 @@ impl Curva {
                     }
                 });
             }
+        }
+    }
+
+    /// A straight wall's length, in metres: one row for one wall or several (shown as Varies when
+    /// they differ). Typing sets it for each: the end at the far side moves along the wall and the
+    /// start stays, and joined walls follow. Locked and hidden walls are left as they are and
+    /// counted in a note under the row.
+    fn wall_length_row(&mut self, ui: &mut egui::Ui, ids: &[u64]) {
+        let lengths: Vec<f64> = ids
+            .iter()
+            .filter_map(|id| wall_metres(&self.doc, *id))
+            .collect();
+        let shared = lengths
+            .first()
+            .copied()
+            .filter(|first| lengths.iter().all(|length| (length - first).abs() < 1e-9));
+        let measure = curva_document::Measure::of("length", self.doc.state().unit);
+        let key = ui.scope_id().with(("opo wall length", ids));
+        let varies = self.varies();
+        let label = self.text.render(&Message::new("ui.properties.length"));
+        let typed = ui_kit::field_row(ui, &label, |ui| {
+            measure.edit(ui, key, shared, varies, &(0.0..=1e6), 0.01)
+        });
+        let movable = self.doc.movable_of(ids);
+        let left = ids.len() - movable.len();
+        if left > 0 {
+            let note = self.text.render(&Message::with(
+                "ui.properties.left_alone",
+                vec![left.to_string()],
+            ));
+            ui.weak(note);
+        }
+        if let Some(metres) = typed
+            && shared != Some(metres)
+        {
+            self.as_one_step(|doc| {
+                for id in &movable {
+                    crate::size_dimensions::set_wall_length(doc, *id, metres * 1000.0, 0);
+                }
+            });
         }
     }
 
@@ -642,6 +685,16 @@ impl Curva {
 }
 
 /// A setting that is words.
+/// A straight wall's length in metres, from its two ends; None for a wall with no two ends.
+fn wall_metres(doc: &Document, id: u64) -> Option<f64> {
+    let ends = crate::wall_edit::corners(doc, id);
+    let [a, b] = ends.as_slice() else {
+        return None;
+    };
+    let model = (b[0] - a[0]).hypot(b[1] - a[1]);
+    Some(model * doc.state().unit.millimetres() / 1000.0)
+}
+
 fn text_of(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_owned()
 }
