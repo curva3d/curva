@@ -25,6 +25,7 @@ pub(super) const FLIP: &str = "Flip";
 pub(super) const OFFSET: &str = "Offset";
 pub(super) const BASE_OFFSET: &str = "BaseOffset";
 pub(super) const TYPE: &str = "Type";
+pub(super) const THICKNESS: &str = "Thickness";
 pub(super) const TO_ABOVE: &str = "ToLevelAbove";
 
 /// The names of the wall types the Type option offers, the default first.
@@ -123,6 +124,7 @@ impl Recipe for Wall {
     const NAME: &'static str = "wall";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::size(HEIGHT, 3000.0, false),
+        OptionDef::size(THICKNESS, 200.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
         OptionDef::signed_distance(OFFSET, 0.0),
@@ -202,6 +204,12 @@ fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> 
         flip,
     };
     values.extend(settings.values());
+    if cx.typed(THICKNESS) {
+        values.insert(
+            "layers".into(),
+            plain_layers(cx.number(THICKNESS) * unit / 1000.0),
+        );
+    }
     values.insert(
         "base_offset".into(),
         (cx.number(BASE_OFFSET) * unit / 1000.0).into(),
@@ -209,6 +217,25 @@ fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> 
     runs.into_iter()
         .map(|run| (run, settings, values.clone()))
         .collect()
+}
+
+/// One layer of `metres` thickness, made from the layer the wall type defaults to, so its other
+/// values stay as the type has them. A typed Thickness makes the wall of this one layer.
+fn plain_layers(metres: f64) -> serde_json::Value {
+    let defaults = curva_architecture::settings::parameters(WALL_TYPE)
+        .into_iter()
+        .find(|p| p.name == "layers")
+        .map(|p| p.default)
+        .unwrap_or_else(|| serde_json::json!([]));
+    let mut layer = defaults
+        .get(0)
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({}));
+    layer["material"] = "plain".into();
+    layer["thickness"] = metres.into();
+    layer["function"] = "structure".into();
+    layer["core"] = true.into();
+    serde_json::json!([layer])
 }
 
 /// `offered`, with `ToLevelAbove` too when there is a level above the current one to reach.
