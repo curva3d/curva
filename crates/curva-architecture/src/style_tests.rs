@@ -806,3 +806,44 @@ fn a_typed_value_survives_a_style_change_and_undo_brings_the_style_back() {
     assert!(doc.undo());
     assert_eq!(thickness(&doc), Some(0.2), "undoing the typing brings the style's value back");
 }
+
+#[test]
+fn a_new_member_keeps_its_typed_value_through_a_style_change_in_mm_and_metres() {
+    let mut doc = curva_document::Document::default();
+    let style = curva_document::ObjectStyle {
+        kind: "door".into(),
+        name: "Single".into(),
+        sizes: vec![],
+        layers: vec![],
+        next_layer_id: 0,
+        extra: Default::default(),
+        values: [
+            ("frame_width".to_owned(), serde_json::json!(0.1)),
+            ("panel_width".to_owned(), serde_json::json!(0.3)),
+        ]
+        .into_iter()
+        .collect(),
+    };
+    assert!(doc.add_object_style(style.clone()));
+    // Drawn with the style and a typed frame width of 50 mm, which is 0.05 in metres.
+    let mut object = curva_document::opo::OpoObject::new(crate::doors::DOOR_TYPE);
+    object.values.insert("frame_width".into(), serde_json::json!(0.05));
+    take_style(&mut object, &style, None, &["frame_width"]);
+    assert_eq!(object.values["frame_width"], serde_json::json!(0.05), "the typed value wins");
+    assert_eq!(object.values["panel_width"], serde_json::json!(0.3), "the style's value comes");
+    let id = doc.add_opo(object);
+    let value = |doc: &curva_document::Document, key: &str| {
+        doc.opo_object(id).expect("there").values.get(key).and_then(|v| v.as_f64())
+    };
+    let changed = change_style(&mut doc, "Single", |doc| {
+        doc.edit_object_style("door", "Single", |s| {
+            s.values.insert("frame_width".into(), serde_json::json!(0.12));
+            s.values.insert("panel_width".into(), serde_json::json!(0.35));
+        });
+    });
+    assert_eq!(changed, 1);
+    assert_eq!(value(&doc, "frame_width"), Some(0.05), "the typed frame width stays");
+    assert_eq!(value(&doc, "panel_width"), Some(0.35), "the style's panel width follows");
+    assert!(doc.undo());
+    assert_eq!(value(&doc, "panel_width"), Some(0.3), "one undo takes the style change back");
+}

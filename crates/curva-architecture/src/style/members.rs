@@ -261,6 +261,34 @@ pub fn change_style(doc: &mut Document, name: &str, edit: impl FnOnce(&mut Docum
     changed
 }
 
+/// Links a new object to `record`, a style of its kind: each value the style holds is the object's
+/// unless the person typed that key, and the keys the style supplies are marked as the style's, so
+/// they follow it later. `size` is the named size the object takes, if any. Used by every command
+/// that takes a style when it draws an object.
+pub fn take_style(
+    object: &mut curva_document::opo::OpoObject,
+    record: &ObjectStyle,
+    size: Option<&str>,
+    typed: &[&str],
+) {
+    let supplied: Vec<String> = record
+        .values
+        .keys()
+        .filter(|key| !typed.contains(&key.as_str()))
+        .cloned()
+        .collect();
+    for key in &supplied {
+        if let Some(value) = record.values.get(key) {
+            object.values.insert(key.clone(), value.clone());
+        }
+    }
+    object.style = Some(StyleRef {
+        name: record.name.clone(),
+        size: size.map(str::to_owned),
+        from_style: supplied,
+    });
+}
+
 /// Renames style `from` of `kind` to `to`, and the name on every object of that kind that uses it.
 /// Returns how many objects were renamed, or `None` when there is no style `from`, or `to` is the
 /// name of another style of the kind. The caller records the change once, so one undo takes the
