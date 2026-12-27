@@ -561,6 +561,7 @@ impl Curva {
     }
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.aids_keys(ui);
         let (down, escape) = ui.input(|i| (i.pointer.any_down(), i.key_pressed(egui::Key::Escape)));
         self.drags.observe(&mut self.doc, down, escape);
         self.take_ui_harnesses(ui);

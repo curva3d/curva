@@ -49,14 +49,18 @@ pub(crate) const SNAP_KINDS: [SnapKind; 11] = [
 ];
 
 impl Curva {
-    /// The drawing aids, side by side, or on as many rows as a panel shared with others needs.
-    pub(crate) fn aids_piece(&mut self, ui: &mut egui::Ui) {
+    /// F8 (Ortho) and F9 (grid snap) work every frame, whether or not the aids bar is drawn.
+    pub(crate) fn aids_keys(&mut self, ui: &egui::Ui) {
         if ui.input(|input| input.key_pressed(egui::Key::F8)) {
             self.ortho = !self.ortho;
         }
         if ui.input(|input| input.key_pressed(egui::Key::F9)) {
             self.grid_snap = !self.grid_snap;
         }
+    }
+
+    /// The drawing aids, side by side, or on as many rows as a panel shared with others needs.
+    pub(crate) fn aids_piece(&mut self, ui: &mut egui::Ui) {
         let alone = self
             .layout
             .place(layout::Piece::Aids)
