@@ -80,6 +80,7 @@ impl Styles {
                     sizes,
                     layers,
                     next_layer_id: style.next_layer_id,
+                    values: style.values.clone(),
                     extra: Default::default(),
                 }
             })
@@ -139,6 +140,7 @@ impl Styles {
             styles.create(kind, &record.name, content)?;
             if let Some(style) = styles.styles.last_mut() {
                 style.next_layer_id = style.next_layer_id.max(record.next_layer_id);
+                style.values = record.values.clone();
             }
         }
         Ok(styles)
