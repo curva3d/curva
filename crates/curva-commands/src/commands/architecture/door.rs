@@ -137,7 +137,7 @@ impl Recipe for Door {
         {
             // The door is made with the options it was placed with, not the latest ones.
             let placed = cx.placed(index);
-            let sized = size(&placed);
+            let sized = self::size(&placed);
             let Some(host) = host(&placed, &sized, Some(answer)) else {
                 return Err(Message::new("error.door.no_wall"));
             };

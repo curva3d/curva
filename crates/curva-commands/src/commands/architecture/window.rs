@@ -87,6 +87,11 @@ impl Recipe for Window {
         Some(names.iter().map(|&name| name.to_owned()).collect())
     }
 
+    /// Each click places a window, which keeps the options it was placed with.
+    fn closes_object(&self, answer: &Value) -> bool {
+        matches!(answer, Value::Point(_) | Value::Number(_))
+    }
+
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let values = cx.values;
         // One step for each window placed so far; an Enter after a window ends the command, and each
@@ -132,16 +137,19 @@ impl Recipe for Window {
             });
         }
         let mut add = Vec::new();
-        for answer in cx
+        for (index, answer) in cx
             .values
             .iter()
-            .filter(|v| matches!(v, Value::Point(_) | Value::Number(_)))
+            .enumerate()
+            .filter(|(_, v)| matches!(v, Value::Point(_) | Value::Number(_)))
         {
-            let mut sized = size.clone();
-            let Some(host) = host(cx, &sized, Some(answer)) else {
+            // The window is made with the options it was placed with, not the latest ones.
+            let placed = cx.placed(index);
+            let mut sized = self::size(&placed);
+            let Some(host) = host(&placed, &sized, Some(answer)) else {
                 return Err(Message::new("error.door.no_wall"));
             };
-            aligned_sill(cx, host.wall, &mut sized)?;
+            aligned_sill(&placed, host.wall, &mut sized)?;
             let opo_type = sized.opo_type.as_deref().unwrap_or(WINDOW_TYPE);
             let mut window = OpoObject::new(opo_type).hosted(host);
             window.values = sized.values();
@@ -458,5 +466,30 @@ mod start_tests {
             })
             .count();
         assert_eq!(windows, 2, "one window for each click");
+    }
+    #[test]
+    fn a_width_typed_after_a_window_is_not_given_to_it() {
+        let mut doc = with_wall();
+        run(
+            &mut doc,
+            &["window", "2000,300", "width", "1200", "3000,300", ""],
+        );
+        let windows: Vec<_> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|opo| opo.opo_type == WINDOW_TYPE)
+            .collect();
+        assert_eq!(windows.len(), 2);
+        assert!(
+            windows[0].values.get("nominal_width").is_none(),
+            "the first keeps the type's width"
+        );
+        let second = windows[1]
+            .values
+            .get("nominal_width")
+            .and_then(|v| v.as_f64());
+        assert!(second.is_some_and(|w| (w - 1.2).abs() < 1e-9), "{second:?}");
     }
 }
