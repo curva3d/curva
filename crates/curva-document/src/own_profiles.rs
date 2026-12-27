@@ -6,6 +6,7 @@
 //! gives them), whatever the model's unit is. A member that uses a profile names it by its id.
 
 use crate::Document;
+use crate::profile_curve::ProfileCurve;
 use crate::state::State;
 use serde::{Deserialize, Serialize};
 
@@ -21,11 +22,11 @@ pub struct OwnProfile {
     pub id: u64,
     /// The name it has in the lists.
     pub name: String,
-    /// The outline in order, in millimetres in the profile's plane.
-    pub outline: Vec<[f64; 2]>,
-    /// The holes, each in order, in millimetres in the same plane. Files leave out none.
+    /// The outline: the closed curve as it was picked, in millimetres in the profile's plane.
+    pub outline: ProfileCurve,
+    /// The holes, each a closed curve as picked, in millimetres in the same plane. Files leave out none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub holes: Vec<Vec<[f64; 2]>>,
+    pub holes: Vec<ProfileCurve>,
     /// The base point, in millimetres in the same plane: the point a member is placed by.
     pub base: [f64; 2],
 }
@@ -68,8 +69,8 @@ impl Document {
     pub fn add_own_profile(
         &mut self,
         name: &str,
-        outline: Vec<[f64; 2]>,
-        holes: Vec<Vec<[f64; 2]>>,
+        outline: ProfileCurve,
+        holes: Vec<ProfileCurve>,
         base: [f64; 2],
     ) -> Result<u64, &'static str> {
         let name = checked_name(&self.state, name, None)?;
@@ -93,8 +94,8 @@ impl Document {
     pub fn set_own_profile_shape(
         &mut self,
         id: u64,
-        outline: Vec<[f64; 2]>,
-        holes: Vec<Vec<[f64; 2]>>,
+        outline: ProfileCurve,
+        holes: Vec<ProfileCurve>,
         base: [f64; 2],
     ) -> bool {
         if self.own_profile(id).is_none() {
@@ -188,15 +189,16 @@ fn same_outline(a: &[[f64; 2]], b: &[[f64; 2]]) -> bool {
             .all(|(p, q)| (p[0] - q[0]).abs() <= 0.01 && (p[1] - q[1]).abs() <= 0.01)
 }
 
-/// Whether `a` and `b` are the same profile: the same name (case ignored), outline and holes.
+/// Whether `a` and `b` are the same profile: the same name (case ignored), outline and holes, as
+/// drawn points within 0.01 mm.
 fn same_profile(a: &OwnProfile, b: &OwnProfile) -> bool {
     a.name.eq_ignore_ascii_case(&b.name)
-        && same_outline(&a.outline, &b.outline)
+        && same_outline(&a.outline.ring(), &b.outline.ring())
         && a.holes.len() == b.holes.len()
         && a.holes
             .iter()
             .zip(&b.holes)
-            .all(|(x, y)| same_outline(x, y))
+            .all(|(x, y)| same_outline(&x.ring(), &y.ring()))
 }
 
 impl Document {
@@ -288,23 +290,14 @@ impl Document {
     }
 }
 
-/// The area of a closed ring of points in square millimetres (the shoelace formula, unsigned).
-fn ring_area(ring: &[[f64; 2]]) -> f64 {
-    let n = ring.len();
-    let twice: f64 = (0..n)
-        .map(|i| {
-            let (a, b) = (ring[i], ring[(i + 1) % n]);
-            a[0] * b[1] - b[0] * a[1]
-        })
-        .sum();
-    twice.abs() / 2.0
-}
-
 impl OwnProfile {
-    /// The profile's area in square millimetres: its outline less its holes.
+    /// The profile's area in square millimetres: its outline less its holes. A loop that cannot be
+    /// measured counts as no area; a picked curve is checked before it is stored, so this does not
+    /// happen for a stored profile.
     #[must_use]
     pub fn area_mm2(&self) -> f64 {
-        ring_area(&self.outline) - self.holes.iter().map(|h| ring_area(h)).sum::<f64>()
+        let area = |c: &ProfileCurve| c.area().unwrap_or(0.0);
+        area(&self.outline) - self.holes.iter().map(area).sum::<f64>()
     }
 }
 
@@ -313,10 +306,15 @@ mod tests {
     use super::*;
     use crate::opo::OpoObject;
 
+    /// A closed polyline through `points`, in millimetres.
+    fn loop_of(points: &[[f64; 2]]) -> ProfileCurve {
+        ProfileCurve::from_points(points, true).unwrap()
+    }
+
     /// A 300 x 300 mm square outline with no holes, based at its centre.
-    fn square() -> (Vec<[f64; 2]>, Vec<Vec<[f64; 2]>>, [f64; 2]) {
+    fn square() -> (ProfileCurve, Vec<ProfileCurve>, [f64; 2]) {
         (
-            vec![[0.0, 0.0], [300.0, 0.0], [300.0, 300.0], [0.0, 300.0]],
+            loop_of(&[[0.0, 0.0], [300.0, 0.0], [300.0, 300.0], [0.0, 300.0]]),
             Vec::new(),
             [150.0, 150.0],
         )
@@ -391,11 +389,33 @@ mod tests {
         let mut doc = Document::default();
         let (outline, holes, base) = square();
         let id = doc.add_own_profile("Panel", outline, holes, base).unwrap();
-        let round = vec![[0.0, 0.0], [100.0, 0.0], [0.0, 100.0]];
-        assert!(doc.set_own_profile_shape(id, round.clone(), Vec::new(), [0.0, 0.0]));
-        assert_eq!(doc.own_profile(id).unwrap().outline, round);
+        let triangle = loop_of(&[[0.0, 0.0], [100.0, 0.0], [0.0, 100.0]]);
+        assert!(doc.set_own_profile_shape(id, triangle.clone(), Vec::new(), [0.0, 0.0]));
+        assert_eq!(doc.own_profile(id).unwrap().outline, triangle);
         assert!(doc.undo());
-        assert_eq!(doc.own_profile(id).unwrap().outline.len(), 4);
+        assert_eq!(doc.own_profile(id).unwrap().outline.ring().len(), 4);
+    }
+
+    #[test]
+    fn a_circle_is_kept_as_a_circle_and_is_round() {
+        // A circle of radius 100 mm, so the area is pi x 100 x 100 = 31 415.9 mm2 and a column of
+        // it 3 000 mm long is pi x 100^2 x 3000 = 94 247 780 mm3.
+        let circle = ProfileCurve::new(
+            curva_kernel::Curve::circle([0.0, 0.0, 0.0], 100.0).unwrap(),
+        )
+        .unwrap();
+        assert!(matches!(circle.curve(), curva_kernel::Curve::Circle { .. }));
+        assert!(circle.closed().unwrap());
+        let expected = std::f64::consts::PI * 100.0 * 100.0;
+        assert!((circle.area().unwrap() - expected).abs() / expected < 1e-4);
+    }
+
+    #[test]
+    fn an_old_record_of_points_is_read_back_as_a_closed_polyline() {
+        let text = r#"{"id":1,"name":"Old","outline":[[0,0],[10,0],[10,10]],"base":[0,0]}"#;
+        let profile: OwnProfile = serde_json::from_str(text).unwrap();
+        assert!(profile.outline.closed().unwrap());
+        assert_eq!(profile.outline.ring().len(), 3);
     }
 }
 
