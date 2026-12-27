@@ -45,6 +45,9 @@ impl Curva {
                 chosen = Some(name);
             }
         });
+        if let Some(name) = self.area_menus(ui) {
+            chosen = Some(name);
+        }
         ui.menu_button(view, |ui| {
             if let Some(name) = self.view_menu(ui) {
                 chosen = Some(name);
@@ -88,6 +91,31 @@ impl Curva {
                 chosen = Some(*name);
                 ui.close();
             }
+        }
+        chosen
+    }
+
+    /// One menu per area of the command bar's tabs (Draw, Architecture, Modify, Annotate, Views).
+    /// Each tab is a heading with its commands under it, as the bar lists them, so a command put
+    /// on the bar is in its menu by the same table, with no second list to keep.
+    fn area_menus(&mut self, ui: &mut egui::Ui) -> Option<&'static str> {
+        let mut chosen = None;
+        for group in crate::command_bar::ARCHITECTURE_GROUPS {
+            let title = self.text.render(&Message::new(group.name));
+            ui.menu_button(title, |ui| {
+                for (index, tab) in group.tabs.iter().enumerate() {
+                    if index > 0 {
+                        ui.separator();
+                    }
+                    ui.weak(self.text.render(&Message::new(tab.name)));
+                    for name in tab.commands {
+                        if ui.button(*name).clicked() {
+                            chosen = Some(*name);
+                            ui.close();
+                        }
+                    }
+                }
+            });
         }
         chosen
     }
