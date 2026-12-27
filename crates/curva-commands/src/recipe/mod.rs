@@ -371,7 +371,21 @@ impl Context<'_> {
     /// Whether a name option has been typed or chosen before, so its value is not the default.
     #[must_use]
     pub fn typed(&self, name: &str) -> bool {
-        self.typed_this_run(name).is_some() || self.remembered_name(name).is_some()
+        self.typed_now(name) || self.kept(name)
+    }
+
+    /// Whether the option was typed or picked in this run, and not only kept from an earlier one.
+    /// The order a value wins in is: typed now, then a style picked, then a value kept, then the
+    /// default; a style is checked by the command that has one.
+    #[must_use]
+    pub fn typed_now(&self, name: &str) -> bool {
+        self.typed_this_run(name).is_some()
+    }
+
+    /// Whether a name or a number for the option was kept in the document by an earlier run.
+    fn kept(&self, name: &str) -> bool {
+        self.remembered_name(name).is_some()
+            || self.doc.remembered(&key(self.command, name)).is_some()
     }
 
     /// An option's value as it stood when answer `index` was given: `Yes`/`No` for a toggle, the
