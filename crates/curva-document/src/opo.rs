@@ -203,8 +203,8 @@ pub fn host_frame(path: &[Point], host: &Host) -> Option<Placement> {
     if length <= f64::EPSILON {
         return None;
     }
-    let sign = |flipped: bool| if flipped { -1.0 } else { 1.0 };
-    let (sx, sy) = (sign(host.hinge_flipped), sign(host.swing_flipped));
+    // The flips are not in the frame: the door's built copy mirrors itself (builder `copy_matrix`).
+    let (sx, sy) = (1.0, 1.0);
     let x = [along[0] / length, along[1] / length];
     Some([
         [sx * x[0], sx * x[1], 0.0, 0.0],
