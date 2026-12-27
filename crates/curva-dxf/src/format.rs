@@ -135,10 +135,10 @@ fn export(
 /// The unit a drawing is written in, as its done line names it.
 fn unit_word(unit: crate::Unit) -> &'static str {
     match unit {
-        crate::Unit::Millimetres => "millimetres",
-        crate::Unit::Metres => "metres",
-        crate::Unit::Feet => "feet",
-        crate::Unit::Inches => "inches",
+        crate::Unit::Millimetres => "Millimetres",
+        crate::Unit::Metres => "Metres",
+        crate::Unit::Feet => "Feet",
+        crate::Unit::Inches => "Inches",
     }
 }
 

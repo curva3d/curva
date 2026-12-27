@@ -426,7 +426,7 @@ mod tests {
             &["line", "0,0", "5,0", "export", file.to_str().unwrap()],
         );
         let last = processor.log().last().cloned().unwrap_or_default();
-        assert!(last.contains("in millimetres"), "{last}");
+        assert!(last.contains("in Millimetres"), "{last}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -441,7 +441,7 @@ mod tests {
         );
         assert!(file.exists());
         let last = processor.log().last().cloned().unwrap_or_default();
-        assert!(last.contains("in millimetres"), "{last}");
+        assert!(last.contains("in Millimetres"), "{last}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
