@@ -35,6 +35,17 @@ pub fn building(
     building_with_skips(name, storey, time_stamp, runs, doors, detail).map(|(built, _)| built)
 }
 
+/// Whether a wall carries load. OPO leaves the flag out at its default, which for a wall is false
+/// (its template says so), so a missing value is written as false.
+fn load_bearing_of(values: &Map<String, Value>) -> Option<bool> {
+    Some(
+        values
+            .get("load_bearing")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+    )
+}
+
 /// As [`building`], and the walls it leaves out, each named with its reason: a wall whose body
 /// cannot be written does not stop the others.
 fn building_with_skips(
@@ -103,12 +114,7 @@ fn building_with_skips(
             footprint,
             faces,
             layers: wall_layers(values),
-            load_bearing: Some(
-                values
-                    .get("load_bearing")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
-            ),
+            load_bearing: load_bearing_of(values),
             layer_offset: layer_offset(values, thickness),
         });
     }
