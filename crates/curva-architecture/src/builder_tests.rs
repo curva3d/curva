@@ -1366,3 +1366,28 @@ fn a_column_in_a_wall_takes_its_shared_volume_off_wherever_the_wall_stands() {
         assert!((net.m3 - 0.5313).abs() < 1e-4, "at {shift} mm: got {}", net.m3);
     }
 }
+
+#[test]
+fn an_own_profile_column_in_a_wall_takes_its_shared_volume_off_once() {
+    // The same wall and column as above, but the column's profile is drawn by the designer: a
+    // 230 x 230 mm square based at its centre. Its solid is Curva's own, so the net volume is the
+    // same 0.5313 m³, and the shared part comes off once.
+    let (mut doc, wall, _) = house(Unit::Millimetres, WallSettings::default(), vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]], &[]);
+    let (lo, hi) = bounds(&shapes(&doc, wall));
+    let (cx, cy) = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0);
+    let square = curva_document::ProfileCurve::from_points(
+        &[[0.0, 0.0], [230.0, 0.0], [230.0, 230.0], [0.0, 230.0]],
+        true,
+    )
+    .expect("a square profile");
+    let profile = doc
+        .add_own_profile("Column 230", square, Vec::new(), [115.0, 115.0])
+        .expect("a new profile");
+    let mut column = OpoObject::new("IfcColumn").with_input(PATH, vec![[cx, cy, 0.0], [cx, cy, 3000.0]]);
+    column.own_profile = Some(profile);
+    doc.add_opo(column);
+    doc.refresh_history();
+    let net = curva_document::quantities::walls::of_wall(&doc, wall).expect("a built wall");
+    assert!(!net.failed, "a kernel boolean failed");
+    assert!((net.m3 - 0.5313).abs() < 1e-4, "got {}", net.m3);
+}
