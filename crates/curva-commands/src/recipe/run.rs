@@ -370,7 +370,18 @@ impl<R: Recipe> RecipeCommand<R> {
             return Step::Failed(message);
         }
         let memory = self.context(doc, &self.values).memory_key(option);
-        doc.remember(&memory, value);
+        let kept = if matches!(
+            option.kind,
+            OptionKind::Distance {
+                millimetres: true,
+                ..
+            }
+        ) {
+            value * doc.state().unit.millimetres()
+        } else {
+            value
+        };
+        doc.remember(&memory, kept);
         // One number for a two-length option is both.
         if matches!(option.kind, OptionKind::Distances(_)) {
             doc.remember(&second_key(&memory), value);
