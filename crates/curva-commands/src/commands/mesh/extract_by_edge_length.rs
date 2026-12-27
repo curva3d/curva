@@ -29,7 +29,7 @@ impl Recipe for ExtractMeshFacesByEdgeLength {
     // one used.
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::name(SELECT, SHORTER),
-        OptionDef::distance(LENGTH, 1.0, true),
+        OptionDef::size(LENGTH, 1.0, true),
         OptionDef::toggle(MAKE_COPY, false),
     ];
 

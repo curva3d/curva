@@ -3,6 +3,7 @@
 //! answer, and a command run again starts from the values then, not from an earlier run's records.
 
 use super::*;
+use curva_document::Unit;
 use std::cell::RefCell;
 
 const FLAG: &str = "Flag";
@@ -158,4 +159,68 @@ fn a_width_typed_after_a_point_is_kept_by_each_point_as_it_was_and_undo_drops_it
         seen(),
         vec![Some("900".to_owned()), Some("1200".to_owned())]
     );
+}
+
+const RADIUS: &str = "Radius";
+
+thread_local! {
+    /// The radius the size probe's `make` read, as its command finished.
+    static READ: RefCell<f64> = const { RefCell::new(f64::NAN) };
+}
+
+/// One point, with a length option that is remembered as a real size.
+#[derive(Default)]
+struct SizeProbe;
+
+impl Recipe for SizeProbe {
+    const NAME: &'static str = "settingssize";
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::size(RADIUS, 1.0, true)];
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![StepDef::point("prompt.sphere.centre").offering(&[RADIUS])]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        READ.with(|r| *r.borrow_mut() = cx.number(RADIUS));
+        Ok(Made::default())
+    }
+}
+
+/// Gives `answers` to a new run of the size probe and returns the radius its make read.
+fn radius_after(doc: &mut Document, answers: Vec<Answer>) -> f64 {
+    let mut command = RecipeCommand::<SizeProbe>::default();
+    command.step(doc, None);
+    for answer in answers {
+        command.step(doc, Some(answer));
+    }
+    READ.with(|r| *r.borrow())
+}
+
+/// A length option is kept in millimetres, so a length typed in one unit keeps its real size
+/// when the unit changes. Hand-worked: 2 m is 2000 mm, 2 ft is 609.6 mm and 2 in is 50.8 mm.
+/// Typed in each unit, then read back in millimetres after the change, each gives those numbers.
+#[test]
+fn a_length_option_keeps_its_real_size_when_the_unit_changes() {
+    let cases = [
+        (Unit::Metres, 2000.0),
+        (Unit::Feet, 609.6),
+        (Unit::Inches, 50.8),
+        (Unit::Millimetres, 2.0),
+    ];
+    for (unit, real_mm) in cases {
+        let mut doc = Document::default();
+        doc.set_unit(unit, false);
+        let typed = radius_after(
+            &mut doc,
+            vec![
+                Answer::Option(RADIUS),
+                Answer::Number(2.0),
+                Answer::Point([0.0; 3]),
+            ],
+        );
+        assert!((typed - 2.0).abs() < 1e-9, "{unit:?} typed: {typed}");
+        doc.set_unit(Unit::Millimetres, false);
+        let read = radius_after(&mut doc, vec![Answer::Point([0.0; 3])]);
+        assert!((read - real_mm).abs() < 1e-9, "{unit:?} read: {read}");
+    }
 }

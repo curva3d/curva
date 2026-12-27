@@ -333,7 +333,13 @@ impl<R: Recipe> RecipeCommand<R> {
             ("prompt.option.first", cx.number(name))
         };
         Step::Ask(Request {
-            prompt: Message::with(prompt, vec![name.to_owned(), value.to_string()]),
+            prompt: Message::with(
+                prompt,
+                vec![
+                    name.to_owned(),
+                    format!("{value}{}", Self::value_suffix(doc, name)),
+                ],
+            ),
             allow_empty: true,
             ..Request::new(prompt, Kind::Number)
         })
