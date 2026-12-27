@@ -1851,6 +1851,7 @@ error.multipipe_none = Select curves to pipe.
 job.open = Opening {0}
 job.import = Importing {0}
 job.step.reading = Reading the file
+job.step.meshtonurb = Turning {0} faces into polysurfaces: this takes a while and makes one heavy object. Escape stops it.
 job.step.solids = Building solids
 job.step.objects = Bringing in objects
 ui.job.stop = Stop
