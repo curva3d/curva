@@ -78,6 +78,7 @@ mod file_error;
 mod save_problem;
 mod unsaved;
 mod views;
+pub mod view_crop;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::{
