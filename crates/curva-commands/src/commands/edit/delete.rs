@@ -13,7 +13,7 @@ impl Command for Delete {
         let Some(chosen) = objects_or_selection(doc, answer) else {
             return ask_objects("prompt.delete.objects");
         };
-        doc.remove(&chosen);
+        doc.delete_with_hosted(&chosen);
         Step::Done(Some(Message::with(
             "done.delete",
             vec![chosen.len().to_string()],

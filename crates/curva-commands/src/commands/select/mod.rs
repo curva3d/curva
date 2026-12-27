@@ -30,6 +30,7 @@ pub(crate) mod sel_open_crv;
 pub(crate) mod sel_polyline;
 pub(crate) mod sel_prev;
 pub(crate) mod sel_pt;
+pub(crate) mod sel_same_walls;
 pub(crate) mod sel_sizes;
 pub(crate) mod sel_window;
 pub(crate) mod show;
@@ -88,6 +89,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("SelOpenCrv", [], false, false, sel_open_crv::SelOpenCrv),
     listed!("HideSwap", [], true, true, hide_swap::HideSwap),
     recipe!("SelColor", [], false, sel_color::SelColor),
+    recipe!(
+        "SelectSameWalls",
+        [],
+        false,
+        sel_same_walls::SelectSameWalls
+    ),
     recipe!("SelClosedPolysrf", [], false, sel_kinds::SelClosedPolysrf),
     recipe!("SelOpenPolysrf", [], false, sel_kinds::SelOpenPolysrf),
     recipe!("SelTrimmedSrf", [], false, sel_kinds::SelTrimmedSrf),

@@ -2,7 +2,8 @@
 //! layouts, colour or black, a PDF or the printer, and a preview of the page as it will print.
 
 use crate::*;
-use curva_commands::{PrintJob, PrintTo};
+use curva_commands::{JobColour, PrintJob, PrintOutput, PrintTo};
+use curva_document::layouts::PAPER_SIZES;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
@@ -11,8 +12,12 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 pub(crate) struct PrintPanel {
     /// The layouts ticked to print; `None` until the panel first opens, when every one is ticked.
     chosen: Option<Vec<u64>>,
-    /// Whether everything prints black.
-    black: bool,
+    /// The colours it prints in.
+    colour: JobColour,
+    /// The index in PAPER_SIZES of the paper each page is fitted to; `None` for the sheet's own size.
+    paper: Option<usize>,
+    /// Whether line widths stay as set when a page is drawn smaller.
+    keep_widths: bool,
     /// Whether it goes to the printer rather than a PDF.
     printer: bool,
     /// Which ticked layout the preview shows.
@@ -72,13 +77,21 @@ fn layout_ticks(ui: &mut egui::Ui, chosen: &mut Vec<u64>, layouts: &[(u64, Strin
 }
 
 /// Colour as displayed or everything black, and a PDF or the printer.
-fn print_choices(ui: &mut egui::Ui, panel: &mut PrintPanel, say: &dyn Fn(&'static str) -> String) {
+fn print_choices(
+    ui: &mut egui::Ui,
+    panel: &mut PrintPanel,
+    say: &dyn Fn(&'static str) -> String,
+    scale: Option<f64>,
+) {
+    output_choices(ui, panel, say, scale);
     ui.horizontal(|ui| {
-        ui_kit::either(
-            ui,
-            &mut panel.black,
-            [say("ui.print.display"), say("ui.print.black")],
-        );
+        for (value, key) in [
+            (JobColour::Colour, "ui.print.display"),
+            (JobColour::Grey, "ui.print.grey"),
+            (JobColour::Black, "ui.print.black"),
+        ] {
+            ui_kit::pick(ui, &mut panel.colour, value, say(key));
+        }
     });
     // One control of three, so that nothing under it moves when it is pressed.
     ui.horizontal(|ui| {
@@ -118,7 +131,11 @@ fn page_preview(
             panel.page = (page_index + 1).min(count - 1);
         }
     });
-    let key = super::print_preview::PreviewKey::of(doc, chosen[page_index], panel.black);
+    let key = super::print_preview::PreviewKey::of(
+        doc,
+        chosen[page_index],
+        crate::printing::print_colour(panel.colour),
+    );
     let fields = curva_document::fields::FieldContext::now(doc.path());
     let (page, waiting) = panel.preview.page(doc, &key, fields);
     if waiting {
@@ -198,11 +215,13 @@ impl Curva {
         });
         layout_ticks(ui, chosen, &layouts);
         ui.separator();
-        print_choices(ui, panel, &say);
+        let scale = first_scale(&self.doc, chosen, panel.paper);
+        print_choices(ui, panel, &say, scale);
         let chosen = panel.chosen.clone().unwrap_or_default();
         let job = PrintJob {
             layouts: chosen.clone(),
-            black: panel.black,
+            colour: panel.colour,
+            output: panel.output(),
             to: if panel.printer {
                 PrintTo::Printer
             } else if panel.each_sheet {
@@ -224,7 +243,7 @@ impl Curva {
                 egui::Button::new(say("ui.print.export_drawing")),
             )
             .clicked();
-        let export_black = panel.black;
+        let export_colour = panel.colour;
         if let Some(key) = print_notice(&self.doc, &chosen) {
             ui.label(say(key));
         }
@@ -233,7 +252,12 @@ impl Curva {
             let missing = panel.preview.unhatched().to_vec();
             self.notice_unhatched(&missing);
         }
-        self.act_on_buttons(go, export, job, export_black, &chosen);
+        let remembered = self.print_panel.remembered();
+        if self.settings.print != remembered {
+            self.settings.print = remembered;
+            self.save_settings();
+        }
+        self.act_on_buttons(go, export, job, export_colour, &chosen);
     }
 
     /// Prints or saves the job the Print button asked for, or exports the ticked layouts to one
@@ -243,7 +267,7 @@ impl Curva {
         go: bool,
         export: bool,
         job: PrintJob,
-        black: bool,
+        colour: JobColour,
         chosen: &[u64],
     ) {
         if go {
@@ -256,7 +280,8 @@ impl Curva {
         if export {
             let drawing = PrintJob {
                 layouts: chosen.to_vec(),
-                black,
+                colour,
+                output: Default::default(),
                 to: PrintTo::Sheets(String::new()),
             };
             self.ask_where_to_save(drawing, chosen);
@@ -422,5 +447,132 @@ mod tests {
     fn a_clipped_wireframe_detail_prints_as_it_shows() {
         // Cut by its planes in print as on screen (#1245), so it carries no warning.
         assert!(!prints_differently_from_screen("Wireframe"));
+    }
+}
+
+impl PrintPanel {
+    /// The output size the panel's choices make.
+    fn output(&self) -> PrintOutput {
+        PrintOutput {
+            paper: self.paper.and_then(|index| PAPER_SIZES.get(index).copied()),
+            scale_widths: !self.keep_widths,
+        }
+    }
+}
+
+/// The scale the first ticked sheet is drawn at on the chosen paper, as a fraction (0.5 is half
+/// size); `None` when the sheets keep their own size.
+fn first_scale(doc: &Document, chosen: &[u64], paper: Option<usize>) -> Option<f64> {
+    let paper = PAPER_SIZES.get(paper?)?;
+    let sheet = doc
+        .layouts()
+        .iter()
+        .find(|l| chosen.first() == Some(&l.id))?;
+    let page = sheet.size.map(|side| side * sheet.unit.millimetres());
+    let paper = paper.size.map(|side| side * paper.unit.millimetres());
+    Some(curva_viewport::print::fit_scale(page, paper))
+}
+
+/// The output size: a paper to fit each page to, or the sheet's own, and whether line widths
+/// scale with it. The scale is shown, so that a reduced print is not taken for a full one.
+fn output_choices(
+    ui: &mut egui::Ui,
+    panel: &mut PrintPanel,
+    say: &dyn Fn(&'static str) -> String,
+    scale: Option<f64>,
+) {
+    ui.horizontal(|ui| {
+        ui.label(say("ui.print.output_size"));
+        let current = match panel.paper.and_then(|index| PAPER_SIZES.get(index)) {
+            Some(paper) => paper.name.to_owned(),
+            None => say("ui.print.as_sheet"),
+        };
+        ui_kit::dropdown(ui, "print_paper", current, |ui| {
+            if ui_kit::choice(ui, panel.paper.is_none(), say("ui.print.as_sheet")).clicked() {
+                panel.paper = None;
+            }
+            for (index, paper) in PAPER_SIZES.iter().enumerate() {
+                if ui_kit::choice(ui, panel.paper == Some(index), paper.name).clicked() {
+                    panel.paper = Some(index);
+                }
+            }
+        });
+        if let Some(scale) = scale {
+            ui.label(format!("{} {:.0} %", say("ui.print.scale"), scale * 100.0));
+        }
+    });
+    let mut scaled = !panel.keep_widths;
+    if ui_kit::toggle(ui, &mut scaled, say("ui.print.scale_lines")).changed() {
+        panel.keep_widths = !scaled;
+    }
+}
+
+impl PrintPanel {
+    /// The panel as the last session left it: the colour, paper, line widths and destination, but
+    /// no sheets ticked.
+    pub(crate) fn from_choices(choices: &crate::theme::PrintChoices) -> Self {
+        Self {
+            colour: match choices.colour.as_str() {
+                "Grey" => JobColour::Grey,
+                "Black" => JobColour::Black,
+                _ => JobColour::Colour,
+            },
+            paper: PAPER_SIZES.iter().position(|p| p.name == choices.paper),
+            keep_widths: choices.keep_widths,
+            printer: choices.printer,
+            each_sheet: choices.each_sheet,
+            ..Default::default()
+        }
+    }
+
+    /// The choices to remember for the next session: all but which sheets are ticked.
+    pub(crate) fn remembered(&self) -> crate::theme::PrintChoices {
+        let colour = match self.colour {
+            JobColour::Colour => "Colour",
+            JobColour::Grey => "Grey",
+            JobColour::Black => "Black",
+        };
+        crate::theme::PrintChoices {
+            colour: colour.to_owned(),
+            paper: self
+                .paper
+                .and_then(|index| PAPER_SIZES.get(index))
+                .map_or_else(String::new, |paper| paper.name.to_owned()),
+            keep_widths: self.keep_widths,
+            printer: self.printer,
+            each_sheet: self.each_sheet,
+        }
+    }
+}
+
+#[cfg(test)]
+mod remembered_tests {
+    use super::*;
+
+    #[test]
+    fn the_choices_survive_a_session_but_not_the_ticked_sheets() {
+        let mut panel = PrintPanel {
+            colour: JobColour::Grey,
+            paper: PAPER_SIZES.iter().position(|p| p.name == "A3"),
+            keep_widths: true,
+            chosen: Some(vec![1, 2]),
+            ..Default::default()
+        };
+        panel.printer = true;
+        let kept = panel.remembered();
+        let again = PrintPanel::from_choices(&kept);
+        assert_eq!(again.colour, JobColour::Grey);
+        assert_eq!(again.paper, panel.paper);
+        assert!(again.keep_widths);
+        assert!(again.printer);
+        assert_eq!(again.chosen, None, "which sheets are ticked is not kept");
+    }
+
+    #[test]
+    fn an_older_settings_file_with_no_print_choices_prints_as_before() {
+        let panel = PrintPanel::from_choices(&crate::theme::PrintChoices::default());
+        assert_eq!(panel.colour, JobColour::Colour);
+        assert_eq!(panel.paper, None);
+        assert!(!panel.keep_widths, "line widths scale by default");
     }
 }
