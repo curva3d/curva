@@ -2,6 +2,7 @@
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
 pub(crate) mod add_solids;
+pub(crate) mod solid_plan;
 pub(crate) mod subtract_solids;
 pub(crate) mod curtain_wall;
 pub(crate) mod door;
@@ -59,6 +60,8 @@ pub(crate) const LEVELS: &[&str] = &["Levels"];
 #[cfg(test)]
 #[path = "acceptance_tests.rs"]
 mod acceptance_tests;
+#[cfg(test)]
+mod solids_tests;
 #[cfg(test)]
 #[path = "levels_tests.rs"]
 mod levels_tests;

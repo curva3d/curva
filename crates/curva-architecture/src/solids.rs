@@ -5,7 +5,6 @@
 
 use curva_kernel::{Body, Combine, KernelError};
 
-/// The solids joined into one, or `None` if nothing is left.
 /// The box around a solid: lowest and highest corner.
 pub type Boxed = ([f64; 3], [f64; 3]);
 
@@ -67,7 +66,11 @@ const PER_CELL: usize = 12;
 
 /// Cuts `body` by each cutter that touches its box, in turn. A cutter whose box misses the box
 /// cannot change the solid, so it is not run at all.
-pub fn cut_in_turn(body: Body, boxed: &Boxed, cutters: &[Group]) -> Result<Option<Body>, KernelError> {
+pub fn cut_in_turn(
+    body: Body,
+    boxed: &Boxed,
+    cutters: &[Group],
+) -> Result<Option<Body>, KernelError> {
     let mut left = Some(body);
     for group in cutters {
         let Some(current) = left.take() else { break };
@@ -132,8 +135,11 @@ pub fn cut_through_grid(
 
 /// A solid to cut with, and the ids of the inputs it stands for.
 pub struct Group {
+    /// The ids of the inputs the group stands for.
     pub ids: Vec<u64>,
+    /// The solid itself.
     pub body: Body,
+    /// Its box, for a quick test of what it touches.
     pub boxed: Boxed,
 }
 
@@ -188,4 +194,3 @@ pub fn cutter_groups(bodies: Vec<(u64, Body)>) -> Result<Vec<Group>, KernelError
     }
     Ok(groups)
 }
-
