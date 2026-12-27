@@ -527,18 +527,20 @@ fn a_name_or_number_typed_into_a_cell_goes_to_its_object_and_the_rest_is_refused
 
 #[test]
 fn a_cell_wraps_at_words_inside_its_column_in_a_millimetre_and_a_metre_model() {
-    // A character is 0.6 of the text height wide: 150 mm at 250 mm, or 0.15 m at 0.25 m.
+    // A stand-in measure for a monospace font: 150 mm a character at 250 mm, or 0.15 m at 0.25 m.
+    let mm = |text: &str| 150.0 * text.chars().count() as f64;
+    let metres = |text: &str| 0.15 * text.chars().count() as f64;
     let words = ["Party", "wall", "north"];
-    assert_eq!(super::wrap_text("Party wall north", Some(1000.0), 150.0), words);
-    assert_eq!(super::wrap_text("Party wall north", Some(1.0), 0.15), words);
-    // A word wider than the column breaks across lines: 20 characters in 6 gives 6, 6, 6 and 2.
+    assert_eq!(super::wrap_text("Party wall north", Some(1000.0), &mm), words);
+    assert_eq!(super::wrap_text("Party wall north", Some(1.0), &metres), words);
+    // A word wider than the column breaks: 20 characters in 6 give 6, 6, 6 and 2.
     assert_eq!(
-        super::wrap_text("Supercalifragilistic", Some(1000.0), 150.0),
+        super::wrap_text("Supercalifragilistic", Some(1000.0), &mm),
         ["Superc", "alifra", "gilist", "ic"]
     );
-    // The row takes three lines, and the cell that is one line leaves the rest of its column empty.
+    // The row takes three lines; its one-line cell leaves the rest of its column empty.
     let row = vec![vec!["Party wall north".to_owned(), "5".to_owned()]];
-    let wrapped = super::wrap_cells(&row, &[Some(1000.0), None], 150.0);
+    let wrapped = super::wrap_cells(&row, &[Some(1000.0), None], &mm);
     assert_eq!(
         wrapped,
         vec![
@@ -547,5 +549,5 @@ fn a_cell_wraps_at_words_inside_its_column_in_a_millimetre_and_a_metre_model() {
             vec!["north".to_owned(), String::new()],
         ]
     );
-    assert_eq!(super::wrap_cells(&row, &[Some(1.0), None], 0.15), wrapped);
+    assert_eq!(super::wrap_cells(&row, &[Some(1.0), None], &metres), wrapped);
 }

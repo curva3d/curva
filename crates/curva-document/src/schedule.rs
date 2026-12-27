@@ -928,36 +928,44 @@ impl Document {
         Some(start + table.cells.len().saturating_sub(table.heading_rows + table.total_rows))
     }
 
-    /// The lines a cell takes in a column of `width` when a character is `char_width` wide: words go on a
-/// line while they fit, and a word wider than the column breaks across lines. A column with no width
-/// takes its text as one line.
+    /// The lines a cell takes in a column of `width`, measured with `measure` (the width of a text, as
+/// the columns of a table are measured): words go on a line while they fit, and a word wider than the
+/// column breaks across lines. A column with no width takes its text as one line. The same measure
+/// as a table's columns, so a line breaks at the same place on the screen, in the PDF and in DXF.
 #[must_use]
-pub fn wrap_text(text: &str, width: Option<f64>, char_width: f64) -> Vec<String> {
+pub fn wrap_text(text: &str, width: Option<f64>, measure: &dyn Fn(&str) -> f64) -> Vec<String> {
     let Some(width) = width else {
         return vec![text.to_owned()];
     };
-    let fits = ((width / char_width).floor() as usize).max(1);
     let mut lines: Vec<String> = Vec::new();
     let mut line = String::new();
     for word in text.split_whitespace() {
-        let mut rest: Vec<char> = word.chars().collect();
+        let mut rest = word.to_owned();
         loop {
-            let used = line.chars().count();
-            if used > 0 && used + 1 + rest.len() <= fits {
-                line.push(' ');
-                line.extend(rest);
-                break;
-            }
-            if used == 0 && rest.len() <= fits {
-                line.extend(rest);
-                break;
-            }
-            if used > 0 {
-                lines.push(std::mem::take(&mut line));
+            if line.is_empty() {
+                if measure(&rest) <= width {
+                    line = rest;
+                    break;
+                }
+                // The longest start of the word that fits, at least one character.
+                let chars: Vec<char> = rest.chars().collect();
+                let mut fit = 1;
+                while fit < chars.len() && measure(&chars[..=fit].iter().collect::<String>()) <= width {
+                    fit += 1;
+                }
+                lines.push(chars[..fit].iter().collect());
+                rest = chars[fit..].iter().collect();
+                if rest.is_empty() {
+                    break;
+                }
                 continue;
             }
-            lines.push(rest[..fits].iter().collect());
-            rest.drain(..fits);
+            let candidate = format!("{line} {rest}");
+            if measure(&candidate) <= width {
+                line = candidate;
+                break;
+            }
+            lines.push(std::mem::take(&mut line));
         }
     }
     if !line.is_empty() || lines.is_empty() {
@@ -969,14 +977,14 @@ pub fn wrap_text(text: &str, width: Option<f64>, char_width: f64) -> Vec<String>
 /// The lines of a table with each cell wrapped in its column: a line takes as many lines as its
 /// tallest cell, and a cell with fewer leaves the rest of its column empty.
 #[must_use]
-pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], char_width: f64) -> Vec<Vec<String>> {
+pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], measure: &dyn Fn(&str) -> f64) -> Vec<Vec<String>> {
     let mut out = Vec::new();
     for line in cells {
         let wrapped: Vec<Vec<String>> = line
             .iter()
             .enumerate()
             .map(|(column, cell)| {
-                wrap_text(cell, widths.get(column).copied().flatten(), char_width)
+                wrap_text(cell, widths.get(column).copied().flatten(), measure)
             })
             .collect();
         let count = wrapped.iter().map(Vec::len).max().unwrap_or(1);
@@ -1249,11 +1257,14 @@ pub fn wrap_cells(cells: &[Vec<String>], widths: &[Option<f64>], char_width: f64
         let mut settings = Settings::of(&object.user_text)?;
         settings.from = self.continued_start(&object.user_text, 0);
         let table = lines(self, &settings);
-        let char_width = 0.6 * text.height;
+        let font = curva_kernel::font_bytes(text.font.as_deref());
+        let height = text.height;
+        // A text that cannot be measured is never broken: its font could not be read.
+        let measure = |cell: &str| curva_kernel::text_width(cell, &font, height).unwrap_or(0.0);
         let tail_at = table.cells.len() - table.total_rows;
-        let head = wrap_cells(&table.cells[..table.heading_rows], &settings.widths, char_width);
-        let body = wrap_cells(&table.cells[table.heading_rows..tail_at], &settings.widths, char_width);
-        let tail = wrap_cells(&table.cells[tail_at..], &settings.widths, char_width);
+        let head = wrap_cells(&table.cells[..table.heading_rows], &settings.widths, &measure);
+        let body = wrap_cells(&table.cells[table.heading_rows..tail_at], &settings.widths, &measure);
+        let tail = wrap_cells(&table.cells[tail_at..], &settings.widths, &measure);
         let heading_rows = head.len();
         let total_rows = tail.len();
         let words = joined(&head.into_iter().chain(body).chain(tail).collect::<Vec<_>>());
