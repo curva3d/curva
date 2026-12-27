@@ -16,6 +16,7 @@ use curva_document::fields::FieldContext;
 use curva_document::style::ViewStyle;
 use curva_viewport::page_axes::PageDirection;
 use curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR;
+use curva_viewport::plan_pick::PlanIndex;
 use curva_viewport::print::{
     CutStyle, PlanKeeper, PrintColour, ViewCut, plan_keeper, plan_page, view_page,
 };
@@ -87,6 +88,15 @@ impl PlanPages {
             .collect()
     }
 
+    /// The index of viewport `pane`'s page as it is shown now, for picking; `None` when it shows none.
+    pub(crate) fn index(&self, pane: usize) -> Option<Arc<PlanIndex>> {
+        self.slots
+            .get(pane)?
+            .built
+            .as_ref()
+            .map(|built| Arc::clone(&built.index))
+    }
+
     /// Whether any page is being built in the background, so the frames keep coming until it is done.
     pub(crate) fn busy(&self) -> bool {
         self.slots.iter().any(|slot| slot.pending.is_some())
@@ -122,6 +132,8 @@ struct Built {
     style: ViewStyle,
     lines: Arc<Vec<Vertex>>,
     faces: Arc<Vec<MeshVertex>>,
+    /// What picking reads on the page: its marks, in millimetres, by the object each came from.
+    index: Arc<PlanIndex>,
     /// The keeper the page was built with, until it is taken back into its slot.
     keeper: Option<PlanKeeper>,
 }
@@ -161,6 +173,7 @@ impl Built {
         let to_screen = |page: [f64; 2]| plan_screen::page_to_screen(page, unit_mm);
         let lines = plan_screen::page_vertices(&marks, &to_screen);
         let faces = plan_screen::page_faces(&marks, &to_screen);
+        let index = PlanIndex::build(&marks);
         Self {
             identity,
             state,
@@ -169,6 +182,7 @@ impl Built {
             style,
             lines: Arc::new(lines),
             faces: Arc::new(faces),
+            index: Arc::new(index),
             keeper: Some(keeper),
         }
     }

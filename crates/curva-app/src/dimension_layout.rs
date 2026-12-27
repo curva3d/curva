@@ -1,0 +1,121 @@
+//! Where a dimension's line, ticks, extension lines and number go, and when an object's handles
+//! show, as one function of screen positions. Nothing here paints.
+
+use crate::ui_kit::{DIMENSION_OFFSET, DIMENSION_TICK, HANDLES_MIN};
+use eframe::egui::{Pos2, Vec2};
+
+/// A dimension's marks on screen: the line, the two extension lines from the object's ends to it,
+/// the two ticks, and where its number sits (the middle of the line).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Placement {
+    pub(crate) line: [Pos2; 2],
+    pub(crate) extensions: [[Pos2; 2]; 2],
+    pub(crate) ticks: [[Pos2; 2]; 2],
+    pub(crate) label: Pos2,
+}
+
+/// The dimension of an object whose screen ends are `a` and `b`. Its line sits [`DIMENSION_OFFSET`] pixels
+/// outside the object, on the side `prefer` points to, so a length goes below its base and a
+/// height beside its end. None when the ends are one point.
+pub(crate) fn place_dimension(a: Pos2, b: Pos2, prefer: Vec2) -> Option<Placement> {
+    place_dimension_at(a, b, prefer, DIMENSION_OFFSET)
+}
+
+/// As [`place_dimension`], with the line at `offset` pixels outside the object, for a dimension
+/// that sits outside another.
+pub(crate) fn place_dimension_at(a: Pos2, b: Pos2, prefer: Vec2, offset: f32) -> Option<Placement> {
+    let along = b - a;
+    let length = along.length();
+    if length < f32::EPSILON {
+        return None;
+    }
+    let dir = along / length;
+    let mut normal = Vec2::new(-dir.y, dir.x);
+    if normal.dot(prefer) < 0.0 {
+        normal = -normal;
+    }
+    let shift = normal * offset;
+    let (p, q) = (a + shift, b + shift);
+    let reach = normal * (offset + 2.0);
+    let tick = (dir + normal).normalized() * DIMENSION_TICK;
+    Some(Placement {
+        line: [p, q],
+        extensions: [[a, a + reach], [b, b + reach]],
+        ticks: [[p - tick, p + tick], [q - tick, q + tick]],
+        label: p + (q - p) * 0.5,
+    })
+}
+
+/// The largest side of the box round some points on screen, in pixels.
+pub(crate) fn screen_extent(points: &[Pos2]) -> f32 {
+    let (mut low, mut high) = (Pos2::new(f32::MAX, f32::MAX), Pos2::new(f32::MIN, f32::MIN));
+    for p in points {
+        low = Pos2::new(low.x.min(p.x), low.y.min(p.y));
+        high = Pos2::new(high.x.max(p.x), high.y.max(p.y));
+    }
+    if points.is_empty() {
+        return 0.0;
+    }
+    (high.x - low.x).max(high.y - low.y)
+}
+
+/// Whether an object's dimensions and handles show, given its size on screen.
+pub(crate) fn shows_handles(extent_px: f32) -> bool {
+    extent_px >= HANDLES_MIN
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(x: f32, y: f32) -> Pos2 {
+        Pos2::new(x, y)
+    }
+
+    #[test]
+    fn a_length_sits_a_fixed_distance_outside_its_object_on_the_side_asked() {
+        let below = place_dimension(at(0.0, 0.0), at(100.0, 0.0), Vec2::new(0.0, 1.0)).unwrap();
+        assert_eq!(
+            below.line,
+            [at(0.0, DIMENSION_OFFSET), at(100.0, DIMENSION_OFFSET)]
+        );
+        assert_eq!(
+            below.label,
+            at(50.0, DIMENSION_OFFSET),
+            "the number sits on the line"
+        );
+        assert_eq!(
+            below.extensions[0][0],
+            at(0.0, 0.0),
+            "from the object's end"
+        );
+        let above = place_dimension(at(0.0, 0.0), at(100.0, 0.0), Vec2::new(0.0, -1.0)).unwrap();
+        assert_eq!(above.line[0].y, -DIMENSION_OFFSET);
+    }
+
+    #[test]
+    fn a_height_goes_beside_its_end_and_the_ticks_are_oblique() {
+        let side = place_dimension(at(0.0, 0.0), at(0.0, 100.0), Vec2::new(-1.0, 0.0)).unwrap();
+        assert_eq!(side.line[0].x, -DIMENSION_OFFSET);
+        let tick = side.ticks[0][1] - side.ticks[0][0];
+        assert!((tick.length() - 2.0 * DIMENSION_TICK).abs() < 1e-3);
+        assert!(
+            tick.x.abs() > 0.1 && tick.y.abs() > 0.1,
+            "a 45 degree tick, not along the line"
+        );
+    }
+
+    #[test]
+    fn a_dimension_of_one_point_is_none() {
+        assert!(place_dimension(at(5.0, 5.0), at(5.0, 5.0), Vec2::new(0.0, 1.0)).is_none());
+    }
+
+    #[test]
+    fn the_extent_is_the_larger_side_and_small_objects_hide_their_handles() {
+        assert_eq!(screen_extent(&[at(0.0, 0.0), at(100.0, 40.0)]), 100.0);
+        assert!(shows_handles(80.0));
+        assert!(!shows_handles(79.9));
+        assert!(!shows_handles(40.0));
+        assert_eq!(screen_extent(&[]), 0.0);
+    }
+}
