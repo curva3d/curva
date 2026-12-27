@@ -406,3 +406,23 @@ mod number_tests {
         assert_eq!(doc.tag_words(door, &TagField::Type), "door-double-swing");
     }
 }
+
+#[cfg(test)]
+mod round_trip_tests {
+    use super::{NUMBER_KEY, TagField};
+    use crate::Document;
+    use crate::opo::OpoObject;
+
+    #[test]
+    fn a_number_tag_and_its_number_survive_saving_and_reopening() {
+        let mut doc = Document::default();
+        let door = doc.add_opo(OpoObject::new("door-single-swing"));
+        doc.set_user_text(&[door], NUMBER_KEY, "D07");
+        let path = std::env::temp_dir().join(format!("curva-tag-round-{}.curva", std::process::id()));
+        doc.save(&path).expect("the document saves");
+        let reopened = Document::open(&path).expect("the document opens");
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(reopened.tag_words(door, &TagField::Number), "D07");
+        assert_eq!(reopened.tag_words(door, &TagField::Type), "door-single-swing");
+    }
+}
