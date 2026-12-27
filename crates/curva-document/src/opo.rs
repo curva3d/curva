@@ -16,6 +16,8 @@ use std::sync::{Arc, OnceLock};
 
 /// The slot holding a wall's path among an object's inputs.
 pub const PATH: &str = "path";
+/// The OPO type of a column: its profile, its frame and its own profile are read by it.
+pub const COLUMN_TYPE: &str = "IfcColumn";
 
 /// The input that holds a slab's outline.
 pub const BOUNDARY: &str = "boundary";

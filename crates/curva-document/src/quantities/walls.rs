@@ -68,7 +68,7 @@ fn shared_volume(wall: &[Body], columns: &[Body]) -> Result<f64, KernelError> {
 }
 
 /// The OPO type of a column, whose built solids the wall gives up their shared volume to.
-const COLUMN_TYPE: &str = "IfcColumn";
+use crate::opo::COLUMN_TYPE;
 
 /// A wall's net volume read from the document: its built solids in their places (the bodies the
 /// cuts take), less what the columns standing in it share. Columns are found by their bounding

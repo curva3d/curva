@@ -11,7 +11,7 @@ const STOREY_MM: f64 = 3000.0;
 
 /// A column's OPO type: its two points are its foot and its top, so a column that reaches the level
 /// above keeps its top there.
-const COLUMN_TYPE: &str = "IfcColumn";
+use crate::opo::COLUMN_TYPE;
 
 /// A named floor.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

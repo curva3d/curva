@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 /// The type key of the built-in beam.
 pub const BEAM_TYPE: &str = "IfcBeam";
 /// The type key of the built-in column.
-pub const COLUMN_TYPE: &str = "IfcColumn";
+pub use curva_document::opo::COLUMN_TYPE;
 
 /// The name of the input that holds the member's path: its two points in the model's unit, as
 /// the commands write them, `member_of` and the IFC export read them, and `rebuild` builds from
