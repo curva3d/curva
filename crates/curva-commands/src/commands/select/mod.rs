@@ -24,6 +24,7 @@ pub(crate) mod sel_layer;
 pub(crate) mod sel_line;
 pub(crate) mod sel_linetype;
 pub(crate) mod sel_name;
+pub(crate) mod sel_untagged;
 pub(crate) mod sel_none;
 pub(crate) mod sel_open_crv;
 pub(crate) mod sel_polyline;
@@ -42,6 +43,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Show", ["unisolate"], true, true, show::Show),
     recipe!("ShowSelected", [], false, show_selected::ShowSelected),
     listed!("SelAll", ["sa"], false, false, sel_all::SelAll),
+    listed!("SelUntagged", [], false, false, sel_untagged::SelUntagged),
     listed!("SelNone", ["sn"], false, false, sel_none::SelNone),
     listed!("SelCrv", [], false, false, sel_crv::SelCrv),
     listed!("SelSrf", [], false, false, sel_body::SelSrf),
@@ -137,6 +139,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
 /// The buttons of the Select tab, in order (spec `docs/specs/command-groups.md` §2).
 pub(crate) const TAB: &[&str] = &[
     "SelAll",
+    "SelUntagged",
     "SelNone",
     "Invert",
     "SelCrv",

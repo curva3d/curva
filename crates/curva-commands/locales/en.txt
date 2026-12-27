@@ -2211,3 +2211,4 @@ ui.space.area.to_built = Use the built area
 ui.space.area.to_usable = Use the usable area
 
 prompt.number.objects = Pick the objects to number
+prompt.seluntagged.kind = Kind to select untagged: Doors, Windows, Walls, Slabs, Rooms or All
