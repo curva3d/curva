@@ -194,6 +194,7 @@ impl Recipe for Extend {
         let mut steps = vec![
             StepDef::objects("prompt.extend.boundary")
                 .curves()
+                .refusing_walls()
                 .optional(),
         ];
         if cx.values.first() == Some(&Value::Empty) {

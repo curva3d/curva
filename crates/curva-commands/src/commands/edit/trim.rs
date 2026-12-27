@@ -232,6 +232,7 @@ impl Recipe for Trim {
             vec![
                 StepDef::objects("prompt.trim.cutters")
                     .curves()
+                    .refusing_walls()
                     .offering(&[LINE]),
             ]
         };
