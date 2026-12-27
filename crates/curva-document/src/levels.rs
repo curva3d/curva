@@ -151,18 +151,27 @@ impl Document {
     /// Changes a level's height and moves the walls and slabs on it; doors follow at the next
     /// refresh. False when there is no such level or the height is not a number.
     pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
-        if !elevation.is_finite() {
-            return false;
+        self.set_level_elevation_counted(id, elevation).is_some()
+    }
+
+    /// Changes a level's height, as one undo step: its walls move with it, and the rises of the stairs that follow their
+    /// levels change. Gives how many stairs keep a typed rise, or `None` when the height is not finite or the level is
+    /// not there.
+    pub fn set_level_elevation_counted(&mut self, id: u64, elevation: f64) -> Option<usize> {
+        if !elevation.is_finite() || !self.state.levels.list.iter().any(|l| l.id == id) {
+            return None;
         }
-        let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id) else {
-            return false;
-        };
-        let rise = elevation - level.elevation;
-        level.elevation = elevation;
-        let walls = self.walls_on_level(id);
-        self.translate(&walls, [0.0, 0.0, rise]);
-        self.refresh_stair_rises();
-        true
+        let before = self.state.clone();
+        let mark = self.undo_mark();
+        if let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == id) {
+            let rise = elevation - level.elevation;
+            level.elevation = elevation;
+            let walls = self.walls_on_level(id);
+            self.translate(&walls, [0.0, 0.0, rise]);
+        }
+        let report = self.refresh_stair_rises();
+        self.squash_undo(mark, before);
+        Some(report.kept)
     }
 
     /// Deletes a level with no walls or slabs on it. When it was the current one, the next lower level takes

@@ -164,6 +164,47 @@ pub struct Size {
     pub going: Option<f64>,
 }
 
+/// The range of twice the riser plus the tread that makes a comfortable step, in millimetres:
+/// VisualARQ's default stair rule.
+pub const STEP_RULE: (f64, f64) = (540.0, 700.0);
+
+/// The keys of a stair's comfort rule in its own values: the switch (on by default), and the lowest and highest
+/// sum of twice the riser plus the going, in millimetres. A stair keeps them with its other settings.
+const COMFORT_ON: &str = "comfort_on";
+const COMFORT_MIN: &str = "comfort_min_mm";
+const COMFORT_MAX: &str = "comfort_max_mm";
+
+/// The range a stair's 2R+T is checked against, in millimetres, or `None` when its comfort rule is switched off.
+/// On by default, at [`STEP_RULE`]; a typed lowest or highest replaces that end.
+pub fn comfort_range(values: &Values) -> Option<(f64, f64)> {
+    if values.get(COMFORT_ON).and_then(|v| v.as_bool()) == Some(false) {
+        return None;
+    }
+    let min = values.get(COMFORT_MIN).and_then(|v| v.as_f64()).unwrap_or(STEP_RULE.0);
+    let max = values.get(COMFORT_MAX).and_then(|v| v.as_f64()).unwrap_or(STEP_RULE.1);
+    Some((min, max))
+}
+
+/// Turns a stair round so it goes up the other way: its path is reversed, and an L's turn flips to keep its hand. Its
+/// rise is the same. `false` for a spiral, which keeps its direction, since its first point is its centre.
+pub fn flip_direction(stair: &mut OpoObject) -> bool {
+    if stair.opo_type == SPIRAL {
+        return false;
+    }
+    if let Some(path) = stair.inputs.get_mut(PATH) {
+        path.reverse();
+    }
+    let flipped = match stair.values.get("turn").and_then(|v| v.as_str()) {
+        Some("left") => Some("right"),
+        Some("right") => Some("left"),
+        _ => None,
+    };
+    if let Some(turn) = flipped {
+        stair.values.insert("turn".to_owned(), turn.into());
+    }
+    true
+}
+
 /// The largest riser the stairs are built with, in millimetres: OPO's own default.
 pub const MAX_RISER: f64 = 180.0;
 

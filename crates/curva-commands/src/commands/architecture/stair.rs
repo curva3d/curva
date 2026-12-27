@@ -50,25 +50,7 @@ const STEP_COUNT: u32 = 15;
 const STOREY: f64 = 3000.0;
 /// The width a stair starts with, in millimetres.
 const STAIR_WIDTH: f64 = 1000.0;
-/// The range of twice the riser plus the tread that makes a comfortable step, in millimetres:
-/// VisualARQ's default stair rule.
-pub const STEP_RULE: (f64, f64) = (540.0, 700.0);
-/// The keys of a stair's comfort rule in its own values: the switch (on by default), and the lowest and highest
-/// sum of twice the riser plus the going, in millimetres. A stair keeps them with its other settings.
-const COMFORT_ON: &str = "comfort_on";
-const COMFORT_MIN: &str = "comfort_min_mm";
-const COMFORT_MAX: &str = "comfort_max_mm";
-
-/// The range a stair's 2R+T is checked against, in millimetres, or `None` when its comfort rule is switched off.
-/// On by default, at [`STEP_RULE`]; a typed lowest or highest replaces that end.
-pub fn comfort_range(values: &stairs::Values) -> Option<(f64, f64)> {
-    if values.get(COMFORT_ON).and_then(|v| v.as_bool()) == Some(false) {
-        return None;
-    }
-    let min = values.get(COMFORT_MIN).and_then(|v| v.as_f64()).unwrap_or(STEP_RULE.0);
-    let max = values.get(COMFORT_MAX).and_then(|v| v.as_f64()).unwrap_or(STEP_RULE.1);
-    Some((min, max))
-}
+pub use curva_architecture::stairs::{STEP_RULE, comfort_range};
 
 /// The level a stair is on: the current one when it is linked, none when it is not.
 fn linked<T>(level: Option<T>, link: bool) -> Option<T> {
@@ -313,6 +295,7 @@ fn spiral(cx: &Context<'_>) -> Result<Made, Message> {
     let path: Vec<[f64; 3]> = points.iter().map(|p| [p[0], p[1], floor]).collect();
     let mut stair = OpoObject::new(stairs::SPIRAL).with_input(PATH, path.clone());
     stair.values = stairs::spiral_values(set.rise, outer, None, counter_clockwise);
+    stair.values.insert("rise_typed".to_owned(), set.rise_typed.into());
     if set.elevation.abs() > 1e-9 {
         stair
             .values
@@ -345,6 +328,8 @@ fn spiral(cx: &Context<'_>) -> Result<Made, Message> {
 /// What the options ask for, in the model's unit unless it says millimetres.
 struct Settings {
     rise: f64,
+    /// Whether the rise was typed, so a level change leaves it as it is.
+    rise_typed: bool,
     going: Option<f64>,
     width: f64,
     elevation: f64,
@@ -383,6 +368,7 @@ fn settings(cx: &Context<'_>, unit: f64) -> Settings {
     let tread = cx.number(TREAD);
     Settings {
         rise: rise * unit,
+        rise_typed: cx.typed(HEIGHT),
         going: (tread > 0.0).then_some(tread * unit),
         width: width * unit,
         elevation: cx.number(ELEVATION),
@@ -458,6 +444,7 @@ fn shaped(points: &[Point], set: &Settings, floor: f64, unit: f64) -> Option<Opo
     };
     let mut object = OpoObject::new(opo_type).with_input(PATH, path);
     object.values = stairs::values(size, set.style, turn.map(|(_, left)| left));
+    object.values.insert("rise_typed".to_owned(), set.rise_typed.into());
     if set.numbers {
         stairs::set_plan_numbers(&mut object.values, set.first_number);
     }

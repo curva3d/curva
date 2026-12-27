@@ -12,17 +12,7 @@ pub(crate) fn swap_direction(doc: &mut Document, id: u64) -> bool {
         return false;
     }
     doc.edit_opo(id, |stair| {
-        if let Some(path) = stair.inputs.get_mut(PATH) {
-            path.reverse();
-        }
-        let flipped = match stair.values.get("turn").and_then(|v| v.as_str()) {
-            Some("left") => Some("right"),
-            Some("right") => Some("left"),
-            _ => None,
-        };
-        if let Some(turn) = flipped {
-            stair.values.insert("turn".to_owned(), turn.into());
-        }
+        stairs::flip_direction(stair);
     });
     true
 }

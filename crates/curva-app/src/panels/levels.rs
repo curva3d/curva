@@ -82,6 +82,7 @@ impl Curva {
             self.add_level();
         }
         if let Some(change) = change {
+            let mut kept = None;
             self.undoable(|doc| {
                 match change {
                     Change::Current(id) => {
@@ -91,7 +92,7 @@ impl Curva {
                         doc.rename_level(id, &name);
                     }
                     Change::Height(id, height) => {
-                        doc.set_level_elevation(id, height);
+                        kept = doc.set_level_elevation_counted(id, height);
                     }
                     Change::Delete(id) => {
                         doc.remove_level(id);
@@ -100,6 +101,10 @@ impl Curva {
                 // Walls move and stretch with their levels.
                 doc.refresh_history();
             });
+            if let Some(n) = kept.filter(|&n| n > 0) {
+                let said = self.text.render(&Message::with("done.level.typed_rise", vec![n.to_string()]));
+                self.processor.note(said);
+            }
         }
     }
 
