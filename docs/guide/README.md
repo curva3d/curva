@@ -10,3 +10,7 @@ Curva is a 3D suite for architects and designers. You model walls, doors, window
 6. [Coming from Rhino or Revit](coming-from.md): what things are called.
 
 Pictures are marked where they belong. The list of features that are not in this version yet is at the end of the last page.
+
+## Waiting for a later release
+
+These are in branches that are not on main yet, so the guide does not describe them as working: a dimension on a sheet that reads the model length through a detail, file templates (a "New" list of templates and a default), stairs and roofs. Add them to the guide when they land.

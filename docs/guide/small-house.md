@@ -4,11 +4,11 @@ This builds a one-room house, about 6 m by 4 m, with a door, a window and a floo
 
 ## 1. Make a new model
 
-Type **New**. Choose **Architecture, millimeters** if the template list offers it, or start empty and set the unit to millimeters.
+Type **New** for an empty model, and make sure its unit is millimeters in the Settings panel.
 
 ## 2. Draw the walls
 
-Type **Wall**. The command asks for the start of the wall.
+Type **Wall**. The command asks for the start of the wall ("Start of wall").
 
 - Type `0,0`, then Return.
 - Type `6000,0`, then Return. A wall runs to that corner.

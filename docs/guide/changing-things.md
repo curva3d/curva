@@ -18,8 +18,8 @@ A style sets how dimensions, text and sections look. Type **Styles** to open the
 
 ## Made from
 
-Objects remember how they were made. Select an object and look at its **Made from** entry in **Properties** to see the steps it came from. Change a step and the object follows.
+Objects remember how they were made. Some objects keep the steps they were made from, and their "Made from" entry shows them. Change an input and the object is remade from it; if it cannot be remade, its last good shape is kept and Curva says so.
 
 ## Undo
 
-Each command is one undo step. Type **Undo** to go back one command, and **History** to see the list.
+Each command is one undo step. Type **Undo** to go back one command, **Redo** to go forward, and **History** to see the list.

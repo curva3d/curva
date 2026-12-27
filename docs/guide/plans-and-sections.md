@@ -6,7 +6,7 @@ Type **Make2D** to draw the model as a flat view, such as a plan or an elevation
 
 ## Sections
 
-Type **SectionLine** and draw a line across the model on the plan. The line makes a section view. Click the line's direction to choose which side is kept. **Section** cuts surfaces and solids with an upright plane, and **SectionDraw** draws what the section line sees, cut and beyond.
+Type **SectionLine** and draw a line across the model on the plan. The line makes a section view. Its direction sets which side of the cut is kept. **Section** cuts surfaces and solids with an upright plane, and **SectionDraw** draws what the section line sees, cut and beyond.
 
 ## Sheets
 
@@ -25,10 +25,6 @@ A sheet is a sheet of paper beside the model. Type **Layout** to add one: choose
 ## Printing and PDF
 
 Type **Print** to open the Print panel, and choose the sheets. Each detail prints at its own scale, and each sheet at its paper size. Type **ExportPDF** to save the chosen sheets or views as one PDF.
-
-## Dimensions on a sheet
-
-A dimension placed on a sheet measures through a detail when both its points are in one parallel detail. It then shows the length of the model, not the length on the paper. A dimension over empty paper shows paper millimeters.
 
 ## DXF
 

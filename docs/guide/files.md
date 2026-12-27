@@ -6,17 +6,12 @@ A model is saved as a `.curva` file. It keeps the objects, layers, levels, style
 
 ## What comes in
 
-- **.3dm** (Rhino): **Import** reads the objects, and layers, from a Rhino file.
-- **DXF**: **Import** reads lines and curves.
-- **DWG**: **Import** reads drawings when this version supports the file.
-- **IFC**: **Import** reads an IFC model for its walls, slabs and similar objects.
+- **.3dm** (Rhino), **DXF**, **DWG** and **IFC**: **Import** reads them. Check what came in, since some kinds of object may not come through yet.
 
 ## What goes out
 
-- **.3dm**: **Export** writes the objects for Rhino.
-- **DXF**: **Export** writes lines and curves, and the dimension text on sheets.
+- **.3dm**, **DXF**, **IFC**: **Export** writes them. DXF text on sheets is being checked in this version.
 - **PDF**: **ExportPDF** writes sheets and views.
-- **IFC**: **Export** writes an IFC model.
 
 ## What does not go through
 
