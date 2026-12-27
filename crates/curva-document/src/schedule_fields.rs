@@ -22,7 +22,7 @@ pub struct Field {
 }
 
 /// The columns a door or window schedule can show, in their usual order.
-pub const OPENING_FIELDS: [Field; 7] = [
+pub const OPENING_FIELDS: [Field; 14] = [
     Field {
         key: "name",
         title: "Name",
@@ -57,6 +57,41 @@ pub const OPENING_FIELDS: [Field; 7] = [
         key: "count",
         title: "Count",
         align: TextAlign::Right,
+    },
+    Field {
+        key: "area",
+        title: "Area (m²)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "hinge",
+        title: "Hinge",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "swing",
+        title: "Opens to (wall path side)",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "wall",
+        title: "Wall",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "wall_thickness",
+        title: "Wall thickness (mm)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "room_left",
+        title: "Room on the path's left",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "room_right",
+        title: "Room on the path's right",
+        align: TextAlign::Left,
     },
 ];
 

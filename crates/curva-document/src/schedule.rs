@@ -99,7 +99,7 @@ fn object_cells(
                 "walls" => wall_cell(doc, object.id, opo, per_unit, field.key),
                 "slabs" => slab_cell(opo, field.key),
                 "roofs" => roof_cell(opo, field.key),
-                _ => opening_cell(opo, field.key),
+                _ => opening_cell(doc, opo, field.key),
             })
         })
         .collect()

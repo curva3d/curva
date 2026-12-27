@@ -232,14 +232,115 @@ pub(super) fn hole_areas_m2(opo: &OpoObject) -> f64 {
         .sum()
 }
 
-/// One cell of an opening's row: its value for a column.
-pub(super) fn opening_cell(opo: &OpoObject, key: &str) -> String {
+/// One cell of an opening's row: its value for a column. The wall and rooms it stands among come
+/// from the document; a value it does not have is left blank, never guessed.
+pub(super) fn opening_cell(doc: &Document, opo: &OpoObject, key: &str) -> String {
     match key {
         "width" => millimetres_of(&opo.values, &["nominal_width", "width"]),
         "height" => millimetres_of(&opo.values, &["nominal_height", "height"]),
         "sill" => millimetres_of(&opo.values, &["sill_height"]),
+        "area" => match (
+            first_number(&opo.values, &["nominal_width", "width"]),
+            first_number(&opo.values, &["nominal_height", "height"]),
+        ) {
+            (Some(width), Some(height)) => format!("{:.2}", width * height),
+            _ => String::new(),
+        },
+        "hinge" => opo
+            .host
+            .as_ref()
+            .map_or_else(String::new, |host| side_word(host.hinge_flipped)),
+        "swing" => opo
+            .host
+            .as_ref()
+            .map_or_else(String::new, |host| side_word(host.swing_flipped)),
+        "wall" => host_wall(doc, opo)
+            .and_then(|(wall, _)| common_cell(wall, "Wall", "", "name"))
+            .unwrap_or_default(),
+        "wall_thickness" => host_wall(doc, opo)
+            .and_then(|(_, wall)| layers_thickness_m(&wall.values))
+            .map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
+        "room_left" => room_beside(doc, opo, 1.0),
+        "room_right" => room_beside(doc, opo, -1.0),
         _ => String::new(),
     }
+}
+
+/// `Right` when the flag is set, else `Left`: a hinge or a swing, along the wall's path.
+fn side_word(flipped: bool) -> String {
+    if flipped { "Right" } else { "Left" }.to_owned()
+}
+
+/// The wall an opening is in: its object and its own OPO object.
+fn host_wall<'a>(doc: &'a Document, opo: &OpoObject) -> Option<(&'a crate::Object, &'a OpoObject)> {
+    let object = doc.state().object(opo.host.as_ref()?.wall)?.as_ref();
+    match &object.shape {
+        Shape::Opo(wall) => Some((object, wall)),
+        _ => None,
+    }
+}
+
+/// The name of the room on one side of an opening's wall: `sign` 1 for the left of the wall's path,
+/// -1 for the right. The room is the one that holds the point half the wall's thickness and 50 mm
+/// further out from the opening's place, along the wall's normal. Blank when no room holds it, or the
+/// wall has no path or no thickness.
+fn room_beside(doc: &Document, opo: &OpoObject, sign: f64) -> String {
+    let Some((_, wall)) = host_wall(doc, opo) else {
+        return String::new();
+    };
+    let (Some(path), Some(thickness)) = (wall.inputs.get(PATH), layers_thickness_m(&wall.values))
+    else {
+        return String::new();
+    };
+    let (Some(first), Some(last)) = (path.first(), path.last()) else {
+        return String::new();
+    };
+    let (dx, dy) = (last[0] - first[0], last[1] - first[1]);
+    let length = dx.hypot(dy);
+    if length < 1e-9 {
+        return String::new();
+    }
+    // Model units per metre, the wall's thickness and the 50 mm beyond it.
+    let per_metre = 1000.0 / doc.state().unit.millimetres();
+    let reach = (thickness / 2.0 + 0.05) * per_metre * sign;
+    let at = opo.placement[3];
+    let point = [at[0] - dy / length * reach, at[1] + dx / length * reach];
+    doc.state()
+        .objects
+        .iter()
+        .find_map(|room| {
+            if !room.user_text.contains_key(ROOM_KEY) {
+                return None;
+            }
+            let outline: u64 = room.user_text.get(ROOM_OUTLINE_KEY)?.parse().ok()?;
+            let Shape::Curve(curve) = &doc.state().object(outline)?.shape else {
+                return None;
+            };
+            let corners = curve.control_points().ok()?;
+            inside_outline(&corners, point).then(|| {
+                room.user_text
+                    .get(ROOM_NAME_KEY)
+                    .cloned()
+                    .unwrap_or_default()
+            })
+        })
+        .unwrap_or_default()
+}
+
+/// Whether `p` lies inside the closed outline `poly`, in plan (even-odd rule).
+fn inside_outline(poly: &[Point], p: Point) -> bool {
+    let mut inside = false;
+    let mut j = poly.len().saturating_sub(1);
+    for i in 0..poly.len() {
+        let (a, b) = (poly[i], poly[j]);
+        if (a[1] > p[1]) != (b[1] > p[1])
+            && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
+        {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
 }
 
 /// One cell of a wall's row: its value for a column.

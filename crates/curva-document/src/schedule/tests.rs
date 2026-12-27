@@ -260,3 +260,50 @@ fn the_totals_line_sums_length_as_well_as_area_and_volume() {
     let total = crate::schedule::totals_row(&fields, &[first, second]);
     assert_eq!(total[at("length")], "5.50");
 }
+
+#[test]
+fn a_door_row_gives_its_area_hinge_side_wall_and_the_rooms_either_side() {
+    use super::{ROOM_KEY, ROOM_NAME_KEY, ROOM_OUTLINE_KEY};
+    let mut doc = Document::default();
+    let wall = add_wall(&mut doc, 6000.0);
+    doc.edit_opo(wall, |o| {
+        o.values.insert(
+            "layers".to_owned(),
+            serde_json::json!([{ "thickness": 0.2 }]),
+        );
+    });
+    let mut door = OpoObject::new("door-single-swing");
+    door.values
+        .insert("nominal_width".to_owned(), serde_json::json!(0.9));
+    door.values
+        .insert("nominal_height".to_owned(), serde_json::json!(2.1));
+    door.placement[3][0] = 3000.0;
+    door.host = Some(crate::opo::Host::new(wall, 3000.0));
+    let door_id = doc.add_opo(door);
+    for (name, y0, y1) in [
+        ("Left room", 100.0, 2000.0),
+        ("Right room", -2000.0, -100.0),
+    ] {
+        let corners = vec![
+            [2000.0, y0, 0.0],
+            [4000.0, y0, 0.0],
+            [4000.0, y1, 0.0],
+            [2000.0, y1, 0.0],
+        ];
+        let outline = doc.add_shape(Shape::Curve(
+            Curve::polyline(corners, true).expect("a room outline"),
+        ));
+        doc.set_user_text(&[outline], ROOM_KEY, "1");
+        doc.set_user_text(&[outline], ROOM_NAME_KEY, name);
+        doc.set_user_text(&[outline], ROOM_OUTLINE_KEY, &outline.to_string());
+    }
+    let opening = doc.opo_object(door_id).expect("the door");
+    let cell = |key: &str| super::quantities::opening_cell(&doc, opening, key);
+    assert_eq!(cell("area"), "1.89");
+    assert_eq!(cell("hinge"), "Left");
+    assert_eq!(cell("swing"), "Left");
+    assert_eq!(cell("wall"), "Wall");
+    assert_eq!(cell("wall_thickness"), "200");
+    assert_eq!(cell("room_left"), "Left room");
+    assert_eq!(cell("room_right"), "Right room");
+}
