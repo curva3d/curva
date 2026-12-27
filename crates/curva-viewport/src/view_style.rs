@@ -474,16 +474,17 @@ impl OutlineLook {
     };
 
     /// How many pixels wide the outlines draw on a screen with `per_mm` pixels to a millimetre:
-    /// their width, rounded, at least the default line's two pixels and at most
-    /// [`MOST_OUTLINE_PIXELS`]. Shaded's 0.25 mm draws two pixels and Massing's 0.75 mm three, on
-    /// a screen at 100 %.
+    /// their width, rounded, at most [`MOST_OUTLINE_PIXELS`] and at least a pixel, or the default
+    /// line's two from [`Self::EDGES`]' width up. On a screen at 100 %, Shaded's 0.2 mm draws one
+    /// pixel and Massing's 0.75 mm three.
     #[must_use]
     pub fn pixels(&self, per_mm: f32) -> u32 {
+        let least = if self.width < Self::EDGES.width { 1 } else { 2 };
         let wanted = (self.width * per_mm).round();
         if wanted.is_finite() {
-            (wanted as u32).clamp(2, MOST_OUTLINE_PIXELS)
+            (wanted as u32).clamp(least, MOST_OUTLINE_PIXELS)
         } else {
-            2
+            least
         }
     }
 }
@@ -563,7 +564,9 @@ mod tests {
             Style::massing().outlines,
             OutlineLook { width: 0.75, ..ink }
         );
-        assert_eq!(Style::shaded().outlines, OutlineLook::EDGES);
+        assert_eq!(Style::ghosted().outlines, OutlineLook::EDGES);
+        let soft = curva_document::style::Colour::SOFT_EDGE.to_f32();
+        assert_eq!(Style::shaded().outlines.colour, soft);
         assert!(
             Style::wireframe().outlines.shown,
             "Wireframe draws the silhouettes of curved shapes"
@@ -586,7 +589,7 @@ mod tests {
         // Lines: dark edges on solid faces, light ones otherwise, ink in Hidden, Technical and
         // Massing, hidden lines only in Technical.
         let edge = |style: Style| style.lines.of(crate::LineKind::Edge).colour;
-        assert_eq!(edge(Style::shaded()), Some(EDGE_ON_FACES_COLOUR));
+        assert_eq!(edge(Style::shaded()), Some(soft));
         assert_eq!(edge(Style::wireframe()), None);
         assert_eq!(edge(Style::ghosted()), None);
         for inked in [Style::hidden(), Style::technical(), Style::massing()] {
@@ -655,9 +658,12 @@ mod tests {
             width,
             ..OutlineLook::EDGES
         };
-        assert_eq!(Style::shaded().outlines.pixels(PER_MM), 2, "as before");
+        let shaded = Style::shaded().outlines;
+        assert_eq!((shaded.pixels(PER_MM), shaded.pixels(2.0 * PER_MM)), (1, 2));
+        assert_eq!(Style::hidden().outlines.pixels(PER_MM), 2, "as before");
         assert_eq!(Style::massing().outlines.pixels(PER_MM), 3, "as before");
-        assert_eq!(wide(0.0).pixels(PER_MM), 2, "never thinner than a line");
+        assert_eq!(wide(0.0).pixels(PER_MM), 1, "never thinner than a pixel");
+        assert_eq!(wide(0.25).pixels(PER_MM), 2, "as thick as a line");
         assert_eq!(wide(1.5).pixels(PER_MM), 6);
         assert_eq!(wide(1.5).pixels(2.0 * PER_MM), MOST_OUTLINE_PIXELS);
         assert_eq!(wide(f32::NAN).pixels(PER_MM), 2);
