@@ -242,4 +242,4 @@ impl Curva {
 }
 
 /// The side of a corner grip, in pixels.
-const CORNER_SIDE: f32 = 9.0;
+use crate::ui_kit::GRIP_SIDE as CORNER_SIDE;

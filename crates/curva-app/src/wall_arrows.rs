@@ -25,8 +25,8 @@ pub(crate) const MIN_LENGTH_MM: f64 = 100.0;
 const DEFAULT_WALL_MM: f64 = 3000.0;
 
 /// How close a shown point may be to an arrow before the arrow steps aside, and how far it steps.
-const ARROW_CLEAR: f32 = 10.0;
-const ARROW_STEP: f32 = 14.0;
+use crate::ui_kit::ARROW_CLEAR;
+use crate::ui_kit::ARROW_STEP;
 
 /// Which arrow is being dragged: a side arrow at the start (`0`) or the end (`1`) of the wall, or
 /// the down arrow at its foot.
@@ -180,7 +180,7 @@ impl Curva {
                 .project(at, size)
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
-        let painter = ui.painter_at(rect);
+        let painter = crate::ui_kit::clipped_painter(ui, rect);
         // The shown points of this wall, where its arrows must step aside from.
         let taken = crate::window_sill_head::taken_points(&self.doc, id, &screen);
         for arrow in [Arrow::Side(0), Arrow::Side(1), Arrow::Down] {
@@ -198,7 +198,7 @@ impl Curva {
                 key: arrow,
                 drawn: step_aside(at, &taken),
                 per_metre,
-                colour: theme::ACCENT,
+                colour: theme::HANDLE,
                 signed: true,
                 handle: false,
                 label: true,

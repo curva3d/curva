@@ -144,7 +144,7 @@ impl Curva {
         };
         let at_height = |mm: f64| -> Point { [base[0], base[1], base[2] + mm] };
         let taken = taken_points(&self.doc, id, &screen);
-        let painter = ui.painter_at(rect);
+        let painter = crate::ui_kit::clipped_painter(ui, rect);
         for grip in [Grip::Sill, Grip::Head] {
             let value = grip_value(grip, span);
             let shown = self
@@ -172,7 +172,7 @@ impl Curva {
                 key: grip,
                 drawn: crate::wall_arrows::step_aside(at, &taken),
                 per_metre: up - at,
-                colour: theme::ACCENT,
+                colour: theme::HANDLE,
                 signed: false,
                 handle: true,
                 label: true,

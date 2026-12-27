@@ -424,6 +424,18 @@ impl Curva {
     }
 }
 
+/// Sets a wall's base offset in millimetres, stored in metres as the command stores it. One step.
+pub(crate) fn set_wall_base_offset(doc: &mut Document, id: u64, mm: f64) -> bool {
+    if !mm.is_finite() {
+        return false;
+    }
+    doc.edit_opo(id, |wall| {
+        wall.values
+            .insert("base_offset".to_owned(), json!(mm / 1000.0));
+    });
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::set_by_level;
@@ -457,16 +469,4 @@ mod tests {
         });
         assert!(!set_by_level(levels, &wall, "unconnected_height"));
     }
-}
-
-/// Sets a wall's base offset in millimetres, stored in metres as the command stores it. One step.
-pub(crate) fn set_wall_base_offset(doc: &mut Document, id: u64, mm: f64) -> bool {
-    if !mm.is_finite() {
-        return false;
-    }
-    doc.edit_opo(id, |wall| {
-        wall.values
-            .insert("base_offset".to_owned(), json!(mm / 1000.0));
-    });
-    true
 }

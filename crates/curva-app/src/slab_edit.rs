@@ -142,6 +142,18 @@ pub(crate) fn remove_corner(doc: &mut Document, id: u64, slot: &str, index: usiz
     true
 }
 
+/// The corners of the selected slabs, each with its slab.
+pub(crate) fn selected_corners(doc: &Document) -> Vec<(u64, Point)> {
+    let mut corners = Vec::new();
+    for id in doc.selection() {
+        let slab = doc.opo_object(id).filter(|o| o.opo_type == SLAB_TYPE);
+        for (_, ring) in slab.into_iter().flat_map(rings) {
+            corners.extend(ring.iter().map(|&p| (id, p)));
+        }
+    }
+    corners
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,16 +245,4 @@ mod tests {
         );
         assert_eq!(outline_of(&doc, id).len(), 3);
     }
-}
-
-/// The corners of the selected slabs, each with its slab.
-pub(crate) fn selected_corners(doc: &Document) -> Vec<(u64, Point)> {
-    let mut corners = Vec::new();
-    for id in doc.selection() {
-        let slab = doc.opo_object(id).filter(|o| o.opo_type == SLAB_TYPE);
-        for (_, ring) in slab.into_iter().flat_map(rings) {
-            corners.extend(ring.iter().map(|&p| (id, p)));
-        }
-    }
-    corners
 }

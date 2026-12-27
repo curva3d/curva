@@ -7,7 +7,7 @@ use eframe::egui;
 use std::hash::Hash;
 
 /// The side of a grip's square, in pixels.
-pub(crate) const GRIP: f32 = 9.0;
+pub(crate) use crate::ui_kit::GRIP_SIDE as GRIP;
 
 /// A grip being dragged: which object and grip, the value it began at and the value now, the
 /// pointer's movement so far and what is typed.
@@ -111,7 +111,7 @@ pub(crate) fn value_label(
         at + egui::vec2(10.0, -10.0),
         egui::Align2::LEFT_BOTTOM,
         format!("{now:.0} mm"),
-        egui::FontId::proportional(12.0),
+        crate::ui_kit::dimension_font(),
         colour,
     );
 }
@@ -136,7 +136,7 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
     if spot.handle {
         let lit = response.hovered() || response.dragged();
         let colour = if lit {
-            crate::theme::ACCENT
+            crate::theme::HANDLE
         } else {
             crate::theme::GRIP_COLOUR
         };
