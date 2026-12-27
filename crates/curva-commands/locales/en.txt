@@ -2241,7 +2241,6 @@ done.roofedge = Changed the roof's edge slope.
 prompt.column.cover = Pick the slab or roof that covers the column's top
 error.column.notslab = Pick a slab or a roof to cover the column's top.
 done.column.missed = The column's axis misses its cover, so it keeps its height.
-ui.space.open = The walls no longer close this room; its outline is the last one they made
 ui.space.manual = Its outline was edited by hand, so it no longer follows the walls
 ui.space.follow = Follow the walls again
 ui.space.area.usable = The area is Usable: it is measured to the wall faces
