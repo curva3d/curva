@@ -50,3 +50,25 @@ the object transforms. That is the cost of avoiding the 281-site change.
 4. 3dm: the format library's bitmap support needs a read first. (Not started.)
 5. PDF: raster images under the lines. (Blocked on the feature decision.)
 6. DXF: named as left out. (Not started.)
+
+## Status after part 4 (document side)
+
+Done, written and not run: the picture types, format from the bytes, transparency clamped to 0 to 100,
+the image store in the state (shared by Arc, so undo copies no bytes), save and open, the 20 MB warning,
+PNG and JPEG pixel size from the header (no decoder), a surface's picture set and read on objects, and
+the two-point true-distance scale as a pure function.
+
+Not done: the Picture command (needs a file choice from the app, which the recipe steps do not yet
+give), transparency in Properties, the page and PDF parts, and the JPEG decoder (not needed until a
+decoded image is drawn). Exploding or cutting a picture surface should drop the picture with one line;
+not done.
+
+## Renderer notes for a cloud thread
+
+A textured quad per picture surface, drawn under the lines of the view:
+- Corners from the surface's four points, in the surface's plane; the texture is the picture's pixels,
+  decoded once and cached by picture id.
+- Transparency from the picture's value: alpha = 1 - transparency / 100, blended before the lines.
+- Drawn first in the scene, depth-tested like a face so it is hidden by solids in front of it.
+- Needs a PNG and a JPEG decode path, and a texture upload per picture, released when the picture is
+  no longer in the state.

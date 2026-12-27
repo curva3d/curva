@@ -97,6 +97,33 @@ fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
+impl crate::Document {
+    /// Shows picture `data` on each of `ids`, at `transparency` (clamped to 0 to 100), or makes
+    /// them ordinary surfaces again when `data` is `None`. Objects not in the model are skipped.
+    pub fn set_picture(&mut self, ids: &[u64], picture: Option<PictureRef>) {
+        for object in &mut self.state.objects {
+            if ids.contains(&object.id) {
+                std::sync::Arc::make_mut(object).picture = picture;
+            }
+        }
+    }
+
+    /// The picture on object `id`, if it has one.
+    #[must_use]
+    pub fn picture_of(&self, id: u64) -> Option<PictureRef> {
+        self.state().object(id).and_then(|object| object.picture)
+    }
+}
+
+/// The scale that makes a picture's pixels true to size: the typed `true_mm` between two points
+/// that are `pixels` apart on the picture, as millimetres per pixel. `None` when the points are the
+/// same or the distance is not a positive number.
+#[must_use]
+pub fn scale_from_two_points(pixels: f64, true_mm: f64) -> Option<f64> {
+    (pixels > 0.0 && true_mm > 0.0 && pixels.is_finite() && true_mm.is_finite())
+        .then(|| true_mm / pixels)
+}
+
 /// The size from which a file warns that its pictures are large, in bytes of image data.
 pub const PICTURE_WARN_BYTES: usize = 20 * 1024 * 1024;
 
@@ -146,7 +173,7 @@ impl crate::Document {
 
 #[cfg(test)]
 mod tests {
-    use super::{PICTURE_WARN_BYTES, PictureFormat, PictureRef, pixel_size};
+    use super::{PICTURE_WARN_BYTES, PictureFormat, PictureRef, pixel_size, scale_from_two_points};
     use crate::Document;
 
     const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
@@ -215,6 +242,31 @@ mod tests {
         jpeg.extend_from_slice(&[0; 14]);
         jpeg.extend_from_slice(&[0xFF, 0xC0, 0x00, 0x11, 0x08, 0x01, 0xE0, 0x02, 0x80]);
         assert_eq!(pixel_size(&jpeg), Some((640, 480)));
+    }
+
+    #[test]
+    fn a_picture_is_set_on_objects_and_taken_off_again() {
+        use crate::Curve;
+        let mut doc = Document::default();
+        let id = doc.add_picture(PNG.to_vec(), 1, 1).unwrap();
+        let wall = doc.add(Curve::line([0.0, 0.0, 0.0], [5.0, 0.0, 0.0]).unwrap());
+        doc.set_picture(&[wall], Some(PictureRef::new(id, 150)));
+        assert_eq!(
+            doc.picture_of(wall),
+            Some(PictureRef {
+                data: id,
+                transparency: 100
+            })
+        );
+        doc.set_picture(&[wall], None);
+        assert_eq!(doc.picture_of(wall), None);
+    }
+
+    #[test]
+    fn two_points_and_a_true_distance_give_millimetres_per_pixel() {
+        assert_eq!(scale_from_two_points(200.0, 1000.0), Some(5.0));
+        assert_eq!(scale_from_two_points(0.0, 1000.0), None);
+        assert_eq!(scale_from_two_points(200.0, -3.0), None);
     }
 
     #[test]
