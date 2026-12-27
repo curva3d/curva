@@ -135,6 +135,9 @@ fn read_at(lookup: &Lookup, id: u32, depth: u32) -> Result<Item, String> {
         "IFCEXTRUDEDAREASOLID" => extrusion(lookup, entity),
         "IFCTRIANGULATEDFACESET" => faces(lookup, entity),
         "IFCMAPPEDITEM" => mapped(lookup, entity, depth),
+        "IFCPOLYGONALFACESET" => polygonal(lookup, entity),
+        "IFCFACETEDBREP" => brep(lookup, entity),
+        "IFCSHELLBASEDSURFACEMODEL" => surface_model(lookup, entity),
         other => Err(format!("{other} is not read yet")),
     }
 }
@@ -328,33 +331,7 @@ fn polyline(lookup: &Lookup, id: u32) -> Result<Vec<[f64; 2]>, String> {
 /// A triangulated face set: its points (an `IFCCARTESIANPOINTLIST3D`) and its triangles, whose
 /// indices in the file count from 1.
 fn faces(lookup: &Lookup, entity: &Entity) -> Result<Item, String> {
-    let list = lookup.get(reference(entity, 0)?)?;
-    if list.kind != "IFCCARTESIANPOINTLIST3D" {
-        return Err(format!(
-            "a face set with {} points is not read yet",
-            list.kind
-        ));
-    }
-    let Some(Value::List(rows)) = list.args.first() else {
-        return Err("a point list has no points".to_owned());
-    };
-    let points = rows
-        .iter()
-        .map(|row| -> Result<[f64; 3], String> {
-            let Value::List(xyz) = row else {
-                return Err("a point is not a list".to_owned());
-            };
-            match xyz
-                .iter()
-                .map(number)
-                .collect::<Option<Vec<f64>>>()
-                .as_deref()
-            {
-                Some([x, y, z]) => Ok([*x, *y, *z]),
-                _ => Err("a point does not have three numbers".to_owned()),
-            }
-        })
-        .collect::<Result<Vec<_>, String>>()?;
+    let points = point_list(lookup, reference(entity, 0)?)?;
     let Some(Value::List(rows)) = entity.args.get(3) else {
         return Err("a face set has no triangles".to_owned());
     };
@@ -586,4 +563,176 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
         a[2] * b[0] - a[0] * b[2],
         a[0] * b[1] - a[1] * b[0],
     ]
+}
+
+/// A point list (`IFCCARTESIANPOINTLIST3D`) read to its points, in file order.
+fn point_list(lookup: &Lookup, id: u32) -> Result<Vec<[f64; 3]>, String> {
+    let list = lookup.get(id)?;
+    if list.kind != "IFCCARTESIANPOINTLIST3D" {
+        return Err(format!("a point list of {} is not read yet", list.kind));
+    }
+    let Some(Value::List(rows)) = list.args.first() else {
+        return Err("a point list has no points".to_owned());
+    };
+    rows.iter()
+        .map(|row| -> Result<[f64; 3], String> {
+            let Value::List(xyz) = row else {
+                return Err("a point is not a list".to_owned());
+            };
+            match xyz
+                .iter()
+                .map(number)
+                .collect::<Option<Vec<f64>>>()
+                .as_deref()
+            {
+                Some([x, y, z]) => Ok([*x, *y, *z]),
+                _ => Err("a point does not have three numbers".to_owned()),
+            }
+        })
+        .collect()
+}
+
+/// The ids of the entities in the list at argument `at` of `entity`.
+fn list_refs(entity: &Entity, at: usize) -> Result<Vec<u32>, String> {
+    let Some(Value::List(items)) = entity.args.get(at) else {
+        return Err(format!("a {} has no list at argument {at}", entity.kind));
+    };
+    items
+        .iter()
+        .map(|v| match v {
+            Value::Ref(id) => Ok(*id),
+            _ => Err(format!(
+                "a {} lists something that is not a reference",
+                entity.kind
+            )),
+        })
+        .collect()
+}
+
+/// A polygonal face set (`IFCPOLYGONALFACESET`): its points, and faces, each a list of point numbers
+/// counted from 1 (`IFCINDEXEDPOLYGONALFACE`).
+fn polygonal(lookup: &Lookup, entity: &Entity) -> Result<Item, String> {
+    let points = point_list(lookup, reference(entity, 1)?)?;
+    let mut loops = Vec::new();
+    for face_id in list_refs(entity, 2)? {
+        let face = lookup.get(face_id)?;
+        if face.kind != "IFCINDEXEDPOLYGONALFACE" {
+            return Err(format!("a face of {} is not read yet", face.kind));
+        }
+        let Some(Value::List(indices)) = face.args.first() else {
+            return Err("a face has no point numbers".to_owned());
+        };
+        let corners = indices
+            .iter()
+            .map(|v| match v {
+                Value::Int(n) => usize::try_from(*n - 1)
+                    .ok()
+                    .and_then(|i| points.get(i).copied())
+                    .ok_or_else(|| "a face names a point that is not in the set".to_owned()),
+                _ => Err("a point number is not a whole number".to_owned()),
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        loops.push(corners);
+    }
+    faces_from_loops(loops)
+}
+
+/// A faceted brep (`IFCFACETEDBREP`): its closed shell, read as triangles.
+fn brep(lookup: &Lookup, entity: &Entity) -> Result<Item, String> {
+    faces_from_loops(shell_loops(lookup, reference(entity, 0)?)?)
+}
+
+/// A shell-based surface model (`IFCSHELLBASEDSURFACEMODEL`): its shells, read as triangles.
+fn surface_model(lookup: &Lookup, entity: &Entity) -> Result<Item, String> {
+    let mut loops = Vec::new();
+    for shell in list_refs(entity, 0)? {
+        loops.extend(shell_loops(lookup, shell)?);
+    }
+    faces_from_loops(loops)
+}
+
+/// The corner loops of the faces of a shell, each reversed where its bound says so. A face with holes
+/// is not read yet.
+fn shell_loops(lookup: &Lookup, id: u32) -> Result<Vec<Vec<[f64; 3]>>, String> {
+    let shell = lookup.get(id)?;
+    if !matches!(
+        shell.kind.as_str(),
+        "IFCCLOSEDSHELL" | "IFCOPENSHELL" | "IFCCONNECTEDFACESET"
+    ) {
+        return Err(format!("a shell of {} is not read yet", shell.kind));
+    }
+    let mut loops = Vec::new();
+    for face_id in list_refs(shell, 0)? {
+        let face = lookup.get(face_id)?;
+        let bounds = list_refs(face, 0)?;
+        if bounds.len() != 1 {
+            return Err("a face with holes is not read yet".to_owned());
+        }
+        let bound = lookup.get(bounds[0])?;
+        let mut corners = loop_points(lookup, reference(bound, 0)?)?;
+        if matches!(bound.args.get(1), Some(Value::Enum(e)) if e == "F") {
+            corners.reverse();
+        }
+        loops.push(corners);
+    }
+    Ok(loops)
+}
+
+/// The corners of a polyline loop (`IFCPOLYLOOP`).
+fn loop_points(lookup: &Lookup, id: u32) -> Result<Vec<[f64; 3]>, String> {
+    let poly = lookup.get(id)?;
+    if poly.kind != "IFCPOLYLOOP" {
+        return Err(format!("a loop of {} is not read yet", poly.kind));
+    }
+    list_refs(poly, 0)?
+        .into_iter()
+        .map(|p| point(lookup, p))
+        .collect()
+}
+
+/// Triangles for face loops, each fanned from its first corner. A loop that is not convex is not read
+/// yet, since a fan would cut it wrongly.
+fn faces_from_loops(loops: Vec<Vec<[f64; 3]>>) -> Result<Item, String> {
+    let mut points = Vec::new();
+    let mut triangles = Vec::new();
+    for corners in loops {
+        if corners.len() < 3 {
+            return Err("a face with fewer than three corners".to_owned());
+        }
+        if !convex(&corners) {
+            return Err("a face that is not convex is not read yet".to_owned());
+        }
+        let base = points.len();
+        triangles.extend((1..corners.len() - 1).map(|k| [base, base + k, base + k + 1]));
+        points.extend(corners);
+    }
+    if triangles.is_empty() {
+        return Err("a face set with no faces".to_owned());
+    }
+    Ok(Item::Faces { points, triangles })
+}
+
+/// Whether a planar loop turns the same way at every corner, by the Newell normal.
+fn convex(corners: &[[f64; 3]]) -> bool {
+    let n = corners.len();
+    let mut normal = [0.0; 3];
+    for i in 0..n {
+        let c = cross(corners[i], corners[(i + 1) % n]);
+        normal = [normal[0] + c[0], normal[1] + c[1], normal[2] + c[2]];
+    }
+    let size = dot(normal, normal);
+    (0..n).all(|i| {
+        let prev = corners[(i + n - 1) % n];
+        let (cur, next) = (corners[i], corners[(i + 1) % n]);
+        let turn = cross(minus(cur, prev), minus(next, cur));
+        dot(turn, normal) >= -1e-9 * size
+    })
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn minus(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }

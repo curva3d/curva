@@ -491,6 +491,167 @@ ENDSEC;\nEND-ISO-10303-21;\n",
         assert_eq!(outline[0], [4000.0, -115.0, 0.0]);
     }
 
+    /// The file with `extra` entities added, read and imported.
+    fn read_with(extra: &str) -> Products {
+        let text = FILE.replace(
+            "ENDSEC;\nEND-ISO-10303-21;\n",
+            &format!("{extra}ENDSEC;\nEND-ISO-10303-21;\n"),
+        );
+        products(&read(&text).expect("a file")).expect("products")
+    }
+
+    /// The total area of an imported product's triangles, in square millimetres.
+    fn mesh_area(found: &Imported) -> f64 {
+        found
+            .triangles
+            .iter()
+            .map(|t| {
+                let p = |i: u32| found.points[i as usize];
+                let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
+                let (u, v) = (
+                    [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+                    [c[0] - a[0], c[1] - a[1], c[2] - a[2]],
+                );
+                let x = [
+                    u[1] * v[2] - u[2] * v[1],
+                    u[2] * v[0] - u[0] * v[2],
+                    u[0] * v[1] - u[1] * v[0],
+                ];
+                0.5 * (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt()
+            })
+            .sum()
+    }
+
+    /// A 1000 mm cube's six faces as entities, with its closed shell at #90.
+    fn cube_entities() -> String {
+        let corners = [
+            [0.0, 0.0, 0.0],
+            [1000.0, 0.0, 0.0],
+            [1000.0, 1000.0, 0.0],
+            [0.0, 1000.0, 0.0],
+            [0.0, 0.0, 1000.0],
+            [1000.0, 0.0, 1000.0],
+            [1000.0, 1000.0, 1000.0],
+            [0.0, 1000.0, 1000.0],
+        ];
+        let faces = [
+            [0, 3, 2, 1],
+            [4, 5, 6, 7],
+            [0, 1, 5, 4],
+            [2, 3, 7, 6],
+            [3, 0, 4, 7],
+            [1, 2, 6, 5],
+        ];
+        let mut extra = String::new();
+        for (i, c) in corners.iter().enumerate() {
+            extra += &format!(
+                "#{}=IFCCARTESIANPOINT(({:.1},{:.1},{:.1}));\n",
+                50 + i,
+                c[0],
+                c[1],
+                c[2]
+            );
+        }
+        for (f, face) in faces.iter().enumerate() {
+            let refs: Vec<String> = face.iter().map(|k| format!("#{}", 50 + k)).collect();
+            extra += &format!("#{}=IFCPOLYLOOP(({}));\n", 60 + f, refs.join(","));
+            extra += &format!("#{}=IFCFACEBOUND(#{},.T.);\n", 70 + f, 60 + f);
+            extra += &format!("#{}=IFCFACE((#{}));\n", 80 + f, 70 + f);
+        }
+        let shells: Vec<String> = (0..6).map(|f| format!("#{}", 80 + f)).collect();
+        extra += &format!("#90=IFCCLOSEDSHELL(({}));\n", shells.join(","));
+        extra
+    }
+
+    #[test]
+    fn a_polygonal_face_set_is_read_as_triangles_of_its_faces() {
+        let extra = "#50=IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(1000.,0.,0.),(1000.,1000.,0.),(0.,1000.,0.)));\n\
+#51=IFCINDEXEDPOLYGONALFACE((1,2,3,4));\n\
+#52=IFCPOLYGONALFACESET(.F.,#50,(#51),$);\n\
+#53=IFCSHAPEREPRESENTATION($,'Body','Tessellation',(#52));\n\
+#54=IFCPRODUCTDEFINITIONSHAPE($,$,(#53));\n\
+#55=IFCCOLUMN('pf',$,$,$,$,#9,#54,$);\n";
+        let found = read_with(extra);
+        let column = found
+            .imported
+            .iter()
+            .find(|i| i.global_id == "pf")
+            .expect("a column");
+        assert_eq!(column.triangles.len(), 2);
+        assert!(
+            (mesh_area(column) - 1.0e6).abs() < 1.0,
+            "{}",
+            mesh_area(column)
+        );
+    }
+
+    #[test]
+    fn a_faceted_brep_is_read_as_the_triangles_of_its_six_faces() {
+        let extra = format!(
+            "{}#91=IFCFACETEDBREP(#90);\n#92=IFCSHAPEREPRESENTATION($,'Body','Brep',(#91));\n\
+#93=IFCPRODUCTDEFINITIONSHAPE($,$,(#92));\n#94=IFCCOLUMN('bx',$,$,$,$,#9,#93,$);\n",
+            cube_entities()
+        );
+        let found = read_with(&extra);
+        let column = found
+            .imported
+            .iter()
+            .find(|i| i.global_id == "bx")
+            .expect("a column");
+        assert_eq!(column.triangles.len(), 12);
+        assert!(
+            (mesh_area(column) - 6.0e6).abs() < 1.0,
+            "{}",
+            mesh_area(column)
+        );
+    }
+
+    #[test]
+    fn a_surface_model_is_read_from_its_shell() {
+        let extra = format!(
+            "{}#91=IFCSHELLBASEDSURFACEMODEL((#90));\n#92=IFCSHAPEREPRESENTATION($,'Body','Surface',(#91));\n\
+#93=IFCPRODUCTDEFINITIONSHAPE($,$,(#92));\n#94=IFCCOLUMN('sm',$,$,$,$,#9,#93,$);\n",
+            cube_entities()
+        );
+        let found = read_with(&extra);
+        let column = found
+            .imported
+            .iter()
+            .find(|i| i.global_id == "sm")
+            .expect("a column");
+        assert!(
+            (mesh_area(column) - 6.0e6).abs() < 1.0,
+            "{}",
+            mesh_area(column)
+        );
+    }
+
+    #[test]
+    fn a_concave_face_is_named_and_counted_not_drawn() {
+        // An L-shaped face: its corner at (1000, 1000) turns the other way, so a fan would be wrong.
+        let extra = "#50=IFCCARTESIANPOINTLIST3D(((0.,0.,0.),(2000.,0.,0.),(2000.,1000.,0.),(1000.,1000.,0.),(1000.,2000.,0.),(0.,2000.,0.)));\n\
+#51=IFCINDEXEDPOLYGONALFACE((1,2,3,4,5,6));\n\
+#52=IFCPOLYGONALFACESET(.F.,#50,(#51),$);\n\
+#53=IFCSHAPEREPRESENTATION($,'Body','Tessellation',(#52));\n\
+#54=IFCPRODUCTDEFINITIONSHAPE($,$,(#53));\n\
+#55=IFCCOLUMN('lf',$,$,$,$,#9,#54,$);\n";
+        let found = read_with(extra);
+        assert!(
+            found
+                .imported
+                .iter()
+                .filter(|i| i.global_id == "lf")
+                .all(|i| i.triangles.is_empty() && i.prisms.is_empty())
+        );
+        assert_eq!(
+            found.left_out.get(&(
+                "IFCPOLYGONALFACESET".to_owned(),
+                "a face that is not convex is not read yet".to_owned()
+            )),
+            Some(&1)
+        );
+    }
+
     #[test]
     fn a_file_without_a_length_unit_is_refused() {
         let text = FILE.replace("#1=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);", "");
