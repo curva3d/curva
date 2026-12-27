@@ -146,19 +146,55 @@ fn roof_cell(opo: &OpoObject, per_unit: f64, key: &str) -> String {
         .map(|outline| area_m2(outline, per_unit));
     let slope = opo.values.get("slope").and_then(Value::as_f64);
     match key {
-        "form" => opo
-            .values
-            .get("form")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned(),
+        "form" => form_word(
+            opo.values
+                .get("form")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+        )
+        .to_owned(),
         "slope" => slope.map_or_else(String::new, |degrees| format!("{degrees:.1}")),
         "plan_area" => plan.map_or_else(String::new, |m2| format!("{m2:.2}")),
-        "sloped_area" => plan.zip(slope).map_or_else(String::new, |(m2, degrees)| {
-            format!("{:.2}", m2 / degrees.to_radians().cos())
-        }),
+        "sloped_area" => plan
+            .zip(slope)
+            .filter(|_| single_slope(opo))
+            .map_or_else(String::new, |(m2, degrees)| {
+                format!("{:.2}", m2 / degrees.to_radians().cos())
+            }),
         _ => String::new(),
     }
+}
+
+/// The English word for a roof's form, as the roof command offers it.
+fn form_word(form: &str) -> &'static str {
+    match form {
+        "shed" => "Shed",
+        "gable" => "Gable",
+        "hip" => "Hip",
+        "by_edge" => "By edge",
+        _ => "",
+    }
+}
+
+/// Whether a roof has one slope for all its faces. A roof set by ridge height, or by edge, has a
+/// slope per face, so its sloped area is not given here: the cell is left empty rather than guessed.
+fn single_slope(opo: &OpoObject) -> bool {
+    let form = opo
+        .values
+        .get("form")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    matches!(form, "shed" | "gable" | "hip")
+        && opo.values.get("slope_mode").and_then(Value::as_str) != Some("height")
+}
+
+/// The area in square metres of the holes a slab has, each kept as an input named `hole ...`.
+fn hole_areas_m2(opo: &OpoObject, per_unit: f64) -> f64 {
+    opo.inputs
+        .iter()
+        .filter(|(key, _)| key.starts_with("hole "))
+        .map(|(_, ring)| area_m2(ring, per_unit))
+        .sum()
 }
 
 /// One cell of an opening's row: its value for a column.
@@ -195,7 +231,7 @@ fn slab_cell(opo: &OpoObject, per_unit: f64, key: &str) -> String {
     let footprint = opo
         .inputs
         .get(BOUNDARY)
-        .map(|outline| area_m2(outline, per_unit));
+        .map(|outline| (area_m2(outline, per_unit) - hole_areas_m2(opo, per_unit)).max(0.0));
     let thickness = layers_thickness_m(&opo.values);
     match key {
         "thickness" => thickness.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
@@ -913,8 +949,20 @@ mod roof_row_tests {
         ];
         let mut roof = OpoObject::new("IfcRoof").with_input(BOUNDARY, outline);
         roof.values.insert("slope".to_owned(), json!(30.0));
+        roof.values.insert("form".to_owned(), json!("hip"));
         assert_eq!(roof_cell(&roof, 1.0, "plan_area"), "12.00");
         assert_eq!(roof_cell(&roof, 1.0, "sloped_area"), "13.86");
         assert_eq!(roof_cell(&roof, 1.0, "slope"), "30.0");
+        assert_eq!(roof_cell(&roof, 1.0, "form"), "Hip");
+    }
+
+    #[test]
+    fn a_roof_with_a_slope_per_edge_leaves_its_sloped_area_empty() {
+        let outline = vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0]];
+        let mut roof = OpoObject::new("IfcRoof").with_input(BOUNDARY, outline);
+        roof.values.insert("slope".to_owned(), json!(30.0));
+        roof.values.insert("form".to_owned(), json!("by_edge"));
+        assert_eq!(roof_cell(&roof, 1.0, "form"), "By edge");
+        assert_eq!(roof_cell(&roof, 1.0, "sloped_area"), "");
     }
 }
