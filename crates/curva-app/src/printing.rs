@@ -34,13 +34,7 @@ impl Curva {
                 None => skipped += 1,
             }
         }
-        if skipped > 0 {
-            let line = self.text.render(&Message::with(
-                "error.print_skipped",
-                vec![skipped.to_string()],
-            ));
-            self.processor.note(line);
-        }
+        self.note_skipped(skipped);
         if drawings.is_empty() {
             let line = self.text.render(&Message::new("error.print_nothing"));
             self.processor.note(line);
@@ -91,6 +85,17 @@ impl Curva {
         let line = self.text.render(&report);
         self.processor.note(line);
         self.note_dots_left_out();
+    }
+
+    /// Says how many sheets a print left out, when any.
+    fn note_skipped(&mut self, skipped: usize) {
+        if skipped > 0 {
+            let line = self.text.render(&Message::with(
+                "error.print_skipped",
+                vec![skipped.to_string()],
+            ));
+            self.processor.note(line);
+        }
     }
 
     /// Dots are labels for the screen only: no page, PDF, SVG or sheet DXF or DWG carries them.
