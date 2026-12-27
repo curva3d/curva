@@ -65,6 +65,10 @@ impl Curva {
         if !asks {
             return false;
         }
+        if self.pane_locked(pane) {
+            self.note_locked_pane(ui, pane);
+            return false;
+        }
         let (delta, down, released) = ui.input(|input| {
             (
                 input.pointer.delta(),

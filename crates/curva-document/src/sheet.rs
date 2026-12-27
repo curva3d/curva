@@ -63,6 +63,15 @@ pub struct Table {
     /// block under it; otherwise as wide as its words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<f64>,
+    /// Whether a sheet index lists the sheet list's six columns (number, name, scale, paper size,
+    /// latest revision and its date). An index placed before that lists its five, as it did.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub sheet_list: bool,
+}
+
+/// Skips the default `false` when a table is saved.
+fn is_false(flag: &bool) -> bool {
+    !*flag
 }
 
 /// What a [`Table`] lists.
@@ -473,26 +482,36 @@ pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
             .filter(|layout| !layout.is_template())
             .enumerate()
             .map(|(index, layout)| {
-                vec![
-                    layout
-                        .number()
-                        .map_or_else(|| (index + 1).to_string(), str::to_owned),
-                    if layout.name.is_empty() {
-                        table.unnamed.as_deref().map_or_else(
-                            || (index + 1).to_string(),
-                            |pattern| pattern.replace("{0}", &(index + 1).to_string()),
-                        )
-                    } else {
-                        layout.name.clone()
-                    },
-                    layout.user_text.get("Title").cloned().unwrap_or_default(),
-                    sheet_scale(layout),
-                    layout
-                        .revisions
-                        .last()
-                        .map(|r| r.date.clone())
-                        .unwrap_or_default(),
-                ]
+                let number = layout
+                    .number()
+                    .map_or_else(|| (index + 1).to_string(), str::to_owned);
+                let name = if layout.name.is_empty() {
+                    table.unnamed.as_deref().map_or_else(
+                        || (index + 1).to_string(),
+                        |pattern| pattern.replace("{0}", &(index + 1).to_string()),
+                    )
+                } else {
+                    layout.name.clone()
+                };
+                let latest = layout.revisions.last();
+                if table.sheet_list {
+                    vec![
+                        number,
+                        name,
+                        sheet_scale(layout),
+                        layout.paper_name().unwrap_or("Custom").to_owned(),
+                        latest.map(|r| r.mark.clone()).unwrap_or_default(),
+                        latest.map(|r| r.date.clone()).unwrap_or_default(),
+                    ]
+                } else {
+                    vec![
+                        number,
+                        name,
+                        layout.user_text.get("Title").cloned().unwrap_or_default(),
+                        sheet_scale(layout),
+                        latest.map(|r| r.date.clone()).unwrap_or_default(),
+                    ]
+                }
             })
             .collect(),
         TableKind::Revisions(id) => state

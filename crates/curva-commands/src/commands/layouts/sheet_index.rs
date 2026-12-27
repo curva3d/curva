@@ -35,13 +35,15 @@ fn index_at(doc: &Document, at: Point) -> Table {
         headings: vec![
             say("sheet.heading.number"),
             say("sheet.heading.sheet"),
-            say("sheet.heading.title"),
             say("sheet.heading.scale"),
+            say("sheet.heading.paper"),
+            say("sheet.heading.mark"),
             say("sheet.heading.date"),
         ],
         title: Some(say("sheet.index_title")),
         unnamed: Some(say("ui.layout.unnamed")),
         width: None,
+        sheet_list: true,
     }
 }
 
@@ -108,7 +110,8 @@ mod tests {
             })
             .expect("a table");
         assert_eq!(table.kind, TableKind::SheetIndex);
-        assert_eq!(table.headings.len(), 5);
+        assert_eq!(table.headings.len(), 6);
+        assert!(table.sheet_list);
         assert_eq!(table_rows(&table, doc.state()).len(), 2);
         run(&mut doc, &["Layout", "", "0", ""]);
         assert_eq!(

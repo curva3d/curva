@@ -45,6 +45,7 @@ mod corner;
 mod cplane_history;
 mod descriptions;
 mod desktop;
+mod detail_snap;
 mod dimension_edit;
 mod dimension_layout;
 mod dots;

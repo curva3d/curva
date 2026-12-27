@@ -118,6 +118,51 @@ impl Curva {
     /// right-drag zooms about where the drag began (dragging up comes closer), a middle drag or
     /// Shift + right-drag pans (a right drag too in a parallel view), and a right drag orbits. The
     /// wheel zooms towards the mouse.
+    /// Whether a pane's view is locked: the detail being worked in, or the saved view it shows. A
+    /// locked view does not orbit, pan or zoom; editing the objects in it still works.
+    pub(crate) fn pane_locked(&self, pane: usize) -> bool {
+        if pane == crate::inside_detail::DETAIL_PANE
+            && let Some(frame) = self.inside_detail()
+        {
+            return self
+                .doc
+                .detail_of(frame)
+                .is_some_and(|(_, detail)| detail.locked);
+        }
+        self.panes[pane]
+            .named
+            .as_deref()
+            .and_then(|name| self.doc.saved_view(name))
+            .is_some_and(|view| view.locked)
+    }
+
+    /// Says once, while the mouse or the wheel tries to move a locked view, that it is locked and how to
+    /// unlock it; said again after they are let go.
+    pub(crate) fn note_locked_pane(&mut self, ui: &egui::Ui, pane: usize) {
+        let moving = ui.input(|input| {
+            input.pointer.middle_down()
+                || input.pointer.secondary_down()
+                || input.smooth_scroll_delta != egui::Vec2::ZERO
+        });
+        let key = ui.id().with(("locked view said", pane));
+        if !moving {
+            ui.data_mut(|data| data.remove::<bool>(key));
+            return;
+        }
+        if ui.data(|data| data.get_temp::<bool>(key)).unwrap_or(false) {
+            return;
+        }
+        ui.data_mut(|data| data.insert_temp(key, true));
+        let in_detail = pane == crate::inside_detail::DETAIL_PANE && self.inside_detail().is_some();
+        let text_key = if in_detail {
+            "ui.detail.locked_moved"
+        } else {
+            "ui.view.locked_moved"
+        };
+        let line = self.text.render(&crate::Message::new(text_key));
+        self.processor.note(line);
+    }
+
     pub(crate) fn navigate(
         &mut self,
         ui: &egui::Ui,
@@ -125,6 +170,10 @@ impl Curva {
         response: &egui::Response,
         size: [f64; 2],
     ) {
+        if self.pane_locked(pane) {
+            self.note_locked_pane(ui, pane);
+            return;
+        }
         // Not `drag_delta`: egui holds that back for the first 6 points to tell a click from a
         // drag, and only the left button clicks here. The view must move from the first pixel.
         let (delta, shift, ctrl, pressed, press) = ui.input(|input| {

@@ -630,12 +630,13 @@ pub fn layout_drawing_styled(
     view: Option<&curva_document::style::ViewStyle>,
 ) -> Option<LayoutDrawing> {
     let sheet = doc.layout(layout)?;
-    let state = doc.state();
     let to_mm = sheet.unit.millimetres();
     let model_mm = state.unit.millimetres();
     let mut marks = Vec::new();
     let mut unhatched = Vec::new();
     for (detail, [low, high]) in doc.details_on(layout) {
+        // The layers the detail's view hides are hidden here too.
+        let detail = doc.detail_with_view_layers(&detail);
         let model_height = detail.scale.map_or(detail.distance, |scale| {
             (high[1] - low[1]) * to_mm / scale / model_mm
         });
@@ -668,7 +669,37 @@ pub fn layout_drawing_styled(
             CutStyle::for_view(view),
             &mut marks,
         ));
+        detail_title_marks(
+            doc,
+            layout,
+            detail.frame,
+            colour_mode.ink(crate::CURVE_COLOUR),
+            &mut marks,
+        );
     }
+    object_marks(doc, layout, to_mm, fields, colour_mode, &mut marks);
+    unhatched.sort();
+    unhatched.dedup();
+    Some(LayoutDrawing {
+        page: Page {
+            name: sheet.name.clone(),
+            size: [sheet.size[0] * to_mm, sheet.size[1] * to_mm],
+            marks,
+        },
+        unhatched,
+    })
+}
+
+/// The marks of a sheet's own objects, on paper at sheet size, leaving off a detail's frame when it is switched off.
+fn object_marks(
+    doc: &Document,
+    layout: u64,
+    to_mm: f64,
+    fields: &FieldContext,
+    colour_mode: PrintColour,
+    marks: &mut Vec<Mark>,
+) {
+    let state = doc.state();
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
     let placing = Placing {
         project: &flat,
@@ -676,6 +707,10 @@ pub fn layout_drawing_styled(
         cuts: &[],
     };
     for object in sheet_objects(state, layout) {
+        // A detail's frame rectangle is left off the print when it is switched off.
+        if doc.frame_printed_off(object.id) {
+            continue;
+        }
         if let Some(layer) = prints(state, object, &[]) {
             marks_of(
                 state,
@@ -688,16 +723,105 @@ pub fn layout_drawing_styled(
             );
         }
     }
-    unhatched.sort();
-    unhatched.dedup();
-    Some(LayoutDrawing {
-        page: Page {
-            name: sheet.name.clone(),
-            size: [sheet.size[0] * to_mm, sheet.size[1] * to_mm],
-            marks,
-        },
-        unhatched,
+}
+
+/// The height of a detail's title letters on paper, in millimetres.
+const TITLE_HEIGHT_MM: f64 = 3.5;
+
+/// Where a detail's drawing title sits on its sheet: its words, the baseline's left end and the letters' height, in
+/// sheet units. None when the detail has no title shown.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DetailTitlePlace {
+    /// The words, "number  view name  scale".
+    pub words: String,
+    /// The baseline's left end, under the frame's lower left corner, in sheet units.
+    pub origin: [f64; 2],
+    /// The letters' height, in sheet units.
+    pub height: f64,
+}
+
+/// A detail's title place on its sheet, shared by the paper and the screen so they agree.
+#[must_use]
+pub fn detail_title_place(doc: &Document, layout: u64, frame: u64) -> Option<DetailTitlePlace> {
+    let words = doc.detail_title_text(layout, frame)?;
+    let sheet = doc.layout(layout)?;
+    let (_, [low, _]) = doc
+        .details_on(layout)
+        .into_iter()
+        .find(|(d, _)| d.frame == frame)?;
+    let height = TITLE_HEIGHT_MM / sheet.unit.millimetres();
+    Some(DetailTitlePlace {
+        words,
+        origin: [low[0], low[1] - 1.5 * height],
+        height,
     })
+}
+
+/// A detail's drawing title as paper marks, in millimetres: its words in the sheet's text style, drawn as the
+/// sheet's own text is. Nothing when the detail has no title shown.
+fn detail_title_marks(
+    doc: &Document,
+    layout: u64,
+    frame: u64,
+    colour: Colour,
+    marks: &mut Vec<Mark>,
+) {
+    let Some(place) = detail_title_place(doc, layout, frame) else {
+        return;
+    };
+    let Some(sheet) = doc.layout(layout) else {
+        return;
+    };
+    let to_mm = sheet.unit.millimetres();
+    let text = curva_document::annotation::Text {
+        content: place.words,
+        origin: [place.origin[0], place.origin[1], 0.0],
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        height: place.height,
+        font: None,
+        align: curva_document::annotation::TextAlign::Left,
+        style: 0,
+    };
+    let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
+    let placing = Placing {
+        project: &flat,
+        frame: None,
+        cuts: &[],
+    };
+    text_marks(&text, &placing, None, marks);
+    let drawing = curva_document::shape::annotation_drawing(
+        &curva_document::annotation::Annotation::Text(text),
+        doc.state(),
+        Some(layout),
+    );
+    let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
+    for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
+        if let Ok(points) = curve.sample() {
+            marks.push(Mark::Line {
+                points,
+                closed: false,
+                colour,
+                width: 0.0,
+                dashes: Vec::new(),
+                source: None,
+            });
+        }
+    }
+    for group in &drawing.fills {
+        let contours: Vec<Vec<[f64; 2]>> = group
+            .iter()
+            .filter_map(|c| c.sample().ok())
+            .filter_map(|points| placing.outline(&points))
+            .collect();
+        if !contours.is_empty() {
+            marks.push(Mark::Fill {
+                contours,
+                colour,
+                source: None,
+            });
+        }
+    }
 }
 
 /// The page a layout prints as; `None` when there is no such layout. See `layout_drawing`.
@@ -802,6 +926,118 @@ mod tests {
         assert!(
             (xs[0] - 50.0).abs() < 1e-6 && (xs[1] - 150.0).abs() < 1e-6,
             "{xs:?}"
+        );
+    }
+
+    /// A sheet with one detail framed 50 to 150 mm, its scale 1:100, and the words its page prints.
+    fn detail_sheet(shown: bool) -> (Document, u64, Vec<String>) {
+        let mut doc = Document::default();
+        let paper = curva_document::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+        let frame = doc.add(
+            Curve::polyline(
+                vec![
+                    [50.0, 50.0, 0.0],
+                    [150.0, 50.0, 0.0],
+                    [150.0, 150.0, 0.0],
+                    [50.0, 150.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_detail(
+            sheet,
+            curva_document::layouts::Detail {
+                frame,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 1.0,
+                scale: Some(0.01),
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
+        );
+        doc.set_detail_title_shown(frame, shown);
+        let page =
+            layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
+        let words = page
+            .marks
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Text { content, .. } => Some(content.clone()),
+                _ => None,
+            })
+            .collect();
+        (doc, sheet, words)
+    }
+
+    #[test]
+    fn a_detail_title_prints_under_its_frame_and_a_hidden_one_does_not() {
+        let (_, _, words) = detail_sheet(true);
+        assert!(words.iter().any(|w| w == "1  1:100"), "{words:?}");
+        let (_, _, words) = detail_sheet(false);
+        assert!(!words.iter().any(|w| w.contains("1:100")), "{words:?}");
+    }
+
+    /// A sheet with two model lines, one on each of two layers, and a detail placed from a view
+    /// on it. The view hides the second layer when `view_hides`; the detail hides it itself when
+    /// `detail_hides`, as a detail from before views kept layers did.
+    fn page_with_a_hidden_layer(view_hides: bool, detail_hides: bool) -> Page {
+        let mut doc = Document::default();
+        let shown = doc.add_layer("Shown".to_owned());
+        let hidden = doc.add_layer("Hidden".to_owned());
+        let on_shown = doc.add(Curve::line([-5000.0, 0.0, 0.0], [5000.0, 0.0, 0.0]).unwrap());
+        let on_hidden = doc.add(Curve::line([0.0, -5000.0, 0.0], [0.0, 5000.0, 0.0]).unwrap());
+        doc.move_to_layer(&[on_shown], shown);
+        doc.move_to_layer(&[on_hidden], hidden);
+        let paper = curva_document::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+        doc.set_space(Some(sheet));
+        doc.save_view(curva_document::SavedView {
+            id: 0,
+            look: None,
+            display: None,
+            name: "Plan view".to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10000.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: view_hides.then(|| vec![hidden]),
+            sun: None,
+            locked: false,
+            folder: None,
+            scale: Some(0.01),
+        });
+        let view = doc.saved_view("Plan view").unwrap().id;
+        doc.place_view_in_free_space(view, sheet, None, None)
+            .unwrap();
+        let frame = doc.details_on(sheet)[0].0.frame;
+        doc.change_detail(frame, |d| {
+            if detail_hides {
+                d.hidden_layers = vec![hidden];
+            }
+        });
+        layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap()
+    }
+
+    #[test]
+    fn a_view_hiding_a_layer_prints_the_same_lines_as_a_detail_hiding_it() {
+        let by_view = page_with_a_hidden_layer(true, false);
+        let by_detail = page_with_a_hidden_layer(false, true);
+        let everything = page_with_a_hidden_layer(false, false);
+        assert_eq!(lines(&by_view), lines(&by_detail));
+        assert_ne!(
+            lines(&by_view),
+            lines(&everything),
+            "the hidden layer draws when nothing hides it"
         );
     }
 

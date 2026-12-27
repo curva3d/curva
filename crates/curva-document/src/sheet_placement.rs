@@ -1,7 +1,7 @@
 //! Placing a view on a sheet, and the Duplicates of a sheet (spec `layouts-and-views-panels.md`
-//! §3 and §4). One view sits on one sheet, so placing a view that is already placed is refused
-//! and the caller offers Duplicate instead. Duplicate copies a sheet with its title block and its
-//! annotation but no details; Duplicate with views keeps the details and gives each a copy of its view.
+//! §3 and §4, and the owner's answer of 26 November 2026). A view may sit on several sheets, and the
+//! Views panel lists every one it is on. A plain copy of a sheet keeps its details, each showing the
+//! same view; Duplicate with views also gives each detail a copy of its view.
 
 use super::free_space::{Placing, USUAL_SCALE};
 use super::layouts::Detail;
@@ -48,7 +48,7 @@ impl Document {
         if !on_layout || framed {
             return Err(PlaceError::NoFrame);
         }
-        self.add_detail(
+        self.add_new_detail(
             layout,
             Detail {
                 frame,
@@ -58,7 +58,7 @@ impl Document {
                 scale: saved.scale,
                 display: saved.display.clone().unwrap_or_else(|| "Shaded".to_owned()),
                 locked: saved.locked,
-                hidden_layers: saved.hidden_layers.clone().unwrap_or_default(),
+                hidden_layers: Vec::new(),
                 look: saved.look,
             },
         );
@@ -97,7 +97,7 @@ impl Document {
         ];
         let curve = Curve::polyline(corners, true).map_err(|_| PlaceError::NoFrame)?;
         let frame = self.add_on_sheet(layout, curve);
-        self.add_detail(
+        self.add_new_detail(
             layout,
             Detail {
                 frame,
@@ -124,8 +124,7 @@ impl Document {
         id
     }
 
-    /// Duplicate: a copy of a sheet with its title block and annotation but no details, since a
-    /// view sits on one sheet only. Returns the copy's id.
+    /// A copy of a sheet with its title block and annotation but no details. Returns the copy's id.
     pub fn duplicate_sheet(&mut self, layout: u64, name: String) -> Option<u64> {
         let (copy, _) = self.copy_layout_frames(layout, name)?;
         let frames: Vec<u64> = self.layout(copy)?.details.iter().map(|d| d.frame).collect();
@@ -287,6 +286,63 @@ mod tests {
         assert_ne!(new_frame, fa);
         assert_eq!(doc.detail_view(new_frame).unwrap().name, "Plan copy");
         assert_eq!(doc.detail_view(fa).unwrap().name, "Plan");
+        assert_eq!(doc.sheets_using_view(plan), vec![a]);
+    }
+
+    #[test]
+    fn a_view_may_sit_on_several_sheets_and_each_is_listed() {
+        let mut doc = Document::default();
+        let a = sheet(&mut doc, "A");
+        let b = sheet(&mut doc, "B");
+        let fa = frame_on(&mut doc, a);
+        let fb = frame_on(&mut doc, b);
+        let plan = view(&mut doc, "Plan");
+        doc.place_view_on_layout(plan, a, fa).unwrap();
+        doc.place_view_on_layout(plan, b, fb).unwrap();
+        let mut sheets = doc.sheets_using_view(plan);
+        sheets.sort_unstable();
+        let mut both = vec![a, b];
+        both.sort_unstable();
+        assert_eq!(sheets, both);
+    }
+
+    #[test]
+    fn a_plain_copy_keeps_each_detail_showing_the_same_view() {
+        let mut doc = Document::default();
+        let a = sheet(&mut doc, "A");
+        let fa = frame_on(&mut doc, a);
+        let plan = view(&mut doc, "Plan");
+        doc.place_view_on_layout(plan, a, fa).unwrap();
+        let copy = doc.copy_layout(a, "A copy".to_owned()).unwrap();
+        assert_eq!(doc.details_on(copy).len(), 1);
+        let new_frame = doc.layout(copy).unwrap().details[0].frame;
+        assert_eq!(doc.detail_view(new_frame).unwrap().name, "Plan");
+        // One view on two sheets: both count as placing it.
+        assert_eq!(doc.sheets_using_view(plan).len(), 2);
+    }
+
+    #[test]
+    fn deleting_a_sheet_keeps_its_views_and_takes_off_their_placement() {
+        let mut doc = Document::default();
+        let a = sheet(&mut doc, "A");
+        let fa = frame_on(&mut doc, a);
+        let plan = view(&mut doc, "Plan");
+        doc.place_view_on_layout(plan, a, fa).unwrap();
+        doc.delete_layout(a);
+        assert!(doc.saved_view("Plan").is_some());
+        assert!(doc.sheets_using_view(plan).is_empty());
+    }
+
+    #[test]
+    fn a_view_dropped_on_a_sheet_goes_in_the_middle_at_its_own_scale() {
+        let mut doc = Document::default();
+        let a = sheet(&mut doc, "A");
+        let plan = view(&mut doc, "Plan");
+        let size = doc.layout(a).unwrap().size;
+        let middle = [size[0] / 2.0, size[1] / 2.0];
+        doc.place_view_in_free_space(plan, a, Some(middle), None)
+            .unwrap();
+        assert_eq!(doc.layout(a).unwrap().details.len(), 1);
         assert_eq!(doc.sheets_using_view(plan), vec![a]);
     }
 }

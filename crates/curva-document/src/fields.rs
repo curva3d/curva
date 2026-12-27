@@ -262,7 +262,7 @@ impl Evaluator<'_> {
     fn call(&self, name: &str, args: &[Value]) -> Option<Value> {
         match name {
             "PageName" | "PageNumber" | "NumPages" | "PageWidth" | "PageHeight" | "PaperName"
-            | "RevisionMark" | "RevisionDate" | "LayoutUserText" | "DetailScale" => {
+            | "RevisionMark" | "RevisionDate" | "LayoutUserText" | "DetailScale" | "SheetScale" => {
                 self.page_field(name, args)
             }
             "ModelUnits" | "FileName" | "Date" | "DateModified" | "DocumentText" | "Notes" => {
@@ -319,6 +319,30 @@ impl Evaluator<'_> {
                     _ => return None,
                 };
                 text(layout.user_text.get(key)?)
+            }
+            // The scale a sheet's details share, or the scales they have when there are at most three of
+            // them, or "As shown" when there are more; "-" when no detail has a scale.
+            "SheetScale" => {
+                let (_, layout) = self.page(&[])?;
+                let format = match args.first() {
+                    Some(Value::Text(f)) => f.as_str(),
+                    _ => "",
+                };
+                let mut found: Vec<f64> = Vec::new();
+                for scale in layout.details.iter().filter_map(|d| d.scale) {
+                    if scale > 0.0 && !found.iter().any(|f| (f - scale).abs() < 1e-12) {
+                        found.push(scale);
+                    }
+                }
+                text(&match found.len() {
+                    0 => "-".to_owned(),
+                    1..=3 => found
+                        .iter()
+                        .map(|s| scale_in_format(*s, format))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    _ => "As shown".to_owned(),
+                })
             }
             "DetailScale" => {
                 let frame = args.first()?.number()?;

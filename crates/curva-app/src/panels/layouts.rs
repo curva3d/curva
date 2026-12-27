@@ -4,10 +4,14 @@
 //! use) or in a folder, and a right-click has the rest.
 
 use super::layer_tools::name_matches;
+use super::views::DraggedView;
 use crate::*;
+use curva_document::LayoutClip;
 use curva_document::layout_folders::NUMBER;
 use curva_document::layouts::{Layout, NameProblem, PAPER_SIZES, PaperUnit};
 use std::collections::BTreeSet;
+
+mod delete;
 
 /// A row of the list.
 #[derive(Clone, PartialEq, Eq)]
@@ -41,6 +45,10 @@ pub(crate) struct LayoutsUi {
     drafts: std::collections::BTreeMap<String, String>,
     /// The small pictures of the sheets.
     thumbs: crate::sheet_thumbs::Thumbnails,
+    /// The layout whose delete waits for an answer about the views it holds.
+    asked_delete: Option<u64>,
+    /// The sheet on the clipboard, copied out of the model so it outlives the sheet.
+    clip: Option<LayoutClip>,
 }
 
 /// A row being renamed: its number and name so far, and whether its name was given the keyboard
@@ -62,6 +70,10 @@ struct Dragged(u64);
 enum Asked {
     Open(Option<u64>),
     Copy(u64),
+    /// A layout copied to the clipboard.
+    CopyToClip(u64),
+    /// The clipboard's layout pasted in as a new sheet.
+    Paste,
     Duplicate(u64),
     /// A copy of the sheet with copies of the views its details show.
     DuplicateWithViews(u64),
@@ -76,6 +88,8 @@ enum Asked {
     Move(u64, bool),
     /// Into a folder or none, before another layout or last.
     Place(u64, Option<String>, Option<u64>),
+    /// A view dragged from the Views panel onto a layout's row: placed at its own scale in the paper's middle.
+    PlaceView(u64, u64),
     Resize(u64, [f64; 2], PaperUnit),
     Fold(String),
     NewFolder,
@@ -104,6 +118,7 @@ impl Curva {
             self.frames.layouts_ui.chosen.clear();
             self.frames.layouts_ui.anchor = None;
         }
+        self.ask_delete_layout(ui);
         let mut asked = self.layouts_toolbar(ui);
         asked = asked.or_else(|| self.rename_asked(ui));
         ui_kit::with_gap(ui, 0.0, |ui| {
@@ -180,6 +195,11 @@ impl Curva {
                     asked = Some(Asked::NewFolder);
                 }
                 let copy = tool("layouts.copy", say("ui.layouts.copy"));
+                let paste = self.frames.layouts_ui.clip.is_some()
+                    && tool("layouts.paste", say("ui.layouts.paste"));
+                if paste {
+                    asked = Some(Asked::Paste);
+                }
                 let print = tool("print", say("ui.layouts.print"));
                 let delete = tool("layer.delete", say("ui.layer.delete"));
                 match picked {
@@ -288,6 +308,30 @@ impl Curva {
                 ui.close();
             }
             ui.separator();
+            // The folder's start number, for new layouts in it, and Renumber folder (spec §3).
+            let draft_id = ui.scope_id().with(("folder start", name));
+            let mut draft = ui
+                .data(|d| d.get_temp::<String>(draft_id))
+                .unwrap_or_else(|| self.doc.folder_start(name).unwrap_or_default().to_owned());
+            ui.horizontal(|ui| {
+                ui.label(say("ui.layouts.folder_start"));
+                ui.add(egui::TextEdit::singleline(&mut draft).desired_width(80.0));
+            });
+            if ui.button(say("ui.layouts.set_start")).clicked() {
+                let before = self.doc.state().clone();
+                self.doc.set_folder_start(name, Some(&draft));
+                self.doc.record_change(before);
+                ui.close();
+            }
+            if ui.button(say("ui.layouts.renumber_folder")).clicked() {
+                let before = self.doc.state().clone();
+                if self.doc.renumber_folder(name) {
+                    self.doc.record_change(before);
+                }
+                ui.close();
+            }
+            ui.data_mut(|d| d.insert_temp(draft_id, draft));
+            ui.separator();
             let delete = ui_kit::danger_button(ui, say("ui.layouts.delete_folder"));
             if ui_kit::described(delete, || say("ui.layouts.folder_keeps").into()).clicked() {
                 asked = Some(Asked::Delete(row.clone()));
@@ -348,6 +392,10 @@ impl Curva {
         if let Some(dragged) = response.dnd_release_payload::<Dragged>() {
             let folder = layout.folder().map(str::to_owned);
             asked = Some(Asked::Place(dragged.0, folder, Some(layout.id)));
+        }
+        ui_kit::drop_outline::<DraggedView>(ui, &response, response.rect);
+        if let Some(dragged) = response.dnd_release_payload::<DraggedView>() {
+            asked = Some(Asked::PlaceView(dragged.0, layout.id));
         }
         if response.clicked() {
             // Ctrl toggles this sheet in the chosen set, Shift takes the run from the last one, a plain click picks it alone.
@@ -455,6 +503,7 @@ impl Curva {
                 ("ui.layouts.open", Asked::Open(Some(id))),
                 ("ui.layouts.rename", Asked::Rename(Row::Layout(id))),
                 ("ui.layouts.copy", Asked::Copy(id)),
+                ("ui.layouts.copy_to_clip", Asked::CopyToClip(id)),
                 ("ui.layouts.duplicate", Asked::Duplicate(id)),
                 ("ui.layouts.duplicate_views", Asked::DuplicateWithViews(id)),
                 ("ui.layouts.print", Asked::Print(Row::Layout(id))),
@@ -514,6 +563,14 @@ impl Curva {
                 self.go_to_space(space);
             }
             Asked::Open(_) => {}
+            Asked::CopyToClip(id) => self.frames.layouts_ui.clip = self.doc.clip_layout(id),
+            Asked::Paste => {
+                if let Some(clip) = self.frames.layouts_ui.clip.clone() {
+                    self.undoable(|doc| {
+                        doc.paste_layout(&clip);
+                    });
+                }
+            }
             Asked::Copy(id) => {
                 self.stop_command();
                 self.go_to_space(Some(id));
@@ -550,10 +607,11 @@ impl Curva {
                 self.processor.submit(&mut self.doc, "DuplicateLayout");
             }
             Asked::Delete(Row::Layout(id)) => {
-                if self.open_layout() == Some(id) {
-                    self.go_to_space(None);
+                if !self.doc.views_on_layout(id).is_empty() {
+                    self.frames.layouts_ui.asked_delete = Some(id);
+                } else {
+                    self.delete_layout(id, false);
                 }
-                self.undoable(|doc| doc.delete_layout(id));
             }
             Asked::Delete(Row::Folder(name)) => {
                 self.undoable(|doc| doc.delete_layout_folder(&name));
@@ -588,6 +646,18 @@ impl Curva {
                     }
                 });
             }
+            asked @ (Asked::Resize(..)
+            | Asked::PlaceView(..)
+            | Asked::Fold(_)
+            | Asked::NewFolder) => {
+                self.layouts_asked_rest(asked);
+            }
+        }
+    }
+
+    /// The sheet size, view and folder requests of the Layouts panel, from `layouts_asked`.
+    fn layouts_asked_rest(&mut self, asked: Asked) {
+        match asked {
             Asked::Resize(id, size, unit) => {
                 self.undoable(|doc| doc.resize_layout(id, size, unit));
                 // The open sheet is framed again at its new size.
@@ -596,6 +666,18 @@ impl Curva {
                     self.follow_space();
                     self.doc.set_space(Some(id));
                 }
+            }
+            Asked::PlaceView(view, layout) => {
+                let name = self
+                    .doc
+                    .view_by_id(view)
+                    .map(|v| v.name.clone())
+                    .unwrap_or_default();
+                let middle = self
+                    .doc
+                    .layout(layout)
+                    .map(|l| [l.size[0] / 2.0, l.size[1] / 2.0]);
+                self.place_view(view, &name, layout, middle);
             }
             Asked::Fold(name) => {
                 if !self.frames.layouts_ui.shut.remove(&name) {
@@ -608,6 +690,7 @@ impl Curva {
                 self.undoable(|doc| name = doc.add_layout_folder(&word));
                 self.rename_row(Row::Folder(name));
             }
+            _ => {}
         }
     }
 
@@ -742,25 +825,6 @@ fn paper_choices(ui: &mut egui::Ui, layout: &Layout) -> Option<Asked> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use curva_document::layouts::PaperUnit;
-
-    #[test]
-    fn print_takes_a_layout_or_a_folders_layouts() {
-        let mut doc = Document::default();
-        let [a, b, c] = ["A", "B", "C"].map(|name| {
-            doc.add_layout_sized(name.to_owned(), [297.0, 210.0], PaperUnit::Millimetres)
-        });
-        let folder = doc.add_layout_folder("Set");
-        doc.place_layout(a, Some(&folder), None);
-        doc.place_layout(c, Some(&folder), None);
-        assert_eq!(layouts_of(&doc, &Row::Layout(b)), [b]);
-        let mut in_folder = layouts_of(&doc, &Row::Folder(folder));
-        in_folder.sort_unstable();
-        assert_eq!(in_folder, [a, c]);
-    }
-}
 
 /// The sheet fields that can be set on several chosen sheets at once, by their key in the sheet's user text.
 const SHARED_FIELDS: [(&str, &str); 3] = [
@@ -818,3 +882,4 @@ impl Curva {
         }
     }
 }
+mod tests;

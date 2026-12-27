@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+mod detail_titles;
 mod ids;
 use ids::id_set;
 #[cfg(test)]
@@ -88,6 +89,9 @@ pub mod annotation_views;
 pub mod clone_folders;
 mod detail_views_on_open;
 mod layout_views;
+mod folder_numbers;
+mod layout_clipboard;
+pub use layout_clipboard::LayoutClip;
 mod sheet_placement;
 mod view_browse;
 pub mod viewpoints;

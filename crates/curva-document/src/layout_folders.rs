@@ -91,6 +91,9 @@ impl Document {
             return;
         }
         self.set_layout_text(id, FOLDER, folder.unwrap_or_default());
+        if folder.is_some() {
+            self.number_in_folder(id);
+        }
         let layout = self.state.layouts.remove(from);
         let to = before
             .and_then(|b| self.layouts().iter().position(|l| l.id == b))

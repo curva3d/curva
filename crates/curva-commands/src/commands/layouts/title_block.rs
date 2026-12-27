@@ -30,15 +30,10 @@ const BLOCK: &str = "Block";
 /// The option that sets the office block new sheets get as their title block.
 const DEFAULT: &str = "Default";
 
-/// The field showing the sheet's main detail's scale, or "-" when it has none.
-fn scale_field(doc: &Document, layout: &curva_document::layouts::Layout, ansi: bool) -> String {
-    main_detail(doc, layout).map_or_else(
-        || "-".to_owned(),
-        |frame| {
-            let format = if ansi { "#=1" } else { "1:#" };
-            format!("%<DetailScale(\"{frame}\",\"{format}\")>%")
-        },
-    )
+/// The field showing the sheet's scale: the scale its details share, or the scales they have, or "As shown".
+fn scale_field(ansi: bool) -> String {
+    let format = if ansi { "#=1" } else { "1:#" };
+    format!("%<SheetScale(\"{format}\")>%")
 }
 
 /// The date format the title block shows, by the paper's convention.
@@ -54,7 +49,7 @@ pub(crate) fn place_block(doc: &mut Document, name: &str, at: [f64; 2]) -> Optio
     let sheet = doc.space()?;
     let layout = doc.layout(sheet)?;
     let ansi = layout.unit == PaperUnit::Inches;
-    let scale = scale_field(doc, layout, ansi);
+    let scale = scale_field(ansi);
     let date = format!("%<Date(\"{}\")>%", date_format(ansi));
     let definition = doc.definition_named(name)?.id;
     let fields = [
@@ -185,7 +180,7 @@ impl TitleBlock {
         // The block's lower left corner, in the border's lower right corner.
         let corner = self.at.unwrap_or([w - margins[1] - WIDE * k, margins[2]]);
         let lines = sheet_lines([w, h], margins, corner, k);
-        let scale = scale_field(doc, layout, ansi);
+        let scale = scale_field(ansi);
         let date = date_format(ansi);
         let style = doc.current_annotation_style();
         let text = |content: String, u: f64, v: f64, height: f64| Text {
@@ -215,6 +210,7 @@ impl TitleBlock {
             title: None,
             width: Some(WIDE * k),
             unnamed: None,
+            sheet_list: false,
         };
         Some(Placed {
             lines,
@@ -312,10 +308,28 @@ fn add_placed(doc: &mut Document, placed: Placed) {
     doc.group(&ids);
 }
 
-/// Places the office's own block as `layout`'s title block, its base point at the lower right corner inside the
-/// margins, grouped. False when the block is not in the model, and nothing is placed.
+/// The extent of the block `name` in its own units, from what it draws at its base point; None when it is not in
+/// the model or draws nothing with a size.
+pub(crate) fn block_extent(doc: &Document, name: &str) -> Option<(Point, Point)> {
+    let definition = doc.definition_named(name)?.id;
+    let shapes = doc.instance_shapes(&Instance {
+        definition,
+        placement: moved_by([0.0, 0.0, 0.0]),
+    });
+    let mut boxes = shapes.iter().filter_map(|(shape, _)| shape.bounds());
+    let first = boxes.next()?;
+    Some(boxes.fold(first, |(lo, hi), (l, h)| {
+        (
+            std::array::from_fn(|i| lo[i].min(l[i])),
+            std::array::from_fn(|i| hi[i].max(h[i])),
+        )
+    }))
+}
+
+/// Places the office's own block as `layout`'s title block, its real extent's lower right corner at the lower right
+/// corner inside the margins, grouped. False when the block is not in the model, and nothing is placed.
 pub(crate) fn add_default_block(doc: &mut Document, layout: u64, name: &str) -> bool {
-    if doc.definition_named(name).is_none() {
+    let Some((lo, hi)) = block_extent(doc, name) else {
         return false;
     }
     if doc
@@ -327,7 +341,8 @@ pub(crate) fn add_default_block(doc: &mut Document, layout: u64, name: &str) -> 
     }
     let [w, _] = doc.layout(layout).map_or([0.0, 0.0], |l| l.size);
     let [_, right, bottom, _] = doc.sheet_margins(layout);
-    let Some(ids) = place_block(doc, name, [w - right, bottom]) else {
+    let at = [w - right - hi[0], bottom - lo[1]];
+    let Some(ids) = place_block(doc, name, at) else {
         return false;
     };
     let group = doc.group(&ids);
@@ -501,26 +516,6 @@ fn sheet_lines(size: [f64; 2], margins: [f64; 4], corner: [f64; 2], k: f64) -> V
     line([110.0, 0.0], [110.0, 27.0]);
     line([145.0, 0.0], [145.0, 27.0]);
     lines
-}
-
-/// The main detail on the sheet: the largest scaled one, by its frame.
-fn main_detail(doc: &Document, layout: &curva_document::layouts::Layout) -> Option<u64> {
-    layout
-        .details
-        .iter()
-        .filter(|d| d.scale.is_some())
-        .filter_map(|d| {
-            let (low, high) = doc
-                .state()
-                .objects
-                .iter()
-                .find(|o| o.id == d.frame)?
-                .shape
-                .bounds()?;
-            Some((d.frame, (high[0] - low[0]) * (high[1] - low[1])))
-        })
-        .max_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(frame, _)| frame)
 }
 
 /// The block's cells: where each lies, its label, and the field that fills it.
@@ -848,50 +843,7 @@ mod tests {
 }
 
 #[cfg(test)]
-pub(crate) mod block_tests {
-    use super::texts;
-    use curva_document::Document;
-    use curva_document::annotation::{Annotation, Text, TextAlign};
-
-    /// A sheet with one block named Frame: a line of text with three fields in it.
-    pub(crate) fn sheet_with_frame() -> (Document, u64) {
-        let mut doc = Document::default();
-        run(&mut doc, &["Layout", "", "0", ""]);
-        let sheet = doc.layouts()[0].id;
-        doc.set_space(Some(sheet));
-        let style = doc.current_annotation_style();
-        let id = doc.add_annotation(Annotation::Text(Text {
-            content: "{ProjectName} | {SheetNumber} | {Scale}".to_owned(),
-            origin: [0.0, 0.0, 0.0],
-            x: [1.0, 0.0, 0.0],
-            y: [0.0, 1.0, 0.0],
-            height: 3.0,
-            font: None,
-            align: TextAlign::Left,
-            style,
-        }));
-        doc.define_block("Frame".to_owned(), [0.0, 0.0, 0.0], &[id]);
-        (doc, sheet)
-    }
-
-    #[test]
-    fn a_model_block_is_placed_at_the_point_with_its_fields_filled_for_the_sheet() {
-        let (mut doc, _sheet) = sheet_with_frame();
-        run(&mut doc, &["TitleBlock", "Block", "Frame", "20,20"]);
-        let shown = texts(&doc);
-        assert!(shown.contains(
-            &"%<DocumentText(\"Project\")>% | %<LayoutUserText(\"Number\")>% | -".to_owned()
-        ));
-    }
-
-    #[test]
-    fn a_block_name_that_is_not_in_the_model_places_nothing() {
-        let (mut doc, _sheet) = sheet_with_frame();
-        let before = texts(&doc).len();
-        run(&mut doc, &["TitleBlock", "Block", "Nope"]);
-        assert_eq!(texts(&doc).len(), before);
-    }
-}
+pub(crate) mod block_tests;
 
 #[cfg(test)]
 mod default_block_tests {

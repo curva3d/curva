@@ -106,6 +106,31 @@ impl Document {
         self.views.iter().find(|v| v.id == id)
     }
 
+    /// The detail with the layers its view hides added to its own, so the drawing hides what either
+    /// hides (spec `layouts-and-views-panels.md` §2.1). A detail without a view keeps its own.
+    #[must_use]
+    pub fn detail_with_view_layers(
+        &self,
+        detail: &crate::layouts::Detail,
+    ) -> crate::layouts::Detail {
+        let mut shown = detail.clone();
+        let view = self
+            .state
+            .detail_views
+            .get(&detail.frame)
+            .and_then(|id| self.view_by_id(*id));
+        for layer in view
+            .and_then(|v| v.hidden_layers.as_ref())
+            .into_iter()
+            .flatten()
+        {
+            if !shown.hidden_layers.contains(layer) {
+                shown.hidden_layers.push(*layer);
+            }
+        }
+        shown
+    }
+
     /// The saved views, oldest first.
     #[must_use]
     pub fn views(&self) -> &[SavedView] {
@@ -174,6 +199,31 @@ impl Document {
             }
             None => false,
         }
+    }
+
+    /// Sets a 2D saved view's scale, the ratio its sheets show it at; None takes it away. False when no view has
+    /// that id.
+    pub fn set_view_scale(&mut self, id: u64, scale: Option<f64>) -> bool {
+        let Some(view) = self.views.iter_mut().find(|v| v.id == id) else {
+            return false;
+        };
+        view.scale = scale;
+        // A detail that shows the view takes its scale, so its sheet's scale bar and scale text follow it.
+        let frames: Vec<u64> = self
+            .state
+            .detail_views
+            .iter()
+            .filter(|(_, held)| **held == id)
+            .map(|(frame, _)| *frame)
+            .collect();
+        for layout in &mut self.state.layouts {
+            for detail in &mut layout.details {
+                if frames.contains(&detail.frame) {
+                    detail.scale = scale;
+                }
+            }
+        }
+        true
     }
 
     /// Forgets a saved view. Returns false if there was none with that name.
@@ -349,6 +399,37 @@ mod tests {
         assert_ne!(ids[0], ids[1], "no two views share an id: {ids:?}");
     }
 
+    fn a_detail_hides_its_views_layers_and_its_own_once_each() {
+        use crate::layouts::Detail;
+        let mut doc = Document::default();
+        let mut saved = view("Plan", 10.0);
+        saved.hidden_layers = Some(vec![7, 9]);
+        doc.save_view(saved);
+        let id = doc.saved_view("Plan").unwrap().id;
+        let detail = Detail {
+            frame: 42,
+            projection: "Top".to_owned(),
+            target: [0.0; 3],
+            distance: 10.0,
+            scale: None,
+            display: "Shaded".to_owned(),
+            locked: false,
+            hidden_layers: vec![9, 11],
+            look: None,
+        };
+        assert_eq!(
+            doc.detail_with_view_layers(&detail).hidden_layers,
+            vec![9, 11],
+            "no view"
+        );
+        doc.state.detail_views.insert(42, id);
+        assert_eq!(
+            doc.detail_with_view_layers(&detail).hidden_layers,
+            vec![9, 11, 7],
+            "with its view"
+        );
+    }
+
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
             id: 0,
@@ -371,6 +452,41 @@ mod tests {
             folder: None,
             scale: None,
         }
+    }
+
+    #[test]
+    fn a_view_takes_a_scale_and_it_can_be_taken_away_or_changed() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", 10.0));
+        let id = doc.saved_view("Plan").unwrap().id;
+        assert!(doc.set_view_scale(id, Some(50.0)));
+        assert_eq!(doc.view_by_id(id).unwrap().scale, Some(50.0));
+        // A detail showing the view follows its scale.
+        let sheet = doc.add_layout(
+            "Sheet".to_owned(),
+            crate::layouts::paper_size("A3").unwrap(),
+            true,
+        );
+        doc.add_detail(
+            sheet,
+            crate::layouts::Detail {
+                frame: 7,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 10.0,
+                scale: Some(0.02),
+                display: "Shaded".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
+        );
+        doc.state.detail_views.insert(7, id);
+        assert!(doc.set_view_scale(id, Some(100.0)));
+        assert_eq!(doc.layout(sheet).unwrap().details[0].scale, Some(100.0));
+        assert!(doc.set_view_scale(id, None));
+        assert_eq!(doc.view_by_id(id).unwrap().scale, None);
+        assert!(!doc.set_view_scale(9_999, Some(10.0)));
     }
 
     #[test]

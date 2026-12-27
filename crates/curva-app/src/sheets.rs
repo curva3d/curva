@@ -304,9 +304,52 @@ impl Curva {
             }
             frames.push(on_screen);
         }
+        self.paint_detail_titles(ui, pane, rect, size, layout.id, &details);
         frames
     }
 
+    /// The drawing titles of a sheet's details, where the paper prints them: the same place, in the sheet's text style.
+    fn paint_detail_titles(
+        &self,
+        ui: &egui::Ui,
+        pane: usize,
+        rect: egui::Rect,
+        size: [f64; 2],
+        layout: u64,
+        details: &[(curva_document::layouts::Detail, [[f64; 2]; 2])],
+    ) {
+        let sheet_camera = self.panes[pane].camera;
+        let painter = ui.painter().with_clip_rect(rect);
+        for (detail, _) in details {
+            let Some(place) =
+                curva_viewport::print::detail_title_place(&self.doc, layout, detail.frame)
+            else {
+                continue;
+            };
+            let to_px = |p: [f64; 2]| {
+                sheet_camera
+                    .project([p[0], p[1], 0.0], size)
+                    .map(|[x, y]| rect.min + egui::vec2(x as f32, y as f32))
+            };
+            let (Some(at), Some(end)) = (
+                to_px(place.origin),
+                to_px([place.origin[0] + place.height, place.origin[1]]),
+            ) else {
+                continue;
+            };
+            let letters = end.x - at.x;
+            if letters < 1.0 {
+                continue;
+            }
+            painter.text(
+                at,
+                egui::Align2::LEFT_BOTTOM,
+                place.words,
+                egui::FontId::proportional(letters),
+                ui.visuals().text_color(),
+            );
+        }
+    }
     /// What a detail hands the graphics card, drawn in view `slot` at `shown` on screen: the
     /// model, `model_height` high in the frame, seen through the detail's own camera in its
     /// display mode, on paper.
@@ -320,7 +363,8 @@ impl Curva {
     ) -> curva_viewport::Drawing {
         let camera = curva_viewport::Camera::of_detail(detail, model_height);
         let style = crate::styles::named_style(&detail.display);
-        let model = self.model_scene(&detail.hidden_layers);
+        let hidden = self.doc.detail_with_view_layers(detail).hidden_layers;
+        let model = self.model_scene(&hidden);
         let scene = model.lines(style.solid());
         let turns = Arc::clone(&model.turns);
         let big_turns = Arc::clone(&model.big_turns);
