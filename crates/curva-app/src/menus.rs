@@ -35,9 +35,10 @@ impl Curva {
     /// The menus' row in the top bar. Returns a command to run.
     pub(crate) fn menus(&mut self, ui: &mut egui::Ui) -> Option<&'static str> {
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        let (file, edit, view, help) = (
+        let (file, edit, commands, view, help) = (
             say("ui.menu.file"),
             say("ui.menu.edit"),
+            say("ui.menu.commands"),
             say("ui.menu.view"),
             say("ui.menu.help"),
         );
@@ -45,6 +46,12 @@ impl Curva {
         ui.menu_button(file, |ui| chosen = self.file_menu(ui));
         ui.menu_button(edit, |ui| {
             if let Some(name) = self.edit_menu(ui) {
+                chosen = Some(name);
+            }
+        });
+        // One menu for the commands of every area, so the top row gains one item, not five.
+        ui.menu_button(commands, |ui| {
+            if let Some(name) = self.area_menus(ui) {
                 chosen = Some(name);
             }
         });
@@ -101,6 +108,32 @@ impl Curva {
                 chosen = Some(*name);
                 ui.close();
             }
+        }
+        chosen
+    }
+
+    /// The commands of each area of the command bar's tabs (Draw, Architecture, Modify, Annotate,
+    /// Views), as submenus. Each tab is a heading with its commands under it, shown by name as
+    /// the bar's tiles show them, so a command on the bar is in its menu by the same table.
+    fn area_menus(&mut self, ui: &mut egui::Ui) -> Option<&'static str> {
+        let mut chosen = None;
+        for group in crate::command_bar::ARCHITECTURE_GROUPS {
+            let title = self.text.render(&Message::new(group.name));
+            ui_kit::submenu(ui, title, |ui| {
+                for (index, tab) in group.tabs.iter().enumerate() {
+                    if index > 0 {
+                        ui_kit::menu_line(ui);
+                    }
+                    let heading = self.text.render(&Message::new(tab.name));
+                    ui_kit::menu_heading(ui, &heading);
+                    for name in tab.commands {
+                        if ui_kit::menu_item(ui, true, name, None).clicked() {
+                            chosen = Some(*name);
+                            ui.close();
+                        }
+                    }
+                }
+            });
         }
         chosen
     }

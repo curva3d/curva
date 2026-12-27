@@ -888,6 +888,7 @@ ui.menu.file = File
 ui.menu.edit = Edit
 ui.menu.view = View
 ui.menu.help = Help
+ui.menu.commands = Commands
 ui.menu.new = New
 ui.menu.new_from = New from Template…
 ui.menu.open = Open…
