@@ -575,12 +575,21 @@ impl Curva {
     }
 
     /// Keeps the panel arrangement for the next session. Losing it only loses the arrangement.
-    pub(crate) fn save_layout(&self) {
+    pub(crate) fn save_layout(&mut self) {
         if self.benchmark.is_none()
             && !self.startup.pictures_run
             && let Some(file) = layout::file()
+            && let Err(error) = self.layout.save(&file)
         {
-            let _ = self.layout.save(&file);
+            // Said once in the notices, so a failed save is not silent.
+            let line = self.text.render(&Message::with(
+                "error.panel_layout_save",
+                vec![error.to_string()],
+            ));
+            self.notices.push(crate::notices::Notice::new(
+                line,
+                crate::notices::NoticeAction::None,
+            ));
         }
     }
 

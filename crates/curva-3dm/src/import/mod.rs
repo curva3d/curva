@@ -154,7 +154,7 @@ pub fn open(model: &Model) -> (Document, Report) {
     add_views_and_planes(model, &mut doc, &mut report);
     views::add_detail_views(&mut doc, &mut report);
     crate::styles::text_in(model, &mut doc);
-    let opened = opened_views(model, doc.state().unit);
+    let opened = opened_views(model, doc.state().unit, &mut report);
     doc.set_opened_views(opened);
     (doc, report)
 }

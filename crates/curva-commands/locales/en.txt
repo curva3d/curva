@@ -1384,6 +1384,7 @@ ui.detail.scale = Scale
 ui.detail.width = Width
 ui.detail.height = Height
 ui.detail.display = Display
+error.panel_layout_save = The panel arrangement could not be kept for the next session: {0}
 ui.detail.locked = Locked
 ui.detail.locked_moved = This detail is locked, so its view stays put. Untick Locked in Properties to move it.
 ui.layer.in_detail = Detail
