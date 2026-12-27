@@ -89,10 +89,6 @@ impl Autosave {
     }
 
     fn write(&mut self, doc: &Document) -> bool {
-        // A live remake still running would be saved half made; the next autosave writes it.
-        if doc.has_pending_remakes() {
-            return false;
-        }
         if let Some(folder) = self.file.parent() {
             // A folder that cannot be made leaves the write below to fail, which is reported
             // as not written; autosave never stops the user working.
