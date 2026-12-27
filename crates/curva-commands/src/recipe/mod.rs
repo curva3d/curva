@@ -167,6 +167,8 @@ pub enum Edit {
     LayerNew(String),
     /// Sets this user text on the objects just made.
     UserTextNew(String, String),
+    /// Defines a custom parameter for a class in the file.
+    DefineParameter(curva_document::parameters::CustomDef),
 }
 
 /// A new object made from an existing one, such as an offset.

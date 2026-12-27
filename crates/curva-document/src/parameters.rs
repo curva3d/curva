@@ -463,3 +463,34 @@ mod definition_tests {
         assert_eq!(p.value(&fresh), json!("EI60"));
     }
 }
+
+impl crate::Document {
+    /// Defines a parameter for `class` in the file, refused when the class already has one of that
+    /// name. The definition is part of the file's state, so undo takes it back with the command.
+    ///
+    /// # Errors
+    ///
+    /// [`ParamError::Name`] when the class already has a parameter of this name.
+    pub fn define_custom_parameter(
+        &mut self,
+        class: &str,
+        parameter: Parameter,
+    ) -> Result<(), ParamError> {
+        define(&mut self.state.custom_parameters, class, parameter)
+    }
+
+    /// Removes the definition of `name` for `class`, and tells whether there was one.
+    pub fn remove_custom_parameter(&mut self, class: &str, name: &str) -> bool {
+        remove(&mut self.state.custom_parameters, class, name)
+    }
+
+    /// The parameters defined for `class`, in the order they were defined.
+    pub fn custom_parameters_of(&self, class: &str) -> Vec<&Parameter> {
+        self.state
+            .custom_parameters
+            .iter()
+            .filter(|d| d.class == class)
+            .map(|d| &d.parameter)
+            .collect()
+    }
+}

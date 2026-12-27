@@ -601,6 +601,7 @@ mod tests {
         "Door",
         // Needs three corners before there is a slab, tested in its own file.
         "Slab",
+        "AddParameter",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",
