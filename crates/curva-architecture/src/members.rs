@@ -26,6 +26,16 @@ const BEAM_OBJECT: &[u8] = include_bytes!("../assets/IfcBeam/object.ifcx");
 /// The OPO library's column (class template `IfcColumn`, CC0-1.0).
 const COLUMN_OBJECT: &[u8] = include_bytes!("../assets/IfcColumn/object.ifcx");
 
+/// The newest library beam and column, bundled beside the earlier ones. A member made now carries
+/// `object_version`, so it uses the newest object; a saved member has none and keeps the earlier one.
+const BEAM_OBJECT_NEWEST: &[u8] = include_bytes!("../assets/structure-beam-0.1.0/object.ifcx");
+const COLUMN_OBJECT_NEWEST: &[u8] = include_bytes!("../assets/structure-column-0.2.0/object.ifcx");
+
+/// The version of the newest beam (`structure-beam`) that a new beam is given.
+pub const BEAM_VERSION: &str = "0.1.0";
+/// The version of the newest column (`structure-column`) that a new column is given.
+pub const COLUMN_VERSION: &str = "0.2.0";
+
 /// Which of the two members.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -101,6 +111,40 @@ pub(crate) fn column_type() -> Result<&'static (Library, Object), WallError> {
     cached(&COLUMN, || built_in(COLUMN_TYPE, COLUMN_OBJECT))
 }
 
+/// The newest built-in beam type, loaded once.
+pub(crate) fn beam_type_newest() -> Result<&'static (Library, Object), WallError> {
+    static BEAM: std::sync::OnceLock<(Library, Object)> = std::sync::OnceLock::new();
+    cached(&BEAM, || built_in(BEAM_TYPE, BEAM_OBJECT_NEWEST))
+}
+
+/// The newest built-in column type, loaded once.
+pub(crate) fn column_type_newest() -> Result<&'static (Library, Object), WallError> {
+    static COLUMN: std::sync::OnceLock<(Library, Object)> = std::sync::OnceLock::new();
+    cached(&COLUMN, || built_in(COLUMN_TYPE, COLUMN_OBJECT_NEWEST))
+}
+
+/// The values that make a new member use the newest object: its version. A saved member has none.
+#[must_use]
+pub fn newest_values(kind: Kind) -> Map<String, Value> {
+    let version = match kind {
+        Kind::Column => COLUMN_VERSION,
+        Kind::Beam => BEAM_VERSION,
+    };
+    let mut values = Map::new();
+    values.insert(crate::library_versions::VERSION_KEY.into(), json!(version));
+    values
+}
+
+/// A beam's start and end cut, as the newest beam reads them: `square`, `vertical` or `horizontal`.
+/// Plane cuts need the normal, which the command does not offer yet.
+#[must_use]
+pub fn cut_values(start: &str, end: &str) -> Map<String, Value> {
+    let mut values = Map::new();
+    values.insert("start_cut".into(), json!(start));
+    values.insert("end_cut".into(), json!(end));
+    values
+}
+
 /// A member's path as OPO takes it: its two points in metres, in the model's unit converted.
 fn path(points: [Point; 2], unit: f64) -> Value {
     let metres = |v: f64| v * unit / MM;
@@ -119,9 +163,12 @@ fn evaluate(
     values: &Map<String, Value>,
     unit: f64,
 ) -> Result<Evaluated<'static>, WallError> {
-    let (library, object) = match kind {
-        Kind::Column => column_type()?,
-        Kind::Beam => beam_type()?,
+    let newest = values.contains_key(crate::library_versions::VERSION_KEY);
+    let (library, object) = match (kind, newest) {
+        (Kind::Column, false) => column_type()?,
+        (Kind::Column, true) => column_type_newest()?,
+        (Kind::Beam, false) => beam_type()?,
+        (Kind::Beam, true) => beam_type_newest()?,
     };
     let mut inputs = Map::new();
     inputs.insert(PATH.to_owned(), path(points, unit));
@@ -620,5 +667,39 @@ mod unit_round_trip_tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod newest_beam_tests {
+    use super::*;
+
+    fn beam_volume(unit: f64, points: [Point; 2]) -> f64 {
+        let section = Section {
+            profile: "rectangle",
+            width: 200.0,
+            depth: 400.0,
+            justification_h: "centre",
+            justification_v: "centre",
+            roll: 0.0,
+            mirror: false,
+            load_bearing: true,
+        };
+        let mut values = section.values();
+        values.extend(newest_values(Kind::Beam));
+        let solids = solids(Kind::Beam, points, &values, unit).expect("a beam");
+        solids.iter().map(|b| b.volume().expect("a solid")).sum()
+    }
+
+    #[test]
+    fn a_new_beam_of_200_by_400_mm_four_metres_long_is_0_32_cubic_metres_in_a_millimetre_model() {
+        let volume = beam_volume(1.0, [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
+        assert!((volume - 3.2e8).abs() < 3.2e8 * 1e-6, "{volume}");
+    }
+
+    #[test]
+    fn a_new_beam_of_200_by_400_mm_four_metres_long_is_0_32_cubic_metres_in_a_metre_model() {
+        let volume = beam_volume(1000.0, [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0]]);
+        assert!((volume - 0.32).abs() < 0.32 * 1e-6, "{volume}");
     }
 }

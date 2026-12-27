@@ -25,6 +25,9 @@ const ROLL: &str = "Rotation";
 const ELEVATION: &str = "Elevation";
 const LOAD_BEARING: &str = "Load bearing";
 const MIRROR: &str = "Mirror";
+/// A beam's cut at its start and at its end: square to the axis, plumb or level.
+const START_CUT: &str = "Start cut";
+const END_CUT: &str = "End cut";
 const SECTION: &str = "Section";
 const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
 /// Whether a slab or roof covers the column's top, picked after the point.
@@ -98,6 +101,8 @@ pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::distance(DEPTH, BEAM_SIZE, false),
     OptionDef::name(JUSTIFICATION, "Centre"),
     OptionDef::toggle(MIRROR, false),
+    OptionDef::name(START_CUT, "Square"),
+    OptionDef::name(END_CUT, "Square"),
     OptionDef::signed_distance(OFFSET_X, 0.0),
     OptionDef::signed_distance(OFFSET_Y, 0.0),
     OptionDef::distance(ELEVATION, 0.0, true),
@@ -145,6 +150,16 @@ fn stored_values(cx: &Context<'_>, sec: &Section) -> serde_json::Map<String, ser
         values.extend(steel_sections::member_values(steel));
     }
     values
+}
+
+/// A beam's cut as the newest beam reads it, from the option's typed name. Only square, vertical
+/// and horizontal are offered; anything else is square.
+fn cut_word(cx: &Context<'_>, option: &str) -> &'static str {
+    match cx.name(option).to_ascii_lowercase().as_str() {
+        "vertical" => "vertical",
+        "horizontal" => "horizontal",
+        _ => "square",
+    }
 }
 
 /// The profile and justification choices, for the options that have a list.
@@ -520,7 +535,13 @@ pub(super) fn beam_path(cx: &Context<'_>, first: Point, second: Point) -> [Point
 pub(super) fn beam_shapes(cx: &Context<'_>, path: [Point; 2]) -> Result<Vec<Shape>, Message> {
     let unit = cx.doc.state().unit.millimetres();
     let level = cx.doc.state().levels.current();
-    let stored = stored_values(cx, &section(cx, unit, "Centre"));
+    let mut stored = stored_values(cx, &section(cx, unit, "Centre"));
+    // A new beam takes the newest object and its cuts, which the object reads by these names.
+    stored.extend(members::newest_values(Kind::Beam));
+    stored.extend(members::cut_values(
+        cut_word(cx, START_CUT),
+        cut_word(cx, END_CUT),
+    ));
     // The corner cuts are worked out from the geometry when built, and never stored.
     let values = member_cuts::with_corner_cuts(cx.doc, None, &path, &stored);
     let solids = members::solids(Kind::Beam, path, &values, unit)
