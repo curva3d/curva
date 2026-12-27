@@ -288,6 +288,11 @@ fn the_selection_table_draws_what_coloured_vertices_drew() {
     // One circle and the box selected; the other circle not.
     let selected = vec![ids[0], ids[2]];
     let parts = crate::SceneParts::of(&outlines);
+    // Coloured vertices carry a selected line's width themselves, so the style leaves each line
+    // its own width.
+    let mut style = curva_document::style::ViewStyle::shaded();
+    style.nurbs.edges.width = curva_document::style::LineWidth::Object(1.0);
+    let style = crate::Style::of(&style);
     for shaded in [true, false] {
         let picture = |lines: Vec<Vertex>, faces: Vec<MeshVertex>| Picture {
             lines,
@@ -295,7 +300,7 @@ fn the_selection_table_draws_what_coloured_vertices_drew() {
             matrix,
             light,
             camera: crate::Camera::default(),
-            style: crate::Style::shaded(),
+            style,
         };
         let coloured = picture(
             if shaded {
@@ -440,6 +445,8 @@ fn a_sphere_is_outlined_at_its_rim_and_clean_inside() {
     // Only the outline is checked: the sphere's seam, which Shaded shows (#182), is left out.
     let mut view = curva_document::style::ViewStyle::shaded();
     view.nurbs.tangent_seams = false;
+    // In near-black, so that ink is told from the lit surface.
+    view.outlines.colour = curva_document::style::Colour::EDGE;
     let picture = Picture {
         lines: crate::shaded_object_lines(&outlines, &[]),
         faces: crate::face_vertices(&outlines, &[]),
