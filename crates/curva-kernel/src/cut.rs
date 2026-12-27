@@ -829,8 +829,15 @@ mod tests {
     fn curves_whose_boxes_are_far_apart_meet_nothing() {
         let line = Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap();
         let far = Curve::line([0.0, 50_000.0, 0.0], [100.0, 50_000.0, 0.0]).unwrap();
-        assert!(meetings(&line, &far, CROSSING_TOLERANCE).unwrap().is_empty());
+        assert!(
+            meetings(&line, &far, CROSSING_TOLERANCE)
+                .unwrap()
+                .is_empty()
+        );
         let across = Curve::line([50.0, -10.0, 0.0], [50.0, 10.0, 0.0]).unwrap();
-        assert_eq!(meetings(&line, &across, CROSSING_TOLERANCE).unwrap().len(), 1);
+        assert_eq!(
+            meetings(&line, &across, CROSSING_TOLERANCE).unwrap().len(),
+            1
+        );
     }
 }
