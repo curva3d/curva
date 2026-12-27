@@ -422,11 +422,47 @@ impl Curva {
         }
     }
 
+    /// The open sheet's margins, top, right, bottom and left, in its own unit; each change is one undo step.
+    fn sheet_properties(&mut self, ui: &mut egui::Ui, sheet: u64) {
+        let Some(unit) = self.doc.layout(sheet).map(|l| l.unit) else {
+            return;
+        };
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        ui_kit::section(ui, say("ui.sheet"));
+        let mut margins = self.doc.sheet_margins(sheet);
+        let mut changed = false;
+        egui::Grid::new("sheet margins").show(ui, |ui| {
+            let rows = [
+                "ui.sheet.top",
+                "ui.sheet.right",
+                "ui.sheet.bottom",
+                "ui.sheet.left",
+            ];
+            for (margin, key) in margins.iter_mut().zip(rows) {
+                ui.label(say(key));
+                let edit = egui::DragValue::new(margin)
+                    .speed(0.5)
+                    .range(0.0..=f64::MAX)
+                    .suffix(format!(" {}", unit.symbol()));
+                changed |= ui.add(edit).changed();
+                ui.end_row();
+            }
+        });
+        if changed {
+            self.undoable(|doc| {
+                doc.set_sheet_margins(sheet, margins);
+            });
+        }
+    }
+
     pub(crate) fn properties_panel(&mut self, ui: &mut egui::Ui) {
         ui_kit::heading(ui, self.text.render(&Message::new("ui.properties")));
         let selection = self.doc.selection();
         if selection.is_empty() {
             ui.label(self.text.render(&Message::new("ui.properties.none")));
+            if let Some(sheet) = self.doc.space() {
+                self.sheet_properties(ui, sheet);
+            }
             return;
         }
         ui.label(self.text.render(&Message::with(
