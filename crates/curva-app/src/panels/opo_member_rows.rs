@@ -80,24 +80,25 @@ impl Curva {
         }
     }
 
-    /// A column's or beam's width and depth, in metres, as the command stores them. Each is one
-    /// undo step when let go.
+    /// A column's or beam's width and depth, in millimetres, as the command takes them (stored in
+    /// metres). Each is one undo step when let go.
     pub(super) fn member_size_rows(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         if opo.opo_type != COLUMN_TYPE && opo.opo_type != BEAM_TYPE {
             return;
         }
         for (name, label_key) in [("width", "ui.member.width"), ("depth", "ui.member.depth")] {
-            let shown = opo.values.get(name).and_then(Value::as_f64).unwrap_or(0.3);
+            let shown = opo.values.get(name).and_then(Value::as_f64).unwrap_or(0.3) * 1000.0;
             let key = egui::Id::unique(("member-size", id, name));
             let label = self.text.render(&Message::new(label_key));
             let mut committed = None;
             ui.horizontal(|ui| {
                 ui.label(label);
-                committed = committed_number(ui, key, shown, 0.001..=100.0, 0.001);
+                committed = committed_number(ui, key, shown, 1.0..=100_000.0, 1.0);
             });
-            if let Some(metres) = committed {
+            if let Some(millimetres) = committed {
                 self.doc.edit_opo(id, |o| {
-                    o.values.insert(name.to_owned(), serde_json::json!(metres));
+                    o.values
+                        .insert(name.to_owned(), serde_json::json!(millimetres / 1000.0));
                 });
             }
         }
