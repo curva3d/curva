@@ -17,6 +17,8 @@ use serde_json::json;
 /// The slab a column is linked to, and the column's own height, kept in its values.
 const EXTEND_TO: &str = "extend_to";
 const OWN_HEIGHT: &str = "own_height";
+/// The Unextend option that takes every column extended to a slab, with no selection.
+const ALL: &str = "All";
 
 /// The underside of the flat slab above `base` whose outline holds it, the lowest such one.
 /// The underside is the lowest point of the slab's built solids, which is its bottom face when
@@ -121,19 +123,41 @@ impl Recipe for ColumnExtend {
     }
 }
 
+/// The columns that are extended to a slab above, for the Unextend option All.
+fn extended_columns(cx: &Context<'_>) -> Vec<u64> {
+    cx.doc
+        .state()
+        .objects
+        .iter()
+        .filter(|object| {
+            matches!(&object.shape, Shape::Opo(opo) if opo.opo_type == COLUMN_TYPE && opo.values.contains_key(EXTEND_TO))
+        })
+        .map(|object| object.id)
+        .collect()
+}
+
 pub struct ColumnUnextend;
 
 impl Recipe for ColumnUnextend {
     const NAME: &'static str = "ColumnUnextend";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::undo()];
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(ALL, false), OptionDef::undo()];
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::objects("prompt.column.unextend.columns")]
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.toggle(ALL) {
+            Vec::new()
+        } else {
+            vec![StepDef::objects("prompt.column.unextend.columns")]
+        }
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut replace = Vec::new();
-        for &id in objects(cx, 0) {
+        let ids = if cx.toggle(ALL) {
+            extended_columns(cx)
+        } else {
+            objects(cx, 0).to_vec()
+        };
+        for id in ids {
             let Some(mut column) = column_of(cx, id) else {
                 continue;
             };
@@ -214,6 +238,16 @@ mod tests {
         );
         run(&mut doc, &["column", "2000,2000"]);
         doc
+    }
+
+    #[test]
+    fn unextend_all_takes_every_extended_column_without_a_selection() {
+        let mut doc = slab_over_column();
+        let id = column_id(&doc);
+        pick(&mut doc, "columnextend", id);
+        run(&mut doc, &["columnunextend", "All", ""]);
+        assert_eq!(column(&doc).inputs[PATH][1][2], 2700.0);
+        assert!(!column(&doc).values.contains_key("extend_to"));
     }
 
     fn pick(doc: &mut Document, command: &str, id: u64) {
