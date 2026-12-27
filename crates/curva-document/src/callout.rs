@@ -2,6 +2,10 @@
 //! number, the rounded rectangle a callout is drawn with, and its dashes. Pure functions, so their tests
 //! check positions, not pictures.
 
+use crate::Linetype;
+use crate::annotation::{Annotation, Text, TextAlign};
+use curva_kernel::{Curve, Point};
+
 /// The smallest detail number from 1 that no existing callout uses.
 #[must_use]
 pub fn next_detail_number(used: &[u64]) -> u64 {
@@ -163,5 +167,243 @@ mod plane_tests {
     fn a_plan_reads_x_and_y() {
         let (right, up) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
         assert_eq!(to_plane([2.0, -4.0, 9.0], right, up), [2.0, -4.0]);
+    }
+}
+
+/// Draws a detail mark on the view whose right and up are `frame`: one rounded closed curve around the box `low` to
+/// `high` (in the view's plane), dashed, with the detail's number beside its top left. The three are one group named
+/// for the detail. Returns the group.
+pub fn draw_mark(
+    doc: &mut crate::Document,
+    frame: [Point; 2],
+    low: [f64; 2],
+    high: [f64; 2],
+    number: u64,
+) -> u64 {
+    let (right, up) = (frame[0], frame[1]);
+    let side = (high[0] - low[0]).min(high[1] - low[1]).max(0.0);
+    let outline: Vec<Point> = rounded_rectangle(low, high, side * 0.05, 4)
+        .into_iter()
+        .map(|p| from_plane(p, right, up))
+        .collect();
+    let mut ids = Vec::new();
+    if let Ok(curve) = Curve::polyline(outline, true) {
+        let id = doc.add(curve);
+        doc.set_linetype(&[id], Linetype::Dashed);
+        ids.push(id);
+    }
+    let style = doc.current_annotation_style();
+    ids.push(doc.add_annotation(Annotation::Text(Text {
+        content: number.to_string(),
+        origin: from_plane([low[0], high[1] + NUMBER_HEIGHT * 0.5], right, up),
+        x: right,
+        y: up,
+        height: NUMBER_HEIGHT,
+        font: None,
+        align: TextAlign::Left,
+        style,
+    })));
+    let group = doc.group(&ids);
+    doc.name_group(group, &format!("Detail {number}"));
+    group
+}
+
+/// The box a mark's outline spans in the view's plane, from points sampled along it, so the rounding does not
+/// matter: its extreme points are on the straight sides.
+#[must_use]
+pub fn mark_box(
+    doc: &crate::Document,
+    group: u64,
+    frame: [Point; 2],
+) -> Option<([f64; 2], [f64; 2])> {
+    let (right, up) = (frame[0], frame[1]);
+    let mut low = [f64::MAX; 2];
+    let mut high = [f64::MIN; 2];
+    let mut any = false;
+    for object in doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.group == Some(group))
+    {
+        let crate::Shape::Curve(curve) = &object.shape else {
+            continue;
+        };
+        for p in curve.divided(64).unwrap_or_default() {
+            let q = to_plane(p, right, up);
+            for axis in 0..2 {
+                low[axis] = low[axis].min(q[axis]);
+                high[axis] = high[axis].max(q[axis]);
+            }
+            any = true;
+        }
+    }
+    any.then_some((low, high))
+}
+
+impl crate::Document {
+    /// Works the crop of every detail view out again from its mark, wherever the mark's group changed: the box is
+    /// what counts. A view whose mark is gone is left alone. Views are not undo steps, so this is called after an
+    /// undo or redo too.
+    pub fn sync_mark_crops(&mut self) {
+        let marks: Vec<(u64, u64)> = self
+            .state()
+            .group_views
+            .iter()
+            .map(|(group, view)| (*group, *view))
+            .collect();
+        for (group, view) in marks {
+            let Some(axes) = self.view_by_id(view).map(|v| v.axes) else {
+                continue;
+            };
+            let frame = axes.map_or(PLAN_FRAME, |a| [a[1], a[2]]);
+            if let Some((low, high)) = mark_box(self, group, frame) {
+                self.set_view_crop_by_id(
+                    view,
+                    Some(crate::ViewCrop {
+                        min: low,
+                        max: high,
+                    }),
+                );
+            }
+        }
+    }
+}
+
+/// The plan's own frame.
+pub const PLAN_FRAME: [Point; 2] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+
+#[cfg(test)]
+mod mark_crop_tests {
+    use super::{PLAN_FRAME, draw_mark, from_plane, rounded_rectangle};
+    use crate::{Curve, Document, SavedView, Shape, ViewCrop};
+
+    fn view(name: &str) -> SavedView {
+        SavedView {
+            id: 0,
+            crop: None,
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+        }
+    }
+
+    /// A plan view with a mark around the box `low` to `high`, the mark's group linked to the view.
+    fn plan_with_mark(low: [f64; 2], high: [f64; 2]) -> (Document, u64, u64) {
+        let mut doc = Document::default();
+        doc.save_view(view("Detail 1"));
+        let view_id = doc.saved_view("Detail 1").expect("the view").id;
+        let group = draw_mark(&mut doc, PLAN_FRAME, low, high, 1);
+        doc.set_group_view(group, view_id);
+        doc.sync_mark_crops();
+        (doc, group, view_id)
+    }
+
+    fn crop_of(doc: &Document, view: u64) -> Option<ViewCrop> {
+        doc.view_by_id(view).and_then(|v| v.crop)
+    }
+
+    fn close(a: [f64; 2], b: [f64; 2]) -> bool {
+        (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6
+    }
+
+    /// Replaces the mark's outline with the rounded box `low` to `high`, mapped by `map`.
+    fn reshape(
+        doc: &mut Document,
+        group: u64,
+        low: [f64; 2],
+        high: [f64; 2],
+        map: impl Fn([f64; 2]) -> [f64; 2],
+    ) {
+        let outline: Vec<[f64; 3]> = rounded_rectangle(low, high, 5.0, 4)
+            .into_iter()
+            .map(|p| from_plane(map(p), PLAN_FRAME[0], PLAN_FRAME[1]))
+            .collect();
+        let id = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.group == Some(group) && matches!(o.shape, Shape::Curve(_)))
+            .map(|o| o.id)
+            .expect("the outline");
+        doc.replace_shape(
+            id,
+            Shape::Curve(Curve::polyline(outline, true).expect("a closed outline")),
+        );
+    }
+
+    #[test]
+    fn the_crop_is_the_box_the_mark_was_drawn_around() {
+        let (doc, _group, view_id) = plan_with_mark([0.0, 0.0], [400.0, 200.0]);
+        let crop = crop_of(&doc, view_id).expect("a crop");
+        assert!(close(crop.min, [0.0, 0.0]) && close(crop.max, [400.0, 200.0]));
+    }
+
+    #[test]
+    fn scaling_the_mark_in_one_direction_scales_the_crop_with_it() {
+        let (mut doc, group, view_id) = plan_with_mark([0.0, 0.0], [400.0, 200.0]);
+        reshape(&mut doc, group, [0.0, 0.0], [800.0, 200.0], |p| p);
+        doc.sync_mark_crops();
+        let crop = crop_of(&doc, view_id).expect("a crop");
+        assert!(close(crop.min, [0.0, 0.0]) && close(crop.max, [800.0, 200.0]));
+    }
+
+    #[test]
+    fn a_rotated_mark_has_the_box_around_it() {
+        let (mut doc, group, view_id) = plan_with_mark([0.0, 0.0], [400.0, 200.0]);
+        reshape(&mut doc, group, [0.0, 0.0], [400.0, 200.0], |p| {
+            [-p[1], p[0]]
+        });
+        doc.sync_mark_crops();
+        let crop = crop_of(&doc, view_id).expect("a crop");
+        assert!(close(crop.min, [-200.0, 0.0]) && close(crop.max, [0.0, 400.0]));
+    }
+
+    #[test]
+    fn one_undo_puts_the_crop_back_and_redo_takes_it_again() {
+        let (mut doc, group, view_id) = plan_with_mark([0.0, 0.0], [400.0, 200.0]);
+        let before = doc.state().clone();
+        reshape(&mut doc, group, [0.0, 0.0], [800.0, 200.0], |p| p);
+        doc.record_change(before);
+        assert!(close(
+            crop_of(&doc, view_id).expect("a crop").max,
+            [800.0, 200.0]
+        ));
+        assert!(doc.undo());
+        assert!(close(
+            crop_of(&doc, view_id).expect("a crop").max,
+            [400.0, 200.0]
+        ));
+        assert!(doc.redo());
+        assert!(close(
+            crop_of(&doc, view_id).expect("a crop").max,
+            [800.0, 200.0]
+        ));
+    }
+
+    #[test]
+    fn deleting_the_mark_keeps_its_view_and_its_crop() {
+        let (mut doc, group, view_id) = plan_with_mark([0.0, 0.0], [400.0, 200.0]);
+        let ids: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| o.group == Some(group))
+            .map(|o| o.id)
+            .collect();
+        doc.remove(&ids);
+        doc.sync_mark_crops();
+        assert!(doc.view_by_id(view_id).is_some());
+        assert!(crop_of(&doc, view_id).is_some());
     }
 }

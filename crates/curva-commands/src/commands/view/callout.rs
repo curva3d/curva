@@ -5,19 +5,8 @@
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step, ViewRequest};
 use curva_document::Document;
-use curva_document::annotation::{Annotation, Text, TextAlign};
-use curva_document::callout::{
-    dashes, from_plane, next_detail_number, rounded_rectangle, to_plane,
-};
-use curva_kernel::{Curve, Point};
-
-/// The dash and the gap of the mark, in model millimetres.
-const DASH: f64 = 200.0;
-const GAP: f64 = 100.0;
-/// The number's height, in model millimetres.
-const NUMBER_HEIGHT: f64 = 150.0;
-/// The plan's own frame, used without a viewport.
-const PLAN: [Point; 2] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+use curva_document::callout::{PLAN_FRAME, next_detail_number, to_plane};
+use curva_kernel::Point;
 
 /// The box between two picked points, across and up, as its low and high corners.
 #[must_use]
@@ -51,7 +40,7 @@ impl Command for Callout {
                 })
             }
             (Some(first), Some(Answer::Point(second))) => {
-                let frame = doc.view_frame().unwrap_or(PLAN);
+                let frame = doc.view_frame().unwrap_or(PLAN_FRAME);
                 let (right, up) = (frame[0], frame[1]);
                 let (low, high) =
                     box_between(to_plane(first, right, up), to_plane(second, right, up));
@@ -61,7 +50,7 @@ impl Command for Callout {
                     .filter_map(|v| detail_number(&v.name))
                     .collect();
                 let number = next_detail_number(&used);
-                draw_mark(doc, frame, low, high, number);
+                curva_document::callout::draw_mark(doc, frame, low, high, number);
                 Step::View(ViewRequest::SaveCropped(
                     format!("Detail {number}"),
                     low,
@@ -71,31 +60,4 @@ impl Command for Callout {
             _ => unexpected(),
         }
     }
-}
-
-/// Draws the mark on the view: its box as dashes along a rounded rectangle, and the number beside its top left,
-/// all in one group named for the detail.
-fn draw_mark(doc: &mut Document, frame: [Point; 2], low: [f64; 2], high: [f64; 2], number: u64) {
-    let (right, up) = (frame[0], frame[1]);
-    let side = (high[0] - low[0]).min(high[1] - low[1]).max(0.0);
-    let outline = rounded_rectangle(low, high, side * 0.05, 4);
-    let mut ids = Vec::new();
-    for [start, end] in dashes(&outline, DASH, GAP) {
-        if let Ok(line) = Curve::line(from_plane(start, right, up), from_plane(end, right, up)) {
-            ids.push(doc.add(line));
-        }
-    }
-    let style = doc.current_annotation_style();
-    ids.push(doc.add_annotation(Annotation::Text(Text {
-        content: number.to_string(),
-        origin: from_plane([low[0], high[1] + NUMBER_HEIGHT * 0.5], right, up),
-        x: right,
-        y: up,
-        height: NUMBER_HEIGHT,
-        font: None,
-        align: TextAlign::Left,
-        style,
-    })));
-    let group = doc.group(&ids);
-    doc.name_group(group, &format!("Detail {number}"));
 }

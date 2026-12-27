@@ -124,6 +124,17 @@ impl Document {
         }
     }
 
+    /// Sets or clears the crop of the saved view with this id. Returns false if there is no such view.
+    pub fn set_view_crop_by_id(&mut self, id: u64, crop: Option<ViewCrop>) -> bool {
+        match self.views.iter_mut().find(|held| held.id == id) {
+            Some(held) => {
+                held.crop = crop;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Sets or clears the crop of a saved view, ignoring case in its name. Returns false if there is no such view.
     pub fn set_view_crop(&mut self, name: &str, crop: Option<ViewCrop>) -> bool {
         match self

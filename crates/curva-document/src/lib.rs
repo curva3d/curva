@@ -628,6 +628,7 @@ impl Document {
         self.undo.push(step);
         self.redo.clear();
         self.trim_undo();
+        self.sync_mark_crops();
     }
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
@@ -654,6 +655,7 @@ impl Document {
         let step = self.step(now, selection);
         self.redo.push(step);
         self.drop_missing_selection();
+        self.sync_mark_crops();
         true
     }
 
@@ -671,6 +673,7 @@ impl Document {
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();
+        self.sync_mark_crops();
         true
     }
 
