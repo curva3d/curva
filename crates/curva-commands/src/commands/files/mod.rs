@@ -25,5 +25,5 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         import_export::ExportSelected
     ),
     listed!("New", [], false, false, new::New),
-    listed!("Units", [], false, false, units::Units),
+    listed!("Units", [], false, true, units::Units),
 ];

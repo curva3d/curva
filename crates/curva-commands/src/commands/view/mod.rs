@@ -65,7 +65,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("CPlane", [], false, false, cplane::SetCPlane),
     listed!("Zoom", [], false, false, zoom::Zoom),
     listed!("Pan", [], false, false, pan::Pan),
-    listed!("Grid", [], false, false, grid::Grid),
+    listed!("Grid", [], false, true, grid::Grid),
     listed!("NamedView", ["nv"], false, false, named_view::NamedView),
     listed!(
         "NamedCPlane",
