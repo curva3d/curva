@@ -128,23 +128,25 @@ pub(crate) fn set_side_length(doc: &mut Document, id: u64, side: usize, length: 
     true
 }
 
-/// A slab's thickness in the model's unit: its stored value, which OPO keeps in metres, or the
-/// type's default. Zero when neither is there.
+/// A slab's thickness in the model's unit: the total of its layers, which OPO keeps in metres. A
+/// slab with no layers of its own has the type's default layers. Zero when there are none.
 pub(crate) fn thickness_of(slab: &OpoObject, unit: Unit) -> f64 {
-    let stored = slab
-        .values
-        .iter()
-        .find(|(key, _)| key.contains("thickness"))
-        .and_then(|(_, value)| value.as_f64());
-    let default = || {
+    let layers = slab.values.get("layers").cloned().or_else(|| {
         settings::parameters(SLAB_TYPE)
-            .iter()
-            .find(|p| p.name.contains("thickness"))
-            .and_then(|p| p.default.as_f64())
-    };
-    stored
-        .or_else(default)
-        .map_or(0.0, |metres| metres * 1000.0 / unit.millimetres())
+            .into_iter()
+            .find(|p| p.name == "layers")
+            .map(|p| p.default)
+    });
+    let metres: f64 = layers
+        .as_ref()
+        .and_then(serde_json::Value::as_array)
+        .map_or(0.0, |layers| {
+            layers
+                .iter()
+                .filter_map(|layer| layer.get("thickness").and_then(serde_json::Value::as_f64))
+                .sum()
+        });
+    metres * 1000.0 / unit.millimetres()
 }
 
 /// One length of a slab's side, with the marks that carry it on screen. `normal` points from the
@@ -641,10 +643,24 @@ mod tests {
     }
 
     #[test]
-    fn a_slab_thickness_is_read_from_its_stored_value_in_the_model_unit() {
-        let slab = OpoObject::new(SLAB_TYPE).with_value("thickness", json!(0.2));
-        assert!((thickness_of(&slab, Unit::Millimetres) - 200.0).abs() < 1e-9);
-        assert!((thickness_of(&slab, Unit::Metres) - 0.2).abs() < 1e-9);
+    fn a_slab_thickness_is_the_total_of_its_layers_in_the_model_unit() {
+        // A slab with no layers of its own has the type's default: 60, 30 and 200 mm, 290 in all.
+        let default = OpoObject::new(SLAB_TYPE);
+        assert!((thickness_of(&default, Unit::Millimetres) - 290.0).abs() < 1e-9);
+        assert!((thickness_of(&default, Unit::Metres) - 0.29).abs() < 1e-9);
+        // A slab with layers of its own: 100 mm and 250 mm, 350 in all.
+        let layered = layered_slab(&[0.1, 0.25]);
+        assert!((thickness_of(&layered, Unit::Millimetres) - 350.0).abs() < 1e-9);
+        assert!((thickness_of(&layered, Unit::Metres) - 0.35).abs() < 1e-9);
+    }
+
+    /// A slab whose layers are one of each given thickness, in metres.
+    fn layered_slab(thicknesses: &[f64]) -> OpoObject {
+        let layers: Vec<_> = thicknesses
+            .iter()
+            .map(|t| json!({ "material": "test", "thickness": t, "function": "structure" }))
+            .collect();
+        OpoObject::new(SLAB_TYPE).with_value("layers", json!(layers))
     }
 
     #[test]
@@ -669,8 +685,8 @@ mod tests {
         let length = 4500.0 / unit.millimetres();
         assert!(set_side_length(&mut doc, id, 0, length));
         assert!((side_length(&ring_of(&doc, id), 0) - 4.5).abs() < 1e-9);
-        // A slab's thickness stored in metres is 0.2 model metres here.
-        let thick = OpoObject::new(SLAB_TYPE).with_value("thickness", json!(0.2));
+        // A slab of one 200 mm layer, stored in metres, is 0.2 model metres here.
+        let thick = layered_slab(&[0.2]);
         assert!((thickness_of(&thick, unit) - 0.2).abs() < 1e-9);
     }
 
@@ -683,7 +699,7 @@ mod tests {
         assert!((mm_of(&doc, side_length(&ring_of(&doc, id), 0)) - 6000.0).abs() < 1e-9);
         assert!(set_side_length(&mut doc, id, 0, 4500.0));
         assert!((side_length(&ring_of(&doc, id), 0) - 4500.0).abs() < 1e-6);
-        let thick = OpoObject::new(SLAB_TYPE).with_value("thickness", json!(1.0));
+        let thick = layered_slab(&[1.0]);
         assert!((thickness_of(&thick, unit) - 1000.0).abs() < 1e-9);
     }
 }
