@@ -25,6 +25,9 @@ pub(crate) struct LayoutsUi {
     takes_f2: u64,
     /// What the search box holds.
     search: String,
+    /// The sheets chosen with Ctrl and Shift clicks, and the sheet a Shift click runs from.
+    pub(crate) chosen: Vec<u64>,
+    pub(crate) anchor: Option<u64>,
     /// The row picked, which the toolbar acts on.
     picked: Option<Row>,
     /// The row being renamed.
@@ -87,6 +90,14 @@ impl Curva {
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
         self.frames.layouts_ui.thumbs.update(ui.ctx(), &self.doc);
         self.new_sheet_window(ui.ctx());
+        // Escape clears the chosen sheets, unless a command is running or something is typed for it.
+        if ui.input(|input| input.key_pressed(egui::Key::Escape))
+            && !self.processor.is_running()
+            && self.typed.is_empty()
+        {
+            self.frames.layouts_ui.chosen.clear();
+            self.frames.layouts_ui.anchor = None;
+        }
         let mut asked = self.layouts_toolbar(ui);
         asked = asked.or_else(|| self.rename_asked(ui));
         ui_kit::with_gap(ui, 0.0, |ui| {
@@ -289,7 +300,8 @@ impl Curva {
             0.0
         };
         let mut asked = None;
-        let picked = self.frames.layouts_ui.picked.as_ref() == Some(&row);
+        let picked = self.frames.layouts_ui.picked.as_ref() == Some(&row)
+            || self.frames.layouts_ui.chosen.contains(&layout.id);
         let open = self.open_layout() == Some(layout.id);
         let response = ui_kit::list_row(ui, picked, open, |ui| {
             ui_kit::tight(ui);
@@ -319,7 +331,21 @@ impl Curva {
             asked = Some(Asked::Place(dragged.0, folder, Some(layout.id)));
         }
         if response.clicked() {
-            self.frames.layouts_ui.picked = Some(row);
+            // Ctrl toggles this sheet in the chosen set, Shift takes the run from the last one, a plain click picks it alone.
+            let (ctrl, shift) = ui.input(|input| (input.modifiers.command, input.modifiers.shift));
+            let order: Vec<u64> = self.doc.layouts().iter().map(|l| l.id).collect();
+            let state = &mut self.frames.layouts_ui;
+            let (chosen, anchor) = crate::panels::layout_select::after_click(
+                &state.chosen,
+                state.anchor,
+                &order,
+                layout.id,
+                ctrl,
+                shift,
+            );
+            state.chosen = chosen;
+            state.anchor = anchor;
+            state.picked = Some(row);
         }
         if response.double_clicked() {
             self.frames.layouts_ui.clicked_again = None;
