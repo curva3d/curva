@@ -236,20 +236,20 @@ pub fn section_line_drawing(
     space: Option<u64>,
 ) -> AnnotationDrawing {
     let mut drawing = AnnotationDrawing::default();
-    let Some(&first) = points.first() else {
-        return drawing;
-    };
-    let Some(&last) = points.last() else {
-        return drawing;
-    };
     if points.len() < 2 {
         return drawing;
     }
     let u = mark_unit(state, space);
-    let dash = DASH_MM * u;
-    let mut lines = Vec::new();
+    add_dashes(&mut drawing, points, DASH_MM * u);
+    add_end_marks(&mut drawing, line, points, state, space, u);
+    add_arrows(&mut drawing, line, points, u);
+    drawing
+}
 
-    // A dash in from each end, and across each bend.
+/// A dash in from each end of the path, and across each bend.
+fn add_dashes(drawing: &mut AnnotationDrawing, points: &[Point], dash: f64) {
+    let (first, last) = (points[0], points[points.len() - 1]);
+    let mut lines = Vec::new();
     if let Some(inward) = unit_between(first, points[1]) {
         lines.push((first, offset(first, inward, dash)));
     }
@@ -275,8 +275,18 @@ pub fn section_line_drawing(
             drawing.lines.push(curve);
         }
     }
+}
 
-    // A circle at each end, beyond it, with the reference in it.
+/// A circle at each end, beyond it, with the reference in it.
+fn add_end_marks(
+    drawing: &mut AnnotationDrawing,
+    line: &SectionLine,
+    points: &[Point],
+    state: &State,
+    space: Option<u64>,
+    u: f64,
+) {
+    let (first, last) = (points[0], points[points.len() - 1]);
     let radius = CIRCLE_MM * u / 2.0;
     for (end, outward) in [
         (first, unit_between(points[1], first)),
@@ -303,25 +313,29 @@ pub fn section_line_drawing(
             drawing.fills.extend(words.fills);
         }
     }
+}
 
-    // An arrow at each end, on the side the section looks to.
-    if !line.arrows_stored
-        && let Some(along) = unit_between(first, last)
-    {
-        let sign = if line.flip { -1.0 } else { 1.0 };
-        let normal: Point = [-along[1] * sign, along[0] * sign, 0.0];
-        let size = ARROW_MM * u;
-        for end in [first, last] {
-            let tip = offset(end, normal, size);
-            let base_a = offset(end, along, size / 2.0);
-            let base_b = offset(end, along, -size / 2.0);
-            if let Ok(head) = Curve::polyline(vec![tip, base_a, base_b], true) {
-                drawing.lines.push(head.clone());
-                drawing.fills.push(vec![head]);
-            }
+/// An arrow at each end, on the side the section looks to, unless the line's arrows are stored.
+fn add_arrows(drawing: &mut AnnotationDrawing, line: &SectionLine, points: &[Point], u: f64) {
+    if line.arrows_stored {
+        return;
+    }
+    let (first, last) = (points[0], points[points.len() - 1]);
+    let Some(along) = unit_between(first, last) else {
+        return;
+    };
+    let sign = if line.flip { -1.0 } else { 1.0 };
+    let normal: Point = [-along[1] * sign, along[0] * sign, 0.0];
+    let size = ARROW_MM * u;
+    for end in [first, last] {
+        let tip = offset(end, normal, size);
+        let base_a = offset(end, along, size / 2.0);
+        let base_b = offset(end, along, -size / 2.0);
+        if let Ok(head) = Curve::polyline(vec![tip, base_a, base_b], true) {
+            drawing.lines.push(head.clone());
+            drawing.fills.push(vec![head]);
         }
     }
-    drawing
 }
 
 impl Document {
