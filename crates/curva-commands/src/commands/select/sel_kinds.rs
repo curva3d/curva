@@ -46,14 +46,10 @@ enum Kind {
     OpenMesh,
     ClosedMesh,
     SubD,
-    Pt,
-    Crv,
-    Srf,
-    Polysrf,
 }
 
 /// Each command's name and the kind it takes, in the order of the aliases below.
-const KINDS: [(&str, Kind); 23] = [
+const KINDS: [(&str, Kind); 19] = [
     ("SelClosedPolysrf", Kind::ClosedPolysrf),
     ("SelOpenPolysrf", Kind::OpenPolysrf),
     ("SelTrimmedSrf", Kind::TrimmedSrf),
@@ -73,10 +69,6 @@ const KINDS: [(&str, Kind); 23] = [
     ("SelOpenMesh", Kind::OpenMesh),
     ("SelClosedMesh", Kind::ClosedMesh),
     ("SelSubD", Kind::SubD),
-    ("SelPt", Kind::Pt),
-    ("SelCrv", Kind::Crv),
-    ("SelSrf", Kind::Srf),
-    ("SelPolysrf", Kind::Polysrf),
 ];
 
 /// How flat Rhino 8's SelPlanarSrf wants a surface, whatever the model's tolerance: openNURBS's
@@ -143,10 +135,6 @@ impl Kind {
             Self::OpenMesh => matches!(&object.shape, Shape::Mesh(mesh) if !mesh.is_closed()),
             Self::ClosedMesh => matches!(&object.shape, Shape::Mesh(mesh) if mesh.is_closed()),
             Self::SubD => matches!(object.shape, Shape::SubD(_)),
-            Self::Pt => object.curve().is_some_and(|curve| matches!(curve, Curve::Point { .. })),
-            Self::Crv => drawn_curve(object, frames).is_some(),
-            Self::Srf => body.is_some_and(|b| faces(b) == 1),
-            Self::Polysrf => body.is_some_and(|b| faces(b) > 1),
         }
     }
 }
@@ -185,14 +173,6 @@ pub type SelDim = SelKindOf<4>;
 pub type SelText = SelKindOf<5>;
 /// `SelLeader`.
 pub type SelLeader = SelKindOf<6>;
-/// SelPt, as Rhino's name for it (not yet checked against Rhino 8's help page).
-pub type SelPt = SelKindOf<19>;
-/// SelCrv.
-pub type SelCrv = SelKindOf<20>;
-/// SelSrf: a surface of one face.
-pub type SelSrf = SelKindOf<21>;
-/// SelPolysrf: a polysurface or solid of more than one face.
-pub type SelPolysrf = SelKindOf<22>;
 /// `SelHatch`.
 pub type SelHatch = SelKindOf<7>;
 /// `SelDot`.
@@ -620,19 +600,5 @@ mod tests {
         doc.select(&[plain]);
         run(&mut doc, &["SelObjectsWithHistory"]);
         assert_eq!(doc.selection(), [plain, mirrored]);
-    }
-
-    #[test]
-    fn sel_pt_takes_only_points_and_sel_crv_leaves_them_out() {
-        let mut doc = Document::default();
-        let point = doc.add(Curve::Point { at: [0.0; 3] });
-        let line = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
-        run(&mut doc, &["SelPt"]);
-        assert!(doc.selection().contains(&point));
-        assert!(!doc.selection().contains(&line));
-        doc.select(&[]);
-        run(&mut doc, &["SelCrv"]);
-        assert!(doc.selection().contains(&line));
-        assert!(!doc.selection().contains(&point));
     }
 }
