@@ -576,6 +576,49 @@ mod tests {
     }
 
     #[test]
+    fn enter_keeps_what_the_document_says_and_ansi_fits_inches() {
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Feet, false);
+        run(&mut doc, &["SetDocumentUserText", "Project", "Pier"]);
+        run(&mut doc, &["Layout", "", "0"]);
+        let mut command = super::TitleBlock::default();
+        command.step(&mut doc, None);
+        let live = Live {
+            cursor: None,
+            number: None,
+        };
+        assert!(!command.preview(&doc, &live).is_empty(), "the border shows");
+        run(&mut doc, &["TitleBlock", "", "", ""]);
+        assert_eq!(doc.state().document_text["Project"], "Pier");
+        let sheet = &doc.layouts()[0];
+        // The sheet's own name, Page 1 as Rhino names a new layout (#687).
+        assert_eq!(sheet.user_text["Title"], "Page 1");
+        assert!(
+            texts(&doc).iter().any(|t| t.contains("M/d/yyyy")),
+            "American dates"
+        );
+        // A half-inch border on the 17 x 11 inch sheet.
+        let lowest = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| o.shape.bounds())
+            .map(|(low, _)| low[0])
+            .fold(f64::MAX, f64::min);
+        assert!((lowest - 0.5).abs() < 1e-9, "{lowest}");
+    }
+
+    #[test]
+    fn the_standard_can_be_switched() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["Layout", "", "0", "TitleBlock", "Standard", "", "", ""],
+        );
+        assert!(texts(&doc).iter().any(|t| t.contains("M/d/yyyy")));
+    }
+
+    #[test]
     fn a_title_block_needs_a_sheet() {
         let mut doc = Document::default();
         run(&mut doc, &["TitleBlock", "1,1"]);
