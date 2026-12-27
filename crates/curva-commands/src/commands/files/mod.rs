@@ -5,9 +5,9 @@ pub(crate) mod new;
 pub(crate) mod open;
 pub(crate) mod save;
 pub(crate) mod save_as;
-pub(crate) mod units;
 mod save_first;
 mod support;
+pub(crate) mod units;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
 /// place in it.
