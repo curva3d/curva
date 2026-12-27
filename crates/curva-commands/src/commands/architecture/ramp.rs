@@ -1,7 +1,7 @@
 //! `Ramp` (spec `docs/drafts/ramp.md`): click the start of the ramp and each corner after it, and
-//! press Enter. Each straight piece is a flight; each corner is a level landing. Options: `Width`,
-//! `Thickness` and `Rise`, and `Slope`: a typed slope sets the rise over the run. The object keeps
-//! its path and its rise; the slope is worked out from them.
+//! press Enter. Each straight piece is a flight; each corner is a level landing. The rise comes from
+//! `SetBy`: `Slope` (the default, 6 percent over the drawn path) or `Rise`. Only the chosen one is
+//! offered. The object keeps its path and its rise; the slope is worked out from them.
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
@@ -13,12 +13,21 @@ use curva_kernel::Point;
 
 const WIDTH: &str = "Width";
 const THICKNESS: &str = "Thickness";
+const SET_BY: &str = "SetBy";
 const RISE: &str = "Rise";
 const SLOPE: &str = "Slope";
 const START: &str = "prompt.ramp.start";
+const NEXT: &str = "prompt.ramp.next";
 /// The steepest slope a ramp may have, in percent.
 const MAX_PERCENT: f64 = 12.0;
-const NEXT: &str = "prompt.ramp.next";
+
+/// The ways of setting the rise, as `SetBy` names them.
+const SET_BY_CHOICES: [&str; 2] = [SLOPE, RISE];
+
+const OFFER_SLOPE: &[&str] = &[WIDTH, THICKNESS, SET_BY, SLOPE];
+const OFFER_RISE: &[&str] = &[WIDTH, THICKNESS, SET_BY, RISE];
+const OFFER_SLOPE_UNDO: &[&str] = &[WIDTH, THICKNESS, SET_BY, SLOPE, "Undo"];
+const OFFER_RISE_UNDO: &[&str] = &[WIDTH, THICKNESS, SET_BY, RISE, "Undo"];
 
 /// The recipe.
 #[derive(Default)]
@@ -33,15 +42,34 @@ fn path_of(values: &[Value]) -> Vec<Point> {
         .collect()
 }
 
+/// Whether the rise is set by a typed Rise (rather than by the slope).
+fn set_by_rise(cx: &Context<'_>) -> bool {
+    cx.name(SET_BY).eq_ignore_ascii_case(RISE)
+}
+
+/// The rise in model units: the typed Rise, or the slope in percent over the run.
+fn rise_of(cx: &Context<'_>, path: &[Point], width: f64) -> f64 {
+    if set_by_rise(cx) {
+        cx.number(RISE)
+    } else {
+        cx.number(SLOPE) / 100.0 * ramp_object::run(path, width)
+    }
+}
+
 impl Recipe for Ramp {
     const NAME: &'static str = "ramp";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::size(WIDTH, 1200.0, false),
         OptionDef::size(THICKNESS, 150.0, false),
+        OptionDef::name(SET_BY, SLOPE),
         OptionDef::size(RISE, 3000.0, false),
         OptionDef::number(SLOPE, 6.0),
         OptionDef::undo(),
     ];
+
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        (option == SET_BY).then(|| SET_BY_CHOICES.iter().map(|c| (*c).to_owned()).collect())
+    }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let values = cx.values;
@@ -64,17 +92,19 @@ impl Recipe for Ramp {
                 step
             }
         };
-        let offered: &[&'static str] = if values.is_empty() {
-            &[WIDTH, THICKNESS, RISE, SLOPE]
-        } else {
-            &[WIDTH, THICKNESS, RISE, SLOPE, "Undo"]
+        let rise = set_by_rise(cx);
+        let offered = match (rise, values.is_empty()) {
+            (false, true) => OFFER_SLOPE,
+            (true, true) => OFFER_RISE,
+            (false, false) => OFFER_SLOPE_UNDO,
+            (true, false) => OFFER_RISE_UNDO,
         };
         steps.push(pending.offering(offered));
         steps
     }
 
     fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
-        if !cx.typed(SLOPE) {
+        if set_by_rise(cx) {
             return Ok(());
         }
         let percent = cx.number(SLOPE);
@@ -82,13 +112,20 @@ impl Recipe for Ramp {
             return Err(Message::new("error.ramp.slope.zero"));
         }
         if percent > MAX_PERCENT {
-            let unit = cx.doc.state().unit;
-            let rise = cx.number(RISE);
-            let shortest = rise / (MAX_PERCENT / 100.0);
-            let symbol = unit.symbol();
+            let path = path_of(cx.values);
+            let symbol = cx.doc.state().unit.symbol();
+            let shortest = if path.len() >= 2 {
+                let width = cx.number(WIDTH);
+                let run = ramp_object::run(&path, width);
+                // The rise a slope gives over the drawn run, and the run the slope needs at most.
+                let rise = percent / 100.0 * run;
+                rise / (MAX_PERCENT / 100.0)
+            } else {
+                0.0
+            };
             return Err(Message::with(
                 "error.ramp.slope",
-                vec![format!("{rise:.2} {symbol}"), format!("{shortest:.2} {symbol}")],
+                vec![format!("{shortest:.2} {symbol}")],
             ));
         }
         Ok(())
@@ -112,11 +149,7 @@ impl Recipe for Ramp {
         // The model's own numbers, for the bodies; the settings keep millimetres.
         let width = cx.number(WIDTH);
         let thickness = cx.number(THICKNESS);
-        let rise = if cx.typed(SLOPE) {
-            cx.number(SLOPE) / 100.0 * ramp_object::run(&path, width)
-        } else {
-            cx.number(RISE)
-        };
+        let rise = rise_of(cx, &path, width);
         let model = ramp_object::new_values(width, thickness, rise);
         let bodies = match ramp_object::bodies_of(&model, &path) {
             Some(Ok(bodies)) => bodies,

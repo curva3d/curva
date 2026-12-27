@@ -4,6 +4,8 @@
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod ramp;
+#[cfg(test)]
+mod ramp_tests;
 pub(crate) mod slab;
 pub(crate) mod wall;
 pub(crate) mod wall_path;
