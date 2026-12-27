@@ -6,6 +6,7 @@
 use super::layer_tools::name_matches;
 use super::views::DraggedView;
 use crate::*;
+use curva_document::LayoutClip;
 use curva_document::layout_folders::NUMBER;
 use curva_document::layouts::{Layout, NameProblem, PAPER_SIZES, PaperUnit};
 use std::collections::BTreeSet;
@@ -35,6 +36,8 @@ pub(crate) struct LayoutsUi {
     thumbs: crate::sheet_thumbs::Thumbnails,
     /// The layout whose delete waits for an answer about the views it holds.
     asked_delete: Option<u64>,
+    /// The sheet on the clipboard, copied out of the model so it outlives the sheet.
+    clip: Option<LayoutClip>,
 }
 
 /// A row being renamed: its number and name so far, and whether its name was given the keyboard
@@ -56,6 +59,10 @@ struct Dragged(u64);
 enum Asked {
     Open(Option<u64>),
     Copy(u64),
+    /// A layout copied to the clipboard.
+    CopyToClip(u64),
+    /// The clipboard's layout pasted in as a new sheet.
+    Paste,
     Duplicate(u64),
     /// A copy of the sheet with copies of the views its details show.
     DuplicateWithViews(u64),
@@ -148,6 +155,11 @@ impl Curva {
                     asked = Some(Asked::NewFolder);
                 }
                 let copy = tool("layouts.copy", say("ui.layouts.copy"));
+                let paste = self.frames.layouts_ui.clip.is_some()
+                    && tool("layouts.paste", say("ui.layouts.paste"));
+                if paste {
+                    asked = Some(Asked::Paste);
+                }
                 let print = tool("print", say("ui.layouts.print"));
                 let delete = tool("layer.delete", say("ui.layer.delete"));
                 match picked {
@@ -411,6 +423,7 @@ impl Curva {
                 ("ui.layouts.open", Asked::Open(Some(id))),
                 ("ui.layouts.rename", Asked::Rename(Row::Layout(id))),
                 ("ui.layouts.copy", Asked::Copy(id)),
+                ("ui.layouts.copy_to_clip", Asked::CopyToClip(id)),
                 ("ui.layouts.duplicate", Asked::Duplicate(id)),
                 ("ui.layouts.duplicate_views", Asked::DuplicateWithViews(id)),
                 ("ui.layouts.print", Asked::Print(Row::Layout(id))),
@@ -470,6 +483,14 @@ impl Curva {
                 self.go_to_space(space);
             }
             Asked::Open(_) => {}
+            Asked::CopyToClip(id) => self.frames.layouts_ui.clip = self.doc.clip_layout(id),
+            Asked::Paste => {
+                if let Some(clip) = self.frames.layouts_ui.clip.clone() {
+                    self.undoable(|doc| {
+                        doc.paste_layout(&clip);
+                    });
+                }
+            }
             Asked::Copy(id) => {
                 self.stop_command();
                 self.go_to_space(Some(id));
