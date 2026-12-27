@@ -29,11 +29,14 @@ impl Curva {
                 _ => "ui.kind.opo",
             },
         };
-        // A detail and a clipping plane are frames of their own kind.
+        // A detail and a clipping plane are frames of their own kind; a section line is a curve
+        // with settings.
         let key = if self.doc.detail_of(id).is_some() {
             "ui.detail"
         } else if self.doc.clipping_plane_of(id).is_some() {
             "ui.clipping"
+        } else if self.doc.section_line_settings(id).is_some() {
+            "ui.sectionline"
         } else {
             key
         };
@@ -93,6 +96,9 @@ impl Curva {
             Shape::Curve(curve) => {
                 if let Ok(length) = curve.length() {
                     self.fact(ui, "ui.properties.length", &self.doc.length_text(length));
+                }
+                if let Some(line) = self.doc.section_line_settings(only) {
+                    self.section_line_properties(ui, only, &line);
                 }
             }
             Shape::Body(_) => self.body_properties(ui, only),
