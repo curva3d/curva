@@ -78,9 +78,6 @@ pub struct State {
     /// The section lines' records (spec `section-line.md`); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub section_lines: Vec<crate::section_line::SectionLine>,
-    /// The section views: one for each section line that has one, and the last cut of any whose line went.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub section_views: Vec<crate::section_view::SectionView>,
 }
 
 impl State {
@@ -340,7 +337,6 @@ impl State {
             opo_types,
             levels,
             section_lines,
-            section_views,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -363,7 +359,6 @@ impl State {
             && *layout_folders == other.layout_folders
             && *clipping_planes == other.clipping_planes
             && *section_lines == other.section_lines
-            && *section_views == other.section_views
             && *annotation_styles == other.annotation_styles
             && *current_annotation_style == other.current_annotation_style
             && *hatch_patterns == other.hatch_patterns
@@ -455,7 +450,6 @@ impl Default for State {
             opo_types: Vec::new(),
             levels: levels::Levels::default(),
             section_lines: Vec::new(),
-            section_views: Vec::new(),
         }
     }
 }

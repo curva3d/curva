@@ -1,25 +1,15 @@
-//! Section views: the 2D cut each section line makes. A view keeps no copy of its line's direction,
-//! cut or depth; they are worked out from the line each time, so moving or turning the line updates
-//! the view. A view is named by its line's reference, so renaming either renames the other. Deleting
-//! the line leaves the view with the cut it had last. The views are part of the state, so undo takes
-//! them back with their lines.
+//! Section views: the 2D cut each section line makes. A section view is an ordinary saved view of
+//! kind `Section` that holds the id of its section line. Its direction, cut and depth are worked out
+//! from the line each time, so moving or turning the line updates the view. A view is named by its
+//! line's reference, so renaming either renames the other. Deleting the line leaves the view with the
+//! cut it had last. Deleting the view leaves the line, which can make it again.
 
-use crate::Document;
+use crate::{Document, SavedView, section_line::SectionLine};
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
 
-/// A section view: the cut of one section line, or the last cut of a line that has gone.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SectionView {
-    /// The name it had when it was last named: its line's reference while the line exists.
-    pub name: String,
-    /// The section line it follows; None once that line is deleted.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub line: Option<u64>,
-    /// The cut it kept when its line was deleted.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kept: Option<SectionCut>,
-}
+/// The kind a section view has in the saved views.
+pub const SECTION_KIND: &str = "Section";
 
 /// A section's cut: the vertical plane through a section line, the side it keeps and how far it sees.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -82,143 +72,135 @@ pub fn cut_of_line(start: Point, end: Point, flip: bool, depth: f64) -> Option<S
     })
 }
 
+/// A section view's saved record, made from its line's cut.
+fn section_view_record(name: String, line: u64, cut: SectionCut) -> SavedView {
+    let middle = [
+        (cut.start[0] + cut.end[0]) / 2.0,
+        (cut.start[1] + cut.end[1]) / 2.0,
+        0.0,
+    ];
+    SavedView {
+        name,
+        kind: SECTION_KIND.to_owned(),
+        target: middle,
+        yaw: 0.0,
+        pitch: 0.0,
+        distance: cut.depth,
+        axes: Some(cut.axes()),
+        parallel: true,
+        lens: None,
+        style: None,
+        hidden_layers: None,
+        sun: None,
+        locked: false,
+        section_line: Some(line),
+        section_cut: Some(cut),
+    }
+}
+
 impl Document {
     /// The section views, oldest first.
     #[must_use]
-    pub fn section_views(&self) -> &[SectionView] {
-        &self.state.section_views
-    }
-
-    /// The name a section view goes by now: its line's reference while the line exists.
-    #[must_use]
-    pub fn section_view_name(&self, view: &SectionView) -> String {
-        view.line
-            .and_then(|line| self.section_line_settings(line))
-            .map_or_else(|| view.name.clone(), |settings| settings.reference)
-    }
-
-    /// The section view with this name, ignoring case.
-    #[must_use]
-    pub fn section_view(&self, name: &str) -> Option<&SectionView> {
-        self.state
-            .section_views
+    pub fn section_views(&self) -> Vec<&SavedView> {
+        self.views()
             .iter()
-            .find(|view| self.section_view_name(view).eq_ignore_ascii_case(name))
+            .filter(|view| view.kind == SECTION_KIND)
+            .collect()
     }
 
-    /// The cut a section view makes now: worked out from its line, or the cut it kept when its line went.
+    /// The cut of a section line as it lies now, from its ends.
+    fn live_cut(&self, line: u64, settings: &SectionLine) -> Option<SectionCut> {
+        let points = self.state.object(line)?.curve()?.sample().ok()?;
+        let start = *points.first()?;
+        let end = *points.last()?;
+        cut_of_line(start, end, settings.flip, settings.depth)
+    }
+
+    /// The cut a section view makes now: worked out from its line while the line exists, otherwise the
+    /// cut it kept. None for a view that is not a section view.
     #[must_use]
-    pub fn section_cut(&self, view: &SectionView) -> Option<SectionCut> {
-        match view.line {
-            Some(line) => {
-                let settings = self.section_line_settings(line)?;
-                let points = self.state.object(line)?.curve()?.sample().ok()?;
-                let start = *points.first()?;
-                let end = *points.last()?;
-                cut_of_line(start, end, settings.flip, settings.depth)
-            }
-            None => view.kept,
+    pub fn section_cut_of(&self, view: &SavedView) -> Option<SectionCut> {
+        if view.kind != SECTION_KIND {
+            return None;
         }
+        let live = view
+            .section_line
+            .and_then(|line| Some((line, self.section_line_settings(line)?)))
+            .and_then(|(line, settings)| self.live_cut(line, &settings));
+        live.or(view.section_cut)
     }
 
     /// Makes the section view of a section line, named by its reference. Returns false when `line` is no
     /// section line, has no length, already has a view, or its name is another view's.
     pub fn add_section_view(&mut self, line: u64) -> bool {
         if self
-            .state
-            .section_views
+            .views()
             .iter()
-            .any(|view| view.line == Some(line))
+            .any(|view| view.section_line == Some(line))
         {
             return false;
         }
         let Some(settings) = self.section_line_settings(line) else {
             return false;
         };
-        if self.section_view(&settings.reference).is_some() {
+        if self.saved_view(&settings.reference).is_some() {
             return false;
         }
-        let view = SectionView {
-            name: settings.reference.clone(),
-            line: Some(line),
-            kept: None,
+        let Some(cut) = self.live_cut(line, &settings) else {
+            return false;
         };
-        if self.section_cut(&view).is_none() {
-            return false;
-        }
-        self.state.section_views.push(view);
+        self.save_view(section_view_record(settings.reference, line, cut));
         true
     }
 
-    /// Renames a section view, and with it its line's reference. False when there is no view called `old`,
-    /// the new name is empty, or another line or view has it.
+    /// Renames a section view, and with it its line's reference. False when there is no section view
+    /// called `old`, the new name is empty, or another line or view has it.
     pub fn rename_section_view(&mut self, old: &str, new: &str) -> bool {
         let new = new.trim();
-        let Some(view) = self.section_view(old).cloned() else {
+        let Some(view) = self
+            .saved_view(old)
+            .filter(|view| view.kind == SECTION_KIND)
+            .cloned()
+        else {
             return false;
         };
-        let taken_by_other_view = self.state.section_views.iter().any(|other| {
-            let name = self.section_view_name(other);
-            name.eq_ignore_ascii_case(new) && !name.eq_ignore_ascii_case(old)
-        });
-        if new.is_empty() || taken_by_other_view {
+        if new.is_empty()
+            || self
+                .saved_view(new)
+                .is_some_and(|other| other.name != view.name)
+        {
             return false;
         }
-        match view.line {
+        match view.section_line {
             Some(line) => self.set_section_line_reference(line, new),
-            None => {
-                if self.section_reference_taken(new, u64::MAX) {
-                    return false;
-                }
-                if let Some(held) = self
-                    .state
-                    .section_views
-                    .iter_mut()
-                    .find(|held| held.line.is_none() && held.name.eq_ignore_ascii_case(old))
-                {
-                    new.clone_into(&mut held.name);
-                }
-                true
-            }
+            None => self.rename_view(&view.name, new),
         }
     }
 
     /// Forgets a section view. Its line stays, and can make it again. False when there is no such view.
     pub fn delete_section_view(&mut self, name: &str) -> bool {
-        let keep: Vec<bool> = self
-            .state
-            .section_views
-            .iter()
-            .map(|view| !self.section_view_name(view).eq_ignore_ascii_case(name))
-            .collect();
-        let before = self.state.section_views.len();
-        let mut index = 0;
-        self.state.section_views.retain(|_| {
-            let kept = keep[index];
-            index += 1;
-            kept
-        });
-        self.state.section_views.len() != before
+        match self.saved_view(name) {
+            Some(view) if view.kind == SECTION_KIND => self.delete_view(name),
+            _ => false,
+        }
     }
 
-    /// Before lines go: each view of a removed line keeps the cut it has now and is no longer tied to its
-    /// line. Returns the names of those views, so the caller can say so.
+    /// Before lines go: each section view of a removed line keeps the cut it has now and is no longer
+    /// tied to its line. Returns the names of those views, so the caller can say so.
     pub(crate) fn keep_section_cuts(&mut self, ids: &[u64]) -> Vec<String> {
-        let updates: Vec<(usize, Option<SectionCut>, String)> = self
-            .state
-            .section_views
+        let updates: Vec<(usize, SectionCut)> = self
+            .views()
             .iter()
             .enumerate()
-            .filter(|(_, view)| view.line.is_some_and(|line| ids.contains(&line)))
-            .map(|(index, view)| (index, self.section_cut(view), self.section_view_name(view)))
+            .filter(|(_, view)| view.section_line.is_some_and(|line| ids.contains(&line)))
+            .filter_map(|(index, view)| Some((index, self.section_cut_of(view)?)))
             .collect();
         let mut kept = Vec::new();
-        for (index, cut, name) in updates {
-            let view = &mut self.state.section_views[index];
-            view.kept = cut;
-            view.name.clone_from(&name);
-            view.line = None;
-            kept.push(name);
+        for (index, cut) in updates {
+            let view = &mut self.views[index];
+            view.section_cut = Some(cut);
+            view.section_line = None;
+            kept.push(view.name.clone());
         }
         kept
     }
@@ -240,8 +222,8 @@ mod tests {
     }
 
     fn cut(doc: &Document, name: &str) -> SectionCut {
-        let view = doc.section_view(name).expect("a view");
-        doc.section_cut(view).expect("a cut")
+        let view = doc.saved_view(name).expect("a view");
+        doc.section_cut_of(view).expect("a cut")
     }
 
     #[test]
@@ -296,10 +278,10 @@ mod tests {
         doc.add_section_view(line);
         assert!(doc.rename_section_view("A", "C"));
         assert_eq!(doc.section_line_settings(line).unwrap().reference, "C");
-        assert!(doc.section_view("C").is_some());
+        assert!(doc.saved_view("C").is_some());
         assert!(doc.set_section_line_reference(line, "D"));
-        assert!(doc.section_view("D").is_some());
-        assert!(doc.section_view("C").is_none());
+        assert!(doc.saved_view("D").is_some());
+        assert!(doc.saved_view("C").is_none());
     }
 
     #[test]
@@ -310,7 +292,7 @@ mod tests {
         let kept = doc.keep_section_cuts(&[line]);
         assert_eq!(kept, vec!["A".to_owned()]);
         assert_eq!(cut(&doc, "A"), last);
-        assert!(doc.section_view("A").unwrap().line.is_none());
+        assert!(doc.saved_view("A").unwrap().section_line.is_none());
         assert!(doc.delete_section_view("A"));
         let (mut again, line) = house();
         again.add_section_view(line);
@@ -330,7 +312,7 @@ mod tests {
             doc.add(Curve::polyline(vec![[30.0, 0.0, 0.0], [30.0, 10.0, 0.0]], false).unwrap());
         doc.copy_section_lines(&[(line, copy)]);
         assert_eq!(doc.section_line(copy).unwrap().reference, "B");
-        assert!(doc.section_view("B").is_some());
+        assert!(doc.saved_view("B").is_some());
         assert_eq!(doc.section_views().len(), 2);
     }
 }

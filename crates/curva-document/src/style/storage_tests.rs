@@ -169,6 +169,8 @@ fn saved_views_follow_a_renamed_style() {
         distance: 10.0,
         axes: None,
         parallel: true,
+        section_line: None,
+        section_cut: None,
         lens: None,
         style: style.map(str::to_owned),
         hidden_layers: None,

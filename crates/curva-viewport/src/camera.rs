@@ -474,6 +474,8 @@ impl Camera {
             distance: self.distance,
             axes: self.fixed_axes,
             parallel: self.parallel,
+            section_line: None,
+            section_cut: None,
             lens: Some(self.lens_length),
             style: None,
             hidden_layers: None,

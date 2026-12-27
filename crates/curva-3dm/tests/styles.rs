@@ -14,6 +14,8 @@ fn saved_view(name: &str, style: Option<&str>) -> SavedView {
         distance: 1000.0,
         axes: None,
         parallel: true,
+        section_line: None,
+        section_cut: None,
         lens: None,
         style: style.map(str::to_owned),
         hidden_layers: None,

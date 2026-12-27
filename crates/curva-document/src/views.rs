@@ -45,6 +45,13 @@ pub struct SavedView {
     /// Whether the view is locked: orbiting, panning and zooming leave it as it is (spec §1.1).
     #[serde(default)]
     pub locked: bool,
+    /// For a section view (kind `Section`), the section line it follows. None for other views, and once
+    /// that line is deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section_line: Option<u64>,
+    /// For a section view, its cut as it was last worked out: kept for when its line has gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section_cut: Option<crate::section_view::SectionCut>,
 }
 
 impl Document {
@@ -197,6 +204,8 @@ mod tests {
             distance,
             axes: None,
             parallel: false,
+            section_line: None,
+            section_cut: None,
             lens: None,
             style: None,
             hidden_layers: None,
@@ -304,6 +313,8 @@ mod opened_tests {
             distance: 1.0,
             axes: None,
             parallel: kind != "Perspective",
+            section_line: None,
+            section_cut: None,
             lens: None,
             style: None,
             hidden_layers: None,

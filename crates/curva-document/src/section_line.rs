@@ -358,6 +358,13 @@ impl Document {
         if reference.is_empty() || self.section_reference_taken(reference, object) {
             return false;
         }
+        if self.section_line_settings(object).is_some() {
+            for view in &mut self.views {
+                if view.section_line == Some(object) {
+                    reference.clone_into(&mut view.name);
+                }
+            }
+        }
         match self.section_record_mut(object) {
             Some(line) => {
                 line.reference = reference.to_owned();
