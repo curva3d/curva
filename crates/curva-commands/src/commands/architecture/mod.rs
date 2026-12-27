@@ -5,6 +5,7 @@ pub(crate) mod beam_curves;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod member;
+pub(crate) mod renumber_marks;
 pub(crate) mod roof;
 pub(crate) mod roof_boolean;
 pub(crate) mod roof_edge;
@@ -18,6 +19,7 @@ pub(crate) mod wall_shapes;
 pub(crate) mod window;
 
 pub(crate) use beam_curves::BeamFromCurves;
+pub(crate) use renumber_marks::RenumberMarks;
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
 pub(crate) use member::{Beam, Column};
@@ -53,6 +55,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Column", [], true, Column),
     recipe!("Beam", [], true, Beam),
     recipe!("BeamFromCurves", [], true, BeamFromCurves),
+    listed!("RenumberMarks", [], false, false, RenumberMarks),
     listed!("Levels", [], false, false, Levels),
 ];
 

@@ -2124,4 +2124,5 @@ done.roofedge = Changed the roof's edge slope.
 prompt.column.cover = Pick the slab or roof that covers the column's top
 error.column.notslab = Pick a slab or a roof to cover the column's top.
 done.column.missed = The column's axis misses its cover, so it keeps its height.
+done.renumber = {0} members numbered; equal members share a mark.
 ui.member.insertion = Insertion point

@@ -247,7 +247,7 @@ pub(super) fn curves_4(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((19.0, 13.0), (19.0, 19.0));
         }
         // A capital T over a line of text.
-        "text" => {
+        "text" | "renumbermarks" => {
             pen.line((5.0, 4.0), (17.0, 4.0));
             pen.line((11.0, 4.0), (11.0, 14.0));
             pen.line((4.0, 18.0), (18.0, 18.0));
