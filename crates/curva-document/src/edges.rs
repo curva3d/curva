@@ -67,8 +67,22 @@ impl Document {
             .into_iter()
             .partition(|(id, _)| self.opo_object(*id).is_some_and(|opo| opo.host.is_some()));
         let mut changed = Vec::new();
-        for (id, shape) in others {
+        // A live boolean's input follows its result when the result really changed, hidden or not.
+        let (inputs, rest): (Vec<_>, Vec<_>) = others
+            .into_iter()
+            .partition(|(id, _)| self.state.object(*id).is_some_and(|o| o.input_of.is_some()));
+        for (id, shape) in rest {
             if !self.count_left(&[id]).is_empty() {
+                changed.push(id);
+                self.replace_shape_all(id, shape);
+            }
+        }
+        for (id, shape) in inputs {
+            let result = self.state.object(id).and_then(|o| o.input_of);
+            if result.is_some_and(|r| changed.contains(&r)) {
+                changed.push(id);
+                self.replace_shape_all(id, shape);
+            } else if !self.count_left(&[id]).is_empty() {
                 changed.push(id);
                 self.replace_shape_all(id, shape);
             }

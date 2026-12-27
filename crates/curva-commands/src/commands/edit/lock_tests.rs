@@ -16,6 +16,8 @@ fn locked_wall_with_door() -> (Document, u64, u64) {
     let wall = doc.state().objects.last().unwrap().id;
     run(&mut doc, &["door", "2500,0"]);
     let door = doc.state().objects.last().unwrap().id;
+    let other = doc.add_layer("Other".to_owned());
+    doc.set_current_layer(other);
     doc.set_layer_locked(locked, true);
     (doc, wall, door)
 }
@@ -43,6 +45,8 @@ fn a_user_rename_of_a_locked_object_is_left_out_and_counted() {
     let locked = doc.add_layer("Locked".to_owned());
     doc.set_current_layer(locked);
     let id = doc.add(Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap());
+    let other = doc.add_layer("Other".to_owned());
+    doc.set_current_layer(other);
     doc.set_layer_locked(locked, true);
     doc.set_object_name(id, "Renamed");
     assert_eq!(
@@ -65,6 +69,8 @@ fn a_count_from_outside_a_command_is_cleared_when_one_starts() {
     let locked = doc.add_layer("Locked".to_owned());
     doc.set_current_layer(locked);
     let id = doc.add(Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap());
+    let other = doc.add_layer("Other".to_owned());
+    doc.set_current_layer(other);
     doc.set_layer_locked(locked, true);
     doc.set_object_name(id, "Renamed");
     run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);

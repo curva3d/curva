@@ -191,10 +191,16 @@ impl Recipe for Scale {
             .filter(|factor| factor.is_finite() && *factor >= SMALLEST_FACTOR)
             .collect();
         let Some(&first) = factors.first() else {
-            return Ok(Made {
-                guides,
-                ..Made::default()
-            });
+            // Still asking for the factor: nothing to make yet. Enter at the factor step itself,
+            // with no factor, is the only ending that is an error; Enter at the base point is an
+            // answer with its default, and the factor is still to come.
+            if cx.previewing || cx.values.len() < 3 || cx.values.last() != Some(&Value::Empty) {
+                return Ok(Made {
+                    guides,
+                    ..Made::default()
+                });
+            }
+            return Err(Message::new("error.scale.nothing"));
         };
         let copy = cx.toggle(COPY);
         // Picked control points and parts resize as usual: each is a point, its own middle.
@@ -247,15 +253,22 @@ impl Recipe for Scale {
             }
         }
         made.guides.append(&mut guides);
-        made.message = Some(if left > 0 {
-            Message::with(
-                "done.scale_left",
-                vec![ids.len().to_string(), left.to_string()],
-            )
-        } else {
-            Message::with("done.scale", vec![ids.len().to_string()])
-        });
+        made.message = Some(done_message(copy, ids.len(), factors.len(), left, &made));
         Ok(made)
+    }
+}
+
+/// The line the command ends with: copies made, objects left as they are, or the plain count.
+fn done_message(copy: bool, ids: usize, factors: usize, left: usize, made: &Made) -> Message {
+    if copy {
+        Message::with("done.scale_copies", vec![(ids * factors).to_string()])
+    } else if left > 0 {
+        Message::with(
+            "done.scale_skipped",
+            vec![made.replace.len().to_string(), left.to_string()],
+        )
+    } else {
+        Message::with("done.scale", vec![ids.to_string()])
     }
 }
 

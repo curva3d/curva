@@ -158,7 +158,8 @@ mod tests {
         else {
             panic!("text");
         };
-        assert!((text.height - 7.0).abs() < 1e-12);
+        // 7 mm on paper at the document's 1:100 is 700 mm in the model.
+        assert!((text.height - 700.0).abs() < 1e-9);
         assert_eq!(text.style, doc.current_annotation_style());
     }
 }

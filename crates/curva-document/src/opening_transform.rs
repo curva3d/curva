@@ -5,7 +5,7 @@
 //! mirrored with its wall keeps the swing side of the room it had. An opening its new place does
 //! not put in any wall stays as it was, and the command line says how many did.
 
-use crate::opo::{Host, PATH, host_frame};
+use crate::opo::{Host, host_frame};
 use crate::{Document, Shape};
 use curva_kernel::Point;
 
@@ -58,14 +58,6 @@ impl Document {
                 ))
             })
             .collect()
-    }
-
-    /// The plan path of wall `wall`, if it is a wall.
-    fn wall_path(&self, wall: u64) -> Option<Vec<Point>> {
-        match &self.state.object(wall)?.shape {
-            Shape::Opo(opo) => opo.inputs.get(PATH).cloned(),
-            _ => None,
-        }
     }
 
     /// The walls of the document, by id.
@@ -254,7 +246,7 @@ fn along(path: &[Point], at: Point) -> Option<Along> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::opo::OpoObject;
+    use crate::opo::{OpoObject, PATH};
     use curva_kernel::Similarity;
 
     /// A wall from (0,0) to (5000,0), and a door in it 2000 along.

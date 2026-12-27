@@ -64,7 +64,7 @@ fn done(doc: &Document, ids: &[u64]) -> Step {
         .count();
     if left > 0 {
         return Step::Done(Some(Message::with(
-            "done.scale_left",
+            "done.scale_skipped",
             vec![(ids.len() - left).to_string(), left.to_string()],
         )));
     }

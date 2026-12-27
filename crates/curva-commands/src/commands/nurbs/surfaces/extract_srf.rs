@@ -50,10 +50,12 @@ impl Recipe for ExtractSrf {
                 }
             }
         }
-        made.message = Some(Message::with(
-            "done.extractsrf",
-            vec![made.derived.len().to_string()],
-        ));
+        let key = if cx.toggle("Copy") {
+            "done.extractsrf_copy"
+        } else {
+            "done.extractsrf"
+        };
+        made.message = Some(Message::with(key, vec![made.derived.len().to_string()]));
         Ok(made)
     }
 }

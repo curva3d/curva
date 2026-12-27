@@ -73,16 +73,10 @@ pub(crate) fn deform_all(
     done: &'static str,
 ) -> Result<Made, Message> {
     let mut made = Made::default();
-    // Hidden objects and those on locked layers never move; they are counted as left.
+    // Hidden objects and those on locked layers never move; they count with the objects left.
     let (kept, locked) = movable(cx.doc, ids);
     let ids = kept.as_slice();
-    let architecture = cx
-        .doc
-        .state()
-        .objects
-        .iter()
-        .filter(|o| ids.contains(&o.id) && matches!(o.shape, Shape::Opo(_)))
-        .count();
+    let mut skipped = locked;
     for object in cx
         .doc
         .state()
@@ -98,20 +92,37 @@ pub(crate) fn deform_all(
             Shape::SubD(s) => Shape::SubD(s.deformed(map)),
             // A block is deformed by exploding it first, as in Rhino; text keeps its shape; an
             // OPO object is rebuilt from its own values, never bent.
-            Shape::Instance(_) | Shape::Annotation(_) | Shape::Opo(_) => continue,
+            Shape::Instance(_) | Shape::Annotation(_) | Shape::Opo(_) => {
+                skipped += 1;
+                continue;
+            }
         };
         made.replace.push((object.id, shape));
     }
-    let left = locked + architecture;
-    made.message = Some(if left > 0 {
-        Message::with(
-            "done.deform_left",
-            vec![made.replace.len().to_string(), left.to_string()],
-        )
+    // Nothing could be edited: an error, so there is no undo step for nothing.
+    if made.replace.is_empty() && skipped > 0 {
+        return Err(Message::new("error.deform_none"));
+    }
+    let count = made.replace.len().to_string();
+    made.message = Some(if skipped > 0 {
+        Message::with(skipped_key(done), vec![count, skipped.to_string()])
     } else {
-        Message::with(done, vec![made.replace.len().to_string()])
+        Message::with(done, vec![count])
     });
     Ok(made)
+}
+
+/// The reply key for a deformation that also left some objects alone: the same words as its
+/// `done` key, with the count of objects that cannot be edited this way.
+fn skipped_key(done: &'static str) -> &'static str {
+    match done {
+        "done.bend" => "done.bend_skipped",
+        "done.taper" => "done.taper_skipped",
+        "done.twist" => "done.twist_skipped",
+        "done.flow" => "done.flow_skipped",
+        "done.cageedit" => "done.cageedit_skipped",
+        _ => done,
+    }
 }
 
 /// Steps shared by the axis deformations: objects, the axis's start and end.
