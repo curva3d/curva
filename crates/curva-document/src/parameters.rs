@@ -104,6 +104,21 @@ impl Parameter {
     /// [`ParamError::Name`], [`ParamError::Choices`] or [`ParamError::Value`] for the first thing
     /// that does not hold.
     pub fn new(name: &str, kind: ParamType, default: &str) -> Result<Self, ParamError> {
+        Self::new_in(name, kind, default, 1.0)
+    }
+
+    /// As [`Parameter::new`], for a model whose unit is `metres_per_unit` metres, so a default
+    /// length or area is typed in the model's unit and stored in metres.
+    ///
+    /// # Errors
+    ///
+    /// As [`Parameter::new`].
+    pub fn new_in(
+        name: &str,
+        kind: ParamType,
+        default: &str,
+        metres_per_unit: f64,
+    ) -> Result<Self, ParamError> {
         let name = name.trim();
         if name.is_empty() || name.contains(':') {
             return Err(ParamError::Name);
@@ -119,7 +134,9 @@ impl Parameter {
                 return Err(ParamError::Choices);
             }
         }
-        let default = kind.parse(default).ok_or(ParamError::Value)?;
+        let default = kind
+            .parse_in(default, metres_per_unit)
+            .ok_or(ParamError::Value)?;
         Ok(Self {
             name: name.to_owned(),
             kind,
@@ -336,5 +353,19 @@ mod tests {
         let mut values = Map::new();
         p.set_in(&mut values, "5", 0.001).unwrap();
         assert_eq!(p.shown(&values, 0.001), json!(5.0));
+    }
+}
+
+#[cfg(test)]
+mod default_unit_tests {
+    use super::*;
+
+    #[test]
+    fn a_length_default_typed_in_a_millimetre_model_is_stored_in_metres() {
+        let p = Parameter::new_in("Sill height", ParamType::Length, "900", 0.001).unwrap();
+        let stored = p.default.as_f64().unwrap();
+        assert!((stored - 0.9).abs() < 1e-9, "{stored}");
+        let shown = p.shown(&Map::new(), 0.001).as_f64().unwrap();
+        assert!((shown - 900.0).abs() < 1e-6, "{shown}");
     }
 }
