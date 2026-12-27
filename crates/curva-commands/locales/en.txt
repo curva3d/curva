@@ -2137,3 +2137,5 @@ error.railing.no_curves = Pick the lines and polylines the railings follow: none
 prompt.railing.curves = Pick the lines and polylines the railings follow
 done.railing = Made a railing.
 error.railing.straight = Pick straight lines or polylines: a railing follows straight sides.
+error.railing.size = A size, post width or spacing must be above zero, so the railing keeps its old value.
+error.railing.pitch = A mesh wire distance must be from 10 to 200 mm, so the railing keeps its old value.

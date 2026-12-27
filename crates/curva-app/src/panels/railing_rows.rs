@@ -3,6 +3,7 @@
 
 use curva_architecture::convert::MM;
 use curva_architecture::railings::RAILING_TYPE;
+use curva_commands::Message;
 use curva_document::Document;
 use curva_document::opo::OpoObject;
 use serde_json::{Value, json};
@@ -155,11 +156,11 @@ impl crate::Curva {
             ui.label(format!("{:.0} mm", size.length_mm));
             ui.end_row();
         });
-        if height_changed {
-            set_railing_size(&mut self.doc, id, "height", height);
+        if height_changed && !set_railing_size(&mut self.doc, id, "height", height) {
+            self.refuse_railing("error.railing.size");
         }
-        if post_changed {
-            set_railing_size(&mut self.doc, id, "post_size", post);
+        if post_changed && !set_railing_size(&mut self.doc, id, "post_size", post) {
+            self.refuse_railing("error.railing.size");
         }
         if load_changed {
             set_railing_flag(&mut self.doc, id, "load_bearing", load_bearing);
@@ -241,9 +242,15 @@ impl crate::Curva {
         if chosen != spacing {
             set_baluster_mode(&mut self.doc, id, chosen);
         }
-        if changed {
-            set_railing_size(&mut self.doc, id, baluster_key(chosen), distance);
+        if changed && !set_railing_size(&mut self.doc, id, baluster_key(chosen), distance) {
+            self.refuse_railing("error.railing.size");
         }
+    }
+
+    /// Says in the command bar why a railing's typed size or wire distance was not set.
+    fn refuse_railing(&mut self, key: &str) {
+        let line = self.text.render(&Message::new(key));
+        self.processor.note(line);
     }
 
     /// A railing's rows for its infill: glass fixing, mesh pitch, and the balusters' spacing.
@@ -293,7 +300,10 @@ impl crate::Curva {
                 let changed = ui.add(drag).changed();
                 ui.end_row();
                 if changed {
-                    set_mesh_pitch(&mut self.doc, id, pitch);
+                    if !set_mesh_pitch(&mut self.doc, id, pitch) {
+                        let line = self.text.render(&Message::new("error.railing.pitch"));
+                        self.processor.note(line);
+                    }
                 }
             });
         }
