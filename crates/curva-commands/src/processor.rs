@@ -12,6 +12,7 @@ mod distance;
 mod enter;
 mod escape;
 mod history;
+mod lines;
 mod named_value;
 mod pointer;
 mod submit;
@@ -715,18 +716,6 @@ impl Processor {
         }
     }
 
-    /// Says how many doors and windows the last transform left where they were, once, so that
-    /// it does not look like a bug.
-    fn say_openings_stayed(&mut self, doc: &mut Document) {
-        let stayed = doc.take_openings_stayed();
-        if stayed > 0 {
-            self.say(&Message::with(
-                "note.openings_stayed",
-                vec![stayed.to_string()],
-            ));
-        }
-    }
-
     /// What the command does with its next `step`.
     fn take_step(&mut self, doc: &mut Document, step: Step) {
         let Some(active) = self.active.as_mut() else {
@@ -776,10 +765,7 @@ impl Processor {
                     self.say(&message);
                 }
                 // The lock counted the hidden and locked objects it left alone: one line says so.
-                let left = doc.take_left_out();
-                if left > 0 {
-                    self.say(&Message::with("done.left_out", vec![left.to_string()]));
-                }
+                self.say_left_out(doc);
                 self.say_openings_stayed(doc);
                 self.history.end();
                 self.show_opened(doc);
