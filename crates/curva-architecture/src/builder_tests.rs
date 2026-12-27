@@ -1574,7 +1574,6 @@ fn a_solid_kept_by_one_wall_leaves_the_wall_it_meets_at_a_corner_alone() {
 }
 
 #[test]
-#[ignore = "known gap: an added block beside a wall is cut by a door only through the wall's thickness"]
 fn a_door_cuts_an_added_block_through_its_depth_as_it_cuts_the_wall() {
     use curva_document::{LoftInput, SolidRole};
     use curva_kernel::Body;
@@ -1590,6 +1589,26 @@ fn a_door_cuts_an_added_block_through_its_depth_as_it_cuts_the_wall() {
         }],
     );
     let expected = 3.45e9 + 8.1e8 - 9.45e8;
+    let v = volume(&shapes(&doc, wall));
+    assert!((v - expected).abs() < 0.001 * expected, "{v} of {expected}");
+}
+
+#[test]
+fn a_door_moved_away_from_a_block_leaves_the_block_whole() {
+    use curva_document::{LoftInput, SolidRole};
+    use curva_kernel::Body;
+    // The door now at 1000 mm, its opening 550 to 1450: the block at 2000 to 3000 is not met, so it
+    // stays whole. The wall keeps 3.45e9 - 900 × 230 × 2100 = 3.0153e9, and the block's part beyond
+    // the wall adds 1000 × 270 × 3000 = 8.1e8: 3.8253e9 mm³.
+    let block = Body::cuboid([2000.0, -250.0, 0.0], [1000.0, 500.0, 3000.0]).unwrap();
+    let (doc, wall) = house_with_solids(
+        &[Host::new(0, 1000.0)],
+        vec![LoftInput::Solid {
+            role: SolidRole::Added,
+            body: block,
+        }],
+    );
+    let expected = 3.0153e9 + 8.1e8;
     let v = volume(&shapes(&doc, wall));
     assert!((v - expected).abs() < 0.001 * expected, "{v} of {expected}");
 }

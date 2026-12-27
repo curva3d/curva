@@ -14,11 +14,11 @@ use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
 use crate::slabs::{self, SLAB_TYPE};
+use crate::solids::{cut_in_turn, cutter_groups, united};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Host, PATH, Rebuilt, fitted_distance, host_frame};
 use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
-use crate::solids::{cut_in_turn, cutter_groups, united};
 use curva_document::{Document, LoftInput, Recipe, Shape, SolidRole};
 use curva_kernel::{Body, Curve, KernelError, Point};
 use std::collections::{BTreeSet, HashSet};
@@ -187,6 +187,61 @@ fn report_solids() {
     }
 }
 
+/// Each door opening grown across its wall's depth, so that an added solid is cut through its whole
+/// depth where the opening meets it, not only through the wall's thickness. The opening keeps its
+/// span along the wall and its height; across the wall it runs `margin` past each face. Each opening
+/// takes the segment of `path` whose line passes nearest its middle. With no path, the openings are
+/// returned as they are.
+fn grown_openings(openings: &[Body], path: &[Point], margin: f64) -> Result<Vec<Body>, String> {
+    let segments: Vec<(Point, [f64; 2])> = path
+        .windows(2)
+        .filter_map(|w| {
+            let d = [w[1][0] - w[0][0], w[1][1] - w[0][1]];
+            let len = d[0].hypot(d[1]);
+            (len > f64::EPSILON).then(|| (w[0], [d[0] / len, d[1] / len]))
+        })
+        .collect();
+    if segments.is_empty() {
+        return Ok(openings.to_vec());
+    }
+    let line_gap = |p0: Point, u: [f64; 2], at: [f64; 2]| {
+        let d = [at[0] - p0[0], at[1] - p0[1]];
+        (d[0] * u[1] - d[1] * u[0]).abs()
+    };
+    let mut grown = Vec::with_capacity(openings.len());
+    for opening in openings {
+        let (lo, hi) = opening.bounds().map_err(|e| e.to_string())?;
+        let mid = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
+        let &(p0, u) = segments
+            .iter()
+            .min_by(|a, b| line_gap(a.0, a.1, mid).total_cmp(&line_gap(b.0, b.1, mid)))
+            .ok_or("a wall has no path")?;
+        let n = [-u[1], u[0]];
+        let (mut s0, mut s1, mut t0, mut t1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+        for corner in 0..8 {
+            let x = if corner & 1 == 0 { lo[0] } else { hi[0] };
+            let y = if corner & 2 == 0 { lo[1] } else { hi[1] };
+            let d = [x - p0[0], y - p0[1]];
+            let (s, t) = (d[0] * u[0] + d[1] * u[1], d[0] * n[0] + d[1] * n[1]);
+            s0 = s0.min(s);
+            s1 = s1.max(s);
+            t0 = t0.min(t);
+            t1 = t1.max(t);
+        }
+        let corner = [
+            p0[0] + u[0] * s0 + n[0] * (t0 - margin),
+            p0[1] + u[1] * s0 + n[1] * (t0 - margin),
+            lo[2],
+        ];
+        let size = [s1 - s0, t1 - t0 + 2.0 * margin, hi[2] - lo[2]];
+        grown.push(
+            Body::cuboid_on(corner, [u[0], u[1], 0.0], [n[0], n[1], 0.0], size)
+                .map_err(|e| e.to_string())?,
+        );
+    }
+    Ok(grown)
+}
+
 /// The wall's body with the solids it keeps (`curva_document`'s `SOLIDS` record), in model
 /// coordinates. Each added solid is cut by the door openings first, so a door stays open, then
 /// joined to the wall; then the cut solids are taken away. `Ok(None)` when nothing is left.
@@ -195,12 +250,20 @@ fn solids_applied(
     added: &[Body],
     cut: &[Body],
     openings: &[Body],
+    path: &[Point],
 ) -> Result<Option<Body>, String> {
     let fail = |e: KernelError| e.to_string();
     let mut body = Some(wall.clone());
     if !added.is_empty() {
+        // Grown across the depth by the largest added solid's size, so each one is met whole.
+        let margin = added
+            .iter()
+            .filter_map(|s| s.bounds().ok())
+            .map(|(lo, hi)| (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt())
+            .fold(0.0_f64, f64::max);
+        let grown = grown_openings(openings, path, margin)?;
         let cutters =
-            cutter_groups(openings.iter().map(|o| (0, o.clone())).collect()).map_err(fail)?;
+            cutter_groups(grown.iter().map(|o| (0, o.clone())).collect()).map_err(fail)?;
         let mut pieces = Vec::new();
         for solid in added {
             let boxed = solid.bounds().map_err(fail)?;
@@ -250,14 +313,16 @@ fn with_solids(doc: &Document, wall: u64, shapes: Vec<Shape>, openings: &[Body])
     let [wall_body] = bodies.as_slice() else {
         return shapes;
     };
-    match solids_applied(wall_body, &added, &cut, openings) {
+    let path: Vec<Point> = doc
+        .opo_object(wall)
+        .and_then(|o| o.inputs.get(PATH).cloned())
+        .unwrap_or_default();
+    match solids_applied(wall_body, &added, &cut, openings, &path) {
         Ok(Some(body)) => vec![Shape::Body(body)],
         Ok(None) => Vec::new(),
         Err(error) => {
             SOLIDS_NOT_APPLIED.with(|notes| {
-                notes
-                    .borrow_mut()
-                    .push(format!("object {wall}: {error}"));
+                notes.borrow_mut().push(format!("object {wall}: {error}"));
             });
             shapes
         }
