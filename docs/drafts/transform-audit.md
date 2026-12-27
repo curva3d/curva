@@ -55,3 +55,16 @@ Status: reading of the code. Nothing compiled or run on this PC. Partial pass: t
 - **SetPt:** works on nurbs curves only; architecture objects are not moved by it. Its refusal message for them is not read yet.
 - **Gumball (curva-app):** `Document::movable_selection` is used by its moves, turns, stretches and drawn shapes. Not built.
 - **Scale1D:** not done.
+
+## Round 5: branch check/transform-daily-2 (nothing compiled or run)
+
+- **Orient with Scale:** its even stretch goes through `Document::transform`, which now keeps a wall's storey height (`keep_storey_height`). Its along-axis stretch (`stretched_objects`) still bypasses it: open.
+- **Scale1D:** a wall's path stretches with its points; height stretches only for a vertical axis; storey rule kept; thickness stays. Doors, windows, slabs and beams are left and counted (`done.scale_left`). Locked and hidden are skipped. Test: `a_wall_stretched_along_its_path_keeps_its_height`.
+- **SetPt:** walls, doors, text and other architecture are refused with `error.setpt_architecture`; nothing moves. Moving a whole wall to a coordinate is not built. Column: no column type in the code yet.
+- **Commands that change objects outside the shared helper, and what they do today:**
+  - Mirror: uses the shared helper. Walls mirror; a door's hand is handled on opening-transforms; locked and hidden skipped.
+  - Bend, Twist, Taper, Flow (deform_all): walls and doors are not bent; now counted and named in the line (`done.deform_left`). Locked and hidden now skipped. Not run.
+  - Flip: changes curves and surfaces only; a wall or door is silently skipped; a locked object is still flipped. Open: needs the skip and a line.
+  - Stretch (stretch.rs): stretches curves, bodies and blocks; OPO objects are skipped (a wall with a Stretch does nothing silently). Locked objects not checked. Open.
+  - ProjectToCPlane, Smooth, ArrayCrv, Offset, Fillet corners, Close, Insert and Remove knots, Boolean difference, Loft, Revolve: curve and surface commands. A wall or door is silently skipped or refused by their own rules; locked objects are not checked. Not read one by one. Open.
+  - Slab: rebuilds its own slab, as its own command.

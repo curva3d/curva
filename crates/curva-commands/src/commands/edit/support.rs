@@ -73,6 +73,16 @@ pub(crate) fn deform_all(
     done: &'static str,
 ) -> Result<Made, Message> {
     let mut made = Made::default();
+    // Hidden objects and those on locked layers never move; they are counted as left.
+    let (kept, locked) = movable(cx.doc, ids);
+    let ids = kept.as_slice();
+    let architecture = cx
+        .doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| ids.contains(&o.id) && matches!(o.shape, Shape::Opo(_)))
+        .count();
     for object in cx
         .doc
         .state()
@@ -92,7 +102,15 @@ pub(crate) fn deform_all(
         };
         made.replace.push((object.id, shape));
     }
-    made.message = Some(Message::with(done, vec![made.replace.len().to_string()]));
+    let left = locked + architecture;
+    made.message = Some(if left > 0 {
+        Message::with(
+            "done.deform_left",
+            vec![made.replace.len().to_string(), left.to_string()],
+        )
+    } else {
+        Message::with(done, vec![made.replace.len().to_string()])
+    });
     Ok(made)
 }
 
