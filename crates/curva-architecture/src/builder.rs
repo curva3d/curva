@@ -99,8 +99,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     }
     UNJOINED_NOW.with(|now| now.borrow_mut().clear());
     let mut walls = BTreeSet::new();
-    let mut floors = Vec::new();
-    let mut furniture = Vec::new();
+    let (mut floors, mut furniture) = (Vec::new(), Vec::new());
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
             continue;
