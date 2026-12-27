@@ -26,7 +26,11 @@ pub fn cuts_of(object: &OpoObject) -> Vec<Vec<Point>> {
 /// # Errors
 /// A kernel error when a cut or a difference cannot be made.
 pub fn apply(mut bodies: Vec<Body>, cuts: &[Vec<Point>]) -> Result<Vec<Body>, KernelError> {
-    for cut in cuts {
+    // A cut keeps its place in plan, so each corner is lifted onto the roof as it now stands: a roof whose
+    // slope or outline changed after the cut was made still has the cut where it was drawn. The lifts come
+    // from the solids before any cut, so one cut does not hide another's corners.
+    let lifted: Vec<Vec<Point>> = cuts.iter().map(|cut| relift(&bodies, cut)).collect();
+    for cut in &lifted {
         let Some(centre) = centroid(cut) else {
             continue;
         };
@@ -68,6 +72,16 @@ pub fn roof_bodies(object: &OpoObject, unit: f64) -> Result<Vec<Body>, String> {
 }
 
 /// The middle of an outline's corners.
+/// The cut's corners lifted onto the roof's surface above each of their plan positions. A corner with no
+/// roof above it keeps the height it was drawn at, so such a cut is applied where it was.
+fn relift(bodies: &[Body], cut: &[Point]) -> Vec<Point> {
+    let lifted: Option<Vec<Point>> = cut
+        .iter()
+        .map(|p| slope_under(bodies, *p).map(|(_, on)| on))
+        .collect();
+    lifted.unwrap_or_else(|| cut.to_vec())
+}
+
 fn centroid(points: &[Point]) -> Option<Point> {
     if points.is_empty() {
         return None;
