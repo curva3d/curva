@@ -5,7 +5,7 @@ use crate::{Answer, Command, Kind, Message, Request, Step, ViewName, ViewRequest
 use curva_document::Document;
 
 /// The words the view question offers.
-const VIEW_WORDS: [&str; 3] = ["Plan", "Top", "3D"];
+const VIEW_WORDS: [&str; 2] = ["Top", "3D"];
 
 /// Where the command is in its questions.
 #[derive(Clone, Copy, Default)]
@@ -87,10 +87,10 @@ fn view_step() -> Step {
 }
 
 /// Makes the level the current one and turns the last-used viewport into the chosen view.
-/// Plan and Top both use the top view: its plan is cut at the current level's cut height.
+/// Top is the plain view from above. Plan is left out until main has a floor-plan view request.
 fn show(doc: &mut Document, level: u64, word: &str) -> Step {
     let view = match word {
-        "Plan" | "Top" => ViewName::Top,
+        "Top" => ViewName::Top,
         "3D" => ViewName::Perspective,
         _ => return unexpected(),
     };
