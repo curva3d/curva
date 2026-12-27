@@ -297,9 +297,10 @@ mod tests {
         let mut doc = Document::default();
         doc.set_unit(Unit::Millimetres, false);
         let column = doc.add_opo(crate::opo::OpoObject::new("IfcColumn"));
+        let cover = doc.add_opo(crate::opo::OpoObject::new("IfcColumn"));
         doc.edit_opo(column, |o| {
             o.cover = Some(crate::opo::Cover {
-                object: 99,
+                object: cover,
                 extension: 50.0,
             });
         });

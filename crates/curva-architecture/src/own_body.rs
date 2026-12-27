@@ -73,10 +73,12 @@ fn loop_curve(
     let (bx, by) = (base[0] / unit_mm, base[1] / unit_mm);
     let offset = add(origin, add(scale(u, -bx), scale(v, -by)));
     let row = |p: Point, w: f64| [p[0], p[1], p[2], w];
+    // The third row is the frame's normal, so the map is a similarity in space and a circle or
+    // an arc stays one. The ring lies in z = 0, so the normal adds nothing to its points.
     let map = [
         row(scale(u, 1.0 / unit_mm), 0.0),
         row(scale(v, 1.0 / unit_mm), 0.0),
-        row([0.0; 3], 0.0),
+        row(scale(cross(u, v), 1.0 / unit_mm), 0.0),
         row(offset, 1.0),
     ];
     ring.curve().mapped_affine_keeping_kind(map).map_err(failed)
@@ -145,7 +147,13 @@ pub fn solids_with(
     let v = add(scale(u0, -s), scale(v0, c));
     let anchor = anchor(profile, values);
     // The ends are lengthened first: the extrusion starts the extension before the first point.
-    let [extend_start, extend_end] = extensions(values, unit_mm);
+    // An end with a cut is also lengthened by the profile's reach, so that a mitre's plane, which
+    // passes through the point, still meets the whole section, out to its corner.
+    let cut = end_cuts(values);
+    let reach = profile_reach(profile, unit_mm);
+    let [base_start, base_end] = extensions(values, unit_mm);
+    let extend_start = base_start + cut_reach(cut[0], axis, reach);
+    let extend_end = base_end + cut_reach(cut[1], axis, reach);
     let start = add(points[0], scale(axis, -extend_start));
     let length = length + extend_start + extend_end;
     let mut loops = vec![loop_curve(
@@ -158,8 +166,31 @@ pub fn solids_with(
         loops.push(loop_curve(hole, anchor, (u, v, start), unit_mm)?);
     }
     let body = Body::extruded(&loops, axis, length, true).map_err(failed)?;
-    let body = trim_ends(body, end_cuts(values), points)?;
+    let body = trim_ends(body, cut, points)?;
     Ok(vec![body])
+}
+
+/// How far past its end a plane cut with `normal` must reach for the section to meet the plane
+/// out to the profile's reach: the plane rises by `reach · tan` along the axis. A plane that holds
+/// the axis, or no cut, needs none.
+fn cut_reach(normal: Option<Point>, axis: Point, reach: f64) -> f64 {
+    let Some(n) = normal.and_then(unit) else {
+        return 0.0;
+    };
+    let along = dot(n, axis).abs();
+    if along < 1e-9 {
+        return 0.0;
+    }
+    let across = (1.0 - along * along).max(0.0).sqrt();
+    reach * across / along
+}
+
+/// The diagonal of the profile's box, in the model's unit: no point of the section is further
+/// from its anchor than this.
+fn profile_reach(profile: &OwnProfile, unit_mm: f64) -> f64 {
+    profile.outline.bounds().map_or(0.0, |(low, high)| {
+        (high[0] - low[0]).hypot(high[1] - low[1]) / unit_mm
+    })
 }
 
 /// How far each end is lengthened, in the model's unit: `start_extension` and `end_extension` are

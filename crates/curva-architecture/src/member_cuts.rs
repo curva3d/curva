@@ -725,16 +725,7 @@ mod joint_rule_tests {
         let a = beam(&mut doc, [0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]);
         let b = beam(&mut doc, [1000.0, 0.0, 0.0], [1000.0, -1000.0, 0.0]);
         mitre_join(&mut doc, a, 1, b, 0);
-        let before = cut_at(&doc, a, 1).expect("a mitre at a's end");
-        // Move b's far end: its direction changes, so the mitre on a changes with it.
-        doc.edit_opo(b, |o| {
-            o.inputs.insert(
-                PATH.into(),
-                vec![[1000.0, 0.0, 0.0], [1000.0, -3000.0, 0.0]],
-            );
-        });
-        let moved = {
-            let grid = BeamGrid::of(&doc);
+        let joint_end = |doc: &Document| {
             let path = doc
                 .opo_object(a)
                 .and_then(|o| o.inputs.get(PATH))
@@ -743,8 +734,17 @@ mod joint_rule_tests {
                 .opo_object(a)
                 .map(|o| joints_of(&o.values))
                 .expect("a beam");
-            cuts_in(&grid, Some(a), &[path[0], path[1]], &joints)[1]
+            cuts_in(&BeamGrid::of(doc), Some(a), &[path[0], path[1]], &joints)[1]
         };
+        let before = joint_end(&doc).expect("a mitre at a's end");
+        // Move b's far end: its direction changes, so the mitre on a changes with it.
+        doc.edit_opo(b, |o| {
+            o.inputs.insert(
+                PATH.into(),
+                vec![[1000.0, 0.0, 0.0], [2000.0, -2000.0, 0.0]],
+            );
+        });
+        let moved = joint_end(&doc);
         assert!(moved.is_some());
         assert_ne!(moved, Some(before), "the joint follows the moved partner");
     }

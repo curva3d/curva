@@ -83,13 +83,30 @@ fn beamcut_cuts_the_start_square_and_refuses_a_column() {
     );
 }
 
+/// JoinBeams on two beams picked one after the other: each is selected, then Enter takes it, and
+/// the default options are accepted.
+fn join_picked(doc: &mut Document, first: u64, second: u64) {
+    let mut processor = crate::Processor::default();
+    processor.submit(doc, "joinbeams");
+    doc.select(&[first]);
+    processor.submit(doc, "");
+    doc.select(&[second]);
+    processor.submit(doc, "");
+    for _ in 0..3 {
+        if !processor.is_running() {
+            break;
+        }
+        processor.submit(doc, "");
+    }
+}
+
 #[test]
 fn joinbeams_joins_two_beams_that_meet_and_refuses_two_that_do_not() {
     let mut doc = Document::default();
     let a = beam_between(&mut doc, "0,0", "6000,0");
     let b = beam_between(&mut doc, "6000,0", "6000,-6000");
     doc.select(&[a, b]);
-    run(&mut doc, &["joinbeams", "", ""]);
+    join_picked(&mut doc, a, b);
     let joint = object(&doc, a)
         .values
         .get("joint_end")
@@ -100,8 +117,7 @@ fn joinbeams_joins_two_beams_that_meet_and_refuses_two_that_do_not() {
 
     // Two beams whose ends are 3 m apart do not meet: no joint is recorded on either.
     let far = beam_between(&mut doc, "0,3000", "6000,3000");
-    doc.select(&[a, far]);
-    run(&mut doc, &["joinbeams", "", ""]);
+    join_picked(&mut doc, a, far);
     assert!(!object(&doc, far).values.contains_key("joint_start"));
     assert!(!object(&doc, far).values.contains_key("joint_end"));
 }

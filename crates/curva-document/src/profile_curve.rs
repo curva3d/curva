@@ -69,10 +69,17 @@ impl ProfileCurve {
     /// for the box. A curve that cannot be drawn gives no points.
     #[must_use]
     pub fn ring(&self) -> Vec<[f64; 2]> {
-        self.0
+        let mut points: Vec<[f64; 2]> = self
+            .0
             .sample()
             .map(|pts| pts.iter().map(|p| [p[0], p[1]]).collect())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // A closed loop is given once per corner: the point that closes it is not repeated.
+        let closed = self.closed().unwrap_or(false);
+        if closed && points.len() > 1 && points.first() == points.last() {
+            points.pop();
+        }
+        points
     }
 
     /// The area the loop encloses, in square millimetres. Circles are exact; other curves follow
