@@ -274,8 +274,12 @@ mod tests {
                 let volume = mesh.volume().expect("a closed body");
                 assert!(volume > 0.0, "{class}: its faces point out ({volume})");
                 if class == "IFCWALL" {
-                    // Written as a whole box: its openings are separate elements, as IFC does.
-                    assert!((volume - 5000.0 * 230.0 * 3000.0).abs() < 1.0, "{volume}");
+                    // The box less the door (900 x 230 x 2100) and the window (1200 x 230 x 1350).
+                    let cut = 900.0 * 230.0 * 2100.0 + 1200.0 * 230.0 * 1350.0;
+                    assert!(
+                        (volume - (5000.0 * 230.0 * 3000.0 - cut)).abs() < 1.0,
+                        "{volume}"
+                    );
                 }
             }
         }

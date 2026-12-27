@@ -16,6 +16,7 @@ pub mod import;
 mod layers;
 pub mod levels;
 pub mod model;
+mod openings;
 pub mod place;
 mod profile;
 mod psets;

@@ -6,7 +6,8 @@
 use crate::attributes::{colours_of, properties_of};
 use crate::body::{self, Item, item_ids_of};
 use crate::levels::{storey_of_products, storeys};
-use crate::model::{Frame, Lookup, PRODUCTS, length_unit_metres, product_frame};
+use crate::model::{Frame, Lookup, PRODUCTS, length_unit_metres, placement, product_frame};
+use crate::openings::{self, Block};
 use crate::place;
 use crate::read::{Entity, File, Value};
 use std::collections::BTreeMap;
@@ -57,10 +58,10 @@ pub struct Products {
 /// When the file declares no length unit, so its size cannot be known.
 pub fn products(file: &File) -> Result<Products, String> {
     let metres = length_unit_metres(file).ok_or("the file declares no length unit")?;
-    let to_mm = metres * 1000.0;
     let lookup = Lookup::new(file);
     let names: BTreeMap<u32, String> = storeys(file).into_iter().map(|s| (s.id, s.name)).collect();
     let storey_of = storey_of_products(file);
+    let voids = openings_of(file);
     let colours = colours_of(file);
     let props = properties_of(file);
     let mut out = Products::default();
@@ -82,7 +83,8 @@ pub fn products(file: &File) -> Result<Products, String> {
                 continue;
             }
         };
-        let (points, triangles, unread) = bodies(&lookup, entity, &frame);
+        let openings = voids.get(&entity.id).cloned().unwrap_or_default();
+        let (points, triangles, unread) = bodies(&lookup, entity, &frame, &openings);
         // A product with any part unread is left out whole: a wall drawn with a third of its body
         // would come in the wrong size without a word about it.
         if let Some(reason) = unread.first() {
@@ -117,6 +119,13 @@ pub fn products(file: &File) -> Result<Products, String> {
         };
         found.push((item, frame.origin));
     }
+    settle(found, &mut out, metres);
+    Ok(out)
+}
+
+/// Moves the products near the origin if the file is far off, and turns them into millimetres.
+fn settle(found: Vec<(Imported, Point)>, out: &mut Products, metres: f64) {
+    let to_mm = metres * 1000.0;
     let origins: Vec<Point> = found.iter().map(|(_, origin)| *origin).collect();
     let shift = place::shift_for(&origins, place::FAR_METRES / metres);
     for (mut item, _) in found {
@@ -134,7 +143,6 @@ pub fn products(file: &File) -> Result<Products, String> {
         out.imported.push(item);
     }
     out.shift_mm = shift.map(|s| s.map(|c| c * to_mm));
-    Ok(out)
 }
 
 /// Every representation item of a product, as one mesh in model units in the root frame, and the
@@ -143,12 +151,13 @@ fn bodies(
     lookup: &Lookup,
     entity: &Entity,
     frame: &Frame,
+    openings: &[u32],
 ) -> (Vec<[f64; 3]>, Vec<[u32; 3]>, Vec<String>) {
     let mut points = Vec::new();
     let mut triangles = Vec::new();
     let mut unread = Vec::new();
     for (kind, read) in body::items_of(lookup, entity) {
-        match read.and_then(|item| mesh_of(&item, frame)) {
+        match read.and_then(|item| mesh_of_cut(lookup, &item, frame, openings)) {
             Ok((p, t)) => {
                 let base = u32::try_from(points.len()).unwrap_or(u32::MAX);
                 points.extend(p);
@@ -161,6 +170,103 @@ fn bodies(
         }
     }
     (points, triangles, unread)
+}
+
+/// Each product's openings, from the relations that void it.
+fn openings_of(file: &File) -> BTreeMap<u32, Vec<u32>> {
+    let mut out: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for rel in file
+        .entities
+        .iter()
+        .filter(|e| e.kind == "IFCRELVOIDSELEMENT")
+    {
+        if let (Some(Value::Ref(host)), Some(Value::Ref(opening))) =
+            (rel.args.get(4), rel.args.get(5))
+        {
+            out.entry(*host).or_default().push(*opening);
+        }
+    }
+    out
+}
+
+/// One item as a mesh in the root frame, with the openings of its product taken out of it. Only a
+/// rectangular extrusion swept along its own z can have openings cut; anything else is refused.
+fn mesh_of_cut(
+    lookup: &Lookup,
+    item: &Item,
+    product: &Frame,
+    openings: &[u32],
+) -> Result<Mesh, String> {
+    if openings.is_empty() {
+        return mesh_of(item, product);
+    }
+    let Item::Extrusion {
+        position,
+        direction,
+        depth,
+        outline,
+    } = item
+    else {
+        return Err(
+            "an opening in a body that is not a rectangle extrusion is not cut yet".to_owned(),
+        );
+    };
+    if *direction != [0.0, 0.0, 1.0] {
+        return Err(
+            "an opening in an extrusion not swept along its own z is not cut yet".to_owned(),
+        );
+    }
+    let local = position.within(product);
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for p in outline {
+        for i in 0..2 {
+            lo[i] = lo[i].min(p[i]);
+            hi[i] = hi[i].max(p[i]);
+        }
+    }
+    if outline.len() != 4
+        || outline
+            .iter()
+            .any(|p| (0..2).any(|i| p[i] != lo[i] && p[i] != hi[i]))
+    {
+        return Err("an opening in a profile that is not a rectangle is not cut yet".to_owned());
+    }
+    let whole = Block {
+        lo: [lo[0], lo[1], 0.0],
+        hi: [hi[0], hi[1], *depth],
+    };
+    let holes = openings
+        .iter()
+        .map(|opening| opening_box(lookup, *opening, &local))
+        .collect::<Result<Vec<Block>, String>>()?;
+    let mut points = Vec::new();
+    let mut triangles = Vec::new();
+    for piece in openings::subtract(whole, &holes) {
+        let (p, t) = openings::block_mesh(&local, piece);
+        let base = u32::try_from(points.len()).unwrap_or(u32::MAX);
+        points.extend(p);
+        triangles.extend(
+            t.into_iter()
+                .map(|[a, b, c]| [a + base, b + base, c + base]),
+        );
+    }
+    Ok((points, triangles))
+}
+
+/// The box an opening takes out of a wall, in the wall's frame.
+fn opening_box(lookup: &Lookup, opening: u32, wall: &Frame) -> Result<Block, String> {
+    let entity = lookup.get(opening)?;
+    // Not product_frame: that leaves openings out, and this reads one.
+    let frame = match entity.args.get(5) {
+        Some(Value::Ref(p)) => placement(lookup, *p, 0)?,
+        _ => return Err("an opening has no placement".to_owned()),
+    };
+    let mut points = Vec::new();
+    for (_, read) in body::items_of(lookup, entity) {
+        let (p, _) = read.and_then(|item| mesh_of(&item, &frame))?;
+        points.extend(p);
+    }
+    openings::box_in(wall, &points)
 }
 
 /// Points and triangles of indices into them.
@@ -227,24 +333,12 @@ fn prism(
         tris.push([index(0)?, index(i + 1)?, index(i)?]);
         tris.push([index(n)?, index(n + i)?, index(n + i + 1)?]);
     }
-    if signed_volume(&points, &tris) < 0.0 {
+    if openings::signed_volume(&points, &tris) < 0.0 {
         for t in &mut tris {
             t.swap(1, 2);
         }
     }
     Ok((points, tris))
-}
-
-/// The volume a closed mesh encloses, positive when its faces point out.
-fn signed_volume(points: &[[f64; 3]], tris: &[[u32; 3]]) -> f64 {
-    tris.iter()
-        .map(|t| {
-            let [a, b, c] = t.map(|i| points[i as usize]);
-            a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
-                + a[2] * (b[0] * c[1] - b[1] * c[0])
-        })
-        .sum::<f64>()
-        / 6.0
 }
 
 /// Whether a closed outline turns one way at every corner.
@@ -344,7 +438,7 @@ ENDSEC;\nEND-ISO-10303-21;\n";
         let found = products(&file).expect("products");
         let wall = &found.imported[0];
         // 2000 long, 230 thick, 2700 high, in millimetres.
-        let volume = super::signed_volume(&wall.points, &wall.triangles);
+        let volume = openings::signed_volume(&wall.points, &wall.triangles);
         assert!((volume - 2000.0 * 230.0 * 2700.0).abs() < 1.0, "{volume}");
     }
 
