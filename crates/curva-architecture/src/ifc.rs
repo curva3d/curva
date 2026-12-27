@@ -103,7 +103,12 @@ fn building_with_skips(
             footprint,
             faces,
             layers: wall_layers(values),
-            load_bearing: values.get("load_bearing").and_then(Value::as_bool),
+            load_bearing: Some(
+                values
+                    .get("load_bearing")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+            ),
             layer_offset: layer_offset(values, thickness),
         });
     }
@@ -871,6 +876,26 @@ mod tests {
             let _ = swing; // the swing does not reach the operation
             assert_eq!(hinge_left(hinge), expected, "hinge {hinge}, swing {swing}");
         }
+    }
+
+    #[test]
+    fn a_wall_that_is_not_load_bearing_says_so_in_the_file() {
+        let runs = vec![(
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+            settings(),
+            Map::new(),
+        )];
+        let b = building(
+            "Load",
+            "Ground floor",
+            "2026-12-27T00:00:00",
+            &runs,
+            &[],
+            Detail::default(),
+        )
+        .expect("the wall builds");
+        let text = curva_ifc::reference_view(&b);
+        assert!(text.contains("'LoadBearing',$,IFCBOOLEAN(.F.),$"), "{text}");
     }
 
     #[test]
