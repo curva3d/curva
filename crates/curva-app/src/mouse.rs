@@ -492,6 +492,19 @@ impl Curva {
             return;
         }
         let gestures = self.panes[pane].gestures.take(&events, on_viewport);
+        self.route_viewport_gestures(ui, pane, response, size, gestures);
+    }
+
+    /// Sends the presses and drags the viewport took to the command asking for a position, or else to
+    /// the selection and picks.
+    fn route_viewport_gestures(
+        &mut self,
+        ui: &egui::Ui,
+        pane: usize,
+        response: &egui::Response,
+        size: [f64; 2],
+        gestures: Vec<(egui::Pos2, egui::Pos2)>,
+    ) {
         // The keys held when the press began, not when the frame ends (#686).
         let keys = if gestures.is_empty() {
             ui.input(|input| input.modifiers)
