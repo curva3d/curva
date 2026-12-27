@@ -678,7 +678,7 @@ pub(crate) fn set_wall_base_offset(doc: &mut Document, id: u64, mm: f64) -> bool
     if !mm.is_finite() {
         return false;
     }
-    doc.edit_opo(id, |wall| {
+    doc.change_opo_by_user(id, |wall| {
         wall.values
             .insert("base_offset".to_owned(), json!(mm / 1000.0));
     });

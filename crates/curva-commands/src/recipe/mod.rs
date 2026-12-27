@@ -199,6 +199,18 @@ pub fn point_run(
     next: &'static str,
     enough: usize,
 ) -> Vec<StepDef> {
+    point_run_with(cx, first, next, next, enough)
+}
+
+/// As [`point_run`], with `more` as the prompt of the step that Enter can end, once `enough` corners
+/// are in: that prompt says so.
+pub fn point_run_with(
+    cx: &Context<'_>,
+    first: &'static str,
+    next: &'static str,
+    more: &'static str,
+    enough: usize,
+) -> Vec<StepDef> {
     let points: Vec<Point> = cx.values.iter().filter_map(Value::point).collect();
     let mut steps: Vec<StepDef> = cx
         .values
@@ -209,7 +221,13 @@ pub fn point_run(
     if cx.values.last() == Some(&Value::Empty) {
         return steps;
     }
-    let mut step = StepDef::point(if points.is_empty() { first } else { next });
+    let mut step = StepDef::point(if points.is_empty() {
+        first
+    } else if points.len() >= enough {
+        more
+    } else {
+        next
+    });
     if let Some(last) = points.last() {
         step = step.from(*last);
     }
