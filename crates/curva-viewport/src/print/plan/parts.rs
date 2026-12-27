@@ -96,9 +96,9 @@ pub enum Band {
     Over,
 }
 
-/// The band of a plan's curves at `cut`, from their lowest and highest sampled points. A plan with
-/// no points lies across, as before.
-pub fn band_of<'a>(curves: impl Iterator<Item = &'a Curve>, cut: f64) -> Band {
+/// The lowest and highest sampled heights of a plan's curves; with no points, an empty range
+/// (low above high).
+pub(super) fn extent_of<'a>(curves: impl Iterator<Item = &'a Curve>) -> (f64, f64) {
     let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
     for curve in curves {
         let Ok(points) = curve.divided(8) else {
@@ -109,6 +109,13 @@ pub fn band_of<'a>(curves: impl Iterator<Item = &'a Curve>, cut: f64) -> Band {
             high = high.max(point[2]);
         }
     }
+    (low, high)
+}
+
+/// The band of a plan's curves at `cut`, from their lowest and highest sampled points. A plan with
+/// no points lies across, as before.
+pub fn band_of<'a>(curves: impl Iterator<Item = &'a Curve>, cut: f64) -> Band {
+    let (low, high) = extent_of(curves);
     if low > high {
         Band::Across
     } else if high <= cut {
@@ -138,17 +145,43 @@ pub fn shown_level(levels: &curva_document::levels::Levels, cut: f64) -> Option<
         .map(|level| level.id)
 }
 
+/// The storey an object stands in: its level's floor, and the next level's floor above it, where
+/// known. What hangs in this storey shows above the cut; what lies in the storey above does not.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Storey {
+    pub(super) floor: Option<f64>,
+    pub(super) ceiling: Option<f64>,
+}
+
+pub(super) fn storey_of(state: &State, level: Option<u64>) -> Storey {
+    let Some(id) = level else {
+        return Storey::default();
+    };
+    Storey {
+        floor: state.levels.get(id).map(|level| level.elevation),
+        ceiling: state.levels.above(id).map(|level| level.elevation),
+    }
+}
+
 /// Sorts an object's placed plan lines into lines, lines below the cut and lines above it. Wholly
 /// above the cut, all are above; wholly under it, all below; across it, each is by its role. `None`
-/// for a projection wholly above the cut, which is never shown there.
+/// for a projection wholly above the cut, which is never shown there. Within its storey, what lies
+/// wholly above the storey's ceiling, or wholly under its floor, is left out.
 fn sort_by_band(
     placed: Vec<(PlanRole, Curve)>,
     cut: Option<f64>,
     projection: bool,
+    storey: Storey,
 ) -> Option<(Vec<Curve>, Vec<Curve>, Vec<Curve>)> {
     let band = cut.map(|cut| band_of(placed.iter().map(|(_, curve)| curve), cut));
     if band == Some(Band::Over) && projection {
         return None;
+    }
+    let (low, high) = extent_of(placed.iter().map(|(_, curve)| curve));
+    if storey.ceiling.is_some_and(|ceiling| low >= ceiling)
+        || storey.floor.is_some_and(|floor| high <= floor)
+    {
+        return Some((Vec::new(), Vec::new(), Vec::new()));
     }
     let (mut lines, mut below, mut above): (Vec<Curve>, Vec<Curve>, Vec<Curve>) =
         (Vec::new(), Vec::new(), Vec::new());
@@ -209,7 +242,8 @@ pub(super) fn parts_of(
         .filter(|line| line.level == Level::Medium)
         .filter_map(|line| Some((line.role, place(&line.curve)?)))
         .collect();
-    let (lines, below, above) = sort_by_band(placed, cut, object_projection(object))?;
+    let storey = storey_of(state, object_level);
+    let (lines, below, above) = sort_by_band(placed, cut, object_projection(object), storey)?;
     let above_choice = above_choice_of(object);
     let texts: Vec<Text> = set
         .texts
@@ -460,7 +494,7 @@ mod height_tests {
 
 #[cfg(test)]
 mod band_sort_tests {
-    use super::{Band, PlanRole, band_of, sort_by_band};
+    use super::{Band, PlanRole, Storey, band_of, sort_by_band};
     use curva_kernel::Curve;
 
     fn at(low: f64, high: f64, role: PlanRole) -> (PlanRole, Curve) {
@@ -476,7 +510,8 @@ mod band_sort_tests {
     #[test]
     fn a_beam_wholly_above_is_above_even_when_its_lines_are_projected() {
         let beam = vec![at(2700.0, 2900.0, PlanRole::Projected)];
-        let (lines, below, above) = sort_by_band(beam, Some(1200.0), false).unwrap();
+        let (lines, below, above) =
+            sort_by_band(beam, Some(1200.0), false, Storey::default()).unwrap();
         assert!(lines.is_empty() && below.is_empty());
         assert_eq!(above.len(), 1);
     }
@@ -487,7 +522,8 @@ mod band_sort_tests {
             at(0.0, 900.0, PlanRole::Cut),
             at(0.0, 800.0, PlanRole::Hidden),
         ];
-        let (lines, below, above) = sort_by_band(sofa, Some(1200.0), false).unwrap();
+        let (lines, below, above) =
+            sort_by_band(sofa, Some(1200.0), false, Storey::default()).unwrap();
         assert!(lines.is_empty() && above.is_empty());
         assert_eq!(below.len(), 2);
     }
@@ -495,13 +531,13 @@ mod band_sort_tests {
     #[test]
     fn a_projection_wholly_above_the_cut_is_not_shown() {
         let beam = vec![at(2700.0, 2900.0, PlanRole::Hidden)];
-        assert!(sort_by_band(beam, Some(1200.0), true).is_none());
+        assert!(sort_by_band(beam, Some(1200.0), true, Storey::default()).is_none());
     }
 
     #[test]
     fn a_projection_across_the_cut_is_shown_by_role() {
         let column = vec![at(0.0, 3000.0, PlanRole::Projected)];
-        let (_, below, _) = sort_by_band(column, Some(1200.0), true).unwrap();
+        let (_, below, _) = sort_by_band(column, Some(1200.0), true, Storey::default()).unwrap();
         assert_eq!(below.len(), 1);
         assert_eq!(
             band_of(
@@ -510,5 +546,35 @@ mod band_sort_tests {
             ),
             Band::Across
         );
+    }
+
+    /// Two storeys: level 0 from 0 to 3000, level 1 from 3000 up.
+    const GROUND: Storey = Storey {
+        floor: Some(0.0),
+        ceiling: Some(3000.0),
+    };
+
+    #[test]
+    fn a_beam_in_this_storey_is_above_the_cut_but_the_storey_above_is_left_out() {
+        let beam = vec![at(2700.0, 2900.0, PlanRole::Projected)];
+        let (_, _, above) = sort_by_band(beam, Some(1200.0), false, GROUND).unwrap();
+        assert_eq!(above.len(), 1);
+        let slab_above = vec![at(3000.0, 3200.0, PlanRole::Projected)];
+        let (lines, below, above) = sort_by_band(slab_above, Some(1200.0), false, GROUND).unwrap();
+        assert!(lines.is_empty() && below.is_empty() && above.is_empty());
+    }
+
+    #[test]
+    fn the_storey_below_is_left_out_of_below() {
+        let under_floor = vec![at(-300.0, -100.0, PlanRole::Projected)];
+        let (lines, below, above) = sort_by_band(under_floor, Some(1200.0), false, GROUND).unwrap();
+        assert!(lines.is_empty() && below.is_empty() && above.is_empty());
+    }
+
+    #[test]
+    fn with_no_level_everything_is_taken() {
+        let beam = vec![at(3000.0, 3200.0, PlanRole::Hidden)];
+        let (_, _, above) = sort_by_band(beam, Some(1200.0), false, Storey::default()).unwrap();
+        assert_eq!(above.len(), 1);
     }
 }
