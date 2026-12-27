@@ -118,7 +118,10 @@ pub(super) fn detail_marks(
         frame: placing.frame,
         cuts: &cuts,
     };
-    if let (true, Some(style)) = (plan::is_plan(&cuts), cut_style.or_else(CutStyle::plan_default)) {
+    if let (true, Some(style)) = (
+        plan::is_plan(&cuts),
+        cut_style.or_else(CutStyle::plan_default),
+    ) {
         let cut = cuts.first().map_or(0.0, |cut| cut.origin[2]);
         marks.extend(plan_overhead(
             state,
@@ -439,7 +442,6 @@ struct PlanLook<'a> {
 }
 
 pub use cut_style::CutStyle;
-
 
 /// The plane a plan is cut at: its highest plane, which keeps what lies below it.
 fn plan_cut(cuts: &[PlaneCut]) -> f64 {

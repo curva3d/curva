@@ -4,8 +4,8 @@
 //! (up to and including the next level's slab), so a tall building does not pile up lines. On the top
 //! level there is no limit, and the roof shows. Outlines only: no hatch and no fill.
 
-use super::*;
 use super::cut_style::CutStyle;
+use super::*;
 use curva_document::style::Above;
 
 /// The dash and gap lengths of an overhead line, in millimetres of paper.
@@ -160,9 +160,18 @@ mod tests {
     /// An object shows overhead only when its lowest point is above the cut and below the storey top.
     #[test]
     fn an_object_shows_overhead_within_the_storey_above_the_cut() {
-        assert!(in_storey(3000.0, 1000.0, Some(6000.0)), "the next level's slab");
-        assert!(!in_storey(6000.0, 1000.0, Some(6000.0)), "one storey higher");
+        assert!(
+            in_storey(3000.0, 1000.0, Some(6000.0)),
+            "the next level's slab"
+        );
+        assert!(
+            !in_storey(6000.0, 1000.0, Some(6000.0)),
+            "one storey higher"
+        );
         assert!(!in_storey(500.0, 1000.0, Some(6000.0)), "below the cut");
-        assert!(in_storey(9000.0, 1000.0, None), "the top level has no limit");
+        assert!(
+            in_storey(9000.0, 1000.0, None),
+            "the top level has no limit"
+        );
     }
 }

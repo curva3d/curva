@@ -302,10 +302,26 @@ mod tests {
         let camera = Camera::default();
         let above = camera.project([15.0, 0.0, 35.0], SIZE).unwrap();
         let below = camera.project([-10.0, 0.0, 10.0], SIZE).unwrap();
-        assert!(outlines.pick_point(&camera, above, SIZE, 6.0).is_some(), "no cut: picked");
+        assert!(
+            outlines.pick_point(&camera, above, SIZE, 6.0).is_some(),
+            "no cut: picked"
+        );
         outlines.set_cut(&[[0.0, 0.0, 1.0, -20.0]]);
-        assert_eq!(outlines.pick_point(&camera, above, SIZE, 6.0), None, "cut away");
-        assert!(outlines.pick_point(&camera, below, SIZE, 6.0).is_some(), "kept below");
+        assert_eq!(
+            outlines.pick_point(&camera, above, SIZE, 6.0),
+            None,
+            "cut away"
+        );
+        assert!(
+            outlines.pick_point(&camera, below, SIZE, 6.0).is_some(),
+            "kept below"
+        );
+        // A click (pick_all) passes over the cut part too, as the pick does.
+        let id = outlines.pick_all(&camera, above, SIZE, 6.0);
+        assert!(
+            id.is_empty(),
+            "click over the cut part picks nothing: {id:?}"
+        );
     }
 
     #[test]

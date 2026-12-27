@@ -321,15 +321,20 @@ impl Outlines {
                 continue;
             }
             let (id, points) = &self.objects[index];
-            let projected: Vec<Option<[f64; 2]>> =
-                points.iter().map(|p| view.project(*p)).collect();
             let mut nearest = f64::INFINITY;
-            if let [Some(only)] = projected.as_slice() {
+            // What a cut takes away is not picked: only the kept part of each segment counts.
+            if let Some(only) = view
+                .project(points[0])
+                .filter(|_| points.len() == 1 && !cut_away(&self.cut, points[0]))
+            {
                 nearest = (only[0] - screen[0]).hypot(only[1] - screen[1]);
             }
-            for pair in projected.windows(2) {
-                if let [Some(a), Some(b)] = pair {
-                    nearest = nearest.min(to_segment(screen, *a, *b));
+            for pair in points.windows(2) {
+                let Some((a, b)) = kept_part(&self.cut, pair[0], pair[1]) else {
+                    continue;
+                };
+                if let (Some(a), Some(b)) = (view.project(a), view.project(b)) {
+                    nearest = nearest.min(to_segment(screen, a, b));
                 }
             }
             if nearest <= reach {
@@ -563,9 +568,8 @@ impl Outlines {
                 // approximation of the point the ray meets.
                 if !self.cut.is_empty() {
                     let w = barycentric(screen, a, b, c);
-                    let at: Point = std::array::from_fn(|i| {
-                        w[0] * p[i] + w[1] * q[i] + w[2] * r[i]
-                    });
+                    let at: Point =
+                        std::array::from_fn(|i| w[0] * p[i] + w[1] * q[i] + w[2] * r[i]);
                     if cut_away(&self.cut, at) {
                         continue;
                     }
@@ -785,7 +789,6 @@ pub fn cut_away(planes: &[[f32; 4]], point: Point) -> bool {
     })
 }
 
-
 /// The barycentric weights of `p` in the screen triangle `a`, `b`, `c` (they sum to one).
 fn barycentric(p: [f64; 2], a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> [f64; 3] {
     let denom = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
@@ -853,7 +856,10 @@ mod cut_away_tests {
     fn a_line_across_the_cut_keeps_its_visible_part() {
         let plane = [[0.0, 0.0, 1.0, -1200.0]];
         let (a, b) = super::kept_part(&plane, [0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]).unwrap();
-        assert!(a[2].abs() < 1e-9 && (b[2] - 1200.0).abs() < 1e-9, "{a:?} {b:?}");
+        assert!(
+            a[2].abs() < 1e-9 && (b[2] - 1200.0).abs() < 1e-9,
+            "{a:?} {b:?}"
+        );
         assert!(super::kept_part(&plane, [0.0, 0.0, 2000.0], [0.0, 0.0, 3000.0]).is_none());
     }
 }
