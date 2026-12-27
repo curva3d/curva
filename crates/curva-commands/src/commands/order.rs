@@ -423,6 +423,7 @@ pub(super) const ORDER: &[&str] = &[
     "ColumnExtend",
     "UnextendColumns",
     "BeamCut",
+    "JoinBeams",
     "BeamFromCurves",
     "RenumberMarks",
     "Door",

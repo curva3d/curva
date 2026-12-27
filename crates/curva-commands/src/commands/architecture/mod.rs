@@ -6,6 +6,7 @@ pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod beam_cut;
 pub(crate) mod column_extend;
+pub(crate) mod join_beams;
 pub(crate) mod member;
 pub(crate) mod profile_from_curve;
 pub(crate) mod renumber_marks;
@@ -20,6 +21,7 @@ pub(crate) use door::Door;
 pub(crate) use levels::Levels;
 pub(crate) use beam_cut::BeamCut;
 pub(crate) use column_extend::{ColumnExtend, UnextendColumns};
+pub(crate) use join_beams::JoinBeams;
 pub(crate) use member::{Beam, Column};
 pub(crate) use profile_from_curve::ProfileFromCurve;
 pub(crate) use renumber_marks::RenumberMarks;
@@ -40,6 +42,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("ColumnExtend", [], true, ColumnExtend),
     recipe!("UnextendColumns", [], true, UnextendColumns),
     recipe!("BeamCut", [], true, BeamCut),
+    recipe!("JoinBeams", [], true, JoinBeams),
     recipe!("BeamFromCurves", [], true, BeamFromCurves),
     listed!("RenumberMarks", [], false, false, RenumberMarks),
     recipe!("WallFromCurves", [], true, WallFromCurves),
