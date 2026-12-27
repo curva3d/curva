@@ -64,6 +64,7 @@ pub mod levels;
 pub mod measure;
 mod outline_join;
 pub mod rooms;
+pub mod templates;
 pub mod wall_faces;
 pub use measure::Measure;
 pub mod log_file;
