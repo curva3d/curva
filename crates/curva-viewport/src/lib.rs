@@ -291,6 +291,22 @@ mod tests {
         assert_eq!(outlines.pick_all(&camera, away, SIZE, 6.0), vec![surface]);
     }
 
+    /// A line that climbs through a level's cut is picked where it is kept, and not where the cut
+    /// takes it away: above the plane nothing is picked.
+    #[test]
+    fn a_pick_passes_over_what_a_cut_takes_away() {
+        let mut doc = Document::default();
+        doc.add(Curve::line([-20.0, 0.0, 0.0], [20.0, 0.0, 40.0]).unwrap());
+        let mut outlines = Outlines::of(doc.state());
+        let camera = Camera::default();
+        let above = camera.project([15.0, 0.0, 35.0], SIZE).unwrap();
+        let below = camera.project([-10.0, 0.0, 10.0], SIZE).unwrap();
+        assert!(outlines.pick_point(&camera, above, SIZE, 6.0).is_some(), "no cut: picked");
+        outlines.set_cut(&[[0.0, 0.0, 1.0, -20.0]]);
+        assert_eq!(outlines.pick_point(&camera, above, SIZE, 6.0), None, "cut away");
+        assert!(outlines.pick_point(&camera, below, SIZE, 6.0).is_some(), "kept below");
+    }
+
     #[test]
     fn a_pick_finds_the_exact_point_on_the_curve() {
         let (outlines, _, _) = scene();

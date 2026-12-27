@@ -104,10 +104,14 @@ impl Outlines {
         let mut best: Option<(f64, Point, Point)> = None;
         for (_, points) in self.selectable() {
             for pair in points.windows(2) {
-                if let (Some(a), Some(b)) = (view.project(pair[0]), view.project(pair[1])) {
+                // Only the visible part of a segment is picked: the part on the kept side.
+                let Some((p, q)) = kept_part(&self.cut, pair[0], pair[1]) else {
+                    continue;
+                };
+                if let (Some(a), Some(b)) = (view.project(p), view.project(q)) {
                     let distance = to_segment(screen, a, b);
                     if distance <= reach && best.is_none_or(|(held, ..)| distance < held) {
-                        best = Some((distance, pair[0], pair[1]));
+                        best = Some((distance, p, q));
                     }
                 }
             }
@@ -159,6 +163,12 @@ impl Outlines {
     /// Sets which kinds of object clicking and boxing may pick.
     pub fn set_filter(&mut self, filter: PickFilter) {
         self.filter = filter;
+    }
+
+    /// Sets the clipping planes of the pane being picked in, in these objects' positions; what
+    /// they cut away is passed over by picks and snaps, and the visible part of a line is picked.
+    pub fn set_cut(&mut self, planes: &[[f32; 4]]) {
+        self.cut = planes.to_vec();
     }
 
     /// The objects that can be picked: those not locked (or only locked ones, while
@@ -258,13 +268,20 @@ impl Outlines {
                 points.iter().map(|p| view.project(*p)).collect();
             if let [Some(only)] = projected.as_slice() {
                 let distance = (only[0] - screen[0]).hypot(only[1] - screen[1]);
-                if distance <= reach && best.is_none_or(|(d, _)| distance < d) {
+                if distance <= reach
+                    && !cut_away(&self.cut, points[0])
+                    && best.is_none_or(|(d, _)| distance < d)
+                {
                     best = Some((distance, *id));
                 }
             }
-            for pair in projected.windows(2) {
-                if let [Some(a), Some(b)] = pair {
-                    let distance = to_segment(screen, *a, *b);
+            for pair in points.windows(2) {
+                // Only the visible part of a segment is picked: the part on the kept side.
+                let Some((a, b)) = kept_part(&self.cut, pair[0], pair[1]) else {
+                    continue;
+                };
+                if let (Some(a), Some(b)) = (view.project(a), view.project(b)) {
+                    let distance = to_segment(screen, a, b);
                     if distance <= reach && best.is_none_or(|(d, _)| distance < d) {
                         best = Some((distance, *id));
                     }
@@ -540,6 +557,17 @@ impl Outlines {
                 if !inside_triangle(screen, a, b, c) {
                     continue;
                 }
+                // The point of the face under the pointer, as the screen weights it: a face cut
+                // away there is passed over, and the next face behind is taken.
+                if !self.cut.is_empty() {
+                    let w = barycentric(screen, a, b, c);
+                    let at: Point = std::array::from_fn(|i| {
+                        w[0] * p[i] + w[1] * q[i] + w[2] * r[i]
+                    });
+                    if cut_away(&self.cut, at) {
+                        continue;
+                    }
+                }
                 let depth = corners
                     .iter()
                     .map(|p| p[0] * forward[0] + p[1] * forward[1] + p[2] * forward[2])
@@ -755,6 +783,48 @@ pub fn cut_away(planes: &[[f32; 4]], point: Point) -> bool {
     })
 }
 
+
+/// The barycentric weights of `p` in the screen triangle `a`, `b`, `c` (they sum to one).
+fn barycentric(p: [f64; 2], a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> [f64; 3] {
+    let denom = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    if denom.abs() < f64::EPSILON {
+        return [1.0, 0.0, 0.0];
+    }
+    let w0 = ((b[1] - c[1]) * (p[0] - c[0]) + (c[0] - b[0]) * (p[1] - c[1])) / denom;
+    let w1 = ((c[1] - a[1]) * (p[0] - c[0]) + (a[0] - c[0]) * (p[1] - c[1])) / denom;
+    [w0, w1, 1.0 - w0 - w1]
+}
+
+/// The part of the segment from `a` to `b` on the kept side of every plane, as its two ends, or
+/// `None` where all of it is cut away. A plane cuts away where `n·p + d > 0`.
+#[must_use]
+pub fn kept_part(planes: &[[f32; 4]], a: Point, b: Point) -> Option<(Point, Point)> {
+    let (mut low, mut high) = (0.0_f64, 1.0_f64);
+    for plane in planes {
+        let [nx, ny, nz, d] = plane.map(f64::from);
+        let value = |p: Point| nx * p[0] + ny * p[1] + nz * p[2] + d;
+        let (fa, fb) = (value(a), value(b));
+        if fa <= 0.0 && fb <= 0.0 {
+            continue;
+        }
+        if fa > 0.0 && fb > 0.0 {
+            return None;
+        }
+        // Where the segment crosses the plane.
+        let t = fa / (fa - fb);
+        if fa > 0.0 {
+            low = low.max(t);
+        } else {
+            high = high.min(t);
+        }
+    }
+    if low > high {
+        return None;
+    }
+    let at = |t: f64| std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t);
+    Some((at(low), at(high)))
+}
+
 #[cfg(test)]
 mod cut_away_tests {
     use super::cut_away;
@@ -773,5 +843,15 @@ mod cut_away_tests {
     #[test]
     fn with_no_planes_nothing_is_cut_away() {
         assert!(!cut_away(&[], [0.0, 0.0, 1e9]));
+    }
+
+    /// A line from z = 0 to z = 3000 keeps only its part below the cut at 1200: its visible end
+    /// is at the cut, and a line wholly above is not picked at all.
+    #[test]
+    fn a_line_across_the_cut_keeps_its_visible_part() {
+        let plane = [[0.0, 0.0, 1.0, -1200.0]];
+        let (a, b) = super::kept_part(&plane, [0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]).unwrap();
+        assert!(a[2].abs() < 1e-9 && (b[2] - 1200.0).abs() < 1e-9, "{a:?} {b:?}");
+        assert!(super::kept_part(&plane, [0.0, 0.0, 2000.0], [0.0, 0.0, 3000.0]).is_none());
     }
 }

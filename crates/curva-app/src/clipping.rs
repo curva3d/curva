@@ -179,6 +179,15 @@ impl Curva {
         })
     }
 
+    /// The clipping planes the active pane's picks and snaps respect, in the model's own positions
+    /// (not measured from the drawing's origin): a level's plan's cut, so what is cut away is not picked.
+    pub(crate) fn pick_cut_planes(&self) -> Vec<[f32; 4]> {
+        self.level_plan_cut(ClipView::Viewport(self.active))
+            .map(|cut| plane_from(&cut, [0.0; 3]))
+            .into_iter()
+            .collect()
+    }
+
     /// The view being worked in: the detail entered on a sheet, else the active viewport.
     pub(crate) fn clip_view(&self) -> ClipView {
         match self.sheets.entered {
