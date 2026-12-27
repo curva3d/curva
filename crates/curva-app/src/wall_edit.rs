@@ -5,7 +5,7 @@
 
 use crate::*;
 use curva_architecture::builder;
-use curva_architecture::doors::is_opening;
+use curva_architecture::doors::{doors_not_fitting, is_opening};
 use curva_architecture::walls::{WALL_TYPE, move_corner};
 use curva_commands::DisplayMode;
 use curva_document::opo::PATH;
@@ -128,10 +128,27 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
     if let Some(owner) = drag.owner {
         return slab_edit::preview(doc, owner, drag.from, drag.to);
     }
-    let mut lines = Vec::new();
     let group = joined_walls(doc, drag.from);
-    let mut moved_paths: Vec<(u64, Vec<Point>)> = Vec::new();
-    for &wall in &group {
+    let moved_paths = moved_group_paths(doc, &group, drag.from, drag.to);
+    let lines: Vec<Curve> = moved_paths
+        .iter()
+        .filter_map(|(_, path)| Curve::polyline(path.clone(), false).ok())
+        .collect();
+    // The walls and their doors, built as the release will build them.
+    let bodies = builder::preview_moved(doc, &group, &moved_paths);
+    (lines, bodies)
+}
+
+/// Each of the walls `group` with a path, with its path as a drag of the corner `from` to `to`
+/// moves it, in the order of `group`.
+fn moved_group_paths(
+    doc: &Document,
+    group: &[u64],
+    from: Point,
+    to: Point,
+) -> Vec<(u64, Vec<Point>)> {
+    let mut moved_paths = Vec::new();
+    for &wall in group {
         let Some(path) = doc
             .opo_object(wall)
             .and_then(|object| object.inputs.get(PATH).cloned())
@@ -139,31 +156,22 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
             continue;
         };
         let mut moved = vec![path];
-        move_corner(&mut moved, drag.from, drag.to);
-        let path = moved.remove(0);
-        if let Ok(line) = Curve::polyline(path.clone(), false) {
-            lines.push(line);
-        }
-        moved_paths.push((wall, path));
+        move_corner(&mut moved, from, to);
+        moved_paths.push((wall, moved.remove(0)));
     }
-    // The walls and their doors, built as the release will build them.
-    let bodies = builder::preview_moved(doc, &group, &moved_paths);
-    (lines, bodies)
+    moved_paths
 }
 
-/// How many doors on `walls` no longer fit their walls' paths: the same check WallSetPath makes.
-pub(crate) fn doors_off_walls(doc: &Document, walls: &[u64]) -> usize {
+/// How many doors would no longer fit the walls a drag moves, each on its path as the drag moves
+/// it: the same check WallSetPath makes. It is read before the drag is committed. A commit places
+/// each door again on the new path (clamped inside its ends), so only the place a door has before
+/// the drag says where it stands against the new path.
+pub(crate) fn doors_off_drag(doc: &Document, drag: &CornerDrag) -> usize {
     let unit = doc.state().unit.millimetres();
-    walls
+    let group = joined_walls(doc, drag.from);
+    moved_group_paths(doc, &group, drag.from, drag.to)
         .iter()
-        .map(|&wall| {
-            let path = doc
-                .opo_object(wall)
-                .and_then(|o| o.inputs.get(PATH))
-                .cloned()
-                .unwrap_or_default();
-            curva_architecture::doors::doors_not_fitting(doc, wall, &path, unit).len()
-        })
+        .map(|(wall, path)| doors_not_fitting(doc, *wall, path, unit).len())
         .sum()
 }
 
@@ -402,9 +410,9 @@ impl Curva {
             }
             if response.drag_stopped() {
                 let walls = joined_walls(&self.doc, drag.from);
-                drag.commit(&mut self.doc);
                 // A door the new ends leave off its wall stays where it was, and the line says so.
-                let off = doors_off_walls(&self.doc, &walls);
+                let off = doors_off_drag(&self.doc, &drag);
+                drag.commit(&mut self.doc);
                 if off > 0 {
                     let key = if off == 1 {
                         "warn.door_off_wall.one"
@@ -692,20 +700,42 @@ mod tests {
         // 1 m: the door at 2 m is past the new end, so it is off the wall; it is not moved.
         let mut drag = CornerDrag::start([5000.0, 0.0, 0.0]);
         drag.drag_to([1000.0, 0.0, 0.0]);
+        assert_eq!(doors_off_drag(&doc, &drag), 1, "1 m");
         drag.commit(&mut doc);
-        assert_eq!(doors_off_walls(&doc, &[wall]), 1, "1 m");
         let host = doc.opo_object(door).and_then(|o| o.host).expect("hosted");
         assert_eq!(host.distance, 2000.0, "the door keeps its distance");
         // 0.5 m: still off, still one.
         let mut drag = CornerDrag::start([1000.0, 0.0, 0.0]);
         drag.drag_to([500.0, 0.0, 0.0]);
+        assert_eq!(doors_off_drag(&doc, &drag), 1, "0.5 m");
         drag.commit(&mut doc);
-        assert_eq!(doors_off_walls(&doc, &[wall]), 1, "0.5 m");
         // Back to 5 m: the door fits again, and nothing is said.
         let mut drag = CornerDrag::start([500.0, 0.0, 0.0]);
         drag.drag_to([5000.0, 0.0, 0.0]);
-        drag.commit(&mut doc);
-        assert_eq!(doors_off_walls(&doc, &[wall]), 0, "back to 5 m");
+        assert_eq!(doors_off_drag(&doc, &drag), 0, "back to 5 m");
+    }
+
+    #[test]
+    fn the_drag_warning_places_each_door_on_the_new_path_from_where_it_stands() {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        let near = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1000.0)));
+        let far = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 4000.0)));
+        // The corner comes in to 3 m: the door at 1 m is still on the path, the one at 4 m is past
+        // its end, so only that one is counted.
+        let mut drag = CornerDrag::start([5000.0, 0.0, 0.0]);
+        drag.drag_to([3000.0, 0.0, 0.0]);
+        let unit = doc.state().unit.millimetres();
+        let moved = moved_group_paths(&doc, &[wall], drag.from, drag.to);
+        assert_eq!(doors_not_fitting(&doc, wall, &moved[0].1, unit), vec![far]);
+        assert_eq!(doors_off_drag(&doc, &drag), 1);
+        // A corner that stays out keeps both doors on the path: nothing is counted.
+        let mut drag = CornerDrag::start([5000.0, 0.0, 0.0]);
+        drag.drag_to([5500.0, 0.0, 0.0]);
+        assert_eq!(doors_off_drag(&doc, &drag), 0, "both still on the path");
+        assert!(!doors_not_fitting(&doc, wall, &moved[0].1, unit).contains(&near));
     }
 }
 
