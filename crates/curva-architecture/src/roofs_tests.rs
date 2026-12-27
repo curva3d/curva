@@ -272,6 +272,8 @@ mod edge_slope_tests {
 #[cfg(test)]
 mod edge_rule_tests {
     use super::{edge_slope, gable_ends, values};
+    use crate::roofs::{dot, plan_lines, ridge_edges, solids, sub};
+    use curva_kernel::Point;
     use serde_json::json;
 
     const RECT: [[f64; 3]; 4] = [
@@ -280,6 +282,11 @@ mod edge_rule_tests {
         [10.0, 6.0, 0.0],
         [0.0, 6.0, 0.0],
     ];
+
+    /// Points at height 0 from plan pairs, in the order given.
+    fn plan(points: &[[f64; 2]]) -> Vec<Point> {
+        points.iter().map(|p| [p[0], p[1], 0.0]).collect()
+    }
 
     #[test]
     fn a_gable_on_the_longer_side_has_its_ends_on_the_short_sides() {
@@ -370,7 +377,7 @@ mod edge_rule_tests {
 
     #[test]
     fn a_gable_roof_has_one_ridge_the_length_of_its_longer_side() {
-        let ridges = ridges_of(&RECT.to_vec(), "gable");
+        let ridges = ridges_of(&RECT, "gable");
         assert_eq!(ridges.len(), 1, "{ridges:?}");
         let (longest, _) = rect_sides();
         assert!((plan_length(&ridges[0]) - longest).abs() < 1e-3 * longest);
@@ -378,7 +385,7 @@ mod edge_rule_tests {
 
     #[test]
     fn a_hip_roof_on_a_rectangle_has_one_ridge_and_four_hips() {
-        let ridges = ridges_of(&RECT.to_vec(), "hip");
+        let ridges = ridges_of(&RECT, "hip");
         assert_eq!(ridges.len(), 5, "{ridges:?}");
         let (longest, shortest) = rect_sides();
         let ridge = ridges.iter().map(plan_length).fold(0.0, f64::max);

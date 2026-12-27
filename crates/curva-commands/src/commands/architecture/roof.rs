@@ -9,9 +9,9 @@ use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_po
 use curva_architecture::roof_overhang;
 use curva_architecture::roofs::{self, ROOF_TYPE, Values};
 use curva_architecture::slabs;
+use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{BOUNDARY, OpoObject};
-use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
 use super::slab::{Floor, picked};
@@ -98,7 +98,7 @@ impl Recipe for Roof {
         OptionDef::undo(),
     ];
 
-    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         match option {
             TYPE => Some(FORMS.iter().map(|(name, _)| (*name).to_owned()).collect()),
             ALIGNMENT => Some(
