@@ -577,6 +577,18 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
                 Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
+                Edit::HostNew(hosts) => {
+                    for (opening, piece, distance) in hosts {
+                        if let Some(&wall) = added.get(piece) {
+                            doc.edit_opo(opening, |o| {
+                                if let Some(host) = o.host.as_mut() {
+                                    host.wall = wall;
+                                    host.distance = distance;
+                                }
+                            });
+                        }
+                    }
+                }
                 Edit::Group(ids) => {
                     doc.group(&ids);
                 }

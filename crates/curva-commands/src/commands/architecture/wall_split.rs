@@ -73,9 +73,7 @@ impl Recipe for WallSplit {
             return Ok(Made::default());
         }
         let bounds = piece_bounds(&cuts, total_length(&path));
-        // Each piece after the first is a new wall, which takes the next id made.
-        let far_id = cx.doc.state().next_id;
-        let replace = openings(cx.doc, wall, &bounds, far_id, unit)?;
+        let hosts = openings(cx.doc, wall, &bounds, unit)?;
         let pieces: Vec<Vec<Point>> = bounds
             .iter()
             .map(|&(from, to)| sub_path(&path, from, to))
@@ -99,9 +97,8 @@ impl Recipe for WallSplit {
             })
             .collect();
         Ok(Made {
-            replace,
             derived,
-            edits: vec![Edit::WallPath(wall, first.clone())],
+            edits: vec![Edit::WallPath(wall, first.clone()), Edit::HostNew(hosts)],
             message: Some(Message::new("done.wallsplit")),
             ..Made::default()
         })
@@ -293,17 +290,18 @@ fn sub_path(path: &[Point], from: f64, to: f64) -> Vec<Point> {
 }
 
 /// The openings of `wall` once it is cut into the pieces `bounds`: each keeps the piece it stands
-/// in, measured from that piece's start. The piece after the first is the wall `far_id` plus one
-/// less than its number. An opening a cut would pass through is refused.
+/// in, measured from that piece's start. Each is given as (opening, index among the walls made,
+/// new distance); the index is the piece less one, as the first piece stays `wall`. The walls
+/// get their ids when they are made, so the host is set after them, not guessed here. An opening
+/// a cut would pass through is refused.
 fn openings(
     doc: &Document,
     wall: u64,
     bounds: &[(f64, f64)],
-    far_id: u64,
     unit: f64,
-) -> Result<Vec<(u64, Shape)>, Message> {
+) -> Result<Vec<(u64, usize, f64)>, Message> {
     let cuts: Vec<f64> = bounds.iter().skip(1).map(|b| b.0).collect();
-    let mut replace = Vec::new();
+    let mut hosts = Vec::new();
     for opening in doc.hosted_by(wall) {
         let Some(item) = doc.opo_object(opening) else {
             continue;
@@ -324,15 +322,9 @@ fn openings(
         if k == 0 {
             continue;
         }
-        let mut shifted = item.clone();
-        shifted.host = Some(Host {
-            wall: far_id + k as u64 - 1,
-            distance: host.distance - bounds[k].0,
-            ..host
-        });
-        replace.push((opening, Shape::Opo(shifted)));
+        hosts.push((opening, k - 1, host.distance - bounds[k].0));
     }
-    Ok(replace)
+    Ok(hosts)
 }
 
 #[cfg(test)]

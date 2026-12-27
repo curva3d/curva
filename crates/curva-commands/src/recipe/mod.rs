@@ -135,6 +135,9 @@ pub enum Edit {
     Group(Vec<u64>),
     /// Puts the objects just made in new groups: these many in each, in the order made.
     GroupNew(Vec<usize>),
+    /// Sets the host of each opening (id, index among the objects just made, distance) to the wall
+    /// made at that index, keeping its other host settings.
+    HostNew(Vec<(u64, usize, f64)>),
     /// Breaks up the groups of these objects.
     Ungroup(Vec<u64>),
     /// Makes the groups of these objects one group with this name; a group already called that
