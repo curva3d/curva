@@ -5,6 +5,8 @@ use super::*;
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
     match key {
+        "spatialelementset" => spatial_element_set(pen),
+        "spatialelementunset" => spatial_element_unset(pen),
         "wall" => wall(pen),
         "door" => door(pen),
         "slab" => slab(pen),
@@ -160,4 +162,18 @@ fn space(pen: &Pen<'_>) {
     for step in [7.0, 11.0, 15.0] {
         pen.line((3.0, step + 3.0), (step + 3.0, 3.0));
     }
+}
+
+/// A room outline on the floor with a marked square at its middle: the object closes rooms.
+fn spatial_element_set(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 2.0), (20.0, 2.0), (20.0, 20.0), (2.0, 20.0)], true);
+    pen.line_in((9.0, 11.0), (13.0, 11.0), pen.accent());
+    pen.line_in((11.0, 9.0), (11.0, 13.0), pen.accent());
+}
+
+/// The same outline with its mark struck through: the mark is taken off.
+fn spatial_element_unset(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 2.0), (20.0, 2.0), (20.0, 20.0), (2.0, 20.0)], true);
+    pen.line_in((9.0, 11.0), (13.0, 11.0), pen.accent());
+    pen.line((4.0, 4.0), (18.0, 18.0));
 }
