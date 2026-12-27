@@ -555,6 +555,9 @@ impl Curva {
         let Some((centre, per_metre)) = placed else {
             return;
         };
+        if !dragging && self.doc.opo_object(object).is_some_and(crate::member_dimensions::shows_dimensions) {
+            self.paint_member_dimension(ui, pane, object, value, centre);
+        }
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
         let spot = GripSpot {
