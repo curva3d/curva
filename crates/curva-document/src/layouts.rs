@@ -45,6 +45,10 @@ pub struct Layout {
     /// Its revision table's rows, oldest first (spec `layouts.md` §4); files leave out none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revisions: Vec<crate::sheet::Revision>,
+    /// The sheet's content stamp at its last print (see `sheet_stamp.rs`); `None` until it is
+    /// printed. Files leave it out until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub printed_stamp: Option<u64>,
 }
 
 impl PaperUnit {
@@ -427,6 +431,7 @@ impl Document {
             details: Vec::new(),
             user_text: std::collections::BTreeMap::new(),
             revisions: Vec::new(),
+            printed_stamp: None,
         });
         // Beside the sheet being worked on.
         let open = self.space.and_then(|open| self.layout(open));

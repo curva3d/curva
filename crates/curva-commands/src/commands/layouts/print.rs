@@ -9,6 +9,7 @@ use curva_document::Document;
 const LAYOUTS: &str = "Layouts";
 const COLOUR: &str = "Colour";
 const OUTPUT: &str = "Output";
+const CHANGED: &str = "Changed";
 
 /// The running `ExportPDF`.
 #[derive(Default)]
@@ -17,13 +18,15 @@ pub struct ExportPdf {
     black: bool,
     printer: bool,
     asking_file: bool,
+    /// Only the sheets changed since each was last printed.
+    changed: bool,
 }
 
 impl ExportPdf {
     /// The layouts chosen: all of them in the Layouts panel's order, or the one being worked on
-    /// (all when working in the model).
+    /// (all when working in the model). With Changed, only those changed since their last print.
     fn layouts(&self, doc: &Document) -> Vec<u64> {
-        match doc.space() {
+        let mut layouts: Vec<u64> = match doc.space() {
             Some(current) if !self.all => vec![current],
             _ => doc
                 .layouts()
@@ -31,15 +34,20 @@ impl ExportPdf {
                 .filter(|l| !l.is_template())
                 .map(|l| l.id)
                 .collect(),
+        };
+        if self.changed {
+            layouts.retain(|id| doc.sheet_changed_since_print(*id));
         }
+        layouts
     }
 
     fn ask(&self, doc: &Document) -> Step {
-        let options = vec![LAYOUTS, COLOUR, OUTPUT];
+        let options = vec![LAYOUTS, COLOUR, OUTPUT, CHANGED];
         let labels = vec![
             format!("{LAYOUTS}={}", if self.all { "All" } else { "Current" }),
             format!("{COLOUR}={}", if self.black { "Black" } else { "Display" }),
             format!("{OUTPUT}={}", if self.printer { "Printer" } else { "PDF" }),
+            format!("{CHANGED}={}", if self.changed { "Yes" } else { "No" }),
         ];
         let request = if self.asking_file {
             let name = self
@@ -92,6 +100,10 @@ impl Command for ExportPdf {
             Some(Answer::Option(OUTPUT)) => {
                 self.printer = !self.printer;
                 self.asking_file = false;
+                self.ask(doc)
+            }
+            Some(Answer::Option(CHANGED)) => {
+                self.changed = !self.changed;
                 self.ask(doc)
             }
             Some(Answer::Empty) if !self.asking_file => {
@@ -173,6 +185,22 @@ mod tests {
                 layouts: vec![a, b],
                 black: true,
                 to: PrintTo::Printer,
+            }))
+        );
+    }
+
+    #[test]
+    fn changed_prints_only_the_sheets_changed_since_their_last_print() {
+        let mut doc = Document::default();
+        let (a, b) = sheets(&mut doc);
+        assert!(doc.mark_sheet_printed(a));
+        let mut processor = run(&mut doc, &["ExportPDF", "Changed", "", "drawings/set"]);
+        assert_eq!(
+            processor.take_view_request(),
+            Some(ViewRequest::Print(PrintJob {
+                layouts: vec![b],
+                black: false,
+                to: PrintTo::Pdf("drawings/set.pdf".to_owned()),
             }))
         );
     }

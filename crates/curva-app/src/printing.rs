@@ -19,6 +19,7 @@ impl Curva {
             curva_viewport::print::PrintColour::Display
         };
         let mut drawings = Vec::new();
+        let mut printed_ids = Vec::new();
         let mut skipped = 0;
         for id in &job.layouts {
             let left_out = self.doc.details_left_out(*id);
@@ -30,7 +31,10 @@ impl Curva {
                 self.processor.note(line);
             }
             match curva_viewport::print::layout_drawing(&self.doc, *id, &fields, colour) {
-                Some(drawing) => drawings.push((self.sheet_file_name(*id), drawing)),
+                Some(drawing) => {
+                    drawings.push((self.sheet_file_name(*id), drawing));
+                    printed_ids.push(*id);
+                }
                 None => skipped += 1,
             }
         }
@@ -67,10 +71,12 @@ impl Curva {
                 Some(write) => save(write, &pages, path, &info),
                 None => Message::new("error.print_no_format"),
             }),
-            PrintTo::Sheets(path) => Some(match self.write_sheets_file(job, path, &fields, colour) {
-                Ok(message) => message,
-                Err(error) => failed(error),
-            }),
+            PrintTo::Sheets(path) => {
+                Some(match self.write_sheets_file(job, path, &fields, colour) {
+                    Ok(message) => message,
+                    Err(error) => failed(error),
+                })
+            }
             PrintTo::Pdf(path) => Some(match printer {
                 Some(write) => save(write, &pages, path, &info),
                 None => Message::new("error.print_no_format"),
@@ -89,6 +95,19 @@ impl Curva {
                 None => Some(Message::new("error.print_no_format")),
             },
         };
+        // The sheets sent to a PDF or the printer are recorded as printed, so a later print can take only the
+        // sheets changed since, unless the write failed. (A print command's send that fails later is not seen here.)
+        let written = report.as_ref().is_none_or(|m| !m.key.starts_with("error."));
+        if written
+            && matches!(
+                job.to,
+                PrintTo::Pdf(_) | PrintTo::PdfEachSheet(_) | PrintTo::Printer
+            )
+        {
+            for id in printed_ids {
+                self.doc.mark_sheet_printed(id);
+            }
+        }
         if let Some(report) = report {
             let line = self.text.render(&report);
             self.processor.note(line);
@@ -110,10 +129,8 @@ impl Curva {
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |time| time.as_nanos());
-        let file = std::env::temp_dir().join(format!(
-            "curva-print-{}-{stamp}.pdf",
-            std::process::id()
-        ));
+        let file =
+            std::env::temp_dir().join(format!("curva-print-{}-{stamp}.pdf", std::process::id()));
         let shown = file.display().to_string();
         if let Err(error) = write_beside(write, pages, &file, &shown, info) {
             return Some(write_failure(&error));
@@ -194,19 +211,8 @@ impl Curva {
             return String::from("sheet");
         };
         let sheet = &self.doc.layouts()[index];
-        let parts: Vec<&str> = [sheet.number().unwrap_or(""), sheet.name.as_str()]
-            .into_iter()
-            .map(str::trim)
-            .filter(|part| !part.is_empty())
-            .collect();
-        let name = if parts.is_empty() {
-            crate::sheets::layout_title(&self.text, sheet, index)
-        } else {
-            parts.join(" ")
-        };
-        name.chars()
-            .map(|c| if "<>:\"/\\|?*".contains(c) { '-' } else { c })
-            .collect()
+        let fallback = crate::sheets::layout_title(&self.text, sheet, index);
+        file_name_of(sheet.number().unwrap_or(""), &sheet.name, &fallback)
     }
 
     /// The file names the sheets print to, each as a print of them would name it.
@@ -352,6 +358,37 @@ fn unused_name(name: &str, used: &[String]) -> String {
         .map(|n| format!("{name} {n}"))
         .find(|candidate| !taken(candidate))
         .unwrap_or_default()
+}
+
+/// A sheet's file name: its number and its name joined by a space, or `fallback` when both are empty. A character a file
+/// name cannot hold, or a control character, becomes a dash; trailing dots and spaces are dropped, as Windows drops them.
+fn file_name_of(number: &str, name: &str, fallback: &str) -> String {
+    let parts: Vec<&str> = [number, name]
+        .into_iter()
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect();
+    let joined = if parts.is_empty() {
+        fallback.to_owned()
+    } else {
+        parts.join(" ")
+    };
+    let clean: String = joined
+        .chars()
+        .map(|c| {
+            if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let trimmed = clean.trim_end_matches(['.', ' ']);
+    if trimmed.is_empty() {
+        String::from("sheet")
+    } else {
+        trimmed.to_owned()
+    }
 }
 
 /// Asks the system to print the PDF written at `shown`: Windows' print verb for PDFs, `lp`
@@ -817,5 +854,66 @@ mod empty_tests {
             )
             .is_empty()
         );
+    }
+}
+
+#[cfg(test)]
+mod set_tests {
+    use super::{file_name_of, unused_name};
+    use curva_document::{Document, fields::FieldContext, layouts::paper_size};
+    use curva_viewport::print::{PrintColour, layout_drawing};
+
+    #[test]
+    fn a_sheet_file_is_named_by_its_number_and_name() {
+        assert_eq!(
+            file_name_of("A-101", "Plan Level 0", "Sheet 1"),
+            "A-101 Plan Level 0"
+        );
+        assert_eq!(file_name_of("", "Plan Level 0", "Sheet 1"), "Plan Level 0");
+        assert_eq!(file_name_of("", "", "Sheet 1"), "Sheet 1");
+        assert_eq!(file_name_of("  A-101 ", " Plan ", "x"), "A-101 Plan");
+    }
+
+    #[test]
+    fn characters_a_file_name_cannot_hold_become_dashes() {
+        assert_eq!(
+            file_name_of("A/101", "Plan: Level 0?", "x"),
+            "A-101 Plan- Level 0-"
+        );
+        assert_eq!(file_name_of("", "a|b\"c<d>e*f\\g", "x"), "a-b-c-d-e-f-g");
+        assert_eq!(file_name_of("", "Plan\tLevel", "x"), "Plan-Level");
+        assert_eq!(file_name_of("", "Notes...", "x"), "Notes");
+        assert_eq!(file_name_of("", "...", "x"), "sheet");
+    }
+
+    #[test]
+    fn a_clashing_sheet_name_takes_a_numeric_suffix() {
+        let first = file_name_of("A-101", "Plan", "x");
+        let used = vec![first.clone()];
+        assert_eq!(
+            unused_name(&file_name_of("A-101", "plan", "x"), &used),
+            "A-101 plan 2"
+        );
+        let used = vec![first, "A-101 Plan 2".to_owned()];
+        assert_eq!(unused_name("A-101 Plan", &used), "A-101 Plan 3");
+    }
+
+    #[test]
+    fn each_page_of_a_set_takes_its_own_sheets_size() {
+        let mut doc = Document::default();
+        let first = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+        let second = doc.add_layout("Section".to_owned(), paper_size("A3").unwrap(), true);
+        let third = doc.add_layout("Schedule".to_owned(), paper_size("A4").unwrap(), true);
+        let fields = FieldContext::now(None);
+        let sizes: Vec<[f64; 2]> = [first, second, third]
+            .into_iter()
+            .map(|id| {
+                layout_drawing(&doc, id, &fields, PrintColour::Display)
+                    .unwrap()
+                    .page
+                    .size
+            })
+            .collect();
+        assert_eq!(sizes, vec![[420.0, 297.0], [420.0, 297.0], [297.0, 210.0]]);
     }
 }

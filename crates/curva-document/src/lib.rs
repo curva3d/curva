@@ -74,6 +74,7 @@ pub mod section_line;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
+mod sheet_stamp;
 pub mod style;
 pub mod tie;
 pub mod units;
