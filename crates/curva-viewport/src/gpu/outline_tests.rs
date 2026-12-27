@@ -46,9 +46,12 @@ fn ink_at_rim(width: f32) -> Option<usize> {
 
 #[test]
 fn outlines_draw_as_wide_as_the_style_says() {
-    let (Some(thin), Some(wide)) = (ink_at_rim(0.25), ink_at_rim(1.5)) else {
+    let (Some(thinnest), Some(thin), Some(wide)) =
+        (ink_at_rim(0.2), ink_at_rim(0.25), ink_at_rim(1.5))
+    else {
         return;
     };
+    assert!(thinnest < thin, "Shaded's one pixel: {thinnest} of {thin}");
     assert!((1..=3).contains(&thin), "0.25 mm is two pixels: {thin}");
     assert!(
         (5..=7).contains(&wide),

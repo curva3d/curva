@@ -445,8 +445,9 @@ fn a_sphere_is_outlined_at_its_rim_and_clean_inside() {
     // Only the outline is checked: the sphere's seam, which Shaded shows (#182), is left out.
     let mut view = curva_document::style::ViewStyle::shaded();
     view.nurbs.tangent_seams = false;
-    // In near-black, so that ink is told from the lit surface.
+    // Two pixels of near-black, so that ink is told from the lit surface.
     view.outlines.colour = curva_document::style::Colour::EDGE;
+    view.outlines.width = 0.25;
     let picture = Picture {
         lines: crate::shaded_object_lines(&outlines, &[]),
         faces: crate::face_vertices(&outlines, &[]),
