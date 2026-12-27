@@ -317,6 +317,7 @@ mod room_tag_tests {
     #[test]
     fn a_room_tag_reads_its_name_and_area_on_its_own_lines() {
         let mut doc = Document::default();
+        doc.set_unit(crate::state::Unit::Millimetres, false);
         let outline = Curve::polyline(
             vec![
                 [0.0, 0.0, 0.0],
@@ -343,5 +344,31 @@ mod room_tag_tests {
         let first = doc.line_origin(room, 100.0, 0).unwrap();
         let second = doc.line_origin(room, 100.0, 1).unwrap();
         assert!(second[1] < first[1]);
+    }
+
+    #[test]
+    fn a_room_tag_in_a_metre_model_reads_the_same_area() {
+        let mut doc = Document::default();
+        doc.set_unit(crate::state::Unit::Metres, false);
+        let outline = Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [4.0, 0.0, 0.0],
+                [4.0, 3.0, 0.0],
+                [0.0, 3.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap();
+        let room = doc.add_shape(Shape::Curve(outline));
+        doc.add_user_text(
+            room,
+            &[
+                (ROOM_KEY.to_owned(), "1".to_owned()),
+                (ROOM_OUTLINE_KEY.to_owned(), room.to_string()),
+            ],
+        );
+        let area = TagField::Parameter("Area".to_owned());
+        assert_eq!(doc.tag_words(room, &area), "12.00 m²");
     }
 }
