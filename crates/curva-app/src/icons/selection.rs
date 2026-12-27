@@ -610,3 +610,35 @@ fn selection_1_named(pen: &Pen<'_>, key: &str) {
         _ => {}
     }
 }
+
+/// The icons of the select-by-kind commands: a pointer and the kind of thing picked.
+pub(super) fn selection_9(pen: &Pen<'_>, key: &str) -> bool {
+    if !matches!(
+        key,
+        "selguides" | "selconnectedwalls" | "selcontaineddoors" | "selcontainedwindows"
+    ) {
+        return false;
+    }
+    pen.pointer();
+    let accent = pen.stroke();
+    match key {
+        "selguides" => {
+            pen.line_in((10.0, 20.0), (22.0, 20.0), accent);
+            pen.line_in((10.0, 12.0), (22.0, 12.0), accent);
+        }
+        "selconnectedwalls" => {
+            pen.rect(10.0, 12.0, 4.0, 8.0);
+            pen.rect(18.0, 12.0, 4.0, 8.0);
+            pen.line_in((14.0, 16.0), (18.0, 16.0), accent);
+        }
+        "selcontaineddoors" => {
+            pen.rect(10.0, 11.0, 12.0, 10.0);
+            pen.line_in((14.0, 11.0), (14.0, 21.0), accent);
+        }
+        _ => {
+            pen.rect(10.0, 11.0, 12.0, 10.0);
+            pen.line_in((10.0, 16.0), (22.0, 16.0), accent);
+        }
+    }
+    true
+}

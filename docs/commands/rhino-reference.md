@@ -131,6 +131,10 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelDim | none: adds dimensions (#851; Rhino measured with a linear one, Curva takes every kind) | none | none | done |
 | SelText | none (#851) | none | none | done |
 | SelLeader | none (#851) | none | none | done |
+| SelGuides | Not a Rhino 8 command: Rhino has no labelled reference line | none | Adds the guide lines on the Guides layer | partly |
+| SelConnectedWalls | Not a Rhino 8 command | none | Adds the walls that join the picked walls | partly |
+| SelContainedDoors | Not a Rhino 8 command | none | Adds the doors in the picked walls | partly |
+| SelContainedWindows | Not a Rhino 8 command | none | Adds the windows in the picked walls | partly |
 | SelHatch | none (#851) | none | none | done |
 | SelDot | none (#851) | none | none | done |
 | SelClippingPlane | none: adds the clipping planes, which the curve selections leave out (#851) | none | none | done |
