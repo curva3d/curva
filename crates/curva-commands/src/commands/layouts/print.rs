@@ -9,6 +9,7 @@ use curva_document::Document;
 const LAYOUTS: &str = "Layouts";
 const COLOUR: &str = "Colour";
 const OUTPUT: &str = "Output";
+const CHANGED: &str = "Changed";
 
 /// The word the Colour option shows for a colour choice.
 fn colour_word(colour: crate::JobColour) -> &'static str {
@@ -50,23 +51,41 @@ pub struct ExportPdf {
     all: bool,
     colour: crate::JobColour,
     printer: bool,
+    changed_only: bool,
     asking_file: bool,
 }
 
 impl ExportPdf {
     /// The layouts chosen: all of them in the Layouts panel's order, or the one being worked on
-    /// (all when working in the model).
+    /// (all when working in the model). With Changed on, only those changed since they were last
+    /// printed.
     fn layouts(&self, doc: &Document) -> Vec<u64> {
-        match doc.space() {
+        let chosen: Vec<u64> = match doc.space() {
             Some(current) if !self.all => vec![current],
             _ => doc.layouts().iter().map(|l| l.id).collect(),
+        };
+        if self.changed_only {
+            chosen
+                .into_iter()
+                .filter(|id| doc.sheet_changed_since_print(*id))
+                .collect()
+        } else {
+            chosen
         }
     }
 
     fn ask(&self, doc: &Document) -> Step {
-        let options = vec![LAYOUTS, COLOUR, OUTPUT];
+        let options = vec![LAYOUTS, CHANGED, COLOUR, OUTPUT];
         let labels = vec![
             format!("{LAYOUTS}={}", if self.all { "All" } else { "Current" }),
+            format!(
+                "{CHANGED}={}",
+                if self.changed_only {
+                    "Changed only"
+                } else {
+                    "All"
+                }
+            ),
             format!("{COLOUR}={}", colour_word(self.colour)),
             format!("{OUTPUT}={}", if self.printer { "Printer" } else { "PDF" }),
         ];
@@ -102,6 +121,17 @@ impl ExportPdf {
             to,
         }))
     }
+
+    /// The job, and each sheet in it recorded as printed, so Changed only leaves it out next time.
+    fn print(&self, doc: &mut Document, to: PrintTo) -> Step {
+        let step = self.job(doc, to);
+        if let Step::View(ViewRequest::Print(job)) = &step {
+            for id in &job.layouts {
+                doc.mark_sheet_printed(*id);
+            }
+        }
+        step
+    }
 }
 
 impl Command for ExportPdf {
@@ -115,6 +145,10 @@ impl Command for ExportPdf {
                 self.all = !self.all;
                 self.ask(doc)
             }
+            Some(Answer::Option(CHANGED)) => {
+                self.changed_only = !self.changed_only;
+                self.ask(doc)
+            }
             Some(Answer::Option(COLOUR)) => {
                 self.colour = next_colour(self.colour);
                 self.ask(doc)
@@ -126,7 +160,7 @@ impl Command for ExportPdf {
             }
             Some(Answer::Empty) if !self.asking_file => {
                 if self.printer {
-                    self.job(doc, PrintTo::Printer)
+                    self.print(doc, PrintTo::Printer)
                 } else {
                     self.asking_file = true;
                     self.ask(doc)
@@ -145,7 +179,7 @@ impl Command for ExportPdf {
                 } else {
                     format!("{path}.pdf")
                 };
-                self.job(doc, PrintTo::Pdf(path))
+                self.print(doc, PrintTo::Pdf(path))
             }
             Some(_) => crate::commands::unexpected_step(),
         }
@@ -205,6 +239,40 @@ mod tests {
                 colour: crate::JobColour::Grey,
                 output: Default::default(),
                 to: PrintTo::Printer,
+            }))
+        );
+    }
+
+    #[test]
+    fn changed_only_prints_what_changed_since_the_last_print() {
+        let mut doc = Document::default();
+        let (a, b) = sheets(&mut doc);
+        // Never printed: both sheets are changed, and printing records them.
+        let mut processor = run(&mut doc, &["ExportPDF", "Changed", "", "drawings/first"]);
+        assert_eq!(
+            processor.take_view_request(),
+            Some(ViewRequest::Print(PrintJob {
+                layouts: vec![a, b],
+                colour: crate::JobColour::Colour,
+                output: Default::default(),
+                to: PrintTo::Pdf("drawings/first.pdf".to_owned()),
+            }))
+        );
+        // Nothing has changed since, so there is nothing to print.
+        let mut processor = run(&mut doc, &["ExportPDF", "Changed", "", "drawings/again"]);
+        assert_eq!(processor.take_view_request(), None);
+        assert!(!processor.is_running());
+        // An edit to one sheet changes the stamp of every sheet, since the sheet index lists them
+        // all and any part of the model may show on any sheet; so both are printed again.
+        assert!(doc.set_layout_text(b, "Drawn", "AN"));
+        let mut processor = run(&mut doc, &["ExportPDF", "Changed", "", "drawings/second"]);
+        assert_eq!(
+            processor.take_view_request(),
+            Some(ViewRequest::Print(PrintJob {
+                layouts: vec![a, b],
+                colour: crate::JobColour::Colour,
+                output: Default::default(),
+                to: PrintTo::Pdf("drawings/second.pdf".to_owned()),
             }))
         );
     }
