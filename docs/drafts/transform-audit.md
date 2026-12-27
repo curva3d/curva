@@ -32,3 +32,9 @@ Status: reading of the code. Nothing compiled or run on this PC. Partial pass: t
 - **Locked and hidden parts of a selection:** not read in this pass.
 - **Array, ArrayPolar, Orient, Align, SetPt, Rotate3D, Scale1D and the gumball** on architecture
   objects: not read in this pass.
+
+## Round 2
+
+- Merged `check/opening-transforms` (d216da41) into this branch; the one conflict was copy_with's tail in copying.rs, resolved keeping both the openings' places and the section lines.
+- Scale: a selection with only doors, windows, slabs or beams is refused with a reason. A mixed selection scales the walls and others, and the line says how many were left as they are (`done.scale_left`). Tests: `a_door_is_refused_by_scale_and_nothing_moves`, `a_mixed_selection_scales_what_it_can_and_names_the_rest`.
+- Not done yet, in the order the brief gives: Array and ArrayPolar (walls with doors, joins); objects on another level; locked and hidden parts of a selection; slab holes; stairs with railings; spaces and section lines; Orient, Align, SetPt; Rotate3D (refuse a wall tilt); Scale1D; the gumball.
