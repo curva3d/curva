@@ -12,6 +12,7 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
 
 #[cfg(test)]
 mod bulk_tests;
+pub mod height_marks;
 
 mod edges;
 pub use edges::{EdgePick, FacePick};
