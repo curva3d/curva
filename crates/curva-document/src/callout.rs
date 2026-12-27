@@ -448,3 +448,138 @@ mod mark_crop_tests {
         assert!(crop_of(&doc, view_id).is_some());
     }
 }
+
+#[cfg(test)]
+mod mark_case_tests {
+    use super::{PLAN_FRAME, draw_mark};
+    use crate::{Document, SavedView, Shape};
+
+    fn view(name: &str, axes: Option<[[f64; 3]; 3]>) -> SavedView {
+        SavedView {
+            id: 0,
+            crop: None,
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+        }
+    }
+
+    fn crop_min_max(doc: &Document, view: u64) -> ([f64; 2], [f64; 2]) {
+        let crop = doc.view_by_id(view).and_then(|v| v.crop).expect("a crop");
+        (crop.min, crop.max)
+    }
+
+    fn close(a: [f64; 2], b: [f64; 2]) -> bool {
+        (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6
+    }
+
+    /// A 4 m by 2.7 m box in a metre model: the crop is that box in metres, not millimetres.
+    #[test]
+    fn a_metre_model_crops_to_the_box_in_metres() {
+        let mut doc = Document::default();
+        doc.save_view(view("Detail 1", None));
+        let id = doc.saved_view("Detail 1").expect("the view").id;
+        let group = draw_mark(&mut doc, PLAN_FRAME, [0.0, 0.0], [4.0, 2.7], 1);
+        doc.set_group_view(group, id);
+        doc.sync_mark_crops();
+        let (min, max) = crop_min_max(&doc, id);
+        assert!(close(min, [0.0, 0.0]) && close(max, [4.0, 2.7]));
+    }
+
+    /// A view turned 30 degrees about up: its right is (cos 30, sin 30, 0). A box drawn in that plane
+    /// (0 to 4000 across, 0 to 2700 up) is cropped to the same numbers in the view's own plane.
+    #[test]
+    fn a_view_turned_thirty_degrees_crops_in_its_own_plane() {
+        let turn = 30f64.to_radians();
+        let right = [turn.cos(), turn.sin(), 0.0];
+        let up = [0.0, 0.0, 1.0];
+        let axes = [[0.0, -1.0, 0.0], right, up];
+        let mut doc = Document::default();
+        doc.save_view(view("Turned", Some(axes)));
+        let id = doc.saved_view("Turned").expect("the view").id;
+        let group = draw_mark(&mut doc, [right, up], [0.0, 0.0], [4000.0, 2700.0], 1);
+        doc.set_group_view(group, id);
+        doc.sync_mark_crops();
+        let (min, max) = crop_min_max(&doc, id);
+        assert!(close(min, [0.0, 0.0]) && close(max, [4000.0, 2700.0]));
+    }
+
+    /// A section view looking along X reads across as Y and up as Z: the crop is the box in that
+    /// plane, not its plan footprint.
+    #[test]
+    fn a_section_view_crops_across_and_up() {
+        let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let mut doc = Document::default();
+        doc.save_view(view("Section A", Some(axes)));
+        let id = doc.saved_view("Section A").expect("the view").id;
+        let frame = [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let group = draw_mark(&mut doc, frame, [1000.0, 0.0], [6000.0, 3000.0], 1);
+        doc.set_group_view(group, id);
+        doc.sync_mark_crops();
+        let (min, max) = crop_min_max(&doc, id);
+        assert!(close(min, [1000.0, 0.0]) && close(max, [6000.0, 3000.0]));
+    }
+
+    /// A mark on a locked layer cannot be reshaped, so a sync leaves its crop and its outline where
+    /// they were.
+    #[test]
+    fn a_mark_on_a_locked_layer_keeps_its_crop() {
+        let mut doc = Document::default();
+        doc.save_view(view("Detail 1", None));
+        let id = doc.saved_view("Detail 1").expect("the view").id;
+        let group = draw_mark(&mut doc, PLAN_FRAME, [0.0, 0.0], [400.0, 200.0], 1);
+        doc.set_group_view(group, id);
+        doc.sync_mark_crops();
+        let before = crop_min_max(&doc, id);
+        let outline = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.group == Some(group) && matches!(o.shape, Shape::Curve(_)))
+            .map(|o| o.id)
+            .expect("the outline");
+        let layer = doc.layer_of(outline).expect("its layer");
+        let other = doc.add_layer("Working".to_owned());
+        doc.set_current_layer(other);
+        doc.set_layer_locked(layer, true);
+        doc.sync_mark_crops();
+        assert_eq!(crop_min_max(&doc, id), before);
+    }
+
+    /// Two marks on two views, saved and read back as the state file holds them: each view keeps its
+    /// own crop and its own mark.
+    #[test]
+    fn two_marks_survive_save_and_reopen() {
+        let mut doc = Document::default();
+        doc.save_view(view("Detail 1", None));
+        doc.save_view(view("Detail 2", None));
+        let one = doc.saved_view("Detail 1").expect("view one").id;
+        let two = doc.saved_view("Detail 2").expect("view two").id;
+        let g1 = draw_mark(&mut doc, PLAN_FRAME, [0.0, 0.0], [400.0, 200.0], 1);
+        let g2 = draw_mark(&mut doc, PLAN_FRAME, [1000.0, 1000.0], [1600.0, 1400.0], 2);
+        doc.set_group_view(g1, one);
+        doc.set_group_view(g2, two);
+        doc.sync_mark_crops();
+        let text = serde_json::to_string(doc.state()).expect("the state as text");
+        let reopened: crate::state::State = serde_json::from_str(&text).expect("read back");
+        assert_eq!(reopened.group_views.get(&g1), Some(&vec![one]));
+        assert_eq!(reopened.group_views.get(&g2), Some(&vec![two]));
+        let crop_two = reopened
+            .views
+            .iter()
+            .find(|v| v.id == two)
+            .and_then(|v| v.crop)
+            .expect("view two's crop");
+        assert!(close(crop_two.min, [1000.0, 1000.0]) && close(crop_two.max, [1600.0, 1400.0]));
+    }
+}
