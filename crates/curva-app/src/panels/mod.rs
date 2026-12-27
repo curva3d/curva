@@ -13,6 +13,7 @@ pub(crate) mod measure;
 pub(crate) mod mesh;
 pub(crate) mod new_sheet;
 pub(crate) mod notes;
+pub(crate) mod opo_member_rows;
 pub(crate) mod opo_properties;
 pub(crate) mod print;
 pub(crate) mod print_preview;

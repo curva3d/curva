@@ -8,6 +8,7 @@
 
 use crate::convert::{self, MM, Report};
 use crate::walls::{Detail, WallError, built_in, cached, failed};
+use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
 use curva_kernel::{Body, Point};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
@@ -61,6 +62,26 @@ pub struct Section {
     pub justification_v: &'static str,
     /// Rotation about the member's axis, in degrees.
     pub roll: f64,
+    /// Whether the profile is turned over about its own centre line (OPO's `mirror`, columns only).
+    pub mirror: bool,
+    /// Whether the member is load bearing. OPO's default is yes.
+    pub load_bearing: bool,
+    /// The values taken from its style and named size; see [`taken_from_style`].
+    pub taken: Map<String, Value>,
+    /// Whether the profile is turned over about its own centre line (OPO's `mirror`, columns only).
+    pub mirror: bool,
+    /// Whether the member is load bearing. OPO's default is yes.
+    pub load_bearing: bool,
+    /// The values taken from its style and named size; see [`taken_from_style`].
+    pub taken: Map<String, Value>,
+    /// Whether the profile is turned over about its own centre line (OPO's `mirror`, columns only).
+    pub mirror: bool,
+    /// Whether the member is load bearing. OPO's default is yes.
+    pub load_bearing: bool,
+    /// The values taken from its style and named size; see [`taken_from_style`].
+    pub taken: Map<String, Value>,
+    /// Whether the profile is turned over about its own centre line (OPO's `mirror`, columns only).
+    pub mirror: bool,
     /// Whether the member is load bearing. OPO's default is yes.
     pub load_bearing: bool,
     /// The values taken from its style and named size; see [`taken_from_style`].
@@ -77,6 +98,9 @@ impl Section {
         values.insert("depth".into(), json!(self.depth / MM));
         values.insert("justification_h".into(), json!(self.justification_h));
         values.insert("justification_v".into(), json!(self.justification_v));
+        if self.mirror {
+            values.insert("mirror".into(), json!(true));
+        }
         values.insert("roll".into(), json!(self.roll));
         if !self.load_bearing {
             values.insert("load_bearing".into(), json!(false));
@@ -199,8 +223,11 @@ pub(crate) fn rebuild_each(
     out: &mut Vec<curva_document::opo::Rebuilt>,
     failed: &mut Vec<(Vec<u64>, String)>,
 ) {
+    let grid = crate::member_cuts::BeamGrid::of(doc);
     for &id in ids {
-        let made = doc.opo_object(id).map(|object| rebuild(id, object, unit));
+        let made = doc
+            .opo_object(id)
+            .map(|object| rebuild(id, object, unit, &grid));
         match made {
             Some(Ok(made)) => out.push(made),
             Some(Err(error)) => failed.push((vec![id], error.to_string())),
@@ -214,6 +241,7 @@ fn rebuild(
     id: u64,
     object: &curva_document::opo::OpoObject,
     unit: f64,
+    grid: &crate::member_cuts::BeamGrid,
 ) -> Result<curva_document::opo::Rebuilt, WallError> {
     let kind = if object.opo_type == COLUMN_TYPE {
         Kind::Column
@@ -225,18 +253,91 @@ fn rebuild(
         .get(PATH)
         .filter(|path| path.len() == 2)
         .ok_or_else(|| WallError(format!("member {id} has no path")))?;
-    let shapes = solids(kind, [path[0], path[1]], &object.values, unit)?
+    // A beam is built with the mitres its neighbours give it, and keyed by them.
+    let (key, values) = if kind == Kind::Beam {
+        crate::member_cuts::built_corners(grid, id, &[path[0], path[1]], &object.values)
+    } else {
+        (format!("member {id}"), object.values.clone())
+    };
+    let shapes: Vec<curva_document::Shape> = solids(kind, [path[0], path[1]], &values, unit)?
         .into_iter()
         .map(curva_document::Shape::Body)
         .collect();
+    let plan = (kind == Kind::Beam).then(|| beam_plan(&shapes));
     Ok(curva_document::opo::Rebuilt {
         object: id,
-        key: format!("member {id}"),
+        key,
         shapes: Some(shapes),
         placement: Some(curva_document::blocks::PLACED_AS_IS),
         opo_type: None,
-        plan: None,
+        plan,
     })
+}
+
+/// A beam's plan lines: the outline of its built solids seen from above, the convex hull of their
+/// corners in plan. For a straight beam with a rectangular profile that is its outline; a curved
+/// beam gets the outline of its corners, and its centre line is not drawn yet.
+// A beam cut by the plan's cut plane has its outline on the same lines as its cut fill, so the
+// lines do not show twice. A sloped beam cut halfway keeps the rest of itself in plan, which is why
+// these lines are not dropped where the beam is cut.
+fn beam_plan(shapes: &[curva_document::Shape]) -> PlanData {
+    let mut corners = Vec::new();
+    for shape in shapes {
+        if let curva_document::Shape::Body(body) = shape
+            && let Ok(mesh) = body.mesh()
+        {
+            corners.extend(mesh.positions.iter().map(|p| [p[0], p[1]]));
+        }
+    }
+    let hull = hull(corners);
+    let n = hull.len();
+    let curves = (0..n)
+        .filter_map(|i| {
+            let (a, b) = (hull[i], hull[(i + 1) % n]);
+            curva_kernel::Curve::line([a[0], a[1], 0.0], [b[0], b[1], 0.0]).ok()
+        })
+        .map(|curve| PlanCurve {
+            curve,
+            role: PlanRole::Projected,
+            category: "beam".to_owned(),
+            level: Level::Medium,
+            hatch: None,
+        })
+        .collect();
+    PlanData {
+        curves,
+        ..PlanData::default()
+    }
+}
+
+/// The convex hull of plan points, counter-clockwise, each corner once.
+fn hull(mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
+    points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    points.dedup();
+    if points.len() < 3 {
+        return points;
+    }
+    let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| {
+        (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    };
+    let mut lower: Vec<[f64; 2]> = Vec::new();
+    for &p in &points {
+        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0.0 {
+            lower.pop();
+        }
+        lower.push(p);
+    }
+    let mut upper: Vec<[f64; 2]> = Vec::new();
+    for &p in points.iter().rev() {
+        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], p) <= 0.0 {
+            upper.pop();
+        }
+        upper.push(p);
+    }
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
 }
 
 #[cfg(test)]
@@ -339,5 +440,130 @@ mod tests {
     fn a_path_of_one_point_is_refused() {
         let values = Map::new();
         assert!(solids(Kind::Beam, [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], &values, 1.0).is_err());
+    }
+
+    #[test]
+    fn a_mirrored_section_says_so_to_opo_and_an_unmirrored_one_leaves_it_out() {
+        let section = |mirror| Section {
+            profile: "rectangle",
+            width: 300.0,
+            depth: 300.0,
+            justification_h: "centre",
+            justification_v: "centre",
+            roll: 0.0,
+            load_bearing: true,
+            mirror,
+            taken: Map::new(),
+        };
+        assert_eq!(section(true).values().get("mirror"), Some(&json!(true)));
+        assert!(!section(false).values().contains_key("mirror"));
+    }
+
+    /// A column crossing the cut at 1500 mm, cut from above: the plane's section is its outline.
+    fn column_cut(values: &Map<String, Value>) -> Vec<curva_kernel::Curve> {
+        let solids = solids(
+            Kind::Column,
+            [[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]],
+            values,
+            1.0,
+        )
+        .expect("builds");
+        solids
+            .iter()
+            .flat_map(|b| {
+                b.section([0.0, 0.0, 1500.0], [0.0, 0.0, 1.0])
+                    .expect("cuts")
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_rectangular_column_crossing_the_cut_is_one_loop_with_four_sides() {
+        let mut values = Map::new();
+        values.insert("width".into(), json!(0.3));
+        values.insert("depth".into(), json!(0.3));
+        let cut = column_cut(&values);
+        assert_eq!(cut.len(), 1, "one closed loop");
+        let perimeter = cut[0].length().expect("a length");
+        assert!(near(perimeter, 4.0 * 300.0, 1e-3), "{perimeter}");
+    }
+
+    #[test]
+    fn a_steel_i_column_crossing_the_cut_is_one_loop_of_its_profile() {
+        // 200 by 300 mm, flanges 20 mm, web 10 mm: outline 4w + 2d - 2t = 1380 mm.
+        let mut values = Map::new();
+        values.insert("profile_kind".into(), json!("i_section"));
+        values.insert("width".into(), json!(0.2));
+        values.insert("depth".into(), json!(0.3));
+        values.insert("flange_thickness".into(), json!(0.02));
+        values.insert("web_thickness".into(), json!(0.01));
+        let cut = column_cut(&values);
+        assert_eq!(cut.len(), 1, "one closed loop");
+        let perimeter = cut[0].length().expect("a length");
+        assert!(near(perimeter, 1380.0, 1e-3), "{perimeter}");
+    }
+
+    /// A beam's plan lines, from its built solids (`solids` for a beam from `a` to `b`).
+    fn beam_plan_lines(a: Point, b: Point, values: &Map<String, Value>, unit: f64) -> Vec<f64> {
+        let shapes: Vec<curva_document::Shape> = solids(Kind::Beam, [a, b], values, unit)
+            .expect("builds")
+            .into_iter()
+            .map(curva_document::Shape::Body)
+            .collect();
+        beam_plan(&shapes)
+            .curves
+            .iter()
+            .map(|line| line.curve.length().expect("a length"))
+            .collect()
+    }
+
+    fn beam_values() -> Map<String, Value> {
+        let mut values = Map::new();
+        values.insert("width".into(), json!(0.2));
+        values.insert("depth".into(), json!(0.3));
+        values
+    }
+
+    #[test]
+    fn a_straight_beam_above_the_cut_gives_its_outline_in_plan() {
+        // 200 wide, 3000 long, all of it 2800 mm high: the outline is 2 x 3000 + 2 x 200.
+        let lines = beam_plan_lines(
+            [0.0, 0.0, 2800.0],
+            [3000.0, 0.0, 2800.0],
+            &beam_values(),
+            1.0,
+        );
+        assert_eq!(lines.len(), 4, "{lines:?}");
+        let perimeter: f64 = lines.iter().sum();
+        assert!(near(perimeter, 6400.0, 1e-3), "{perimeter}");
+    }
+
+    #[test]
+    fn a_sloped_beam_gives_its_projected_length_in_plan() {
+        // Rising 3000 over 3000, with its section square to the beam: its depth leans with the beam,
+        // so the plan outline runs the 3000 mm projection plus the depth's share, 300 x sin 45 degrees.
+        let lines = beam_plan_lines([0.0, 0.0, 0.0], [3000.0, 0.0, 3000.0], &beam_values(), 1.0);
+        let longest = lines.iter().copied().fold(0.0, f64::max);
+        assert!(
+            near(
+                longest,
+                3000.0 + 300.0 * std::f64::consts::FRAC_1_SQRT_2,
+                1.0
+            ),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn a_metre_model_gives_its_beam_outline_in_metres() {
+        let lines = beam_plan_lines([0.0, 0.0, 2.8], [3.0, 0.0, 2.8], &beam_values(), 1000.0);
+        let perimeter: f64 = lines.iter().sum();
+        assert!(near(perimeter, 6.4, 1e-3), "{perimeter}");
+    }
+
+    #[test]
+    fn a_hull_of_a_square_with_a_point_inside_is_its_four_corners() {
+        let square = vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0], [1.0, 1.0]];
+        assert_eq!(hull(square).len(), 4);
     }
 }

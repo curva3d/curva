@@ -36,6 +36,7 @@ pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
 pub mod blocks;
 pub mod object_styles;
+pub mod quantities;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 pub use object_styles::{ObjectLayer, ObjectSize, ObjectStyle};
 mod disk;
@@ -58,6 +59,7 @@ pub mod levels;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+mod opo_covers;
 mod organise;
 pub mod plan;
 pub mod primitive_sizes;
@@ -86,13 +88,14 @@ pub use history::{
 pub use network::network_families;
 pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
-mod document_styles;
 mod copying;
+mod document_styles;
 mod groups;
 mod linetype;
 mod object;
 mod snapshot;
 mod state;
+pub mod tags;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
@@ -519,6 +522,7 @@ impl Document {
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
+        self.follow_covers();
     }
 
     /// Moves objects by a vector.

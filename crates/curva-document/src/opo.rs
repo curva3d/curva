@@ -7,6 +7,7 @@
 
 use crate::blocks::{BlockDefinition, Instance, PLACED_AS_IS, Placement, followed_by, inverse};
 use crate::levels::OnLevel;
+pub use crate::opo_covers::Cover;
 use crate::{Document, Object, Shape};
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
@@ -95,6 +96,9 @@ pub struct OpoObject {
     /// own sizes are in [`OpoObject::values`] either way; a changed style updates them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<StyleRef>,
+    /// For a column under a slab or roof, the link to the cover it stops under.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<Cover>,
 }
 
 /// The style an object takes its section from: a style's name, and the named size of that style
@@ -109,6 +113,17 @@ pub struct StyleRef {
 }
 
 impl OpoObject {
+    /// Moves every point of its path by `by`, so the member keeps its shape, length and direction.
+    pub fn move_path(&mut self, by: [f64; 3]) {
+        if let Some(path) = self.inputs.get_mut(PATH) {
+            for point in path.iter_mut() {
+                for (p, d) in point.iter_mut().zip(by) {
+                    *p += d;
+                }
+            }
+        }
+    }
+
     /// An object of a type, with no values of its own, not built yet.
     #[must_use]
     pub fn new(opo_type: impl Into<String>) -> Self {
@@ -122,6 +137,7 @@ impl OpoObject {
             placement: PLACED_AS_IS,
             built_from: 0,
             style: None,
+            cover: None,
         }
     }
 
@@ -413,6 +429,11 @@ impl Document {
     pub(crate) fn refresh_opo(&mut self) {
         self.follow_hosts();
         self.rebuild_opo();
+        // A cover's built copy only exists after the rebuild, so the columns under it follow
+        // here, and the rebuild runs again only when one of them moved.
+        if self.follow_covers() {
+            self.rebuild_opo();
+        }
         self.drop_unused_built_copies();
     }
 
@@ -749,3 +770,18 @@ mod base64_bytes {
 #[cfg(test)]
 #[path = "opo_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod path_move_tests {
+    use super::*;
+
+    #[test]
+    fn moving_a_path_keeps_its_shape_and_height_difference() {
+        let mut column =
+            OpoObject::new("IfcColumn").with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
+        column.move_path([1000.0, 2000.0, 500.0]);
+        let path = &column.inputs[PATH];
+        assert_eq!(path[0], [1000.0, 2000.0, 500.0]);
+        assert_eq!(path[1], [1000.0, 2000.0, 3500.0]);
+    }
+}

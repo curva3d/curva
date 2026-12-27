@@ -8,6 +8,13 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wall" => wall(pen),
         "door" => door(pen),
         "slab" => slab(pen),
+        "roof"
+        | "roofopening"
+        | "roofchangeslopeangle"
+        | "roofexplode"
+        | "roofsubtract"
+        | "roofadd"
+        | "roofedge" => roof(pen),
         "window" => window(pen),
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
@@ -132,4 +139,9 @@ fn beam(pen: &Pen<'_>) {
         &[(4.0, 16.0), (18.0, 16.0), (18.0, 18.0), (4.0, 18.0)],
         true,
     );
+}
+fn roof(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 18.0), (11.0, 4.0), (20.0, 18.0)], false);
+    pen.line((2.0, 18.0), (20.0, 18.0));
+    pen.dot(11.0, 4.0);
 }
