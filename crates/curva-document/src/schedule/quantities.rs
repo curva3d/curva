@@ -320,7 +320,10 @@ fn glazing_m2(opo: &OpoObject) -> Option<f64> {
     let width = first_number(&opo.values, &["nominal_width", "width"])?;
     let height = first_number(&opo.values, &["nominal_height", "height"])?;
     let frame = first_number(&opo.values, &["frame_width"]).unwrap_or(WINDOW_FRAME_DEFAULT_M);
-    Some(((width - 2.0 * frame) * (height - 2.0 * frame)).max(0.0))
+    // A frame that leaves no glass shows no glazing, rather than a zero that reads as a window.
+    let glass_w = width - 2.0 * frame;
+    let glass_h = height - 2.0 * frame;
+    (glass_w > 0.0 && glass_h > 0.0).then(|| glass_w * glass_h)
 }
 
 /// `Right` when the flag is set, else `Left`: a hinge or a swing, along the wall's path.
@@ -502,5 +505,27 @@ mod roof_row_tests {
         // 11 m2 over the cosine of a fall of 0.75 per metre (36.87 degrees, cosine 0.8): 13.75 m2.
         assert_eq!(roof_cell(&roof, "sloped_area"), "13.75");
         assert_eq!(roof_cell(&roof, "slope"), "");
+    }
+}
+
+#[cfg(test)]
+mod glazing_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_frame_that_leaves_no_glass_shows_no_glazing_area() {
+        let mut thin = OpoObject::new("window-casement");
+        thin.values.insert("width".to_owned(), json!(0.1));
+        thin.values.insert("height".to_owned(), json!(1.0));
+        assert_eq!(
+            glazing_m2(&thin),
+            None,
+            "0.1 m wide less a 0.07 m frame each side has no glass"
+        );
+        let mut plain = OpoObject::new("window-casement");
+        plain.values.insert("width".to_owned(), json!(1.2));
+        plain.values.insert("height".to_owned(), json!(1.35));
+        assert!((glazing_m2(&plain).unwrap() - 1.2826).abs() < 1e-3);
     }
 }
