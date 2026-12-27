@@ -145,6 +145,16 @@ impl Document {
         }
     }
 
+    /// Gives every saved view an id, as files saved before ids were kept have none.
+    pub fn give_missing_view_ids(&mut self) {
+        for index in 0..self.views.len() {
+            if self.views[index].id == 0 {
+                let id = self.new_view_id();
+                self.views[index].id = id;
+            }
+        }
+    }
+
     /// Forgets a saved view. Returns false if there was none with that name.
     pub fn delete_view(&mut self, name: &str) -> bool {
         let before = self.views.len();
@@ -331,6 +341,115 @@ mod tests {
         assert_eq!(Document::open(&path).unwrap().cplanes(), doc.cplanes());
         assert!(doc.delete_cplane("roof"));
         assert!(!doc.delete_cplane("roof"));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    fn cut() -> crate::section_view::SectionCut {
+        crate::section_view::SectionCut {
+            origin: [0.0, 0.0, 0.0],
+            along: [1.0, 0.0, 0.0],
+            keep: [0.0, 1.0, 0.0],
+            stretches: vec![crate::section_view::Stretch {
+                from: 0.0,
+                to: 4.0,
+                offset: 0.0,
+            }],
+            depth: 3.0,
+        }
+    }
+
+    #[test]
+    fn a_view_keeps_its_id_crop_folder_scale_and_cut_in_the_file() {
+        let folder = std::env::temp_dir().join(format!("curva-view-fields-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("fields.curva");
+        let mut doc = Document::default();
+        let mut section = view("Section A", 10.0);
+        section.kind = "Section".to_owned();
+        section.crop = Some(ViewCrop {
+            min: [-1.0, -2.0],
+            max: [3.0, 4.0],
+        });
+        section.folder = Some("Sections".to_owned());
+        section.scale = Some(0.02);
+        section.section_cut = Some(cut());
+        doc.save_view(section);
+        // The first view given out this session has id 1.
+        assert_eq!(doc.saved_view("section a").unwrap().id, 1);
+        doc.save(&path).unwrap();
+        let opened = Document::open(&path).unwrap();
+        assert_eq!(opened.views(), doc.views());
+        let back = opened.view_by_id(1).unwrap();
+        assert_eq!(back.name, "Section A");
+        assert_eq!(back.folder.as_deref(), Some("Sections"));
+        assert_eq!(back.scale, Some(0.02));
+        assert_eq!(back.section_cut, Some(cut()));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_view_saved_again_is_changed_for_every_reader_under_one_id() {
+        let mut doc = Document::default();
+        doc.save_view(view("Entrance", 10.0));
+        let id = doc.saved_view("Entrance").unwrap().id;
+        assert_eq!(id, 1);
+        // Saved again under the same name (in another case), with no id given: it keeps id 1.
+        doc.save_view(view("ENTRANCE", 20.0));
+        assert_eq!(doc.views().len(), 1);
+        assert_eq!(doc.view_by_id(id).unwrap().distance, 20.0);
+        assert_eq!(doc.saved_view("Entrance").unwrap().distance, 20.0);
+        let crop = ViewCrop {
+            min: [0.0, 0.0],
+            max: [1.0, 1.0],
+        };
+        assert!(doc.set_view_crop_by_id(id, Some(crop)));
+        assert!(doc.set_view_scale(id, Some(0.01)));
+        let seen = doc.saved_view("entrance").unwrap();
+        assert_eq!(seen.crop, Some(crop));
+        assert_eq!(seen.scale, Some(0.01));
+        assert!(!doc.set_view_scale(99, None));
+    }
+
+    #[test]
+    fn a_view_saved_before_its_new_fields_opens_with_none_of_them() {
+        let old = r#"{"name":"A","kind":"Top","target":[0,0,0],"yaw":0,"pitch":0,"distance":5,"axes":null,"parallel":true}"#;
+        let view: SavedView = serde_json::from_str(old).unwrap();
+        assert_eq!(view.id, 0);
+        assert_eq!(view.crop, None);
+        assert_eq!(view.folder, None);
+        assert_eq!(view.scale, None);
+        assert_eq!(view.section_cut, None);
+    }
+
+    #[test]
+    fn views_in_an_older_file_open_as_views_with_ids() {
+        let folder = std::env::temp_dir().join(format!("curva-old-views-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("old-views.curva");
+        let contents = crate::FileContents {
+            format: crate::FORMAT.to_owned(),
+            version: crate::migrate::CURRENT,
+            state: Document::default().state().clone(),
+            views: Vec::new(),
+            cplanes: Vec::new(),
+            styles: Vec::new(),
+        };
+        let old = r#"{"name":"Old","kind":"Top","target":[0,0,0],"yaw":0,"pitch":0,"distance":5,"axes":null,"parallel":true}"#;
+        let text = serde_json::to_string(&contents).unwrap().replace(
+            "\"views\":[],\"cplanes\":[]",
+            &format!("\"views\":[{old}],\"cplanes\":[]"),
+        );
+        assert!(text.contains("\"name\":\"Old\""));
+        std::fs::write(&path, text).unwrap();
+        let mut opened = Document::open(&path).unwrap();
+        let found = opened.saved_view("old").unwrap();
+        assert_eq!(found.id, 1);
+        assert_eq!(found.distance, 5.0);
+        assert_eq!(found.crop, None);
+        assert_eq!(opened.view_by_id(1).map(|v| v.name.as_str()), Some("Old"));
+        // A view made after opening takes the next id, not one the file's views hold.
+        opened.save_view(view("New", 2.0));
+        assert_eq!(opened.saved_view("New").unwrap().id, 2);
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

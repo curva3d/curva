@@ -774,6 +774,8 @@ impl Document {
             disk: disk::Stamp::of_file(path),
             ..Self::default()
         };
+        // Views saved before ids were kept are given theirs, so details and references find them.
+        doc.give_missing_view_ids();
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
         doc.refresh_opo();
