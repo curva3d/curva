@@ -47,6 +47,8 @@ mod mesh_subd_harness;
 mod nurbs;
 mod order;
 mod organise;
+#[cfg(test)]
+mod plain_distance_tests;
 mod select;
 mod subd;
 mod support;
