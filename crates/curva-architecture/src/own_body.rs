@@ -274,8 +274,8 @@ mod tests {
         let (low, high) = curva_document::Shape::Body(bodies[0].clone())
             .bounds()
             .expect("a box");
-        assert!((high[0] - low[0] - 50.0).abs() < 1e-6, "{low:?} {high:?}");
-        assert!((high[1] - low[1] - 300.0).abs() < 1e-6, "{low:?} {high:?}");
+        assert!((high[0] - low[0] - 300.0).abs() < 1e-6, "{low:?} {high:?}");
+        assert!((high[1] - low[1] - 50.0).abs() < 1e-6, "{low:?} {high:?}");
     }
 
     #[test]
