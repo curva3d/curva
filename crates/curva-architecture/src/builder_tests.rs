@@ -1346,6 +1346,70 @@ fn a_flipped_door_is_the_mirror_of_the_drawn_door_in_millimetres_and_metres() {
     }
 }
 
+fn plan_leaf_bounds(doc: &Document, id: u64) -> (Point, Point) {
+    let plan = plan_of(doc, id);
+    let mut points = Vec::new();
+    for hatch in &plan.hatches {
+        for loop_curve in &hatch.loops {
+            points.extend(loop_curve.sample().expect("sample"));
+        }
+    }
+    assert!(!points.is_empty(), "a plan");
+    let lo: Point = std::array::from_fn(|k| points.iter().map(|p| p[k]).fold(f64::MAX, f64::min));
+    let hi: Point = std::array::from_fn(|k| points.iter().map(|p| p[k]).fold(f64::MIN, f64::max));
+    (lo, hi)
+}
+
+#[test]
+fn a_flipped_doors_plan_is_the_mirror_of_the_unflipped_plan() {
+    // A door copy's plan takes the same mirror as its solids: a hinge flip mirrors the plan about
+    // the copy's middle (x), a swing flip about the wall (y). The plan's leaf is checked by its
+    // extent, which is the mirror of the unflipped door's extent.
+    for unit in [Unit::Millimetres, Unit::Metres] {
+        let door = |hinge_flipped, swing_flipped| {
+            let (doc, _, doors) = house(
+                unit,
+                WallSettings::default(),
+                ALONG_X.to_vec(),
+                &[Host {
+                    hinge_flipped,
+                    swing_flipped,
+                    ..Host::new(0, 3500.0)
+                }],
+            );
+            plan_leaf_bounds(&doc, doors[0])
+        };
+        let (ulo, uhi) = door(false, false);
+        for (hinge_flipped, swing_flipped) in [(true, false), (false, true), (true, true)] {
+            let case = format!("{unit:?} hinge {hinge_flipped} swing {swing_flipped}");
+            let (flo, fhi) = door(hinge_flipped, swing_flipped);
+            if hinge_flipped {
+                assert!(
+                    (flo[0] + uhi[0]).abs() < 1.0 && (fhi[0] + ulo[0]).abs() < 1.0,
+                    "{case} x {flo:?} {fhi:?} vs {ulo:?} {uhi:?}"
+                );
+            } else {
+                assert!(
+                    (flo[0] - ulo[0]).abs() < 1.0 && (fhi[0] - uhi[0]).abs() < 1.0,
+                    "{case} x {flo:?} {fhi:?}"
+                );
+            }
+            if swing_flipped {
+                let axis = flo[1] + uhi[1];
+                assert!(
+                    (fhi[1] - (axis - ulo[1])).abs() < 1.0,
+                    "{case} y {flo:?} {fhi:?} vs {ulo:?} {uhi:?}"
+                );
+            } else {
+                assert!(
+                    (flo[1] - ulo[1]).abs() < 1.0 && (fhi[1] - uhi[1]).abs() < 1.0,
+                    "{case} y {flo:?} {fhi:?}"
+                );
+            }
+        }
+    }
+}
+
 /// A window in the first wall, at `distance` in the model's unit: its middle is that distance.
 fn window_middle_along_wall(unit: Unit, path: Vec<Point>, distance: f64) -> f64 {
     use crate::windows::WINDOW_TYPE;
