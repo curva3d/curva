@@ -1890,6 +1890,7 @@ prompt.unweldvertex.vertices = Select mesh vertices to unweld, then press Enter
 error.unweldvertex_none = Choose mesh vertices to unweld.
 error.extractmeshfaces_none = No mesh faces were picked.
 error.extractmeshborder_none = The picked faces have no border to draw.
+warn.update.left_out = Not updated: this file has parts Curva could not read, and saving it would drop them. Save it with Save As first, then update.
 error.blockedit.unplaced = A part of this block cannot be placed to edit it.
 error.extractconnectedmeshfaces_none = No mesh face was picked.
 prompt.extractmeshfacesbyarea.objects = Select meshes, then press Enter
