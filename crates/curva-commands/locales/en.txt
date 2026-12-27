@@ -2243,3 +2243,4 @@ ui.views.side.north = North
 ui.views.side.east = East
 ui.views.side.south = South
 ui.views.side.west = West
+ui.views.match_settings = Match settings to…
