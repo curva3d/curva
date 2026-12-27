@@ -33,6 +33,8 @@ pub struct Slab {
     pub is_external: Option<bool>,
     /// Whether it bears load; `None` writes nothing.
     pub load_bearing: Option<bool>,
+    /// The slab's own custom parameters with their values, written as its `Curva_Custom` set.
+    pub custom: Vec<crate::custom::CustomValue>,
 }
 
 /// Each slab type written so far: its IFCSLABTYPE and, when it has layers, their set.
@@ -71,6 +73,7 @@ pub(crate) fn write_slabs<'a>(
         if !flags.is_empty() {
             property_set(w, ids, "Pset_SlabCommon", &flags, &[id]);
         }
+        crate::custom::custom_set(w, ids, &slab.custom, &[id]);
         written.push(id);
     }
     written
@@ -193,6 +196,7 @@ mod tests {
     fn a_slab_is_written_with_its_hole_layers_and_properties() {
         let square = |a: f64, b: f64| vec![[a, a], [b, a], [b, b], [a, b]];
         let slab = Slab {
+            custom: Vec::new(),
             name: "Slab 1".into(),
             type_name: "Slab".into(),
             outline: square(0.0, 4000.0),

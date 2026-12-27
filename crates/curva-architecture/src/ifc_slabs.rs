@@ -2,7 +2,8 @@
 //! gives them, and where their underside is.
 
 use crate::convert::MM;
-use crate::slabs::{self, BOUNDARY};
+use crate::ifc::custom_values;
+use crate::slabs::{self, BOUNDARY, SLAB_TYPE};
 use crate::walls::WallError;
 use curva_document::Shape;
 use curva_document::opo::OpoObject;
@@ -18,6 +19,7 @@ const TYPE_NAME: &str = "Slab";
 /// the type's own.
 pub(crate) fn slab(
     object: &OpoObject,
+    definitions: &[curva_document::parameters::CustomDef],
     unit_mm: f64,
     number: usize,
     own: &mut Vec<Value>,
@@ -49,6 +51,7 @@ pub(crate) fn slab(
     };
     let flag = |name: &str| object.values.get(name).and_then(Value::as_bool);
     Ok(Slab {
+        custom: custom_values(&object.values, definitions, SLAB_TYPE),
         name: format!("Slab {number}"),
         type_name: type_name(&object.values, own),
         outline: plan(outline),

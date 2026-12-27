@@ -187,7 +187,7 @@ struct Exported {
 /// The walls, doors and windows the export writes, as [`building`] takes them, and what is left out.
 /// A wall's stored custom values, each in its definition's type, for the walls of the class. A
 /// value a wall does not hold is not written, so an object without values gets no set.
-fn custom_values(
+pub(crate) fn custom_values(
     values: &Map<String, Value>,
     definitions: &[curva_document::parameters::CustomDef],
     class: &str,
@@ -240,7 +240,13 @@ fn exported(doc: &Document) -> Exported {
                 _ => left_out.push(format!("wall {id}: it has no path, so it is left out")),
             },
             Shape::Opo(o) if o.opo_type == SLAB_TYPE => {
-                match crate::ifc_slabs::slab(o, unit, slabs.len() + 1, &mut slab_layers) {
+                match crate::ifc_slabs::slab(
+                    o,
+                    &doc.state().custom_parameters,
+                    unit,
+                    slabs.len() + 1,
+                    &mut slab_layers,
+                ) {
                     Ok(slab) => slabs.push((o.level.map(|l| l.id), slab)),
                     Err(e) => left_out.push(format!("slab {id}: {e}, so it is left out")),
                 }
