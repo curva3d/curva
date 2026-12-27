@@ -222,7 +222,6 @@ fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
     let mut made = Made::default();
     let mut links = Vec::new();
     let mut joins = Vec::new();
-    let [x, y] = look.plane;
     for item in found {
         let outline = match item {
             Found::Drawn { outline, .. } | Found::Room { outline, .. } => outline,
@@ -238,60 +237,19 @@ fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
             }
         };
         let label_at = made.add.len();
-        let text = Text {
-            content: label_words(
-                &look.template,
-                &LabelFacts {
-                    name: &look.name,
-                    outline,
-                    extra: 0.0,
-                    height: Some(look.height),
-                    level: &look.level_name,
-                    per_unit: look.per_unit,
-                },
-            ),
-            origin: centre(outline),
-            x,
-            y,
-            height: look.text_height,
-            font: None,
-            align: TextAlign::Centre,
-            style: cx.doc.current_annotation_style(),
-        };
-        made.add.push(Shape::Annotation(Annotation::Text(text)));
-        let mut pairs = vec![
-            (NAME_KEY.to_owned(), look.name.clone()),
-            (HEIGHT_KEY.to_owned(), look.height.to_string()),
-            (LEVEL_KEY.to_owned(), look.level_name.clone()),
-        ];
-        if look.built {
-            pairs.push((AREA_KEY.to_owned(), AREA_BUILT.to_owned()));
-        }
-        if look.template != DEFAULT_TEMPLATE {
-            pairs.push((TEMPLATE_KEY.to_owned(), look.template.clone()));
-        }
-        match (item, outline_at) {
-            (Found::Drawn { id, .. }, _) => pairs.push((OUTLINE_KEY.to_owned(), id.to_string())),
-            (Found::Room { at, .. }, Some(curve_at)) => {
-                pairs.push((ROOM_KEY.to_owned(), point_text(*at)));
-                pairs.push((ROOM_LEVEL_KEY.to_owned(), level_text(look.level)));
-                joins.push((label_at, OUTLINE_KEY.to_owned(), curve_at));
-            }
-            (Found::Room { .. }, None) => {}
+        made.add.push(Shape::Annotation(Annotation::Text(label(
+            cx, look, outline,
+        ))));
+        let (pairs, join) = label_keys(look, item, outline_at, label_at);
+        if let Some(join) = join {
+            joins.push(join);
         }
         links.push((label_at, pairs));
         if look.pattern != NO_PATTERN
             && let Ok(curve) = Curve::polyline(outline.clone(), true)
         {
-            made.add.push(Shape::Annotation(Annotation::Hatch(Fill {
-                loops: vec![curve],
-                pattern: look.pattern.clone(),
-                scale: 1.0,
-                rotation: 0.0,
-                base: [0.0; 3],
-                x,
-                y,
-            })));
+            made.add
+                .push(Shape::Annotation(Annotation::Hatch(hatch(look, curve))));
         }
     }
     if !links.is_empty() {
@@ -301,6 +259,79 @@ fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
         made.edits.push(Edit::UserTextLink(joins));
     }
     made
+}
+
+/// The words of a space's label, set at the centre of its outline.
+fn label(cx: &Context<'_>, look: &Look, outline: &[[f64; 3]]) -> Text {
+    let [x, y] = look.plane;
+    Text {
+        content: label_words(
+            &look.template,
+            &LabelFacts {
+                name: &look.name,
+                outline,
+                extra: 0.0,
+                height: Some(look.height),
+                level: &look.level_name,
+                per_unit: look.per_unit,
+            },
+        ),
+        origin: centre(outline),
+        x,
+        y,
+        height: look.text_height,
+        font: None,
+        align: TextAlign::Centre,
+        style: cx.doc.current_annotation_style(),
+    }
+}
+
+/// A label joined to its room's outline: the label, the key, and the outline's index.
+type Join = (usize, String, usize);
+
+/// The user text a space's label keeps, and the join that links a room's outline to it.
+fn label_keys(
+    look: &Look,
+    item: &Found,
+    outline_at: Option<usize>,
+    label_at: usize,
+) -> (Vec<(String, String)>, Option<Join>) {
+    let mut pairs = vec![
+        (NAME_KEY.to_owned(), look.name.clone()),
+        (HEIGHT_KEY.to_owned(), look.height.to_string()),
+        (LEVEL_KEY.to_owned(), look.level_name.clone()),
+    ];
+    if look.built {
+        pairs.push((AREA_KEY.to_owned(), AREA_BUILT.to_owned()));
+    }
+    if look.template != DEFAULT_TEMPLATE {
+        pairs.push((TEMPLATE_KEY.to_owned(), look.template.clone()));
+    }
+    let mut join = None;
+    match (item, outline_at) {
+        (Found::Drawn { id, .. }, _) => pairs.push((OUTLINE_KEY.to_owned(), id.to_string())),
+        (Found::Room { at, .. }, Some(curve_at)) => {
+            pairs.push((ROOM_KEY.to_owned(), point_text(*at)));
+            pairs.push((ROOM_LEVEL_KEY.to_owned(), level_text(look.level)));
+            join = Some((label_at, OUTLINE_KEY.to_owned(), curve_at));
+        }
+        (Found::Room { .. }, None) => {}
+    }
+    (pairs, join)
+}
+
+/// The hatch that fills a space's outline with its pattern.
+fn hatch(look: &Look, outline: Curve) -> Fill {
+    let [x, y] = look.plane;
+    Fill {
+        loops: vec![outline],
+        pattern: look.pattern.clone(),
+        scale: 1.0,
+        rotation: 0.0,
+        base: [0.0; 3],
+        x,
+        y,
+    }
 }
 
 #[cfg(test)]
@@ -433,6 +464,16 @@ mod tests {
             .collect()
     }
 
+    fn marked_open(doc: &Document, label: u64) -> bool {
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| o.id == label)
+            .unwrap()
+            .user_text
+            .contains_key(ROOM_OPEN_KEY)
+    }
+
     /// The labels made at a point in a room, as the labels that keep one.
     fn room_labels(doc: &Document) -> Vec<u64> {
         doc.state()
@@ -484,17 +525,26 @@ mod tests {
         let walls = box_of_walls(&mut doc);
         run(&mut doc, &["Space", "Point", "3000,2000", ""]);
         let label = room_labels(&doc)[0];
-        let before = outline_of(&doc, label)
-            .iter()
-            .fold(f64::MIN, |m, p| m.max(p[0]));
-        // The east wall is the second one drawn.
-        doc.translate(&[walls[1]], [1000.0, 0.0, 0.0]);
-        let after = outline_of(&doc, label)
-            .iter()
-            .fold(f64::MIN, |m, p| m.max(p[0]));
-        assert!(after > before + 500.0, "{before} {after}");
+        let max_x = |doc: &Document| {
+            outline_of(doc, label)
+                .iter()
+                .fold(f64::MIN, |m, p| m.max(p[0]))
+        };
+        let original = max_x(&doc);
+        doc.select(&[walls[1]]);
+        run(&mut doc, &["move", "0,0,0", "1000,0,0"]);
+        // Moving one wall leaves its neighbours alone, so the walls no longer close: the room keeps
+        // its last outline and is marked open.
+        assert!(marked_open(&doc, label));
+        assert_eq!(max_x(&doc), original);
+        // The two side walls' ends come along: their redrawn walls meet the moved wall again.
+        doc.select(&[walls[0], walls[2]]);
+        run(&mut doc, &["delete"]);
+        run(&mut doc, &["wall", "0,0", "7000,0", ""]);
+        run(&mut doc, &["wall", "7000,4000", "0,4000", ""]);
+        assert!(!marked_open(&doc, label));
+        assert!((max_x(&doc) - 6900.0).abs() < 1e-6, "{}", max_x(&doc));
     }
-
     #[test]
     fn a_label_moved_by_hand_keeps_its_offset_from_the_outline_when_the_outline_moves() {
         let mut doc = Document::default();
@@ -720,12 +770,6 @@ mod tests {
         let walls = box_of_walls(&mut doc);
         run(&mut doc, &["Space", "Point", "3000,2000", ""]);
         let label = room_labels(&doc)[0];
-        let max_x = |doc: &Document| {
-            outline_of(doc, label)
-                .iter()
-                .fold(f64::MIN, |m, p| m.max(p[0]))
-        };
-        let original = max_x(&doc);
         let outline: u64 = doc
             .state()
             .objects
@@ -735,24 +779,25 @@ mod tests {
             .user_text[OUTLINE_KEY]
             .parse()
             .unwrap();
-        let square = vec![
-            [0.0, 0.0, 0.0],
-            [1000.0, 0.0, 0.0],
-            [1000.0, 1000.0, 0.0],
-            [0.0, 1000.0, 0.0],
-        ];
-        doc.replace_shape(
-            outline,
-            Shape::Curve(Curve::polyline(square, true).unwrap()),
-        );
-        doc.translate(&[walls[1]], [1000.0, 0.0, 0.0]);
+        let max_x = |doc: &Document| {
+            outline_of(doc, label)
+                .iter()
+                .fold(f64::MIN, |m, p| m.max(p[0]))
+        };
+        // Moving the outline by hand, as a person would, makes it theirs.
+        doc.select(&[outline]);
+        run(&mut doc, &["move", "0,0,0", "1000,0,0"]);
         assert!(doc.room_is_manual(label));
-        assert!(max_x(&doc) < 2000.0, "{}", max_x(&doc));
+        assert!((max_x(&doc) - 6900.0).abs() < 1e-6, "{}", max_x(&doc));
+        // Moving a wall now leaves the hand-made outline where it is.
+        doc.select(&[walls[1]]);
+        run(&mut doc, &["move", "0,0,0", "1000,0,0"]);
+        assert!(doc.room_is_manual(label));
+        assert!((max_x(&doc) - 6900.0).abs() < 1e-6, "{}", max_x(&doc));
+        // Telling it to follow its walls again is the Properties button, which calls this.
         assert!(doc.follow_room_walls(label));
         assert!(!doc.room_is_manual(label));
-        assert!(max_x(&doc) > original + 500.0, "{original} {}", max_x(&doc));
     }
-
     #[test]
     fn a_room_the_walls_no_longer_close_keeps_its_outline_and_is_marked_open() {
         let mut doc = Document::default();
@@ -760,12 +805,16 @@ mod tests {
         run(&mut doc, &["Space", "Point", "3000,2000", ""]);
         let label = room_labels(&doc)[0];
         let outline = outline_of(&doc, label);
-        doc.remove(&[walls[2]]);
-        let object = doc.state().objects.iter().find(|o| o.id == label).unwrap();
-        assert!(object.user_text.contains_key(ROOM_OPEN_KEY));
+        doc.select(&[walls[2]]);
+        run(&mut doc, &["delete"]);
+        assert!(marked_open(&doc, label));
+        assert_eq!(outline_of(&doc, label), outline);
+        run(&mut doc, &["wall", "6000,4000", "0,4000", ""]);
+        assert!(!marked_open(&doc, label));
+        doc.undo();
+        assert!(marked_open(&doc, label));
         assert_eq!(outline_of(&doc, label), outline);
         doc.undo();
-        let object = doc.state().objects.iter().find(|o| o.id == label).unwrap();
-        assert!(!object.user_text.contains_key(ROOM_OPEN_KEY));
+        assert!(!marked_open(&doc, label));
     }
 }

@@ -2,7 +2,7 @@
 //! perimeter (spec `visualarq-documentation.md` §2). The label keeps a link to its outline as user
 //! text, and is refreshed from it in `refresh_history`, so the words and place follow the outline.
 
-use crate::annotation::Annotation;
+use crate::annotation::{Annotation, Text};
 use crate::room_spaces::{ROOM_LEVEL_KEY, point_of, point_text};
 use crate::{Document, Shape};
 use curva_kernel::Point;
@@ -229,25 +229,11 @@ impl Document {
     pub(crate) fn refresh_spaces(&mut self) {
         let per_unit = self.state.unit.millimetres();
         for index in 0..self.state.objects.len() {
-            let Some(outline_id) = self.state.objects[index]
-                .user_text
-                .get(OUTLINE_KEY)
-                .and_then(|id| id.parse::<u64>().ok())
-            else {
-                continue;
-            };
             let Shape::Annotation(Annotation::Text(text)) = self.state.objects[index].shape.clone()
             else {
                 continue;
             };
-            let Some(points) = self
-                .state
-                .objects
-                .iter()
-                .find(|o| o.id == outline_id)
-                .and_then(|o| o.shape.curve())
-                .and_then(|curve| curve.sample().ok())
-            else {
+            let Some(points) = self.outline_points_of(index) else {
                 continue;
             };
             let name = self.state.objects[index]
@@ -296,18 +282,44 @@ impl Document {
             if content == text.content && origin == text.origin && keys_ok {
                 continue;
             }
-            let object = Arc::make_mut(&mut self.state.objects[index]);
-            object
-                .user_text
-                .insert(LABEL_OFFSET_KEY.to_owned(), point_text(offset));
-            object
-                .user_text
-                .insert(LABEL_AT_KEY.to_owned(), point_text(origin));
-            let mut moved = text;
-            moved.content = content;
-            moved.origin = origin;
-            object.shape = Shape::Annotation(Annotation::Text(moved));
+            self.set_label(index, text, content, offset, origin);
         }
+    }
+
+    /// The points of the outline a space label reads, when the outline is still there.
+    fn outline_points_of(&self, index: usize) -> Option<Vec<[f64; 3]>> {
+        let outline_id = self.state.objects[index]
+            .user_text
+            .get(OUTLINE_KEY)
+            .and_then(|id| id.parse::<u64>().ok())?;
+        self.state
+            .objects
+            .iter()
+            .find(|o| o.id == outline_id)
+            .and_then(|o| o.shape.curve())
+            .and_then(|curve| curve.sample().ok())
+    }
+
+    /// Writes a space label's new words, place and offset, as one change to that object.
+    fn set_label(
+        &mut self,
+        index: usize,
+        text: Text,
+        content: String,
+        offset: [f64; 3],
+        origin: [f64; 3],
+    ) {
+        let object = Arc::make_mut(&mut self.state.objects[index]);
+        object
+            .user_text
+            .insert(LABEL_OFFSET_KEY.to_owned(), point_text(offset));
+        object
+            .user_text
+            .insert(LABEL_AT_KEY.to_owned(), point_text(origin));
+        let mut moved = text;
+        moved.content = content;
+        moved.origin = origin;
+        object.shape = Shape::Annotation(Annotation::Text(moved));
     }
 }
 
