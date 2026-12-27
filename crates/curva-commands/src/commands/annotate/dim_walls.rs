@@ -14,6 +14,7 @@ use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::convert::MM;
 use curva_architecture::dim_walls::{self, ChainPoint, Gap, Rows, Run};
 use curva_architecture::doors::{DoorSize, FIT_WIDTH_MM};
+use curva_architecture::walls::Alignment;
 use curva_architecture::windows::{FIT_WIDTH_MM as WINDOW_FIT_WIDTH_MM, WINDOW_TYPE};
 use curva_document::annotation::{Annotation, Dimension, DimensionKind};
 use curva_document::opo::PATH;
@@ -202,6 +203,67 @@ fn thickness_mm(doc: &Document, wall: u64) -> f64 {
         })
 }
 
+/// Where a wall's band lies across the side, from its location line: the wall's axis is its centre,
+/// a finish face, or (for the cores) taken as the nearest face. `normal` is the path's left normal's
+/// component across the side, so the band runs `[0, t]` for a left-face line and `[-t, 0]` for a
+/// right-face one. Returns the band's end that is furthest out on the side.
+#[must_use]
+pub fn outer_face_across(
+    axis: f64,
+    normal: f64,
+    thickness: f64,
+    alignment: Alignment,
+    outward: f64,
+) -> f64 {
+    let (lo, hi) = match alignment {
+        Alignment::LeftFace | Alignment::LeftCore => (0.0, thickness),
+        Alignment::RightFace | Alignment::RightCore => (-thickness, 0.0),
+        Alignment::Centre | Alignment::CoreCentre => (-thickness / 2.0, thickness / 2.0),
+    };
+    let a = axis + normal * lo;
+    let b = axis + normal * hi;
+    if outward > 0.0 { a.max(b) } else { a.min(b) }
+}
+
+/// A wall's outer face across the side, in model units: its band, from its location line and
+/// thickness, read from the wall's own values.
+#[allow(clippy::too_many_arguments)]
+fn outer_face(
+    doc: &Document,
+    wall: u64,
+    a: Point,
+    b: Point,
+    cross: usize,
+    side: Side,
+    unit: f64,
+) -> f64 {
+    let axis = (a[cross] + b[cross]) / 2.0;
+    let length = (b[0] - a[0]).hypot(b[1] - a[1]);
+    let normal = if length > 0.0 {
+        // The left normal of the path (-dy, dx), read across the side.
+        if cross == 1 {
+            (b[0] - a[0]) / length
+        } else {
+            -(b[1] - a[1]) / length
+        }
+    } else {
+        0.0
+    };
+    let alignment = doc
+        .opo_object(wall)
+        .and_then(|opo| opo.values.get("location_line"))
+        .and_then(|v| v.as_str())
+        .and_then(Alignment::from_opo)
+        .unwrap_or(Alignment::Centre);
+    outer_face_across(
+        axis,
+        normal,
+        thickness_mm(doc, wall) / unit,
+        alignment,
+        side.outward(),
+    )
+}
+
 /// The side's outer edge: the furthest outer face of the walls, out on that side.
 fn outer_edge(faces: &[(u64, f64)], side: Side) -> Option<f64> {
     faces.iter().map(|(_, face)| *face).reduce(|a, b| {
@@ -239,16 +301,10 @@ fn side_dimensions(doc: &Document, walls: &[u64], side: Side, o: SideOptions) ->
         .iter()
         .filter_map(|&w| ends(doc, w).map(|(a, b)| (w, a, b)))
         .collect();
-    // Each wall's outer face: its axis moved out by half its thickness, on the side it faces.
+    // Each wall's outer face, from its location line and thickness.
     let faces: Vec<(u64, f64)> = ends_of
         .iter()
-        .map(|(w, a, b)| {
-            let axis_at = (a[cross] + b[cross]) / 2.0;
-            (
-                *w,
-                axis_at + side.outward() * thickness_mm(doc, *w) / o.unit / 2.0,
-            )
-        })
+        .map(|(w, a, b)| (*w, outer_face(doc, *w, *a, *b, cross, side, o.unit)))
         .collect();
     let standing = standing_walls(&faces, side, JOIN_TOLERANCE_MM / o.unit);
     let on_side: Vec<(u64, Point, Point)> = ends_of
@@ -413,5 +469,32 @@ mod tests {
     fn the_south_side_takes_the_lowest_face() {
         let faces = [(1, 4200.0), (2, 3950.0)];
         assert_eq!(standing_walls(&faces, Side::South, 1.0), vec![2]);
+    }
+}
+
+#[cfg(test)]
+mod face_tests {
+    use super::*;
+
+    #[test]
+    fn a_centre_wall_reaches_half_its_thickness_out() {
+        assert!(
+            (outer_face_across(4000.0, 1.0, 400.0, Alignment::Centre, 1.0) - 4200.0).abs() < 1e-9
+        );
+    }
+
+    /// A wall whose location line is its outer face: it lies inward from the line, so the line is
+    /// the outer face.
+    #[test]
+    fn a_wall_whose_location_line_is_its_outer_face() {
+        let face = outer_face_across(4200.0, -1.0, 400.0, Alignment::LeftFace, 1.0);
+        assert!((face - 4200.0).abs() < 1e-9, "{face}");
+    }
+
+    /// The same left-face line with the wall lying outward: the outer face is a thickness beyond.
+    #[test]
+    fn a_wall_lying_outward_from_its_face_line_reaches_a_thickness_out() {
+        let face = outer_face_across(4200.0, 1.0, 400.0, Alignment::LeftFace, 1.0);
+        assert!((face - 4600.0).abs() < 1e-9, "{face}");
     }
 }
