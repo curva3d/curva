@@ -635,7 +635,76 @@ pub fn plan_page(
         let style = style_of(state, object, layer, colour_mode);
         plan_marks_of(&look, object, &style, &plan, &mut marks);
     }
+    section_marks(state, project, colour_mode, &mut marks);
     marks
+}
+
+/// The section marks of a plan page, screen and print alike: at each end of a section line, a circle 10 mm across on
+/// paper, a line through its middle, the letter above that line and the sheet number below it. They are made in paper
+/// millimetres from the page's projection, so their size is the same at any scale. The arrows stay on the line.
+fn section_marks(
+    state: &State,
+    project: &dyn Fn(Point) -> Option<[f64; 2]>,
+    colour_mode: PrintColour,
+    marks: &mut Vec<Mark>,
+) {
+    use curva_document::sheet_marks::{
+        MARK_DIAMETER_MM, MARK_TEXT_MM, SECTION_REFERENCE_KEY, section_sheet_number_in,
+    };
+    let radius = MARK_DIAMETER_MM / 2.0;
+    for object in state.objects.iter().filter(|o| o.space.is_none()) {
+        let Some(letter) = object.user_text.get(SECTION_REFERENCE_KEY) else {
+            continue;
+        };
+        let Some(ends) = object.curve().and_then(|curve| curve.divided(1).ok()) else {
+            continue;
+        };
+        let colour = style_of(state, object, None, colour_mode).colour;
+        let number = section_sheet_number_in(state, object.id);
+        for end in [ends.first(), ends.last()].into_iter().flatten() {
+            let Some([cx, cy]) = project(*end) else {
+                continue;
+            };
+            let circle: Vec<[f64; 2]> = (0..24)
+                .map(|step| {
+                    let angle = std::f64::consts::TAU * step as f64 / 24.0;
+                    [cx + radius * angle.cos(), cy + radius * angle.sin()]
+                })
+                .collect();
+            marks.push(Mark::Line {
+                points: circle,
+                closed: true,
+                colour,
+                width: 0.0,
+                dashes: Vec::new(),
+                source: Some(object.id),
+            });
+            marks.push(Mark::Line {
+                points: vec![[cx - radius, cy], [cx + radius, cy]],
+                closed: false,
+                colour,
+                width: 0.0,
+                dashes: Vec::new(),
+                source: Some(object.id),
+            });
+            marks.push(Mark::Text {
+                content: letter.clone(),
+                origin: [cx - MARK_TEXT_MM / 2.0, cy + radius * 0.2],
+                direction: [1.0, 0.0],
+                letters: MARK_TEXT_MM,
+                source: Some(object.id),
+            });
+            if let Some(number) = &number {
+                marks.push(Mark::Text {
+                    content: number.clone(),
+                    origin: [cx - MARK_TEXT_MM / 2.0, cy - radius * 0.2 - MARK_TEXT_MM],
+                    direction: [1.0, 0.0],
+                    letters: MARK_TEXT_MM,
+                    source: Some(object.id),
+                });
+            }
+        }
+    }
 }
 
 /// The plan's own marks on a plan detail (#987), for the objects it shows: each region in its
@@ -1056,5 +1125,161 @@ mod tests {
                 "{point:?} is outside the detail's frame"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod section_mark_page_tests {
+    use crate::page_hatch::MODEL_VIEW_DENOMINATOR;
+    use crate::print::{PrintColour, plan_keeper, plan_page};
+    use curva_document::drawing::Mark;
+    use curva_document::layouts::paper_size;
+    use curva_document::sheet_marks::SECTION_REFERENCE_KEY;
+    use curva_document::{Document, SavedView, Shape};
+    use curva_kernel::Curve;
+
+    fn section_line(doc: &mut Document) -> u64 {
+        let line = doc.add_shape(Shape::Curve(
+            Curve::line([0.0; 3], [10_000.0, 0.0, 0.0]).unwrap(),
+        ));
+        doc.set_user_text(&[line], SECTION_REFERENCE_KEY, "S1");
+        line
+    }
+
+    /// The page's marks for a plan at `paper_per_model` (1:50 is 0.02).
+    fn page(doc: &Document, paper_per_model: f64) -> Vec<Mark> {
+        let state = doc.state();
+        let mut keeper = plan_keeper(state);
+        let project =
+            move |p: curva_kernel::Point| Some([p[0] * paper_per_model, p[1] * paper_per_model]);
+        plan_page(
+            &mut keeper,
+            state,
+            500.0,
+            &[],
+            &project,
+            None,
+            MODEL_VIEW_DENOMINATOR,
+            PrintColour::Display,
+            None,
+        )
+    }
+
+    fn circles(marks: &[Mark], line: u64) -> Vec<Vec<[f64; 2]>> {
+        marks
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Line {
+                    points,
+                    closed: true,
+                    source: Some(s),
+                    ..
+                } if *s == line => Some(points.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn texts(marks: &[Mark], text: &str) -> usize {
+        marks
+            .iter()
+            .filter(|mark| matches!(mark, Mark::Text { content, .. } if content == text))
+            .count()
+    }
+
+    fn width(points: &[[f64; 2]]) -> f64 {
+        let xs = points.iter().map(|p| p[0]);
+        xs.clone().fold(f64::MIN, f64::max) - xs.fold(f64::MAX, f64::min)
+    }
+
+    #[test]
+    fn a_section_line_puts_two_circles_two_letters_and_two_numbers_on_the_page() {
+        let mut doc = Document::default();
+        let line = section_line(&mut doc);
+        let sheet = doc.add_layout("A".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_layout_text(sheet, "Number", "A-301");
+        doc.save_view(SavedView {
+            id: 0,
+            name: "Section S1".to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 5.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            folder: None,
+            scale: Some(0.02),
+            look: None,
+            display: None,
+        });
+        let v = doc.saved_view("Section S1").unwrap().id;
+        doc.set_space(Some(sheet));
+        let frame = doc.add_shape(Shape::Curve(
+            Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap(),
+        ));
+        doc.set_space(None);
+        doc.place_view_on_layout(v, sheet, frame).unwrap();
+        doc.set_section_view(line, Some(v));
+
+        for paper_per_model in [0.02, 0.01] {
+            let marks = page(&doc, paper_per_model);
+            let found = circles(&marks, line);
+            assert_eq!(found.len(), 2, "a circle at each end");
+            for circle in &found {
+                assert!(
+                    (width(circle) - 10.0).abs() < 0.01,
+                    "10 mm across on paper at {paper_per_model}"
+                );
+            }
+            assert_eq!(texts(&marks, "S1"), 2, "the letter at each end");
+            assert_eq!(texts(&marks, "A-301"), 2, "the sheet number at each end");
+        }
+    }
+
+    #[test]
+    fn drawing_again_after_renumbering_shows_the_new_number() {
+        let mut doc = Document::default();
+        let line = section_line(&mut doc);
+        let sheet = doc.add_layout("A".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_layout_text(sheet, "Number", "A-301");
+        doc.save_view(SavedView {
+            id: 0,
+            name: "Section S1".to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 5.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            folder: None,
+            scale: Some(0.02),
+            look: None,
+            display: None,
+        });
+        let v = doc.saved_view("Section S1").unwrap().id;
+        doc.set_space(Some(sheet));
+        let frame = doc.add_shape(Shape::Curve(
+            Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap(),
+        ));
+        doc.set_space(None);
+        doc.place_view_on_layout(v, sheet, frame).unwrap();
+        doc.set_section_view(line, Some(v));
+        assert_eq!(texts(&page(&doc, 0.02), "A-301"), 2);
+        doc.set_layout_text(sheet, "Number", "A-302");
+        let again = page(&doc, 0.02);
+        assert_eq!(texts(&again, "A-301"), 0, "the old number is gone");
+        assert_eq!(texts(&again, "A-302"), 2);
     }
 }

@@ -23,20 +23,7 @@ impl Document {
     /// The sheet a saved view is shown on, if any sheet has a detail showing it.
     #[must_use]
     pub fn view_sheet(&self, view: u64) -> Option<ViewSheet> {
-        self.state.layouts.iter().find_map(|layout| {
-            layout
-                .details
-                .iter()
-                .position(|detail| {
-                    self.state.object(detail.frame).is_some()
-                        && self.state.detail_views.get(&detail.frame) == Some(&view)
-                })
-                .map(|index| ViewSheet {
-                    layout: layout.id,
-                    detail: index + 1,
-                    sheet_number: layout.number().map(str::to_owned),
-                })
-        })
+        view_sheet_in(&self.state, view)
     }
 
     /// The sheet number a mark shows below its letter for this view (the section line, and the callout and interior
@@ -56,11 +43,41 @@ impl Document {
     /// The sheet number shown below a section line's letter, read from the sheet its view is on.
     #[must_use]
     pub fn section_sheet_number(&self, line: u64) -> Option<String> {
-        let object = self.state.objects.iter().find(|o| o.id == line)?;
-        let view: u64 = object.user_text.get(SECTION_VIEW_KEY)?.parse().ok()?;
-        self.mark_sheet_number(view)
+        section_sheet_number_in(&self.state, line)
     }
 }
+
+/// The sheet a saved view is shown on, read from the state alone (the plan page has only the state): the first
+/// sheet in order with a detail showing it, and that detail's number there.
+#[must_use]
+pub fn view_sheet_in(state: &crate::State, view: u64) -> Option<ViewSheet> {
+    state.layouts.iter().find_map(|layout| {
+        layout
+            .details
+            .iter()
+            .position(|detail| {
+                state.object(detail.frame).is_some()
+                    && state.detail_views.get(&detail.frame) == Some(&view)
+            })
+            .map(|index| ViewSheet {
+                layout: layout.id,
+                detail: index + 1,
+                sheet_number: layout.number().map(str::to_owned),
+            })
+    })
+}
+
+/// The sheet number shown below a section line's letter, read from the state alone.
+#[must_use]
+pub fn section_sheet_number_in(state: &crate::State, line: u64) -> Option<String> {
+    let object = state.objects.iter().find(|o| o.id == line)?;
+    let view: u64 = object.user_text.get(SECTION_VIEW_KEY)?.parse().ok()?;
+    view_sheet_in(state, view)?.sheet_number
+}
+
+/// The user-text key on a section line for its reference, such as S1 (the same key the section line command
+/// writes).
+pub const SECTION_REFERENCE_KEY: &str = "curva.va.section.reference";
 
 /// How many times larger on paper a callout's detail is than the view it is drawn on.
 pub const CALLOUT_FACTOR: f64 = 5.0;
