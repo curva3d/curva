@@ -1,4 +1,4 @@
-//! `ExportTable`: a placed table written to a CSV file. Its cells are the drawn table's cells, read
+//! `TableExport`, also called `ExportTable`: a placed table written to a CSV file. Its cells are the drawn table's cells, read
 //! by the same document code (`schedule::table_csv_with`): the heading is kept, and the totals line
 //! is left out, since it is a line of the drawing and not one of the list. After the table, three
 //! choices are asked (Separator, Decimal, Units), each remembered for the session; then the save
@@ -36,9 +36,9 @@ enum Asking {
     Units,
 }
 
-/// `ExportTable`: a table picked, its three choices, then a file to write its CSV to.
+/// `TableExport`: a table picked, its three choices, then a file to write its CSV to.
 #[derive(Default)]
-pub struct ExportTable {
+pub struct TableExport {
     /// The table picked, by id, while its choices and file are asked.
     table: Option<u64>,
     asking: Asking,
@@ -72,7 +72,7 @@ fn choice(prompt: &'static str, words: &[&'static str]) -> Step {
     Step::Ask(ask)
 }
 
-impl ExportTable {
+impl TableExport {
     /// The next question after a choice, or the save dialog after the last one.
     fn after(&mut self, doc: &mut Document, answered: Asking, index: Option<usize>) -> Step {
         match (answered, index) {
@@ -103,7 +103,7 @@ impl ExportTable {
     }
 }
 
-impl Command for ExportTable {
+impl Command for TableExport {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match (self.asking, answer) {
             (_, None) => ask_objects("prompt.table.export.table"),

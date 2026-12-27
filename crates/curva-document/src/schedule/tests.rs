@@ -420,3 +420,61 @@ fn the_csv_style_sets_the_separator_and_the_decimal_mark_and_a_clash_becomes_a_s
     assert!(notice.is_some());
     assert!(csv.starts_with("Name;Length (m);Count\r\n"), "{csv}");
 }
+
+/// Two walls of 3000 and 4000 mm, a table of their names and lengths only (its count hidden), sorted
+/// by length from the largest down. Returns the table and the shorter wall.
+fn sorted_table(doc: &mut Document) -> (u64, u64) {
+    let short = add_wall(doc, 3000.0);
+    add_wall(doc, 4000.0);
+    let table = place_table(doc, "Walls=IfcWall", "walls", "name,length");
+    doc.set_user_text(&[table], super::SORT_KEY, "length");
+    doc.set_user_text(&[table], super::SORT_DESC_KEY, "1");
+    doc.refresh_schedules();
+    (table, short)
+}
+
+#[test]
+fn a_table_remade_after_an_undo_gives_the_same_rows_with_its_columns_and_sort() {
+    let mut doc = Document::default();
+    let (table, short) = sorted_table(&mut doc);
+    let before = content_of(&doc, table);
+    assert!(before.starts_with("Name\tLength (m)\r\n") || before.starts_with("Name\tLength (m)\n"), "{before}");
+    let first_row = before.lines().nth(1).unwrap_or_default().to_owned();
+    assert!(first_row.contains("4.000"), "sorted from the largest down: {before}");
+
+    let earlier = doc.state().clone();
+    doc.edit_opo(short, |wall| {
+        wall.inputs
+            .insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+    });
+    doc.record_change(earlier);
+    assert_ne!(content_of(&doc, table), before, "the change reached the table");
+
+    assert!(doc.undo());
+    doc.refresh_schedules();
+    assert_eq!(content_of(&doc, table), before, "the remake after undo gives the same rows");
+}
+
+#[test]
+fn a_table_reopened_from_its_file_gives_the_same_rows_with_its_columns_and_sort() {
+    let mut doc = Document::default();
+    let (table, _) = sorted_table(&mut doc);
+    let before = content_of(&doc, table);
+    let path = std::env::temp_dir().join(format!("curva-table-reopen-{}.curva", std::process::id()));
+    doc.save(&path).expect("the document saves");
+    let mut reopened = Document::open(&path).expect("the document opens");
+    let _ = std::fs::remove_file(&path);
+    reopened.refresh_schedules();
+    assert_eq!(content_of(&reopened, table), before, "the remake after reopening gives the same rows");
+}
+
+#[test]
+fn a_copy_of_a_table_on_another_place_lists_the_same_rows_with_its_columns_and_sort() {
+    let mut doc = Document::default();
+    let (table, _) = sorted_table(&mut doc);
+    let before = content_of(&doc, table);
+    let copy = doc.copy(&[table], [0.0, -20000.0, 0.0])[0];
+    doc.refresh_schedules();
+    assert_eq!(content_of(&doc, copy), before, "the copy lists the same rows");
+    assert_eq!(content_of(&doc, table), before, "the original is unchanged");
+}
