@@ -296,12 +296,15 @@ impl Curva {
         self.doc.select(&ids);
     }
 
-    /// A column of its own, selected, with the gumball on, so the rotate handle shows beside it.
+    /// A curtain wall of its own, selected, with the gumball on, so the rotate handle shows beside it.
     fn picture_rotate_grip(&mut self) {
         self.layout = layout::Layout::default();
-        let column = curva_document::opo::OpoObject::new("structure-column");
-        let id = self.doc.add_opo(column);
-        // Away from the house, so the column and its handle are not hidden by the walls.
+        // A curtain wall: on main it is the one placed object with a body that the rotate handle turns.
+        let wall =
+            curva_document::opo::OpoObject::new(curva_architecture::curtain_walls::CURTAIN_TYPE)
+                .with_input("path", vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+        let id = self.doc.add_opo(wall);
+        // Away from the house, so the wall and its handle are not hidden by the walls.
         self.doc.translate(&[id], [9000.0, -9000.0, 0.0]);
         self.doc.refresh_history();
         self.doc.select(&[id]);
