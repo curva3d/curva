@@ -11,9 +11,9 @@ use curva_architecture::members::{self, BEAM_TYPE, COLUMN_TYPE, Kind, Section};
 use curva_architecture::roofs::ROOF_TYPE;
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::steel_sections;
-use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::opo::{Cover, OpoObject, PATH};
+use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
 const PROFILE: &str = "Profile";
@@ -229,9 +229,23 @@ fn cover_of(cx: &Context<'_>) -> Result<Option<Cover>, Message> {
     }))
 }
 
+/// A default length in the model's unit. The defaults are in millimetres, so a metre model starts at
+/// 0.3 m, not 300 m. Options with no length default give None.
+fn default_length(doc: &Document, option: &str, size: f64, height: f64) -> Option<f64> {
+    let mm = doc.state().unit.millimetres();
+    match option {
+        WIDTH | DEPTH => Some(size / mm),
+        HEIGHT => Some(height / mm),
+        _ => None,
+    }
+}
+
 impl Recipe for Column {
     const NAME: &'static str = "column";
     const OPTIONS: &'static [OptionDef] = COLUMN_OPTIONS;
+    fn default_number(doc: &Document, _values: &[Value], option: &str) -> Option<f64> {
+        default_length(doc, option, COLUMN_SIZE, COLUMN_HEIGHT)
+    }
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         choices(option)
@@ -371,6 +385,9 @@ impl Recipe for Column {
 impl Recipe for Beam {
     const NAME: &'static str = "beam";
     const OPTIONS: &'static [OptionDef] = BEAM_OPTIONS;
+    fn default_number(doc: &Document, _values: &[Value], option: &str) -> Option<f64> {
+        default_length(doc, option, BEAM_SIZE, 0.0)
+    }
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         choices(option)
