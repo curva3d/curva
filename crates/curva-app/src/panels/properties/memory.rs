@@ -142,6 +142,11 @@ impl Curva {
                     name: self.text.render(&Message::new(curve_kind(curve))),
                     role: say("ui.properties.input_kept"),
                 },
+                LoftInput::Solid { .. } => Linked {
+                    object: None,
+                    name: say("ui.kind.solid"),
+                    role: say("ui.properties.input_kept"),
+                },
             }
         };
         inputs.iter().enumerate().map(row).collect()

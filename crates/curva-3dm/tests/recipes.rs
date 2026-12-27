@@ -112,6 +112,7 @@ fn an_input_edited_after_the_round_trip_makes_the_object_follow() {
     let first = match made.recipe.as_ref().unwrap().inputs()[0] {
         LoftInput::Linked(id) => id,
         LoftInput::Copied(_) => panic!("linked"),
+        LoftInput::Solid { .. } => panic!("linked"),
     };
     let before = back
         .state()
