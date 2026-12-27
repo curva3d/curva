@@ -249,6 +249,7 @@ fn hash_text(hash: &mut PlanHash, text: &Text) {
         font,
         align,
         style,
+        ..
     } = text;
     hash.text(content);
     hash.point(origin);
