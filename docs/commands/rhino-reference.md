@@ -630,3 +630,9 @@ Not in Rhino itself; the nearest are VisualARQ's `vaWall` and `vaDoor`. Spec: `d
 | Slab | (VisualARQ `vaSlab`) Pick closed curves | (VisualARQ) `Style` `Thickness` `Alignment` | Click the corners and press Enter, or `Curves` to pick closed polylines (one inside another is a hole). `Offset` up or down from the height drawn on, `Reference` (Top, CoreTop, Bottom), `Undo`. OPO's 290 mm build-up | partly |
 | Window | (VisualARQ `vaWindow`) Pick a wall and a point on it | (VisualARQ) `Style` `Width` `Height` `Elevation` `Flip` | `Width` (1200 mm) `Height` (1350 mm) `Sill` (900 mm above the wall's base) `Panels` (1 to 3) `Opens` (Fixed, Side, TiltTurn) `Hinge` (Left, Right) `Flip` `Shape` (Rectangle, Round, Arch, Custom). Follows the pointer along the nearest wall, cut in, facing the pointer's side; a typed number is the distance from the nearer end. The window belongs to its wall. One window type so far | partly |
 | Levels | (VisualARQ `vaLevels`) Opens the levels manager | none | Opens the Levels panel: add, rename, set the height, delete, and choose the level new walls are drawn on. | partly |
+
+## Typed polar points
+
+- `5<45` with a base point (a point measured from a base, after a pick or a typed point): Rhino reads the distance and the angle from the work plane's origin, so it is an absolute polar point; Curva reads it from the base as a lock (distance and angle from the base). Left as it is for now.
+- `r5<45` (relative): Rhino reads it from the last point; Curva reads it from the last point too.
+- `5<45` without a base point: Curva reads it from the work plane's origin, as Rhino does.
