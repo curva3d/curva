@@ -39,3 +39,20 @@ Branch `check/file-compat` from `main`. Read by hand from the code, not run. Eac
 - Do not change the meaning of an existing field. Add a new one.
 - Add a version step in `migrate.rs` only when the old file needs a value that a default cannot give.
 - Add a test with a sample that lacks the field, and one that has it.
+
+## Reading pass, second half
+
+### Ids that point nowhere (by reading)
+- `crates/curva-document/src/layers.rs:362` indexes `layers[at]` by position, and only after a search that the layer exists; a deleted layer's objects are reassigned to layer 0 by the document (not confirmed by a test).
+- Styles, views and levels are looked up by id with `find` and `Option`, and a missing one falls back to the first entry (`shape.rs`, the annotation style lookup `styles.iter().find(...).or_else(|| styles.first())`). That is a default, not a failure.
+- Lookups of sheets and details (`layouts.rs`) return `Option`, so a missing sheet is skipped.
+- About 340 `unwrap`/`expect` calls sit in `curva-document/src` outside tests. Those are the places a missing id could panic, and each needs a read to say whether it can be reached from a file. **Not checked one by one.**
+
+### .3dm records
+- `curva-3dm` reads and writes binary chunks; it does not derive `Deserialize`, so the serde reasoning above does not apply. A missing chunk or an unknown one is handled by that reader's own code, which was not read in this pass.
+
+### Defaults not yet confirmed
+- Per-field defaults for `State`, `Layer`, `Level`, `SectionLine` and the 3dm records are unverified (see the table above).
+
+### Samples
+- Not written as files. A sample of a real saved file needs a build to produce it, and a hand-written one could be wrong about the format, so it would test nothing. The sample cases to write are: a record without its newest fields, one with an unknown field, and one damaged record; each should be an ignored test with its reason until the reader change lands.
