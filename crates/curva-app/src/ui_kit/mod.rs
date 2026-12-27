@@ -49,6 +49,7 @@ mod table;
 mod text;
 mod view_heads;
 mod view_tabs;
+mod wide_table;
 
 pub(crate) use bar::*;
 pub(crate) use command::*;
@@ -69,6 +70,7 @@ pub(crate) use table::*;
 pub(crate) use text::*;
 pub(crate) use view_heads::*;
 pub(crate) use view_tabs::*;
+pub(crate) use wide_table::*;
 
 /// Sets egui's own widgets to the kit's text sizes, spacing, row height and corners, so a stock
 /// button, field or slider matches the kit's own controls. Run after the theme's colours.
