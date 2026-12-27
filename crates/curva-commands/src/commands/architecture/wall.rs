@@ -261,7 +261,9 @@ fn plain_layers(metres: f64) -> serde_json::Value {
 pub(super) fn with_above(cx: &Context<'_>, offered: &[&'static str]) -> Vec<&'static str> {
     let levels = &cx.doc.state().levels;
     let mut offered = offered.to_vec();
-    if !cx.name(TYPE).is_empty() && wall_type_values(&cx.name(TYPE)).is_some_and(|v| v.contains_key("layers")) {
+    if !cx.name(TYPE).is_empty()
+        && wall_type_values(&cx.name(TYPE)).is_some_and(|v| v.contains_key("layers"))
+    {
         offered.retain(|o| *o != THICKNESS);
     } else if !offered.contains(&THICKNESS) {
         offered.push(THICKNESS);
@@ -705,7 +707,11 @@ mod tests {
             .objects
             .iter()
             .filter_map(|o| doc.opo_object(o.id).filter(|w| w.opo_type == WALL_TYPE))
-            .map(|w| w.values["layers"][0]["thickness"].as_f64().expect("thickness"))
+            .map(|w| {
+                w.values["layers"][0]["thickness"]
+                    .as_f64()
+                    .expect("thickness")
+            })
             .collect()
     }
 
@@ -714,11 +720,17 @@ mod tests {
         let mut doc = Document::default();
         run(&mut doc, &["wall", "Thickness", "250", "0,0", "3000,0", ""]);
         // A style picked for the next wall is the value, not the 250 typed for the last one.
-        run(&mut doc, &["wall", "type", "Concrete 200", "3000,0", "6000,0", ""]);
+        run(
+            &mut doc,
+            &["wall", "type", "Concrete 200", "3000,0", "6000,0", ""],
+        );
         // The style picked stays for the next wall (names are remembered), so it is 200 again.
         run(&mut doc, &["wall", "6000,0", "9000,0", ""]);
         // The plain default type takes the typed thickness that was remembered.
-        run(&mut doc, &["wall", "type", "Default", "9000,0", "12000,0", ""]);
+        run(
+            &mut doc,
+            &["wall", "type", "Default", "9000,0", "12000,0", ""],
+        );
         let t = thicknesses(&doc);
         assert_eq!(t.len(), 4, "{t:?}");
         assert!((t[0] - 0.25).abs() < 1e-9, "{t:?}");

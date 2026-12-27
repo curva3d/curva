@@ -61,7 +61,16 @@ fn a_typed_thickness_does_not_replace_the_layers_of_a_chosen_style() {
     let mut doc = Document::default();
     run(
         &mut doc,
-        &["wall", "Type", "Concrete 200", "Thickness", "300", "0,0", "3000,0", ""],
+        &[
+            "wall",
+            "Type",
+            "Concrete 200",
+            "Thickness",
+            "300",
+            "0,0",
+            "3000,0",
+            "",
+        ],
     );
     let wall = walls_of(&doc)[0];
     let styled = wall_type_values("Concrete 200").expect("the style");
