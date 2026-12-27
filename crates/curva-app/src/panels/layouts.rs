@@ -111,6 +111,15 @@ impl Curva {
         if self.doc.layouts().is_empty() {
             ui.label(self.text.render(&Message::new("ui.layouts.none")));
         }
+        // A click on the empty space under the rows clears the chosen sheets.
+        let rest = ui.allocate_response(
+            egui::vec2(ui.available_width(), ui.available_height().max(0.0)),
+            egui::Sense::click(),
+        );
+        if rest.clicked() {
+            self.frames.layouts_ui.chosen.clear();
+            self.frames.layouts_ui.anchor = None;
+        }
         if let Some(asked) = asked {
             self.layouts_asked(asked);
         }
