@@ -11,9 +11,11 @@
 
 use crate::column_grips::{COLUMN_DEPTH, COLUMN_HEIGHT, COLUMN_ROLL, COLUMN_WIDTH};
 use crate::grip_drag::{self, Drag, GripSpot};
+use crate::window_grips::{WINDOW_SILL, WINDOW_TOP};
 use crate::*;
 use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
 use curva_architecture::walls::WALL_TYPE;
+use curva_architecture::windows::WINDOW_TYPE;
 use curva_commands::DisplayMode;
 use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
@@ -117,6 +119,15 @@ pub(crate) const KINDS: &[Kind] = &[
         stored_metres: true,
         values: &[],
     },
+    Kind {
+        matches: is_window,
+        points: HOST,
+        mover: grips_mover,
+        allow: allow_any,
+        point_handles: PointHandles::None,
+        stored_metres: false,
+        values: &[WINDOW_SILL, WINDOW_TOP],
+    },
 ];
 
 fn is_wall(kind: &str) -> bool {
@@ -129,6 +140,10 @@ fn is_column(kind: &str) -> bool {
 
 fn is_beam(kind: &str) -> bool {
     kind == BEAM_TYPE
+}
+
+fn is_window(kind: &str) -> bool {
+    kind == WINDOW_TYPE
 }
 
 /// A wall's height, kept in metres and read and written in millimetres. Its corners are moved by
@@ -186,11 +201,46 @@ pub(crate) struct PointDrag {
     pub(crate) to: Point,
 }
 
+/// The points key of a kind whose anchor is its host point on the wall, not a path of its own.
+const HOST: &str = "host";
+
+/// The two points of a hosted object: its host point on its wall, twice over, so the anchor names it.
+fn host_points(doc: &Document, object: &OpoObject) -> Option<Vec<Point>> {
+    let host = object.host.as_ref()?;
+    let path = doc.opo_object(host.wall)?.inputs.get(PATH)?;
+    let point = point_at_distance(path, host.distance)?;
+    Some(vec![point, point])
+}
+
+/// The point a distance along a path, in its own units: the centre of an opening is its distance,
+/// so this is where the opening sits. None past the path's end.
+pub(crate) fn point_at_distance(path: &[Point], distance: f64) -> Option<Point> {
+    let mut left = distance;
+    for pair in path.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let len = (b[0] - a[0]).hypot(b[1] - a[1]).hypot(b[2] - a[2]);
+        if len > 0.0 && left <= len {
+            let t = left / len;
+            return Some([
+                a[0] + (b[0] - a[0]) * t,
+                a[1] + (b[1] - a[1]) * t,
+                a[2] + (b[2] - a[2]) * t,
+            ]);
+        }
+        left -= len;
+    }
+    None
+}
+
 /// The kind of the object and its points, or None for an object with no handles.
 fn kind_and_points(doc: &Document, object: u64) -> Option<(&'static Kind, Vec<Point>)> {
     let found = doc.opo_object(object)?;
     let kind = KINDS.iter().find(|k| (k.matches)(&found.opo_type))?;
-    let mut points = found.inputs.get(kind.points)?.clone();
+    let mut points = if kind.points == HOST {
+        host_points(doc, found)?
+    } else {
+        found.inputs.get(kind.points)?.clone()
+    };
     if kind.stored_metres {
         let unit_mm = doc.state().unit.millimetres();
         points = points.into_iter().map(|p| to_model(p, unit_mm)).collect();
@@ -875,5 +925,43 @@ mod tests {
         }
         assert!((after.0[2] - before.0[2]).abs() < 1e-6);
         assert!((after.1[2] - before.1[2]).abs() < 1e-6);
+    }
+
+    /// In a metre model the host point is the wall's point at the opening's centre distance, walked
+    /// along the path, across a corner too. The distance is in the model's units.
+    #[test]
+    fn a_host_point_in_a_metre_model_is_the_centre_distance_along_the_wall() {
+        let straight: Vec<Point> = vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]];
+        assert_eq!(point_at_distance(&straight, 1.0), Some([1.0, 0.0, 0.0]));
+        let corner: Vec<Point> = vec![[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [2.0, 3.0, 0.0]];
+        assert_eq!(point_at_distance(&corner, 3.0), Some([2.0, 1.0, 0.0]));
+        assert_eq!(point_at_distance(&corner, 9.0), None);
+    }
+
+    /// In a millimetre model the same walk gives the same point, in millimetres.
+    #[test]
+    fn a_host_point_in_a_millimetre_model_is_the_same_walk() {
+        let straight: Vec<Point> = vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]];
+        assert_eq!(
+            point_at_distance(&straight, 1000.0),
+            Some([1000.0, 0.0, 0.0])
+        );
+    }
+
+    /// A window's top is its sill plus its height: typed top keeps the sill and sets the height.
+    #[test]
+    fn a_window_top_sets_its_height_above_its_sill() {
+        let mut window = OpoObject::new(WINDOW_TYPE);
+        window.values.insert("sill_height".to_owned(), json!(0.9));
+        window.values.insert("height".to_owned(), json!(1.2));
+        assert!(((WINDOW_TOP.read)(&window) - 2100.0).abs() < 1e-6);
+        (WINDOW_TOP.write)(&mut window, 2400.0);
+        assert!(
+            window
+                .values
+                .get("height")
+                .and_then(Value::as_f64)
+                .is_some_and(|h| (h - 1.5).abs() < 1e-9)
+        );
     }
 }
