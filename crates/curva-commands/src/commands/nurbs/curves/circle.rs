@@ -200,19 +200,21 @@ fn tangent_made(cx: &Context<'_>) -> Result<Made, Message> {
             cx.values.get(2).and_then(Value::point),
         ),
         3 => (None, cx.values.get(1).and_then(Value::point)),
-        _ => return Ok(Made::default()),
+        other => {
+            return Err(Message::with(
+                "error.circle.tangent_count",
+                vec![other.to_string()],
+            ));
+        }
     };
     let (Some(pick), true) = (pick, curves.len() == 3 || radius.is_some()) else {
-        return Ok(Made::default());
+        return Err(Message::new("error.circle.tangent_missing"));
     };
     let [x, y] = cx.plane();
     let plane = (cx.doc.work_frame().0, x, y);
     let found = curva_kernel::tangent_circle::tangent_circles(&curves, plane, radius, &[pick]);
     let Some((centre, r)) = found.first().copied() else {
-        return Err(Message::with(
-            "error.geometry",
-            vec!["no circle is tangent to all of them".to_owned()],
-        ));
+        return Err(Message::new("error.circle.no_tangent"));
     };
     circle_made(centre, r, [x, y], Vec::new())
 }
