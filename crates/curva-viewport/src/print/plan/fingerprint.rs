@@ -177,6 +177,7 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
         lines,
         below,
         above,
+        above_choice,
         texts,
     }) = part
     else {
@@ -184,6 +185,10 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
         return hash.finish();
     };
     hash.word(1);
+    hash.word(match above_choice {
+        AboveChoice::ByStyle => 0,
+        AboveChoice::Overhead => 1,
+    });
     hash.count(regions.len());
     for region in regions {
         hash_region(&mut hash, region);

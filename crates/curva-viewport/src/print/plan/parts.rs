@@ -15,12 +15,21 @@ pub fn placed(state: &State, object: &Object) -> Option<Placed> {
 }
 
 /// The parts of one object's plan, placed, before any joint between objects is left out.
-#[derive(Debug)]
 /// Whether an object is hidden in plan by its own `plan_visibility` choice: `hidden` shows nothing,
 /// and every other value, or none, is the default, which shows its plan as it does now.
 pub(super) fn hidden_on_plan(object: &Object) -> bool {
     match &object.shape {
         Shape::Opo(opo) => is_hidden(opo.values.get("plan_visibility").and_then(|v| v.as_str())),
+        _ => false,
+    }
+}
+
+/// Whether an object's own choice is `projection`: its lines are never shown above the cut.
+pub(super) fn object_projection(object: &Object) -> bool {
+    match &object.shape {
+        Shape::Opo(opo) => {
+            opo.values.get("plan_visibility").and_then(|v| v.as_str()) == Some("projection")
+        }
         _ => false,
     }
 }
@@ -41,6 +50,7 @@ mod plan_visibility_tests {
     }
 }
 
+#[derive(Debug)]
 pub(super) struct Parts {
     pub(super) regions: Vec<PlanHatch>,
     /// Each region's loops, sampled; `None` where a loop could not be sampled.
@@ -48,10 +58,68 @@ pub(super) struct Parts {
     pub(super) lines: Vec<Curve>,
     pub(super) below: Vec<Curve>,
     pub(super) above: Vec<Curve>,
+    pub(super) above_choice: AboveChoice,
     pub(super) texts: Vec<Text>,
 }
 
 /// The level an OPO object stands on, by id, if it has one.
+/// What an object's own `plan_visibility` says about its lines above the cut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AboveChoice {
+    /// The drawing style's Above setting decides (Hide, Dashed or Solid).
+    ByStyle,
+    /// Dashed whatever the style says (`overhead`).
+    Overhead,
+}
+
+/// The object's own choice for lines above the cut; `projection` (never when above) is handled by
+/// the band, so it reads as `ByStyle` here.
+pub(super) fn above_choice_of(object: &Object) -> AboveChoice {
+    match &object.shape {
+        Shape::Opo(opo)
+            if opo.values.get("plan_visibility").and_then(|v| v.as_str()) == Some("overhead") =>
+        {
+            AboveChoice::Overhead
+        }
+        _ => AboveChoice::ByStyle,
+    }
+}
+
+/// Whether an object's plan lies wholly under the cut, wholly above it, or across it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Band {
+    /// Wholly under the cut.
+    Under,
+    /// Across the cut.
+    Across,
+    /// Wholly above the cut.
+    Over,
+}
+
+/// The band of a plan's curves at `cut`, from their lowest and highest sampled points. A plan with
+/// no points lies across, as before.
+pub fn band_of<'a>(curves: impl Iterator<Item = &'a Curve>, cut: f64) -> Band {
+    let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+    for curve in curves {
+        let Ok(points) = curve.divided(8) else {
+            continue;
+        };
+        for point in points {
+            low = low.min(point[2]);
+            high = high.max(point[2]);
+        }
+    }
+    if low > high {
+        Band::Across
+    } else if high <= cut {
+        Band::Under
+    } else if low >= cut {
+        Band::Over
+    } else {
+        Band::Across
+    }
+}
+
 fn level_of(object: &Object) -> Option<u64> {
     match &object.shape {
         Shape::Opo(opo) => opo.level.map(|level| level.id),
@@ -68,6 +136,33 @@ pub fn shown_level(levels: &curva_document::levels::Levels, cut: f64) -> Option<
         .into_iter()
         .find(|level| level.elevation <= cut)
         .map(|level| level.id)
+}
+
+/// Sorts an object's placed plan lines into lines, lines below the cut and lines above it. Wholly
+/// above the cut, all are above; wholly under it, all below; across it, each is by its role. `None`
+/// for a projection wholly above the cut, which is never shown there.
+fn sort_by_band(
+    placed: Vec<(PlanRole, Curve)>,
+    cut: Option<f64>,
+    projection: bool,
+) -> Option<(Vec<Curve>, Vec<Curve>, Vec<Curve>)> {
+    let band = cut.map(|cut| band_of(placed.iter().map(|(_, curve)| curve), cut));
+    if band == Some(Band::Over) && projection {
+        return None;
+    }
+    let (mut lines, mut below, mut above): (Vec<Curve>, Vec<Curve>, Vec<Curve>) =
+        (Vec::new(), Vec::new(), Vec::new());
+    for (role, curve) in placed {
+        let kept = match (band, role) {
+            (Some(Band::Over), _) => &mut above,
+            (Some(Band::Under), _) => &mut below,
+            (_, PlanRole::Projected) => &mut below,
+            (_, PlanRole::Hidden) => &mut above,
+            _ => &mut lines,
+        };
+        push_line(kept, curve);
+    }
+    Some((lines, below, above))
 }
 
 pub(super) fn parts_of(
@@ -107,25 +202,15 @@ pub(super) fn parts_of(
         placing.elapsed().as_secs_f64() * 1000.0,
     );
     let samples = sampled_loops(object.id, &regions, cached);
-    let (mut lines, mut below, mut above): (Vec<Curve>, Vec<Curve>, Vec<Curve>) =
-        (Vec::new(), Vec::new(), Vec::new());
-    for line in set
+    let placed: Vec<(PlanRole, Curve)> = set
         .curves
         .iter()
         .filter(|line| !(window_cut_out && line.role == PlanRole::Cut))
         .filter(|line| line.level == Level::Medium)
-    {
-        let Some(curve) = place(&line.curve) else {
-            continue;
-        };
-        // What a line is, by its role: a line seen below the cut is thinner, one above it dashed.
-        let kept = match line.role {
-            PlanRole::Projected => &mut below,
-            PlanRole::Hidden => &mut above,
-            _ => &mut lines,
-        };
-        push_line(kept, curve);
-    }
+        .filter_map(|line| Some((line.role, place(&line.curve)?)))
+        .collect();
+    let (lines, below, above) = sort_by_band(placed, cut, object_projection(object))?;
+    let above_choice = above_choice_of(object);
     let texts: Vec<Text> = set
         .texts
         .iter()
@@ -144,6 +229,7 @@ pub(super) fn parts_of(
         lines,
         below,
         above,
+        above_choice,
         texts,
     })
 }
@@ -292,6 +378,7 @@ fn placed_from_parts(
                 lines: part.lines,
                 below: part.below,
                 above: part.above,
+                above_choice: part.above_choice,
                 cut_outlines,
                 regions: part.regions,
                 texts: part.texts,
@@ -326,8 +413,102 @@ pub(super) fn placed_of(part: &Parts, offset: usize, sheet_edges: &EdgeIndex) ->
         lines: part.lines.clone(),
         below: part.below.clone(),
         above: part.above.clone(),
+        above_choice: part.above_choice,
         cut_outlines: cut_outlines_of(part, offset, sheet_edges),
         regions: part.regions.clone(),
         texts: part.texts.clone(),
+    }
+}
+
+#[cfg(test)]
+mod height_tests {
+    use super::{Band, band_of};
+    use curva_kernel::Curve;
+
+    /// A vertical line from `low` to `high` at the origin.
+    fn upright(low: f64, high: f64) -> Curve {
+        Curve::Line {
+            start: [0.0, 0.0, low],
+            end: [0.0, 0.0, high],
+        }
+    }
+
+    #[test]
+    fn a_beam_at_2700_is_above_a_cut_at_1200() {
+        let beam = [upright(2700.0, 2900.0)];
+        assert_eq!(band_of(beam.iter(), 1200.0), Band::Over);
+    }
+
+    #[test]
+    fn furniture_under_the_cut_is_below_it() {
+        let sofa = [upright(0.0, 900.0)];
+        assert_eq!(band_of(sofa.iter(), 1200.0), Band::Under);
+    }
+
+    #[test]
+    fn a_column_through_the_cut_is_across_it() {
+        let column = [upright(0.0, 3000.0)];
+        assert_eq!(band_of(column.iter(), 1200.0), Band::Across);
+    }
+
+    #[test]
+    fn a_plan_with_no_points_is_across() {
+        let none: [Curve; 0] = [];
+        assert_eq!(band_of(none.iter(), 1200.0), Band::Across);
+    }
+}
+
+#[cfg(test)]
+mod band_sort_tests {
+    use super::{Band, PlanRole, band_of, sort_by_band};
+    use curva_kernel::Curve;
+
+    fn at(low: f64, high: f64, role: PlanRole) -> (PlanRole, Curve) {
+        (
+            role,
+            Curve::Line {
+                start: [0.0, 0.0, low],
+                end: [0.0, 0.0, high],
+            },
+        )
+    }
+
+    #[test]
+    fn a_beam_wholly_above_is_above_even_when_its_lines_are_projected() {
+        let beam = vec![at(2700.0, 2900.0, PlanRole::Projected)];
+        let (lines, below, above) = sort_by_band(beam, Some(1200.0), false).unwrap();
+        assert!(lines.is_empty() && below.is_empty());
+        assert_eq!(above.len(), 1);
+    }
+
+    #[test]
+    fn furniture_under_the_cut_is_below_whatever_its_role() {
+        let sofa = vec![
+            at(0.0, 900.0, PlanRole::Cut),
+            at(0.0, 800.0, PlanRole::Hidden),
+        ];
+        let (lines, below, above) = sort_by_band(sofa, Some(1200.0), false).unwrap();
+        assert!(lines.is_empty() && above.is_empty());
+        assert_eq!(below.len(), 2);
+    }
+
+    #[test]
+    fn a_projection_wholly_above_the_cut_is_not_shown() {
+        let beam = vec![at(2700.0, 2900.0, PlanRole::Hidden)];
+        assert!(sort_by_band(beam, Some(1200.0), true).is_none());
+    }
+
+    #[test]
+    fn a_projection_across_the_cut_is_shown_by_role() {
+        let column = vec![at(0.0, 3000.0, PlanRole::Projected)];
+        let (_, below, _) = sort_by_band(column, Some(1200.0), true).unwrap();
+        assert_eq!(below.len(), 1);
+        assert_eq!(
+            band_of(
+                [at(0.0, 3000.0, PlanRole::Cut)].iter().map(|(_, c)| c),
+                1200.0
+            ),
+            Band::Across
+        );
     }
 }
