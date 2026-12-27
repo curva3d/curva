@@ -82,7 +82,6 @@ fn grip_frame(doc: &Document, id: u64) -> Option<(Point, [f64; 2], Span)> {
         .opo_object(id)
         .filter(|o| o.opo_type == WINDOW_TYPE && is_opening(&o.opo_type))?;
     let host = window.host?;
-    let width = crate::opening_dimensions::width_mm(window)?;
     let sill = crate::opening_dimensions::sill_mm(window)?;
     let head = sill + crate::opening_dimensions::height_mm(window)?;
     let ends = crate::wall_edit::corners(doc, host.wall);
@@ -95,7 +94,8 @@ fn grip_frame(doc: &Document, id: u64) -> Option<(Point, [f64; 2], Span)> {
         return None;
     }
     let u = [dx / length, dy / length];
-    let along = host.distance + width / 2.0;
+    // The window's distance is the centre of its opening, in the model's unit.
+    let along = host.distance;
     let base = [a[0] + u[0] * along, a[1] + u[1] * along, a[2]];
     let wall = doc
         .opo_object(host.wall)
@@ -142,7 +142,8 @@ impl Curva {
                 .project(at, size)
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
-        let at_height = |mm: f64| -> Point { [base[0], base[1], base[2] + mm] };
+        let at_height = |mm: f64| -> Point { height_point(base, mm, unit_mm) };
+        let unit_mm = self.doc.state().unit.millimetres();
         let taken = taken_points(&self.doc, id, &screen);
         let painter = crate::ui_kit::clipped_painter(ui, rect);
         for grip in [Grip::Sill, Grip::Head] {
@@ -195,6 +196,11 @@ impl Curva {
             }
         }
     }
+}
+
+/// The point a height in millimetres above a grip's base, in the model's unit.
+fn height_point(base: Point, mm: f64, unit_mm: f64) -> Point {
+    [base[0], base[1], base[2] + mm / unit_mm]
 }
 
 /// The value of a grip as the span has it, in millimetres.
@@ -306,5 +312,17 @@ mod tests {
         assert_eq!(clamp_for(Grip::Sill, 2400.0, span()), 2200.0);
         assert_eq!(clamp_for(Grip::Head, 5000.0, span()), 3000.0);
         assert_eq!(clamp_for(Grip::Head, 1000.0, span()), 1000.0);
+    }
+}
+
+#[cfg(test)]
+mod height_point_tests {
+    use super::height_point;
+
+    #[test]
+    fn a_height_in_millimetres_is_the_same_point_in_a_metre_model() {
+        let p = height_point([1.0, 2.0, 0.0], 900.0, 1000.0);
+        assert!((p[2] - 0.9).abs() < 1e-12, "{p:?}");
+        assert_eq!(height_point([1.0, 2.0, 0.0], 900.0, 1.0)[2], 900.0);
     }
 }
