@@ -77,6 +77,7 @@ fn reading_of(object: &Object) -> Option<Reading> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui_kit;
     use curva_document::Document;
     use curva_kernel::Body;
 

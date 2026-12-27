@@ -39,7 +39,8 @@ impl Curva {
         let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
-        let report = match &job.to {
+        let failed = |error: String| Some(Message::with("error.print_failed", vec![error]));
+        let report: Option<Message> = match &job.to {
             PrintTo::Svg(path) => match formats.all().iter().find_map(|f| f.drawing) {
                 Some(write) => {
                     let file = std::path::Path::new(path);
@@ -51,7 +52,7 @@ impl Curva {
                 )),
             },
             PrintTo::Sheets(path) => match self.write_sheets_file(job, path, &fields, colour) {
-                Ok(message) => message,
+                Ok(message) => Some(message),
                 Err(error) => failed(error),
             },
             PrintTo::Pdf(path) => match printer {
@@ -66,9 +67,10 @@ impl Curva {
             },
             PrintTo::PdfEachSheet(folder) => match printer {
                 Some(write) => match write_each_sheet(write, &names, &pages, folder, &info) {
-                    Ok(count) => {
-                        Message::with("done.print_each", vec![count.to_string(), folder.clone()])
-                    }
+                    Ok(count) => Some(Message::with(
+                        "done.print_each",
+                        vec![count.to_string(), folder.clone()],
+                    )),
                     Err(e) => failed(e),
                 },
                 None => failed("no printing format".to_owned()),
@@ -235,7 +237,7 @@ impl Curva {
             self.processor.note(line);
         }
         if !self.prints.is_empty() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            ctx.request_repaint_after(crate::ui_kit::PRINT_POLL);
         }
     }
 }

@@ -35,6 +35,10 @@ pub(crate) const PROGRESS_EVERY: std::time::Duration = std::time::Duration::from
 pub(crate) const REPAINT_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
 /// How long the model must stay unchanged before a picture is started.
 pub(crate) const STILL: std::time::Duration = std::time::Duration::from_millis(500);
+#[cfg(test)]
+pub(crate) const POLL_FAST: std::time::Duration = std::time::Duration::from_millis(2);
+#[cfg(test)]
+pub(crate) const POLL_SLOW: std::time::Duration = std::time::Duration::from_millis(10);
 /// How long an edit's preview may hold over the plan before the status line says the plan is updating
 /// (spec `live-plans.md` §3).
 pub(crate) const UPDATING_AFTER: std::time::Duration = std::time::Duration::from_millis(300);
@@ -211,3 +215,8 @@ mod tests {
         assert_eq!(glide.at(1.0, 0.0), 5.0);
     }
 }
+
+/// How often a print that is still running is looked at again (the print command runs on a thread of its own).
+pub(crate) const PRINT_POLL: std::time::Duration = std::time::Duration::from_millis(200);
+/// How often the open file is saved to its recovery copy.
+pub(crate) const RECOVERY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5 * 60);

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// How often a changed model is saved to the recovery file.
-pub const INTERVAL: Duration = Duration::from_secs(5 * 60);
+pub const INTERVAL: Duration = crate::ui_kit::RECOVERY_INTERVAL;
 const EXTENSION: &str = "curva";
 /// Beside each recovery file, the file the model was saved to, if any, so a restored model
 /// saves back to it.
