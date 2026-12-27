@@ -90,7 +90,7 @@ fn sheet_annotations(
             let layer = layer_of(state, Some(object.id));
             let look = looks.get(&object.id).copied().unwrap_or((0.0, [0, 0, 0]));
             let marks = match annotation {
-                Annotation::Text(text) => text_rows(text, mm, layer)
+                Annotation::Text(text) => text_rows(text, mm, layer, look.1)
                     .into_iter()
                     .map(SheetMark::Text)
                     .collect(),
@@ -198,18 +198,74 @@ fn pattern_fill(
 /// width in millimetres, and the colour it prints.
 fn annotation_looks(page: &Page) -> HashMap<u64, (f64, [u8; 3])> {
     let mut looks = HashMap::new();
+    // A line or a hatch gives the width and colour its object draws with.
     for mark in &page.marks {
-        if let Mark::Line {
+        match mark {
+            Mark::Line {
+                source: Some(id),
+                width,
+                colour,
+                ..
+            }
+            | Mark::Hatch {
+                source: Some(id),
+                width,
+                colour,
+                ..
+            } => {
+                looks.entry(*id).or_insert((*width, rgb(*colour)));
+            }
+            _ => {}
+        }
+    }
+    // An object with no line or hatch, such as a text, takes its colour from its filled outlines.
+    for mark in &page.marks {
+        if let Mark::Fill {
             source: Some(id),
-            width,
             colour,
             ..
         } = mark
         {
-            looks.entry(*id).or_insert((*width, rgb(*colour)));
+            looks.entry(*id).or_insert((0.0, rgb(*colour)));
         }
     }
     looks
+}
+
+#[cfg(test)]
+mod look_tests {
+    use super::*;
+
+    #[test]
+    fn a_text_takes_its_colour_from_its_letters_and_a_line_its_width() {
+        let page = Page {
+            name: "Plan".to_owned(),
+            size: [297.0, 210.0],
+            marks: vec![
+                Mark::Fill {
+                    contours: Vec::new(),
+                    colour: [1.0, 0.0, 0.0],
+                    source: Some(7),
+                },
+                Mark::Line {
+                    points: Vec::new(),
+                    closed: false,
+                    colour: [0.0, 0.0, 1.0],
+                    width: 0.25,
+                    dashes: Vec::new(),
+                    source: Some(8),
+                    arc: None,
+                },
+            ],
+        };
+        let looks = annotation_looks(&page);
+        assert_eq!(looks[&7], (0.0, [255, 0, 0]), "the letters' colour");
+        assert_eq!(
+            looks[&8],
+            (0.25, [0, 0, 255]),
+            "the line's width and colour"
+        );
+    }
 }
 
 /// The lines, arrowheads and value text of a dimension or other annotation, in millimetres, on
@@ -243,7 +299,7 @@ fn parts_marks(
         })
     }));
     marks.extend(
-        text_rows(&parts.text, mm, layer.to_owned())
+        text_rows(&parts.text, mm, layer.to_owned(), look.1)
             .into_iter()
             .map(SheetMark::Text),
     );
@@ -257,7 +313,7 @@ fn paper(at: [f64; 3], mm: f64) -> [f64; 2] {
 
 /// A text as one editable line per row, as its drawing sets them: each row steps down from the
 /// first by the line spacing, and each keeps the text's direction, alignment and font.
-fn text_rows(text: &Text, mm: f64, layer: String) -> Vec<SheetText> {
+fn text_rows(text: &Text, mm: f64, layer: String, colour: [u8; 3]) -> Vec<SheetText> {
     let rotation_deg = text.x[1].atan2(text.x[0]).to_degrees();
     text.content
         .lines()
@@ -275,6 +331,7 @@ fn text_rows(text: &Text, mm: f64, layer: String) -> Vec<SheetText> {
                 font: text.font.clone(),
                 text: line.to_owned(),
                 layer: layer.clone(),
+                colour,
             }
         })
         .collect()
@@ -532,6 +589,7 @@ mod tests {
             &note("Kitchen\nOak floor", [1.0, 0.0, 0.0]),
             2.0,
             "Notes".to_owned(),
+            [0, 0, 0],
         );
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].text, "Kitchen");
@@ -548,7 +606,12 @@ mod tests {
 
     #[test]
     fn vertical_text_is_rotated_a_quarter_turn() {
-        let rows = text_rows(&note("Stair", [0.0, 1.0, 0.0]), 1.0, "Notes".to_owned());
+        let rows = text_rows(
+            &note("Stair", [0.0, 1.0, 0.0]),
+            1.0,
+            "Notes".to_owned(),
+            [0, 0, 0],
+        );
         assert!((rows[0].rotation_deg - 90.0).abs() < 1e-9);
     }
 

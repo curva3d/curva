@@ -157,6 +157,8 @@ pub struct SheetText {
     pub text: String,
     /// The layer it is drawn on.
     pub layer: String,
+    /// Its colour, red, green and blue from 0 to 255.
+    pub colour: [u8; 3],
 }
 
 /// Where a text's anchor sits along the text.
@@ -462,6 +464,11 @@ fn text_entity(
     }
     let layer = layer_name(cad, &text.layer);
     entity.common.layer.clone_from(&layer);
+    entity.common.color = acadrust::types::Color::Rgb {
+        r: text.colour[0],
+        g: text.colour[1],
+        b: text.colour[2],
+    };
     acadrust::entities::EntityType::Text(entity)
 }
 
@@ -517,6 +524,7 @@ mod tests {
                     font: None,
                     text: "Oak floor".to_owned(),
                     layer: "Notes".to_owned(),
+                    colour: [0, 0, 0],
                 }),
             ],
         }
@@ -545,6 +553,50 @@ mod tests {
             .iter()
             .filter_map(|h| cad.get_entity(*h).cloned())
             .collect()
+    }
+
+    #[test]
+    fn a_text_keeps_its_colour_in_dxf_and_dwg() {
+        let sheet = Sheet {
+            name: "Plan".to_owned(),
+            width_mm: 297.0,
+            height_mm: 210.0,
+            marks: vec![SheetMark::Text(SheetText {
+                at: [10.0, 10.0],
+                height_mm: 3.5,
+                rotation_deg: 0.0,
+                alignment: TextAlign::Left,
+                font: None,
+                text: "Red note".to_owned(),
+                layer: "Notes".to_owned(),
+                colour: [255, 0, 0],
+            })],
+        };
+        let files = [
+            (
+                write_dxf(std::slice::from_ref(&sheet)).unwrap(),
+                Format::Dxf,
+            ),
+            (
+                write_dwg(std::slice::from_ref(&sheet), DwgVersion::Acad2013).unwrap(),
+                Format::Dwg,
+            ),
+        ];
+        for (bytes, format) in files {
+            let texts: Vec<_> = paper(&bytes, format, "Plan")
+                .into_iter()
+                .filter_map(|e| match e {
+                    EntityType::Text(t) => Some(t),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(texts.len(), 1, "{format:?}: one text");
+            assert_eq!(
+                texts[0].common.color,
+                acadrust::types::Color::Rgb { r: 255, g: 0, b: 0 },
+                "{format:?}: the text keeps its colour"
+            );
+        }
     }
 
     /// A sheet with one patterned region: a square with one family of lines at 45 degrees, 3 mm
