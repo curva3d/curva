@@ -143,6 +143,16 @@ impl Command for SetPt {
                 }
                 self.ask(doc)
             }
+            Some(Answer::Point(target))
+                if self.grips.is_empty()
+                    && doc.state().objects.iter().any(|object| {
+                        ids.contains(&object.id)
+                            && matches!(object.shape, Shape::Opo(_) | Shape::Annotation(_))
+                    }) =>
+            {
+                // Walls, doors, text and the like are not curves, so SetPt does not move them.
+                Step::Failed(Message::new("error.setpt_architecture"))
+            }
             Some(Answer::Point(target)) => match self.set(doc, &ids, target) {
                 Ok(made) => {
                     let copy = option_on(doc, COPY_KEY);
@@ -187,6 +197,20 @@ mod tests {
     use crate::commands::run;
     use curva_document::Document;
     use curva_kernel::Curve;
+
+    /// A wall is not a curve, so SetPt refuses it with a reason and leaves the model as it was.
+    #[test]
+    fn a_wall_is_refused_by_setpt_with_a_reason() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.last().unwrap().id;
+        doc.select(&[wall]);
+        let before = doc.state().clone();
+        let processor = run(&mut doc, &["setpt", "0,1000,0"]);
+        let last = processor.log().len() - 1;
+        assert!(processor.is_error_line(last), "{:?}", processor.log());
+        assert_eq!(doc.state(), &before);
+    }
 
     fn selected_line() -> Document {
         let mut doc = Document::default();
