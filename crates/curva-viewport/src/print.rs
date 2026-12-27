@@ -10,6 +10,7 @@ use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::{Curve, Point};
 
 use crate::Camera;
+use curva_document::ViewCrop;
 use curva_document::fields::FieldContext;
 
 /// The width, in millimetres, of a line with no print width of its own (ByLayer with no layer width, or
@@ -497,6 +498,54 @@ pub fn layout_drawing(
 /// A sheet's page, as [`layout_drawing`], with each plan's cut lines drawn in the view's cut style
 /// when a view is given. The same view gives the same cut lines on the screen and on paper (live-plans
 /// spec §1).
+/// A detail's crop on the sheet, in millimetres: the rectangle its crop covers, as the camera sees it. The
+/// crop is in the view plane at real size, so it is divided by the model's unit to get model units. The
+/// plane's zero is the model's origin seen in it, so panning the view does not move the crop. `None` when a
+/// corner has no place on the sheet.
+fn crop_on_sheet(
+    camera: &Camera,
+    crop: ViewCrop,
+    model_mm: f64,
+    project: &dyn Fn(Point) -> Option<[f64; 2]>,
+) -> Option<[[f64; 2]; 2]> {
+    let (forward, right, up) = camera.axes();
+    let eye = camera.eye();
+    let relative: Point = std::array::from_fn(|i| -eye[i]);
+    let dot = |a: Point, b: Point| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let (across, along, depth) = (
+        dot(relative, right),
+        dot(relative, up),
+        dot(relative, forward),
+    );
+    let on_sheet = |c: [f64; 2]| {
+        let (x, y) = (across + c[0] / model_mm, along + c[1] / model_mm);
+        let at: Point =
+            std::array::from_fn(|i| eye[i] + forward[i] * depth + right[i] * x + up[i] * y);
+        project(at)
+    };
+    let corners = [
+        on_sheet(crop.min)?,
+        on_sheet([crop.max[0], crop.min[1]])?,
+        on_sheet(crop.max)?,
+        on_sheet([crop.min[0], crop.max[1]])?,
+    ];
+    let low = corners
+        .iter()
+        .fold([f64::MAX; 2], |m, c| [m[0].min(c[0]), m[1].min(c[1])]);
+    let high = corners
+        .iter()
+        .fold([f64::MIN; 2], |m, c| [m[0].max(c[0]), m[1].max(c[1])]);
+    Some([low, high])
+}
+
+/// The rectangle both `a` and `b` cover: the crop clipped to the frame it sits in.
+fn intersect(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
+    [
+        [a[0][0].max(b[0][0]), a[0][1].max(b[0][1])],
+        [a[1][0].min(b[1][0]), a[1][1].min(b[1][1])],
+    ]
+}
+
 #[must_use]
 pub fn layout_drawing_styled(
     doc: &Document,
@@ -522,17 +571,23 @@ pub fn layout_drawing_styled(
             continue;
         }
         let corner = [low[0] * to_mm, high[1] * to_mm];
-        let project = move |p: Point| {
+        let project = |p: Point| {
             camera
                 .project(p, size)
                 .map(|[x, y]| [corner[0] + x, corner[1] - y])
         };
+        // A detail with a crop clips to the crop, inside its frame.
+        let frame = [
+            [low[0] * to_mm, low[1] * to_mm],
+            [high[0] * to_mm, high[1] * to_mm],
+        ];
+        let clip = detail
+            .crop
+            .and_then(|crop| crop_on_sheet(&camera, crop, model_mm, &project))
+            .map_or(frame, |cut| intersect(frame, cut));
         let placing = Placing {
             project: &project,
-            frame: Some([
-                [low[0] * to_mm, low[1] * to_mm],
-                [high[0] * to_mm, high[1] * to_mm],
-            ]),
+            frame: Some(clip),
             cuts: &[],
         };
         unhatched.extend(detail::detail_marks(
@@ -651,6 +706,7 @@ mod tests {
         doc.add_detail(
             sheet,
             curva_document::layouts::Detail {
+                crop: None,
                 frame,
                 projection: "Top".to_owned(),
                 target: [0.0; 3],
@@ -889,5 +945,72 @@ mod width_tests {
         assert_eq!(width_of(&doc, id), DEFAULT_PRINT_WIDTH);
         doc.set_print_width(&[id], PrintWidth::Millimetres(0.0));
         assert_eq!(width_of(&doc, id), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod crop_tests {
+    use super::*;
+    use curva_document::layouts::Detail;
+
+    /// A top detail at 1:50 whose crop is 4000 by 2700 mm of model, in a model in millimetres.
+    fn cropped() -> Detail {
+        Detail {
+            frame: 0,
+            projection: "Top".to_owned(),
+            target: [0.0; 3],
+            distance: 0.0,
+            scale: Some(0.02),
+            display: "Shaded".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look: None,
+            crop: Some(ViewCrop {
+                min: [-2000.0, -1350.0],
+                max: [2000.0, 1350.0],
+            }),
+        }
+    }
+
+    #[test]
+    fn a_crop_of_4000_by_2700_mm_is_80_by_54_mm_on_paper_at_1_to_50() {
+        let detail = cropped();
+        let size = [200.0, 150.0];
+        let camera = Camera::of_detail(&detail, 150.0 / 0.02);
+        let project = |p: Point| camera.project(p, size);
+        let cut = crop_on_sheet(
+            &camera,
+            ViewCrop {
+                min: [-2000.0, -1350.0],
+                max: [2000.0, 1350.0],
+            },
+            1.0,
+            &project,
+        )
+        .unwrap();
+        assert!((cut[1][0] - cut[0][0] - 80.0).abs() < 1e-6);
+        assert!((cut[1][1] - cut[0][1] - 54.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_crop_in_metres_gives_the_same_paper_size() {
+        let detail = cropped();
+        let size = [200.0, 150.0];
+        // In a model in metres a unit is 1000 mm, so the same 150 mm sheet is 7.5 model units tall; the crop
+        // stays in millimetres whatever the unit is.
+        let camera = Camera::of_detail(&detail, 7.5);
+        let project = |p: Point| camera.project(p, size);
+        let cut = crop_on_sheet(&camera, detail.crop.unwrap(), 1000.0, &project).unwrap();
+        assert!((cut[1][0] - cut[0][0] - 80.0).abs() < 1e-6);
+        assert!((cut[1][1] - cut[0][1] - 54.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_clip_is_the_crop_inside_the_frame() {
+        let frame = [[0.0, 0.0], [100.0, 100.0]];
+        assert_eq!(
+            intersect(frame, [[-10.0, 20.0], [50.0, 200.0]]),
+            [[0.0, 20.0], [50.0, 100.0]]
+        );
     }
 }

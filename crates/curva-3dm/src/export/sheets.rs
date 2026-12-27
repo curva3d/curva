@@ -37,6 +37,7 @@ pub(super) fn sheet_geometry(
     let (low, high) = shape.bounds().ok_or("a detail without a size")?;
     let model_mm = state.unit.millimetres();
     Ok(Geometry::Detail(model::Detail {
+        crop: None,
         id: details.get(&detail.frame).copied().unwrap_or(Uuid::NIL),
         view: detail_camera(detail, [high[0] - low[0], high[1] - low[1]], model_mm),
         boundary,

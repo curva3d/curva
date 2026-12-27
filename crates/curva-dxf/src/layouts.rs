@@ -165,6 +165,7 @@ pub(crate) fn viewport_in(v: &Viewport, model_mm: f64) -> Option<(Curve, Detail)
     Some((
         frame,
         Detail {
+            crop: None,
             frame: 0,
             projection: projection.to_owned(),
             target: p3(&v.view_target),
@@ -263,6 +264,7 @@ mod tests {
     #[test]
     fn an_isometric_viewport_stays_flat_and_looks_the_same_way() {
         let detail = Detail {
+            crop: None,
             frame: 0,
             projection: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -308,6 +310,7 @@ mod tests {
         doc.add_detail(
             sheet,
             Detail {
+                crop: None,
                 frame,
                 projection: "Top".to_owned(),
                 target: [5000.0, 0.0, 0.0],

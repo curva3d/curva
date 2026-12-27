@@ -162,6 +162,7 @@ pub(super) fn detail_in(
     Ok((
         frame,
         curva_document::layouts::Detail {
+            crop: None,
             frame: 0,
             projection: projection.to_owned(),
             target,

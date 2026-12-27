@@ -99,6 +99,7 @@ fn add_plan_sheet(
     c.doc.add_detail(
         sheet,
         Detail {
+            crop: None,
             frame,
             projection: "Top".to_owned(),
             target,
@@ -353,6 +354,7 @@ fn print_notice_rule(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Resul
     c.doc.add_detail(
         ghost,
         Detail {
+            crop: None,
             frame,
             projection: "Top".to_owned(),
             target: [2500.0, 0.0, 0.0],
