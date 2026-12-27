@@ -396,3 +396,63 @@ fn moving_a_wall_500_moves_its_slab_and_one_undo_takes_both_back_in_metres() {
         "0.5,0",
     );
 }
+
+/// A closed rectangle drawn in the document, `w` by `h` from the origin, selected and made a space.
+/// Returns the space's label id.
+fn space_drawn(doc: &mut Document, w: f64, h: f64) -> u64 {
+    let corners = vec![[0.0, 0.0, 0.0], [w, 0.0, 0.0], [w, h, 0.0], [0.0, h, 0.0]];
+    let outline = doc.add(curva_kernel::Curve::polyline(corners, true).expect("a closed room"));
+    doc.select(&[outline]);
+    run(doc, &["Space"]);
+    doc.state()
+        .objects
+        .iter()
+        .find(|o| {
+            o.user_text
+                .contains_key(curva_document::spaces::OUTLINE_KEY)
+        })
+        .map(|o| o.id)
+        .expect("a space label")
+}
+
+#[test]
+fn a_slab_from_a_space_is_the_space_outline_in_millimetres() {
+    let mut doc = Document::default();
+    space_drawn(&mut doc, 7700.0, 5700.0);
+    run(&mut doc, &["slab", "FromSpaces", ""]);
+    assert_eq!(slab_span(&doc), ([0.0, 0.0], [7700.0, 5700.0]));
+}
+
+#[test]
+fn a_slab_from_a_space_is_the_space_outline_in_metres() {
+    let mut doc = Document::default();
+    doc.set_unit(curva_document::Unit::Metres, false);
+    space_drawn(&mut doc, 7.7, 5.7);
+    run(&mut doc, &["slab", "FromSpaces", ""]);
+    assert_eq!(slab_span(&doc), ([0.0, 0.0], [7.7, 5.7]));
+}
+
+#[test]
+fn a_deleted_space_keeps_its_slab_and_ends_the_link_with_a_line() {
+    let mut doc = Document::default();
+    let label = space_drawn(&mut doc, 7700.0, 5700.0);
+    run(&mut doc, &["slab", "FromSpaces", ""]);
+    let slab = doc
+        .state()
+        .objects
+        .iter()
+        .find(|o| matches!(&o.shape, curva_document::Shape::Opo(x) if x.opo_type == curva_architecture::slabs::SLAB_TYPE))
+        .map(|o| o.id)
+        .expect("a slab");
+    let before = slab_span(&doc);
+    doc.remove(&[label]);
+    let result = curva_architecture::slab_spaces::set_outline_from_space(&mut doc, slab);
+    assert!(result.is_err(), "the gap is named");
+    assert_eq!(slab_span(&doc), before, "the slab keeps its last outline");
+    assert!(
+        doc.opo_object(slab).is_some_and(|o| !o
+            .values
+            .contains_key(curva_architecture::slab_spaces::FOLLOWS_SPACE)),
+        "the link ends"
+    );
+}
