@@ -10,6 +10,7 @@
 //! it slides along its wall. Other door types wait for a type library (spec §2).
 
 use super::opening::aligned_distance;
+use super::opening_check::check_opening;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
@@ -123,6 +124,8 @@ impl Recipe for Door {
             });
         }
         let opo_type = size.opo_type.as_deref().unwrap_or(DOOR_TYPE);
+        crate::commands::arguments::refuse_locked(cx, &[host.wall])?;
+        check_opening(cx, &host, opo_type, &size, &[])?;
         let mut door = OpoObject::new(opo_type).hosted(host);
         door.values = size.values();
         Ok(Made {
@@ -229,7 +232,7 @@ fn from_curves(cx: &Context<'_>) -> Result<Made, Message> {
         match from_curve(cx, &points, unit) {
             Ok((door, host, size, as_rectangle)) => {
                 crate::commands::arguments::refuse_locked(cx, &[host.wall])?;
-                check_opening(cx, &host, DOOR_TYPE, &size)?;
+                check_opening(cx, &host, DOOR_TYPE, &size, &[])?;
                 if as_rectangle {
                     as_rectangles += 1;
                 }
@@ -672,11 +675,11 @@ mod from_curves_tests {
         let made = doors(&doc);
         assert_eq!(made.len(), 1, "one door for one curve");
         assert!(
-            (number(&made[0], "width") - 0.9).abs() < 1e-6,
+            (number(&made[0], "nominal_width") - 0.9).abs() < 1e-6,
             "width 0.9 m"
         );
         assert!(
-            (number(&made[0], "height") - 2.1).abs() < 1e-6,
+            (number(&made[0], "nominal_height") - 2.1).abs() < 1e-6,
             "height 2.1 m"
         );
     }

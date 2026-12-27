@@ -21,6 +21,21 @@ pub(crate) fn failed(error: &KernelError) -> Message {
     Message::with("error.geometry", vec![error.to_string()])
 }
 
+/// Refuses a change to any of `ids` that sits on a locked layer: the message says so, and nothing
+/// is changed.
+pub(crate) fn refuse_locked(cx: &Context<'_>, ids: &[u64]) -> Result<(), Message> {
+    let state = cx.doc.state();
+    let locked = state
+        .objects
+        .iter()
+        .any(|o| ids.contains(&o.id) && state.layer_locked(o.layer));
+    if locked {
+        Err(Message::new("error.layer.locked"))
+    } else {
+        Ok(())
+    }
+}
+
 pub(crate) fn objects<'a>(cx: &'a Context<'_>, index: usize) -> &'a [u64] {
     match cx.values.get(index) {
         Some(Value::Objects(ids)) => ids,

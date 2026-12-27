@@ -7,8 +7,9 @@
 //! The window belongs to its wall, as a door does.
 
 use super::opening::{aligned_distance, base_mm};
+use super::opening_check::check_opening;
 use crate::Message;
-use crate::commands::arguments::objects;
+use crate::commands::arguments::{objects, refuse_locked};
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{door_preview, wall_near};
 use curva_architecture::doors::DoorSize;
@@ -122,6 +123,8 @@ impl Recipe for Window {
             });
         }
         let opo_type = size.opo_type.as_deref().unwrap_or(WINDOW_TYPE);
+        refuse_locked(cx, &[host.wall])?;
+        check_opening(cx, &host, opo_type, &size, &[])?;
         let mut window = OpoObject::new(opo_type).hosted(host);
         window.values = size.values();
         Ok(Made {
@@ -178,7 +181,7 @@ fn size(cx: &Context<'_>) -> DoorSize {
         width: own(width_mm, TYPE_SIZE[0]),
         height: own(height_mm, TYPE_SIZE[1]),
         kind: Kind::Window(Shaped {
-            sill: own(SILL, TYPE_SIZE[2]),
+            sill: own(cx.number(SILL) * unit, TYPE_SIZE[2]),
             panels: (panels != TYPE_PANELS)
                 .then(|| u8::try_from(panels).ok())
                 .flatten(),
@@ -273,8 +276,8 @@ fn from_curves(cx: &Context<'_>) -> Result<Made, Message> {
         };
         match from_curve(cx, &points, unit) {
             Ok((window, host, size, rectangle)) => {
-                crate::commands::arguments::refuse_locked(cx, &[host.wall])?;
-                super::door::check_opening(cx, &host, WINDOW_TYPE, &size)?;
+                refuse_locked(cx, &[host.wall])?;
+                check_opening(cx, &host, WINDOW_TYPE, &size, &[])?;
                 if rectangle {
                     as_rectangles += 1;
                 }
