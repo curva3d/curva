@@ -76,6 +76,9 @@ pub fn solids(
     values: &Map<String, Value>,
     unit: f64,
 ) -> Result<Vec<Body>, WallError> {
+    // A flat roof's eave, where it has one, runs round a courtyard too: it shrinks the opening the same way.
+    let shrunk = crate::roof_overhang::holes_overhung(holes, values, unit)?;
+    let holes: &[Vec<Point>] = &shrunk;
     let (library, object) = flat_type()?;
     let mut inputs = Map::new();
     inputs.insert("boundary".to_owned(), ring(outline, unit));
