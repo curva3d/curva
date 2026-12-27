@@ -20,6 +20,7 @@ pub use mesh_picks::{MeshPart, MeshPick};
 mod borrowed;
 mod part_moves;
 pub use part_moves::CornerPick;
+mod drag_steps;
 mod extrude;
 mod extrude_height;
 mod grips;
@@ -29,6 +30,7 @@ mod network;
 mod patch_record;
 mod record_surfaces;
 mod undo_budget;
+pub use drag_steps::DragSteps;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
@@ -51,6 +53,8 @@ pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
 pub mod levels;
+pub mod measure;
+pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
@@ -62,6 +66,7 @@ pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 mod repairs;
 pub mod section;
+pub mod section_line;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
@@ -76,8 +81,8 @@ mod views;
 pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::{
-    ExtrudeOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions,
-    SweepOptions,
+    ExtrudeOptions, HatchOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe,
+    RevolveOptions, SweepOptions,
 };
 pub use network::network_families;
 pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
@@ -162,6 +167,12 @@ pub struct Document {
     /// For each object made with History: its inputs as they were and the object it made, so a
     /// refresh remakes only what changed since (#912). Not saved, and not part of undo.
     history_made: std::collections::BTreeMap<u64, history::Made>,
+    /// Live results whose remake failed since the app last asked, so it can say so. Not saved.
+    remake_failed: Vec<u64>,
+    /// Live remakes running in the background, applied when they finish. Not saved.
+    pending_remakes: Vec<live::PendingRemake>,
+    /// How long a remake may take on the spot; `None` for [`live::REMAKE_WAIT`]. Not saved.
+    remake_wait: Option<std::time::Duration>,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
@@ -206,6 +217,8 @@ pub struct Document {
     /// Whether this model has just replaced another, as Open does, and the views have not yet been
     /// fitted to it (#479). Not saved, and not part of undo.
     just_opened: bool,
+    /// How many times this model was replaced by another, counting on from the one before it.
+    arrivals: u64,
     /// The views a file just opened was saved with, for the viewports to take up (#479). Not
     /// saved, and not part of undo.
     opened_views: Vec<views::SavedView>,
@@ -410,6 +423,11 @@ impl Document {
         shown
     }
 
+    /// The live results whose remake failed since this was last asked. Each is reported once.
+    pub fn take_remake_failures(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.remake_failed)
+    }
+
     /// Where the undo history stands, for [`Self::squash_undo`].
     #[must_use]
     pub fn undo_mark(&self) -> usize {
@@ -499,6 +517,7 @@ impl Document {
     /// Removes objects by id.
     pub fn remove(&mut self, ids: &[u64]) {
         let ids = id_set(ids);
+        self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
@@ -640,6 +659,8 @@ impl Document {
 
     /// Writes the document to a file and remembers the location.
     pub fn save(&mut self, path: &Path) -> Result<(), FileError> {
+        // A live remake still running gets a moment to finish; otherwise its last good shape is saved.
+        self.finish_remakes_for_save();
         self.write_copy(path)?;
         self.path = Some(path.to_owned());
         self.disk = disk::Stamp::of_file(path);
@@ -722,6 +743,8 @@ impl Document {
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
         doc.refresh_opo();
+        // A result whose inputs changed after its last remake (or was saved out of date) is remade here.
+        doc.refresh_live();
         Ok(doc)
     }
 }
