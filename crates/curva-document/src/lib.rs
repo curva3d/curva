@@ -60,6 +60,8 @@ pub mod log_file;
 pub mod meshing;
 pub mod opo;
 mod opo_covers;
+mod own_profiles;
+pub use own_profiles::{NAME_EMPTY, NAME_TAKEN, OwnProfile};
 mod organise;
 pub mod plan;
 pub mod primitive_sizes;

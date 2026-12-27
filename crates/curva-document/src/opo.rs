@@ -95,6 +95,10 @@ pub struct OpoObject {
     /// For a column under a slab or roof, the link to the cover it stops under.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<Cover>,
+    /// For a column or a beam whose profile is one the designer drew, its id in the document's
+    /// own profiles; none for a library profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_profile: Option<u64>,
 }
 
 impl OpoObject {
@@ -122,6 +126,7 @@ impl OpoObject {
             placement: PLACED_AS_IS,
             built_from: 0,
             cover: None,
+            own_profile: None,
         }
     }
 
