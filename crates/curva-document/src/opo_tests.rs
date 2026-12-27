@@ -543,3 +543,64 @@ fn a_pasted_copy_keeps_its_name() {
     let pasted = doc.paste(source, &clip);
     assert_eq!(doc.state().object(pasted[0]).unwrap().name, "Party wall");
 }
+
+/// A wall of `length` mm and `height` m, and a door of 900 mm by 2100 mm hosted at `distance` mm.
+fn fit_case(length: f64, height: f64, distance: f64) -> (Document, u64, u64) {
+    let mut doc = Document::default();
+    let mut wall =
+        OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [length, 0.0, 0.0]]);
+    wall.values
+        .insert("unconnected_height".to_owned(), serde_json::json!(height));
+    let wall = doc.add_opo(wall);
+    let mut door = OpoObject::new("door-single-swing").hosted(Host::new(wall, distance));
+    door.values
+        .insert("nominal_width".to_owned(), serde_json::json!(0.9));
+    door.values
+        .insert("nominal_height".to_owned(), serde_json::json!(2.1));
+    let door = doc.add_opo(door);
+    (doc, wall, door)
+}
+
+#[test]
+fn a_door_near_the_end_of_a_shorter_wall_slides_in_until_it_is_whole() {
+    let (mut doc, wall, door) = fit_case(4000.0, 3.0, 1800.0);
+    assert_eq!(door_at(&doc, door)[0], 1800.0);
+    doc.edit_opo(wall, |o| {
+        o.inputs
+            .insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [2000.0, 0.0, 0.0]]);
+    });
+    // Its centre is held 450 mm from the new end.
+    assert_eq!(door_at(&doc, door)[0], 1550.0);
+    assert!(doc.openings_out_of_wall().is_empty());
+}
+
+#[test]
+fn a_door_wider_than_its_wall_stays_out_of_the_fit_and_comes_back_with_the_wall() {
+    let (mut doc, wall, door) = fit_case(4000.0, 3.0, 1800.0);
+    doc.edit_opo(wall, |o| {
+        o.inputs
+            .insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [800.0, 0.0, 0.0]]);
+    });
+    assert_eq!(doc.openings_out_of_wall(), vec![door]);
+    doc.edit_opo(wall, |o| {
+        o.inputs
+            .insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
+    });
+    assert!(doc.openings_out_of_wall().is_empty());
+    assert_eq!(door_at(&doc, door)[0], 1800.0);
+}
+
+#[test]
+fn a_door_whose_head_is_above_a_lower_wall_is_reported_and_kept() {
+    let (mut doc, wall, door) = fit_case(4000.0, 3.0, 1800.0);
+    doc.edit_opo(wall, |o| {
+        o.values
+            .insert("unconnected_height".to_owned(), serde_json::json!(2.0));
+    });
+    assert_eq!(doc.openings_out_of_wall(), vec![door]);
+    assert_eq!(
+        door_at(&doc, door)[0],
+        1800.0,
+        "the door is not cut or moved"
+    );
+}

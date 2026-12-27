@@ -237,6 +237,54 @@ fn point_along(path: &[Point], distance: f64) -> Option<(Point, Point)> {
     None
 }
 
+/// The length of a path, in its own units.
+fn path_length(path: &[Point]) -> f64 {
+    path.windows(2)
+        .map(|pair| {
+            let d: Point = std::array::from_fn(|k| pair[1][k] - pair[0][k]);
+            curva_kernel::dot(d, d).sqrt()
+        })
+        .sum()
+}
+
+/// The first of `names` that holds a length in metres, as a number.
+fn metres_of(values: &serde_json::Map<String, serde_json::Value>, names: &[&str]) -> Option<f64> {
+    names.iter().find_map(|name| values.get(*name)?.as_f64())
+}
+
+/// An opening's width along its wall, in the units of `unit_mm` millimetres to a unit.
+fn width_units(opening: &OpoObject, unit_mm: f64) -> Option<f64> {
+    metres_of(&opening.values, &["nominal_width", "width"]).map(|m| m * 1000.0 / unit_mm)
+}
+
+/// The distance along its wall that keeps an opening whole inside it: its centre held at least half
+/// its width from each end. `distance` is kept when the opening is wider than its wall, or has no
+/// width of its own. Lengths are in the units of `path`, and `unit_mm` is millimetres to a unit of it.
+pub fn fitted_distance(path: &[Point], opening: &OpoObject, unit_mm: f64, distance: f64) -> f64 {
+    let Some(width) = width_units(opening, unit_mm) else {
+        return distance;
+    };
+    let half = width / 2.0;
+    let length = path_length(path);
+    if 2.0 * half > length {
+        return distance;
+    }
+    distance.clamp(half, length - half)
+}
+
+/// Whether an opening fits its wall: its width along the path, and its head, its sill plus its
+/// height, under the wall's height. Sizes it does not have count as fitting.
+pub fn fits_wall(path: &[Point], wall: &OpoObject, opening: &OpoObject, unit_mm: f64) -> bool {
+    let along = width_units(opening, unit_mm).is_none_or(|w| w <= path_length(path));
+    let head = metres_of(&opening.values, &["nominal_height", "height"])
+        .map(|height| height + metres_of(&opening.values, &["sill_height"]).unwrap_or(0.0));
+    let up = match (metres_of(&wall.values, &["unconnected_height"]), head) {
+        (Some(wall_height), Some(head)) => head <= wall_height,
+        _ => true,
+    };
+    along && up
+}
+
 /// How far along a path, from its first point, the point of the path nearest `p` is.
 fn distance_along(path: &[Point], p: Point) -> f64 {
     let mut best = (f64::INFINITY, 0.0);
@@ -404,6 +452,7 @@ impl Document {
     /// where it is nearest the wall when it moved itself. One whose wall is gone stays where it
     /// is, in no wall, as a dimension stays when its line is deleted.
     fn follow_hosts(&mut self) {
+        let unit_mm = self.state.unit.millimetres();
         for index in 0..self.state.objects.len() {
             let Shape::Opo(object) = &self.state.objects[index].shape else {
                 continue;
@@ -422,8 +471,13 @@ impl Document {
                     } else {
                         host.distance
                     };
+                    // The host keeps the distance it was given; the frame is kept whole in the wall.
                     let mut placed = Host { distance, ..host };
-                    let Some(frame) = host_frame(&path, &placed) else {
+                    let fitted = Host {
+                        distance: fitted_distance(&path, object, unit_mm, distance),
+                        ..host
+                    };
+                    let Some(frame) = host_frame(&path, &fitted) else {
                         continue;
                     };
                     placed.at = Some(origin_of(&frame));
@@ -435,6 +489,27 @@ impl Document {
                 Arc::make_mut(&mut self.state.objects[index]).shape = Shape::Opo(updated);
             }
         }
+    }
+
+    /// The openings in walls that do not fit them now: wider than their wall, or with their head
+    /// above it. They stay in the model as they are, and fit again once the wall is long or high
+    /// enough.
+    #[must_use]
+    pub fn openings_out_of_wall(&self) -> Vec<u64> {
+        let unit_mm = self.state.unit.millimetres();
+        self.state
+            .objects
+            .iter()
+            .filter_map(|object| {
+                let Shape::Opo(opening) = &object.shape else {
+                    return None;
+                };
+                let host = opening.host?;
+                let path = self.wall_path(host.wall)?;
+                let wall = self.opo_object(host.wall)?;
+                (!fits_wall(&path, wall, opening, unit_mm)).then_some(object.id)
+            })
+            .collect()
     }
 
     /// A wall's path, when `id` is an OPO object with one of at least two points.
