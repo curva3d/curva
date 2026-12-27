@@ -95,7 +95,12 @@ pub(crate) fn cut_piece(
     let height = outline.first().map_or(0.0, |p| p[2]);
 
     // Subtract with a curve wholly inside the piece, crossing neither its edge nor a hole, is a hole.
-    let crossing = crossings(&outer, &cutter_curve).unwrap_or_default();
+    // A failed crossings check is refused for a subtract, rather than read as no crossings.
+    let crossing = match (crossings(&outer, &cutter_curve), keep == Keep::Subtract) {
+        (Ok(found), _) => found,
+        (Err(e), true) => return Err(Message::with("error.geometry", vec![e.to_string()])),
+        (Err(_), false) => Vec::new(),
+    };
     if keep == Keep::Subtract
         && crossing.is_empty()
         && cutter.iter().all(|p| rings.in_slab([p[0], p[1]]))
@@ -105,7 +110,7 @@ pub(crate) fn cut_piece(
             cutter,
             &cutter_curve,
             &rings.cutter,
-        )
+        )?
     {
         return Ok(Some(Cut::Hole(
             cutter.iter().map(|p| [p[0], p[1], height]).collect(),
@@ -120,7 +125,10 @@ pub(crate) fn cut_piece(
         .chain(cutter)
         .fold(0.0_f64, |m, p| m.max(p[0].abs()).max(p[1].abs()))
         .max(1.0);
-    let picks = face_picks(&curves, size * 1e-4);
+    let picks = face_picks(&curves, size * 1e-4).map_err(|e| match e {
+        RegionError::Outside => Message::new("error.slabsubtract.outside"),
+        RegionError::Join(e) => Message::with("error.geometry", vec![e.to_string()]),
+    })?;
     if !picks.iter().any(|p| rings.changes(keep, [p[0], p[1]])) {
         return Ok(None);
     }
@@ -162,12 +170,18 @@ fn meets_a_hole(
     cutter: &[Point],
     cutter_curve: &Curve,
     ring_cutter: &Vec<[f64; 2]>,
-) -> bool {
-    hole_curves.iter().zip(ring_holes).any(|(hole, ring)| {
-        !crossings(hole, cutter_curve).unwrap_or_default().is_empty()
+) -> Result<bool, Message> {
+    for (hole, ring) in hole_curves.iter().zip(ring_holes) {
+        let crosses = crossings(hole, cutter_curve)
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        if !crosses.is_empty()
             || ring.iter().any(|p| inside_ring(*p, ring_cutter))
             || cutter.iter().any(|p| inside_ring([p[0], p[1]], ring))
-    })
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Each face once: one per region, keyed by its outer outline's box, so faces that touch at a

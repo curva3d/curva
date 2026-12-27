@@ -8,7 +8,8 @@ use curva_kernel::{Curve, KernelError, Point, crossings, dot, join_all, sub};
 pub enum RegionError {
     /// No pick lies inside any of the curves.
     Outside,
-    /// The boundary pieces could not be joined back into outlines.
+    /// The boundary pieces could not be joined back into outlines, or where they cross could not
+    /// be found.
     Join(KernelError),
 }
 
@@ -202,13 +203,13 @@ mod tests {
 /// (the pieces cut where the curves cross), a distance `nudge` off the piece. Every face has a piece
 /// on its edge, so these reach them all; the caller keeps the ones it wants.
 #[must_use]
-pub fn face_picks(curves: &[Curve], nudge: f64) -> Vec<Point> {
+pub fn face_picks(curves: &[Curve], nudge: f64) -> Result<Vec<Point>, RegionError> {
     let mut picks = Vec::new();
     for (i, curve) in curves.iter().enumerate() {
         let mut cuts = Vec::new();
         for (j, other) in curves.iter().enumerate() {
             if i != j {
-                cuts.extend(crossings(curve, other).unwrap_or_default());
+                cuts.extend(crossings(curve, other).map_err(RegionError::Join)?);
             }
         }
         for piece in curve.cut_at(&cuts).unwrap_or_else(|_| vec![curve.clone()]) {
@@ -229,5 +230,5 @@ pub fn face_picks(curves: &[Curve], nudge: f64) -> Vec<Point> {
             }
         }
     }
-    picks
+    Ok(picks)
 }

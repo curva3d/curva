@@ -273,7 +273,10 @@ fn surface_rings(curves: &[Curve]) -> Result<Vec<Vec<Point>>, Message> {
     let size = corners
         .iter()
         .fold(1.0_f64, |m, p| m.max(p[0].abs()).max(p[1].abs()));
-    let picks = face_picks(curves, size * 1e-4);
+    let picks = face_picks(curves, size * 1e-4).map_err(|e| match e {
+        RegionError::Outside => refused(),
+        RegionError::Join(e) => Message::with("error.geometry", vec![e.to_string()]),
+    })?;
     let plane = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
     let groups = regions(curves, &picks, plane, false).map_err(|e| match e {
         RegionError::Outside => refused(),
