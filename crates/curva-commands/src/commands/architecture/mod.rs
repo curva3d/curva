@@ -52,3 +52,6 @@ mod acceptance_tests;
 #[cfg(test)]
 #[path = "levels_tests.rs"]
 mod levels_tests;
+#[cfg(test)]
+#[path = "sweep_tests.rs"]
+mod sweep_tests;
