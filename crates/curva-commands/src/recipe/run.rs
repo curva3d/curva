@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::Working;
+use curva_document::Measure;
 use curva_document::progress::Job;
 
 mod command;
@@ -677,13 +678,29 @@ impl<R: Recipe> RecipeCommand<R> {
     }
 
     /// Asks for a number to set the option to.
+    /// What a number option's value is measured in, written after it in the prompt: a length is in
+    /// the model's unit, as the wall's Height is, and any other number has none.
+    fn value_suffix(doc: &Document, name: &str) -> &'static str {
+        let length = R::OPTIONS
+            .iter()
+            .any(|o| o.name == name && o.kind.is_length());
+        if length {
+            Measure::length(doc.state().unit).suffix()
+        } else {
+            ""
+        }
+    }
+
     fn ask_number_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
         self.typing_option = Some(name);
         let value = self.context(doc, &self.values).number(name);
         Step::Ask(Request {
             prompt: Message::with(
                 "prompt.option.number",
-                vec![name.to_owned(), value.to_string()],
+                vec![
+                    name.to_owned(),
+                    format!("{value}{}", Self::value_suffix(doc, name)),
+                ],
             ),
             allow_empty: true,
             ..Request::new("prompt.option.number", Kind::Number)
