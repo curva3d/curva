@@ -30,9 +30,6 @@ A guide is a curve on the Guides layer with its label, bottom and top elevation 
 
 ## Open questions
 
-- Which hook: the coordinator's note says "Stop crashes and data loss" brings a follower hook to main.
-  The commit with that title (`68895f669`, #1466) covers save, restore and damaged curves and does
-  not add a follower hook as far as its title and stat show. The hook must be named and checked
-  before this is built.
+- Which hook: the follower hook is not on main yet. It comes with "Stop crashes and data loss" from check/walls-family-tested (commits b20c77f7, da2987f5, 87b70d29, 9a587a86), which the coordinator named. Check those commits for the hook before building; the older commit 68895f669 (#1466) does not have it.
 - Whether a stretched object keeps its width when only one end moves (VisualARQ does not say; mark it
   to confirm).
