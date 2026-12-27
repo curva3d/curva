@@ -65,7 +65,9 @@ pub struct Fillet;
 impl Recipe for Fillet {
     const NAME: &'static str = "fillet";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(RADIUS, 1.0, true),
+        // A starting radius of 1 mm in every unit: 1 m in a metre model would be a thousand times the
+        // millimetre one. A millimetre model keeps 1 mm.
+        OptionDef::size(RADIUS, 1.0, true),
         OptionDef::toggle(JOIN, false),
         OptionDef::toggle(TRIM, true),
         EXTEND_ARCS,
