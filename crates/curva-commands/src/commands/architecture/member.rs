@@ -245,6 +245,15 @@ fn default_length(doc: &Document, option: &str, size: f64, height: f64) -> Optio
     }
 }
 
+/// Each point the run has been given, with the index of its answer.
+fn placed_points(cx: &Context<'_>) -> Vec<(usize, Point)> {
+    cx.values
+        .iter()
+        .enumerate()
+        .filter_map(|(i, v)| v.point().map(|p| (i, p)))
+        .collect()
+}
+
 /// One column at `click`, from the options as they stand: its base at the level plus the elevation,
 /// its height or its reach to the level above, and its cover's underside when one is given. Also
 /// says whether a built cover was missed, so the command can say so. A preview gives its solids and
@@ -368,7 +377,7 @@ impl Recipe for Column {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let points = clicks(cx);
+        let points = placed_points(cx);
         if points.is_empty() {
             return if cx.previewing {
                 Ok(Made::default())
@@ -379,8 +388,9 @@ impl Recipe for Column {
         let cover = cover_of(cx)?;
         let mut add = Vec::new();
         let mut missed = false;
-        for &click in &points {
-            let (shapes, skipped) = column_at(cx, click, cover, cx.previewing)?;
+        for (index, click) in points {
+            // Each column keeps the options it was placed with, so a later change leaves it as it was.
+            let (shapes, skipped) = column_at(&cx.at_answer(index), click, cover, cx.previewing)?;
             add.extend(shapes);
             missed |= skipped;
         }
@@ -457,9 +467,10 @@ impl Recipe for Beam {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        // Each pair of clicks is one beam; a start left without its end makes nothing.
-        let pairs: Vec<[Point; 2]> = clicks(cx).chunks_exact(2).map(|p| [p[0], p[1]]).collect();
-        if pairs.is_empty() {
+        // Each pair of points is one beam, made with the options its end was given with, so a later
+        // change leaves it as it was. A start left without its end makes nothing.
+        let points = placed_points(cx);
+        if points.len() < 2 {
             return if cx.previewing {
                 Ok(Made::default())
             } else {
@@ -467,8 +478,10 @@ impl Recipe for Beam {
             };
         }
         let mut add = Vec::new();
-        for [first, second] in pairs {
-            add.extend(beam_shapes(cx, beam_path(cx, first, second))?);
+        for pair in points.chunks_exact(2) {
+            let (first, second) = (pair[0].1, pair[1].1);
+            let at = cx.at_answer(pair[1].0);
+            add.extend(beam_shapes(&at, beam_path(&at, first, second))?);
         }
         if cx.previewing {
             return Ok(Made {

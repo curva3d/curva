@@ -460,3 +460,25 @@ fn each_pair_of_clicks_makes_a_beam_and_a_lone_start_makes_none() {
     assert!(!processor.is_running());
     assert_eq!(members(&doc, "IfcBeam").len(), 2);
 }
+
+#[test]
+fn a_column_keeps_the_width_it_was_placed_with_when_a_later_width_is_typed() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &["column", "0,0", "1000,0", "width", "400", "2000,0", ""],
+    );
+    let mut columns = members(&doc, "IfcColumn");
+    columns.sort_by(|a, b| {
+        let x = |c: &OpoObject| c.inputs["path"][0][0];
+        x(a).partial_cmp(&x(b)).expect("a finite x")
+    });
+    let widths: Vec<f64> = columns
+        .iter()
+        .map(|c| c.values["width"].as_f64().expect("a width"))
+        .collect();
+    assert_eq!(widths.len(), 3);
+    assert!((widths[0] - 0.3).abs() < 1e-9, "{widths:?}");
+    assert!((widths[1] - 0.3).abs() < 1e-9, "{widths:?}");
+    assert!((widths[2] - 0.4).abs() < 1e-9, "{widths:?}");
+}
