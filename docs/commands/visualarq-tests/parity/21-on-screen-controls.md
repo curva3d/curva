@@ -30,7 +30,7 @@ roofs have no object on main at all.
 |---|---|---|---|---|
 | Hinge and swing arrows | the side of the leaf | **main** | `wall_edit.rs` `flip_door`, `DoorSide` | |
 | Slide along the wall | along the wall, stopped by its ends | **main** | `opening_slide_grip.rs` `paint_opening_slide` | |
-| Position button, pick another point | yes | **missing** | | yes |
+| Position button, pick another point | yes | **branch** `check/door-position` (ac2294ad3): a Position button that starts Move | `opo_properties.rs` `door_sides` | |
 | Height on screen | the profile's height | **branch** `check/door-head` (0cc1dc676): a head grip. Typed in `opening_dimensions.rs` | | |
 | Cut depth | none, a depth, or automatic | **missing** on screen; the model says a door has no cut depth | `docs/architecture.md` | |
 
@@ -38,10 +38,10 @@ roofs have no object on main at all.
 
 | Control | VisualARQ | Curva main | Where | Missing |
 |---|---|---|---|---|
-| Sill grip | sill height | **main** | `window_sill_head.rs` `paint_sill_head`, `Grip::Sill` | |
+| Sill grip | sill height | **main**; in a metre model the grips stood a thousand times too high: **branch** `check/window-head-units` (88ab352c0) | `window_sill_head.rs` `paint_sill_head`, `Grip::Sill` | |
 | Head grip | head height | **main** | `window_sill_head.rs`, `Grip::Head` | |
 | Slide | along the wall | **main** | `opening_slide_grip.rs` | |
-| Flip | by the handle | **partly**: the Flip command flips windows (#1742); no flip arrow on screen for them | `flip.rs`, `wall_flip.rs` | arrow on screen |
+| Flip | by the handle | **main**: the flip arrows take any opening (`wall_edit.rs` `door_arrows` uses `is_opening`), and the Flip command | `wall_edit.rs` | |
 | Sizes typed | width, sill, distance to ends | **main** | `opening_dimensions.rs` `Part` | |
 
 ## Openings (no door or window)
@@ -82,8 +82,8 @@ millimetres). No on-screen control on main: the wall handles and arrows are for 
 
 | Control | VisualARQ | Curva main | Where | Missing |
 |---|---|---|---|---|
-| Start and end points | change length and direction | **missing** | | yes |
-| Side arrows, longer or shorter | yes | **missing** | | yes |
+| Start and end points | change length and direction | **branch** `check/curtain-ends` (38574c7a7): squares that move each end in plan | | |
+| Side arrows, longer or shorter | yes | **branch** `check/curtain-ends` (38574c7a7): arrows beyond each end, along the wall, 100 mm least | | |
 | Height arrow (up) | the height | **branch** `check/curtain-height` (a93e1877b) | | |
 | Elevation arrow (down) | the path's elevation | **missing** | | yes |
 
@@ -110,16 +110,26 @@ Not written here: that code is being re-cut.
 ## Missing, in order of use
 
 Branches written from this inventory, each from main, not built or run:
-- `check/curtain-height`: the curtain wall height arrow.
-- `check/section-depth`: the section depth grip.
-- `check/door-head`: the head grip of a door.
+- `check/curtain-height`: the curtain wall height arrow (a93e1877b).
+- `check/section-depth`: the section depth grip (cf8771eb6).
+- `check/door-head`: the head grip of a door (0cc1dc676).
+- `check/window-head-units`: the window sill and head grips in a metre model (88ab352c0).
+- `check/curtain-ends`: the curtain wall end squares and end arrows (38574c7a7).
+- `check/door-position`: the door Position button (ac2294ad3).
 
 Still missing, in order of use:
-1. Curtain walls: the side arrows and the start and end points.
-2. Openings that are neither doors nor windows: the height grip and the points of the base.
-3. Slabs: the thickness grip.
-4. Walls: rotate the path, which needs the joined-corner move. The rotate grip on `check/rotate-grip` leaves walls out.
-5. Windows: a flip arrow on screen. The Flip command already flips them.
-6. Doors: the position button.
-7. Roofs and spaces: no object on main yet.
-8. Columns and beams: their controls are on `check/member-grips-part2`; merge them after that branch is reviewed.
+1. Openings that are neither doors nor windows: main has no such object (`is_opening` covers only doors and windows), so the height and base-point rows wait for one.
+2. Walls: rotate the path. Not built; see below.
+3. Roofs and spaces: no object on main yet.
+4. Columns and beams: their controls are on `check/member-grips-part2`.
+
+Not counted as missing: slab thickness, which is on `check/thickness-grip` and `slab-thickness` (8f1bf5137).
+
+## How wall rotate should work (not built)
+
+Turn the wall's path about the middle of its path by the angle dragged or typed, as one undo step. Each end point
+goes to its turned place. Each end is moved with `move_corner_in_doc` (`wall_edit.rs`), which carries the walls
+joined there, so joined walls follow as Move does. The handle sits a fixed screen distance from the middle, along
+the wall's direction, and is dragged round the way the rotate grip on `check/rotate-grip` is; its plan view and
+drag angle can be shared. The angle snaps to 15 degrees unless Alt is held. Escape leaves the wall as it was.
+Curved paths are left out until OPO allows them.
