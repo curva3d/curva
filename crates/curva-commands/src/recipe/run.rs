@@ -12,6 +12,8 @@ use curva_document::progress::Job;
 mod command;
 mod pieces;
 mod preview;
+mod user_text;
+use user_text as ut;
 
 use pieces::{add_derived, piece_looks};
 
@@ -63,6 +65,15 @@ pub struct RecipeCommand<R: Recipe> {
     flipped: Vec<&'static str>,
 }
 
+/// The layer of each derived piece's output: its own, or that of its source.
+fn layers_of(doc: &Document, made: &Made) -> Vec<Option<u64>> {
+    let output_layer = made.output_layer;
+    made.derived
+        .iter()
+        .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
+        .collect()
+}
+
 impl<R: Recipe> RecipeCommand<R> {
     /// The settings as they stand now: the mode, and each option's value (toggles and numbers).
     fn snapshot(&self, doc: &Document) -> Settings {
@@ -74,9 +85,16 @@ impl<R: Recipe> RecipeCommand<R> {
                     let yes = cx.toggle(def.name);
                     Some((def.name, if yes { "Yes" } else { "No" }.to_owned()))
                 }
-                OptionKind::Number(_) | OptionKind::Whole { .. } => {
-                    Some((def.name, cx.number(def.name).to_string()))
+                OptionKind::Number(_)
+                | OptionKind::Whole { .. }
+                | OptionKind::Distance { .. }
+                | OptionKind::SignedDistance { .. }
+                | OptionKind::Tolerance => Some((def.name, cx.number(def.name).to_string())),
+                OptionKind::Distances(_) => {
+                    let (first, second) = (cx.number(def.name), cx.second_number(def.name));
+                    Some((def.name, format!("{first},{second}")))
                 }
+                OptionKind::Name(_) | OptionKind::Flip(..) => Some((def.name, cx.name(def.name))),
                 _ => None,
             })
             .collect();
@@ -514,12 +532,7 @@ impl<R: Recipe> RecipeCommand<R> {
     fn apply(doc: &mut Document, made: Made) -> Vec<u64> {
         let mut added = Vec::new();
         // Layers are looked up first, as a source may be among the objects taken away.
-        let output_layer = made.output_layer;
-        let layers: Vec<Option<u64>> = made
-            .derived
-            .iter()
-            .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
-            .collect();
+        let layers = layers_of(doc, &made);
         let looks = piece_looks(doc, &made);
         let changed: Vec<u64> = made.replace.iter().map(|(id, _)| *id).collect();
         for id in &made.remove {
@@ -536,79 +549,61 @@ impl<R: Recipe> RecipeCommand<R> {
             doc.make_live(*result, how, first, second);
         }
         for edit in made.edits {
-            Self::apply_edit(doc, edit, &added, &changed);
+            match edit {
+                Edit::Lock(ids) => {
+                    doc.lock(&ids);
+                }
+                Edit::UnlockAll => {
+                    doc.unlock_all();
+                }
+                Edit::WallPath(wall, path) => {
+                    doc.edit_opo(wall, |o| {
+                        o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
+                    });
+                }
+                Edit::LayerNew(path) => {
+                    let layer = doc.layer_at_path(&path);
+                    doc.move_to_layer(&added, layer);
+                }
+                Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
+                edit @ (Edit::UserText(_) | Edit::UserTextLink(_)) => ut::link(doc, edit, &added),
+                Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
+                Edit::Group(ids) => {
+                    doc.group(&ids);
+                }
+                Edit::Ungroup(ids) => {
+                    doc.ungroup(&ids);
+                }
+                Edit::NameGroups(ids, name) => {
+                    doc.name_groups(&ids, &name);
+                }
+                Edit::AddToGroup(ids, name) => {
+                    doc.add_to_group(&ids, &name);
+                }
+                Edit::LeaveGroups(ids) => {
+                    doc.remove_from_groups(&ids);
+                }
+                Edit::CopyOutOfGroups(ids) => {
+                    let copies = doc.copy_out_of_groups(&ids);
+                    doc.select(&copies);
+                }
+                Edit::Select(ids) => doc.select(&ids),
+                Edit::SelectPieces => doc.select(&[changed.as_slice(), &added].concat()),
+                Edit::Show(ids) => {
+                    doc.show(&ids);
+                }
+                Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
+                Edit::LayerSectionStyle(layers, style) => {
+                    for layer in layers {
+                        doc.set_layer_section_style(layer, style.clone());
+                    }
+                }
+                Edit::Purge(what) => {
+                    doc.purge_with(what);
+                }
+            }
         }
         added
-    }
-
-    /// Applies one edit of a made step to the document, given the objects it added and changed.
-    fn apply_edit(doc: &mut Document, edit: Edit, added: &[u64], changed: &[u64]) {
-        match edit {
-            Edit::Lock(ids) => {
-                doc.lock(&ids);
-            }
-            Edit::UnlockAll => {
-                doc.unlock_all();
-            }
-            Edit::WallPath(wall, path) => {
-                doc.edit_opo(wall, |o| {
-                    o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
-                });
-            }
-            Edit::UserText(texts) => {
-                for (index, pairs) in texts {
-                    if let Some(&id) = added.get(index) {
-                        doc.add_user_text(id, &pairs);
-                    }
-                }
-            }
-            Edit::UserTextLink(links) => {
-                for (index, key, target) in links {
-                    if let (Some(&id), Some(&to)) = (added.get(index), added.get(target)) {
-                        doc.add_user_text(id, &[(key, to.to_string())]);
-                    }
-                }
-            }
-            Edit::LayerNew(path) => {
-                let layer = doc.layer_at_path(&path);
-                doc.move_to_layer(added, layer);
-            }
-            Edit::UserTextNew(key, value) => doc.set_user_text(added, &key, &value),
-            Edit::GroupNew(counts) => group_runs(doc, added, &counts),
-            Edit::Group(ids) => {
-                doc.group(&ids);
-            }
-            Edit::Ungroup(ids) => {
-                doc.ungroup(&ids);
-            }
-            Edit::NameGroups(ids, name) => {
-                doc.name_groups(&ids, &name);
-            }
-            Edit::AddToGroup(ids, name) => {
-                doc.add_to_group(&ids, &name);
-            }
-            Edit::LeaveGroups(ids) => {
-                doc.remove_from_groups(&ids);
-            }
-            Edit::CopyOutOfGroups(ids) => {
-                let copies = doc.copy_out_of_groups(&ids);
-                doc.select(&copies);
-            }
-            Edit::Select(ids) => doc.select(&ids),
-            Edit::SelectPieces => doc.select(&[changed, added].concat()),
-            Edit::Show(ids) => {
-                doc.show(&ids);
-            }
-            Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
-            Edit::LayerSectionStyle(layers, style) => {
-                for layer in layers {
-                    doc.set_layer_section_style(layer, style.clone());
-                }
-            }
-            Edit::Purge(what) => {
-                doc.purge_with(what);
-            }
-        }
     }
 
     /// Answers taken before the step's own: a number that sets an option, a pick that missed, and a word at a choice step.

@@ -4,8 +4,10 @@
 
 use crate::Document;
 use crate::Shape;
+use crate::annotation::Annotation;
+use crate::outline_join::inside_ring;
 use crate::rooms::{Room, level_signature, level_walls, room_at};
-use crate::spaces::OUTLINE_KEY;
+use crate::spaces::{LABEL_OFFSET_KEY, OUTLINE_KEY};
 use curva_kernel::{Curve, Point};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -203,6 +205,7 @@ impl Document {
         change: impl Fn(Point) -> Point,
     ) -> usize {
         let mut moved = 0;
+        let mut placed = Vec::new();
         for &(label, index) in grips {
             if index != 1 {
                 continue;
@@ -213,16 +216,10 @@ impl Document {
             let Some(from) = room_point_of(object) else {
                 continue;
             };
-            let level = object
-                .user_text
-                .get(ROOM_LEVEL_KEY)
-                .and_then(|t| level_of(t))
-                .flatten();
             let to = change(from);
-            let walls = level_walls(self, level);
-            if !matches!(room_at(&walls, &[], to), Some(Room::Closed { .. })) {
+            let Some(outline) = self.closed_room_outline(label, to) else {
                 continue;
-            }
+            };
             let index = self
                 .state
                 .objects
@@ -235,11 +232,49 @@ impl Document {
             object.user_text.remove(ROOM_STAMP_KEY);
             self.room_signatures.remove(&label);
             moved += 1;
+            placed.push((label, outline));
         }
         if moved > 0 {
             self.refresh_history();
         }
+        for (label, outline) in &placed {
+            self.keep_label_in_room(*label, outline);
+        }
         moved
+    }
+
+    /// The outline of the closed room on the label's level that holds `at`, if there is one.
+    pub fn closed_room_outline(&self, label: u64, at: Point) -> Option<Vec<Point>> {
+        let object = self.state.objects.iter().find(|o| o.id == label)?;
+        let level = object
+            .user_text
+            .get(ROOM_LEVEL_KEY)
+            .and_then(|t| level_of(t))
+            .flatten();
+        let walls = level_walls(self, level);
+        match room_at(&walls, &[], at) {
+            Some(Room::Closed { outline, .. }) => Some(outline),
+            _ => None,
+        }
+    }
+
+    /// Keeps a label that a room move left outside its new room at the room's centre, so it goes
+    /// with the space. A label a person placed inside the new room stays where it is.
+    fn keep_label_in_room(&mut self, label: u64, outline: &[Point]) {
+        let Some(index) = self.state.objects.iter().position(|o| o.id == label) else {
+            return;
+        };
+        let Some(origin) = label_origin(&self.state.objects[index]) else {
+            return;
+        };
+        if plan_inside(outline, origin) {
+            return;
+        }
+        let object = Arc::make_mut(&mut self.state.objects[index]);
+        object
+            .user_text
+            .insert(LABEL_OFFSET_KEY.to_owned(), point_text([0.0, 0.0, 0.0]));
+        self.refresh_history();
     }
 
     /// Scales the points of the room spaces with the model, when its unit changes with scaling.
@@ -350,6 +385,20 @@ impl Document {
             object.user_text.insert(key.to_owned(), text);
         }
     }
+}
+
+/// Where a space's label is written, if it is a text.
+fn label_origin(object: &crate::Object) -> Option<Point> {
+    match &object.shape {
+        Shape::Annotation(Annotation::Text(text)) => Some(text.origin),
+        _ => None,
+    }
+}
+
+/// Whether a point lies inside a closed outline, in plan.
+fn plan_inside(outline: &[Point], at: Point) -> bool {
+    let ring: Vec<[f64; 2]> = outline.iter().map(|p| [p[0], p[1]]).collect();
+    inside_ring([at[0], at[1]], &ring)
 }
 
 #[cfg(test)]

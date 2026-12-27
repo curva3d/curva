@@ -339,7 +339,9 @@ mod tests {
     use crate::commands::run;
     use curva_document::annotation::Annotation;
     use curva_document::room_spaces::{ROOM_KEY, ROOM_OPEN_KEY};
-    use curva_document::spaces::{HEIGHT_KEY, OUTLINE_KEY, TEMPLATE_KEY};
+    use curva_document::spaces::{
+        HEIGHT_KEY, LABEL_OFFSET_KEY, NAME_KEY, OUTLINE_KEY, TEMPLATE_KEY,
+    };
     use curva_document::{Document, Shape};
     use curva_kernel::Curve;
 
@@ -604,6 +606,65 @@ mod tests {
         assert_ne!(usable, built);
         assert!(doc.set_area_type(label, false));
         assert_eq!(content_of(&doc, label), usable);
+    }
+
+    #[test]
+    fn an_emptied_space_name_reads_as_no_name_not_as_the_old_one() {
+        let mut doc = Document::default();
+        let kitchen = room(&mut doc);
+        doc.select(&[kitchen]);
+        run(&mut doc, &["Space", "Name", "Kitchen", ""]);
+        let label = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| {
+                matches!(&o.shape, Shape::Annotation(Annotation::Text(_)))
+                    && o.user_text.get(NAME_KEY).map(String::as_str) == Some("Kitchen")
+            })
+            .map(|o| o.id)
+            .expect("the space has a label named Kitchen");
+        doc.set_user_text(&[label], NAME_KEY, "");
+        doc.refresh_history();
+        let words = content_of(&doc, label);
+        assert!(!words.contains("Kitchen"), "{words}");
+    }
+
+    /// A space in the left room of the box, its label moved by hand to `offset` from the room's centre.
+    fn space_with_label_at(doc: &mut Document, offset: &str) -> u64 {
+        box_of_walls(doc);
+        run(doc, &["wall", "3000,0", "3000,4000", ""]);
+        run(doc, &["Space", "Point", "1500,2000", ""]);
+        let label = room_labels(doc)[0];
+        doc.add_user_text(label, &[(LABEL_OFFSET_KEY.to_owned(), offset.to_owned())]);
+        doc.refresh_history();
+        label
+    }
+
+    #[test]
+    fn a_label_the_move_leaves_outside_the_new_room_goes_to_its_centre() {
+        let mut doc = Document::default();
+        let label = space_with_label_at(&mut doc, "-1800 0 0");
+        doc.points_on(&[label]);
+        assert_eq!(
+            doc.move_room_points(&[(label, 1)], |_| [4500.0, 2000.0, 0.0]),
+            1
+        );
+        let x = label_origin(&doc, label)[0];
+        assert!((x - 4500.0).abs() < 1.0, "{x}");
+    }
+
+    #[test]
+    fn a_label_a_person_placed_inside_the_new_room_stays_where_it_is() {
+        let mut doc = Document::default();
+        let label = space_with_label_at(&mut doc, "300 0 0");
+        doc.points_on(&[label]);
+        assert_eq!(
+            doc.move_room_points(&[(label, 1)], |_| [4500.0, 2000.0, 0.0]),
+            1
+        );
+        let x = label_origin(&doc, label)[0];
+        assert!((x - 4800.0).abs() < 1.0, "{x}");
     }
 
     /// The words of a space's label.
