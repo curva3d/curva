@@ -181,7 +181,7 @@ impl Curva {
                     asked = Some(Asked::Look(picked));
                 }
                 if more {
-                    ui.separator();
+                    ui_kit::menu_line(ui);
                 }
             }
             if more {
@@ -190,7 +190,7 @@ impl Curva {
                     ("ui.open_views.close_others", Asked::CloseOthers(id)),
                 ] {
                     let word = self.text.render(&Message::new(key));
-                    if ui_kit::menu_choice(ui, false, &word).clicked() {
+                    if ui_kit::menu_item(ui, true, &word, None).clicked() {
                         asked = Some(does);
                         ui.close();
                     }
@@ -211,9 +211,9 @@ impl Curva {
             if let Some(panels::view_picker::Picked::View(view)) = self.view_box(ui, None, None) {
                 asked = Some(Asked::Open(Wanted::View(view)));
             }
-            ui.separator();
+            ui_kit::menu_line(ui);
             let mut item = |ui: &mut egui::Ui, word: &str, does: Asked| {
-                if ui_kit::menu_choice(ui, false, word).clicked() {
+                if ui_kit::menu_item(ui, true, word, None).clicked() {
                     asked = Some(does);
                 }
             };

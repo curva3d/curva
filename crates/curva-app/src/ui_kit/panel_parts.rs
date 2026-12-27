@@ -14,7 +14,7 @@ pub(crate) fn title_tab(
     showing: bool,
 ) {
     if showing {
-        super::chosen_mark(ui.painter(), tab.expand2(egui::vec2(6.0, -1.0)));
+        tab_ground(ui.painter(), tab);
     }
     let colour = if showing {
         colours::text()
@@ -22,10 +22,58 @@ pub(crate) fn title_tab(
         colours::quiet()
     };
     ui.painter().galley(
-        egui::pos2(tab.min.x, row.center().y - galley.size().y / 2.0),
+        egui::pos2(
+            tab.min.x + super::TAB_PAD,
+            row.center().y - galley.size().y / 2.0,
+        ),
         galley,
         colour,
     );
+}
+
+/// The ground of the tab that shows.
+fn tab_ground(painter: &egui::Painter, tab: egui::Rect) {
+    painter.rect_filled(tab, super::CHIP_RADIUS, colours::control());
+}
+
+/// A button at the end of a panel's title row, a small `mark` with a round ground under the
+/// pointer.
+pub(crate) fn title_button(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    about: super::Description,
+    mark: impl FnOnce(&egui::Painter, egui::Pos2, egui::Stroke),
+) -> egui::Response {
+    let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
+    let response = super::described(response, || about);
+    let lit = response.hovered();
+    if lit {
+        let round = super::round_ends(super::TITLE_BUTTON);
+        ui.painter().rect_filled(rect, round, colours::control());
+    }
+    mark(ui.painter(), rect.center(), colours::mark(super::MARK, lit));
+    response
+}
+
+/// The cross at the end of a dialog's `head`, which closes it.
+pub(crate) fn dialog_cross(
+    ui: &egui::Ui,
+    head: egui::Rect,
+    about: super::Description,
+) -> egui::Response {
+    let half = super::DIALOG_CROSS / 2.0;
+    let at = head.right_center() - egui::vec2(super::DIALOG_CROSS_PAD + half, 0.0);
+    let rect = egui::Rect::from_center_size(at, egui::Vec2::splat(super::DIALOG_CROSS));
+    let response = ui.interact(rect, ui.scope_id().with("cross"), egui::Sense::click());
+    let response = super::described(response, || about);
+    if response.hovered() {
+        super::hover_wash(ui.painter(), rect);
+    }
+    let icon = egui::Rect::from_center_size(at, egui::Vec2::splat(super::TOOL_ICON));
+    crate::icons::paint_in(ui.painter(), icon, "cross", colours::text());
+    crate::ui_checks::note_spot(ui.ctx(), ("dialog", "cross"), rect);
+    response
 }
 
 /// A panel's tab shown as its icon at `tab` (drawn by `draw` in the given rectangle and colour),
@@ -37,14 +85,14 @@ pub(crate) fn title_icon_tab(
     draw: impl FnOnce(&egui::Painter, egui::Rect, egui::Color32),
 ) {
     if showing {
-        super::chosen_mark(ui.painter(), tab.expand2(egui::vec2(4.0, -1.0)));
+        tab_ground(ui.painter(), tab);
     }
     let colour = if showing {
         colours::text()
     } else {
         colours::quiet()
     };
-    draw(ui.painter(), tab.shrink(2.0), colour);
+    draw(ui.painter(), tab.shrink(4.0), colour);
 }
 
 /// The strip a hidden panel leaves along its edge, at `rect`, with its pieces' `names`, running

@@ -47,11 +47,13 @@ impl Curva {
             |layer| (layer.name.clone(), layer.colour),
         );
         let level = self.doc.state().levels.current().map(|l| l.name.clone());
-        let wanted = |name: &str, dotted| ui_kit::name_opener_width(ui, name, dotted);
-        let layer_width = wanted(&layer, true);
-        let level_width = level.as_deref().map_or(0.0, |name| wanted(name, false));
+        let wanted = |name: &str, look| ui_kit::name_opener_width(ui, look, name);
+        let layer_width = wanted(&layer, ui_kit::Opener::Layer);
+        let level_width = level
+            .as_deref()
+            .map_or(0.0, |name| wanted(name, ui_kit::Opener::Words));
         let dividers = if level.is_some() { 2.0 } else { 1.0 };
-        let numbers = 3.0 * widest + dividers * ui_kit::DIVIDER_ROOM;
+        let numbers = 3.0 * widest + dividers * ui_kit::PART_LINE.x;
         let room = ui.available_width() - numbers - ui_kit::BAR_INSET;
         let least = ui_kit::name_opener_least();
         // With no room for both, the level goes before the layer.
@@ -80,7 +82,7 @@ impl Curva {
     /// The current level, opening the list of them.
     fn level_choice(&mut self, ui: &mut egui::Ui, width: f32, name: &str) {
         let mut about = self.about("ui.level.current");
-        let opener = ui_kit::name_opener(ui, width, name, None);
+        let opener = ui_kit::name_opener(ui, ui_kit::Opener::Words, width, name, None);
         name.clone_into(&mut about.name);
         let opener = ui_kit::described(opener, || about);
         let levels = &self.doc.state().levels;
@@ -103,7 +105,7 @@ impl Curva {
     /// The current layer, opening the list of them.
     fn layer_choice(&mut self, ui: &mut egui::Ui, width: f32, name: &str, colour: [f32; 3]) {
         let mut about = self.about("ui.layer.current");
-        let opener = ui_kit::name_opener(ui, width, name, Some(colour));
+        let opener = ui_kit::name_opener(ui, ui_kit::Opener::Layer, width, name, Some(colour));
         ui_checks::note_spot(ui.ctx(), ("status", "layer"), opener.rect);
         name.clone_into(&mut about.name);
         let opener = ui_kit::described(opener, || about);

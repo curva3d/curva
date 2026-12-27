@@ -297,7 +297,8 @@ impl Curva {
             let above = |opener: &egui::Response, add: &mut dyn FnMut(&mut egui::Ui)| {
                 ui_kit::popup_above(opener, ui_kit::MENU_WIDTH, add);
             };
-            style = self.style_menu(ui, self.panes[self.active].display, above);
+            let display = self.panes[self.active].display;
+            style = self.style_menu(ui, display, ui_kit::Opener::Head, above);
             let done = ui_kit::focus_button(ui, self.about("ui.focus.done"));
             ui_checks::note_spot(ui.ctx(), ("focus", "done"), done.rect);
             done.clicked()

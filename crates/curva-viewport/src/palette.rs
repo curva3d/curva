@@ -44,8 +44,8 @@ impl Palette {
     /// shades through (spec `ui-frame.md` §3).
     pub const DARK: Self = Self {
         background: hex(0x52_5459),
-        minor: over(hex(0x52_5459), [1.0; 3], 0.09),
-        major: over(hex(0x52_5459), [1.0; 3], 0.16),
+        minor: over(hex(0x52_5459), [1.0; 3], 0.035),
+        major: over(hex(0x52_5459), [1.0; 3], 0.09),
         x_axis: over(hex(0x52_5459), [0.86, 0.33, 0.30], 0.6),
         y_axis: over(hex(0x52_5459), [0.38, 0.78, 0.42], 0.6),
         ink: crate::STANDARD_INK,
@@ -54,8 +54,8 @@ impl Palette {
     /// The light theme: faint dark lines over `#f1f3f5`, and dark curves.
     pub const LIGHT: Self = Self {
         background: hex(0xf1_f3f5),
-        minor: over(hex(0xf1_f3f5), [0.0; 3], 0.07),
-        major: over(hex(0xf1_f3f5), [0.0; 3], 0.15),
+        minor: over(hex(0xf1_f3f5), [0.0; 3], 0.03),
+        major: over(hex(0xf1_f3f5), [0.0; 3], 0.07),
         x_axis: over(hex(0xf1_f3f5), [0.80, 0.25, 0.22], 0.6),
         y_axis: over(hex(0xf1_f3f5), [0.25, 0.62, 0.30], 0.6),
         ink: hex(0x1f_1e1d),
@@ -122,8 +122,8 @@ impl Palette {
     pub const fn light_over(background: [f32; 3]) -> Self {
         Self {
             background,
-            minor: over(background, [0.0; 3], 0.07),
-            major: over(background, [0.0; 3], 0.15),
+            minor: over(background, [0.0; 3], 0.03),
+            major: over(background, [0.0; 3], 0.07),
             x_axis: over(background, [0.80, 0.25, 0.22], 0.6),
             y_axis: over(background, [0.25, 0.62, 0.30], 0.6),
             ink: Self::LIGHT.ink,
@@ -211,7 +211,7 @@ pub const STANDARD_INK: [f32; 3] = curva_document::STANDARD_COLOUR;
 
 /// What surfaces in the standard layer colour are shaded from on a light background: a little
 /// darker than the background, so their lit side is told from it.
-const STANDARD_FACE_ON_LIGHT: [f32; 3] = [0.84, 0.84, 0.85];
+const STANDARD_FACE_ON_LIGHT: [f32; 3] = [1.105, 1.085, 1.085];
 
 #[cfg(test)]
 mod tests {

@@ -4,19 +4,68 @@
 use super::{CHIP_RADIUS, CONTROL_RADIUS, MARK, colours};
 use eframe::egui;
 
-/// A V pointing along `towards` (a unit direction on screen), centred on `centre`, as the hide
-/// control and the view picker draw it.
+/// The box the drawings' icons are made in, and how wide their lines are in it.
+const ICON_BOX: f32 = 24.0;
+const ICON_LINE: f32 = 1.6;
+
+/// A small V in the colour of `stroke`, pointing along `towards` (a unit direction on screen),
+/// centred on `centre`: what opens a list, folds a panel or steps through pages.
 pub(crate) fn chevron(
     painter: &egui::Painter,
     centre: egui::Pos2,
     towards: egui::Vec2,
     stroke: egui::Stroke,
 ) {
-    let side = egui::vec2(-towards.y, towards.x);
-    let tip = centre + towards * 2.5;
-    let back = centre - towards * 2.5;
-    painter.line_segment([back + side * 4.5, tip], stroke);
-    painter.line_segment([tip, back - side * 4.5], stroke);
+    let scale = super::WORD_ICON / ICON_BOX;
+    // One that opens a list is a little smaller than one that goes somewhere.
+    let arm = if towards.y > 0.0 { 5.0 } else { 6.0 } * scale;
+    let side = egui::vec2(-towards.y, towards.x) * arm;
+    let tip = centre + towards * arm / 2.0;
+    let back = centre - towards * arm / 2.0;
+    let line = egui::Stroke::new(ICON_LINE * scale, stroke.color);
+    painter.add(egui::Shape::line(vec![back + side, tip, back - side], line));
+}
+
+/// [`chevron`] drawn as an icon `size` big, as the arrow of a row or a cell.
+pub(crate) fn small_chevron(
+    painter: &egui::Painter,
+    centre: egui::Pos2,
+    towards: egui::Vec2,
+    size: f32,
+    colour: egui::Color32,
+) {
+    let scale = size / ICON_BOX;
+    let arm = 5.0 * scale;
+    let side = egui::vec2(-towards.y, towards.x) * arm;
+    let (tip, back) = (centre + towards * arm / 2.0, centre - towards * arm / 2.0);
+    let line = egui::Stroke::new(ICON_LINE * scale, colour);
+    painter.add(egui::Shape::line(vec![back + side, tip, back - side], line));
+}
+
+/// A number on a round label, over the model: `words` set at a point by an anchor. Returns the
+/// label's place, to be clicked.
+pub(crate) fn number_pill(
+    painter: &egui::Painter,
+    (at, anchor): (egui::Pos2, egui::Align2),
+    words: &str,
+    font: egui::FontId,
+    colour: egui::Color32,
+) -> egui::Rect {
+    let galley = painter.layout_no_wrap(words.to_owned(), font, colour);
+    let size = egui::vec2(
+        galley.size().x + 2.0 * super::PILL_LABEL_PAD,
+        super::PILL_LABEL,
+    );
+    let place = anchor.anchor_size(at, size);
+    painter.rect(
+        place,
+        super::PILL_LABEL / 2.0,
+        solid(colours::panel()),
+        egui::Stroke::new(super::LINE, colour.gamma_multiply(super::PILL_LABEL_EDGE)),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(place.center() - galley.size() / 2.0, galley, colour);
+    place
 }
 
 /// A page's edge.
@@ -48,7 +97,9 @@ pub(crate) const RIGHT: egui::Vec2 = egui::Vec2::RIGHT;
 
 /// An X centred on `centre`, as the close control draws it.
 pub(crate) fn cross(painter: &egui::Painter, centre: egui::Pos2, stroke: egui::Stroke) {
-    let arm = 3.5;
+    let scale = super::WORD_ICON / ICON_BOX;
+    let arm = 5.0 * scale;
+    let stroke = egui::Stroke::new(ICON_LINE * scale, stroke.color);
     for (a, b) in [((-arm, -arm), (arm, arm)), ((arm, -arm), (-arm, arm))] {
         painter.line_segment(
             [centre + egui::vec2(a.0, a.1), centre + egui::vec2(b.0, b.1)],
@@ -96,14 +147,14 @@ pub(crate) fn chosen_wash(painter: &egui::Painter, rect: egui::Rect) {
     painter.rect_filled(rect, CONTROL_RADIUS, colours::chosen_fill());
 }
 
-/// A control's ground under the pointer.
+/// The wash under the pointer on something with no ground of its own.
 pub(crate) fn hover_wash(painter: &egui::Painter, rect: egui::Rect) {
-    painter.rect_filled(rect, CONTROL_RADIUS, colours::hover());
+    painter.rect_filled(rect, CONTROL_RADIUS, colours::control());
 }
 
 /// [`hover_wash`] over something round at its ends.
 pub(crate) fn hover_wash_round(painter: &egui::Painter, rect: egui::Rect) {
-    painter.rect_filled(rect, super::CHIP_RADIUS, colours::hover());
+    painter.rect_filled(rect, super::CHIP_RADIUS, colours::control());
 }
 
 /// A glow round `rect` at `strength` (0 to 1), as after copying the file's path.

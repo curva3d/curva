@@ -105,9 +105,9 @@ impl Curva {
         ui.horizontal(|ui| {
             ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| {
                 let mut tool = |icon: &str, hint: String| {
-                    ui_kit::icon_button(ui, icon, ui_kit::TOOL_BUTTON, &hint).clicked()
+                    ui_kit::tool_button(ui, icon, &hint, true, false).clicked()
                 };
-                new_layout = tool("layer.new", say("ui.layout.new"));
+                new_layout = tool("layouts.new", say("ui.layout.new"));
                 if tool("layouts.new_folder", say("ui.layouts.new_folder")) {
                     asked = Some(Asked::NewFolder);
                 }
@@ -122,12 +122,8 @@ impl Curva {
                 }
             });
         });
-        let hint = say("ui.layer.search");
-        ui.add(
-            ui_kit::field(&mut self.frames.layouts_ui.search)
-                .hint_text(hint)
-                .desired_width(f32::INFINITY),
-        );
+        let hint = say("ui.layouts.search");
+        ui_kit::panel_search(ui, &mut self.frames.layouts_ui.search, &hint);
         if new_layout {
             self.frames.layouts_ui.new_sheet.open = true;
         }
@@ -215,12 +211,12 @@ impl Curva {
         }
         let say = |key: &'static str| self.text.render(&Message::new(key));
         response.context_menu(|ui| {
-            if ui.button(say("ui.layouts.rename")).clicked() {
+            if ui_kit::menu_item(ui, true, say("ui.layouts.rename"), None).clicked() {
                 asked = Some(Asked::Rename(row.clone()));
                 ui.close();
             }
-            ui.separator();
-            let delete = ui_kit::danger_button(ui, say("ui.layouts.delete_folder"));
+            ui_kit::menu_line(ui);
+            let delete = ui_kit::menu_danger(ui, say("ui.layouts.delete_folder"));
             if ui_kit::described(delete, || say("ui.layouts.folder_keeps").into()).clicked() {
                 asked = Some(Asked::Delete(row.clone()));
                 ui.close();
@@ -353,7 +349,7 @@ impl Curva {
                 ("ui.layouts.print", Asked::Print(Row::Layout(id))),
             ];
             for (key, does) in plain {
-                if ui.button(say(key)).clicked() {
+                if ui_kit::menu_item(ui, true, say(key), None).clicked() {
                     asked = Some(does);
                 }
             }
@@ -362,19 +358,19 @@ impl Curva {
                 ("ui.layouts.move_down", true),
             ] {
                 let can = self.doc.can_move_layout(id, down);
-                if ui.add_enabled(can, egui::Button::new(say(key))).clicked() {
+                if ui_kit::menu_item(ui, can, say(key), None).clicked() {
                     asked = Some(Asked::Move(id, down));
                 }
             }
-            ui.separator();
-            ui.menu_button(say("ui.layouts.paper"), |ui| {
+            ui_kit::menu_line(ui);
+            ui_kit::submenu(ui, say("ui.layouts.paper"), |ui| {
                 asked = paper_choices(ui, layout).or(asked.take());
             });
             let [w, h] = layout.size;
-            if ui.button(say("ui.layouts.turn")).clicked() {
+            if ui_kit::menu_item(ui, true, say("ui.layouts.turn"), None).clicked() {
                 asked = Some(Asked::Resize(id, [h, w], layout.unit));
             }
-            ui.menu_button(say("ui.layouts.folder"), |ui| {
+            ui_kit::submenu(ui, say("ui.layouts.folder"), |ui| {
                 if ui_kit::choice(ui, layout.folder().is_none(), say("ui.layouts.no_folder"))
                     .clicked()
                 {
@@ -388,8 +384,8 @@ impl Curva {
                     }
                 }
             });
-            ui.separator();
-            if ui_kit::danger_button(ui, say("ui.layer.delete")).clicked() {
+            ui_kit::menu_line(ui);
+            if ui_kit::menu_danger(ui, say("ui.layer.delete")).clicked() {
                 asked = Some(Asked::Delete(Row::Layout(id)));
             }
             if asked.is_some() {

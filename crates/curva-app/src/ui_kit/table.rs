@@ -53,8 +53,27 @@ pub(crate) fn tree_arrow(
         } else {
             colours::quiet()
         };
-        super::arrow_head(ui.painter(), rect.center(), towards, colour);
+        let size = super::LAYER_CHEVRON;
+        super::small_chevron(ui.painter(), rect.center(), towards, size, colour);
     }
+    response
+}
+
+/// The ring before a layer's name: thick when it is the `current` one. Returns the click that
+/// makes it so.
+pub(crate) fn current_ring(ui: &mut egui::Ui, current: bool, name: &str) -> egui::Response {
+    let size = egui::Vec2::splat(super::LAYER_RING);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let (line, colour) = if current {
+        (super::LAYER_RING_LIT, colours::text())
+    } else {
+        (super::LAYER_RING_LINE, colours::quiet())
+    };
+    let radius = super::LAYER_RING / 2.0 - line;
+    let stroke = egui::Stroke::new(line, colour);
+    ui.painter().circle_stroke(rect.center(), radius, stroke);
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, current, name));
     response
 }
 

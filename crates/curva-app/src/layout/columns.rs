@@ -1,7 +1,7 @@
 //! The Layers table's columns: how wide each is and which are shown (owner, 22 December 2026:
 //! every option, scrolling sideways, as Rhino 8 has them).
 
-use crate::ui_kit::{LAYER_COLUMN_LEAST, LAYER_COLUMN_WIDTH};
+use crate::ui_kit::{CELL_COLOUR, CELL_MARK, LAYER_COLUMN_LEAST, LAYER_COLUMN_WIDTH};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -71,6 +71,15 @@ impl Column {
     }
 
     /// The narrowest it can be made.
+    /// How wide its cells are where they are a mark or a colour alone, in the middle of the column.
+    pub(crate) fn centred(self) -> Option<f32> {
+        match self {
+            Self::InDetail | Self::On | Self::Lock | Self::InNewDetails => Some(CELL_MARK),
+            Self::Colour => Some(CELL_COLOUR),
+            _ => None,
+        }
+    }
+
     pub fn least(self) -> f32 {
         LAYER_COLUMN_LEAST[self as usize]
     }

@@ -91,7 +91,7 @@ impl Curva {
         let mut chosen = None;
         for (name, key, keys, enabled) in items {
             if name.is_empty() {
-                ui.separator();
+                ui_kit::menu_line(ui);
                 continue;
             }
             let label = self.text.render(&Message::new(key));
@@ -118,7 +118,7 @@ impl Curva {
         let mut wanted = None;
         for (index, (action, key, keys, enabled)) in edits.into_iter().enumerate() {
             if index == 2 {
-                ui.separator();
+                ui_kit::menu_line(ui);
             }
             if ui_kit::menu_item(ui, enabled, say(key), Some(keys)).clicked() {
                 wanted = Some(action);
@@ -133,7 +133,7 @@ impl Curva {
             ("SelNone", "ui.menu.select_none", Some("Esc"), selected),
         ];
         let chosen = self.menu_items(ui, &rest);
-        ui.separator();
+        ui_kit::menu_line(ui);
         if ui_kit::menu_item(ui, true, say("ui.menu.settings"), Some("Ctrl+,")).clicked() {
             self.open_settings(SettingsTab::General);
             ui.close();
@@ -150,7 +150,7 @@ impl Curva {
                 ui.close();
             }
         }
-        ui.separator();
+        ui_kit::menu_line(ui);
         let focus = self.text.render(&Message::new("ui.menu.focus"));
         if ui_kit::menu_item(ui, true, focus, Some("F12")).clicked() {
             self.toggle_panels();
@@ -173,7 +173,7 @@ impl Curva {
             open_link("https://curva3d.com/docs/");
             ui.close();
         }
-        ui.separator();
+        ui_kit::menu_line(ui);
         if ui_kit::menu_item(ui, true, say("ui.menu.about"), None).clicked() {
             self.open_settings(SettingsTab::About);
             ui.close();

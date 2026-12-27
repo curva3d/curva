@@ -25,6 +25,8 @@ eframe = { version = "0.37", default-features = false, features = ["default_font
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Reads Curva's icon for the window. Already in the build through curva-viewport.
+# Reads the icons' paths and makes lines of their curves; egui brings it already.
+kurbo = "0.13"
 png = "0.18"
 # Checks a downloaded update against the checksums its release lists.
 sha2 = "0.10"

@@ -46,6 +46,9 @@ pub(crate) struct Frames {
     pub(crate) side_edit: Option<crate::side_dimensions::SideEdit>,
     /// The window as the panels were last laid out in it: when it changes, they follow at once.
     laid_out_in: Option<egui::Rect>,
+    /// How tall a panel at the side is with all that each piece holds, when last drawn, so it ends
+    /// under that rather than at the window's foot.
+    heights: std::collections::HashMap<layout::Piece, f32>,
 }
 
 /// What happened to a panel this frame.
@@ -123,7 +126,7 @@ fn dock_preview(
 /// Whether a panel made of `pieces` closes at once, without asking: those a command opens come
 /// back by running it again, so there is nothing to warn about (#483). The others ask, saying
 /// where to bring them back.
-fn closes_without_asking(pieces: &[layout::Piece]) -> bool {
+pub(super) fn closes_without_asking(pieces: &[layout::Piece]) -> bool {
     use super::list::Start;
     !pieces.is_empty()
         && pieces
@@ -316,7 +319,10 @@ impl Curva {
         if let Some(at) = dragged.or(pass.at_once.then_some(target)) {
             ui_kit::place_rect(ctx, id, at);
         }
-        let drawn = dragged.unwrap_or_else(|| ui_kit::glide_rect(ctx, id, target));
+        let drawn = dragged.unwrap_or_else(|| {
+            let drawn = ui_kit::glide_rect(ctx, id, target);
+            self.ends_under_its_contents(&place, drawn)
+        });
         self.frames.drawn_panels.retain(|(p, _)| *p != panel);
         if shown || hovered || self.frames.panel_drag.is_some_and(|d| d.panel == panel) {
             self.frames.drawn_panels.push((panel, drawn));
@@ -331,6 +337,42 @@ impl Curva {
         for event in events {
             self.panel_event(event, panel, &place, drawn, window);
         }
+    }
+
+    /// What a panel shows under its title, in the panels' smaller text, keeping how tall it is.
+    fn panel_body(&mut self, ui: &mut egui::Ui, piece: layout::Piece) {
+        ui.add_space(TITLE_ROW + ui_kit::TITLE_GAP - ui.spacing().item_spacing.y);
+        if !matches!(piece, layout::Piece::Settings | layout::Piece::Print) {
+            ui_kit::panel_text(ui);
+        }
+        let ((), more) = ui_kit::with_hidden_height(ui, |ui| piece.entry().show(self, ui));
+        let tall = ui.min_rect().height() + more + 2.0 * PANEL_MARGIN;
+        self.frames.heights.insert(piece, tall.ceil());
+    }
+
+    /// `drawn` no taller than what a panel at the window's side holds, when nothing is docked
+    /// under it. The assistant keeps the whole height, for its conversation.
+    fn ends_under_its_contents(&self, place: &layout::Place, drawn: egui::Rect) -> egui::Rect {
+        let piece = place.showing();
+        let at_side = matches!(place.dock, layout::Dock::Left | layout::Dock::Right);
+        if !at_side || place.is_bar() || piece == layout::Piece::Agent {
+            return drawn;
+        }
+        let under = |other: &layout::Place| {
+            other.dock == place.dock && !other.hidden && other.id() != place.id()
+        };
+        let mut column = self
+            .layout
+            .places
+            .iter()
+            .skip_while(|p| p.id() != place.id());
+        let Some(tall) = self.frames.heights.get(&piece) else {
+            return drawn;
+        };
+        if column.any(under) {
+            return drawn;
+        }
+        drawn.with_max_y(drawn.max.y.min(drawn.min.y + tall))
     }
 
     /// If `panel` is being dragged: where it is drawn, following the pointer. It shows where it
@@ -525,7 +567,21 @@ impl Curva {
         } else {
             ui_kit::PANEL_RADIUS
         };
-        let frame = ui_kit::panel_frame_for(glass, lifted).corner_radius(radius);
+        let pad = match place.showing() {
+            layout::Piece::Corner if place.is_bar() => ui_kit::CORNER_PAD,
+            // The names of its pages stand on a ground that reaches its edge.
+            layout::Piece::Settings if place.is_dialog() => 0.0,
+            _ if place.is_dialog() => f32::from(ui_kit::DIALOG_PAD),
+            _ => PANEL_MARGIN,
+        };
+        let frame = if place.is_command_alone() && lifted <= 0.0 {
+            ui_kit::command_line_frame()
+        } else if place.is_dialog() && lifted <= 0.0 {
+            ui_kit::dialog_frame()
+        } else {
+            ui_kit::panel_frame_for(glass, lifted)
+        };
+        let frame = frame.corner_radius(radius).inner_margin(pad);
         egui::Area::new(egui::Id::NULL.with(("panel", panel)))
             .fixed_pos(rect.min)
             .order(egui::Order::Middle)
@@ -533,10 +589,6 @@ impl Curva {
             .show(ctx, |ui| {
                 // Nothing a panel holds may spill outside its place.
                 ui.set_clip_rect(rect.expand(SHADOW_ROOM));
-                // The blurred view behind, under the tint the frame paints over it.
-                if glass {
-                    ui_kit::glass_backdrop(ui, rect, radius);
-                }
                 // A bar has no title: any empty part of it moves it, so its grip lies under what
                 // it holds.
                 if place.is_bar()
@@ -549,27 +601,28 @@ impl Curva {
                 // edge that shows rather than cutting through the panel (owner, 22 November 2026).
                 let shown = frame
                     .show(ui, |ui| {
-                        let inner = rect.size() - egui::Vec2::splat(2.0 * PANEL_MARGIN);
-                        ui.set_min_size(inner);
+                        let inner = rect.size() - egui::Vec2::splat(2.0 * pad);
+                        ui.set_min_width(inner.x);
                         ui.set_max_size(inner);
-                        if !place.is_bar() {
-                            ui.add_space(TITLE_ROW);
+                        if place.is_bar() || place.is_dialog() {
+                            place.showing().entry().show(self, ui);
+                        } else {
+                            self.panel_body(ui, place.showing());
                         }
-                        place.showing().entry().show(self, ui);
+                        ui.expand_to_include_y(rect.max.y - pad);
                     })
                     .response
                     .rect
                     .union(rect);
                 // A dragged panel would merge into this one: it glows inside its edge, most
                 // where the mouse is.
-                if glass {
-                    ui_kit::glass_edge_light(ui, shown, radius);
-                }
                 if glowing {
                     ui_kit::glow::merge_glow(ui, shown);
                 }
                 // Added after the contents, so these sit above the panel's own controls.
-                if !place.is_bar() {
+                if place.is_dialog() {
+                    event = self.dialog_head(ui, place, rect);
+                } else if !place.is_bar() {
                     event = self.panel_title(ui, place, rect);
                 }
                 if let Some(resize) = resize_handles(ui, place, shown) {

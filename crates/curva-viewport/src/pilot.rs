@@ -613,6 +613,7 @@ fn light_view(
     let sky = skies[usize::from(look.lighting == Lighting::Sunlit)].clone();
     world.entity_mut(view.camera).insert((
         AmbientLight {
+            color: scene::ambient_colour(look),
             brightness: scene::ambient(look),
             ..default()
         },

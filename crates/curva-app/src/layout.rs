@@ -170,6 +170,14 @@ impl Place {
         )
     }
 
+    /// Whether it floats on its own as a dialog does, with a head in place of a panel's title:
+    /// Settings and Print.
+    #[must_use]
+    pub fn is_dialog(&self) -> bool {
+        matches!(self.dock, Dock::Floating { .. })
+            && matches!(self.pieces.as_slice(), [Piece::Settings | Piece::Print])
+    }
+
     /// The panel's name: its first piece.
     #[must_use]
     pub fn id(&self) -> PanelId {
@@ -270,7 +278,7 @@ impl Default for Layout {
                     [AIDS_WIDTH, BAR_HEIGHT],
                 ),
                 Place::new(
-                    vec![Piece::Layers, Piece::Properties],
+                    vec![Piece::Properties, Piece::Layers],
                     Dock::Right,
                     Align::Fill,
                     [SIDE_WIDTH, 0.0],
@@ -1224,7 +1232,7 @@ mod tests {
         assert_eq!(older.place(Piece::Layers).unwrap().dock, Dock::Left);
         assert_eq!(
             older.place(Piece::Layers).unwrap().pieces,
-            [Piece::Layers, Piece::Properties]
+            [Piece::Properties, Piece::Layers]
         );
         let _ = std::fs::remove_dir_all(&folder);
     }
@@ -1236,7 +1244,7 @@ mod tests {
         let side = merged.place(Piece::Layers).unwrap();
         assert_eq!(
             side.pieces,
-            [Piece::Layers, Piece::Properties, Piece::Command]
+            [Piece::Properties, Piece::Layers, Piece::Command]
         );
         assert_eq!(side.showing(), Piece::Command);
         assert!(merged.is_complete());
@@ -1400,7 +1408,7 @@ mod tests {
         let place = moved.place(Piece::Command).unwrap();
         assert_eq!(
             place.pieces,
-            [Piece::Command, Piece::Layers, Piece::Properties]
+            [Piece::Command, Piece::Properties, Piece::Layers]
         );
         assert_eq!(place.showing(), Piece::Command);
         // A file without the newer pieces gains them.

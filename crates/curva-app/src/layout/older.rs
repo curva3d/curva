@@ -48,7 +48,7 @@ impl Layout {
                 }
                 let pieces = match old.panel {
                     PanelId::CommandTabs => vec![Piece::CommandTabs],
-                    PanelId::Side => vec![Piece::Layers, Piece::Properties],
+                    PanelId::Side => vec![Piece::Properties, Piece::Layers],
                     PanelId::CommandBar => vec![Piece::Command],
                 };
                 Place::new(pieces, old.dock, Align::Fill, old.size)

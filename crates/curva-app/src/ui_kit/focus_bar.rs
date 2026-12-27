@@ -14,16 +14,12 @@ pub(crate) fn focus_bar<R>(
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> (egui::Rect, R) {
     let id = egui::Id::NULL.with("focus bar");
-    let before = ctx.memory(|memory| memory.area_rect(id));
     let shown = egui::Area::new(id)
         .order(egui::Order::Middle)
         .pivot(egui::Align2::CENTER_BOTTOM)
         .fixed_pos(foot)
         .constrain(false)
         .show(ctx, |ui| {
-            if let Some(rect) = before.filter(|_| glass && seen >= 1.0) {
-                super::glass_backdrop(ui, rect, BAR_RADIUS);
-            }
             ui.set_opacity(seen);
             super::panel_frame_for(glass, 0.0)
                 .corner_radius(BAR_RADIUS)
@@ -83,7 +79,7 @@ pub(crate) fn focus_arrow(
 pub(crate) fn focus_line(ui: &mut egui::Ui) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(LINE, ROW), egui::Sense::hover());
     let line = rect.y_range().shrink(ROW / 4.0);
-    let stroke = egui::Stroke::new(LINE, colours::edge());
+    let stroke = colours::strong_line(LINE);
     ui.painter().vline(rect.center().x, line, stroke);
 }
 

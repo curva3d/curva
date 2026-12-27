@@ -72,9 +72,6 @@ pub const PAPER_INK: [f32; 3] = [0.12, 0.12, 0.14];
 
 // In the icons, in both themes.
 
-/// What a command takes away: Serpentine3D's red.
-pub const ICON_TAKEN_AWAY: Color32 = Color32::from_rgb(0xc9, 0x5f, 0x5f);
-
 /// The x axis of a construction plane.
 pub const ICON_X_AXIS: Color32 = Color32::from_rgb(220, 90, 80);
 
@@ -86,6 +83,8 @@ pub const ICON_Z_AXIS: Color32 = Color32::from_rgb(90, 130, 230);
 pub struct Theme {
     /// Whether it is the dark one.
     pub dark: bool,
+    /// Whether Increase contrast is on: panels have a line round them.
+    pub contrast: bool,
     /// Behind everything.
     pub window: Color32,
     /// The 3D view's colour at the bottom, which it shades to from `window` at the top.
@@ -95,9 +94,10 @@ pub struct Theme {
     pub desk: Color32,
     /// A solid panel.
     pub panel: Color32,
-    /// The tint laid over the blur on a glass panel.
+    /// A glass panel, which lets a little of the model through.
     pub glass: Color32,
-    /// A panel's edge.
+    /// A fine line between parts of a panel, and the outline of a chip that is off. Panels
+    /// themselves have no edge.
     pub panel_edge: Color32,
     /// A line that must be seen: a focused field's edge, where a dragged row would land.
     pub line_strong: Color32,
@@ -128,6 +128,7 @@ pub struct Theme {
 /// a little darker than the view they float on.
 pub const DARK: Theme = Theme {
     dark: true,
+    contrast: false,
     window: Color32::from_rgb(0x5f, 0x62, 0x6c),
     window_low: Color32::from_rgb(0x45, 0x47, 0x50),
     desk: Color32::from_rgba_unmultiplied_const(45, 47, 54, 204),
@@ -138,12 +139,12 @@ pub const DARK: Theme = Theme {
     text: Color32::from_rgb(0xf2, 0xf3, 0xf5),
     quiet: Color32::from_rgb(0xd6, 0xd8, 0xde),
     control: white_at(20),
-    hover: white_at(31),
+    hover: white_at(41),
     chosen: white_at(41),
     on: Color32::from_rgb(0xf2, 0xf3, 0xf5),
     on_text: Color32::from_rgb(0x2f, 0x31, 0x38),
     live: Color32::from_rgb(0x7a, 0xd3, 0x89),
-    danger: Color32::from_rgb(0xff, 0xc6, 0xbe),
+    danger: Color32::from_rgb(0xff, 0xb8, 0xae),
     viewport: curva_viewport::Palette::DARK,
 };
 
@@ -151,6 +152,7 @@ pub const DARK: Theme = Theme {
 /// cool grey, with fine dark edges.
 pub const LIGHT: Theme = Theme {
     dark: false,
+    contrast: false,
     window: Color32::WHITE,
     window_low: Color32::from_rgb(0xe4, 0xe7, 0xec),
     desk: Color32::from_rgba_unmultiplied_const(190, 196, 206, 102),
@@ -161,18 +163,19 @@ pub const LIGHT: Theme = Theme {
     text: Color32::from_rgb(0x1c, 0x1d, 0x21),
     quiet: Color32::from_rgb(0x57, 0x5a, 0x64),
     control: black_at(13),
-    hover: black_at(20),
+    hover: black_at(26),
     chosen: black_at(26),
     on: Color32::from_rgb(0x1c, 0x1d, 0x21),
     on_text: Color32::WHITE,
-    live: Color32::from_rgb(0x15, 0x6b, 0x2b),
-    danger: Color32::from_rgb(0xa6, 0x28, 0x1f),
+    live: Color32::from_rgb(0x1f, 0x8a, 0x3b),
+    danger: Color32::from_rgb(0xc2, 0x35, 0x2b),
     viewport: curva_viewport::Palette::LIGHT,
 };
 
 /// The dark theme with Increase contrast on, as Apple's accessibility setting: solid panels,
 /// firmer edges and controls, and quiet text closer to the rest.
 pub const DARK_CONTRAST: Theme = Theme {
+    contrast: true,
     panel: Color32::from_rgb(0x2c, 0x2e, 0x34),
     glass: Color32::from_rgb(0x2c, 0x2e, 0x34),
     panel_edge: white_at(115),
@@ -180,7 +183,7 @@ pub const DARK_CONTRAST: Theme = Theme {
     text: Color32::WHITE,
     quiet: Color32::from_rgb(0xe6, 0xe7, 0xeb),
     control: white_at(30),
-    hover: white_at(46),
+    hover: white_at(56),
     chosen: white_at(56),
     on: Color32::WHITE,
     on_text: Color32::BLACK,
@@ -189,13 +192,14 @@ pub const DARK_CONTRAST: Theme = Theme {
 
 /// The light theme with Increase contrast on.
 pub const LIGHT_CONTRAST: Theme = Theme {
+    contrast: true,
     glass: Color32::WHITE,
     panel_edge: black_at(89),
     line_strong: black_at(130),
     text: Color32::BLACK,
     quiet: Color32::from_rgb(0x3c, 0x3e, 0x46),
     control: black_at(28),
-    hover: black_at(40),
+    hover: black_at(48),
     chosen: black_at(48),
     on: Color32::BLACK,
     live: Color32::from_rgb(0x12, 0x5c, 0x26),
@@ -254,7 +258,7 @@ pub enum ThemeChoice {
 pub struct Settings {
     /// Which theme.
     pub theme: ThemeChoice,
-    /// Frosted glass panels, or solid ones.
+    /// Glass panels, which let a little of the model through, or solid ones.
     pub glass: bool,
     /// Whether the grid shows.
     pub grid: bool,
@@ -397,7 +401,17 @@ pub fn visuals(theme: &Theme) -> egui::Visuals {
     };
     visuals.panel_fill = theme.panel;
     visuals.window_fill = theme.panel;
-    visuals.window_stroke = egui::Stroke::new(1.0, theme.panel_edge);
+    // Letters keep their own shapes and weight, as the system draws them, rather than being
+    // fitted to whole pixels and made bolder.
+    visuals.text_options.font_hinting = false;
+    visuals.text_options.color_transfer_function = if theme.dark {
+        egui::epaint::FontColorTransferFunction::Gamma(0.85)
+    } else {
+        egui::epaint::FontColorTransferFunction::Off
+    };
+    visuals.weak_text_color = Some(theme.quiet);
+    // Menus, lists and dialogs stand on their shadow alone, with no edge round them.
+    visuals.window_stroke = egui::Stroke::NONE;
     visuals.extreme_bg_color = theme.control;
     visuals.faint_bg_color = theme.control;
     visuals.override_text_color = Some(theme.text);
@@ -417,8 +431,15 @@ pub fn visuals(theme: &Theme) -> egui::Visuals {
     }
     visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, theme.panel_edge);
     visuals.widgets.noninteractive.fg_stroke.color = theme.text;
-    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, theme.panel_edge);
-    visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0, theme.line_strong);
+    for widget in [
+        &mut visuals.widgets.inactive,
+        &mut visuals.widgets.hovered,
+        &mut visuals.widgets.active,
+        &mut visuals.widgets.open,
+    ] {
+        widget.bg_stroke = egui::Stroke::NONE;
+        widget.expansion = 0.0;
+    }
     visuals
 }
 
@@ -438,17 +459,21 @@ pub fn fonts() -> egui::FontDefinitions {
         .entry(egui::FontFamily::Proportional)
         .or_default()
         .insert(0, "Inter".to_owned());
-    // Inter Bold, for the file's name, as its own family.
-    fonts.font_data.insert(
-        "Inter Bold".to_owned(),
-        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
-            "../fonts/Inter-Bold.ttf"
-        ))),
-    );
-    fonts.families.insert(
-        egui::FontFamily::Name("Bold".into()),
-        vec!["Inter Bold".to_owned(), "Inter".to_owned()],
-    );
+    // Two heavier weights, each a family of its own: Medium for the file's name and what is
+    // switched on, SemiBold for what a panel is about.
+    let medium: &[u8] = include_bytes!("../fonts/Inter-Medium.ttf");
+    let semibold: &[u8] = include_bytes!("../fonts/Inter-SemiBold.ttf");
+    for (name, data) in [("Medium", medium), ("SemiBold", semibold)] {
+        let file = format!("Inter {name}");
+        let data = egui::FontData::from_static(data);
+        fonts
+            .font_data
+            .insert(file.clone(), std::sync::Arc::new(data));
+        let family = egui::FontFamily::Name(name.into());
+        fonts
+            .families
+            .insert(family, vec![file, "Inter".to_owned()]);
+    }
     fonts
 }
 

@@ -36,18 +36,15 @@ pub(crate) fn start_card(
     files: &[StartFile],
 ) -> Option<StartPressed> {
     let id = egui::Id::NULL.with("start card");
-    let before = ctx.memory(|memory| memory.area_rect(id));
     let mut pressed = None;
     egui::Area::new(id)
         .order(egui::Order::Middle)
         .pivot(egui::Align2::CENTER_CENTER)
         .fixed_pos(place)
         .show(ctx, |ui| {
-            if let Some(rect) = before.filter(|_| glass && seen >= 1.0) {
-                super::glass_backdrop(ui, rect, super::PANEL_RADIUS);
-            }
             ui.set_opacity(seen);
             super::panel_frame_for(glass, 0.0)
+                .corner_radius(super::COMMAND_BAR_RADIUS)
                 .inner_margin(super::DIALOG_PAD)
                 .show(ui, |ui| {
                     ui.set_width(START_CARD - 2.0 * f32::from(super::DIALOG_PAD));

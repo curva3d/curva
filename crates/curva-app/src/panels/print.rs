@@ -82,10 +82,17 @@ fn all_or_none(
 }
 
 /// A box to tick for each layout; the ticked ones keep the Layouts panel's order.
-fn layout_ticks(ui: &mut egui::Ui, chosen: &mut Vec<u64>, layouts: &[(u64, String)]) {
+fn layout_ticks(
+    ui: &mut egui::Ui,
+    doc: &Document,
+    chosen: &mut Vec<u64>,
+    layouts: &[(u64, String)],
+) {
+    ui.spacing_mut().item_spacing.y = 0.0;
     for (id, name) in layouts {
         let mut ticked = chosen.contains(id);
-        if ui_kit::tick_row(ui, &mut ticked, name).changed() {
+        let number = doc.layout(*id).and_then(|layout| layout.number());
+        if ui_kit::numbered_tick_row(ui, &mut ticked, number, name).changed() {
             if ticked {
                 chosen.push(*id);
                 let order: Vec<u64> = layouts.iter().map(|(l, _)| *l).collect();
@@ -203,8 +210,18 @@ impl Curva {
             .map(|(index, l)| (l.id, crate::sheets::layout_title(&self.text, l, index)))
             .collect();
         let say = |key: &'static str| self.text.render(&Message::new(key));
+        let panel = self.layout.panel_of(layout::Piece::Print);
+        let place = panel.and_then(|panel| self.layout.place(panel));
+        if place.is_some_and(layout::Place::is_dialog) {
+            ui_kit::dialog_title(ui, &say("ui.piece.print"));
+        }
         if layouts.is_empty() {
-            ui.label(say("error.print_no_layouts"));
+            ui.label(ui_kit::quiet(say("error.print_no_layouts")));
+            // Cancel stands where it does with sheets to print; there is nothing to go on with.
+            let words = go_words(&self.text, self.print_panel.printer, 0);
+            if ui_kit::dialog_foot(ui, false, &words, &[say("ui.print.cancel")]) == Some(1) {
+                self.closing = self.layout.panel_of(layout::Piece::Print);
+            }
             return;
         }
         let panel = &mut self.print_panel;
@@ -212,30 +229,23 @@ impl Curva {
             .chosen
             .get_or_insert_with(|| layouts.iter().map(|(id, _)| *id).collect());
         chosen.retain(|id| layouts.iter().any(|(l, _)| l == id));
-        let (mut go, mut export) = (false, false);
         let doc = &self.doc;
         // The sheets and the choices at the left; at the right the page, and under it the button.
+        let foot = ui_kit::DIALOG_BUTTON + ui_kit::DIALOG_FOOT_GAP;
         ui_kit::two_sides(
             ui,
             panel,
+            foot,
             |ui, panel| {
                 let chosen = panel.chosen.get_or_insert_default();
-                ui_kit::setting_group(ui, say("ui.print.layouts"), |ui| {
-                    all_or_none(ui, chosen, &layouts, &say);
-                    layout_ticks(ui, chosen, &layouts);
-                });
-                ui_kit::setting_group(ui, say("ui.print.how"), |ui| print_choices(ui, panel, &say));
+                ui.scope(|ui| layout_ticks(ui, doc, chosen, &layouts));
+                all_or_none(ui, chosen, &layouts, &say);
+                ui.add_space(ui_kit::ITEM_GAP);
+                ui_kit::setting_rows(ui, |ui| print_choices(ui, panel, &say));
                 let chosen = panel.chosen.clone().unwrap_or_default();
                 if let Some(key) = print_notice(doc, &chosen) {
                     ui_kit::setting_note(ui, say(key));
                 }
-                let ready = !chosen.is_empty() && panel.saving.is_none();
-                let words = go_words(&self.text, panel.printer, chosen.len());
-                ui.add_space(ui_kit::ITEM_GAP);
-                go = ui_kit::main_button(ui, ready, &words).clicked();
-                // The ticked sheets as one drawing file, beside the paper ones.
-                let drawing = egui::Button::new(say("ui.print.export_drawing"));
-                export = ui.add_enabled(ready, drawing).clicked();
             },
             |ui, panel| {
                 let chosen = panel.chosen.clone().unwrap_or_default();
@@ -248,6 +258,17 @@ impl Curva {
         );
         let panel = &self.print_panel;
         let chosen = panel.chosen.clone().unwrap_or_default();
+        let ready = !chosen.is_empty() && panel.saving.is_none();
+        let words = go_words(&self.text, panel.printer, chosen.len());
+        // The ticked sheets as one drawing file, beside the paper ones.
+        let others = [say("ui.print.cancel"), say("ui.print.export_drawing")];
+        let (mut go, mut export, mut cancel) = (false, false, false);
+        match ui_kit::dialog_foot(ui, ready, &words, &others) {
+            Some(0) => go = true,
+            Some(1) => cancel = true,
+            Some(_) => export = true,
+            None => {}
+        }
         let job = PrintJob {
             layouts: chosen.clone(),
             black: panel.black,
@@ -263,6 +284,9 @@ impl Curva {
         if !chosen.is_empty() {
             let missing = panel.preview.unhatched().to_vec();
             self.notice_unhatched(&missing);
+        }
+        if cancel {
+            self.closing = self.layout.panel_of(layout::Piece::Print);
         }
         self.act_on_buttons(go, export, job, black, &chosen);
     }

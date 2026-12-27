@@ -1,7 +1,7 @@
 //! The strip a folded side leaves: an icon for each of its panels' tabs, and an arrow that brings
 //! the side back.
 
-use super::{BAR_ICON, MARK, ROUND_BUTTON, SIDE_STRIP, TIGHT_GAP, colours};
+use super::{BAR_ICON, CHIP_GAP, MARK, ROUND_BUTTON, SIDE_STRIP, STRIP_ICON, colours};
 use crate::icons::panels::PanelIcon;
 use eframe::egui;
 
@@ -13,7 +13,7 @@ const fn pad() -> f32 {
 /// How tall a strip of `icons` icons and its arrow is.
 pub(crate) fn side_strip_height(icons: usize) -> f32 {
     let buttons = (icons + 1) as f32;
-    buttons * ROUND_BUTTON + (buttons - 1.0) * TIGHT_GAP + 2.0 * pad()
+    buttons * ROUND_BUTTON + (buttons - 1.0) * CHIP_GAP + 2.0 * pad()
 }
 
 /// The strip at `rect`, `shown` of the way in from its edge; `add` draws its buttons.
@@ -30,14 +30,11 @@ pub(crate) fn side_strip<R>(
         .fixed_pos(rect.min)
         .constrain(false)
         .show(ctx, |ui| {
-            if glass {
-                super::glass_backdrop(ui, rect, radius);
-            }
             super::panel_frame_for(glass, 0.0)
                 .corner_radius(radius)
                 .inner_margin(pad())
                 .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = TIGHT_GAP;
+                    ui.spacing_mut().item_spacing.y = CHIP_GAP;
                     ui.vertical(add).inner
                 })
                 .inner
@@ -58,7 +55,7 @@ fn round_button(
     if on {
         painter.rect_filled(rect, round, colours::chosen_fill());
     } else if response.hovered() {
-        painter.rect_filled(rect, round, colours::hover());
+        painter.rect_filled(rect, round, colours::control());
     }
     mark(painter, rect, on || response.hovered());
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
@@ -78,7 +75,7 @@ pub(crate) fn strip_icon(
         } else {
             colours::quiet()
         };
-        let place = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(BAR_ICON));
+        let place = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(STRIP_ICON));
         crate::icons::panels::bar_icon(painter, place, icon, ink);
     })
 }

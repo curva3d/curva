@@ -311,7 +311,7 @@ impl Curva {
                 chosen = Some(Chosen::Go(which));
             }
         }
-        ui.separator();
+        ui_kit::menu_line(ui);
         let mine = self.workspaces.current_saved().map(str::to_owned);
         let keys = ui.ctx().format_shortcut(&SAVE);
         let reset = self.text.render(&Message::with(

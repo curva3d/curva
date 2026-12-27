@@ -63,7 +63,7 @@ impl Default for Look {
 /// white face is light but not burnt out (the test `faces_are_lit_brightly_but_not_burnt_out`).
 const HEADLIGHT_LUX: f32 = 1_200.0;
 const LIGHT_FROM_ABOVE_LUX: f32 = 800.0;
-const STUDIO_AMBIENT: f32 = 0.0;
+const STUDIO_AMBIENT: f32 = 620.0;
 /// How far above and to the left of the viewer the headlight sits, as parts of the view's
 /// direction.
 const HEADLIGHT_RAISE: f32 = 0.35;
@@ -720,6 +720,14 @@ pub(super) fn ambient(look: Look) -> f32 {
     match look.lighting {
         Lighting::Studio => STUDIO_AMBIENT,
         Lighting::Sunlit => SKY_AMBIENT,
+    }
+}
+
+/// The colour of that light: Studio's a little cool, so plain solids are the mockup's blue greys.
+pub(super) fn ambient_colour(look: Look) -> Color {
+    match look.lighting {
+        Lighting::Studio => Color::srgb(0.9, 0.97, 1.0),
+        Lighting::Sunlit => Color::WHITE,
     }
 }
 

@@ -122,29 +122,32 @@ impl Curva {
             (
                 SettingsTab::General,
                 "ui.settings.general",
-                icons::panels::settings,
+                icons::panels::properties,
             ),
             (
                 SettingsTab::Interface,
                 "ui.settings.interface",
-                icons::panels::workspaces,
+                icons::panels::panel,
             ),
             (
                 SettingsTab::Shortcuts,
                 "ui.settings.shortcuts",
-                icons::panels::keys,
+                icons::panels::select,
             ),
             (
                 SettingsTab::Assistant,
                 "ui.piece.assistant",
                 icons::panels::spark,
             ),
-            (SettingsTab::About, "ui.file.about", icons::panels::about),
+            (SettingsTab::About, "ui.file.about", icons::panels::more),
         ];
         let pages = tabs.map(|(_, key, icon)| (self.text.render(&Message::new(key)), icon));
+        let panel = self.layout.panel_of(layout::Piece::Settings);
+        let place = panel.and_then(|panel| self.layout.place(panel));
+        let dialog = place.is_some_and(layout::Place::is_dialog);
         let showing = self.settings_ui.settings_tab;
         let at = tabs.iter().position(|(tab, ..)| *tab == showing);
-        let clicked = ui_kit::side_pages(ui, &pages, at.unwrap_or(0), |ui| match showing {
+        let clicked = ui_kit::side_pages(ui, &pages, at.unwrap_or(0), dialog, |ui| match showing {
             SettingsTab::General => self.general_settings(ui),
             SettingsTab::Interface => self.interface_settings(ui),
             SettingsTab::Shortcuts => self.shortcuts_settings(ui),

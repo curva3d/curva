@@ -297,7 +297,7 @@ impl Curva {
             let mut about = self.about("ui.command.cancel");
             "Esc".clone_into(&mut about.keys);
             let place = button("cancel");
-            let shown = ui_kit::row_button(ui, place, false, about, ui_kit::cross);
+            let shown = ui_kit::row_button(ui, place, false, about, ui_kit::stop_mark);
             done.cancel = shown.clicked();
         }
         end

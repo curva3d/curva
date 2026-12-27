@@ -58,23 +58,15 @@ impl Curva {
                     ui.label(ui_kit::caption(say("ui.skp.planes_warning")));
                 }
                 ui_kit::section(ui, say("ui.skp.join"));
-                ui_kit::chip_row(ui, |ui| {
-                    ui_kit::toggle(ui, &mut choices.join_edges, say("ui.skp.join_edges"));
-                    let planes = choices.trimmed_planes;
-                    ui_kit::toggle_when(
-                        ui,
-                        planes,
-                        &mut choices.join_faces,
-                        say("ui.skp.join_faces"),
-                    );
+                ui_kit::tick_row(ui, &mut choices.join_edges, &say("ui.skp.join_edges"));
+                ui.add_enabled_ui(choices.trimmed_planes, |ui| {
+                    ui_kit::tick_row(ui, &mut choices.join_faces, &say("ui.skp.join_faces"));
                 });
                 ui_kit::section(ui, say("ui.skp.groups"));
-                ui_kit::chip_row(ui, |ui| {
-                    ui_kit::toggle(ui, &mut choices.group_layers, say("ui.skp.group_layers"));
-                    ui_kit::toggle(ui, &mut choices.add_to_groups, say("ui.skp.add_to_groups"));
-                });
-                ui.add_space(ui_kit::ROW_GAP);
-                ui_kit::toggle(ui, &mut always, say("ui.skp.always"));
+                ui_kit::tick_row(ui, &mut choices.group_layers, &say("ui.skp.group_layers"));
+                ui_kit::tick_row(ui, &mut choices.add_to_groups, &say("ui.skp.add_to_groups"));
+                ui.add_space(ui_kit::ITEM_GAP);
+                ui_kit::tick_row(ui, &mut always, &say("ui.skp.always"));
             },
         );
         let (ok, cancel) = (answer == Some(0), answer == Some(1));

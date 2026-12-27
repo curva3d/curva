@@ -76,7 +76,9 @@ impl Curva {
     /// The row along the top, always there and fixed; only focus mode hides it.
     pub(crate) fn top_bar(&mut self, ctx: &egui::Context, rect: egui::Rect) {
         let glass = self.settings.glass;
-        let frame = ui_kit::panel_frame_for(glass, 0.0).corner_radius(ui_kit::BAR_RADIUS);
+        let frame = ui_kit::panel_frame_for(glass, 0.0)
+            .corner_radius(ui_kit::TOP_RADIUS)
+            .inner_margin(ui_kit::TOP_PAD);
         let mut chosen = None;
         egui::Area::new(egui::Id::NULL.with("top bar"))
             .fixed_pos(rect.min)
@@ -84,18 +86,14 @@ impl Curva {
             .constrain(false)
             .show(ctx, |ui| {
                 ui.set_clip_rect(rect.expand(SHADOW_ROOM));
-                if glass {
-                    ui_kit::glass_backdrop(ui, rect, ui_kit::BAR_RADIUS);
-                }
                 frame.show(ui, |ui| {
-                    let inner = rect.shrink(PANEL_MARGIN);
+                    let inner = rect.shrink(ui_kit::TOP_PAD);
                     ui.set_min_size(inner.size());
                     ui.set_max_size(inner.size());
-                    chosen = self.top_row(ui, inner);
+                    // What stands in it does not make the bar any bigger.
+                    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(inner));
+                    chosen = self.top_row(&mut row, inner);
                 });
-                if glass {
-                    ui_kit::glass_edge_light(ui, rect, ui_kit::BAR_RADIUS);
-                }
             });
         if let Some(name) = chosen {
             self.run_from_button(name);
@@ -111,12 +109,15 @@ impl Curva {
         let left = ui
             .horizontal_centered(|ui| {
                 if let Some(mark) = self.top_mark(ui.ctx()) {
+                    ui.spacing_mut().item_spacing.x = ui_kit::TOP_GAP;
                     let size = egui::Vec2::splat(ui_kit::BRAND_MARK);
-                    ui.add(egui::Image::new(&mark).fit_to_exact_size(size));
+                    let mark = egui::Image::new(&mark).fit_to_exact_size(size);
+                    ui.add_sized(egui::Vec2::splat(ui_kit::BRAND_ROOM), mark);
                 }
                 ui.scope(|ui| {
                     ui_kit::quiet_buttons(ui);
-                    ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| chosen = self.menus(ui));
+                    ui.spacing_mut().button_padding.x = ui_kit::MENU_NAME_PAD;
+                    ui_kit::with_gap(ui, ui_kit::TOP_GAP, |ui| chosen = self.menus(ui));
                 });
             })
             .response
@@ -477,19 +478,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_specialization_pill_sits_its_names_side_by_side_centred() {
-        let segments = ui_kit::pill_segments(&[60.0, 90.0, 70.0, 56.0], 500.0);
-        assert_eq!(segments.len(), 4);
-        for pair in segments.windows(2) {
-            assert!((pair[0].1 - pair[1].0).abs() < 1e-4, "touching, in order");
+    fn the_tabs_stand_in_a_row_with_the_same_room_in_each() {
+        let widths = [60.0, 90.0, 70.0, 56.0];
+        let tabs = ui_kit::tab_segments(&widths, 500.0);
+        assert_eq!(tabs.len(), 4);
+        assert_eq!(tabs[0].0, 500.0);
+        for pair in tabs.windows(2) {
+            assert_eq!(pair[1].0 - pair[0].1, ui_kit::TOP_GAP);
         }
-        let (left, right) = (segments[0].0, segments[3].1);
-        assert!(((left + right) / 2.0 - 500.0).abs() < 1e-4, "centred");
-        assert!((segments[1].1 - segments[1].0 - (90.0 + 2.0 * ui_kit::PILL_PAD.x)).abs() < 1e-4);
-        let names_and_room = 60.0 + 90.0 + 70.0 + 56.0 + 8.0 * ui_kit::PILL_PAD.x;
-        assert!(
-            (right - left - names_and_room).abs() < 1e-4,
-            "no wider than its names and the room round them"
-        );
+        for ((left, right), name) in tabs.iter().zip(widths) {
+            assert_eq!(right - left, name + 2.0 * ui_kit::TAB_PAD);
+        }
     }
 }

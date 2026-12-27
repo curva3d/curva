@@ -10,7 +10,7 @@ use curva_document::units::LengthDisplay;
 pub(crate) type Say<'a> = dyn Fn(&'static str) -> String + 'a;
 
 /// The interface sizes on offer, in percent.
-const INTERFACE_SIZES: [u32; 5] = [100, 125, 150, 175, 200];
+const INTERFACE_SIZES: [u32; 4] = [90, 100, 115, 130];
 
 /// The theme, glass or solid panels, the interface's size, contrast and motion.
 fn look(ui: &mut egui::Ui, settings: &mut theme::Settings, say: &Say<'_>) {

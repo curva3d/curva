@@ -7,7 +7,7 @@ use crate::*;
 
 /// The island around what stands at `held`, in the row at `row`.
 pub(super) fn around(held: egui::Rect, row: egui::Rect) -> egui::Rect {
-    egui::Rect::from_x_y_ranges(held.x_range(), row.y_range()).expand(PANEL_MARGIN)
+    egui::Rect::from_x_y_ranges(held.x_range(), row.y_range()).expand(ui_kit::COMMAND_PAD)
 }
 
 impl Curva {
@@ -34,7 +34,9 @@ impl Curva {
                 if let Some(grabbed) = self.island_grip(ui, 0, drawn) {
                     event = grabbed;
                 }
-                ui_kit::panel_room(ui, drawn.size(), |ui| self.command_tabs(ui));
+                ui_kit::panel_room(ui, drawn.size(), ui_kit::COMMAND_PAD, |ui| {
+                    self.command_tabs(ui)
+                });
                 if let Some(island) = self.command_bar.islands.first() {
                     ui_kit::fill_island(ui, under, *island, self.settings.glass);
                     if glowing {
@@ -64,7 +66,7 @@ impl Curva {
         row: egui::Rect,
         pressed: &mut Pressed,
     ) -> f32 {
-        let bar = row.expand(PANEL_MARGIN);
+        let bar = row.expand(ui_kit::COMMAND_PAD);
         let left = self.transform_place(ui, row).0;
         let island = around(row.with_min_x(left), row);
         egui::Area::new(egui::Id::NULL.with("transform island"))

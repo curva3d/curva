@@ -59,6 +59,19 @@ pub(crate) fn every_tab() -> impl Iterator<Item = &'static CommandTab> {
     freeform().chain(others.filter(move |tab| freeform().all(|known| known.name != tab.name)))
 }
 
+/// The name of the tab command `name` stands in, the first of them when there are more, or of the
+/// menu that has it.
+pub(crate) fn tab_name(name: &str) -> Option<&'static str> {
+    match name {
+        "New" | "Open" | "Save" | "SaveAs" | "SaveAsTemplate" | "Import" | "Export"
+        | "ExportSelected" | "Print" => Some("ui.menu.file"),
+        "Undo" | "Redo" => Some("ui.menu.edit"),
+        _ => every_tab()
+            .find(|tab| tab.commands.contains(&name))
+            .map(|tab| tab.name),
+    }
+}
+
 /// Freeform's tabs (owner, 22 November 2026): NURBS, Polygon, then the tabs every kind of
 /// geometry shares, in Modify and Publisher.
 pub(crate) const TAB_GROUPS: &[TabGroup] = &[
@@ -335,7 +348,7 @@ impl Curva {
         if shown < 1.0 {
             ui.ctx().request_repaint();
         }
-        let height = ui_kit::command_bar_height(ui);
+        let height = ui_kit::COMMAND_ROOM;
         let whole =
             egui::Rect::from_min_size(ui.max_rect().min, egui::vec2(ui.available_width(), height));
         let mut row = whole;
@@ -353,8 +366,8 @@ impl Curva {
             islands::around(whole.with_min_x(transform), whole),
         ];
         // The panel is made exactly this tall, so nothing is left empty below the buttons.
-        self.command_bar.fit = height + 2.0 * PANEL_MARGIN;
-        let bar = ui.max_rect().expand(PANEL_MARGIN);
+        self.command_bar.fit = height + 2.0 * ui_kit::COMMAND_PAD;
+        let bar = ui.max_rect().expand(ui_kit::COMMAND_PAD);
         if let Some(index) = pressed.dots {
             self.command_bar.sheet.toggle(index);
         }
@@ -386,7 +399,7 @@ impl Curva {
         let width = if named {
             width
         } else {
-            (ui_kit::BAR_BUTTON + ui_kit::TIGHT_GAP) * names.len() as f32
+            (ui_kit::BARE_BUTTON + ui_kit::TIGHT_GAP) * names.len() as f32
         };
         (row.max.x - width + ui_kit::TIGHT_GAP, named)
     }
@@ -486,15 +499,11 @@ impl Curva {
                 }
             });
         }
-        if let Some(first) = place.buttons.first().or(place.dots.as_ref()) {
-            let top = first
-                .min
-                .y
-                .min(place.buttons.first().map_or(f32::INFINITY, |b| b.min.y))
-                + ui_kit::BAR_BUTTON_HEIGHT
-                + ui_kit::TIGHT_GAP;
+        if !place.buttons.is_empty() || place.dots.is_some() {
+            let room = egui::Rect::from_x_y_ranges(place.span, place.top);
+            let room = room.with_max_y(place.top.min + ui_kit::COMMAND_ROOM);
             let name = self.text.render(&Message::new(group.name()));
-            ui_kit::command_group_name(ui, place.span, top, &name);
+            ui_kit::command_group_name(ui, place.span, room, &name);
         }
     }
 }

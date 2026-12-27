@@ -13,21 +13,27 @@ use eframe::egui;
 pub(crate) type SidePage = (String, PanelIcon);
 
 /// The pages' names down the left with the page `add` draws beside them, scrolling down by itself;
-/// in a panel too narrow for both, the names stand in rows above it. Returns the name clicked, as
-/// an index into `pages`.
+/// in a panel too narrow for both, the names stand in rows above it. A `dialog` has the names on a
+/// ground that reaches its edge, and over the page its name. Returns the name clicked, as an index
+/// into `pages`.
 pub(crate) fn side_pages(
     ui: &mut egui::Ui,
     pages: &[SidePage],
     chosen: usize,
+    dialog: bool,
     add: impl FnOnce(&mut egui::Ui),
 ) -> Option<usize> {
     let mut clicked = None;
+    let beside = if dialog { super::PAGE_PAD.x } else { ITEM_GAP };
     let page = |ui: &mut egui::Ui| {
         // Each page keeps its own place in its scrolling.
         ui.push_id(("page", chosen), |ui| {
             super::scroll(ui, super::Scroll::Down, |ui| {
-                ui.set_max_width(ui.available_width() - ITEM_GAP);
+                ui.set_max_width(ui.available_width() - beside);
                 add(ui);
+                if dialog {
+                    ui.add_space(super::PAGE_PAD.y);
+                }
             });
         });
     };
@@ -44,7 +50,20 @@ pub(crate) fn side_pages(
         return clicked;
     }
     let all = ui.available_rect_before_wrap();
-    let (names, rest) = all.split_left_right_at_x(all.min.x + SIDE_NAMES);
+    let (mut names, mut rest) = all.split_left_right_at_x(all.min.x + SIDE_NAMES);
+    if dialog {
+        let round = super::PANEL_RADIUS;
+        let corners = egui::CornerRadius {
+            nw: round,
+            sw: round,
+            ne: 0,
+            se: 0,
+        };
+        ui.painter().rect_filled(names, corners, colours::control());
+        names = names.shrink2(super::SIDE_NAMES_PAD);
+        page_name(ui, rest, pages.get(chosen).map_or("", |(name, _)| name));
+        rest.min.y += super::DIALOG_HEAD;
+    }
     let mut side = ui.new_child(egui::UiBuilder::new().id_salt("names").max_rect(names));
     side.spacing_mut().item_spacing.y = TIGHT_GAP;
     for (index, entry) in pages.iter().enumerate() {
@@ -52,23 +71,32 @@ pub(crate) fn side_pages(
             clicked = Some(index);
         }
     }
-    let rest = rest.with_min_x(rest.min.x + 2.0 * ITEM_GAP);
+    let rest = rest.with_min_x(rest.min.x + super::PAGE_PAD.x);
     let mut side = ui.new_child(egui::UiBuilder::new().id_salt("page").max_rect(rest));
     page(&mut side);
-    ui.advance_cursor_after_rect(all);
+    // It fills the panel, whatever either side scrolls.
+    super::with_hidden_height(ui, |ui| ui.advance_cursor_after_rect(all));
     clicked
+}
+
+/// The name of the page over it, in a dialog's head.
+fn page_name(ui: &egui::Ui, page: egui::Rect, name: &str) {
+    let at = page.min + egui::vec2(super::PAGE_PAD.x, super::DIALOG_HEAD / 2.0);
+    let font = super::semibold(super::DIALOG_TITLE);
+    let middle = egui::Align2::LEFT_CENTER;
+    ui.painter().text(at, middle, name, font, colours::text());
 }
 
 /// One name down the left of [`side_pages`], its icon before it.
 fn side_name(ui: &mut egui::Ui, (name, icon): &SidePage, chosen: bool) -> egui::Response {
-    let size = egui::vec2(ui.available_width(), SETTING_ROW);
+    let size = egui::vec2(ui.available_width(), super::SIDE_NAME);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     if chosen {
         super::chosen_mark_inside(ui.painter(), rect, CONTROL_RADIUS);
     } else if response.hovered() {
         super::hover_wash(ui.painter(), rect);
     }
-    let left = rect.min.x + CONTROL_PAD;
+    let left = rect.min.x + super::SIDE_NAME_PAD;
     let mark = egui::Rect::from_min_size(
         egui::pos2(left, rect.center().y - super::BAR_ICON / 2.0),
         egui::Vec2::splat(super::BAR_ICON),
@@ -76,7 +104,7 @@ fn side_name(ui: &mut egui::Ui, (name, icon): &SidePage, chosen: bool) -> egui::
     bar_icon(ui.painter(), mark, *icon, colours::text());
     let words = super::galley(ui, name.clone(), super::title_font());
     let at = egui::pos2(
-        mark.max.x + ITEM_GAP,
+        mark.max.x + super::SIDE_NAME_GAP,
         rect.center().y - words.size().y / 2.0,
     );
     ui.painter().galley(at, words, colours::text());
@@ -91,20 +119,26 @@ pub(crate) fn setting_group<R>(
     title: impl Into<String>,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    if ui.min_rect().height() > 0.0 {
-        ui.add_space(ITEM_GAP);
-    }
-    ui.horizontal(|ui| {
-        ui.add_space(SETTING_PAD);
-        ui.label(
-            egui::RichText::new(title)
-                .font(super::small_font())
-                .color(colours::quiet()),
-        );
-    });
+    ui.spacing_mut().item_spacing.y = 0.0;
+    ui.add_space(super::SETTING_TITLE_ABOVE);
+    let words = egui::RichText::new(title)
+        .font(super::small_font())
+        .color(colours::quiet());
+    egui::Frame::NONE
+        .inner_margin(egui::Margin {
+            left: super::SETTING_TITLE.x as i8,
+            ..egui::Margin::ZERO
+        })
+        .show(ui, |ui| ui.label(words));
+    ui.add_space(super::SETTING_TITLE.y);
+    setting_rows(ui, add)
+}
+
+/// A rounded group of rows (see [`setting`]) with no name over it.
+pub(crate) fn setting_rows<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::new()
         .fill(colours::control())
-        .corner_radius(CONTROL_RADIUS)
+        .corner_radius(super::SETTING_RADIUS)
         .inner_margin(egui::vec2(SETTING_PAD, 0.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -142,7 +176,7 @@ pub(crate) fn setting<R>(
     let note = note.map(|note| {
         ui.painter().layout(
             note.to_owned(),
-            super::small_font(),
+            super::caption_font(),
             colours::quiet(),
             room.max(title.size().x),
         )
@@ -239,10 +273,10 @@ pub(crate) fn switch(ui: &mut egui::Ui, on: &mut bool, name: &str) -> egui::Resp
         super::QUICK_TIME,
     );
     let round = super::round_ends(SWITCH.y);
-    ui.painter().rect_filled(rect, round, colours::press());
-    if response.hovered() {
-        ui.painter().rect_filled(rect, round, colours::hover());
-    }
+    ui.painter().rect_filled(rect, round, colours::hover());
+    let line = egui::StrokeKind::Inside;
+    ui.painter()
+        .rect_stroke(rect, round, colours::strong_line(LINE), line);
     let ground = colours::on().gamma_multiply(at);
     ui.painter().rect_filled(rect, round, ground);
     let inset = (SWITCH.y - SWITCH_KNOB) / 2.0;
@@ -268,7 +302,18 @@ pub(crate) fn setting_switch(
 
 /// A whole row to tick, as each sheet to print: a tick when it is on, then its name.
 pub(crate) fn tick_row(ui: &mut egui::Ui, on: &mut bool, name: &str) -> egui::Response {
-    let size = egui::vec2(ui.available_width(), SETTING_ROW);
+    numbered_tick_row(ui, on, None, name)
+}
+
+/// A row to tick with a number before its name, as a sheet's: the number stands out, the name
+/// after it is quiet.
+pub(crate) fn numbered_tick_row(
+    ui: &mut egui::Ui,
+    on: &mut bool,
+    number: Option<&str>,
+    name: &str,
+) -> egui::Response {
+    let size = egui::vec2(ui.available_width(), super::TICK_ROW);
     let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
     if response.clicked() {
         *on = !*on;
@@ -282,27 +327,34 @@ pub(crate) fn tick_row(ui: &mut egui::Ui, on: &mut bool, name: &str) -> egui::Re
         egui::pos2(left, rect.center().y - SWITCH_KNOB / 2.0),
         egui::Vec2::splat(SWITCH_KNOB),
     );
-    let round = super::round_ends(SWITCH_KNOB) / 2;
+    let round = super::TICK_RADIUS;
     if *on {
         ui.painter().rect_filled(mark, round, colours::on());
         let stroke = egui::Stroke::new(super::MARK, colours::on_text());
         super::tick_mark(ui.painter(), mark.center(), stroke);
     } else {
-        let line = colours::mark(LINE, false);
+        let line = egui::Stroke::new(super::TICK_LINE, colours::quiet());
         ui.painter()
             .rect_stroke(mark, round, line, egui::StrokeKind::Inside);
     }
-    let mut words = egui::text::LayoutJob::simple_singleline(
-        name.to_owned(),
-        super::title_font(),
-        colours::text(),
-    );
+    let mut words = egui::text::LayoutJob::default();
+    let number = number.filter(|number| !number.is_empty());
+    if let Some(number) = number {
+        let format = egui::TextFormat::simple(super::sheet_number_font(), colours::text());
+        words.append(number, 0.0, format);
+    }
+    let (room, ink) = match number {
+        Some(_) => (super::NUMBER_GAP, colours::quiet()),
+        None => (0.0, colours::text()),
+    };
+    let format = egui::TextFormat::simple(super::title_font(), ink);
+    words.append(name, room, format);
     words.wrap = egui::text::TextWrapping::truncate_at_width(
         rect.max.x - mark.max.x - ITEM_GAP - CONTROL_PAD,
     );
     let words = ui.painter().layout_job(words);
     let at = egui::pos2(
-        mark.max.x + ITEM_GAP,
+        mark.max.x + super::SIDE_NAME_GAP,
         rect.center().y - words.size().y / 2.0,
     );
     ui.painter().galley(at, words, colours::text());
@@ -332,10 +384,11 @@ pub(crate) fn about_heading(
 }
 
 /// Two parts side by side, `left` as wide as Print's sheets; one under the other in a panel too
-/// narrow for both. Both draw from `what`.
+/// narrow for both, leaving `foot` free under them. Both draw from `what`.
 pub(crate) fn two_sides<T>(
     ui: &mut egui::Ui,
     what: &mut T,
+    foot: f32,
     left: impl FnOnce(&mut egui::Ui, &mut T),
     right: impl FnOnce(&mut egui::Ui, &mut T),
 ) {
@@ -347,11 +400,14 @@ pub(crate) fn two_sides<T>(
         });
         return;
     }
-    let all = ui.available_rect_before_wrap();
+    let mut all = ui.available_rect_before_wrap();
+    all.max.y = (all.max.y - foot).max(all.min.y);
     let (near, far) = all.split_left_right_at_x(all.min.x + super::PRINT_SIDE);
     let mut side = ui.new_child(egui::UiBuilder::new().id_salt("left").max_rect(near));
-    super::scroll(&mut side, super::Scroll::Down, |ui| left(ui, what));
-    let far = far.with_min_x(far.min.x + 2.0 * ITEM_GAP);
+    super::with_hidden_height(&mut side, |ui| {
+        super::scroll(ui, super::Scroll::Down, |ui| left(ui, what));
+    });
+    let far = far.with_min_x(far.min.x + super::PRINT_SIDES_APART);
     right(
         &mut ui.new_child(egui::UiBuilder::new().id_salt("right").max_rect(far)),
         what,
@@ -383,7 +439,7 @@ pub(crate) fn step_through(ui: &mut egui::Ui, at: usize, count: usize) -> Option
         if response.hovered() {
             super::hover_wash_round(ui.painter(), place);
         }
-        let stroke = colours::mark(super::MARK, response.hovered());
+        let stroke = egui::Stroke::new(super::MARK, colours::text());
         super::chevron(ui.painter(), centre, way, stroke);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
         crate::ui_checks::note_spot(ui.ctx(), ("print", name), place);

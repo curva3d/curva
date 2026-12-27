@@ -1,6 +1,6 @@
 //! Icons for the command buttons (specs `docs/specs/ui-look-and-layout.md` §5 and
-//! `docs/specs/gumball-and-icons-0.3.0.md` §2): line drawings in the theme's text colour, with the
-//! accent for points and for what a command adds. Where Serpentine3D has a toolbar icon (it draws
+//! `docs/specs/gumball-and-icons-0.3.0.md` §2): line drawings in the theme's text colour alone. What
+//! the owner's mockup draws comes from there (`drawn`). Where Serpentine3D has a toolbar icon (it draws
 //! them in code), the icon is redrawn from it here (MIT; credited in `ATTRIBUTION.md`); the others
 //! take Rhino's idea for that command, drawn in the same style and colours, never Rhino's colour
 //! coding.
@@ -11,11 +11,11 @@ use eframe::egui::{self, Color32, Pos2, Stroke, epaint};
 mod architecture;
 mod curves;
 mod documentation;
+mod drawn;
 mod editing;
 mod files;
 mod guides;
 pub(crate) mod houses;
-mod layer_tools;
 mod measuring;
 mod mesh;
 mod organising;
@@ -61,7 +61,13 @@ impl Pen<'_> {
     }
 
     fn stroke(&self) -> Stroke {
-        self.width(1.7)
+        self.width(drawn::LINE * BOX / drawn::BOX)
+    }
+
+    /// The line of what a command takes away.
+    fn faint(&self) -> Stroke {
+        let stroke = self.stroke();
+        Stroke::new(stroke.width, stroke.color.gamma_multiply(0.45))
     }
 
     fn add(&self, shape: egui::Shape) {
@@ -78,6 +84,17 @@ impl Pen<'_> {
             }
             (None, None) => {}
         }
+    }
+
+    /// The mockup's own drawing of `name`, if it has one.
+    fn drawn(&self, name: &str) -> bool {
+        let scale = BOX / drawn::BOX;
+        let shapes = drawn::shapes(name, self.stroke(), |x, y| self.at((x * scale, y * scale)));
+        let found = !shapes.is_empty();
+        for shape in shapes {
+            self.add(shape);
+        }
+        found
     }
 
     fn line(&self, a: P, b: P) {
@@ -113,7 +130,12 @@ impl Pen<'_> {
         }
     }
 
+    /// A solid part in the icon's own ink. A fainter `fill` is left out: the icons are lines
+    /// alone, as the mockup draws them.
     fn filled(&self, points: &[P], fill: Color32) {
+        if fill.a() < self.ink.a() {
+            return;
+        }
         let points: Vec<Pos2> = points.iter().map(|p| self.at(*p)).collect();
         self.add(egui::Shape::convex_polygon(points, fill, Stroke::NONE));
     }
@@ -340,6 +362,10 @@ pub fn paint_in(painter: &egui::Painter, rect: egui::Rect, name: &str, ink: Colo
 
 /// How far the icon `name` drawn in `rect` must move for its ink to sit in the middle of `rect`.
 fn ink_shift(rect: egui::Rect, name: &str) -> egui::Vec2 {
+    // The mockup places its drawings itself.
+    if drawn::has(name) {
+        return egui::Vec2::ZERO;
+    }
     let seen = std::cell::RefCell::new(egui::Rect::NOTHING);
     let pen = Pen {
         painter: None,
@@ -361,7 +387,7 @@ fn ink_shift(rect: egui::Rect, name: &str) -> egui::Vec2 {
 fn draw(pen: &Pen<'_>, name: &str) -> bool {
     let key = name.to_lowercase();
     let groups: &[fn(&Pen<'_>, &str) -> bool] = &[
-        layer_tools::layer_tools,
+        |pen, key| pen.drawn(key),
         curves::curves_1,
         curves::curves_2,
         curves::curves_3,

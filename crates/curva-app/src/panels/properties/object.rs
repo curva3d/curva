@@ -6,6 +6,22 @@ use curva_document::annotation::Annotation;
 use curva_document::units;
 
 impl Curva {
+    /// The icon of what the object is, beside its name in a list.
+    pub(super) fn object_icon(&self, id: u64) -> &'static str {
+        let objects = &self.doc.state().objects;
+        match objects.iter().find(|o| o.id == id).map(|o| &o.shape) {
+            Some(Shape::Curve(_)) | None => "curve",
+            Some(Shape::Annotation(_)) => "dim",
+            Some(Shape::Opo(opo)) => match opo.opo_type.as_str() {
+                curva_architecture::slabs::SLAB_TYPE => "slab",
+                curva_architecture::doors::DOOR_TYPE => "door",
+                curva_architecture::windows::WINDOW_TYPE => "window",
+                _ => "wall",
+            },
+            Some(_) => "cube",
+        }
+    }
+
     /// What the object is, with its name if it has one: "Closed curve", "Wall · Party wall".
     pub(super) fn object_title(&self, id: u64) -> String {
         let Some(object) = self.doc.state().objects.iter().find(|o| o.id == id) else {

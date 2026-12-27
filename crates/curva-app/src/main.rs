@@ -419,13 +419,11 @@ fn command_processor(dialogs: bool) -> Processor {
 /// draws with it (decision 0028).
 fn install_renderers(context: &eframe::CreationContext<'_>) {
     context.egui_ctx.set_fonts(theme::fonts());
+    context.egui_ctx.add_plugin(ui_kit::SoftShadows::default());
     let Some(state) = context.wgpu_render_state.as_ref() else {
         return;
     };
-    let mut renderer = LineRenderer::new(&state.device, state.target_format);
-    // Software graphics, as over some remote desktops, show the glass's tint alone.
-    renderer
-        .set_blur(state.adapter.get_info().device_type != eframe::egui_wgpu::wgpu::DeviceType::Cpu);
+    let renderer = LineRenderer::new(&state.device, state.target_format);
     let mut egui_renderer = state.renderer.write();
     egui_renderer.callback_resources.insert(renderer);
     let seed = curva_viewport::PilotSeed {

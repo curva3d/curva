@@ -7,8 +7,10 @@ use crate::*;
 
 /// The window's size in the pictures, in points.
 const WINDOW: egui::Vec2 = egui::vec2(1600.0, 1000.0);
-/// Frames to let a state settle (panels slide, the scene draws) before its picture.
+/// Frames to let a state settle (panels slide, the scene draws) before its picture; or fewer that
+/// took as long, on a computer that draws slowly.
 const SETTLE: u32 = 40;
+const SETTLE_SLOW: (u32, std::time::Duration) = (12, std::time::Duration::from_secs(5));
 
 /// The states pictured, in the order taken, each with its file name.
 const STATES: &[&str] = &[
@@ -44,7 +46,10 @@ const STATES: &[&str] = &[
 pub(crate) struct UiPictures {
     folder: std::path::PathBuf,
     state: usize,
+    /// The states taken: all, or those whose numbers `CURVA_PICTURES_ONLY` lists, as `3,22`.
+    states: Vec<&'static str>,
     frames: u32,
+    since: std::time::Instant,
     asked: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
@@ -53,10 +58,28 @@ impl UiPictures {
         Self {
             folder: folder.to_owned(),
             state: 0,
+            states: chosen_states(),
             frames: 0,
+            since: std::time::Instant::now(),
             asked: None,
         }
     }
+
+    fn settled(&self) -> bool {
+        let (frames, time) = SETTLE_SLOW;
+        self.frames > SETTLE || (self.frames > frames && self.since.elapsed() > time)
+    }
+}
+
+fn chosen_states() -> Vec<&'static str> {
+    let Ok(only) = std::env::var("CURVA_PICTURES_ONLY") else {
+        return STATES.to_vec();
+    };
+    let wanted = |state: &str| {
+        let number = state.split('-').next();
+        only.split(',').any(|chosen| Some(chosen) == number)
+    };
+    STATES.iter().copied().filter(|s| wanted(s)).collect()
 }
 
 impl Curva {
@@ -102,9 +125,14 @@ impl Curva {
             self.doc.set_path(Some(file));
             self.processor.submit(&mut self.doc, "ZoomExtents");
         }
+        if pictures.states.is_empty() {
+            self.close_now(ctx);
+            return;
+        }
         if pictures.frames == 0 {
-            self.set_up_picture(STATES[pictures.state]);
-            if STATES[pictures.state] == "18-mesh-preview" {
+            pictures.since = std::time::Instant::now();
+            self.set_up_picture(pictures.states[pictures.state]);
+            if pictures.states[pictures.state] == "18-mesh-preview" {
                 panels::mesh::turn_preview_on(ctx);
             }
         }
@@ -117,14 +145,14 @@ impl Curva {
             pictures.state += 1;
             pictures.frames = 0;
             pictures.asked = None;
-            if pictures.state == STATES.len() {
+            if pictures.state == pictures.states.len() {
                 self.close_now(ctx);
                 return;
             }
-        } else if pictures.frames > SETTLE && pictures.asked.is_none() {
+        } else if pictures.settled() && pictures.asked.is_none() {
             let file = pictures
                 .folder
-                .join(format!("{}.png", STATES[pictures.state]));
+                .join(format!("{}.png", pictures.states[pictures.state]));
             let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let (flag, repaint) = (done.clone(), ctx.clone());
             let callback = egui::ScreenshotCallback::new(move |image| {
@@ -163,7 +191,11 @@ impl Curva {
             "21-command-sheet" => self.command_bar.sheet.toggle(0),
             "3-command-running" => self.processor.submit(&mut self.doc, "Circle"),
             "4-settings" => self.open_settings(SettingsTab::General),
-            "5-print" => self.open_piece(layout::Piece::Print),
+            "5-print" => {
+                self.picture_layouts_list();
+                self.reset_layout();
+                self.open_piece(layout::Piece::Print);
+            }
             "6-layouts" => self.open_piece(layout::Piece::Layouts),
             "7-display-panel" => self.open_piece(layout::Piece::Display),
             "8-mesh-settings" => {
@@ -206,10 +238,6 @@ impl Curva {
     /// The Layers panel with a tree of layers, one of them picked, scrolled as it starts.
     fn picture_layers(&mut self) {
         self.reset_layout();
-        // Names a little narrow, so that the print colours come into sight too.
-        self.layout
-            .layer_table
-            .set_width(layout::Column::Name, 100.0);
         self.open_piece(layout::Piece::Layers);
         let tree: [(&str, [f32; 3], &[&str]); 5] = [
             (
