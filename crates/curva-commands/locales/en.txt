@@ -2146,3 +2146,4 @@ error.defaultlayer.kind = Only walls, slabs, doors and windows have a default la
 error.defaultlayer.no_layer = There is no layer of that name.
 done.defaultlayer.set = New {0} objects go on layer {1}.
 done.defaultlayer.cleared = New {0} objects go on the current layer.
+ui.levels.delete_refused = A level with sub-levels isn't deleted. Delete its sub-levels first.
