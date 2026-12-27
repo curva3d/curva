@@ -149,6 +149,12 @@ pub(super) fn selection_2(pen: &Pen<'_>, key: &str) -> bool {
                 pen.stroke().color,
             );
         }
+        "selectsamewalls" => {
+            pen.pointer();
+            for y in [8.0, 13.0, 18.0] {
+                pen.line_in((4.0, y), (18.0, y), pen.stroke());
+            }
+        }
         _ => return false,
     }
     true
