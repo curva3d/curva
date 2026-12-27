@@ -62,7 +62,7 @@ impl Curva {
             let ink = self.standard_ink();
             let seen = self.state_to_draw().into_owned();
             let mut outlines = self.outlines_of(&seen, hidden_only).inked(ink);
-            let (corners, middles) = places.split_at(places.len().min(4));
+            let (corners, middles) = crate::sheets::corners_and_middles(&places);
             outlines.add_snap_places(curva_viewport::SnapKind::End, corners);
             outlines.add_snap_places(curva_viewport::SnapKind::Mid, middles);
             self.outlines = outlines;
