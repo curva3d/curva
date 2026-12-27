@@ -188,6 +188,41 @@ fn inside(poly: &[Point], p: Point) -> bool {
     inside
 }
 
+/// Why a square cut dragged to `square` cannot stand there, judged in plan: over the roof's edge, over a
+/// ridge, or into another opening. `None` when it can stand. The outline and the ridges are plan points.
+#[must_use]
+pub fn stop_reason(
+    square: &[Point],
+    eaves: &[Point],
+    ridges: &[(Point, Point)],
+    others: &[Vec<Point>],
+) -> Option<&'static str> {
+    let eave_edges = ring_edges(eaves);
+    if square.iter().any(|&p| !inside(eaves, p)) || crosses_edges(square, &eave_edges) {
+        return Some("the roof's edge");
+    }
+    if crosses_edges(square, ridges) {
+        return Some("a ridge");
+    }
+    for other in others {
+        let overlaps = crosses_edges(square, &ring_edges(other))
+            || other.iter().any(|&p| inside(square, p))
+            || square.iter().any(|&p| inside(other, p));
+        if overlaps {
+            return Some("another opening");
+        }
+    }
+    None
+}
+
+/// The sides of a closed plan ring, each from a corner to the next.
+fn ring_edges(ring: &[Point]) -> Vec<(Point, Point)> {
+    ring.iter()
+        .zip(ring.iter().cycle().skip(1))
+        .map(|(&a, &b)| (a, b))
+        .collect()
+}
+
 /// A skylight's width and length along its slope: the lengths of its first two sides.
 #[must_use]
 pub fn sides(cut: &[Point]) -> Option<(f64, f64)> {
@@ -649,5 +684,105 @@ mod tests {
         let (width, length) = sides(&pulled_cut).expect("four corners");
         assert!((width - 1.5).abs() < 1e-6, "pulled width {width}");
         assert!((length - 1.0).abs() < 1e-6, "length kept {length}");
+    }
+
+    /// The 8000 by 6000 mm shed's plan outline, and a ridge across its middle at x = 4000.
+    fn shed_plan() -> (Vec<Point>, Vec<(Point, Point)>) {
+        let eaves = vec![
+            [0.0, 0.0, 0.0],
+            [8000.0, 0.0, 0.0],
+            [8000.0, 6000.0, 0.0],
+            [0.0, 6000.0, 0.0],
+        ];
+        (eaves, vec![([4000.0, 0.0, 0.0], [4000.0, 6000.0, 0.0])])
+    }
+
+    /// A 1000 mm square on the 30 degree shed, centred at (x, y): where it can stand is judged in plan.
+    fn plan_square(x: f64, y: f64) -> Vec<Point> {
+        square_at(&shed(), [x, y], 1000.0)
+    }
+
+    /// A square well inside the roof, clear of the ridge and of any other opening, stands.
+    #[test]
+    fn a_square_in_the_clear_on_a_30_degree_shed_can_stand() {
+        let (eaves, ridges) = shed_plan();
+        assert_eq!(
+            stop_reason(&plan_square(2000.0, 3000.0), &eaves, &ridges, &[]),
+            None
+        );
+    }
+
+    /// Centred 300 mm in from the eave, a 1000 square runs 200 mm past it: it stops at the roof's edge.
+    #[test]
+    fn a_square_running_past_the_eave_stops_at_the_roof_edge() {
+        let (eaves, ridges) = shed_plan();
+        assert_eq!(
+            stop_reason(&plan_square(300.0, 3000.0), &eaves, &ridges, &[]),
+            Some("the roof's edge")
+        );
+    }
+
+    /// Centred on the ridge at x = 4000, the square's sides cross it: it stops at the ridge.
+    #[test]
+    fn a_square_over_the_ridge_stops_at_the_ridge() {
+        let (eaves, ridges) = shed_plan();
+        assert_eq!(
+            stop_reason(&plan_square(4000.0, 3000.0), &eaves, &ridges, &[]),
+            Some("a ridge")
+        );
+    }
+
+    /// A 1000 square at (2000, 3000) overlaps another opening's corner at (2500, 3500): it stops there.
+    #[test]
+    fn a_square_into_another_opening_stops_at_it() {
+        let (eaves, ridges) = shed_plan();
+        let other = plan_square(2500.0, 3500.0);
+        assert_eq!(
+            stop_reason(
+                &plan_square(2000.0, 3000.0),
+                &eaves,
+                &ridges,
+                std::slice::from_ref(&other)
+            ),
+            Some("another opening")
+        );
+    }
+
+    /// A small square wholly inside a bigger opening overlaps it too, though no sides cross.
+    #[test]
+    fn a_square_inside_another_opening_stops_at_it() {
+        let (eaves, ridges) = shed_plan();
+        let big = square_at(&shed(), [2000.0, 3000.0], 2000.0);
+        assert_eq!(
+            stop_reason(
+                &plan_square(2200.0, 3000.0),
+                &eaves,
+                &ridges,
+                std::slice::from_ref(&big)
+            ),
+            Some("another opening")
+        );
+    }
+
+    /// The same checks in a metre model: an 8 by 6 m shed, a 1.0 m square centred 4.0 m across it on the
+    /// ridge at x = 4.0 m stops at the ridge, and one at 2.0 m stands.
+    #[test]
+    fn stop_checks_in_a_metre_model_judge_the_same_places() {
+        let outline = vec![
+            [0.0, 0.0, 0.0],
+            [8.0, 0.0, 0.0],
+            [8.0, 6.0, 0.0],
+            [0.0, 6.0, 0.0],
+        ];
+        let bodies = roofs::solids(&outline, &[], &roofs::values("shed", 30.0), 1000.0)
+            .expect("a shed roof builds");
+        let ridges = vec![([4.0, 0.0, 0.0], [4.0, 6.0, 0.0])];
+        let on_ridge = square_at(&bodies, [4.0, 3.0], 1.0);
+        let clear = square_at(&bodies, [2.0, 3.0], 1.0);
+        assert_eq!(
+            stop_reason(&on_ridge, &outline, &ridges, &[]),
+            Some("a ridge")
+        );
+        assert_eq!(stop_reason(&clear, &outline, &ridges, &[]), None);
     }
 }
