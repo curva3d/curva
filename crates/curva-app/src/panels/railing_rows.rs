@@ -25,6 +25,21 @@ pub(crate) struct RailingSize {
     pub length_mm: f64,
 }
 
+/// The length of a path of points in metres, as millimetres.
+pub(crate) fn path_length_mm(railing: &OpoObject) -> f64 {
+    let path = railing
+        .inputs
+        .get(curva_document::opo::PATH)
+        .map_or(&[][..], Vec::as_slice);
+    path.windows(2)
+        .map(|w| {
+            let d = [w[1][0] - w[0][0], w[1][1] - w[0][1], w[1][2] - w[0][2]];
+            (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
+        })
+        .sum::<f64>()
+        * MM
+}
+
 /// A railing's sizes, or `None` for an object that is not a railing.
 pub(crate) fn railing_size(railing: &OpoObject) -> Option<RailingSize> {
     if railing.opo_type != RAILING_TYPE {
@@ -38,21 +53,6 @@ pub(crate) fn railing_size(railing: &OpoObject) -> Option<RailingSize> {
             .and_then(Value::as_f64)
             .map_or(default, |m| m * 1000.0)
     };
-    /// The length of a path of points in metres, as millimetres.
-    pub(crate) fn path_length_mm(railing: &OpoObject) -> f64 {
-        let path = railing
-            .inputs
-            .get(curva_document::opo::PATH)
-            .map_or(&[][..], Vec::as_slice);
-        path.windows(2)
-            .map(|w| {
-                let d = [w[1][0] - w[0][0], w[1][1] - w[0][1], w[1][2] - w[0][2]];
-                (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
-            })
-            .sum::<f64>()
-            * MM
-    }
-
     Some(RailingSize {
         height_mm: mm("height", DEFAULT_HEIGHT_MM),
         post_mm: mm("post_size", DEFAULT_POST_MM),
