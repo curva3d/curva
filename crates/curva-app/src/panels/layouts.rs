@@ -36,6 +36,16 @@ pub(crate) struct LayoutsUi {
     shut: BTreeSet<String>,
     /// The small pictures of the sheets.
     thumbs: crate::sheet_thumbs::Thumbnails,
+    /// The sheet last copied with Copy sheet, kept for Paste sheet. Not part of the document and not saved.
+    sheet_clip: Option<SheetClip>,
+}
+
+/// A sheet copied for Paste sheet: its own document (its sheet, objects and the layers they use), and the file and
+/// sheet it was copied from, so that a paste into that same file is a duplicate of it.
+struct SheetClip {
+    sheet: Document,
+    file: u64,
+    layout: u64,
 }
 
 /// A row being renamed: its number and name so far, and whether its name was given the keyboard
@@ -58,6 +68,10 @@ enum Asked {
     Open(Option<u64>),
     Copy(u64),
     Duplicate(u64),
+    /// Kept on the sheet clipboard, for Paste sheet.
+    CopySheet(u64),
+    /// A copy of the sheet clipboard, put right after this sheet.
+    PasteSheet(u64),
     UseAsTemplate(u64),
     NewSheet(String),
     Delete(Row),
@@ -420,6 +434,14 @@ impl Curva {
                     asked = Some(does);
                 }
             }
+            if ui.button(say("ui.layouts.copy_sheet")).clicked() {
+                asked = Some(Asked::CopySheet(id));
+            }
+            let held = self.frames.layouts_ui.sheet_clip.is_some();
+            let paste = egui::Button::new(say("ui.layouts.paste_sheet"));
+            if ui.add_enabled(held, paste).clicked() {
+                asked = Some(Asked::PasteSheet(id));
+            }
             for (key, down) in [
                 ("ui.layouts.move_up", false),
                 ("ui.layouts.move_down", true),
@@ -494,6 +516,17 @@ impl Curva {
                 self.go_to_space(Some(id));
                 self.processor.submit(&mut self.doc, "DuplicateLayout");
             }
+            Asked::CopySheet(id) => {
+                if let Some(sheet) = self.doc.sheet_copy(id) {
+                    let file = self.doc.identity();
+                    self.frames.layouts_ui.sheet_clip = Some(SheetClip {
+                        sheet,
+                        file,
+                        layout: id,
+                    });
+                }
+            }
+            Asked::PasteSheet(after) => self.paste_sheet_after(after),
             Asked::Delete(Row::Layout(id)) => {
                 if self.open_layout() == Some(id) {
                     self.go_to_space(None);
@@ -573,6 +606,30 @@ impl Curva {
             begun: false,
             entered: false,
         });
+    }
+
+    /// Pastes the sheet clipboard as a new sheet right after sheet `after`: a duplicate of the sheet when it was copied
+    /// from this file and is still here, else a copy from the other file. The command line says the new name.
+    fn paste_sheet_after(&mut self, after: u64) {
+        let Some(clip) = self.frames.layouts_ui.sheet_clip.take() else {
+            return;
+        };
+        let same_file = clip.file == self.doc.identity() && self.doc.layout(clip.layout).is_some();
+        let mut made = None;
+        self.undoable(|doc| {
+            made = if same_file {
+                doc.duplicate_sheet_after(clip.layout, after)
+            } else {
+                doc.paste_sheet_after(&clip.sheet, clip.layout, after)
+            };
+        });
+        self.frames.layouts_ui.sheet_clip = Some(clip);
+        let name = made
+            .and_then(|id| self.doc.layout(id))
+            .map(|l| l.name.clone());
+        if let Some(name) = name {
+            self.say_note("done.sheet_pasted", vec![name]);
+        }
     }
 
     /// Puts a note on the command line for something a row could not do.

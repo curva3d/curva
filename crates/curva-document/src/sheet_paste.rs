@@ -74,4 +74,62 @@ impl Document {
             .and_then(|theirs| self.state.layers.iter().find(|l| l.name == theirs.name))
             .map_or(self.state.current_layer, |ours| ours.id)
     }
+
+    /// A document holding only sheet `layout` of this one, with its objects and every layer and linetype of this set,
+    /// for a sheet clipboard: once it is kept, another file can paste it with `paste_sheet`, whatever this file does
+    /// next. It is a new document, so it has an identity of its own. None when there is no such sheet.
+    #[must_use]
+    pub fn sheet_copy(&self, layout: u64) -> Option<Document> {
+        self.layout(layout)?;
+        let mut state = self.state.clone();
+        state.layouts.retain(|l| l.id == layout);
+        state.objects.retain(|o| o.space == Some(layout));
+        Some(Document {
+            state,
+            ..Document::default()
+        })
+    }
+
+    /// Pastes sheet `layout` of `source` as a new sheet right after sheet `after` of this set, in `after`'s folder and
+    /// numbered in that folder's series, as `paste_sheet` does. This is not an undo step by itself. None when either
+    /// sheet is missing.
+    pub fn paste_sheet_after(&mut self, source: &Document, layout: u64, after: u64) -> Option<u64> {
+        let folder = self.layout(after)?.folder().map(str::to_owned);
+        let id = self.paste_sheet(source, layout, folder.as_deref())?;
+        self.place_after(id, after);
+        Some(id)
+    }
+
+    /// Copies sheet `layout` of this set, as `duplicate_layout` does, and puts the copy right after sheet `after`, in
+    /// its folder, numbered in that series. The copy keeps its objects and title block but no details. This is not an
+    /// undo step by itself. None when either sheet is missing.
+    pub fn duplicate_sheet_after(&mut self, layout: u64, after: u64) -> Option<u64> {
+        let name = self.layout(layout)?.name.clone();
+        let name = if name.is_empty() {
+            String::new()
+        } else {
+            self.unused_layout_name(&name)
+        };
+        let folder = self.layout(after)?.folder().map(str::to_owned);
+        let copy = self.duplicate_layout(layout, name)?;
+        self.place_after(copy, after);
+        self.place_new_sheet(copy, folder.as_deref());
+        Some(copy)
+    }
+
+    /// Moves sheet `id` to the place right after sheet `after`, in `after`'s folder.
+    fn place_after(&mut self, id: u64, after: u64) {
+        let folder = self
+            .layout(after)
+            .and_then(|l| l.folder())
+            .map(str::to_owned);
+        let next = self
+            .layouts()
+            .iter()
+            .skip_while(|l| l.id != after)
+            .skip(1)
+            .find(|l| l.id != id)
+            .map(|l| l.id);
+        self.place_layout(id, folder.as_deref(), next);
+    }
 }
