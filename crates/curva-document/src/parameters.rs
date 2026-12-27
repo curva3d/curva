@@ -570,7 +570,14 @@ impl crate::Document {
     /// Deletes the parameter `name` of `class`, and the value every object of the class holds for it.
     /// Returns how many objects lost a value.
     pub fn delete_custom_parameter(&mut self, class: &str, name: &str) -> usize {
-        let key = format!("{PREFIX}{name}");
+        // The values are keyed by the name as defined, which a differently cased name finds too.
+        let stored = self
+            .state
+            .custom_parameters
+            .iter()
+            .find(|d| d.class == class && d.parameter.name.eq_ignore_ascii_case(name))
+            .map_or_else(|| name.to_owned(), |d| d.parameter.name.clone());
+        let key = format!("{PREFIX}{stored}");
         let ids: Vec<u64> = self
             .state
             .objects
@@ -585,7 +592,30 @@ impl crate::Document {
                 o.values.remove(&key);
             });
         }
-        remove(&mut self.state.custom_parameters, class, name);
+        remove(&mut self.state.custom_parameters, class, &stored);
         ids.len()
+    }
+}
+
+#[cfg(test)]
+mod delete_case_tests {
+    use super::*;
+    use crate::opo::OpoObject;
+
+    #[test]
+    fn deleting_a_parameter_by_another_case_removes_its_values_too() {
+        let mut doc = crate::Document::default();
+        let p = Parameter::new("width", ParamType::Text, "x").unwrap();
+        define(&mut doc.state.custom_parameters, "IfcWall", p).unwrap();
+        let id = doc.add_opo(OpoObject::new("IfcWall"));
+        doc.edit_opo(id, |o| {
+            o.values.insert(format!("{PREFIX}width"), json!("1"));
+        });
+        assert_eq!(doc.delete_custom_parameter("IfcWall", "Width"), 1);
+        assert!(
+            doc.opo_object(id)
+                .is_some_and(|o| !o.values.contains_key("custom:width"))
+        );
+        assert!(doc.state.custom_parameters.is_empty());
     }
 }
