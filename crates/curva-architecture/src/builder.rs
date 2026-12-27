@@ -230,7 +230,7 @@ pub fn door_preview(
     let unit = doc.state().unit.millimetres();
     let path = wall_path(doc, wall)?;
     let frame =
-        host_frame(&path, &door).ok_or_else(|| WallError(format!("no place on wall {wall}")))?;
+        host_frame(&path, &door).ok_or_else(|| WallError::raw(format!("no place on wall {wall}")))?;
     // The walls it meets too, so the corners show joined as they will be.
     let group = joins::groups(
         &joins::walls(doc),
@@ -267,7 +267,7 @@ fn wall_path(doc: &Document, id: u64) -> Result<Vec<Point>, WallError> {
         .and_then(|o| o.inputs.get(PATH))
         .filter(|path| path.len() >= 2)
         .cloned()
-        .ok_or_else(|| WallError(format!("{id} is no wall with a path")))
+        .ok_or_else(|| WallError::raw(format!("{id} is no wall with a path")))
 }
 
 /// Walls that meet and the doors in them, built together so OPO joins them; with `new_door` too,
@@ -416,7 +416,7 @@ fn build_piece(runs: &[Run], doors: &[DoorPlacement], idx: &[usize]) -> Result<P
     let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         build_runs(&local_runs, &local_doors, Detail::Medium)
     }))
-    .map_err(|_| WallError("the wall joins could not be worked out".to_owned()))??;
+    .map_err(|_| WallError::raw("the wall joins could not be worked out".to_owned()))??;
     // Each run's solids are the pieces of its path at least a millimetre long, in order.
     let mut solids = Vec::with_capacity(local_runs.len());
     let mut at = 0;
@@ -431,7 +431,7 @@ fn build_piece(runs: &[Run], doors: &[DoorPlacement], idx: &[usize]) -> Result<P
     // A wall the joins leave out altogether is a failure, not a wall that is not there.
     for range in &solids {
         if !range.is_empty() && !built.solid_walls.iter().any(|w| range.contains(w)) {
-            return Err(WallError("a wall came out of the joins empty".to_owned()));
+            return Err(WallError::raw("a wall came out of the joins empty".to_owned()));
         }
     }
     Ok(Piece {
@@ -617,7 +617,7 @@ fn scaled(k: f64, across: f64) -> [[f64; 4]; 4] {
 }
 
 fn fail(e: impl std::fmt::Display) -> WallError {
-    WallError(e.to_string())
+    WallError::raw(e.to_string())
 }
 
 /// Which straight piece of a path a distance along it falls on, counted as `walls::build` counts
@@ -698,7 +698,7 @@ fn group_inputs(
     for &id in walls {
         let wall = doc
             .opo_object(id)
-            .ok_or_else(|| WallError(format!("{id} is no wall")))?;
+            .ok_or_else(|| WallError::raw(format!("{id} is no wall")))?;
         let path: Vec<Point> = moved_or_stored(doc, id, moved)?
             .iter()
             .map(|p| p.map(|c| c * unit))

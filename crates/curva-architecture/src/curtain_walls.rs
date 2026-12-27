@@ -382,7 +382,7 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         .inputs
         .get(PATH)
         .filter(|line| line.len() == 2)
-        .ok_or_else(|| WallError(format!("curtain wall {id} has no line")))?;
+        .ok_or_else(|| WallError::raw(format!("curtain wall {id} has no line")))?;
     let values = built_values(object);
     let shapes = solids(line[0], line[1], &values, unit)?
         .into_iter()
