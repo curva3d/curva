@@ -2197,3 +2197,32 @@ fn a_dimension_style_at_1_100_keeps_its_paper_size_and_draws_scaled() {
     assert_eq!(style.arrow_size, Some(200.0));
     assert_eq!(style.extension_offset, Some(100.0));
 }
+
+#[test]
+fn a_section_line_keeps_its_depth_flip_reference_and_marked_arrows_in_a_3dm_file() {
+    use curva_document::Document;
+    use curva_document::section_line::{VIEWER_KEY, settings_of};
+    let mut doc = Document::default();
+    let line = doc
+        .add_section_line(vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]], 3000.0, "A")
+        .expect("a line");
+    doc.flip_section_line(line);
+    let state = doc.state().clone();
+    let back = round_trip(&state);
+    let id = back
+        .objects
+        .iter()
+        .find(|o| o.user_text.contains_key(VIEWER_KEY))
+        .expect("the line comes back")
+        .id;
+    let found = settings_of(&back, id).expect("its settings");
+    assert_eq!(
+        (
+            found.depth,
+            found.flip,
+            found.reference.as_str(),
+            found.arrows_stored
+        ),
+        (3000.0, true, "A", false)
+    );
+}
