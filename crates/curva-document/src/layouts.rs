@@ -573,7 +573,6 @@ impl Document {
         }
     }
 
-    /// Deletes a layout and everything on it. If it was being worked on, the model is again.
     /// A copy of layout `id` as `copy_layout` makes it, with its title block and annotation, but none of its details:
     /// the copy's frames are removed, so its details are placed anew; a frame a scale bar or north arrow names is kept.
     pub fn duplicate_layout(&mut self, id: u64, name: String) -> Option<u64> {
@@ -606,7 +605,7 @@ impl Document {
         Some(copy)
     }
 
-    /// Removes a layout and forgets its id.
+    /// Deletes a layout and everything on it, and forgets its id. If it was being worked on, the model is again.
     pub fn delete_layout(&mut self, id: u64) {
         self.state.layouts.retain(|l| l.id != id);
         self.state.objects.retain(|o| o.space != Some(id));

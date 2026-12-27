@@ -125,7 +125,6 @@ impl Document {
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == copy) {
             layout.revisions.clear();
         }
-        self.point_revision_tables(template, copy);
         self.place_new_sheet(copy, folder);
         Some(copy)
     }
