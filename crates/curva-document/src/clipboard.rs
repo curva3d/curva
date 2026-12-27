@@ -328,6 +328,16 @@ impl Document {
                 types_used.insert(key.clone());
             }
         }
+        // A sublayer comes with the layers it is under, so the tree is kept.
+        let mut frontier: Vec<u64> = layers_used.iter().copied().collect();
+        while let Some(id) = frontier.pop() {
+            let parent = source.layers.iter().find(|l| l.id == id).and_then(|l| l.parent);
+            if let Some(parent) = parent
+                && layers_used.insert(parent)
+            {
+                frontier.push(parent);
+            }
+        }
         let mut state = State {
             unit: source.unit,
             ..State::default()
@@ -396,6 +406,7 @@ impl Document {
             lines.insert(index, kept);
         }
         let mut layers = BTreeMap::new();
+        let mut created = Vec::new();
         for layer in &src.layers {
             let id = match self.state().layer_named(&layer.name) {
                 Some(id) => id,
@@ -406,10 +417,22 @@ impl Document {
                     if line != Linetype::ByLayer {
                         self.set_layer_linetype(id, line);
                     }
+                    created.push((layer.id, id));
                     id
                 }
             };
             layers.insert(layer.id, id);
+        }
+        // A sublayer made here goes under its parent's layer here, when the clip has the parent.
+        for (clip_id, new_id) in created {
+            let parent = src
+                .layers
+                .iter()
+                .find(|l| l.id == clip_id)
+                .and_then(|l| l.parent);
+            if let Some(&kept) = parent.and_then(|p| layers.get(&p)) {
+                self.set_layer_parent(new_id, Some(kept));
+            }
         }
         let mut styles = BTreeMap::new();
         for style in &src.annotation_styles {
@@ -870,5 +893,24 @@ mod tests {
             }
             _ => panic!("the table holds a chair"),
         }
+    }
+
+    #[test]
+    fn a_sublayer_pasted_stays_under_the_layer_of_its_name_in_the_target() {
+        let mut from = Document::default();
+        let walls = from.add_layer("Walls".to_owned());
+        let doors = from.add_layer("Doors".to_owned());
+        from.set_layer_parent(doors, Some(walls));
+        let curve = Shape::Curve(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        let line = from.add_shape_with_memory(curve, Some(doors), None);
+        let clip = from.clip_of(&[line]);
+        let mut to = Document::default();
+        // A layer of the target with the clip's id, so a parent not mapped would land on it.
+        to.add_layer("Other".to_owned());
+        let pasted = to.merge_from(&clip);
+        let layer = to.state().object(pasted.added[0]).unwrap().layer;
+        let parent = to.layers().iter().find(|l| l.id == layer).unwrap().parent;
+        assert_eq!(parent, to.state().layer_named("Walls"));
+        assert!(parent.is_some());
     }
 }
