@@ -519,10 +519,10 @@ mod tests {
         "DupFaceBorder",
         "TextObject",
         "Block",
-        "Insert",
         "BlockEdit",
         "ExplodeBlock",
         "ReplaceBlock",
+        "RenameBlock",
         "EditBoolean",
         "BreakBoolean",
         "ShrinkTrimmedSrf",
@@ -562,6 +562,14 @@ mod tests {
         "SelClosedMesh",
         "SelSubD",
         "SelID",
+        "SelWall",
+        "SelSlab",
+        "SelBeam",
+        "SelColumn",
+        "OneLayerOff",
+        "OneLayerOn",
+        "OneLayerLock",
+        "SetLayerToObject",
         "SelGroup",
         "Plan",
         "Lock",
@@ -605,12 +613,16 @@ mod tests {
         // Two picks on walls or lines: the preview after the first pick is tested in wall_corner.rs.
         "WallTrim",
         "WallExtendTo",
+        // The block's curves and solids follow the pointer; tested in insert.rs.
+        "Insert",
         // Needs a wall to place the door in.
         "Door",
         // Needs three corners before there is a slab, tested in its own file.
         "Slab",
         // Needs walls or an outline to pick, tested in its own file.
         "Space",
+        // Needs two corners before there is a wall, tested in its own file.
+        "CurtainWall",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",
@@ -1284,6 +1296,7 @@ mod tests {
                 "Conic",
                 "CurveBoolean",
                 "CrvSeam",
+                "CountBlock",
                 "Count",
                 "ChangeLayer",
                 "Contour",
@@ -1305,7 +1318,7 @@ mod tests {
                 "ClippingPlane",
                 "CPlane",
                 "Curve",
-                "Column"
+                "CurtainWall"
             ]
         );
         assert_eq!(
@@ -1314,6 +1327,7 @@ mod tests {
                 "Copy",
                 "Cone",
                 "Conic",
+                "CountBlock",
                 "Count",
                 "Contour",
                 "CollapseMeshEdge",

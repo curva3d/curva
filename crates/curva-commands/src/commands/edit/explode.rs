@@ -26,6 +26,7 @@ impl Recipe for Explode {
         };
         let mut made = Made::default();
         let mut opo_count = 0;
+        let mut missing = 0;
         for object in &cx.doc.state().objects {
             if !chosen.contains(&object.id) || made.remove.contains(&object.id) {
                 continue;
@@ -55,6 +56,8 @@ impl Recipe for Explode {
                     .iter()
                     .find(|d| d.id == instance.definition)
                 else {
+                    // A block with no definition stays as it is, and is counted.
+                    missing += 1;
                     continue;
                 };
                 made.remove.push(object.id);
@@ -103,10 +106,16 @@ impl Recipe for Explode {
             return Err(Message::new("error.nothing_to_explode"));
         }
         made.edits.push(Edit::SelectPieces);
-        made.message = Some(if opo_count > 0 {
+        made.message = Some(if missing > 0 {
+            Message::with(
+                "done.explode_missing",
+                vec![made.derived.len().to_string(), missing.to_string()],
+            )
+        } else if opo_count > 0 {
             Message::with(
                 "done.explode.solids",
                 vec![opo_count.to_string(), made.derived.len().to_string()],
+            )
             )
         } else {
             Message::with("done.explode", vec![made.derived.len().to_string()])
@@ -143,7 +152,10 @@ fn opo_apart(doc: &Document, id: u64, made: &mut Made) -> bool {
 /// A polysurface apart into its faces, each a surface of its own; a surface of one face stays
 /// as it is, as in Rhino (#850).
 fn faces_apart(id: u64, body: &curva_kernel::Body, made: &mut Made) -> Result<(), Message> {
-    let count = body.face_count().unwrap_or(0);
+    // A face count that cannot be read is an error, not a polysurface left whole without a word.
+    let count = body
+        .face_count()
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
     if count < 2 {
         return Ok(());
     }

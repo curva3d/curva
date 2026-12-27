@@ -228,6 +228,72 @@ mod tests {
                 .all(|x| b.iter().any(|y| near(x.0, y.0) && near(x.1, y.1)))
     }
 
+    /// Every block definition's ENDBLK marker has a handle of its own. Without one, the file
+    /// names handle 0 there, and readers such as ezdxf refuse the whole file.
+    #[test]
+    fn every_block_end_has_a_handle_of_its_own() {
+        let mut doc = Document::default();
+        let line = doc.add_shape(Shape::Curve(
+            Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap(),
+        ));
+        doc.define_block("Tile".to_owned(), [0.0; 3], &[line]);
+        let (bytes, _) = export(&doc, None, Format::Dxf).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        let lines: Vec<&str> = text.lines().map(str::trim).collect();
+        let ends: Vec<&str> = lines
+            .windows(4)
+            .filter(|w| w[0] == "0" && w[1] == "ENDBLK")
+            .map(|w| w[3])
+            .collect();
+        assert!(!ends.is_empty(), "a block definition is written");
+        assert!(ends.iter().all(|h| *h != "0"), "ENDBLK handles: {ends:?}");
+    }
+
+    /// A dot is written as a text at its point, on its own layer, in DXF and DWG, and comes back
+    /// as that text (Rhino's export does the same).
+    #[test]
+    fn a_dot_is_written_as_text_at_its_point_on_its_layer() {
+        let mut doc = Document::default();
+        let dots = doc.add_layer("Dots".to_owned());
+        doc.add_shape_on(
+            Shape::Annotation(curva_document::annotation::Annotation::Dot(
+                curva_document::annotation::Dot {
+                    at: [1000.0, 2000.0, 0.0],
+                    content: "P1".to_owned(),
+                    secondary: String::new(),
+                    height: 14.0,
+                    font: None,
+                },
+            )),
+            Some(dots),
+        );
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            let mut back = Document::default();
+            import(&cad, &mut back);
+            let texts: Vec<_> = back
+                .state()
+                .objects
+                .iter()
+                .filter_map(|o| match &o.shape {
+                    Shape::Annotation(curva_document::annotation::Annotation::Text(t)) => {
+                        Some((t.content.clone(), t.origin, o.layer))
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(texts.len(), 1, "{format:?}");
+            assert_eq!(texts[0].0, "P1", "{format:?}");
+            assert_eq!(texts[0].1, [1000.0, 2000.0, 0.0], "{format:?}");
+            assert_eq!(
+                Some(texts[0].2),
+                back.state().layer_named("Dots"),
+                "{format:?}"
+            );
+        }
+    }
+
     #[test]
     fn empty_layers_go_out_and_come_back_as_dxf_and_dwg() {
         // An empty layer, and a parent with nothing of its own over one sublayer with a line and
@@ -1077,6 +1143,8 @@ mod tests {
             AnnotationStyle, Dimension as Dim, DimensionKind, Text, TextAlign,
         };
         let mut doc = Document::default();
+        // Sizes as the style gives them on paper; the drawing scale has its own tests.
+        doc.set_annotation_scale(1.0);
         let plans = doc.add_annotation_style(AnnotationStyle {
             id: 0,
             name: "Plans".to_owned(),

@@ -7,7 +7,8 @@ use crate::commands::{curve_at, curves_of, cut_by};
 use crate::recipe::{Context, Derived, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
 use curva_document::opo::{OpoObject, PATH};
 use curva_document::{Document, Shape};
-use curva_kernel::{Carry, Curve, Point, gap};
+use curva_kernel::hidden::View;
+use curva_kernel::{Carry, Curve, KernelError, Point, dot, gap, sub};
 use std::cell::RefCell;
 
 /// The command. It keeps its cutters as curves, so a cutter that is itself trimmed goes on
@@ -18,6 +19,17 @@ pub struct Trim {
 }
 
 const EXTEND_CUTTING_LINES: &str = "ExtendCuttingLines";
+/// Cuts where curves cross as seen in the active view (not confirmed in Rhino).
+const APPARENT_INTERSECTIONS: &str = "ApparentIntersections";
+/// Cuts with a line picked by two points, for this run only: not kept as an object.
+const LINE: &str = "Line";
+/// Two line points closer than this are one point, so there is no line.
+const DISTINCT: f64 = 1e-9;
+
+/// How many answers come before the parts: the two points of a `Line` cutter, or the cutters.
+fn first_part(cx: &Context<'_>) -> usize {
+    if cx.mode == Some(LINE) { 2 } else { 1 }
+}
 
 /// The size of a curve's sampled points' box, as a length.
 fn extent(curve: &Curve) -> f64 {
@@ -61,6 +73,80 @@ fn segments(path: &[Point]) -> Vec<Curve> {
         .collect()
 }
 
+/// The view's 2D position of `p`: flat for a parallel view, from the eye for a perspective one.
+/// `None` for a point at or behind the eye.
+fn seen(p: Point, view: &View) -> Option<[f64; 2]> {
+    let d = sub(p, view.eye);
+    let scale = if view.parallel {
+        1.0
+    } else {
+        let depth = dot(d, view.forward);
+        if depth <= 0.0 {
+            return None;
+        }
+        1.0 / depth
+    };
+    Some([dot(d, view.right) * scale, dot(d, view.up) * scale])
+}
+
+/// Where two segments in the view cross: the fraction along each, when both lie within their
+/// segments.
+fn seen_crossing(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> Option<(f64, f64)> {
+    let r = [a[1][0] - a[0][0], a[1][1] - a[0][1]];
+    let s = [b[1][0] - b[0][0], b[1][1] - b[0][1]];
+    let q = [b[0][0] - a[0][0], b[0][1] - a[0][1]];
+    let denom = r[0] * s[1] - r[1] * s[0];
+    if denom.abs() < 1e-12 {
+        return None;
+    }
+    let t = (q[0] * s[1] - q[1] * s[0]) / denom;
+    let u = (q[0] * r[1] - q[1] * r[0]) / denom;
+    ((0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)).then_some((t, u))
+}
+
+fn seen_pair(pair: &[Point], view: &View) -> Option<[[f64; 2]; 2]> {
+    Some([seen(pair[0], view)?, seen(pair[1], view)?])
+}
+
+/// The points where `curve` meets `cutter` as seen in the view: each crossing of their sampled
+/// outlines in the view, lifted onto the curve's own sampled segment.
+fn apparent_meetings(
+    curve: &Curve,
+    cutter: &Curve,
+    view: &View,
+) -> Result<Vec<Point>, KernelError> {
+    let (along, across) = (curve.sample()?, cutter.sample()?);
+    let mut found = Vec::new();
+    for a in along.windows(2) {
+        let Some(a2) = seen_pair(a, view) else {
+            continue;
+        };
+        for b in across.windows(2) {
+            let Some(b2) = seen_pair(b, view) else {
+                continue;
+            };
+            if let Some((t, _)) = seen_crossing(a2, b2) {
+                found.push(std::array::from_fn(|i| a[0][i] + (a[1][i] - a[0][i]) * t));
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// `curve` cut where it meets the cutters as seen in the view. Curves only: surfaces are not
+/// cut by Trim.
+fn cut_apparently(
+    curve: &Curve,
+    cutters: &[Curve],
+    view: &View,
+) -> Result<Vec<Curve>, KernelError> {
+    let mut points = Vec::new();
+    for cutter in cutters {
+        points.extend(apparent_meetings(curve, cutter, view)?);
+    }
+    curve.cut_at(&points)
+}
+
 /// What clicking a point would trim.
 struct Cut {
     id: u64,
@@ -74,20 +160,32 @@ impl Trim {
     /// path, as straight lines (one for each of its segments).
     fn cutters(&self, cx: &Context<'_>) -> Vec<Curve> {
         let mut kept = self.cutters.borrow_mut();
-        kept.get_or_insert_with(|| match cx.values.first() {
-            Some(Value::Objects(ids)) => {
-                let mut cutters: Vec<Curve> =
-                    curves_of(cx.doc, ids).into_iter().map(|(_, c)| c).collect();
-                for id in ids {
-                    for w in wall_path(cx.doc, *id).unwrap_or_default().windows(2) {
-                        if let Ok(line) = Curve::line(w[0], w[1]) {
-                            cutters.push(line);
+        kept.get_or_insert_with(|| {
+            if cx.mode == Some(LINE) {
+                let ends = (
+                    cx.values.first().and_then(Value::point),
+                    cx.values.get(1).and_then(Value::point),
+                );
+                return match ends {
+                    (Some(a), Some(b)) => Curve::line(a, b).ok().into_iter().collect(),
+                    _ => Vec::new(),
+                };
+            }
+            match cx.values.first() {
+                Some(Value::Objects(ids)) => {
+                    let mut cutters: Vec<Curve> =
+                        curves_of(cx.doc, ids).into_iter().map(|(_, c)| c).collect();
+                    for id in ids {
+                        for w in wall_path(cx.doc, *id).unwrap_or_default().windows(2) {
+                            if let Ok(line) = Curve::line(w[0], w[1]) {
+                                cutters.push(line);
+                            }
                         }
                     }
+                    cutters
                 }
-                cutters
+                _ => Vec::new(),
             }
-            _ => Vec::new(),
         })
         .clone()
     }
@@ -210,7 +308,11 @@ impl Trim {
                 }
             })
             .collect();
-        let pieces = cut_by(&curve, &others).map_err(|e| failed(&e))?;
+        let pieces = match cx.doc.view().filter(|_| cx.toggle(APPARENT_INTERSECTIONS)) {
+            Some(view) => cut_apparently(&curve, &others, &view),
+            None => cut_by(&curve, &others),
+        }
+        .map_err(|e| failed(&e))?;
         if pieces.len() < 2 {
             return Ok(None);
         }
@@ -259,26 +361,50 @@ fn wall_under(doc: &Document, at: Point) -> Option<(u64, Vec<Point>)> {
 impl Recipe for Trim {
     const NAME: &'static str = "Trim";
     const APPLIES_EACH_ANSWER: bool = true;
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(EXTEND_CUTTING_LINES, false)];
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::toggle(EXTEND_CUTTING_LINES, false),
+        OptionDef::toggle(APPARENT_INTERSECTIONS, false),
+        OptionDef::mode(LINE),
+    ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::objects("prompt.trim.cutters").curves_or_walls()];
+        let mut steps = if cx.mode == Some(LINE) {
+            vec![
+                StepDef::point("prompt.trim.line_start"),
+                StepDef::point("prompt.trim.line_end"),
+            ]
+        } else {
+            vec![
+                StepDef::objects("prompt.trim.cutters")
+                    .curves_or_walls()
+                    .offering(&[LINE]),
+            ]
+        };
         steps.extend(
             cx.values
                 .iter()
-                .skip(1)
+                .skip(first_part(cx))
                 .map(|_| StepDef::pick("prompt.trim.part").optional()),
         );
-        if !cx.values.is_empty() && cx.values.last() != Some(&Value::Empty) {
+        if cx.values.len() >= first_part(cx) && cx.values.last() != Some(&Value::Empty) {
             steps.push(StepDef::pick("prompt.trim.part").optional());
         }
         steps
     }
 
-    /// A click trims only where it lands on a crossed curve; anything else asks again.
+    /// A click trims only where it lands on a crossed curve; anything else asks again. In a
+    /// `Line` run the first two clicks only place the line.
     fn accepts(&self, cx: &Context<'_>) -> bool {
         match cx.values.last() {
-            Some(Value::Point(at)) if cx.values.len() > 1 => {
+            Some(Value::Point(at)) if cx.mode == Some(LINE) && cx.values.len() <= 2 => {
+                cx.values.len() == 1
+                    || cx
+                        .values
+                        .first()
+                        .and_then(Value::point)
+                        .is_some_and(|a| gap(a, *at) > DISTINCT)
+            }
+            Some(Value::Point(at)) if cx.values.len() > first_part(cx) => {
                 matches!(self.cut_under(cx, cx.doc, *at), Ok(Some(_)))
                     || matches!(self.trim_wall(cx, cx.doc, *at), Ok(Some(_)))
             }
@@ -290,7 +416,12 @@ impl Recipe for Trim {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         match cx.values.last() {
             Some(Value::Empty) => {
-                let trimmed = cx.values.iter().filter(|v| v.point().is_some()).count();
+                let trimmed = cx
+                    .values
+                    .iter()
+                    .skip(first_part(cx))
+                    .filter(|v| v.point().is_some())
+                    .count();
                 Ok(Made {
                     message: Some(Message::with("done.trim", vec![trimmed.to_string()])),
                     ..Made::default()
@@ -298,7 +429,7 @@ impl Recipe for Trim {
             }
             // The answers already given are in the model; the preview shows only the part the
             // pointer would remove.
-            Some(Value::Point(at)) if cx.values.len() > 1 => {
+            Some(Value::Point(at)) if cx.values.len() > first_part(cx) => {
                 if cx.previewing && cx.answered == cx.values.len() {
                     return Ok(Made::default());
                 }
@@ -360,6 +491,7 @@ mod tests {
     use crate::Processor;
     use curva_document::Document;
     use curva_kernel::Curve;
+    use curva_kernel::hidden::View;
 
     /// A horizontal line from 0 to 10 and a vertical cutter across it at 3.
     fn start() -> (Document, Processor, u64) {
@@ -670,5 +802,136 @@ mod tests {
         processor.click(&mut doc, [8.0, 0.0, 0.0]);
         // Nothing is crossed, so nothing is trimmed: the 10 line and the 4 cutter remain.
         assert!((length_of_all(&doc) - 14.0).abs() < 1e-6);
+    }
+
+    /// A horizontal line from 0 to 10, with nothing else in the model.
+    fn only_the_line() -> (Document, Processor) {
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        (doc, Processor::default())
+    }
+
+    #[test]
+    fn line_cuts_for_one_run_and_the_line_is_not_kept() {
+        let (mut doc, mut processor) = only_the_line();
+        processor.submit(&mut doc, "trim");
+        processor.submit(&mut doc, "Line");
+        processor.click(&mut doc, [3.0, -5.0, 0.0]);
+        processor.click(&mut doc, [3.0, 5.0, 0.0]);
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        processor.submit(&mut doc, "");
+        assert_eq!(doc.state().objects.len(), 1);
+        assert!((length_of_all(&doc) - 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn line_run_is_one_undo_step() {
+        let (mut doc, mut processor) = only_the_line();
+        processor.submit(&mut doc, "trim");
+        processor.submit(&mut doc, "Line");
+        processor.click(&mut doc, [3.0, -5.0, 0.0]);
+        processor.click(&mut doc, [3.0, 5.0, 0.0]);
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        processor.submit(&mut doc, "");
+        processor.submit(&mut doc, "undo");
+        assert!((length_of_all(&doc) - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_line_that_stops_short_trims_nothing() {
+        let (mut doc, mut processor) = only_the_line();
+        processor.submit(&mut doc, "trim");
+        processor.submit(&mut doc, "Line");
+        processor.click(&mut doc, [3.0, 1.0, 0.0]);
+        processor.click(&mut doc, [3.0, 5.0, 0.0]);
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        assert!((length_of_all(&doc) - 10.0).abs() < 1e-9);
+        assert!(processor.is_running());
+    }
+
+    #[test]
+    fn two_equal_line_points_are_refused() {
+        let (mut doc, mut processor) = only_the_line();
+        processor.submit(&mut doc, "trim");
+        processor.submit(&mut doc, "Line");
+        processor.click(&mut doc, [3.0, 0.0, 0.0]);
+        processor.click(&mut doc, [3.0, 0.0, 0.0]);
+        assert!(processor.is_running());
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        assert!((length_of_all(&doc) - 10.0).abs() < 1e-9);
+    }
+
+    /// A view from above, looking down the z axis.
+    fn from_above() -> View {
+        View {
+            eye: [0.0, 0.0, 10.0],
+            forward: [0.0, 0.0, -1.0],
+            right: [1.0, 0.0, 0.0],
+            up: [0.0, 1.0, 0.0],
+            parallel: true,
+        }
+    }
+
+    #[test]
+    fn apparent_intersections_cut_where_curves_cross_as_seen() {
+        // The cutter at z 5 does not touch the line at z 0, but seen from above it crosses it at
+        // x 3, so with the option on the part clicked at 8 goes: 3 of the line remains.
+        let mut doc = Document::default();
+        doc.set_view(from_above());
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let cutter = doc.add(Curve::line([3.0, -5.0, 5.0], [3.0, 5.0, 5.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        processor.submit(&mut doc, "ApparentIntersections");
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        assert!(
+            (length_of_all(&doc) - 13.0).abs() < 1e-6,
+            "{}",
+            length_of_all(&doc)
+        );
+    }
+
+    #[test]
+    fn without_the_option_only_real_meetings_cut() {
+        let mut doc = Document::default();
+        doc.set_view(from_above());
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let cutter = doc.add(Curve::line([3.0, -5.0, 5.0], [3.0, 5.0, 5.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        // Nothing is crossed in the model: the 10 line and the 10 cutter remain.
+        assert!((length_of_all(&doc) - 20.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn undo_after_a_run_takes_back_the_whole_run_as_one_step() {
+        // Two lines from 0 to 10, at y 0 and y 2, both crossed by a cutter at x 3 (10 long). The
+        // model starts at 30. Clicking 8 on the first removes 3 to 10 (7), clicking 1 on the second
+        // removes 0 to 3 (3): 3 + 7 + 10 = 20. One run is one undo step, so Undo after Enter takes
+        // back both trims: 30. Typed Undo at the part prompt is not an option of Trim, as in Rhino.
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        doc.add(Curve::line([0.0, 2.0, 0.0], [10.0, 2.0, 0.0]).unwrap());
+        let cutter = doc.add(Curve::line([3.0, -5.0, 0.0], [3.0, 5.0, 0.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        processor.click(&mut doc, [8.0, 0.0, 0.0]);
+        processor.click(&mut doc, [1.0, 2.0, 0.0]);
+        assert!(
+            (length_of_all(&doc) - 20.0).abs() < 1e-6,
+            "{}",
+            length_of_all(&doc)
+        );
+        processor.submit(&mut doc, "");
+        processor.submit(&mut doc, "undo");
+        assert!(
+            (length_of_all(&doc) - 30.0).abs() < 1e-6,
+            "{}",
+            length_of_all(&doc)
+        );
     }
 }

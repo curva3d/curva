@@ -545,6 +545,111 @@ mod tests {
         assert_eq!(outlines.pick(&camera, at, SIZE, 1.0), Some(id));
     }
 
+    /// The middle of an annotation's text, the mean of its glyph points: always inside their hull.
+    fn text_middle(outlines: &Outlines) -> Point {
+        let points = &outlines.texts[0].1;
+        let n = points.len() as f64;
+        std::array::from_fn(|k| points.iter().map(|p| p[k]).sum::<f64>() / n)
+    }
+
+    #[test]
+    fn a_click_inside_the_text_box_picks_the_text_even_between_its_letters() {
+        use curva_document::annotation::{Annotation, Text, TextAlign};
+        let mut doc = Document::default();
+        let id = doc.add_annotation(Annotation::Text(Text {
+            content: "HELLO".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 40.0,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+        let outlines = Outlines::of(doc.state());
+        let mut camera = StandardView::Top.camera();
+        camera.frame([-20.0, -20.0, 0.0], [200.0, 60.0, 0.0]);
+        let inside = camera.project(text_middle(&outlines), SIZE).unwrap();
+        assert_eq!(outlines.text_at(&camera, inside, SIZE), Some(id));
+        let outside = camera.project([150.0, 50.0, 0.0], SIZE).unwrap();
+        assert_eq!(outlines.text_at(&camera, outside, SIZE), None);
+    }
+
+    #[test]
+    fn a_dimension_is_picked_by_the_inside_of_its_value_text() {
+        use curva_document::annotation::{Annotation, Dimension, DimensionKind};
+        let mut doc = Document::default();
+        let dimension = doc.add_annotation(Annotation::Dimension(Dimension {
+            kind: DimensionKind::Horizontal,
+            first: [0.0; 3],
+            second: [100.0, 0.0, 0.0],
+            line: [50.0, 20.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: doc.current_annotation_style(),
+            text: None,
+        }));
+        let outlines = Outlines::of(doc.state());
+        assert_eq!(outlines.texts.len(), 1, "the value text is a pick region");
+        assert_eq!(outlines.texts[0].0, dimension);
+        let mut camera = StandardView::Top.camera();
+        camera.frame([-20.0, -20.0, 0.0], [120.0, 60.0, 0.0]);
+        let inside = camera.project(text_middle(&outlines), SIZE).unwrap();
+        assert_eq!(outlines.text_at(&camera, inside, SIZE), Some(dimension));
+    }
+
+    #[test]
+    fn a_line_under_the_pointer_wins_over_the_text_box() {
+        use curva_document::annotation::{Annotation, Text, TextAlign};
+        let mut doc = Document::default();
+        let text = doc.add_annotation(Annotation::Text(Text {
+            content: "HELLO".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 40.0,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+        let outlines0 = Outlines::of(doc.state());
+        let middle = text_middle(&outlines0);
+        let line = doc.add(
+            Curve::line(
+                [middle[0] - 100.0, middle[1], 0.0],
+                [middle[0] + 100.0, middle[1], 0.0],
+            )
+            .unwrap(),
+        );
+        let outlines = Outlines::of(doc.state());
+        let mut camera = StandardView::Top.camera();
+        camera.frame([-20.0, -20.0, 0.0], [200.0, 60.0, 0.0]);
+        let at = camera.project(middle, SIZE).unwrap();
+        assert_eq!(outlines.pick(&camera, at, SIZE, 6.0), Some(line));
+        assert_ne!(line, text);
+    }
+
+    #[test]
+    fn turned_text_is_picked_inside_its_turned_box() {
+        use curva_document::annotation::{Annotation, Text, TextAlign};
+        let mut doc = Document::default();
+        let id = doc.add_annotation(Annotation::Text(Text {
+            content: "HELLO".to_owned(),
+            origin: [0.0; 3],
+            x: [0.0, 1.0, 0.0],
+            y: [-1.0, 0.0, 0.0],
+            height: 40.0,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+        let outlines = Outlines::of(doc.state());
+        let mut camera = StandardView::Top.camera();
+        camera.frame([-60.0, -20.0, 0.0], [60.0, 200.0, 0.0]);
+        let inside = camera.project(text_middle(&outlines), SIZE).unwrap();
+        assert_eq!(outlines.text_at(&camera, inside, SIZE), Some(id));
+    }
+
     #[test]
     fn a_letter_s_fill_is_an_annotation_face() {
         use curva_document::annotation::{Annotation, Text, TextAlign};

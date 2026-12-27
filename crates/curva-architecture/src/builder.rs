@@ -9,6 +9,7 @@
 //!
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
+use crate::curtain_walls::{self, CURTAIN_TYPE};
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
@@ -18,7 +19,7 @@ use crate::roofs::{self, ROOF_TYPE};
 use crate::slabs::{self, SLAB_TYPE};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
-use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
+use curva_document::opo::{Host, PATH, Rebuilt, fitted_distance, host_frame};
 use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
@@ -105,9 +106,9 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     }
     UNJOINED_NOW.with(|now| now.borrow_mut().clear());
     let mut walls = BTreeSet::new();
-    let mut floors = Vec::new();
     let mut column_beams = Vec::new();
     let mut roofs = Vec::new();
+    let (mut floors, mut curtains) = (Vec::new(), Vec::new());
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
             continue;
@@ -127,6 +128,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
                 column_beams.push(id);
             }
             None if object.opo_type == ROOF_TYPE => roofs.push(id),
+            None if object.opo_type == CURTAIN_TYPE => curtains.push(id),
             None => {}
         }
     }
@@ -172,6 +174,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
     roofs::rebuild_each(doc, &roofs, unit, &mut out, &mut failed);
     members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
+    curtain_walls::rebuild_each(doc, &curtains, unit, &mut out, &mut failed);
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
@@ -724,7 +727,10 @@ fn group_inputs(
         let in_wall = doc.hosted_by(id).into_iter().filter_map(|door| {
             let object = doc.opo_object(door).filter(|o| is_opening(&o.opo_type))?;
             let size = DoorSize::of(&object.opo_type, &object.values);
-            Some((door, object.host?, size))
+            let host = object.host?;
+            // Cut where it is placed: kept whole in the wall, as the placement keeps it.
+            let distance = fitted_distance(&path, object, 1.0, host.distance * unit) / unit;
+            Some((door, Host { distance, ..host }, size))
         });
         let new = new_door
             .as_ref()
