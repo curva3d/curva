@@ -68,10 +68,8 @@ fn triangulated_face_set(w: &mut Writer, mesh: &BodyMesh, to_mm: f64) -> u32 {
         &[
             Arg::Ref(coords),
             Arg::Nil,
-            Arg::Typed(
-                "IFCBOOLEAN",
-                Box::new(Arg::Enum(if closed { "T" } else { "F" })),
-            ),
+            // Closed is a plain logical (.T. or .F.) in IFC 4.3, not a typed IFCBOOLEAN(.T.).
+            Arg::Enum(if closed { "T" } else { "F" }),
             Arg::List(indices),
             Arg::Nil,
         ],
@@ -237,11 +235,11 @@ mod tests {
             .lines()
             .find(|l| l.contains("IFCTRIANGULATEDFACESET"))
             .expect("a face set");
-        let closed = face.contains("IFCBOOLEAN(.T.)");
+        let closed = face.contains(",.T.,");
         let start = face
-            .find("),((")
-            .map(|i| i + 3)
-            .or_else(|| face.find("),(("))
+            .find(",((")
+            .map(|i| i + 2)
+            .or_else(|| face.find(",(("))
             .expect("indices");
         let indices = &face[start..face.rfind("),$)").unwrap_or(face.len())];
         let triangles: Vec<[usize; 3]> = indices
@@ -291,6 +289,13 @@ mod tests {
         );
         assert!(text.contains("FILE_SCHEMA(('IFC4X3_ADD2'));"));
         assert!(text.contains("'Cube'"));
+        // Closed is a plain logical, .T. (the validator rejects it typed as IFCBOOLEAN(.T.)).
+        let face = text
+            .lines()
+            .find(|l| l.contains("IFCTRIANGULATEDFACESET"))
+            .expect("a face set");
+        assert!(face.contains(",.T.,"), "{face}");
+        assert!(!face.contains("IFCBOOLEAN"), "{face}");
     }
 
     #[test]
