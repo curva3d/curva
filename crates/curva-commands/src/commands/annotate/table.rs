@@ -29,11 +29,12 @@ const NUMBER: &str = "Number";
 /// changed afterwards.
 const KIND: &str = "Kind";
 /// The kinds a table can be, as the choice offers them.
-const KIND_WORDS: [&str; 4] = [DOORS, WINDOWS, WALLS, SLABS];
+const KIND_WORDS: [&str; 5] = [DOORS, WINDOWS, WALLS, SLABS, ROOMS];
 const DOORS: &str = "Doors";
 const WINDOWS: &str = "Windows";
 const WALLS: &str = "Walls";
 const SLABS: &str = "Slabs";
+const ROOMS: &str = "Rooms";
 /// What the Number option gives: nothing, the blank numbers only, or every number afresh.
 const NUMBER_WORDS: [&str; 3] = ["Off", "Blank", "All"];
 
@@ -47,6 +48,11 @@ struct Kind {
 /// The kind a choice names. Doors are the first, so an unknown name is taken as doors.
 fn kind_of(name: &str) -> Kind {
     match name {
+        ROOMS => Kind {
+            schedule: "rooms",
+            label: "Room",
+            type_key: "room",
+        },
         WINDOWS => Kind {
             schedule: "windows",
             label: WINDOWS,

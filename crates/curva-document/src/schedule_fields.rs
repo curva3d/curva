@@ -157,6 +157,38 @@ pub const WALL_DEFAULT: &str = "name,number,length,height,gross,net,count";
 /// The columns a new slab schedule shows, until the user changes them.
 pub const SLAB_DEFAULT: &str = "name,number,thickness,area,count";
 
+/// The columns a room schedule can show: its number and name, its level, its area in square metres
+/// and its height in metres.
+pub const ROOM_FIELDS: [Field; 5] = [
+    Field {
+        key: "number",
+        title: "Number",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "name",
+        title: "Name",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "level",
+        title: "Level",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "area",
+        title: "Area [m²]",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "height",
+        title: "Height [m]",
+        align: TextAlign::Right,
+    },
+];
+
+pub const ROOM_DEFAULT: &str = "number,name,level,area,height";
+
 /// The columns a schedule of this name can show; none for a name that is not a schedule.
 #[must_use]
 pub fn fields_of(schedule: &str) -> &'static [Field] {
@@ -164,6 +196,7 @@ pub fn fields_of(schedule: &str) -> &'static [Field] {
         "doors" | "windows" => &OPENING_FIELDS,
         "walls" => &WALL_FIELDS,
         "slabs" => &SLAB_FIELDS,
+        "rooms" => &ROOM_FIELDS,
         _ => &[],
     }
 }
@@ -174,6 +207,7 @@ pub fn default_fields(schedule: &str) -> &'static str {
     match schedule {
         "walls" => WALL_DEFAULT,
         "slabs" => SLAB_DEFAULT,
+        "rooms" => ROOM_DEFAULT,
         _ => OPENING_DEFAULT,
     }
 }

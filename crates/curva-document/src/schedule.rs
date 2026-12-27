@@ -67,6 +67,7 @@ fn kind_label(schedule: &str) -> &'static str {
         "doors" => "Door",
         "windows" => "Window",
         "walls" => "Wall",
+        "rooms" => "Room",
         _ => "Slab",
     }
 }
@@ -211,7 +212,10 @@ pub fn rows(
     view: &View<'_>,
 ) -> Vec<Vec<String>> {
     let per_unit = doc.state().unit.millimetres();
-    let mut rows: Vec<Vec<String>> = doc
+    if schedule == "rooms" {
+        return finish_rows(room_rows(doc, fields, view, per_unit), fields, view);
+    }
+    let rows: Vec<Vec<String>> = doc
         .state()
         .objects
         .iter()
@@ -226,6 +230,83 @@ pub fn rows(
             _ => None,
         })
         .collect();
+    finish_rows(rows, fields, view)
+}
+
+/// The keys a room carries, as the Space command writes them: the room marker, its name, its
+/// outline's id, its height in the document's units and its level's name. The schedule keeps
+/// them as text so it does not depend on the Space command.
+const ROOM_KEY: &str = ".curva.va.space.room";
+const ROOM_NAME_KEY: &str = ".curva.va.space.name";
+const ROOM_OUTLINE_KEY: &str = ".curva.va.space.outline";
+const ROOM_HEIGHT_KEY: &str = ".curva.va.space.height";
+const ROOM_LEVEL_KEY: &str = ".curva.va.space.level";
+
+/// The rows of a room schedule: one per room, on the view's level, in the document's order.
+fn room_rows(
+    doc: &Document,
+    fields: &[&Field],
+    view: &View<'_>,
+    per_unit: f64,
+) -> Vec<Vec<String>> {
+    let level_at = fields.iter().position(|field| field.key == "level");
+    doc.state()
+        .objects
+        .iter()
+        .filter(|object| object.user_text.contains_key(ROOM_KEY))
+        .map(|object| room_cells(doc, object, fields, per_unit))
+        .filter(|cells| view.level.is_empty() || level_at.is_some_and(|at| cells[at] == view.level))
+        .collect()
+}
+
+/// One room's cells, in the fields' order.
+fn room_cells(
+    doc: &Document,
+    object: &crate::Object,
+    fields: &[&Field],
+    per_unit: f64,
+) -> Vec<String> {
+    let level = object
+        .user_text
+        .get(ROOM_LEVEL_KEY)
+        .cloned()
+        .unwrap_or_default();
+    fields
+        .iter()
+        .map(|field| match field.key {
+            "name" => object
+                .user_text
+                .get(ROOM_NAME_KEY)
+                .cloned()
+                .unwrap_or_default(),
+            "area" => {
+                room_area(doc, object, per_unit).map_or_else(String::new, |m2| format!("{m2:.2}"))
+            }
+            "height" => object
+                .user_text
+                .get(ROOM_HEIGHT_KEY)
+                .and_then(|units| units.parse::<f64>().ok())
+                .map_or_else(String::new, |units| {
+                    format!("{:.2}", units * per_unit / 1000.0)
+                }),
+            key => common_cell(object, "Room", &level, key).unwrap_or_default(),
+        })
+        .collect()
+}
+
+/// A room's area in square metres: its outline's, sampled.
+fn room_area(doc: &Document, object: &crate::Object, per_unit: f64) -> Option<f64> {
+    let outline: u64 = object.user_text.get(ROOM_OUTLINE_KEY)?.parse().ok()?;
+    let found = doc.state().objects.iter().find(|o| o.id == outline)?;
+    let Shape::Curve(curve) = &found.shape else {
+        return None;
+    };
+    let points = curve.sample().ok()?;
+    Some(area_m2(&points, per_unit))
+}
+
+/// The tail every table shares: grouped when asked, then sorted by the view's column.
+fn finish_rows(mut rows: Vec<Vec<String>>, fields: &[&Field], view: &View<'_>) -> Vec<Vec<String>> {
     if view.group {
         rows = grouped(fields, rows);
     }
@@ -233,6 +314,41 @@ pub fn rows(
         rows.sort_by(|a, b| compare_cells(&a[at], &b[at]));
     }
     rows
+}
+
+#[cfg(test)]
+mod room_tests {
+    use super::rows;
+    use crate::schedule::View;
+    use crate::{Document, Shape};
+    use curva_kernel::Curve;
+
+    #[test]
+    fn a_room_lists_its_name_area_and_height_from_its_keys() {
+        let mut doc = Document::default();
+        let corner = |x: f64, y: f64| [x, y, 0.0];
+        let curve = Curve::polyline(
+            vec![
+                corner(0.0, 0.0),
+                corner(4000.0, 0.0),
+                corner(4000.0, 3000.0),
+                corner(0.0, 3000.0),
+            ],
+            true,
+        )
+        .unwrap();
+        let room = doc.add_shape(Shape::Curve(curve));
+        doc.set_user_text(&[room], super::ROOM_KEY, "1");
+        doc.set_user_text(&[room], super::ROOM_NAME_KEY, "Office");
+        doc.set_user_text(&[room], super::ROOM_OUTLINE_KEY, &room.to_string());
+        doc.set_user_text(&[room], super::ROOM_HEIGHT_KEY, "3500");
+        doc.set_user_text(&[room], super::ROOM_LEVEL_KEY, "Ground floor");
+        let fields: Vec<&crate::schedule_fields::Field> =
+            crate::schedule_fields::fields_of("rooms").iter().collect();
+        let listed = rows(&doc, &[], "rooms", &fields, &View::default());
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0], ["", "Office", "Ground floor", "12.00", "3.50"]);
+    }
 }
 
 /// Joins the rows that have the same cells in every column except name, number and count: one row
