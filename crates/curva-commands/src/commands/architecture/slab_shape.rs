@@ -58,7 +58,9 @@ fn region_shape(outline: &[Point], holes: &[Vec<Point>]) -> MultiPolygon<f64> {
 }
 
 /// The outlines and holes of a region, at height `z`, each outline with at least three corners.
-fn outlines(shape: &MultiPolygon<f64>, z: f64) -> Vec<(Vec<Point>, Vec<Vec<Point>>)> {
+/// The second value counts the outlines left out for having fewer: a sliver with two or fewer
+/// corners has no area, so no slab can be made from it.
+fn outlines(shape: &MultiPolygon<f64>, z: f64) -> (Vec<(Vec<Point>, Vec<Vec<Point>>)>, usize) {
     let ring = |line: &LineString<f64>| -> Vec<Point> {
         let mut points: Vec<Point> = line.0.iter().map(|c| [c.x, c.y, z]).collect();
         if points.len() > 1 && points.first() == points.last() {
@@ -66,18 +68,30 @@ fn outlines(shape: &MultiPolygon<f64>, z: f64) -> Vec<(Vec<Point>, Vec<Vec<Point
         }
         points
     };
-    shape
+    let all: Vec<(Vec<Point>, Vec<Vec<Point>>)> = shape
         .0
         .iter()
         .map(|poly| {
             let holes = poly.interiors().iter().map(|h| ring(h)).collect();
             (ring(poly.exterior()), holes)
         })
+        .collect();
+    let total = all.len();
+    let kept: Vec<_> = all
+        .into_iter()
         .filter(|(outline, _)| outline.len() >= 3)
-        .collect()
+        .collect();
+    let left_out = total - kept.len();
+    (kept, left_out)
 }
 
-/// The area of a piece in plan: its outline less its holes.
+/// The message that says how many outlines were left out, when any were.
+fn left_out_message(count: usize) -> Option<Message> {
+    (count > 0).then(|| Message::with("done.slab.left_out", vec![count.to_string()]))
+}
+
+/// The area of a piece in plan: its outline less its holes, in the model's unit squared. It is only
+/// used to rank pieces, so the unit does not change the result.
 fn piece_area(outline: &[Point], holes: &[Vec<Point>]) -> f64 {
     let shoelace = |ring: &[Point]| {
         let n = ring.len();
@@ -184,7 +198,7 @@ impl Recipe for SlabAdd {
         // attached; the other pieces are new. Without DeleteInput nothing is changed in place.
         let delete = cx.toggle(DELETE_INPUT);
         let in_place = if delete { source } else { None };
-        let mut pieces = outlines(&joined, z);
+        let (mut pieces, left_out) = outlines(&joined, z);
         pieces.sort_by(|a, b| piece_area(&b.0, &b.1).total_cmp(&piece_area(&a.0, &a.1)));
         let mut pieces = pieces.into_iter();
         let mut replace = Vec::new();
@@ -210,6 +224,7 @@ impl Recipe for SlabAdd {
             add,
             replace,
             remove,
+            message: left_out_message(left_out),
             ..Made::default()
         })
     }
@@ -246,6 +261,7 @@ impl Recipe for SlabSubtract {
         let mut replace = Vec::new();
         let mut remove = Vec::new();
         let mut any_left = false;
+        let mut left_out = 0;
         for &id in targets {
             // Only slabs are cut; each is replaced by the pieces left of it.
             let (Some((outline, holes)), Some(slab)) =
@@ -256,7 +272,8 @@ impl Recipe for SlabSubtract {
             let rest = region_shape(&outline, &holes).difference(&cut);
             let z = outline.first().map_or(0.0, |p| p[2]);
             let level = level_of(cx.doc, id);
-            let pieces = outlines(&rest, z);
+            let (pieces, skipped) = outlines(&rest, z);
+            left_out += skipped;
             any_left |= !pieces.is_empty();
             // The largest piece keeps the target's object and id; the others are new.
             let mut pieces = pieces;
@@ -288,6 +305,7 @@ impl Recipe for SlabSubtract {
             add,
             replace,
             remove,
+            message: left_out_message(left_out),
             ..Made::default()
         })
     }
@@ -309,7 +327,32 @@ mod tests {
             .collect()
     }
 
-    /// The area of a ring in plan, by the shoelace formula.
+    #[test]
+    fn a_sliver_with_two_corners_is_counted_as_left_out() {
+        use geo::{LineString, MultiPolygon, Polygon};
+        // A 1000 mm square (area 1 000 000 mm²) and a line with no area, which is left out.
+        let square = Polygon::new(
+            LineString::from(vec![
+                (0.0, 0.0),
+                (1000.0, 0.0),
+                (1000.0, 1000.0),
+                (0.0, 1000.0),
+                (0.0, 0.0),
+            ]),
+            vec![],
+        );
+        let sliver = Polygon::new(
+            LineString::from(vec![(0.0, 0.0), (1000.0, 0.0), (0.0, 0.0)]),
+            vec![],
+        );
+        let (kept, left_out) = super::outlines(&MultiPolygon::new(vec![square, sliver]), 0.0);
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!(kept[0].0.len(), 4, "the closing corner is dropped");
+        assert_eq!(left_out, 1);
+    }
+
+    /// The area of a ring in plan, in mm² (the unit a slab's boundary is stored in), by the shoelace
+    /// formula.
     fn ring_area(ring: &[[f64; 3]]) -> f64 {
         let n = ring.len();
         let twice: f64 = (0..n)

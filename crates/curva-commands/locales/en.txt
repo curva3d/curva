@@ -2182,3 +2182,4 @@ prompt.slab.subtract.slabs = Pick the slabs to cut, then Enter.
 prompt.slab.subtract.curves = Pick the closed curves to cut with, then Enter.
 error.slab.add_nothing = Pick a slab or a closed curve to add.
 error.slab.subtract_nothing = The cut takes away the whole slab, so nothing is made.
+done.slab.left_out = {0} outline(s) left out: each has fewer than three corners, so it has no area and no slab can be made from it.
