@@ -681,10 +681,11 @@ impl crate::Curva {
             Typing::Pending => {}
             Typing::Cancel => self.frames.size_edit = None,
             Typing::Apply => {
-                if let Some(edit) = self.frames.size_edit.take()
-                    && let Some(mm) = typed_value(&edit.text)
-                {
-                    self.apply_size(edit.object, edit.index, edit.near, mm);
+                if let Some(edit) = self.frames.size_edit.take() {
+                    match typed_value(&edit.text) {
+                        Some(mm) => self.apply_size(edit.object, edit.index, edit.near, mm),
+                        None => self.refuse_typed_length(),
+                    }
                 }
             }
         }
