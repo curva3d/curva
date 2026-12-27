@@ -86,13 +86,12 @@ impl Curva {
             let note = Message::new("ui.properties.made_from_stale");
             ui.label(self.text.render(&note));
         }
-        self.command_buttons(
-            ui,
-            [
-                ("ui.properties.edit_inputs", "EditBoolean"),
-                ("ui.properties.break_link", "BreakBoolean"),
-            ],
-        );
+        let commands = [
+            ("ui.properties.edit_inputs", "EditBoolean"),
+            ("ui.properties.break_link", "BreakBoolean"),
+        ];
+        // A row of its own, apart from the buttons at the panel's foot.
+        ui.push_id("live boolean", |ui| self.command_buttons(ui, commands));
     }
 
     /// Says, once for each live result that could not be remade from its inputs, that its last
