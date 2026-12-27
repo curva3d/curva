@@ -69,9 +69,10 @@ pub(super) fn bring_in(
     model: &Model,
     state: &mut State,
     report: &mut Report,
+    into_existing: bool,
 ) -> Vec<(Body, curva_document::Repair)> {
     let look = lookups(model, state, report);
-    levels_in(model, state);
+    let level_map = levels_in(model, state, into_existing);
     let mut came = Arrivals::default();
     let (ahead, repairs) = solids_ahead(model);
     for (object, solid) in model.objects.iter().zip(ahead) {
@@ -82,6 +83,18 @@ pub(super) fn bring_in(
     detail_layers_in(model, state, &look, &came);
     blocks_in(model, state, report, &look, came.definitions);
     opo_in(model, state, report, look.scale, &came.object_numbers);
+    if into_existing {
+        let left_off = remap_levels(state, &came.object_numbers, &level_map);
+        match left_off {
+            0 => {}
+            1 => report.notes.push(
+                "1 object came in off its level: the level is not in this document".to_owned(),
+            ),
+            n => report.notes.push(format!(
+                "{n} objects came in off their level: the level is not in this document"
+            )),
+        }
+    }
     super::recipes::recipes_in(model, state, report, &came.object_numbers);
     // A name the model's groups already have goes to the model's group; the file's takes the
     // next free numbered name.
@@ -92,18 +105,31 @@ pub(super) fn bring_in(
 /// The levels from the document's own record, when the file has one (#1155-style record, see
 /// `own_record`). A record that cannot be read leaves the model's levels as they are, and the
 /// record's pieces are not shown as document text.
-fn levels_in(model: &Model, state: &mut State) {
+/// Into a document that already has levels, the file's levels are not taken over: each file level
+/// maps to the document's level of the same name, and the map is returned for the objects that came
+/// in. Opening a file takes its levels as they are, so nothing needs mapping.
+fn levels_in(model: &Model, state: &mut State, into_existing: bool) -> BTreeMap<u64, u64> {
+    let mut map = BTreeMap::new();
     let Some(decoded) = crate::own_record::from_document_text(&model.document_text) else {
-        return;
+        return map;
     };
     if let crate::own_record::Decoded::Current { body, .. } = decoded
         && let Some(levels) = crate::own_record::levels_from_body(&body)
     {
-        state.levels = levels;
+        if into_existing {
+            for level in &levels {
+                if let Some(own) = state.levels.iter().find(|own| own.name == level.name) {
+                    map.insert(level.id, own.id);
+                }
+            }
+        } else {
+            state.levels = levels;
+        }
     }
     state
         .document_text
         .retain(|key, _| !key.starts_with(crate::own_record::PIECE_KEY));
+    map
 }
 
 /// The solids of the file as they will come in, ahead, with the polysurfaces read quickly and
@@ -784,4 +810,31 @@ fn blocks_in(
             plan: None,
         });
     }
+}
+
+/// The imported objects keep their level as the document's own level of the same name. One whose
+/// level the document does not have is left off its level, so it never stands on another's. Returns
+/// how many were left off.
+fn remap_levels(state: &mut State, came: &BTreeMap<Uuid, u64>, map: &BTreeMap<u64, u64>) -> usize {
+    let imported: std::collections::BTreeSet<u64> = came.values().copied().collect();
+    let mut left_off = 0;
+    for object in state
+        .objects
+        .iter_mut()
+        .filter(|o| imported.contains(&o.id))
+    {
+        let object = std::sync::Arc::make_mut(object);
+        if let Shape::Opo(opo) = &mut object.shape
+            && let Some(on) = opo.level
+        {
+            opo.level = map.get(&on.id).map(|&id| curva_document::levels::OnLevel {
+                id,
+                reaches_above: on.reaches_above,
+            });
+            if opo.level.is_none() {
+                left_off += 1;
+            }
+        }
+    }
+    left_off
 }
