@@ -89,18 +89,9 @@ impl Curva {
             let Some(id) = self.doc.saved_view(&name).map(|saved| saved.id) else {
                 continue;
             };
-            let corners = cut_rectangle(&self.doc, elevation + offset);
-            let Ok(rectangle) = Curve::polyline(corners.into_iter().rev().collect(), true) else {
+            if add_plan_cut(&mut self.doc, id, elevation + offset).is_none() {
                 continue;
-            };
-            let frame = self.doc.add(rectangle);
-            self.doc.add_clipping_plane(ClippingPlane {
-                frame,
-                flipped: false,
-                views: vec![ClipView::View(id)],
-                section: SectionFill::default(),
-                hatch: None,
-            });
+            }
             first.get_or_insert(name);
         }
         self.doc.record_change(before);
@@ -108,6 +99,23 @@ impl Curva {
             self.restore_view(&name);
         }
     }
+}
+
+/// Adds a plan cut for `view` at `height`: a rectangle round the model at that height, and the clipping plane
+/// through it that keeps what lies below and cuts away what lies above. Returns the rectangle, or None if the
+/// corners do not make one.
+pub(crate) fn add_plan_cut(doc: &mut Document, view: u64, height: f64) -> Option<u64> {
+    let corners: Vec<Point> = cut_rectangle(doc, height).into_iter().rev().collect();
+    let rectangle = Curve::polyline(corners, true).ok()?;
+    let frame = doc.add(rectangle);
+    doc.add_clipping_plane(ClippingPlane {
+        frame,
+        flipped: false,
+        views: vec![ClipView::View(view)],
+        section: SectionFill::default(),
+        hatch: None,
+    });
+    Some(frame)
 }
 
 /// `base`, or `base 2`, `base 3` and so on, the first name no saved view has.
@@ -152,4 +160,32 @@ fn cut_rectangle(doc: &Document, height: f64) -> Vec<Point> {
         [x1, y1, height],
         [x0, y1, height],
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::add_plan_cut;
+    use curva_document::Document;
+    use curva_document::clipping::ClipView;
+    use curva_kernel::Body;
+
+    /// A plan cut at 1200 keeps a block below it and cuts away a block above it.
+    #[test]
+    fn a_plan_cut_keeps_what_is_below_its_height_and_cuts_away_what_is_above() {
+        let mut doc = Document::default();
+        doc.add_body(Body::cuboid([0.0; 3], [100.0, 100.0, 100.0]).unwrap());
+        doc.add_body(Body::cuboid([0.0, 0.0, 2000.0], [100.0, 100.0, 2100.0]).unwrap());
+        assert!(add_plan_cut(&mut doc, 7, 1200.0).is_some());
+        let cuts = doc.planes_cutting(ClipView::View(7));
+        assert_eq!(cuts.len(), 1);
+        let cut = cuts[0];
+        assert!(
+            !cut.cuts([50.0, 50.0, 50.0]),
+            "a point below the cut is kept"
+        );
+        assert!(
+            cut.cuts([50.0, 50.0, 2050.0]),
+            "a point above the cut is cut away"
+        );
+    }
 }
