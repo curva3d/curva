@@ -102,13 +102,29 @@ pub struct SheetFill {
     pub layer: String,
 }
 
+/// One family of parallel lines of a pattern, in the pattern's own millimetres (before its scale).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SheetPatternLine {
+    /// Their direction, in degrees counter-clockwise from the pattern's X.
+    pub angle_deg: f64,
+    /// A point the first line passes through.
+    pub origin_mm: [f64; 2],
+    /// How far each next line's dashes move along it.
+    pub shift_mm: f64,
+    /// How far apart the lines are, across them.
+    pub spacing_mm: f64,
+    /// Dash lengths: pen down when positive, a gap when negative; solid when empty.
+    pub dashes_mm: Vec<f64>,
+}
+
 /// How a fill is filled.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FillPattern {
     /// Solid, in the fill's colour.
     Solid,
-    /// A named line pattern, such as a hatch from a style, at `scale` times its own size and turned
-    /// `angle_deg` degrees counter-clockwise.
+    /// A named line pattern at `scale` times its own size and turned `angle_deg` degrees
+    /// counter-clockwise. Its line families go out with it, so the hatch draws the same in any
+    /// program; `lines` may be empty, which leaves only the name.
     Hatch {
         /// The pattern's name.
         name: String,
@@ -116,6 +132,8 @@ pub enum FillPattern {
         scale: f64,
         /// The pattern's angle, in degrees counter-clockwise.
         angle_deg: f64,
+        /// The pattern's line families.
+        lines: Vec<SheetPatternLine>,
     },
 }
 
@@ -351,16 +369,30 @@ fn fill_entity(
     fill: &SheetFill,
 ) -> Option<acadrust::entities::EntityType> {
     use acadrust::entities::Hatch as CadHatch;
-    use acadrust::entities::hatch::{BoundaryEdge, BoundaryPath, HatchPattern, PolylineEdge};
+    use acadrust::entities::hatch::{
+        BoundaryEdge, BoundaryPath, HatchPattern, HatchPatternLine, PolylineEdge,
+    };
     use acadrust::types::{Color, Vector2};
 
     let mut entity = if let FillPattern::Hatch {
         name,
         scale,
         angle_deg,
+        lines,
     } = &fill.pattern
     {
-        let mut hatch = CadHatch::with_pattern(HatchPattern::new(name.clone()));
+        // The pattern is written as its own line families, so any program draws it the same way
+        // without knowing the name; the name is kept beside them.
+        let mut pattern = HatchPattern::new(name.clone());
+        for line in lines {
+            pattern.add_line(HatchPatternLine {
+                angle: line.angle_deg.to_radians(),
+                base_point: Vector2::new(line.origin_mm[0], line.origin_mm[1]),
+                offset: Vector2::new(line.shift_mm, line.spacing_mm),
+                dash_lengths: line.dashes_mm.clone(),
+            });
+        }
+        let mut hatch = CadHatch::with_pattern(pattern);
         hatch.pattern_scale = *scale;
         hatch.pattern_angle = angle_deg.to_radians();
         hatch
@@ -468,6 +500,7 @@ mod tests {
                         name: "ANSI31".to_owned(),
                         scale: 2.0,
                         angle_deg: 30.0,
+                        lines: Vec::new(),
                     },
                     layer: "Hatch".to_owned(),
                 }),
@@ -507,6 +540,81 @@ mod tests {
             .iter()
             .filter_map(|h| cad.get_entity(*h).cloned())
             .collect()
+    }
+
+    /// A sheet with one patterned region: a square with one family of lines at 45 degrees, 3 mm
+    /// apart across, dashed.
+    fn one_hatch() -> Sheet {
+        Sheet {
+            name: "Plan".to_owned(),
+            width_mm: 297.0,
+            height_mm: 210.0,
+            marks: vec![SheetMark::Fill(SheetFill {
+                loops: vec![vec![[20.0, 20.0], [80.0, 20.0], [80.0, 60.0], [20.0, 60.0]]],
+                colour: [0, 0, 0],
+                pattern: FillPattern::Hatch {
+                    name: "Brick".to_owned(),
+                    scale: 2.0,
+                    angle_deg: 30.0,
+                    lines: vec![SheetPatternLine {
+                        angle_deg: 45.0,
+                        origin_mm: [0.0, 0.0],
+                        shift_mm: 0.0,
+                        spacing_mm: 3.0,
+                        dashes_mm: vec![4.0, -1.0],
+                    }],
+                },
+                layer: "Hatch".to_owned(),
+            })],
+        }
+    }
+
+    #[test]
+    fn a_patterned_region_is_one_hatch_with_its_own_lines_in_dxf_and_dwg() {
+        let sheet = one_hatch();
+        let files = [
+            (
+                write_dxf(std::slice::from_ref(&sheet)).unwrap(),
+                Format::Dxf,
+            ),
+            (
+                write_dwg(std::slice::from_ref(&sheet), DwgVersion::Acad2013).unwrap(),
+                Format::Dwg,
+            ),
+        ];
+        for (bytes, format) in files {
+            let hatches: Vec<_> = paper(&bytes, format, "Plan")
+                .into_iter()
+                .filter_map(|e| match e {
+                    EntityType::Hatch(h) => Some(h),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(hatches.len(), 1, "{format:?}: one HATCH per region");
+            let hatch = &hatches[0];
+            assert_eq!(hatch.pattern.name, "Brick", "{format:?}: the name is kept");
+            assert_eq!(hatch.pattern_scale, 2.0, "{format:?}: the scale is kept");
+            assert_eq!(
+                hatch.paths.len(),
+                1,
+                "{format:?}: one boundary for the region"
+            );
+            assert_eq!(
+                hatch.pattern.lines.len(),
+                1,
+                "{format:?}: its one family of lines"
+            );
+            let line = &hatch.pattern.lines[0];
+            assert!(
+                (line.angle - 45f64.to_radians()).abs() < 1e-9,
+                "{format:?}: angle"
+            );
+            assert!(
+                (line.offset.y - 3.0).abs() < 1e-9,
+                "{format:?}: 3 mm between lines, in pattern units"
+            );
+            assert_eq!(line.dash_lengths, vec![4.0, -1.0], "{format:?}: dashes");
+        }
     }
 
     #[test]

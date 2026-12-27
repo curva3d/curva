@@ -3,7 +3,8 @@
 //! goes on the layer of the object it was drawn from. Part A of the sheet-as-lines plan: lines keep
 //! their width and dashes, fills keep their loops, and the sheet's text objects are carried as
 //! editable text, and dimensions and other annotations as their lines, arrowheads and value text, with
-//! the outlines from the page left out. Hatches stay as the page draws them, as lines.
+//! the outlines from the page left out. A patterned hatch is one HATCH with its pattern's own lines;
+//! other hatches (solid, or with dots) stay as the page draws them.
 
 use curva_document::annotation::{Annotation, DimensionParts, LINE_SPACING, Text, TextAlign};
 use curva_document::drawing::{Colour, Mark, Page, PageArc};
@@ -11,8 +12,8 @@ use curva_document::fields::FieldContext;
 use curva_document::shape::annotation_parts;
 use curva_document::{Document, Shape, State};
 use curva_formats::sheet::{
-    FillPattern, Sheet, SheetArc, SheetCircle, SheetFill, SheetLine, SheetMark, SheetText,
-    TextAlign as SheetAlign,
+    FillPattern, Sheet, SheetArc, SheetCircle, SheetFill, SheetLine, SheetMark, SheetPatternLine,
+    SheetText, TextAlign as SheetAlign,
 };
 use curva_viewport::print::{PrintColour, layout_page};
 use std::collections::HashMap;
@@ -93,6 +94,12 @@ fn sheet_annotations(
                     .into_iter()
                     .map(SheetMark::Text)
                     .collect(),
+                // A patterned hatch is one HATCH; where it is not, the page's own lines stay.
+                Annotation::Hatch(hatch) => {
+                    vec![SheetMark::Fill(hatch_fill(
+                        state, hatch, mm, &layer, look.1,
+                    )?)]
+                }
                 _ => {
                     let parts = annotation_parts(annotation, state, Some(layout))?;
                     parts_marks(&parts, mm, &layer, look)
@@ -101,6 +108,57 @@ fn sheet_annotations(
             Some((object.id, marks))
         })
         .collect()
+}
+
+/// A hatch annotation with a line pattern, as one fill for the DXF HATCH: its loops in millimetres
+/// on the paper, and its pattern's line families at the hatch's scale and angle, in `colour`. `None`
+/// where the page keeps the hatch's own lines: a solid pattern (the page's fill is already right),
+/// a pattern with dots (which the page draws as points, not lines), or a name no pattern has.
+fn hatch_fill(
+    state: &State,
+    hatch: &curva_document::annotation::Hatch,
+    mm: f64,
+    layer: &str,
+    colour: [u8; 3],
+) -> Option<SheetFill> {
+    let pattern = state
+        .patterns()
+        .into_iter()
+        .find(|p| p.name.eq_ignore_ascii_case(&hatch.pattern))?;
+    if pattern.is_solid() || pattern.lines.iter().any(|line| line.dashes.contains(&0.0)) {
+        return None;
+    }
+    let loops: Vec<Vec<[f64; 2]>> = hatch
+        .loops
+        .iter()
+        .filter_map(|curve| curve.sample().ok())
+        .map(|points| points.into_iter().map(|p| paper(p, mm)).collect())
+        .collect();
+    if loops.is_empty() {
+        return None;
+    }
+    let lines = pattern
+        .lines
+        .iter()
+        .map(|line| SheetPatternLine {
+            angle_deg: line.angle,
+            origin_mm: line.origin,
+            shift_mm: line.shift,
+            spacing_mm: line.spacing,
+            dashes_mm: line.dashes.clone(),
+        })
+        .collect();
+    Some(SheetFill {
+        loops,
+        colour,
+        pattern: FillPattern::Hatch {
+            name: pattern.name,
+            scale: hatch.scale,
+            angle_deg: hatch.rotation.to_degrees(),
+            lines,
+        },
+        layer: layer.to_owned(),
+    })
 }
 
 /// The width and colour each object's page lines are drawn with, by the object they come from. A
@@ -551,6 +609,52 @@ mod tests {
                 "{unit:?}: a 4 m wall is 20 mm at 1:200 and 80 mm at 1:50, got {lengths:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_patterned_hatch_is_one_fill_with_its_lines_and_a_solid_one_stays_on_the_page() {
+        let mut doc = Document::default();
+        let paper = curva_document::layouts::paper_size("A4").unwrap();
+        let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+        doc.set_space(Some(sheet));
+        let square = Curve::polyline(
+            vec![
+                [20.0, 20.0, 0.0],
+                [80.0, 20.0, 0.0],
+                [80.0, 60.0, 0.0],
+                [20.0, 60.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap();
+        let hatch = |pattern: &str| curva_document::annotation::Hatch {
+            loops: vec![square.clone()],
+            pattern: pattern.to_owned(),
+            scale: 2.0,
+            rotation: 0.0,
+            base: [0.0, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+        };
+        let fill = hatch_fill(doc.state(), &hatch("ANSI31"), 1.0, "Hatch", [0, 0, 0])
+            .expect("a patterned hatch is one fill");
+        let FillPattern::Hatch {
+            name, scale, lines, ..
+        } = fill.pattern
+        else {
+            panic!("the fill keeps its pattern");
+        };
+        assert_eq!(name, "ANSI31");
+        assert_eq!(scale, 2.0);
+        assert!(
+            !lines.is_empty(),
+            "the pattern's line families go out with it"
+        );
+        assert_eq!(fill.loops.len(), 1, "one loop for the region");
+        assert!(
+            hatch_fill(doc.state(), &hatch("Solid"), 1.0, "Hatch", [0, 0, 0]).is_none(),
+            "a solid pattern stays with the page's fill"
+        );
     }
 
     #[test]
