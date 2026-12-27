@@ -115,6 +115,7 @@ impl Curva {
                 shown: Shown::One(PERSPECTIVE),
                 split: Split::HALVES,
                 active: PERSPECTIVE,
+                plans: Default::default(),
             })),
         };
         let sheet = wanted.and_then(|id| self.doc.layout(id).cloned());

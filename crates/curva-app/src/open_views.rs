@@ -13,6 +13,8 @@ pub(crate) struct ModelViews {
     pub(crate) shown: Shown,
     pub(crate) split: Split,
     pub(crate) active: usize,
+    /// The plan pages of this tab's viewports, so they travel with it and go when it closes.
+    pub(crate) plans: crate::plan_pages::PlanPages,
 }
 
 /// What a viewport is called: the saved view it shows, or the side it looks from.
@@ -223,6 +225,7 @@ impl Curva {
             shown: std::mem::replace(&mut self.shown, views.shown),
             split: std::mem::replace(&mut self.split, views.split),
             active: std::mem::replace(&mut self.active, views.active),
+            plans: crate::plan_pages::exchange(&self.plan_pages, views.plans),
         }
     }
 
@@ -282,6 +285,7 @@ impl Curva {
             shown,
             split: Split::HALVES,
             active,
+            plans: Default::default(),
         };
         self.open_views.add(Shows::Model(Some(Box::new(views))))
     }

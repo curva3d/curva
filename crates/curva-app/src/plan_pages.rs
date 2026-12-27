@@ -672,3 +672,36 @@ mod tests {
         assert!(drawn(window_high) > drawn(window_low));
     }
 }
+
+/// Puts a tab's plan pages in the window, giving back the window's. Pages travel with their tab,
+/// so a tab that is not showing never shows another view's page.
+pub(crate) fn exchange(window: &std::cell::RefCell<PlanPages>, tab: PlanPages) -> PlanPages {
+    window.replace(tab)
+}
+
+#[cfg(test)]
+mod tab_tests {
+    use super::*;
+
+    #[test]
+    fn switching_tabs_never_shows_another_tabs_page() {
+        let window = std::cell::RefCell::new(PlanPages::default());
+        window.borrow_mut().identity = Some(1);
+        // A tab opened fresh has no page, and the first tab's pages go away with it.
+        let first = exchange(&window, PlanPages::default());
+        assert_eq!(
+            first.identity,
+            Some(1),
+            "the first tab takes its pages away"
+        );
+        assert_eq!(
+            window.borrow().identity,
+            None,
+            "a new tab shows no other tab's page"
+        );
+        // Showing the first tab again brings its pages back.
+        let fresh = exchange(&window, first);
+        assert_eq!(window.borrow().identity, Some(1));
+        assert_eq!(fresh.identity, None);
+    }
+}
