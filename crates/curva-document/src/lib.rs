@@ -53,16 +53,23 @@ pub mod clipping;
 pub mod cutting;
 pub mod drawing;
 pub mod fields;
+pub mod floor_area;
+pub mod follows_walls;
 pub mod formats;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
 pub mod levels;
 pub mod measure;
+mod outline_join;
+pub mod rooms;
+pub mod wall_faces;
 pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+pub use opening_flip::OpeningSide;
+mod opening_flip;
 mod opo_fit;
 mod organise;
 pub mod plan;
@@ -96,8 +103,10 @@ pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
 mod copying;
 mod groups;
+mod guarded;
 mod linetype;
 mod object;
+mod opening_transform;
 mod snapshot;
 mod state;
 pub use groups::numbered_group_name;
@@ -152,6 +161,9 @@ struct Step {
 /// An open model.
 #[derive(Debug, Default)]
 pub struct Document {
+    /// How many objects the change path left alone, because they are hidden or locked, since the
+    /// command began. The command runner reads and clears it.
+    left_out: usize,
     /// The objects that could not be read when the file was opened, each named (kind, layer,
     /// id, and the reason). The first save asks before writing the model again.
     skipped_on_open: Vec<String>,
@@ -199,6 +211,9 @@ pub struct Document {
     remembered_text: std::collections::BTreeMap<String, String>,
     /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
     last_changed: Vec<u64>,
+    /// The openings the last transform left where they were, as their new place is not along their
+    /// wall (see `opening_transform`).
+    openings_stayed: usize,
     /// The selection before it was last replaced, for `SelPrev`. Not saved.
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
@@ -369,6 +384,9 @@ impl Document {
 
     /// Replaces an object's curve, keeping its id and layer.
     pub fn replace(&mut self, id: u64, curve: Curve) {
+        if self.count_left(&[id]).is_empty() {
+            return;
+        }
         if let Some(object) = self.state.object_mut(id) {
             let object = std::sync::Arc::make_mut(object);
             object.shape = Shape::Curve(curve);
@@ -530,46 +548,6 @@ impl Document {
         }
     }
 
-    /// Removes objects by id.
-    pub fn remove(&mut self, ids: &[u64]) {
-        let ids = id_set(ids);
-        self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
-        self.state
-            .objects
-            .retain(|object| !ids.contains(&object.id));
-        self.selection.retain(|id| !ids.contains(id));
-    }
-
-    /// Moves objects by a vector.
-    pub fn translate(&mut self, ids: &[u64], by: Point) {
-        let ids = id_set(ids);
-        for object in &mut self.state.objects {
-            if ids.contains(&object.id) {
-                let object = std::sync::Arc::make_mut(object);
-                object.shape = object.shape.translated(by);
-                object.recipe = None;
-            }
-        }
-    }
-
-    /// Turns, mirrors or resizes objects.
-    pub fn transform(&mut self, ids: &[u64], change: &Similarity) {
-        let ids = id_set(ids);
-        for object in &mut self.state.objects {
-            if ids.contains(&object.id) {
-                let object = std::sync::Arc::make_mut(object);
-                object.shape = object.shape.mapped(change);
-                object.recipe = None;
-            }
-        }
-    }
-
-    /// The selected ids, in order.
-    #[must_use]
-    pub fn selection(&self) -> Vec<u64> {
-        self.selection.iter().copied().collect()
-    }
-
     /// Replaces the selection, ignoring ids that do not exist.
     pub fn select(&mut self, ids: &[u64]) {
         let old = std::mem::take(&mut self.selection);
@@ -582,6 +560,18 @@ impl Document {
         if !old.is_empty() && old != self.selection {
             self.previous_selection = old.into_iter().collect();
         }
+    }
+
+    /// How many doors and windows the last transform left where they were.
+    #[must_use]
+    pub fn openings_stayed(&self) -> usize {
+        self.openings_stayed
+    }
+
+    /// How many doors and windows the last transform left where they were, and forgets it, so
+    /// that a later command does not repeat the count.
+    pub fn take_openings_stayed(&mut self) -> usize {
+        std::mem::take(&mut self.openings_stayed)
     }
 
     /// The objects the last recorded change made or altered that still exist.
@@ -789,12 +779,99 @@ impl Document {
 /// cores the opening does not need.
 pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// A wall that reaches the storey above keeps its height, which its storeys give: a change moves
+/// its path only. Any other shape is as `mapped` left it.
+pub fn keep_storey_height(before: &Shape, mapped: Shape) -> Shape {
+    match (before, mapped) {
+        (Shape::Opo(old), Shape::Opo(mut new))
+            if old.level.is_some_and(|level| level.reaches_above) =>
+        {
+            if let Some(height) = old.values.get("unconnected_height") {
+                new.values
+                    .insert("unconnected_height".to_owned(), height.clone());
+            }
+            Shape::Opo(new)
+        }
+        (_, mapped) => mapped,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn line(x: f64) -> Curve {
         Curve::line([0.0; 3], [x, 0.0, 0.0]).unwrap()
+    }
+
+    /// Undo brings back a locked and a hidden object exactly as they were, after a user's edit
+    /// that left them alone.
+    #[test]
+    fn undo_restores_hidden_and_locked_objects_as_they_were() {
+        let mut doc = Document::default();
+        let hidden = doc.add(line(1.0));
+        std::sync::Arc::make_mut(doc.state.object_mut(hidden).unwrap()).hidden = true;
+        let before = doc.state().clone();
+        doc.translate(&[hidden], [0.0, 5.0, 0.0]);
+        doc.record_change(before.clone());
+        assert!(doc.undo());
+        assert_eq!(doc.state(), &before);
+    }
+
+    /// A unit change that resizes the model resizes a hidden and a locked object too: it is the
+    /// document's own change, not an edit.
+    #[test]
+    fn a_unit_change_resizes_hidden_and_locked_objects() {
+        let mut doc = Document::default();
+        let hidden = doc.add(line(1.0));
+        std::sync::Arc::make_mut(doc.state.object_mut(hidden).unwrap()).hidden = true;
+        let layer = doc.add_layer("Locked".to_owned());
+        let locked = doc.add(line(2.0));
+        std::sync::Arc::make_mut(doc.state.object_mut(locked).unwrap()).layer = layer;
+        doc.set_layer_locked(layer, true);
+        doc.set_unit(Unit::Metres, true);
+        for id in [hidden, locked] {
+            let end = doc
+                .state()
+                .objects
+                .iter()
+                .find(|object| object.id == id)
+                .unwrap()
+                .curve()
+                .unwrap()
+                .sample()
+                .unwrap()[1];
+            assert!(end[0] != 1.0 && end[0] != 2.0, "{end:?}");
+        }
+    }
+
+    /// A hidden and a locked object: a user's move leaves both where they are, while a change the
+    /// document makes itself (a level moving, a unit change) reaches both.
+    #[test]
+    fn locked_and_hidden_objects_stay_for_an_edit_but_not_for_the_document() {
+        let mut doc = Document::default();
+        let hidden = doc.add(line(1.0));
+        let locked = doc.add(line(2.0));
+        let shown = doc.add(line(3.0));
+        std::sync::Arc::make_mut(doc.state.object_mut(hidden).unwrap()).hidden = true;
+        let layer = doc.add_layer("Locked".to_owned());
+        std::sync::Arc::make_mut(doc.state.object_mut(locked).unwrap()).layer = layer;
+        doc.set_layer_locked(layer, true);
+        let ids = [hidden, locked, shown];
+        doc.translate(&ids, [0.0, 5.0, 0.0]);
+        assert_eq!(doc.movable_of(&ids), vec![shown]);
+        doc.translate_all(&ids, [0.0, 5.0, 0.0]);
+        let moved = doc
+            .state()
+            .objects
+            .iter()
+            .find(|object| object.id == hidden)
+            .unwrap()
+            .curve()
+            .unwrap()
+            .sample()
+            .unwrap();
+        assert!((moved[0][1] - 5.0).abs() < 1e-9, "{moved:?}");
     }
 
     #[test]

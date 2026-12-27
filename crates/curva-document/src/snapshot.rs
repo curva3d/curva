@@ -60,6 +60,7 @@ impl Snapshot {
     #[must_use]
     pub fn document(&self) -> Document {
         Document {
+            left_out: 0,
             state: self.state.clone(),
             remembered: self.remembered.clone(),
             remembered_text: self.remembered_text.clone(),

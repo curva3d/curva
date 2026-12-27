@@ -722,6 +722,9 @@ fn notes_come_back_with_their_words_height_alignment_and_place() {
     let mut state = State::default();
     let (s, c) = 0.5_f64.sin_cos();
     let note = |words: &str, height: f64, align: TextAlign, origin: [f64; 3]| Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: words.to_owned(),
         origin,
         x: [c, s, 0.0],
@@ -1197,6 +1200,9 @@ fn scale_bars_and_tables_go_out_as_their_plain_drawing() {
     use curva_document::sheet::{ScaleBar, Table, TableKind};
     let mut state = State::default();
     let place = Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: String::new(),
         origin: [250.0, 100.0, 0.0],
         x: [1.0, 0.0, 0.0],
@@ -1305,6 +1311,9 @@ fn fields_rhino_works_out_stay_fields_and_their_text_comes_along() {
         .insert("Client".to_owned(), "City of Porto".to_owned());
     state.notes = "Issued for planning\nSecond line".to_owned();
     let note = Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: "%<DocumentText(\"Project\")>% / %<PageName()>% / %<Notes()>%".to_owned(),
         origin: [0.0; 3],
         x: [1.0, 0.0, 0.0],
@@ -1349,6 +1358,9 @@ fn layout_user_text_and_its_fields_come_back() {
     }
     state.next_layout = 2;
     let note = |content: &str| Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: content.to_owned(),
         origin: [10.0, 10.0, 0.0],
         x: [1.0, 0.0, 0.0],
@@ -1415,6 +1427,9 @@ fn fields_measuring_an_object_go_out_naming_it_as_rhino_does_and_come_back() {
     );
     square.name = "Room".to_owned();
     let note = Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: "Edge %<CurveLength(\"3\")>% m, twice %<CurveLength(\"3\")*2>%".to_owned(),
         origin: [30.0, 0.0, 0.0],
         x: [1.0, 0.0, 0.0],
@@ -1499,6 +1514,9 @@ fn fields_only_curva_can_work_out_go_out_worked_out() {
     wall.name = "North wall".to_owned();
     state.objects.push(wall.into());
     let note = Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         // An object named by Curva's number, which Rhino cannot follow, beside Rhino's own field.
         content: "%<ObjectName(\"0\")>% / %<PageName()>%".to_owned(),
         origin: [0.0; 3],
@@ -1644,6 +1662,9 @@ fn annotation_styles_go_out_and_come_back_with_their_looks() {
         text_offset: None,
     };
     let note = |height: f64, align| Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: "Kitchen".to_owned(),
         origin: [0.0, 2000.0, 0.0],
         x: [1.0, 0.0, 0.0],
