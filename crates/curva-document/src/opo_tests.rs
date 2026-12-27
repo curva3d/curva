@@ -165,12 +165,17 @@ fn a_door_round_the_corner_of_a_wall_faces_along_its_leg() {
 }
 
 #[test]
-fn doors_alike_share_one_built_copy_flipped_or_not() {
+fn doors_alike_share_one_built_copy_when_their_flips_match() {
     let (mut doc, wall, door) = wall_with_door();
     let mut flipped = Host::new(wall, 4000.0);
     flipped.hinge_flipped = true;
     flipped.swing_flipped = true;
     let other = doc.add_opo(OpoObject::new(DOOR).hosted(flipped));
+    let alike = doc.add_opo(OpoObject::new(DOOR).hosted(Host::new(wall, 5000.0)));
+    let mut flipped_alike = Host::new(wall, 6000.0);
+    flipped_alike.hinge_flipped = true;
+    flipped_alike.swing_flipped = true;
+    let flipped_alike = doc.add_opo(OpoObject::new(DOOR).hosted(flipped_alike));
     let wide = doc.add_opo(
         OpoObject::new(DOOR)
             .with_value("width", json!(1200.0))
@@ -178,21 +183,24 @@ fn doors_alike_share_one_built_copy_flipped_or_not() {
     );
     doc.refresh_history();
     let copy = |id| doc.opo_object(id).unwrap().built.unwrap();
-    assert_eq!(copy(door), copy(other));
+    // Doors alike share a copy; the builder keeps flipped and unflipped doors apart in its key
+    // (architecture's builder tests), so the copies here are those the builder gives.
+    assert_eq!(copy(door), copy(alike));
+    assert_eq!(copy(other), copy(flipped_alike));
     assert_ne!(copy(door), copy(wide));
-    // The flipped one is mirrored about its own middle, both ways.
+    // The placement is the door's frame along the wall, as it was before flips: the flips are not
+    // in it.
     let m = doc.opo_object(other).unwrap().placement;
-    assert_eq!(
-        (m[0][0], m[1][1], origin_of(&m)),
-        (-1.0, -1.0, [4000.0, 0.0, 0.0])
-    );
-    // Three copies: the wall's and two doors'.
+    assert_eq!((m[0][0], m[1][1]), (1.0, 1.0));
+    assert_eq!(origin_of(&m), [4000.0, 0.0, 0.0]);
+    // Three copies: the wall's, and one each for the unflipped and the wide door (the flipped ones
+    // share the stub's copy here).
     assert_eq!(
         doc.definitions().iter().filter(|d| d.opo.is_some()).count(),
         3
     );
-    // The wall was rebuilt with all three openings.
-    assert_eq!(openings(&doc, wall).len(), 3);
+    // The wall was rebuilt with all five openings.
+    assert_eq!(openings(&doc, wall).len(), 5);
 }
 
 #[test]
