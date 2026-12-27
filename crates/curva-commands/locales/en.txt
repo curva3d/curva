@@ -1387,6 +1387,7 @@ ui.detail.display = Display
 ui.detail.locked = Locked
 ui.detail.locked_moved = This detail is locked, so its view stays put. Untick Locked in Properties to move it.
 ui.layer.in_detail = Detail
+ui.neighbours.past_end = The opening cannot move any further along the wall.
 prompt.clippingplane.corner = First corner of the clipping plane
 prompt.sectionstyle.objects = Select solids or clipping planes to set the section style of, then press Enter
 prompt.sectionstyle.apply = Press Enter to set the section style

@@ -124,14 +124,17 @@ fn a_locked_detail_refuses_a_change_of_view_and_takes_a_change_of_display() {
     run(&mut doc, &["Detail", "Lock", ""]);
     let sheet = doc.space().expect("a sheet is open");
     let before = doc.details_on(sheet).remove(0).0;
-    doc.change_detail(frame, |d| d.distance += 25.0);
-    doc.change_detail(frame, |d| d.target[0] += 10.0);
+    assert!(!doc.change_detail(frame, |d| d.distance += 25.0), "refused");
+    assert!(
+        !doc.change_detail(frame, |d| d.target[0] += 10.0),
+        "refused"
+    );
     assert_eq!(
         doc.details_on(sheet).remove(0).0,
         before,
         "the view did not change"
     );
-    doc.change_detail(frame, |d| d.display = "Shaded".to_owned());
+    assert!(doc.change_detail(frame, |d| d.display = "Shaded".to_owned()));
     assert_eq!(doc.details_on(sheet).remove(0).0.display, "Shaded");
 }
 

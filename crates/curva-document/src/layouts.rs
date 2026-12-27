@@ -537,24 +537,27 @@ impl Document {
     }
 
     /// Changes the detail framed by `frame`.
-    pub fn change_detail(&mut self, frame: u64, change: impl FnOnce(&mut Detail)) {
+    /// Changes the detail framed by `frame`. A locked detail keeps its view (projection, target,
+    /// distance, scale and look), so a change to any of them is refused whole and this returns
+    /// false; its display style and lock still change. False too when no detail has the frame.
+    pub fn change_detail(&mut self, frame: u64, change: impl FnOnce(&mut Detail)) -> bool {
         for layout in &mut self.state.layouts {
             if let Some(detail) = layout.details.iter_mut().find(|d| d.frame == frame) {
                 let mut next = detail.clone();
                 change(&mut next);
-                // A locked detail keeps its view: projection, target, distance, scale and look. Its
-                // display style and its lock still change. A change of view is refused whole.
                 let same_view = next.projection == detail.projection
                     && next.target == detail.target
                     && next.distance == detail.distance
                     && next.scale == detail.scale
                     && next.look == detail.look;
-                if !detail.locked || same_view {
-                    *detail = next;
+                if detail.locked && !same_view {
+                    return false;
                 }
-                return;
+                *detail = next;
+                return true;
             }
         }
+        false
     }
 
     /// Sets the size of the detail framed by `frame` on the sheet to `width` by `height`, keeping its low corner. Its
