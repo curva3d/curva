@@ -235,8 +235,10 @@ fn plain_wall_at(doc: &mut Document, start: f64) -> u64 {
     doc.set_unit(curva_document::Unit::Millimetres, false);
     let from = format!("{},0", start);
     let to = format!("{},0", start + 8000.0);
-    run(doc, &["wall", "height", "3000", &from, &to, ""]);
-    prepare_walls(doc);
+    run(
+        doc,
+        &["wall", "Thickness", "300", "height", "3000", &from, &to, ""],
+    );
     walls_of(doc)[0]
 }
 

@@ -142,6 +142,12 @@ impl Curva {
                     name: self.text.render(&Message::new(curve_kind(curve))),
                     role: say("ui.properties.input_kept"),
                 },
+                // A kept solid is part of the object that keeps it; it is not a separate input.
+                LoftInput::Solid { .. } => Linked {
+                    object: None,
+                    name: self.text.render(&Message::new("ui.properties.input_solid")),
+                    role: say("ui.properties.input_kept"),
+                },
             }
         };
         inputs.iter().enumerate().map(row).collect()

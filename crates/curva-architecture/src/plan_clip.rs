@@ -34,10 +34,10 @@ fn loops_of(region: &MultiPolygon<f64>, z: f64) -> Vec<Curve> {
     for polygon in &region.0 {
         for ring in std::iter::once(polygon.exterior()).chain(polygon.interiors()) {
             let points: Vec<Point> = ring.0.iter().map(|c| [c.x, c.y, z]).collect();
-            if points.len() >= 4 {
-                if let Ok(curve) = Curve::polyline(points, true) {
-                    loops.push(curve);
-                }
+            if points.len() >= 4
+                && let Ok(curve) = Curve::polyline(points, true)
+            {
+                loops.push(curve);
             }
         }
     }

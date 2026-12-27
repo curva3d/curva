@@ -5,8 +5,8 @@
 use crate::Message;
 use crate::commands::bodies_of;
 use crate::commands::nurbs::solids::boolean_union::{DELETE_INPUT, failed};
-use curva_architecture::solids::{cut_in_turn, cut_through_grid, cutter_groups};
 use crate::recipe::{Background, Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
+use curva_architecture::solids::{cut_in_turn, cut_through_grid, cutter_groups};
 use curva_document::Shape;
 
 const DELETE_CUTTERS: &str = "DeleteCutters";

@@ -1615,7 +1615,10 @@ mod solid_memory_tests {
         let original = doc.add_shape_with_memory(Shape::Body(cube(0.0)), None, Some(with_a_cut()));
         let copy = doc.copy(&[original], [10.0, 0.0, 0.0])[0];
         assert_eq!(doc.recipe_of(original), Some(with_a_cut()));
-        assert_eq!(doc.recipe_of(copy), Some(with_a_solid_at(cube(1.0).translated([10.0, 0.0, 0.0]))));
+        assert_eq!(
+            doc.recipe_of(copy),
+            Some(with_a_solid_at(cube(1.0).translated([10.0, 0.0, 0.0])))
+        );
     }
 
     #[test]
@@ -1623,7 +1626,10 @@ mod solid_memory_tests {
         let mut doc = Document::default();
         let id = doc.add_shape_with_memory(Shape::Body(cube(0.0)), None, Some(with_a_cut()));
         doc.translate(&[id], [5.0, 0.0, 0.0]);
-        assert_eq!(doc.recipe_of(id), Some(with_a_solid_at(cube(1.0).translated([5.0, 0.0, 0.0]))));
+        assert_eq!(
+            doc.recipe_of(id),
+            Some(with_a_solid_at(cube(1.0).translated([5.0, 0.0, 0.0])))
+        );
     }
 
     #[test]
@@ -1637,7 +1643,10 @@ mod solid_memory_tests {
             panic!("a solid");
         };
         let (lo, hi) = body.bounds().unwrap();
-        assert!((lo[0] + 3.0).abs() < 1e-9 && (hi[0] + 1.0).abs() < 1e-9, "{lo:?} {hi:?}");
+        assert!(
+            (lo[0] + 3.0).abs() < 1e-9 && (hi[0] + 1.0).abs() < 1e-9,
+            "{lo:?} {hi:?}"
+        );
     }
 
     #[test]

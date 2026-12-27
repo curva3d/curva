@@ -444,6 +444,7 @@ ui.properties.input_start = start
 ui.properties.input_end = end
 ui.properties.input_rail = rail
 ui.properties.input_kept = kept copy
+ui.properties.input_solid = solid kept by the object
 ui.maker.loft = Loft
 ui.maker.mirror = Mirror
 ui.maker.offset = Offset

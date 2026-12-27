@@ -230,9 +230,9 @@ pub fn added_off_path(
         [f64::MIN, f64::MIN, f64::MAX],
     );
     for p in path {
-        for k in 0..2 {
-            reach.0[k] = reach.0[k].min(p[k] - half);
-            reach.1[k] = reach.1[k].max(p[k] + half);
+        for (k, &coord) in p.iter().take(2).enumerate() {
+            reach.0[k] = reach.0[k].min(coord - half);
+            reach.1[k] = reach.1[k].max(coord + half);
         }
     }
     record

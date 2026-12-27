@@ -303,10 +303,10 @@ pub(crate) fn add(
     built: &mut Built,
 ) -> Result<(), WallError> {
     for ((object, p), door) in scene.objects.iter().zip(placed).zip(doors) {
-        if let Some(void) = &object.void {
-            if let Some(opening) = opening_of(void, &mut built.report)? {
-                built.openings.push(opening);
-            }
+        if let Some(void) = &object.void
+            && let Some(opening) = opening_of(void, &mut built.report)?
+        {
+            built.openings.push(opening);
         }
         // The door's own frame: origin at the middle of its opening on the wall's centre line
         // (halfway between the wall's faces), x along the wall, y to the wall's left. Not the

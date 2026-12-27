@@ -1421,7 +1421,7 @@ fn an_added_solid_does_not_fill_a_door_opening() {
 /// The signed volume of every triangulated face set in an IFC file (mm³, the file's own unit), read
 /// back from the text.
 fn ifc_face_volume(bytes: &[u8]) -> f64 {
-    use crate::read::Value;
+    use curva_ifc::read::Value;
     let text = String::from_utf8(bytes.to_vec()).expect("STEP text");
     let file = curva_ifc::read::read(&text).expect("reads back");
     let by_id: std::collections::HashMap<u32, &curva_ifc::read::Entity> =
@@ -1506,7 +1506,7 @@ fn a_kept_solid_no_longer_touching_a_moved_path_is_counted_and_one_back_on_it_is
     let short = vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]];
     assert_eq!(crate::solids::added_off_path(&doc, wall, &short, 1.0), 1);
     // The house's own path, 0 to 5000 mm: the block touches it.
-    assert_eq!(crate::solids::added_off_path(&doc, wall, ALONG_X, 1.0), 0);
+    assert_eq!(crate::solids::added_off_path(&doc, wall, &ALONG_X, 1.0), 0);
 }
 
 #[test]
