@@ -90,3 +90,8 @@ pub(crate) fn error(text: impl Into<String>) -> egui::RichText {
 pub(crate) fn numbers(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text).monospace()
 }
+
+/// The font of a dimension's numbers, in the kit's dimension size.
+pub(crate) fn dimension_font() -> egui::FontId {
+    egui::FontId::proportional(super::DIMENSION_FONT)
+}
