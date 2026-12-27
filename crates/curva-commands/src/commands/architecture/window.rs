@@ -62,14 +62,15 @@ impl Recipe for Window {
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE];
+        let offered = &[WIDTH, HEIGHT, SILL, FLIP, PANELS, OPENS, HINGE, SHAPE];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let size = size(cx);
         let Some(host) = host(cx, &size) else {
-            return if cx.previewing || cx.values.is_empty() {
+            // Enter with nothing, or a pick far from any wall, says why; only a preview stays silent.
+            return if cx.previewing {
                 Ok(Made::default())
             } else {
                 Err(Message::new("error.door.no_wall"))
