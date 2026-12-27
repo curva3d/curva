@@ -37,6 +37,8 @@ pub(crate) struct Frames {
     pub(crate) arrow_drag: Option<crate::wall_arrows::ArrowDrag>,
     /// A wall's height grip being dragged, if any.
     pub(crate) height_drag: Option<crate::wall_handles::HeightDrag>,
+    /// A guide's bottom or top elevation grip being dragged, if any.
+    pub(crate) guide_elevation_drag: Option<crate::guide_elevation::GuideElevationDrag>,
     /// A size line of the selected object being typed in the view, if any.
     pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
     pub(crate) side_edit: Option<crate::side_dimensions::SideEdit>,
