@@ -52,6 +52,8 @@ fn context_of<'a, R: Recipe>(
         cursor,
         set_aside,
         flipped,
+        frozen: &[],
+        reading: None,
         default_number: R::default_number,
     }
 }
@@ -86,11 +88,13 @@ pub struct RecipeCommand<R: Recipe> {
     chose: Arc<AtomicBool>,
     /// The options for this run only flipped so far ([`OptionKind::ThisRun`]).
     flipped: Vec<&'static str>,
+    /// The options as they stood when each closed object's answer came (see `Recipe::closes_object`).
+    frozen: Vec<(usize, super::Frozen)>,
 }
 
 impl<R: Recipe> RecipeCommand<R> {
     fn context<'a>(&'a self, doc: &'a Document, values: &'a [Value]) -> Context<'a> {
-        context_of::<R>(
+        let mut cx = context_of::<R>(
             doc,
             values,
             self.mode,
@@ -98,7 +102,9 @@ impl<R: Recipe> RecipeCommand<R> {
             self.cursor,
             self.set_aside.as_deref().unwrap_or_default(),
             &self.flipped,
-        )
+        );
+        cx.frozen = &self.frozen;
+        cx
     }
 
     fn steps(&self, doc: &Document) -> Vec<StepDef> {
