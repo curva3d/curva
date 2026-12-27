@@ -14,6 +14,7 @@ use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::railings::{
     self, Infill, PATH, RAILING_TYPE, RailingSettings, Values, post_size_mm,
 };
+use curva_architecture::stairs;
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::on_slab::{self, Gone, OnSlab, Side};
@@ -22,6 +23,7 @@ use curva_kernel::{Curve, Point};
 
 const FROM_CURVES: &str = "FromCurves";
 const ON_OBJECT: &str = "OnObject";
+const RE_SIDE: &str = "ReSide";
 const INSET: &str = "Inset";
 const START: &str = "prompt.railing.start";
 const NEXT: &str = "prompt.railing.next";
@@ -115,6 +117,7 @@ impl Recipe for Railing {
         OptionDef::name(TOP_RAIL, "Auto"),
         OptionDef::mode(FROM_CURVES),
         OptionDef::mode(ON_OBJECT),
+        OptionDef::mode(RE_SIDE),
         OptionDef::distance(INSET, 50.0, false),
         OptionDef::undo(),
     ];
@@ -138,6 +141,10 @@ impl Recipe for Railing {
         if cx.mode == Some(ON_OBJECT) {
             settings.push(INSET);
             return on_object_steps(cx, &settings);
+        }
+        if cx.mode == Some(RE_SIDE) {
+            settings.push(INSET);
+            return side_steps(cx.values, &settings);
         }
         if cx.mode == Some(FROM_CURVES) {
             settings.push(DELETE_INPUT);
@@ -202,6 +209,9 @@ impl Recipe for Railing {
         if cx.mode == Some(ON_OBJECT) {
             return on_object(cx);
         }
+        if cx.mode == Some(RE_SIDE) {
+            return re_side(cx);
+        }
         if cx.mode == Some(FROM_CURVES) {
             let mut used = Vec::new();
             let paths = curve_paths(cx, &mut used)?;
@@ -234,16 +244,20 @@ fn railing_run(curve: &Curve) -> Option<Vec<Point>> {
 /// The steps of a railing on a slab's sides: the slab, then the sides picked, each a point near it,
 /// and an Enter that ends them. An Enter straight after the slab takes the whole outline.
 fn on_object_steps(cx: &Context<'_>, settings: &[&'static str]) -> Vec<StepDef> {
-    let values = cx.values;
-    let mut steps = vec![StepDef::objects("prompt.railing.slab").slabs().one()];
-    if values.is_empty() {
-        return steps;
+    let mut steps = vec![StepDef::objects("prompt.railing.slab").hosts().one()];
+    if !cx.values.is_empty() {
+        steps.extend(side_steps(&cx.values[1..], settings));
     }
-    let ended = values.iter().any(|v| *v == Value::Empty);
-    for _ in 1..values.len() {
-        steps.push(StepDef::point("prompt.railing.side").optional());
-    }
-    if !ended {
+    steps
+}
+
+/// The steps picking sides: a point for each side so far, and one more while no Enter has ended them.
+fn side_steps(values: &[Value], settings: &[&'static str]) -> Vec<StepDef> {
+    let mut steps: Vec<StepDef> = values
+        .iter()
+        .map(|_| StepDef::point("prompt.railing.side").optional())
+        .collect();
+    if !values.iter().any(|v| *v == Value::Empty) {
         steps.push(
             StepDef::point("prompt.railing.side")
                 .optional()
@@ -313,6 +327,68 @@ fn runs_of_sides(rings: &[Vec<Point>], sides: &[Side]) -> Vec<Vec<Side>> {
     out
 }
 
+/// The railing switch a picked point of a stair means: a spiral's inner or outer side, by its
+/// distance from the centre; a straight stair's left or right; a turning stair's inner side (the
+/// side of its turn) or outer side. The side is the nearest piece of the stair's path.
+fn switch_of(stair: &OpoObject, pick: Point) -> &'static str {
+    let path = stair
+        .inputs
+        .get(stairs::PATH)
+        .map_or(&[][..], Vec::as_slice);
+    let dist = |a: Point, b: Point| (a[0] - b[0]).hypot(a[1] - b[1]);
+    if stair.opo_type == stairs::SPIRAL && path.len() >= 2 {
+        let (centre, start) = (path[0], path[1]);
+        return if dist(pick, centre) < dist(start, centre) / 2.0 {
+            "railing_inner"
+        } else {
+            "railing_outer"
+        };
+    }
+    let Some(piece) = path.windows(2).min_by(|a, b| {
+        distance_to_segment(pick, a[0], a[1]).total_cmp(&distance_to_segment(pick, b[0], b[1]))
+    }) else {
+        return "railing_left";
+    };
+    let (dx, dy) = (piece[1][0] - piece[0][0], piece[1][1] - piece[0][1]);
+    let left = dx * (pick[1] - piece[0][1]) - dy * (pick[0] - piece[0][0]) > 0.0;
+    let turn = stair.values.get("turn").and_then(|v| v.as_str());
+    match turn {
+        Some(turn) if left == (turn == "left") => "railing_inner",
+        Some(_) => "railing_outer",
+        None if left => "railing_left",
+        None => "railing_right",
+    }
+}
+
+/// A stair has its own railings, on its sides: the side picked is switched on.
+fn on_stair(cx: &Context<'_>, id: u64) -> Result<Made, Message> {
+    let Some(stair) = cx.doc.opo_object(id) else {
+        return Ok(Made::default());
+    };
+    if stair.inputs.get(stairs::PATH).is_none_or(|p| p.len() < 2) {
+        return Err(Message::new("error.railing.not_slab"));
+    }
+    let mut values = stair.values.clone();
+    let mut picked = false;
+    for pick in cx.values.iter().skip(1).filter_map(Value::point) {
+        values.insert(switch_of(stair, pick).to_owned(), true.into());
+        picked = true;
+    }
+    if !picked {
+        return Err(Message::new("error.railing.stair_side"));
+    }
+    if cx.previewing {
+        return Ok(Made::default());
+    }
+    let mut updated = stair.clone();
+    updated.values = values;
+    Ok(Made {
+        replace: vec![(id, Shape::Opo(updated))],
+        message: Some(Message::new("done.railing.stair")),
+        ..Made::default()
+    })
+}
+
 /// The railings of a slab's sides picked, each a run of them, following the slab.
 fn on_object(cx: &Context<'_>) -> Result<Made, Message> {
     let Some(Value::Objects(slabs)) = cx.values.first() else {
@@ -321,6 +397,13 @@ fn on_object(cx: &Context<'_>) -> Result<Made, Message> {
     let Some(&slab) = slabs.first() else {
         return Ok(Made::default());
     };
+    if cx
+        .doc
+        .opo_object(slab)
+        .is_some_and(|o| stairs::is_stair(&o.opo_type))
+    {
+        return on_stair(cx, slab);
+    }
     let rings = on_slab::rings(cx.doc, slab);
     if rings.is_empty() {
         return if cx.previewing {
@@ -393,7 +476,64 @@ fn values_of(cx: &Context<'_>, unit: f64) -> Values {
     values
 }
 
-/// The railings of `paths`, made with the options `cx` gives: for a path closed by an Enter, the
+/// The selected railing that lost its slab's side is put on new sides of its slab: the new railings
+/// take its settings, and it is removed.
+fn re_side(cx: &Context<'_>) -> Result<Made, Message> {
+    let Some(&old) = cx.doc.selection().first() else {
+        return Err(Message::new("error.railing.not_on_slab"));
+    };
+    let Some(on) = cx.doc.opo_object(old).and_then(|o| o.on_slab.clone()) else {
+        return Err(Message::new("error.railing.not_on_slab"));
+    };
+    let rings = on_slab::rings(cx.doc, on.slab);
+    if rings.is_empty() {
+        return Err(Message::new("error.railing.not_slab"));
+    }
+    let values = cx.values.iter().filter_map(Value::point);
+    let picks: Vec<Side> = values.filter_map(|p| nearest_side(&rings, p)).collect();
+    let sides: Vec<Side> = if picks.is_empty() {
+        (0..rings[0].len()).map(|edge| (0, edge)).collect()
+    } else {
+        picks
+    };
+    let unit = cx.doc.state().unit.millimetres();
+    let kept = cx
+        .doc
+        .opo_object(old)
+        .map(|o| o.values.clone())
+        .unwrap_or_default();
+    let level = cx.doc.opo_object(on.slab).and_then(|o| o.level);
+    let mut add = Vec::new();
+    for sides in runs_of_sides(&rings, &sides) {
+        let on = OnSlab {
+            slab: on.slab,
+            sides,
+            inset: cx.number(INSET),
+            base: cx.number(ELEVATION),
+            lost: false,
+        };
+        let path = on_slab::path_of(cx.doc, &on).map_err(|gone| match gone {
+            Gone::Slab | Gone::Side => Message::new("error.railing.not_slab"),
+            Gone::Collapsed => Message::new("error.offset_collapsed"),
+        })?;
+        if cx.previewing {
+            add.extend(preview(&path, &values_of(cx, unit), unit)?);
+            continue;
+        }
+        let mut railing = OpoObject::new(RAILING_TYPE).with_input(PATH, path);
+        railing.values.clone_from(&kept);
+        railing.level = level;
+        railing.on_slab = Some(on);
+        add.push(Shape::Opo(railing));
+    }
+    Ok(Made {
+        add,
+        remove: if cx.previewing { Vec::new() } else { vec![old] },
+        message: (!cx.previewing).then(|| Message::new("done.railing")),
+        ..Made::default()
+    })
+}
+
 /// options as they stood then.
 fn railings_of(cx: &Context<'_>, paths: Vec<Vec<Point>>, used: Vec<u64>) -> Result<Made, Message> {
     if paths.is_empty() {
@@ -930,5 +1070,92 @@ mod tests {
         assert!(doc.undo());
         let back = railings(&doc);
         assert_eq!(back[0].on_slab.as_ref().map(|o| o.slab), Some(slab));
+    }
+
+    #[test]
+    fn a_lost_railing_is_put_on_new_sides_by_reside_and_the_old_one_goes() {
+        let mut doc = Document::default();
+        let slab = slab_on(&mut doc, &RECT);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "railing");
+        processor.submit(&mut doc, "onobject");
+        doc.select(&[slab]);
+        processor.submit(&mut doc, "");
+        processor.submit(&mut doc, "0,1500");
+        processor.submit(&mut doc, "");
+        let triangle = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [2000.0, 3000.0, 0.0]];
+        doc.edit_opo(slab, |o| {
+            o.inputs
+                .insert(curva_document::opo::BOUNDARY.to_owned(), triangle.to_vec());
+        });
+        let lost = railings(&doc);
+        assert!(lost[0].on_slab.as_ref().is_some_and(|s| s.lost));
+        let old = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .find(|&id| {
+                doc.opo_object(id)
+                    .is_some_and(|o| o.opo_type == RAILING_TYPE)
+            })
+            .expect("the railing");
+        doc.select(&[old]);
+        processor.submit(&mut doc, "railing");
+        processor.submit(&mut doc, "reside");
+        processor.submit(&mut doc, "2000,0");
+        processor.submit(&mut doc, "");
+        let now = railings(&doc);
+        assert_eq!(now.len(), 1, "the old railing is replaced");
+        assert!(
+            now[0]
+                .on_slab
+                .as_ref()
+                .is_some_and(|s| !s.lost && s.slab == slab)
+        );
+    }
+
+    #[test]
+    fn a_picked_stair_side_switches_its_railing_on() {
+        let mut doc = Document::default();
+        run(&mut doc, &["stair", "0,0", "4000,0", ""]);
+        let stair = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .find(|&id| {
+                doc.opo_object(id)
+                    .is_some_and(|o| curva_architecture::stairs::is_stair(&o.opo_type))
+            })
+            .expect("a stair");
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "railing");
+        processor.submit(&mut doc, "onobject");
+        doc.select(&[stair]);
+        processor.submit(&mut doc, "");
+        // Left of a stair running along +x is +y.
+        processor.submit(&mut doc, "2000,800");
+        processor.submit(&mut doc, "");
+        let switched = doc.opo_object(stair).expect("the stair");
+        assert_eq!(switched.values["railing_left"], true);
+    }
+
+    #[test]
+    fn a_stair_side_is_its_left_or_right_railing_when_straight_and_inner_or_outer_when_it_turns() {
+        let path =
+            |a: Point, b: Point| OpoObject::new(stairs::STRAIGHT).with_input(PATH, vec![a, b]);
+        let straight = path([0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]);
+        assert_eq!(switch_of(&straight, [2000.0, 800.0, 0.0]), "railing_left");
+        assert_eq!(switch_of(&straight, [2000.0, -800.0, 0.0]), "railing_right");
+        let mut turning = path([0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]);
+        turning.opo_type = stairs::L_SHAPED.to_owned();
+        turning.values.insert("turn".to_owned(), "left".into());
+        assert_eq!(switch_of(&turning, [2000.0, 800.0, 0.0]), "railing_inner");
+        assert_eq!(switch_of(&turning, [2000.0, -800.0, 0.0]), "railing_outer");
+        let spiral = OpoObject::new(stairs::SPIRAL)
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [2000.0, 0.0, 0.0]]);
+        assert_eq!(switch_of(&spiral, [500.0, 0.0, 0.0]), "railing_inner");
+        assert_eq!(switch_of(&spiral, [1800.0, 0.0, 0.0]), "railing_outer");
     }
 }

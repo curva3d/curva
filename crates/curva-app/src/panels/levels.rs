@@ -30,17 +30,26 @@ impl Curva {
         let state = self.doc.state();
         let unit = state.unit;
         let current = state.levels.current().map(|l| l.id);
-        let rows: Vec<(u64, String, f64, usize)> = state
+        // What stands on each level, counted by kind: walls, slabs and stairs.
+        let rows: Vec<(u64, String, f64, [usize; 3])> = state
             .levels
             .highest_first()
             .iter()
             .map(|l| {
-                let walls = self.doc.walls_on_level(l.id).len();
-                (l.id, l.name.clone(), l.elevation, walls)
+                let mut counts = [0usize; 3];
+                for id in self.doc.walls_on_level(l.id) {
+                    let kind = match self.doc.opo_object(id) {
+                        Some(o) if curva_architecture::stairs::is_stair(&o.opo_type) => 2,
+                        Some(o) if o.inputs.contains_key(curva_document::opo::BOUNDARY) => 1,
+                        _ => 0,
+                    };
+                    counts[kind] += 1;
+                }
+                (l.id, l.name.clone(), l.elevation, counts)
             })
             .collect();
         let mut change = None;
-        for (id, name, elevation, walls) in &rows {
+        for (id, name, elevation, counts) in &rows {
             ui.horizontal(|ui| {
                 if ui.radio(current == Some(*id), "").clicked() {
                     change = Some(Change::Current(*id));
@@ -66,10 +75,10 @@ impl Curva {
                 }
                 ui.label(unit.symbol());
                 let delete = self.text.render(&Message::new("ui.levels.delete"));
-                let button = ui.add_enabled(*walls == 0, egui::Button::new(delete));
-                if *walls > 0 {
-                    let why = Message::with("ui.levels.has_walls", vec![walls.to_string()]);
-                    button.on_disabled_hover_text(self.text.render(&why));
+                let blocked = counts.iter().sum::<usize>() > 0;
+                let button = ui.add_enabled(!blocked, egui::Button::new(delete));
+                if blocked {
+                    button.on_disabled_hover_text(self.blocked_message(*counts));
                 } else if button.clicked() {
                     change = Some(Change::Delete(*id));
                 }
@@ -103,6 +112,45 @@ impl Curva {
                 doc.refresh_history();
             });
         }
+    }
+
+    /// What blocks a level's deletion, counted by kind: "3 walls, 2 slabs and 1 stair on this level."
+    fn blocked_message(&self, counts: [usize; 3]) -> String {
+        let kinds = [
+            (
+                counts[0],
+                "ui.levels.count.wall.one",
+                "ui.levels.count.wall.many",
+            ),
+            (
+                counts[1],
+                "ui.levels.count.slab.one",
+                "ui.levels.count.slab.many",
+            ),
+            (
+                counts[2],
+                "ui.levels.count.stair.one",
+                "ui.levels.count.stair.many",
+            ),
+        ];
+        let parts: Vec<String> = kinds
+            .into_iter()
+            .filter(|(n, _, _)| *n > 0)
+            .map(|(n, one, many)| {
+                let key = if n == 1 { one } else { many };
+                self.text.render(&Message::with(key, vec![n.to_string()]))
+            })
+            .collect();
+        let list = match parts.as_slice() {
+            [] => String::new(),
+            [only] => only.clone(),
+            [init @ .., last] => self.text.render(&Message::with(
+                "ui.levels.two",
+                vec![init.join(", "), last.clone()],
+            )),
+        };
+        self.text
+            .render(&Message::with("ui.levels.blocked", vec![list]))
     }
 
     /// Adds the ground floor, or a level a storey above the highest.

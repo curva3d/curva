@@ -154,8 +154,34 @@ impl OpoObject {
             }
         }
         out.placement = followed_by(&self.placement, m);
+        if reflects(m) {
+            // A reflection turns a handed object into its mirror image: a stair's turn, or a spiral's
+            // direction, goes the other way, so it builds as the mirror of itself.
+            let other = |value: &str| -> Option<&'static str> {
+                match value {
+                    "left" => Some("right"),
+                    "right" => Some("left"),
+                    "cw" => Some("ccw"),
+                    "ccw" => Some("cw"),
+                    _ => None,
+                }
+            };
+            for key in ["turn", "direction"] {
+                if let Some(next) = out.values.get(key).and_then(|v| v.as_str()).and_then(other) {
+                    out.values.insert(key.to_owned(), next.into());
+                }
+            }
+        }
         out
     }
+}
+
+/// Whether a placement reflects space, so that its handed objects turn to their mirror images.
+fn reflects(m: &Placement) -> bool {
+    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+        + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    det < 0.0
 }
 
 /// What a builder made of one object.
@@ -318,6 +344,23 @@ impl Document {
     /// Edits an OPO object's values or host, rebuilds what it changes (its wall and its doors
     /// with it), and records the whole edit as one undo step, if anything changed. An edit of an
     /// id that is no OPO object does nothing.
+    /// Edits several OPO objects as one undo step: `edit` runs on each of `ids` that is an OPO
+    /// object, and the others are left alone.
+    pub fn edit_opos(&mut self, ids: &[u64], edit: impl Fn(&mut OpoObject)) {
+        let before = self.state.clone();
+        for &id in ids {
+            let Some(mut object) = self.opo_object(id).cloned() else {
+                continue;
+            };
+            edit(&mut object);
+            self.replace_shape(id, Shape::Opo(object));
+        }
+        self.refresh_history();
+        if self.state != before {
+            self.record_change(before);
+        }
+    }
+
     pub fn edit_opo(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject)) {
         let Some(mut object) = self.opo_object(id).cloned() else {
             return;

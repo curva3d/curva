@@ -184,6 +184,14 @@ mod tests {
     }
 
     #[test]
+    fn a_second_window_keeps_the_hinge_last_set() {
+        let mut doc = with_wall();
+        run(&mut doc, &["window", "hinge", "right", "2000,300"]);
+        run(&mut doc, &["window", "1000,300"]);
+        assert!(host(&doc).hinge_flipped, "{:?}", host(&doc));
+    }
+
+    #[test]
     fn a_click_by_a_wall_puts_a_window_in_it() {
         let mut doc = with_wall();
         let processor = run(&mut doc, &["window", "2000,300"]);

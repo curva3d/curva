@@ -20,5 +20,6 @@ pub(crate) mod properties;
 pub(crate) mod railing_rows;
 pub(crate) mod resize;
 pub(crate) mod setting_units;
+pub(crate) mod spiral_rows;
 pub(crate) mod title_row;
 pub(crate) mod view_picker;

@@ -4,6 +4,7 @@
 
 use super::railing_rows::RAILING_ROW_PARAMETERS;
 use crate::panels::setting_units::Measure;
+use crate::panels::spiral_rows;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group, Input};
@@ -11,6 +12,7 @@ use curva_architecture::library_versions::{self, VERSION_KEY};
 use curva_architecture::railings::RAILING_TYPE;
 use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
+use curva_architecture::stairs::is_stair;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
@@ -132,14 +134,36 @@ fn whole_range(name: &str) -> RangeInclusive<f64> {
 impl Curva {
     /// The settings of a wall or door, in OPO's groups, with a door's hinge and swing after them.
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
-        if [WALL_TYPE, SLAB_TYPE, RAILING_TYPE].contains(&opo.opo_type.as_str()) {
+        if opo.opo_type == WALL_TYPE
+            || opo.opo_type == SLAB_TYPE
+            || opo.opo_type == RAILING_TYPE
+            || is_stair(&opo.opo_type)
+        {
             self.wall_level(ui, id, opo);
         }
         if opo.opo_type == RAILING_TYPE {
             self.railing_size_rows(ui, id, opo);
+            if opo.on_slab.as_ref().is_some_and(|s| s.lost) {
+                ui.label(self.text.render(&Message::new("ui.opo.lost_side")));
+                let pick = self.text.render(&Message::new("ui.opo.pick_side"));
+                if ui.button(pick).clicked() {
+                    self.doc.select(&[id]);
+                    self.processor.submit(&mut self.doc, "railing");
+                    self.processor.submit(&mut self.doc, "reside");
+                }
+            }
         }
         let declared = declared(opo);
-        let drawn = self.library_rows(ui, id, opo, &declared);
+        let mut drawn = self.library_rows(ui, id, opo, &declared);
+        if opo.opo_type == curva_architecture::stairs::SPIRAL {
+            // A spiral's own rows show these, so the generic rows leave them out.
+            self.spiral_rows(ui, id, opo);
+            drawn.extend(
+                spiral_rows::SPIRAL_ROWS
+                    .iter()
+                    .map(|name| (*name).to_owned()),
+            );
+        }
         let mut group = String::new();
         for parameter in by_group(declared.clone()) {
             if drawn.contains(&parameter.name) {
@@ -369,12 +393,38 @@ impl Curva {
         let library = library_inputs::of(&opo.opo_type)
             .iter()
             .any(|input| input.name == name);
-        self.doc.edit_opo(id, |object| {
+        // An opening's or a stair's change reaches every selected one of its kind, in one undo step.
+        // Selected openings or stairs of another kind are counted and left alone.
+        let mut peers = vec![id];
+        let mut skipped = 0;
+        let selected = self.doc.selection();
+        let stair_or_opening = |t: &str| is_opening(t) || curva_architecture::stairs::is_stair(t);
+        if stair_or_opening(&opo.opo_type) && selected.contains(&id) {
+            // A stair's peers are stairs, and an opening's are openings: the same family.
+            let same_family = |t: &str| is_opening(t) == is_opening(&opo.opo_type);
+            for other in selected.into_iter().filter(|other| *other != id) {
+                match self.doc.opo_object(other) {
+                    Some(o) if o.opo_type == opo.opo_type => peers.push(other),
+                    Some(o) if stair_or_opening(&o.opo_type) && same_family(&o.opo_type) => {
+                        skipped += 1
+                    }
+                    _ => {}
+                }
+            }
+        }
+        self.doc.edit_opos(&peers, |object| {
             if library {
                 library_versions::switch_to_current(&object.opo_type, &mut object.values);
             }
-            store(&mut object.values, &name, value, &default);
+            store(&mut object.values, &name, value.clone(), &default);
         });
+        if skipped > 0 {
+            let line = self.text.render(&Message::with(
+                "message.openings_skipped",
+                vec![skipped.to_string()],
+            ));
+            self.processor.note(line);
+        }
     }
 
     /// A wall's layers, each with its thickness. Returns the whole list when one of

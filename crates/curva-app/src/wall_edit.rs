@@ -196,9 +196,18 @@ impl CornerDrag {
 
     /// Ends the drag: the corner moves in the model, as one undo step.
     pub(crate) fn commit(self, doc: &mut Document) -> usize {
+        self.commit_checked(doc).unwrap_or(0)
+    }
+
+    /// Ends the drag as [`commit`](Self::commit) does, but gives the reason when the model refuses
+    /// the corner, so the release can say why.
+    pub(crate) fn commit_checked(
+        self,
+        doc: &mut Document,
+    ) -> Result<usize, curva_commands::Message> {
         match self.owner {
-            Some(owner) => usize::from(slab_edit::move_corner(doc, owner, self.from, self.to)),
-            None => move_corner_in_doc(doc, self.from, self.to),
+            Some(owner) => slab_edit::move_corner(doc, owner, self.from, self.to).map(usize::from),
+            None => Ok(move_corner_in_doc(doc, self.from, self.to)),
         }
     }
 
@@ -402,7 +411,10 @@ impl Curva {
             }
             if response.drag_stopped() {
                 let walls = joined_walls(&self.doc, drag.from);
-                drag.commit(&mut self.doc);
+                if let Err(message) = drag.commit_checked(&mut self.doc) {
+                    let said = self.text.render(&message);
+                    self.processor.note(said);
+                }
                 // A door the new ends leave off its wall stays where it was, and the line says so.
                 let off = doors_off_walls(&self.doc, &walls);
                 if off > 0 {

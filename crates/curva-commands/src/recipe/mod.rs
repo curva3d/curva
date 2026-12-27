@@ -228,6 +228,32 @@ pub struct Settings {
     pub options: Vec<(&'static str, String)>,
 }
 
+/// The number options as they stand in this run: each one's latest value typed, or the value held
+/// while it is typed for the preview. What [`Recipe::default_number`] can depend on.
+pub struct RunOptions<'a> {
+    settings: &'a [Settings],
+    held: Option<(&'static str, f64)>,
+}
+
+impl RunOptions<'_> {
+    /// The number last typed for `option` in this run, or the one held while it is typed.
+    #[must_use]
+    pub fn number(&self, option: &str) -> Option<f64> {
+        if let Some((held, value)) = self.held
+            && held == option
+        {
+            return Some(value);
+        }
+        self.settings.iter().rev().find_map(|answer| {
+            answer
+                .options
+                .iter()
+                .find(|(name, _)| *name == option)
+                .and_then(|(_, value)| value.parse().ok())
+        })
+    }
+}
+
 /// What a recipe sees: the model, the answers so far, the mode chosen, and its options' values.
 #[derive(Clone)]
 pub struct Context<'a> {
@@ -261,7 +287,7 @@ pub struct Context<'a> {
     flipped: &'a [&'static str],
     /// The recipe's starting value for a number option, from the model and the answers so far
     /// ([`Recipe::default_number`]).
-    default_number: fn(&Document, &[Value], &str) -> Option<f64>,
+    default_number: fn(&Document, &[Value], &RunOptions<'_>, &str) -> Option<f64>,
     /// When set, the options are read as they stood when this answer was given ([`Context::placed`]).
     reading: Option<usize>,
 }
@@ -281,6 +307,14 @@ impl Context<'_> {
     /// An option's value as answer `reading` gave it, when this context reads one.
     fn recorded(&self, name: &str) -> Option<&str> {
         self.reading.and_then(|index| self.setting_at(index, name))
+    }
+
+    /// The options as they stand in this run, for a starting value that depends on them.
+    fn run_options(&self) -> RunOptions<'_> {
+        RunOptions {
+            settings: self.settings,
+            held: self.held,
+        }
     }
 
     /// The selection made before the command, set aside while a step that it does not answer
@@ -382,7 +416,8 @@ impl Context<'_> {
             _ => return 0.0,
         };
         // The recipe's starting value from the model, if it gives one, else the option's own.
-        let default = (self.default_number)(self.doc, self.values, name).unwrap_or(default);
+        let default = (self.default_number)(self.doc, self.values, &self.run_options(), name)
+            .unwrap_or(default);
         // Remembered for each value of another option, each with its own start, if it says so.
         let starting = option.per.map_or(default, |per| {
             let by = self.name(per.by);
@@ -506,7 +541,12 @@ pub trait Recipe: Default + 'static {
     /// faces. A value remembered for the document still wins over it, as a typed value wins in
     /// Rhino (Rhino keeps typed values for the profile, across documents). `None` (the default)
     /// keeps the option's own starting value.
-    fn default_number(_doc: &Document, _values: &[Value], _option: &str) -> Option<f64> {
+    fn default_number(
+        _doc: &Document,
+        _values: &[Value],
+        _options: &RunOptions<'_>,
+        _option: &str,
+    ) -> Option<f64> {
         None
     }
 
