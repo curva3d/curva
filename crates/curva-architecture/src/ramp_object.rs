@@ -11,6 +11,7 @@ use curva_kernel::{Body, Curve, KernelError, Point};
 use serde_json::{Map, Value, json};
 
 use crate::ramps;
+use opo_engine::Parameter;
 
 /// The type name of a ramp object. Not a library type: an OPO ramp can take this name later.
 pub const RAMP_TYPE: &str = "curva-ramp";
@@ -32,6 +33,25 @@ pub fn new_values(width: f64, thickness: f64, rise: f64) -> Values {
 #[must_use]
 pub fn number(values: &Values, key: &str) -> Option<f64> {
     values.get(key)?.as_f64()
+}
+
+/// The parameters of a ramp, in the order its Properties rows show them. Lengths are in millimetres, and
+/// the slope is not among them: it is worked out from the rise and the run.
+#[must_use]
+pub fn parameters() -> Vec<Parameter> {
+    let number = |name: &str, label: &str, default: f64| Parameter {
+        name: name.to_owned(),
+        label: label.to_owned(),
+        group: "Ramp".to_owned(),
+        kind: "number".to_owned(),
+        default: json!(default),
+        options: Vec::new(),
+    };
+    vec![
+        number("width", "Width (mm)", 1200.0),
+        number("thickness", "Thickness (mm)", 150.0),
+        number("rise", "Rise (mm)", 3000.0),
+    ]
 }
 
 /// One straight piece of the path: where it starts, its unit direction and its length, and the
@@ -209,6 +229,14 @@ fn landing(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_ramp_has_its_width_thickness_and_rise_as_rows_with_their_defaults() {
+        let rows = parameters();
+        let names: Vec<&str> = rows.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["width", "thickness", "rise"]);
+        assert_eq!(rows[2].default, json!(3000.0));
+    }
 
     fn straight(length: f64) -> Vec<Point> {
         vec![[0.0, 0.0, 0.0], [length, 0.0, 0.0]]
