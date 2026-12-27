@@ -115,4 +115,14 @@ mod member_tests {
         let path = [[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]];
         assert_eq!(member_volume_m3(&Map::new(), &path, 1.0), None);
     }
+
+    #[test]
+    fn a_sloped_member_is_as_long_as_it_is_not_as_long_as_its_plan() {
+        // Three metres across the plan and four up: five metres long. A 0.3 by 0.2 m section gives
+        // 0.06 m2 times 5 m = 0.3 m3; the plan length would give 0.18 m3.
+        let path = [[0.0, 0.0, 0.0], [3000.0, 0.0, 4000.0]];
+        let values = member("rectangle", 0.3, 0.2);
+        let volume = member_volume_m3(&values, &path, 1.0).expect("a volume");
+        assert!((volume - 0.3).abs() < 1e-9, "got {volume}");
+    }
 }
