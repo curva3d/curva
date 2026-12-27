@@ -1,7 +1,7 @@
 //! Compares the plane-by-plane offset with the engine's offset on every flat closed solid in the
 //! sample files and on three made shapes. For each solid, the offset is taken out and in by 1 %
 //! and 10 % of its smallest side. Where both finish, the face, edge and corner counts and the
-//! volume must agree. Run by hand: `cargo test -p curva-3dm --test planar_offset_check -- --ignored --nocapture`.
+//! volume must agree. Prints each comparison: `cargo test -p curva-3dm --test planar_offset_check -- --nocapture`.
 
 use curva_document::Shape;
 use curva_kernel::{Body, Curve};
@@ -41,8 +41,18 @@ fn made_shapes() -> Vec<(String, Body)> {
     .unwrap();
 
     // A wall in the XZ plane, 12 m long and 3 m high, with a window hole, 0.3 m thick along Y.
-    let outer = [[0.0, 0.0, 0.0], [12.0, 0.0, 0.0], [12.0, 0.0, 3.0], [0.0, 0.0, 3.0]];
-    let hole = [[4.0, 0.0, 1.0], [7.0, 0.0, 1.0], [7.0, 0.0, 2.5], [4.0, 0.0, 2.5]];
+    let outer = [
+        [0.0, 0.0, 0.0],
+        [12.0, 0.0, 0.0],
+        [12.0, 0.0, 3.0],
+        [0.0, 0.0, 3.0],
+    ];
+    let hole = [
+        [4.0, 0.0, 1.0],
+        [7.0, 0.0, 1.0],
+        [7.0, 0.0, 2.5],
+        [4.0, 0.0, 2.5],
+    ];
     let wall = Body::extruded(
         &[
             Curve::polyline(outer.to_vec(), true).unwrap(),
@@ -101,7 +111,6 @@ fn solids() -> Vec<(String, Body)> {
 }
 
 #[test]
-#[ignore = "a comparison over the sample files: run by hand with --ignored --nocapture"]
 fn flat_offsets_match_the_engine() {
     let mut flat = 0;
     let mut compared = 0;

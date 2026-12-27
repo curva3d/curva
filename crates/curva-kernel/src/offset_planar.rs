@@ -367,31 +367,4 @@ mod tests {
         let body = Body::cuboid([0.0; 3], [10.0, 10.0, 10.0]).unwrap();
         assert!(planar(&body, -6.0).is_none());
     }
-
-    #[test]
-    #[ignore = "a timing run: release with --ignored --nocapture"]
-    fn planar_timing_by_face_count() {
-        for n in [150usize, 1000] {
-            let pts: Vec<[f64; 3]> = (0..n)
-                .map(|i| {
-                    let a = std::f64::consts::TAU * i as f64 / n as f64;
-                    [10.0 * a.cos(), 10.0 * a.sin(), 0.0]
-                })
-                .collect();
-            let body = Body::extruded(
-                &[Curve::polyline(pts, true).unwrap()],
-                [0.0, 0.0, 1.0],
-                5.0,
-                true,
-            )
-            .unwrap();
-            let start = std::time::Instant::now();
-            let moved = body.offset(0.5, false).unwrap();
-            println!(
-                "PLANAR {n} sides: {:.3} s, faces {}",
-                start.elapsed().as_secs_f64(),
-                moved.counts().unwrap()[0]
-            );
-        }
-    }
 }
