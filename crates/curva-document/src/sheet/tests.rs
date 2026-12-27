@@ -186,6 +186,30 @@ fn the_sheet_index_gives_a_sheets_scale_and_its_latest_date() {
 }
 
 #[test]
+fn the_sheet_index_shows_a_scale_with_the_decimals_it_needs() {
+    let mut doc = Document::default();
+    let paper = paper_size("A3").unwrap();
+    let hundred = doc.add_layout("Hundred".to_owned(), paper, true);
+    detail_at(&mut doc, hundred, 20.0, 0.01);
+    let odd = doc.add_layout("Odd".to_owned(), paper, true);
+    detail_at(&mut doc, odd, 20.0, 1.0 / 37.5);
+    let table = Table {
+        at: place(2.5),
+        kind: TableKind::SheetIndex,
+        headings: Vec::new(),
+        title: None,
+        width: None,
+        unnamed: None,
+    };
+    let rows = table_rows(&table, doc.state());
+    assert_eq!(
+        rows[0][3], "1:100",
+        "a whole denominator has no decimal point"
+    );
+    assert_eq!(rows[1][3], "1:37.5", "1:37.5 is not rounded to 1:38");
+}
+
+#[test]
 fn the_sheet_index_follows_the_layouts() {
     let mut doc = Document::default();
     let paper = paper_size("A3").unwrap();

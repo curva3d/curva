@@ -471,16 +471,16 @@ pub fn scale_bar_parts(bar: &ScaleBar, state: &State, space: Option<u64>) -> She
     drawing
 }
 
-/// The scales a sheet's details show, written `1:100`, or `1:50, 1:100` for up to three different
-/// ones, and `As shown` for more. A detail's scale is paper per model, so the denominator is its
-/// reciprocal. Empty when no detail has a scale.
+/// The scales a sheet's details show, written as a detail's scale is elsewhere (`1:100`, or
+/// `1:37.5` where it needs its decimals), or `1:50, 1:100` for up to three different ones, and
+/// `As shown` for more. Empty when no detail has a scale.
 fn sheet_scale(layout: &crate::layouts::Layout) -> String {
     let mut found: Vec<String> = Vec::new();
     for scale in layout.details.iter().filter_map(|detail| detail.scale) {
         if scale <= 0.0 {
             continue;
         }
-        let text = format!("1:{}", (1.0 / scale).round());
+        let text = crate::layouts::scale_text(scale);
         if !found.contains(&text) {
             found.push(text);
         }
