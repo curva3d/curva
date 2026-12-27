@@ -136,4 +136,41 @@ mod tests {
         let plan = PageDirection::Top.axes();
         assert!(close(plan.right, [1.0, 0.0, 0.0]) && close(plan.up, [0.0, 1.0, 0.0]));
     }
+
+    /// Picking goes through the pane's camera and the page is drawn on the same axes, so a point's
+    /// screen position and its page position must agree: the same scale on each axis, the page's up
+    /// pointing up the screen. Checked for every standard elevation and the plan.
+    #[test]
+    fn a_pages_axes_agree_with_the_pane_camera_on_screen() {
+        let size = [800.0, 600.0];
+        let points = [[0.0, 0.0, 0.0], [1000.0, 0.0, 300.0], [200.0, 500.0, 50.0]];
+        for direction in [
+            PageDirection::Top,
+            PageDirection::Front,
+            PageDirection::Back,
+            PageDirection::Left,
+            PageDirection::Right,
+        ] {
+            let camera = direction.standard_view().unwrap().camera();
+            let axes = direction.axes();
+            let screen: Vec<[f64; 2]> = points
+                .iter()
+                .map(|&p| camera.project(p, size).unwrap())
+                .collect();
+            let page: Vec<[f64; 2]> = points.iter().map(|&p| axes.to_page(p)).collect();
+            let sx = (screen[1][0] - screen[0][0]) / (page[1][0] - page[0][0]);
+            let sy = (screen[1][1] - screen[0][1]) / (page[1][1] - page[0][1]);
+            assert!(
+                (sx.abs() - sy.abs()).abs() < 1e-6,
+                "{direction:?}: unequal scale"
+            );
+            assert!(sy < 0.0, "{direction:?}: page up is not screen up");
+            let check_x = screen[2][0] - screen[0][0] - sx * (page[2][0] - page[0][0]);
+            let check_y = screen[2][1] - screen[0][1] - sy * (page[2][1] - page[0][1]);
+            assert!(
+                check_x.abs() < 1e-6 && check_y.abs() < 1e-6,
+                "{direction:?}: not affine"
+            );
+        }
+    }
 }
