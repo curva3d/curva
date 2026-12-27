@@ -19,6 +19,9 @@ pub const HEIGHT_KEY: &str = ".curva.va.space.height";
 pub const LEVEL_KEY: &str = ".curva.va.space.level";
 
 /// The user text key a space's label keeps its template under, when it is not the default.
+/// The number a space takes in the walking order of a fill of all rooms, from 1.
+pub const NUMBER_KEY: &str = ".curva.va.space.number";
+/// The template of a space's label.
 pub const TEMPLATE_KEY: &str = ".curva.va.space.template";
 
 /// The template a label has when none is kept: its name, area and perimeter, one to a line.
@@ -39,6 +42,8 @@ pub struct LabelFacts<'a> {
     pub level: &'a str,
     /// Millimetres per model unit.
     pub per_unit: f64,
+    /// The space's place in the walking order, if it has one.
+    pub number: Option<usize>,
 }
 
 /// The words of a label: its template, with each field replaced. Fields are `name`, `area`,
@@ -53,6 +58,7 @@ pub fn label_words(template: &str, facts: &LabelFacts) -> String {
             "perimeter" => Some(m_text(metres(perimeter(facts.outline), facts.per_unit))),
             "height" => facts.height.map(|h| m_text(metres(h, facts.per_unit))),
             "level" => Some(facts.level.to_owned()),
+            "number" => facts.number.map(|n| n.to_string()),
             "volume" => facts
                 .height
                 .map(|h| format!("{:.2} m³", square * metres(h, facts.per_unit))),
@@ -260,6 +266,9 @@ impl Document {
                     height,
                     level: &level,
                     per_unit,
+                    number: user_text
+                        .get(NUMBER_KEY)
+                        .and_then(|text| text.parse::<usize>().ok()),
                 },
             );
             let base = centre(&points);

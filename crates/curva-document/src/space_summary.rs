@@ -156,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn a_long_row_is_walked_left_to_right_whatever_the_order_it_is_given_in() {
+    fn a_row_is_walked_from_its_left_end_each_next_room_the_nearest() {
         // Rooms 0..4 along a row at 3, 0, 9, 6 metres: walked from 0 m to 9 m.
         let centres = [[3.0, 0.0], [0.0, 0.0], [9.0, 0.0], [6.0, 0.0]];
         assert_eq!(walking_order(&centres), vec![1, 0, 3, 2]);
@@ -203,5 +203,28 @@ mod tests {
         // Exactly at the minimum, and with none set, there is no note.
         assert_eq!(minimum_note(6.0, Some(2.5), Some(6.0), Some(2.5)), None);
         assert_eq!(minimum_note(4.0, None, None, None), None);
+    }
+}
+
+#[cfg(test)]
+mod label_tests {
+    use crate::spaces::{LabelFacts, label_words};
+
+    fn facts(number: Option<usize>) -> LabelFacts<'static> {
+        LabelFacts {
+            name: "Kitchen",
+            outline: &[[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0], [0.0, 3000.0, 0.0]],
+            extra: 0.0,
+            height: None,
+            level: "",
+            per_unit: 1.0,
+            number,
+        }
+    }
+
+    #[test]
+    fn a_label_shows_the_walking_number_and_keeps_the_field_when_there_is_none() {
+        assert_eq!(label_words("%<number>% %<name>%", &facts(Some(3))), "3 Kitchen");
+        assert_eq!(label_words("%<number>% %<name>%", &facts(None)), "%<number>% Kitchen");
     }
 }

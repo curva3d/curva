@@ -15,9 +15,10 @@ use curva_document::Shape;
 use curva_document::annotation::{Annotation, Hatch as Fill, Text, TextAlign};
 use curva_document::room_spaces::{ROOM_KEY, ROOM_LEVEL_KEY, level_text, point_text};
 use curva_document::rooms::{Room, all_rooms, level_walls, room_at};
+use curva_document::space_summary::walking_order;
 use curva_document::spaces::{
     AREA_BUILT, AREA_KEY, DEFAULT_TEMPLATE, HEIGHT_KEY, LEVEL_KEY, LabelFacts, NAME_KEY,
-    OUTLINE_KEY, TEMPLATE_KEY, centre, label_words,
+    NUMBER_KEY, OUTLINE_KEY, TEMPLATE_KEY, centre, label_words,
 };
 use curva_kernel::{Curve, Point};
 
@@ -147,7 +148,8 @@ impl Recipe for Space {
             plane: [x, y],
             per_unit: cx.doc.state().unit.millimetres(),
         };
-        let found = match cx.name(WAY_OPTION).as_str() {
+        let way = cx.name(WAY_OPTION);
+        let found = match way.as_str() {
             POINT => rooms_at(cx, look.level)?,
             ALL => all_rooms(&level_walls(cx.doc, look.level))
                 .into_iter()
@@ -155,8 +157,32 @@ impl Recipe for Space {
                 .collect(),
             _ => drawn_outlines(cx)?,
         };
-        Ok(spaces(cx, &look, &found))
+        let numbers = if way == ALL {
+            walking_numbers(&found)
+        } else {
+            Vec::new()
+        };
+        Ok(spaces(cx, &look, &found, &numbers))
     }
+}
+
+/// The place of each room in the walking order, from 1; a room with no outline has none.
+fn walking_numbers(found: &[Found]) -> Vec<Option<usize>> {
+    let centres: Vec<[f64; 2]> = found
+        .iter()
+        .map(|item| {
+            let outline = match item {
+                Found::Drawn { outline, .. } | Found::Room { outline, .. } => outline,
+            };
+            let at = centre(outline);
+            [at[0], at[1]]
+        })
+        .collect();
+    let mut numbers = vec![None; found.len()];
+    for (place, index) in walking_order(&centres).into_iter().enumerate() {
+        numbers[index] = Some(place + 1);
+    }
+    numbers
 }
 
 /// The height of a space: the one typed, else the height of its level, which is the distance up to
@@ -218,11 +244,12 @@ fn drawn_outlines(cx: &Context<'_>) -> Result<Vec<Found>, Message> {
 
 /// The spaces made on each outline: a label with its words, the outline itself for a room, and a
 /// hatch when there is a pattern. Each label keeps what it was made from.
-fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
+fn spaces(cx: &Context<'_>, look: &Look, found: &[Found], numbers: &[Option<usize>]) -> Made {
     let mut made = Made::default();
     let mut links = Vec::new();
     let mut joins = Vec::new();
-    for item in found {
+    for (index, item) in found.iter().enumerate() {
+        let number = numbers.get(index).copied().flatten();
         let outline = match item {
             Found::Drawn { outline, .. } | Found::Room { outline, .. } => outline,
         };
@@ -238,9 +265,12 @@ fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
         };
         let label_at = made.add.len();
         made.add.push(Shape::Annotation(Annotation::Text(label(
-            cx, look, outline,
+            cx, look, outline, number,
         ))));
-        let (pairs, join) = label_keys(look, item, outline_at, label_at);
+        let (mut pairs, join) = label_keys(look, item, outline_at, label_at);
+        if let Some(place) = number {
+            pairs.push((NUMBER_KEY.to_owned(), place.to_string()));
+        }
         if let Some(join) = join {
             joins.push(join);
         }
@@ -262,7 +292,7 @@ fn spaces(cx: &Context<'_>, look: &Look, found: &[Found]) -> Made {
 }
 
 /// The words of a space's label, set at the centre of its outline.
-fn label(cx: &Context<'_>, look: &Look, outline: &[[f64; 3]]) -> Text {
+fn label(cx: &Context<'_>, look: &Look, outline: &[[f64; 3]], number: Option<usize>) -> Text {
     let [x, y] = look.plane;
     Text {
         content: label_words(
@@ -274,6 +304,7 @@ fn label(cx: &Context<'_>, look: &Look, outline: &[[f64; 3]]) -> Text {
                 height: Some(look.height),
                 level: &look.level_name,
                 per_unit: look.per_unit,
+                number,
             },
         ),
         origin: centre(outline),
