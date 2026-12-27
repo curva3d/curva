@@ -288,6 +288,26 @@ impl Document {
     }
 }
 
+/// The area of a closed ring of points in square millimetres (the shoelace formula, unsigned).
+fn ring_area(ring: &[[f64; 2]]) -> f64 {
+    let n = ring.len();
+    let twice: f64 = (0..n)
+        .map(|i| {
+            let (a, b) = (ring[i], ring[(i + 1) % n]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum();
+    twice.abs() / 2.0
+}
+
+impl OwnProfile {
+    /// The profile's area in square millimetres: its outline less its holes.
+    #[must_use]
+    pub fn area_mm2(&self) -> f64 {
+        ring_area(&self.outline) - self.holes.iter().map(|h| ring_area(h)).sum::<f64>()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
