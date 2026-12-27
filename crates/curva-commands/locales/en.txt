@@ -502,6 +502,7 @@ done.flip_skipped = Flipped {0} objects; {1} could not be turned over and are un
 prompt.closecrv.objects = Select curves to close, then press Enter
 done.closecrv = Closed {0} curves.
 error.nothing_to_close = Only open polylines and smooth curves with three points or more can be closed.
+error.close.nurbs = A control-point curve cannot be closed yet: the kernel has no closed form for it. Close it as a polyline or an interpolated curve instead.
 error.chamfer.same_curve = Both picks are on one curve, so there is no corner to chamfer. Pick a point on each of two segments.
 error.curve.too_few_points = A curve needs at least two points before it is made.
 prompt.distance.start = First point

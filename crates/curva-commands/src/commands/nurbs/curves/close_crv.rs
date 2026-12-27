@@ -36,7 +36,16 @@ impl Command for CloseCrv {
             }
         }
         if done == 0 {
-            return Step::Failed(Message::new("error.nothing_to_close"));
+            // An open smooth curve (a control-point curve) cannot be closed yet: the kernel has no closed
+            // form for it, and a join of it with a closing line is a compound with no closed flag.
+            let smooth_open = curves_of(doc, &chosen)
+                .iter()
+                .any(|(_, curve)| matches!(curve, Curve::Nurbs { .. }));
+            return Step::Failed(Message::new(if smooth_open {
+                "error.close.nurbs"
+            } else {
+                "error.nothing_to_close"
+            }));
         }
         Step::Done(Some(Message::with("done.closecrv", vec![done.to_string()])))
     }
