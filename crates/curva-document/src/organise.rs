@@ -421,3 +421,31 @@ mod tests {
         assert!(kept.swing_flipped, "and on its own side");
     }
 }
+
+#[cfg(test)]
+mod text_pick_tests {
+    use crate::Document;
+    use crate::annotation::{Annotation, Text, TextAlign};
+
+    #[test]
+    fn a_locked_text_is_not_selectable_and_unlocking_it_makes_it_so() {
+        // A text is locked and picked by the same rule as a line: it is not selectable until unlocked.
+        let mut doc = Document::default();
+        let text = doc.add_annotation(Annotation::Text(Text {
+            content: "Kitchen".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.5,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+        doc.select(&[text]);
+        assert_eq!(doc.lock(&[text]), 1);
+        assert_eq!(doc.selection(), Vec::<u64>::new());
+        assert!(!doc.selectable().contains(&text));
+        assert_eq!(doc.unlock_all(), 1);
+        assert!(doc.selectable().contains(&text));
+    }
+}
