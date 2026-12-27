@@ -109,7 +109,9 @@ impl Document {
         self.state
             .objects
             .iter()
-            .filter(|o| o.user_text.get(ROOM_LEVEL_KEY).map(String::as_str) == Some(wanted.as_str()))
+            .filter(|o| {
+                o.user_text.get(ROOM_LEVEL_KEY).map(String::as_str) == Some(wanted.as_str())
+            })
             .filter_map(|o| o.user_text.get(NUMBER_KEY)?.parse::<usize>().ok())
             .max()
             .map_or(1, |highest| highest + 1)
@@ -301,20 +303,23 @@ impl Document {
         self.refresh_history();
     }
 
-    /// Scales the points of the room spaces with the model, when its unit changes with scaling.
+    /// Scales the points of the room spaces, and the offsets of their labels, with the model when
+    /// its unit changes with scaling. Both are stored in the model's unit, so both take `factor`.
     pub(crate) fn scale_rooms(&mut self, factor: f64) {
         for index in 0..self.state.objects.len() {
-            let Some(point) = self.state.objects[index]
-                .user_text
-                .get(ROOM_KEY)
-                .and_then(|text| point_of(text))
-            else {
-                continue;
-            };
-            let object = Arc::make_mut(&mut self.state.objects[index]);
-            object
-                .user_text
-                .insert(ROOM_KEY.to_owned(), point_text(point.map(|c| c * factor)));
+            for key in [ROOM_KEY, LABEL_OFFSET_KEY] {
+                let Some(point) = self.state.objects[index]
+                    .user_text
+                    .get(key)
+                    .and_then(|text| point_of(text))
+                else {
+                    continue;
+                };
+                let object = Arc::make_mut(&mut self.state.objects[index]);
+                object
+                    .user_text
+                    .insert(key.to_owned(), point_text(point.map(|c| c * factor)));
+            }
         }
     }
 
