@@ -363,3 +363,38 @@ fn hand_set_widths_and_alignments_survive_an_update_of_the_table() {
     assert!(matches!(after[2].align, TextAlign::Centre));
     assert!(after[0].width > 0.0);
 }
+
+#[test]
+fn a_hidden_column_leaves_the_table_and_showing_it_puts_it_back_in_its_place() {
+    assert_eq!(
+        super::hidden_list("name,length,count", "", "length", true),
+        ("name,count".to_owned(), "1@length".to_owned())
+    );
+    assert_eq!(
+        super::hidden_list("name,count", "1@length", "length", false),
+        ("name,length,count".to_owned(), String::new())
+    );
+    // Hiding a column the list does not have changes nothing.
+    assert_eq!(
+        super::hidden_list("name,count", "", "length", true),
+        ("name,count".to_owned(), String::new())
+    );
+}
+
+#[test]
+fn a_hidden_column_has_no_cells_in_the_table() {
+    let mut doc = Document::default();
+    add_wall(&mut doc, 3000.0);
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length,count");
+    doc.refresh_schedules();
+    doc.set_table_column_hidden(table, "length", true);
+    let cells_in_row = |doc: &Document| {
+        content_of(doc, table)
+            .lines()
+            .nth(1)
+            .map(|row| row.split('\t').count())
+    };
+    assert_eq!(cells_in_row(&doc), Some(2));
+    doc.set_table_column_hidden(table, "length", false);
+    assert_eq!(cells_in_row(&doc), Some(3));
+}

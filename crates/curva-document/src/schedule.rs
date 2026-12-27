@@ -616,6 +616,38 @@ fn align_letter(align: &TextAlign) -> &'static str {
     }
 }
 
+/// The columns a table has hidden, each as `place@key`: the place it had in its list, so that showing
+/// it puts it back there.
+pub const HIDDEN_KEY: &str = ".curva.va.table.hidden";
+
+/// The list of columns with `key` hidden (or shown again), and the hidden text that goes with it.
+#[must_use]
+pub fn hidden_list(list: &str, hidden: &str, key: &str, hide: bool) -> (String, String) {
+    let mut fields: Vec<String> = list
+        .split(',')
+        .filter(|field| !field.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let mut gone: Vec<(usize, String)> = hidden
+        .split(',')
+        .filter_map(|entry| {
+            let (place, name) = entry.split_once('@')?;
+            Some((place.parse().ok()?, name.to_owned()))
+        })
+        .collect();
+    if hide {
+        if let Some(at) = fields.iter().position(|field| field == key) {
+            fields.remove(at);
+            gone.push((at, key.to_owned()));
+        }
+    } else if let Some(at) = gone.iter().position(|(_, name)| name == key) {
+        let (place, name) = gone.remove(at);
+        fields.insert(place.min(fields.len()), name);
+    }
+    let hidden_text: Vec<String> = gone.iter().map(|(place, name)| format!("{place}@{name}")).collect();
+    (fields.join(","), hidden_text.join(","))
+}
+
 /// Puts the widths and alignments a table was given by hand over the worked-out columns.
 fn hand_set(columns: &mut [Column], user_text: &BTreeMap<String, String>) {
     if let Some(widths) = user_text.get(WIDTHS_KEY) {
@@ -714,6 +746,26 @@ impl Document {
                 text.total_rows = update.total_rows;
             }
         }
+    }
+
+    /// Hides a column of a table, or shows it again: a hidden column leaves the table's list, and
+    /// showing it puts it back in its place.
+    pub fn set_table_column_hidden(&mut self, id: u64, key: &str, hide: bool) {
+        let Some(object) = self.state.objects.iter().find(|o| o.id == id) else {
+            return;
+        };
+        let Some(schedule) = object.user_text.get(SCHEDULE_KEY).cloned() else {
+            return;
+        };
+        let list = object
+            .user_text
+            .get(FIELDS_KEY)
+            .cloned()
+            .unwrap_or_else(|| default_fields(&schedule).to_owned());
+        let hidden = object.user_text.get(HIDDEN_KEY).cloned().unwrap_or_default();
+        let (list, hidden) = hidden_list(&list, &hidden, key, hide);
+        self.set_user_text(&[id], FIELDS_KEY, &list);
+        self.set_user_text(&[id], HIDDEN_KEY, &hidden);
     }
 
     /// Sets a table's column widths and alignments by hand. A width of `None` is worked out from the
