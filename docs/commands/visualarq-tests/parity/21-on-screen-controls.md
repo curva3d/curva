@@ -125,11 +125,13 @@ Still missing, in order of use:
 
 Not counted as missing: slab thickness, which is on `check/thickness-grip` and `slab-thickness` (8f1bf5137).
 
-## How wall rotate should work (not built)
+## How wall rotate works (built on check/wall-rotate, 6c303b7e2 and f4b281305)
 
 Turn the wall's path about the middle of its path by the angle dragged or typed, as one undo step. Each end point
 goes to its turned place. Each end is moved with `move_corner_in_doc` (`wall_edit.rs`), which carries the walls
-joined there, so joined walls follow as Move does. The handle sits a fixed screen distance from the middle, along
-the wall's direction, and is dragged round the way the rotate grip on `check/rotate-grip` is; its plan view and
-drag angle can be shared. The angle snaps to 15 degrees unless Alt is held. Escape leaves the wall as it was.
-Curved paths are left out until OPO allows them.
+joined there, so joined walls follow as Move does. The handle sits a fixed screen distance from the middle, on the
+side of the wall away from the flip arrow, and is dragged round the way the rotate grip on `check/rotate-grip` is;
+the plan view and drag angle are shared. The gumball and the wall's own grips are fixed handles, and
+`handle_layout::settle` pushes the wall's handle out along its side until it is clear of them. The angle snaps to
+15 degrees unless Alt is held. Escape leaves the wall as it was. A locked wall, or one joined to a locked wall, is
+refused with a reason. Curved paths are left out until OPO allows them.
