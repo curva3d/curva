@@ -60,6 +60,6 @@ mod acceptance_tests;
 #[path = "levels_tests.rs"]
 mod levels_tests;
 #[cfg(test)]
-#[cfg(test)]
 mod house_day_tests;
+#[cfg(test)]
 mod wall_thickness_tests;

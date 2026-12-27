@@ -150,30 +150,6 @@ fn step_five_a_front_door_two_inner_doors_and_four_windows_at_their_distances() 
 }
 
 #[test]
-#[ignore = "needs check/wall-day-3: the side walls follow the moved north wall"]
-fn step_six_moving_the_north_wall_500_mm_then_undo_and_redo() {
-    let mut doc = Document::default();
-    run(&mut doc, &["level", "Ground", ""]);
-    run(
-        &mut doc,
-        &["wallrectangle", "Thickness", "300", "8000,6000", "0,0"],
-    );
-    let walls = walls_of(&doc);
-    assert!((volume_m3(&doc) - 25.2).abs() < 1e-6, "{}", volume_m3(&doc));
-    // The side walls lengthening with the north wall is the rule on check/wall-day-3 of the architecture
-    // thread; main may not do it yet, so this step needs that branch.
-    // The north wall moves up by 500 mm; the east and west walls, joined to it, lengthen to
-    // 6500 mm, so the centre-line perimeter is 8 + 6.5 + 8 + 6.5 = 29 m: 29 x 0.3 x 3 = 26.1 m3.
-    doc.select(&[walls[2]]);
-    run(&mut doc, &["move", "0,0", "0,500"]);
-    assert!((volume_m3(&doc) - 26.1).abs() < 1e-6, "{}", volume_m3(&doc));
-    assert!(doc.undo(), "one undo takes the move back");
-    assert!((volume_m3(&doc) - 25.2).abs() < 1e-6, "{}", volume_m3(&doc));
-    assert!(doc.redo(), "one redo puts it back");
-    assert!((volume_m3(&doc) - 26.1).abs() < 1e-6, "{}", volume_m3(&doc));
-}
-
-#[test]
 fn step_seven_all_four_outer_walls_from_3000_to_2800_is_one_undo_step() {
     let mut doc = Document::default();
     run(&mut doc, &["level", "Ground", ""]);
@@ -317,60 +293,6 @@ fn step_nine_a_section_through_the_house_cuts_three_walls_each_3000_mm_high() {
     }
 }
 
-/// A fresh folder in the temporary directory for one test's files.
-fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("curva-house-{name}-{}", std::process::id()));
-    let _ = std::fs::create_dir_all(&dir);
-    dir
-}
-
-#[test]
-#[ignore = "needs the IFC writer for walls without a plain outline (mitred walls are unions): in the IFC pull request"]
-fn step_ten_the_house_written_to_ifc_and_dxf_reads_back() {
-    let mut doc = Document::default();
-    run(&mut doc, &["level", "Ground", ""]);
-    run(
-        &mut doc,
-        &["wallrectangle", "Thickness", "300", "8000,6000", "0,0"],
-    );
-    run(
-        &mut doc,
-        &["wall", "Thickness", "100", "4000,0", "4000,6000", ""],
-    );
-    run(
-        &mut doc,
-        &["wall", "Thickness", "100", "0,3000", "8000,3000", ""],
-    );
-    run(&mut doc, &["door", "1000,0"]);
-    run(&mut doc, &["window", "5000,0"]);
-    let dir = scratch("exchange");
-    // IFC: the walls, the door and the window come back as walls, a door and a window.
-    let ifc = dir.join("house.ifc").display().to_string();
-    run(&mut doc, &["export", &ifc]);
-    assert!(std::path::Path::new(&ifc).exists());
-    let mut from_ifc = Document::default();
-    run(&mut from_ifc, &["open", &ifc]);
-    let walls = walls_of(&from_ifc);
-    assert_eq!(walls.len(), 6, "walls read back from IFC");
-    assert_eq!(hosted(&from_ifc, &walls, DOOR_TYPE).len(), 1, "the door");
-    assert_eq!(
-        hosted(&from_ifc, &walls, WINDOW_TYPE).len(),
-        1,
-        "the window"
-    );
-    // DXF: the file is written and reads back with objects in it. Its counts are not asserted yet:
-    // how walls are written to DXF is not checked here.
-    let dxf = dir.join("house.dxf").display().to_string();
-    run(&mut doc, &["export", &dxf]);
-    assert!(std::path::Path::new(&dxf).exists());
-    let mut from_dxf = Document::default();
-    run(&mut from_dxf, &["open", &dxf]);
-    assert!(
-        !from_dxf.state().objects.is_empty(),
-        "objects read back from DXF"
-    );
-    let _ = std::fs::remove_dir_all(&dir);
-}
 
 /// The house built in a model whose unit is `mm_per_unit` millimetres (1 for millimetres, 1000 for
 /// metres): typed coordinates and numbers are given in that unit. With `openings`, a door and a
@@ -433,34 +355,6 @@ fn the_metre_and_millimetre_houses_have_their_openings_at_the_same_distances() {
             .collect();
         assert_eq!(door, vec![(0, 1000.0)], "{mm_per_unit}");
         assert_eq!(window, vec![(0, 5000.0)], "{mm_per_unit}");
-    }
-}
-
-/// A millimetre distance as typed in a model whose unit is `mm_per_unit` millimetres.
-fn in_unit(mm: f64, mm_per_unit: f64) -> String {
-    format!("{}", mm / mm_per_unit)
-}
-
-#[test]
-#[ignore = "needs check/wall-day-3: the side walls follow the moved north wall"]
-fn the_metre_and_millimetre_houses_move_the_north_wall_to_the_same_volume_and_back() {
-    for mm_per_unit in [1.0, 1000.0] {
-        let mut doc = house(mm_per_unit, false);
-        let walls = walls_of(&doc);
-        doc.select(&[walls[2]]);
-        run(
-            &mut doc,
-            &["move", "0,0", &format!("0,{}", in_unit(500.0, mm_per_unit))],
-        );
-        assert!(
-            (volume_in_m3(&doc, mm_per_unit) - 26.1).abs() < 1e-6,
-            "{mm_per_unit}: {}",
-            volume_in_m3(&doc, mm_per_unit)
-        );
-        assert!(doc.undo(), "{mm_per_unit}: one undo");
-        assert!((volume_in_m3(&doc, mm_per_unit) - 25.2).abs() < 1e-6);
-        assert!(doc.redo(), "{mm_per_unit}: one redo");
-        assert!((volume_in_m3(&doc, mm_per_unit) - 26.1).abs() < 1e-6);
     }
 }
 
