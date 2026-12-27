@@ -60,26 +60,10 @@ impl Recipe for Door {
             FRAME => library_inputs::choice_labels("frame_type"),
             GLAZING => library_inputs::choice_labels("leaf_glazing"),
             _ => shared_choices(option),
-            TOP => library_inputs::choice_labels("top_shape"),
-            FRAME => library_inputs::choice_labels("frame_type"),
-            GLAZING => library_inputs::choice_labels("leaf_glazing"),
-            _ => shared_choices(option),
-            TOP => library_inputs::choice_labels("top_shape"),
-            FRAME => library_inputs::choice_labels("frame_type"),
-            GLAZING => library_inputs::choice_labels("leaf_glazing"),
-            _ => shared_choices(option),
-            TOP => library_inputs::choice_labels("top_shape"),
-            FRAME => library_inputs::choice_labels("frame_type"),
-            GLAZING => library_inputs::choice_labels("leaf_glazing"),
-            _ => shared_choices(option),
         }
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[
-            WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING, CUT_DEPTH, HORIZONTAL,
-        ];
-        vec![StepDef::point_or_number("prompt.door.place").offering(offered)]
         let offered = &[
             WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING, CUT_DEPTH, HORIZONTAL,
         ];
