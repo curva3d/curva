@@ -365,6 +365,12 @@ impl Writer<'_> {
         };
         self.name_styles(object, &mut made);
         self.stamp(object, &mut made);
+        // A hidden object is written hidden: its entities carry the invisible flag.
+        if object.hidden {
+            for entity in &mut made {
+                entity.common_mut().invisible = true;
+            }
+        }
         meshes::records_like_polyline(&mut made);
         (made, kind)
     }
@@ -840,6 +846,35 @@ mod version_tests {
                 .filter(|e| matches!(e, EntityType::Circle(_)))
                 .count();
             assert_eq!((lines, circles), (1, 1), "{version:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod hidden_tests {
+    use super::*;
+    use curva_document::{Document, Shape};
+    use curva_kernel::Curve;
+
+    /// A DXF or DWG with a hidden line: read back, one entity is shown and one is marked invisible.
+    #[test]
+    fn a_hidden_object_is_written_invisible_in_dxf_and_dwg() {
+        for format in [Format::Dxf, Format::Dwg] {
+            let mut doc = Document::default();
+            doc.add_shape(Shape::Curve(Curve::Line {
+                start: [0.0, 0.0, 0.0],
+                end: [5.0, 0.0, 0.0],
+            }));
+            let hidden = doc.add_shape(Shape::Curve(Curve::Line {
+                start: [0.0, 1.0, 0.0],
+                end: [5.0, 1.0, 0.0],
+            }));
+            doc.hide(&[hidden]);
+            let (bytes, _) = export_as(&doc, None, format, DwgVersion::default()).unwrap();
+            let cad = crate::import::read(&bytes, format).unwrap();
+            let invisible = cad.entities().filter(|e| e.common().invisible).count();
+            let shown = cad.entities().filter(|e| !e.common().invisible).count();
+            assert_eq!((shown, invisible), (1, 1), "{format:?}");
         }
     }
 }
