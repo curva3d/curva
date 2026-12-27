@@ -40,11 +40,10 @@ pub(crate) struct LayoutsUi {
     sheet_clip: Option<SheetClip>,
 }
 
-/// A sheet copied for Paste sheet: its own document (its sheet, objects and the layers they use), and the file and
-/// sheet it was copied from, so that a paste into that same file is a duplicate of it.
+/// A sheet copied for Paste sheet: a snapshot of its document at Copy (its sheet, objects, layers and linetypes), and
+/// the sheet's number in that snapshot. Paste always builds the new sheet from the snapshot, in this file or another.
 struct SheetClip {
     sheet: Document,
-    file: u64,
     layout: u64,
 }
 
@@ -518,12 +517,7 @@ impl Curva {
             }
             Asked::CopySheet(id) => {
                 if let Some(sheet) = self.doc.sheet_copy(id) {
-                    let file = self.doc.identity();
-                    self.frames.layouts_ui.sheet_clip = Some(SheetClip {
-                        sheet,
-                        file,
-                        layout: id,
-                    });
+                    self.frames.layouts_ui.sheet_clip = Some(SheetClip { sheet, layout: id });
                 }
             }
             Asked::PasteSheet(after) => self.paste_sheet_after(after),
@@ -609,20 +603,15 @@ impl Curva {
         });
     }
 
-    /// Pastes the sheet clipboard as a new sheet right after sheet `after`: a duplicate of the sheet when it was copied
-    /// from this file and is still here, else a copy from the other file. The command line says the new name.
+    /// Pastes the sheet clipboard as a new sheet right after sheet `after`, built from the state the sheet had at Copy,
+    /// in this file or another. The command line says the new name.
     fn paste_sheet_after(&mut self, after: u64) {
         let Some(clip) = self.frames.layouts_ui.sheet_clip.take() else {
             return;
         };
-        let same_file = clip.file == self.doc.identity() && self.doc.layout(clip.layout).is_some();
         let mut made = None;
         self.undoable(|doc| {
-            made = if same_file {
-                doc.duplicate_sheet_after(clip.layout, after)
-            } else {
-                doc.paste_sheet_after(&clip.sheet, clip.layout, after)
-            };
+            made = doc.paste_sheet_after(&clip.sheet, clip.layout, after);
         });
         self.frames.layouts_ui.sheet_clip = Some(clip);
         let name = made

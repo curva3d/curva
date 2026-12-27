@@ -977,6 +977,61 @@ fn a_sheet_kept_on_a_clipboard_keeps_its_layers_and_pastes_into_another_file() {
     );
 }
 
+#[test]
+fn a_sheet_pasted_from_a_copy_made_before_a_change_has_the_state_it_had_at_copy() {
+    let mut doc = Document::default();
+    let plan = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+    doc.set_space(Some(plan));
+    doc.add(line());
+    doc.set_space(None);
+    let clip = doc.sheet_copy(plan).unwrap();
+    let on_plan_at_copy = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.space == Some(plan))
+        .count();
+
+    doc.set_space(Some(plan));
+    doc.add_annotation(Annotation::Text(Text {
+        content: "Added after copy".to_owned(),
+        ..index_corner()
+    }));
+    doc.set_space(None);
+
+    let pasted = doc.paste_sheet_after(&clip, plan, plan).unwrap();
+
+    let on_pasted: Vec<_> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.space == Some(pasted))
+        .collect();
+    assert_eq!(
+        on_pasted.len(),
+        on_plan_at_copy,
+        "the pasted sheet has the objects it had at Copy"
+    );
+    assert!(
+        on_pasted.iter().all(|o| !matches!(
+            &o.shape,
+            Shape::Annotation(Annotation::Text(text)) if text.content == "Added after copy"
+        )),
+        "the text added after Copy is not on the pasted sheet"
+    );
+    let on_plan_now = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.space == Some(plan))
+        .count();
+    assert_eq!(
+        on_plan_now,
+        on_plan_at_copy + 1,
+        "the original keeps its text"
+    );
+}
+
 /// A sheet with one revision, and a revision table on it listing that sheet's revisions.
 fn sheet_with_revision_table() -> (Document, u64) {
     let mut doc = Document::default();
