@@ -271,22 +271,37 @@ pub fn take_style(
     size: Option<&str>,
     typed: &[&str],
 ) {
-    let supplied: Vec<String> = record
-        .values
-        .keys()
-        .filter(|key| !typed.contains(&key.as_str()))
-        .cloned()
-        .collect();
-    for key in &supplied {
-        if let Some(value) = record.values.get(key) {
-            object.values.insert(key.clone(), value.clone());
-        }
+    // What the style can give, that the person did not type, is replaced by the style's: the
+    // command's own defaults for those keys go first.
+    let mut gives: Vec<String> = record.values.keys().cloned().collect();
+    if !record.layers.is_empty() {
+        gives.push("layers".to_owned());
+    }
+    for key in gives.iter().filter(|key| !typed.contains(&key.as_str())) {
+        object.values.remove(key);
     }
     object.style = Some(StyleRef {
         name: record.name.clone(),
         size: size.map(str::to_owned),
-        from_style: supplied,
+        from_style: Vec::new(),
     });
+    let refresh = refresh_of(&record.kind, record, object);
+    let mut supplied = Vec::new();
+    for (key, value) in refresh.values {
+        if typed.contains(&key.as_str()) {
+            continue;
+        }
+        object.values.insert(key.clone(), value);
+        supplied.push(key);
+    }
+    match refresh.style {
+        Some(style) => object.style = Some(style),
+        None => {
+            if let Some(member) = object.style.as_mut() {
+                member.from_style = supplied;
+            }
+        }
+    }
 }
 
 /// Renames style `from` of `kind` to `to`, and the name on every object of that kind that uses it.
