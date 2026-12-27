@@ -1,0 +1,2173 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/door-folding/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.2.1",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "5e99cdc9-669d-545e-b306-18c0cff51e81",
+      "children": {
+        "Model_p0_1": "a442224c-4d66-52dd-9179-0217d392e120",
+        "Model_p1_1": "f2096965-4200-5533-90ad-243b33d9256d",
+        "Model_p2_1": "20a28415-7e9f-568d-8037-2a34f71963d1",
+        "Model_p3_1": "297cf2ba-a21d-5857-ae48-2fa963fd9ebb",
+        "Model_track_1": "1ad771f3-f9bb-5db8-9372-23b36008f3be",
+        "Plan_p0_plan_1": "8754bd5c-347a-5598-934d-403129cd6e1d",
+        "Plan_p1_plan_1": "72d0db02-8d69-50c6-bc4f-104ff8ca27f7",
+        "Plan_p2_plan_1": "358f8009-9bb1-5924-8e6f-022adef15640",
+        "Plan_p3_plan_1": "83b247a6-7840-5158-abaa-1df27dc16a83",
+        "Plan_fold_sym_left_1": "3a789534-41b7-58c9-9177-632a51f10c3f"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcDoor",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcDoor"
+        },
+        "bsi::ifc::prop::Name": "Folding door",
+        "bsi::ifc::prop::TypeName": "Folding door 1600 × 2100 clear opening, 4 panels",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/door-folding",
+          "name": "Folding door",
+          "version": "0.2.1",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Two to eight panels on a top track that fold into a zig-zag at one side or at both sides of the opening. fold_angle turns the panels in 3D and in plan; at 0 the panels lie in one line and close the opening.",
+          "tags": [
+            "door",
+            "folding",
+            "generic"
+          ],
+          "references": [
+            {
+              "role": "IFC parameters",
+              "name": "IFC 4.3 Pset_DoorLiningProperties, Pset_DoorPanelProperties",
+              "used": "Names and meaning of LiningDepth, LiningThickness, CasingThickness, CasingDepth, ThresholdThickness, ThresholdDepth, PanelDepth.",
+              "license": "buildingSMART",
+              "uri": "https://ifc43-docs.standards.buildingsmart.org/IFC/RELEASE/IFC4x3/HTML/lexical/Pset_DoorLiningProperties.htm"
+            },
+            {
+              "role": "rules",
+              "name": "ISO 21542:2021 (EU: EN 17210 functional requirements), ADA 2010 Standards §404",
+              "used": "Accessibility rule set layers."
+            },
+            {
+              "role": "rules",
+              "name": "2010 ADA Standards for Accessible Design",
+              "used": "404.2.3 clear width and 404.2.7 hardware heights in the US ADA rule set layer."
+            }
+          ]
+        },
+        "opo::parameters": [
+          {
+            "name": "nominal_width",
+            "type": "length",
+            "default": 1.6,
+            "label": "Clear width of the opening",
+            "group": "Size",
+            "limits": {
+              "min": 0.5,
+              "max": 6.0,
+              "step": {
+                "metric": 0.005,
+                "imperial": 0.0127
+              }
+            }
+          },
+          {
+            "name": "nominal_height",
+            "type": "length",
+            "default": 2.1,
+            "label": "Height of the opening",
+            "group": "Size",
+            "limits": {
+              "min": 1.8,
+              "max": 3.0,
+              "step": {
+                "metric": 0.005,
+                "imperial": 0.0127
+              }
+            }
+          },
+          {
+            "name": "panels",
+            "type": "integer",
+            "default": 4,
+            "label": "Panels",
+            "group": "Leaf",
+            "limits": {
+              "min": 2,
+              "max": 8
+            },
+            "description": "All panels have the same width, the clear width divided by this number. With stack_side split the number must be even."
+          },
+          {
+            "name": "stack_side",
+            "type": "choice",
+            "default": "left",
+            "label": "Folds to",
+            "group": "Leaf",
+            "options": [
+              "left",
+              "right",
+              "split"
+            ],
+            "option_labels": {
+              "left": "Left",
+              "right": "Right",
+              "split": "Both sides"
+            },
+            "description": "Seen from the front (+y). Left: the first panel is hinged to the left jamb. Split: half of the panels fold to each side."
+          },
+          {
+            "name": "fold_angle",
+            "type": "angle",
+            "default": 0.0,
+            "label": "Fold angle",
+            "group": "Drawing",
+            "limits": {
+              "min": 0.0,
+              "max": 85.0,
+              "step": {
+                "metric": 5.0,
+                "imperial": 5.0
+              }
+            },
+            "description": "Angle of every panel from the closed line. 0: closed, in one line. Turns the panels in 3D and in plan, each one in the opposite sense to its neighbour, to a zig-zag."
+          },
+          {
+            "name": "panel_thickness",
+            "type": "length",
+            "default": 0.04,
+            "label": "Panel thickness",
+            "group": "Leaf",
+            "limits": {
+              "min": 0.02,
+              "max": 0.08,
+              "step": {
+                "metric": 0.001,
+                "imperial": 0.0015875
+              }
+            },
+            "description": "IFC PanelDepth. Working default, not a norm."
+          },
+          {
+            "name": "floor_gap",
+            "type": "length",
+            "default": 0.007,
+            "label": "Gap under panels",
+            "group": "Leaf",
+            "limits": {
+              "min": 0.0,
+              "max": 0.03
+            }
+          },
+          {
+            "name": "track_profile_kind",
+            "type": "choice",
+            "default": "box",
+            "label": "Profile of the track",
+            "group": "Track",
+            "options": [
+              "box",
+              "drawn"
+            ],
+            "option_labels": {
+              "box": "Box (track height, panel thickness plus 20 mm)",
+              "drawn": "Drawn outline"
+            },
+            "description": "A drawn section (lines and arcs, with holes) swept along the track. The track height and depth are then the size of the box around the outline."
+          },
+          {
+            "name": "track_height",
+            "type": "length",
+            "default": 0.06,
+            "label": "Track height",
+            "group": "Track",
+            "limits": {
+              "min": 0.02,
+              "max": 0.2
+            },
+            "description": "Height of the track box above the panels. Working default, not a norm."
+          },
+          {
+            "name": "cut_depth",
+            "type": "length",
+            "default": 0.0,
+            "label": "Opening cut depth",
+            "group": "Opening",
+            "limits": {
+              "min": 0.0,
+              "max": 1.0
+            }
+          },
+          {
+            "name": "frame_material",
+            "type": "material",
+            "default": "painted_timber",
+            "label": "Track material",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "leaf_material",
+            "type": "material",
+            "default": "painted_timber",
+            "label": "Panel material",
+            "group": "Materials",
+            "options": "materials"
+          }
+        ],
+        "opo::slots": [
+          {
+            "name": "track_section_outline",
+            "type": "curve_loop",
+            "plane": "profile",
+            "default": [[-0.03, -0.03], [0.03, -0.03], [0.03, 0.03], [-0.03, 0.03]],
+            "rules": {
+              "closed": true,
+              "non_self_intersecting": true
+            },
+            "description": "Section of the track (drawn), in metres: lines and arcs, or a circle. u is the depth (through the wall) and v the height; the size is the box around the true outline, centred on the track."
+          },
+          {
+            "name": "track_section_holes",
+            "type": "curve_loop_list",
+            "plane": "profile",
+            "default": [],
+            "rules": {
+              "inside": "track_section_outline"
+            },
+            "description": "Holes of the drawn track section: closed outlines inside it, lines and arcs."
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "track_drawn",
+              "expr": "track_profile_kind = \"drawn\""
+            },
+            {
+              "name": "track_box",
+              "expr": "bounds(track_section_outline)",
+              "note": "The box around the true section (proposal 0016)."
+            },
+            {
+              "name": "th",
+              "expr": "if track_drawn then track_box.size[2] else track_height",
+              "note": "Height of the track: the drawn section's v extent, or the track height."
+            },
+            {
+              "name": "track_shift",
+              "expr": "[-track_box.centre[1], -track_box.centre[2]]",
+              "note": "Moves the drawn section so that the centre of its box is on the centre line of the track."
+            },
+            {
+              "name": "opening_width",
+              "expr": "nominal_width"
+            },
+            {
+              "name": "opening_height",
+              "expr": "nominal_height"
+            },
+            {
+              "name": "panel_w",
+              "expr": "opening_width / panels",
+              "note": "Gaps between panels are left out of the widths."
+            },
+            {
+              "name": "panel_height",
+              "expr": "opening_height - floor_gap"
+            },
+            {
+              "name": "c",
+              "expr": "cos(fold_angle)"
+            },
+            {
+              "name": "s",
+              "expr": "sin(fold_angle)"
+            },
+            {
+              "name": "t",
+              "expr": "panel_thickness"
+            },
+            {
+              "name": "half",
+              "expr": "panels / 2"
+            },
+            {
+              "name": "sym_a",
+              "expr": "30",
+              "note": "Fold angle of the drawn zig-zag symbol: a fixed drawing convention, independent of fold_angle."
+            },
+            {
+              "name": "sym_n",
+              "expr": "if stack_side = \"split\" then half else panels"
+            },
+            {
+              "name": "sym_pw",
+              "expr": "opening_width / panels"
+            },
+            {
+              "name": "seat_y",
+              "expr": "0"
+            },
+            {
+              "name": "void_from",
+              "expr": "-host.face_back - seat_y - mm(10)"
+            },
+            {
+              "name": "p0_left",
+              "expr": "stack_side = \"left\" or (stack_side = \"split\" and 0 < half)",
+              "note": "Panel 1 hangs in the stack at the left jamb."
+            },
+            {
+              "name": "p0_j",
+              "expr": "if p0_left then 0 else panels - 1 - 0"
+            },
+            {
+              "name": "p0_odd",
+              "expr": "modulo(p0_j, 2) = 1"
+            },
+            {
+              "name": "p0_x",
+              "expr": "if p0_left then -opening_width / 2 + p0_j * panel_w * c else opening_width / 2 - p0_j * panel_w * c"
+            },
+            {
+              "name": "p0_y",
+              "expr": "if p0_odd then panel_w * s else 0"
+            },
+            {
+              "name": "p0_a",
+              "expr": "if p0_left then (if p0_odd then -fold_angle else fold_angle) else (if p0_odd then 180 + fold_angle else 180 - fold_angle)"
+            },
+            {
+              "name": "p0_y0",
+              "expr": "if p0_left then 0 else -t"
+            },
+            {
+              "name": "p0_ex",
+              "expr": "p0_x + (if p0_left then panel_w * c else -panel_w * c)"
+            },
+            {
+              "name": "p1_left",
+              "expr": "stack_side = \"left\" or (stack_side = \"split\" and 1 < half)",
+              "note": "Panel 2 hangs in the stack at the left jamb."
+            },
+            {
+              "name": "p1_j",
+              "expr": "if p1_left then 1 else panels - 1 - 1"
+            },
+            {
+              "name": "p1_odd",
+              "expr": "modulo(p1_j, 2) = 1"
+            },
+            {
+              "name": "p1_x",
+              "expr": "if p1_left then -opening_width / 2 + p1_j * panel_w * c else opening_width / 2 - p1_j * panel_w * c"
+            },
+            {
+              "name": "p1_y",
+              "expr": "if p1_odd then panel_w * s else 0"
+            },
+            {
+              "name": "p1_a",
+              "expr": "if p1_left then (if p1_odd then -fold_angle else fold_angle) else (if p1_odd then 180 + fold_angle else 180 - fold_angle)"
+            },
+            {
+              "name": "p1_y0",
+              "expr": "if p1_left then 0 else -t"
+            },
+            {
+              "name": "p1_ex",
+              "expr": "p1_x + (if p1_left then panel_w * c else -panel_w * c)"
+            },
+            {
+              "name": "p2_left",
+              "expr": "stack_side = \"left\" or (stack_side = \"split\" and 2 < half)",
+              "note": "Panel 3 hangs in the stack at the left jamb."
+            },
+            {
+              "name": "p2_j",
+              "expr": "if p2_left then 2 else panels - 1 - 2"
+            },
+            {
+              "name": "p2_odd",
+              "expr": "modulo(p2_j, 2) = 1"
+            },
+            {
+              "name": "p2_x",
+              "expr": "if p2_left then -opening_width / 2 + p2_j * panel_w * c else opening_width / 2 - p2_j * panel_w * c"
+            },
+            {
+              "name": "p2_y",
+              "expr": "if p2_odd then panel_w * s else 0"
+            },
+            {
+              "name": "p2_a",
+              "expr": "if p2_left then (if p2_odd then -fold_angle else fold_angle) else (if p2_odd then 180 + fold_angle else 180 - fold_angle)"
+            },
+            {
+              "name": "p2_y0",
+              "expr": "if p2_left then 0 else -t"
+            },
+            {
+              "name": "p2_ex",
+              "expr": "p2_x + (if p2_left then panel_w * c else -panel_w * c)"
+            },
+            {
+              "name": "p3_left",
+              "expr": "stack_side = \"left\" or (stack_side = \"split\" and 3 < half)",
+              "note": "Panel 4 hangs in the stack at the left jamb."
+            },
+            {
+              "name": "p3_j",
+              "expr": "if p3_left then 3 else panels - 1 - 3"
+            },
+            {
+              "name": "p3_odd",
+              "expr": "modulo(p3_j, 2) = 1"
+            },
+            {
+              "name": "p3_x",
+              "expr": "if p3_left then -opening_width / 2 + p3_j * panel_w * c else opening_width / 2 - p3_j * panel_w * c"
+            },
+            {
+              "name": "p3_y",
+              "expr": "if p3_odd then panel_w * s else 0"
+            },
+            {
+              "name": "p3_a",
+              "expr": "if p3_left then (if p3_odd then -fold_angle else fold_angle) else (if p3_odd then 180 + fold_angle else 180 - fold_angle)"
+            },
+            {
+              "name": "p3_y0",
+              "expr": "if p3_left then 0 else -t"
+            },
+            {
+              "name": "p3_ex",
+              "expr": "p3_x + (if p3_left then panel_w * c else -panel_w * c)"
+            },
+            {
+              "name": "p4_left",
+              "expr": "stack_side = \"left\" or (stack_side = \"split\" and 4 < half)",
+              "note": "Panel 5 hangs in the stack at the left jamb."
+            },
+            {
+              "name": "p4_j",
+              "expr": "if p4_left then 4 else panels - 1 - 4"
+            },
+            {
+              "name": "p4_odd",
+              "expr": "modulo(p4_j, 2) = 1"
+            },
+            {
+              "name": "p4_x",
+              "expr": "if p4_left then -opening_width / 2 + p4_j * panel_w * c else opening_width / 2 - p4_j * panel_w * c"
+            },
+            {
+              "name": "p4_y",
+              "expr": "if p4_odd then panel_w * s else 0"
+            },
+            {
+              "name": "p4_a",
+              "expr": "if p4_left then (if p4_odd then -fold_angle else fold_angle) else (if p4_odd then 180 + fold_angle else 180 - fold_angle)"
+            },
+            {
+              "name": "p4_y0",
+              "expr": "if p4_left then 0 else -t"
+            },
+            {
+              "name": "p4_ex",
+              "expr": "p4_x + (if p4_left then panel_w * c else -panel_w * c)"
+            },
+            {
+              "name": "p5_left",
+              "expr": "stack_side = \"left\" or (stack_side = \"split\" and 5 < half)",
+              "note": "Panel 6 hangs in the stack at the left jamb."
+            },
+            {
+              "name": "p5_j",
+              "expr": "if p5_left then 5 else panels - 1 - 5"
+            },
+            {
+              "name": "p5_odd",
+              "expr": "modulo(p5_j, 2) = 1"
+            },
+            {
+              "name": "p5_x",
+              "expr": "if p5_left then -opening_width / 2 + p5_j * panel_w * c else opening_width / 2 - p5_j * panel_w * c"
+            },
+            {
+              "name": "p5_y",
+              "expr": "if p5_odd then panel_w * s else 0"
+            },
+            {
+              "name": "p5_a",
+              "expr": "if p5_left then (if p5_odd then -fold_angle else fold_angle) else (if p5_odd then 180 + fold_angle else 180 - fold_angle)"
+            },
+            {
+              "name": "p5_y0",
+              "expr": "if p5_left then 0 else -t"
+            },
+            {
+              "name": "p5_ex",
+              "expr": "p5_x + (if p5_left then panel_w * c else -panel_w * c)"
+            },
+            {
+              "name": "p6_left",
+              "expr": "stack_side = \"left\" or (stack_side = \"split\" and 6 < half)",
+              "note": "Panel 7 hangs in the stack at the left jamb."
+            },
+            {
+              "name": "p6_j",
+              "expr": "if p6_left then 6 else panels - 1 - 6"
+            },
+            {
+              "name": "p6_odd",
+              "expr": "modulo(p6_j, 2) = 1"
+            },
+            {
+              "name": "p6_x",
+              "expr": "if p6_left then -opening_width / 2 + p6_j * panel_w * c else opening_width / 2 - p6_j * panel_w * c"
+            },
+            {
+              "name": "p6_y",
+              "expr": "if p6_odd then panel_w * s else 0"
+            },
+            {
+              "name": "p6_a",
+              "expr": "if p6_left then (if p6_odd then -fold_angle else fold_angle) else (if p6_odd then 180 + fold_angle else 180 - fold_angle)"
+            },
+            {
+              "name": "p6_y0",
+              "expr": "if p6_left then 0 else -t"
+            },
+            {
+              "name": "p6_ex",
+              "expr": "p6_x + (if p6_left then panel_w * c else -panel_w * c)"
+            },
+            {
+              "name": "p7_left",
+              "expr": "stack_side = \"left\" or (stack_side = \"split\" and 7 < half)",
+              "note": "Panel 8 hangs in the stack at the left jamb."
+            },
+            {
+              "name": "p7_j",
+              "expr": "if p7_left then 7 else panels - 1 - 7"
+            },
+            {
+              "name": "p7_odd",
+              "expr": "modulo(p7_j, 2) = 1"
+            },
+            {
+              "name": "p7_x",
+              "expr": "if p7_left then -opening_width / 2 + p7_j * panel_w * c else opening_width / 2 - p7_j * panel_w * c"
+            },
+            {
+              "name": "p7_y",
+              "expr": "if p7_odd then panel_w * s else 0"
+            },
+            {
+              "name": "p7_a",
+              "expr": "if p7_left then (if p7_odd then -fold_angle else fold_angle) else (if p7_odd then 180 + fold_angle else 180 - fold_angle)"
+            },
+            {
+              "name": "p7_y0",
+              "expr": "if p7_left then 0 else -t"
+            },
+            {
+              "name": "p7_ex",
+              "expr": "p7_x + (if p7_left then panel_w * c else -panel_w * c)"
+            }
+          ],
+          "checks": [
+            {
+              "id": "panel_min",
+              "expr": "panel_w >= mm(200)",
+              "severity": "error",
+              "message": "A panel is narrower than 200 mm."
+            },
+            {
+              "id": "split_even",
+              "expr": "stack_side != \"split\" or modulo(panels, 2) = 0",
+              "severity": "error",
+              "message": "With the panels folding to both sides the number of panels must be even."
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "opening",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[-opening_width / 2, 0]",
+              "max": "[opening_width / 2, opening_height]"
+            }
+          },
+          {
+            "id": "void_opening",
+            "op": "extrude",
+            "args": {
+              "profile": "opening",
+              "from": "void_from",
+              "to": "host.face_front - seat_y + mm(10)"
+            }
+          },
+          {
+            "id": "void",
+            "op": "union",
+            "args": {
+              "items": "[void_opening, box([-opening_width / 2, -t - mm(10), opening_height - mm(1)], [opening_width / 2, t + mm(10), opening_height + th])]"
+            },
+            "note": "The hole is the same for every fold angle. It includes the pocket the head track sits in, so the track and the wall never share space."
+          },
+          {
+            "id": "track",
+            "op": "box",
+            "when": "not(track_drawn)",
+            "args": {
+              "min": "[-opening_width / 2, -t - mm(10), opening_height]",
+              "max": "[opening_width / 2, t + mm(10), opening_height + th]"
+            }
+          },
+          {
+            "id": "track_section",
+            "op": "union",
+            "plane": "profile",
+            "when": "track_drawn",
+            "args": {
+              "items": "[move(difference(region(track_section_outline), for h in track_section_holes return region(h)), track_shift)]"
+            },
+            "note": "The drawn section of the track in its own plane."
+          },
+          {
+            "id": "track_swept",
+            "op": "sweep",
+            "when": "track_drawn",
+            "args": {
+              "profile": "track_section",
+              "path": "[[-opening_width / 2, 0, opening_height + th / 2], [opening_width / 2, 0, opening_height + th / 2]]",
+              "roll": "0"
+            },
+            "note": "The track as one sweep of the section along its length."
+          },
+          {
+            "id": "track_outline",
+            "op": "rectangle",
+            "plane": "xz",
+            "args": {
+              "min": "[-opening_width / 2, opening_height]",
+              "max": "[opening_width / 2, opening_height + th]"
+            }
+          },
+          {
+            "id": "track_line_plan",
+            "op": "line",
+            "plane": "xy",
+            "args": {
+              "start": "[-opening_width / 2, 0]",
+              "end": "[opening_width / 2, 0]"
+            },
+            "note": "The track is above the cut: drawn as an overhead line."
+          },
+          {
+            "id": "fold_sym_left",
+            "op": "polyline",
+            "plane": "xy",
+            "when": "stack_side != \"right\"",
+            "args": {
+              "points": "for j in 1..sym_n + 1 return [-opening_width / 2 + (j - 1) * sym_pw * cos(sym_a), if modulo(j - 1, 2) = 1 then sym_pw * sin(sym_a) else 0]"
+            },
+            "note": "Plan symbol: the folded position as a zig-zag from the left jamb, drawn on the front side, as architects draw folding doors."
+          },
+          {
+            "id": "fold_sym_right",
+            "op": "polyline",
+            "plane": "xy",
+            "when": "stack_side != \"left\"",
+            "args": {
+              "points": "for j in 1..sym_n + 1 return [opening_width / 2 - (j - 1) * sym_pw * cos(sym_a), if modulo(j - 1, 2) = 1 then sym_pw * sin(sym_a) else 0]"
+            },
+            "note": "The same from the right jamb."
+          },
+          {
+            "id": "p0_closed",
+            "op": "box",
+            "when": "panels > 0",
+            "args": {
+              "min": "[0, p0_y0, floor_gap]",
+              "max": "[panel_w, p0_y0 + t, floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p0_turned",
+            "op": "rotate",
+            "when": "panels > 0",
+            "args": {
+              "geometry": "p0_closed",
+              "center": "[0, 0, 0]",
+              "angle": "p0_a"
+            }
+          },
+          {
+            "id": "p0",
+            "op": "move",
+            "when": "panels > 0",
+            "args": {
+              "geometry": "p0_turned",
+              "by": "[p0_x, p0_y, 0]"
+            },
+            "note": "Panel 1: its first edge at the hinge, turned by fold_angle (opposite sense to its neighbour)."
+          },
+          {
+            "id": "p0_plan_closed",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "panels > 0",
+            "args": {
+              "min": "[0, p0_y0]",
+              "max": "[panel_w, p0_y0 + t]"
+            }
+          },
+          {
+            "id": "p0_plan_turned",
+            "op": "rotate",
+            "when": "panels > 0",
+            "args": {
+              "geometry": "p0_plan_closed",
+              "center": "[0, 0]",
+              "angle": "p0_a"
+            }
+          },
+          {
+            "id": "p0_plan",
+            "op": "move",
+            "when": "panels > 0",
+            "args": {
+              "geometry": "p0_plan_turned",
+              "by": "[p0_x, p0_y]"
+            }
+          },
+          {
+            "id": "p0_elev",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "panels > 0",
+            "args": {
+              "min": "[min(p0_x, p0_ex), floor_gap]",
+              "max": "[max(p0_x, p0_ex), floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p1_closed",
+            "op": "box",
+            "when": "panels > 1",
+            "args": {
+              "min": "[0, p1_y0, floor_gap]",
+              "max": "[panel_w, p1_y0 + t, floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p1_turned",
+            "op": "rotate",
+            "when": "panels > 1",
+            "args": {
+              "geometry": "p1_closed",
+              "center": "[0, 0, 0]",
+              "angle": "p1_a"
+            }
+          },
+          {
+            "id": "p1",
+            "op": "move",
+            "when": "panels > 1",
+            "args": {
+              "geometry": "p1_turned",
+              "by": "[p1_x, p1_y, 0]"
+            },
+            "note": "Panel 2: its first edge at the hinge, turned by fold_angle (opposite sense to its neighbour)."
+          },
+          {
+            "id": "p1_plan_closed",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "panels > 1",
+            "args": {
+              "min": "[0, p1_y0]",
+              "max": "[panel_w, p1_y0 + t]"
+            }
+          },
+          {
+            "id": "p1_plan_turned",
+            "op": "rotate",
+            "when": "panels > 1",
+            "args": {
+              "geometry": "p1_plan_closed",
+              "center": "[0, 0]",
+              "angle": "p1_a"
+            }
+          },
+          {
+            "id": "p1_plan",
+            "op": "move",
+            "when": "panels > 1",
+            "args": {
+              "geometry": "p1_plan_turned",
+              "by": "[p1_x, p1_y]"
+            }
+          },
+          {
+            "id": "p1_elev",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "panels > 1",
+            "args": {
+              "min": "[min(p1_x, p1_ex), floor_gap]",
+              "max": "[max(p1_x, p1_ex), floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p2_closed",
+            "op": "box",
+            "when": "panels > 2",
+            "args": {
+              "min": "[0, p2_y0, floor_gap]",
+              "max": "[panel_w, p2_y0 + t, floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p2_turned",
+            "op": "rotate",
+            "when": "panels > 2",
+            "args": {
+              "geometry": "p2_closed",
+              "center": "[0, 0, 0]",
+              "angle": "p2_a"
+            }
+          },
+          {
+            "id": "p2",
+            "op": "move",
+            "when": "panels > 2",
+            "args": {
+              "geometry": "p2_turned",
+              "by": "[p2_x, p2_y, 0]"
+            },
+            "note": "Panel 3: its first edge at the hinge, turned by fold_angle (opposite sense to its neighbour)."
+          },
+          {
+            "id": "p2_plan_closed",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "panels > 2",
+            "args": {
+              "min": "[0, p2_y0]",
+              "max": "[panel_w, p2_y0 + t]"
+            }
+          },
+          {
+            "id": "p2_plan_turned",
+            "op": "rotate",
+            "when": "panels > 2",
+            "args": {
+              "geometry": "p2_plan_closed",
+              "center": "[0, 0]",
+              "angle": "p2_a"
+            }
+          },
+          {
+            "id": "p2_plan",
+            "op": "move",
+            "when": "panels > 2",
+            "args": {
+              "geometry": "p2_plan_turned",
+              "by": "[p2_x, p2_y]"
+            }
+          },
+          {
+            "id": "p2_elev",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "panels > 2",
+            "args": {
+              "min": "[min(p2_x, p2_ex), floor_gap]",
+              "max": "[max(p2_x, p2_ex), floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p3_closed",
+            "op": "box",
+            "when": "panels > 3",
+            "args": {
+              "min": "[0, p3_y0, floor_gap]",
+              "max": "[panel_w, p3_y0 + t, floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p3_turned",
+            "op": "rotate",
+            "when": "panels > 3",
+            "args": {
+              "geometry": "p3_closed",
+              "center": "[0, 0, 0]",
+              "angle": "p3_a"
+            }
+          },
+          {
+            "id": "p3",
+            "op": "move",
+            "when": "panels > 3",
+            "args": {
+              "geometry": "p3_turned",
+              "by": "[p3_x, p3_y, 0]"
+            },
+            "note": "Panel 4: its first edge at the hinge, turned by fold_angle (opposite sense to its neighbour)."
+          },
+          {
+            "id": "p3_plan_closed",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "panels > 3",
+            "args": {
+              "min": "[0, p3_y0]",
+              "max": "[panel_w, p3_y0 + t]"
+            }
+          },
+          {
+            "id": "p3_plan_turned",
+            "op": "rotate",
+            "when": "panels > 3",
+            "args": {
+              "geometry": "p3_plan_closed",
+              "center": "[0, 0]",
+              "angle": "p3_a"
+            }
+          },
+          {
+            "id": "p3_plan",
+            "op": "move",
+            "when": "panels > 3",
+            "args": {
+              "geometry": "p3_plan_turned",
+              "by": "[p3_x, p3_y]"
+            }
+          },
+          {
+            "id": "p3_elev",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "panels > 3",
+            "args": {
+              "min": "[min(p3_x, p3_ex), floor_gap]",
+              "max": "[max(p3_x, p3_ex), floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p4_closed",
+            "op": "box",
+            "when": "panels > 4",
+            "args": {
+              "min": "[0, p4_y0, floor_gap]",
+              "max": "[panel_w, p4_y0 + t, floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p4_turned",
+            "op": "rotate",
+            "when": "panels > 4",
+            "args": {
+              "geometry": "p4_closed",
+              "center": "[0, 0, 0]",
+              "angle": "p4_a"
+            }
+          },
+          {
+            "id": "p4",
+            "op": "move",
+            "when": "panels > 4",
+            "args": {
+              "geometry": "p4_turned",
+              "by": "[p4_x, p4_y, 0]"
+            },
+            "note": "Panel 5: its first edge at the hinge, turned by fold_angle (opposite sense to its neighbour)."
+          },
+          {
+            "id": "p4_plan_closed",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "panels > 4",
+            "args": {
+              "min": "[0, p4_y0]",
+              "max": "[panel_w, p4_y0 + t]"
+            }
+          },
+          {
+            "id": "p4_plan_turned",
+            "op": "rotate",
+            "when": "panels > 4",
+            "args": {
+              "geometry": "p4_plan_closed",
+              "center": "[0, 0]",
+              "angle": "p4_a"
+            }
+          },
+          {
+            "id": "p4_plan",
+            "op": "move",
+            "when": "panels > 4",
+            "args": {
+              "geometry": "p4_plan_turned",
+              "by": "[p4_x, p4_y]"
+            }
+          },
+          {
+            "id": "p4_elev",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "panels > 4",
+            "args": {
+              "min": "[min(p4_x, p4_ex), floor_gap]",
+              "max": "[max(p4_x, p4_ex), floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p5_closed",
+            "op": "box",
+            "when": "panels > 5",
+            "args": {
+              "min": "[0, p5_y0, floor_gap]",
+              "max": "[panel_w, p5_y0 + t, floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p5_turned",
+            "op": "rotate",
+            "when": "panels > 5",
+            "args": {
+              "geometry": "p5_closed",
+              "center": "[0, 0, 0]",
+              "angle": "p5_a"
+            }
+          },
+          {
+            "id": "p5",
+            "op": "move",
+            "when": "panels > 5",
+            "args": {
+              "geometry": "p5_turned",
+              "by": "[p5_x, p5_y, 0]"
+            },
+            "note": "Panel 6: its first edge at the hinge, turned by fold_angle (opposite sense to its neighbour)."
+          },
+          {
+            "id": "p5_plan_closed",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "panels > 5",
+            "args": {
+              "min": "[0, p5_y0]",
+              "max": "[panel_w, p5_y0 + t]"
+            }
+          },
+          {
+            "id": "p5_plan_turned",
+            "op": "rotate",
+            "when": "panels > 5",
+            "args": {
+              "geometry": "p5_plan_closed",
+              "center": "[0, 0]",
+              "angle": "p5_a"
+            }
+          },
+          {
+            "id": "p5_plan",
+            "op": "move",
+            "when": "panels > 5",
+            "args": {
+              "geometry": "p5_plan_turned",
+              "by": "[p5_x, p5_y]"
+            }
+          },
+          {
+            "id": "p5_elev",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "panels > 5",
+            "args": {
+              "min": "[min(p5_x, p5_ex), floor_gap]",
+              "max": "[max(p5_x, p5_ex), floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p6_closed",
+            "op": "box",
+            "when": "panels > 6",
+            "args": {
+              "min": "[0, p6_y0, floor_gap]",
+              "max": "[panel_w, p6_y0 + t, floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p6_turned",
+            "op": "rotate",
+            "when": "panels > 6",
+            "args": {
+              "geometry": "p6_closed",
+              "center": "[0, 0, 0]",
+              "angle": "p6_a"
+            }
+          },
+          {
+            "id": "p6",
+            "op": "move",
+            "when": "panels > 6",
+            "args": {
+              "geometry": "p6_turned",
+              "by": "[p6_x, p6_y, 0]"
+            },
+            "note": "Panel 7: its first edge at the hinge, turned by fold_angle (opposite sense to its neighbour)."
+          },
+          {
+            "id": "p6_plan_closed",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "panels > 6",
+            "args": {
+              "min": "[0, p6_y0]",
+              "max": "[panel_w, p6_y0 + t]"
+            }
+          },
+          {
+            "id": "p6_plan_turned",
+            "op": "rotate",
+            "when": "panels > 6",
+            "args": {
+              "geometry": "p6_plan_closed",
+              "center": "[0, 0]",
+              "angle": "p6_a"
+            }
+          },
+          {
+            "id": "p6_plan",
+            "op": "move",
+            "when": "panels > 6",
+            "args": {
+              "geometry": "p6_plan_turned",
+              "by": "[p6_x, p6_y]"
+            }
+          },
+          {
+            "id": "p6_elev",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "panels > 6",
+            "args": {
+              "min": "[min(p6_x, p6_ex), floor_gap]",
+              "max": "[max(p6_x, p6_ex), floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p7_closed",
+            "op": "box",
+            "when": "panels > 7",
+            "args": {
+              "min": "[0, p7_y0, floor_gap]",
+              "max": "[panel_w, p7_y0 + t, floor_gap + panel_height]"
+            }
+          },
+          {
+            "id": "p7_turned",
+            "op": "rotate",
+            "when": "panels > 7",
+            "args": {
+              "geometry": "p7_closed",
+              "center": "[0, 0, 0]",
+              "angle": "p7_a"
+            }
+          },
+          {
+            "id": "p7",
+            "op": "move",
+            "when": "panels > 7",
+            "args": {
+              "geometry": "p7_turned",
+              "by": "[p7_x, p7_y, 0]"
+            },
+            "note": "Panel 8: its first edge at the hinge, turned by fold_angle (opposite sense to its neighbour)."
+          },
+          {
+            "id": "p7_plan_closed",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "panels > 7",
+            "args": {
+              "min": "[0, p7_y0]",
+              "max": "[panel_w, p7_y0 + t]"
+            }
+          },
+          {
+            "id": "p7_plan_turned",
+            "op": "rotate",
+            "when": "panels > 7",
+            "args": {
+              "geometry": "p7_plan_closed",
+              "center": "[0, 0]",
+              "angle": "p7_a"
+            }
+          },
+          {
+            "id": "p7_plan",
+            "op": "move",
+            "when": "panels > 7",
+            "args": {
+              "geometry": "p7_plan_turned",
+              "by": "[p7_x, p7_y]"
+            }
+          },
+          {
+            "id": "p7_elev",
+            "op": "rectangle",
+            "plane": "xz",
+            "when": "panels > 7",
+            "args": {
+              "min": "[min(p7_x, p7_ex), floor_gap]",
+              "max": "[max(p7_x, p7_ex), floor_gap + panel_height]"
+            }
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "p0",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p1",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p2",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p3",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p4",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p5",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p6",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p7",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "track",
+                "material": "frame_material",
+                "part": "Track",
+                "category": "frame"
+              },
+              {
+                "geometry": "track_swept",
+                "material": "frame_material",
+                "part": "Track",
+                "category": "frame"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "p0",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p1",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p2",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p3",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p4",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p5",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p6",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p7",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "track",
+                "material": "frame_material",
+                "part": "Track",
+                "category": "frame"
+              },
+              {
+                "geometry": "track_swept",
+                "material": "frame_material",
+                "part": "Track",
+                "category": "frame"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "p0",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p1",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p2",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p3",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p4",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p5",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p6",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p7",
+                "material": "leaf_material",
+                "part": "Panel",
+                "category": "leaf"
+              },
+              {
+                "geometry": "track",
+                "material": "frame_material",
+                "part": "Track",
+                "category": "frame"
+              },
+              {
+                "geometry": "track_swept",
+                "material": "frame_material",
+                "part": "Track",
+                "category": "frame"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.low",
+              "method": "cut"
+            },
+            "overlay": [
+              {
+                "geometry": "p0_plan",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p1_plan",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p2_plan",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p3_plan",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p4_plan",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p5_plan",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p6_plan",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p7_plan",
+                "class": "cut",
+                "category": "leaf"
+              },
+              {
+                "geometry": "fold_sym_left",
+                "class": "annotation",
+                "role": "swing",
+                "category": "leaf"
+              },
+              {
+                "geometry": "fold_sym_right",
+                "class": "annotation",
+                "role": "swing",
+                "category": "leaf"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.medium",
+              "method": "cut_or_project"
+            },
+            "overlay": [
+              {
+                "geometry": "p0_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p1_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p2_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p3_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p4_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p5_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p6_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p7_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "track_line_plan",
+                "class": "overhead",
+                "category": "frame"
+              },
+              {
+                "geometry": "fold_sym_left",
+                "class": "annotation",
+                "role": "swing",
+                "category": "leaf"
+              },
+              {
+                "geometry": "fold_sym_right",
+                "class": "annotation",
+                "role": "swing",
+                "category": "leaf"
+              }
+            ]
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "source": "derived",
+            "derive": {
+              "from": "model.high",
+              "method": "cut_or_project"
+            },
+            "overlay": [
+              {
+                "geometry": "p0_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p1_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p2_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p3_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p4_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p5_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p6_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "p7_plan",
+                "class": "cut",
+                "hatch": "leaf_material",
+                "category": "leaf"
+              },
+              {
+                "geometry": "track_line_plan",
+                "class": "overhead",
+                "category": "frame"
+              },
+              {
+                "geometry": "fold_sym_left",
+                "class": "annotation",
+                "role": "swing",
+                "category": "leaf"
+              },
+              {
+                "geometry": "fold_sym_right",
+                "class": "annotation",
+                "role": "swing",
+                "category": "leaf"
+              }
+            ]
+          },
+          {
+            "id": "elevation.low",
+            "context": "elevation",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "p0_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p1_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p2_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p3_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p4_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p5_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p6_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p7_elev",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "elevation.medium",
+            "context": "elevation",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "p0_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p1_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p2_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p3_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p4_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p5_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p6_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p7_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "track_outline",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "elevation.high",
+            "context": "elevation",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "ELEVATION_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "p0_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p1_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p2_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p3_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p4_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p5_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p6_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "p7_elev",
+                "class": "projected"
+              },
+              {
+                "geometry": "track_outline",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "section",
+            "context": "section",
+            "lod": "all",
+            "source": "derived",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "SECTION_VIEW"
+            },
+            "derive": {
+              "from": "model.{lod}",
+              "method": "cut"
+            }
+          }
+        ],
+        "opo::host": {
+          "hosts": [
+            "IfcWall"
+          ],
+          "inputs": {
+            "thickness": {
+              "type": "length",
+              "from": "thickness",
+              "default": 0.115
+            },
+            "face_front": {
+              "type": "length",
+              "from": "face_front",
+              "default": 0.0575
+            },
+            "face_back": {
+              "type": "length",
+              "from": "face_back",
+              "default": 0.0575
+            },
+            "core_front": {
+              "type": "length",
+              "from": "core_front",
+              "default": 0.0575
+            },
+            "core_back": {
+              "type": "length",
+              "from": "core_back",
+              "default": 0.0575
+            }
+          },
+          "seat": {
+            "to": "axis",
+            "offset": "seat_y"
+          },
+          "head": "[[-opening_width / 2, 0, opening_height], [opening_width / 2, 0, opening_height]]",
+          "void": {
+            "geometry": "void",
+            "ifc": "IfcOpeningElement"
+          },
+          "insertion": {
+            "point": "[0, 0, 0]",
+            "description": "Centre of the opening width, at finished floor level, at the wall centre. x along the wall, y through it (front = the side the panels fold to), z up."
+          },
+          "flip": {
+            "y": {
+              "label": "Side the panels fold to",
+              "values": [
+                "front",
+                "back"
+              ]
+            }
+          },
+          "snap_points": [
+            {
+              "name": "opening_left",
+              "point": "[-opening_width / 2, 0, 0]"
+            },
+            {
+              "name": "opening_right",
+              "point": "[opening_width / 2, 0, 0]"
+            },
+            {
+              "name": "opening_head",
+              "point": "[0, 0, opening_height]"
+            }
+          ]
+        },
+        "opo::handles": [
+          {
+            "parameter": "nominal_width",
+            "view": [
+              "elevation",
+              "model"
+            ],
+            "at": "[opening_width / 2, 0, opening_height / 2]",
+            "axis": "x",
+            "symmetric": true
+          },
+          {
+            "parameter": "nominal_height",
+            "view": [
+              "elevation",
+              "model"
+            ],
+            "at": "[0, 0, opening_height]",
+            "axis": "z"
+          }
+        ],
+        "opo::materials": {
+          "painted_timber": {
+            "label": "Timber, painted",
+            "category": "timber",
+            "colour": "#f1efe9",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber, painted"
+          }
+        },
+        "opo::hatches": {
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcDoor",
+          "predefinedType": "DOOR",
+          "properties": {
+            "bsi::ifc::prop::OverallWidth": "opening_width",
+            "bsi::ifc::prop::OverallHeight": "opening_height",
+            "bsi::ifc::prop::OperationType": "if stack_side = \"split\" then \"DOUBLE_DOOR_FOLDING\" else if stack_side = \"left\" then \"FOLDING_TO_LEFT\" else \"FOLDING_TO_RIGHT\"",
+            "bsi::ifc::prop::PanelDepth": "panel_thickness",
+            "bsi::ifc::prop::PanelWidth": "1 / panels",
+            "bsi::ifc::prop::PanelOperation": "\"FOLDING\"",
+            "bsi::ifc::prop::PanelPosition": "\"MIDDLE\""
+          },
+          "property_sets": {
+            "Pset_DoorPanelProperties": [
+              "PanelDepth",
+              "PanelWidth",
+              "PanelOperation",
+              "PanelPosition"
+            ]
+          },
+          "quantities": {
+            "Qto_DoorBaseQuantities": {
+              "values": {
+                "Width": "opening_width",
+                "Height": "opening_height",
+                "Area": "(opening_width) * (opening_height)",
+                "Perimeter": "2 * ((opening_width) + (opening_height))"
+              }
+            }
+          },
+          "parameter_pset": "OPO_Parameters",
+          "note": "All parameters are also written to OPO_Parameters."
+        },
+        "bsi::ifc::prop::OverallWidth": 1.6,
+        "bsi::ifc::prop::OverallHeight": 2.1,
+        "bsi::ifc::prop::OperationType": "FOLDING_TO_LEFT",
+        "bsi::ifc::prop::PanelDepth": 0.04,
+        "bsi::ifc::prop::PanelWidth": 0.25,
+        "bsi::ifc::prop::PanelOperation": "FOLDING",
+        "bsi::ifc::prop::PanelPosition": "MIDDLE"
+      }
+    },
+    {
+      "path": "a442224c-4d66-52dd-9179-0217d392e120",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.8, 0.0, 0.007], [-0.4, 0.0, 0.007], [-0.4, 0.04, 0.007], [-0.8, 0.04, 0.007], [-0.8, 0.0, 2.1], [-0.4, 0.0, 2.1], [-0.4, 0.04, 2.1], [-0.8, 0.04, 2.1]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "f2096965-4200-5533-90ad-243b33d9256d",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.4, 0.0, 0.007], [0.0, 0.0, 0.007], [0.0, 0.04, 0.007], [-0.4, 0.04, 0.007], [-0.4, 0.0, 2.1], [0.0, 0.0, 2.1], [0.0, 0.04, 2.1], [-0.4, 0.04, 2.1]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "20a28415-7e9f-568d-8037-2a34f71963d1",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.0, 0.0, 0.007], [0.4, 0.0, 0.007], [0.4, 0.04, 0.007], [0.0, 0.04, 0.007], [0.0, 0.0, 2.1], [0.4, 0.0, 2.1], [0.4, 0.04, 2.1], [0.0, 0.04, 2.1]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "297cf2ba-a21d-5857-ae48-2fa963fd9ebb",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.4, 0.0, 0.007], [0.8, 0.0, 0.007], [0.8, 0.04, 0.007], [0.4, 0.04, 0.007], [0.4, 0.0, 2.1], [0.8, 0.0, 2.1], [0.8, 0.04, 2.1], [0.4, 0.04, 2.1]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "1ad771f3-f9bb-5db8-9372-23b36008f3be",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.8, -0.05, 2.1], [0.8, -0.05, 2.1], [0.8, 0.05, 2.1], [-0.8, 0.05, 2.1], [-0.8, -0.05, 2.16], [0.8, -0.05, 2.16], [0.8, 0.05, 2.16], [-0.8, 0.05, 2.16]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "8754bd5c-347a-5598-934d-403129cd6e1d",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.8, 0.0, 0.0], [-0.4, 0.0, 0.0], [-0.4, 0.04, 0.0], [-0.8, 0.04, 0.0], [-0.8, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut"
+      }
+    },
+    {
+      "path": "72d0db02-8d69-50c6-bc4f-104ff8ca27f7",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.4, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.04, 0.0], [-0.4, 0.04, 0.0], [-0.4, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut"
+      }
+    },
+    {
+      "path": "358f8009-9bb1-5924-8e6f-022adef15640",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.0, 0.0, 0.0], [0.4, 0.0, 0.0], [0.4, 0.04, 0.0], [0.0, 0.04, 0.0], [0.0, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut"
+      }
+    },
+    {
+      "path": "83b247a6-7840-5158-abaa-1df27dc16a83",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.4, 0.0, 0.0], [0.8, 0.0, 0.0], [0.8, 0.04, 0.0], [0.4, 0.04, 0.0], [0.4, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "cut"
+      }
+    },
+    {
+      "path": "3a789534-41b7-58c9-9177-632a51f10c3f",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.8, 0.0, 0.0], [-0.453589838, 0.2, 0.0], [-0.107179677, 0.0, 0.0], [0.239230485, 0.2, 0.0], [0.585640646, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "annotation"
+      }
+    }
+  ]
+}

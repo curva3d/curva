@@ -4,7 +4,7 @@ This takes a finished model to a PDF of its sheets. Each detail prints at its ow
 
 ## 1. Name the project
 
-Open **Settings**, then **General**. Under **Project**, type the **Project name**, **Project number**, **Author** and **Subject**. They are kept in the model's file. The standard title block shows the project name.
+Open **Settings**, then **General**. Under **Project**, type the **Project name**, **Project number**, **Author** and **Subject**. They are kept in the model's file. The standard title block shows the project name, and a PDF carries the name, author and subject as its properties.
 
 ## 2. Make the sheets
 
@@ -50,4 +50,4 @@ Press **Print…**.
 - **One PDF**: the save window opens with the name of the first ticked sheet. The next time you print the same model, it opens in the same folder with the same name, for as long as Curva runs.
 - **One per sheet**: a window asks for a folder. Each sheet becomes a PDF named by its number and name. If two sheets have the same name, the second gets a number after it. If files in the folder have the same names, Curva asks once: **Replace** writes over them, **Cancel** prints nothing.
 
-Lines and fills in the PDF are drawn as shapes, so they stay sharp at any size. Text is drawn as shapes too, so a PDF reader cannot search it yet.
+Lines and fills in the PDF are drawn as shapes, so they stay sharp at any size. Text you placed with the **Text** command can also be searched and copied in a PDF reader. The words of dimensions and tags cannot yet.
