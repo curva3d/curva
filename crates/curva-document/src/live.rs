@@ -524,6 +524,9 @@ mod tests {
         doc.toggle_inputs(r);
         doc.translate(&[ib], [2.0, 0.0, 0.0]);
         doc.refresh_history();
+        // The remake may outlast the short wait the document gives it: wait for it, as the app does
+        // when it needs the finished shape.
+        doc.finish_remakes(true);
         // Now just touching: 8 + 8.
         assert!((volume(&doc, r) - 16.0).abs() < 1e-6, "{}", volume(&doc, r));
     }
