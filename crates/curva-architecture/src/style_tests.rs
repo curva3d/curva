@@ -684,3 +684,124 @@ fn changing_a_missing_style_changes_nothing() {
     ));
     assert_eq!(doc.state(), &before);
 }
+
+fn value_of(doc: &curva_document::Document, id: u64, key: &str) -> Option<serde_json::Value> {
+    doc.opo_object(id).and_then(|o| o.values.get(key)).cloned()
+}
+
+#[test]
+fn a_typed_profile_stays_and_a_profile_the_style_gave_follows_when_the_style_changes() {
+    let mut doc = curva_document::Document::default();
+    let mut record = column_record("Concrete", "Small", 300.0);
+    record
+        .sizes[0]
+        .values
+        .insert("profile_kind".into(), serde_json::json!("I"));
+    assert!(doc.add_object_style(record));
+    let follows = column_on(&mut doc, "Concrete", Some("Small"));
+    doc.edit_opo(follows, |object| {
+        object
+            .values
+            .insert("profile_kind".into(), serde_json::json!("I"));
+    });
+    let typed = column_on(&mut doc, "Concrete", Some("Small"));
+    doc.edit_opo(typed, |object| {
+        object
+            .values
+            .insert("profile_kind".into(), serde_json::json!("T"));
+    });
+
+    let before = doc.state().clone();
+    assert!(crate::style::change_style(
+        &mut doc,
+        "column",
+        "Concrete",
+        |s| {
+            s.sizes[0]
+                .values
+                .insert("profile_kind".into(), serde_json::json!("H"));
+        }
+    ));
+    doc.record_change(before.clone());
+
+    assert_eq!(
+        value_of(&doc, follows, "profile_kind"),
+        Some(serde_json::json!("H"))
+    );
+    assert_eq!(
+        value_of(&doc, typed, "profile_kind"),
+        Some(serde_json::json!("T"))
+    );
+    assert!(doc.undo());
+    assert_eq!(doc.state(), &before);
+}
+
+#[test]
+fn a_typed_thickness_stays_and_a_thickness_the_style_gave_follows_when_the_style_changes() {
+    let mut doc = curva_document::Document::default();
+    let mut record = column_record("Concrete", "Small", 300.0);
+    record
+        .sizes[0]
+        .values
+        .insert("web_thickness".into(), serde_json::json!(0.01));
+    record
+        .sizes[0]
+        .values
+        .insert("flange_thickness".into(), serde_json::json!(0.02));
+    assert!(doc.add_object_style(record));
+    let follows = column_on(&mut doc, "Concrete", Some("Small"));
+    doc.edit_opo(follows, |object| {
+        object
+            .values
+            .insert("web_thickness".into(), serde_json::json!(0.01));
+        object
+            .values
+            .insert("flange_thickness".into(), serde_json::json!(0.02));
+    });
+    let typed = column_on(&mut doc, "Concrete", Some("Small"));
+    doc.edit_opo(typed, |object| {
+        object
+            .values
+            .insert("web_thickness".into(), serde_json::json!(0.03));
+        object
+            .values
+            .insert("flange_thickness".into(), serde_json::json!(0.02));
+    });
+
+    let before = doc.state().clone();
+    assert!(crate::style::change_style(
+        &mut doc,
+        "column",
+        "Concrete",
+        |s| {
+            s.sizes[0]
+                .values
+                .insert("web_thickness".into(), serde_json::json!(0.05));
+            s.sizes[0]
+                .values
+                .insert("flange_thickness".into(), serde_json::json!(0.06));
+        }
+    ));
+    doc.record_change(before.clone());
+
+    assert_eq!(
+        value_of(&doc, follows, "web_thickness"),
+        Some(serde_json::json!(0.05))
+    );
+    assert_eq!(
+        value_of(&doc, follows, "flange_thickness"),
+        Some(serde_json::json!(0.06))
+    );
+    assert_eq!(
+        value_of(&doc, typed, "web_thickness"),
+        Some(serde_json::json!(0.03)),
+        "a typed web thickness stays"
+    );
+    assert_eq!(
+        value_of(&doc, typed, "flange_thickness"),
+        Some(serde_json::json!(0.06)),
+        "a flange thickness the style gave follows"
+    );
+    assert!(doc.undo());
+    assert_eq!(doc.state(), &before);
+}
