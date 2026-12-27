@@ -133,6 +133,60 @@ pub fn openings_m2(doc: &Document, wall: u64) -> f64 {
         .sum()
 }
 
+/// One row per material of the layers of the walls and slabs given by type: the area and volume of
+/// each material, summed. A wall's area is its net face area, and a slab's its footprint net of its
+/// holes. A layer's volume is that area times its thickness.
+pub fn layer_takeoff(doc: &Document, types: &[&str], per_unit: f64) -> Vec<Vec<String>> {
+    let mut totals: BTreeMap<String, (f64, f64)> = BTreeMap::new();
+    for object in &doc.state().objects {
+        let Shape::Opo(opo) = &object.shape else {
+            continue;
+        };
+        if !types.contains(&opo.opo_type.as_str()) {
+            continue;
+        }
+        let Some(area) = face_area_m2(doc, object.id, opo, per_unit) else {
+            continue;
+        };
+        let Some(layers) = opo.values.get("layers").and_then(Value::as_array) else {
+            continue;
+        };
+        for layer in layers {
+            let Some(thickness) = layer.get("thickness").and_then(Value::as_f64) else {
+                continue;
+            };
+            let material = layer
+                .get("material")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let total = totals.entry(material).or_insert((0.0, 0.0));
+            total.0 += area;
+            total.1 += area * thickness;
+        }
+    }
+    totals
+        .into_iter()
+        .map(|(material, (area, volume))| {
+            vec![material, format!("{area:.2}"), format!("{volume:.2}")]
+        })
+        .collect()
+}
+
+/// The area in square metres one face of an object covers: a wall's net face, or a slab's footprint
+/// net of its holes. A wall without its height or path, or a slab without its outline, has none.
+fn face_area_m2(doc: &Document, id: u64, opo: &OpoObject, per_unit: f64) -> Option<f64> {
+    if opo.opo_type == "IfcWall" {
+        let height = first_number(&opo.values, &["unconnected_height"])?;
+        let path = opo.inputs.get(PATH)?;
+        let figures = wall_figures(path, height, per_unit, openings_m2(doc, id));
+        Some(figures.net_m2)
+    } else {
+        let outline = opo.inputs.get(BOUNDARY)?;
+        Some((stored_area_m2(outline) - hole_areas_m2(opo)).max(0.0))
+    }
+}
+
 /// The cells every row shares: its name, number, level and count. None for a column that is
 /// specific to the kind.
 fn common_cell(object: &crate::Object, kind: &str, level: &str, key: &str) -> Option<String> {
@@ -238,6 +292,9 @@ fn wall_cell(doc: &Document, wall: u64, opo: &OpoObject, per_unit: f64, key: &st
         "thickness" => thickness.map_or_else(String::new, |m| format!("{:.0}", m * 1000.0)),
         "gross" => figures.map_or_else(String::new, |f| format!("{:.2}", f.gross_m2)),
         "net" => figures.map_or_else(String::new, |f| format!("{:.2}", f.net_m2)),
+        "volume" => figures
+            .zip(thickness)
+            .map_or_else(String::new, |(f, m)| format!("{:.2}", f.net_m2 * m)),
         _ => String::new(),
     }
 }

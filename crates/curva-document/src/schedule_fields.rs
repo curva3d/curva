@@ -62,7 +62,7 @@ pub const OPENING_FIELDS: [Field; 7] = [
 
 /// The columns a wall schedule can show, in their usual order. Lengths are in metres, sizes in
 /// millimetres and areas in square metres; the units are in the headings.
-pub const WALL_FIELDS: [Field; 9] = [
+pub const WALL_FIELDS: [Field; 10] = [
     Field {
         key: "name",
         title: "Name",
@@ -101,6 +101,11 @@ pub const WALL_FIELDS: [Field; 9] = [
     Field {
         key: "net",
         title: "Net (m²)",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "volume",
+        title: "Volume (m³)",
         align: TextAlign::Right,
     },
     Field {

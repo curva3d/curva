@@ -331,3 +331,54 @@ mod stored_area_tests {
         assert_eq!(slab_area(&doc), "12.00");
     }
 }
+
+#[cfg(test)]
+mod wall_volume_tests {
+    use crate::commands::run;
+    use curva_architecture::walls::WALL_TYPE;
+    use curva_document::schedule::{View, layer_takeoff, rows};
+    use curva_document::schedule_fields::{Field, fields_of};
+    use curva_document::{Document, Unit};
+
+    /// The one cell of a column in the walls schedule's own rows, for the one wall.
+    fn wall_cell(doc: &Document, key: &str) -> String {
+        let fields: Vec<&Field> = fields_of("walls")
+            .iter()
+            .filter(|field| field.key == key)
+            .collect();
+        let view = View {
+            level: "",
+            sort: "",
+            descending: false,
+            group: false,
+        };
+        rows(doc, &[WALL_TYPE.to_owned()], "walls", &fields, &view)[0][0].clone()
+    }
+
+    #[test]
+    fn a_five_by_three_metre_concrete_wall_is_fifteen_square_metres_and_three_cubic_in_mm() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["wall", "type", "Concrete 200", "0,0", "5000,0", ""],
+        );
+        assert_eq!(wall_cell(&doc, "net"), "15.00");
+        assert_eq!(wall_cell(&doc, "volume"), "3.00");
+        let takeoff = layer_takeoff(&doc, &[WALL_TYPE], 1.0);
+        assert_eq!(takeoff.len(), 1);
+        assert_eq!(takeoff[0][1], "15.00");
+        assert_eq!(takeoff[0][2], "3.00");
+    }
+
+    #[test]
+    fn a_five_by_three_metre_concrete_wall_is_fifteen_square_metres_and_three_cubic_in_metres() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        run(
+            &mut doc,
+            &["wall", "type", "Concrete 200", "0,0", "5,0", ""],
+        );
+        assert_eq!(wall_cell(&doc, "net"), "15.00");
+        assert_eq!(wall_cell(&doc, "volume"), "3.00");
+    }
+}
