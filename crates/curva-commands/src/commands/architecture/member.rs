@@ -297,6 +297,7 @@ impl Recipe for Beam {
             ROLL,
             ELEVATION,
             LOAD_BEARING,
+            MIRROR,
             "Undo",
         ];
         let points = clicks(cx);
@@ -564,8 +565,9 @@ mod tests {
     fn a_column_under_a_slab_stops_at_the_slabs_underside_on_its_axis() {
         let mut doc = Document::default();
         let plate = cover(&mut doc, SLAB_TYPE, 1000.0, 3000.0);
+        let mut processor = run(&mut doc, &["column", "covered", "0,0"]);
         doc.select(&[plate]);
-        run(&mut doc, &["column", "covered", "0,0"]);
+        processor.submit(&mut doc, "");
         let low = doc
             .cover_underside(plate, 0.0, 0.0)
             .expect("the slab is built under the axis");
@@ -592,8 +594,9 @@ mod tests {
         let height = column_top(&plain);
         let mut doc = Document::default();
         let plate = cover(&mut doc, SLAB_TYPE, 1000.0, 3000.0);
+        let mut processor = run(&mut doc, &["column", "covered", "5000,5000"]);
         doc.select(&[plate]);
-        run(&mut doc, &["column", "covered", "5000,5000"]);
+        processor.submit(&mut doc, "");
         assert!((column_top(&doc) - height).abs() < 1e-6);
         let column = members(&doc, COLUMN_TYPE).remove(0);
         assert_eq!(column.cover.map(|c| c.object), Some(plate));
@@ -604,8 +607,9 @@ mod tests {
         let mut doc = Document::default();
         doc.set_unit(Unit::Metres, false);
         let plate = cover(&mut doc, SLAB_TYPE, 1.0, 2.6);
+        let mut processor = run(&mut doc, &["column", "covered", "extension", "0.05", "0,0"]);
         doc.select(&[plate]);
-        run(&mut doc, &["column", "covered", "extension", "0.05", "0,0"]);
+        processor.submit(&mut doc, "");
         let low = doc
             .cover_underside(plate, 0.0, 0.0)
             .expect("the slab is built under the axis");
@@ -619,8 +623,9 @@ mod tests {
     fn a_copied_column_keeps_its_cover_only_when_the_cover_is_copied_too() {
         let mut doc = Document::default();
         let plate = cover(&mut doc, SLAB_TYPE, 1000.0, 3000.0);
+        let mut processor = run(&mut doc, &["column", "covered", "0,0"]);
         doc.select(&[plate]);
-        run(&mut doc, &["column", "covered", "0,0"]);
+        processor.submit(&mut doc, "");
         let column = column_id(&doc);
         let copies = doc.copy(&[column, plate], [5000.0, 0.0, 0.0]);
         let new_column = copies
@@ -647,8 +652,9 @@ mod tests {
     fn a_deleted_cover_unlinks_its_column_which_keeps_its_top_until_undo() {
         let mut doc = Document::default();
         let plate = cover(&mut doc, SLAB_TYPE, 1000.0, 3000.0);
+        let mut processor = run(&mut doc, &["column", "covered", "extension", "50", "0,0"]);
         doc.select(&[plate]);
-        run(&mut doc, &["column", "covered", "extension", "50", "0,0"]);
+        processor.submit(&mut doc, "");
         let column = column_id(&doc);
         let top = column_top(&doc);
         let before = doc.state().clone();
@@ -667,8 +673,9 @@ mod tests {
     fn raising_the_slab_moves_its_column_and_one_undo_puts_it_back() {
         let mut doc = Document::default();
         let plate = cover(&mut doc, SLAB_TYPE, 1000.0, 3000.0);
+        let mut processor = run(&mut doc, &["column", "covered", "0,0"]);
         doc.select(&[plate]);
-        run(&mut doc, &["column", "covered", "0,0"]);
+        processor.submit(&mut doc, "");
         let before_top = column_top(&doc);
         let before = doc.state().clone();
         doc.edit_opo(plate, |o| o.values = slabs::values("top", 500.0));
@@ -685,8 +692,9 @@ mod tests {
         let plate = cover(&mut doc, SLAB_TYPE, 1000.0, 3000.0);
         doc.edit_opo(plate, |o| o.values = slabs::bare_concrete("top", 0.0, 0.2));
         doc.refresh_history();
+        let mut processor = run(&mut doc, &["column", "covered", "0,0"]);
         doc.select(&[plate]);
-        run(&mut doc, &["column", "covered", "0,0"]);
+        processor.submit(&mut doc, "");
         assert!(
             (column_top(&doc) - 2800.0).abs() < 1e-6,
             "top {}",
@@ -702,8 +710,9 @@ mod tests {
             o.values = slabs::bare_concrete("bottom", 0.0, 0.2)
         });
         doc.refresh_history();
+        let mut processor = run(&mut doc, &["column", "covered", "0,0"]);
         doc.select(&[plate]);
-        run(&mut doc, &["column", "covered", "0,0"]);
+        processor.submit(&mut doc, "");
         assert!(
             (column_top(&doc) - 3000.0).abs() < 1e-6,
             "top {}",
