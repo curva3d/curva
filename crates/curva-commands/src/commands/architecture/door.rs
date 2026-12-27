@@ -13,6 +13,7 @@ use super::opening::aligned_distance;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
+use curva_architecture::convert::MM;
 use curva_architecture::doors::{DOOR_TYPE, DoorSize};
 use curva_architecture::kinds;
 use curva_architecture::library_inputs;
@@ -39,6 +40,8 @@ const TOP: &str = "Top";
 const FRAME: &str = "Frame";
 /// The glazing of the leaf (the table's `leaf_glazing`).
 const GLAZING: &str = "Glazing";
+/// How deep the opening is cut through the wall, in millimetres; none when zero, as the library has it.
+const CUT_DEPTH: &str = "CutDepth";
 
 /// The door type's own nominal size, in millimetres: a door this size keeps no values of its own.
 const TYPE_SIZE: [f64; 2] = [900.0, 2000.0];
@@ -57,6 +60,7 @@ impl Recipe for Door {
         OptionDef::name(SIZE, OTHER),
         OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
         OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
+        OptionDef::distance(CUT_DEPTH, 0.0, true),
         OptionDef::name(HINGE, "Left"),
         OptionDef::name(OPENS, "In"),
         OptionDef::name(HORIZONTAL, "Centre"),
@@ -202,11 +206,24 @@ fn size(cx: &Context<'_>) -> DoorSize {
         width: own(width_mm, TYPE_SIZE[0]),
         height: own(height_mm, TYPE_SIZE[1]),
         // A new door is the newest version, with the choices the options make.
-        choices: library_inputs::picked_values(opo_type, &picks(cx)),
+        choices: with_cut_depth(cx, library_inputs::picked_values(opo_type, &picks(cx))),
         version: Some(library_versions::CURRENT.to_owned()),
         opo_type: Some(opo_type.to_owned()),
         ..DoorSize::default()
     }
+}
+
+/// The choices with the cut depth the options give, in metres, when it is cut: the library stores
+/// `cut_depth` as a length and cuts none at zero.
+fn with_cut_depth(
+    cx: &Context<'_>,
+    mut choices: serde_json::Map<String, serde_json::Value>,
+) -> serde_json::Map<String, serde_json::Value> {
+    let depth_mm = cx.number(CUT_DEPTH) * cx.doc.state().unit.millimetres();
+    if depth_mm > 0.0 {
+        choices.insert("cut_depth".to_owned(), serde_json::json!(depth_mm / MM));
+    }
+    choices
 }
 
 /// Where the answer, or the pointer, puts the door: the wall nearest, how far along it, and
@@ -380,5 +397,18 @@ mod tests {
             })
             .count();
         assert_eq!(doors, 2, "one door for each click");
+    }
+    #[test]
+    fn a_cut_depth_is_kept_in_metres_for_the_library() {
+        let mut doc = with_wall();
+        run(&mut doc, &["door", "cutdepth", "100", "2000,300", ""]);
+        let door = doc.state().objects.last().unwrap().id;
+        let cut = doc
+            .opo_object(door)
+            .unwrap()
+            .values
+            .get("cut_depth")
+            .and_then(|v| v.as_f64());
+        assert!(cut.is_some_and(|m| (m - 0.1).abs() < 1e-9), "{cut:?}");
     }
 }
