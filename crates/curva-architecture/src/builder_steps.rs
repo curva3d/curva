@@ -1,6 +1,7 @@
 //! The steps of `builder::rebuild` that sort the stale objects, find the walls' old places and keep
 //! one copy of each door. Split out of `builder.rs` to keep that file under the size limit.
 
+use crate::curtain_walls::CURTAIN_TYPE;
 use crate::joins::Bounds;
 use crate::members;
 use crate::slabs::SLAB_TYPE;
@@ -15,10 +16,11 @@ pub(super) fn sort_stale(
     doc: &Document,
     stale: &[u64],
     corner_beams: Vec<u64>,
-) -> (BTreeSet<u64>, Vec<u64>, Vec<u64>) {
+) -> (BTreeSet<u64>, Vec<u64>, Vec<u64>, Vec<u64>) {
     let mut walls = BTreeSet::new();
     let mut floors = Vec::new();
     let mut column_beams = Vec::new();
+    let mut curtains = Vec::new();
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
             continue;
@@ -32,6 +34,7 @@ pub(super) fn sort_stale(
                 walls.insert(id);
             }
             None if object.opo_type == SLAB_TYPE => floors.push(id),
+            None if object.opo_type == CURTAIN_TYPE => curtains.push(id),
             None if object.opo_type == members::COLUMN_TYPE
                 || object.opo_type == members::BEAM_TYPE =>
             {
@@ -45,7 +48,7 @@ pub(super) fn sort_stale(
             column_beams.push(id);
         }
     }
-    (walls, floors, column_beams)
+    (walls, floors, column_beams, curtains)
 }
 
 /// Where the walls stood before, so the walls they met there let go of their corners: their built
