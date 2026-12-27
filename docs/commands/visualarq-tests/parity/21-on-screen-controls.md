@@ -31,7 +31,7 @@ roofs have no object on main at all.
 | Hinge and swing arrows | the side of the leaf | **main** | `wall_edit.rs` `flip_door`, `DoorSide` | |
 | Slide along the wall | along the wall, stopped by its ends | **main** | `opening_slide_grip.rs` `paint_opening_slide` | |
 | Position button, pick another point | yes | **missing** | | yes |
-| Height on screen | the profile's height | **missing**. Typed in `opening_dimensions.rs` | | yes |
+| Height on screen | the profile's height | **branch** `check/door-head` (0cc1dc676): a head grip. Typed in `opening_dimensions.rs` | | |
 | Cut depth | none, a depth, or automatic | **missing** on screen; the model says a door has no cut depth | `docs/architecture.md` | |
 
 ## Windows
@@ -84,7 +84,7 @@ millimetres). No on-screen control on main: the wall handles and arrows are for 
 |---|---|---|---|---|
 | Start and end points | change length and direction | **missing** | | yes |
 | Side arrows, longer or shorter | yes | **missing** | | yes |
-| Height arrow (up) | the height | **missing** | | yes |
+| Height arrow (up) | the height | **branch** `check/curtain-height` (a93e1877b) | | |
 | Elevation arrow (down) | the path's elevation | **missing** | | yes |
 
 ## Spaces
@@ -98,7 +98,7 @@ A section line is a curve object on main (`curva-document/src/section_line.rs`),
 | Control | VisualARQ | Curva main | Where | Missing |
 |---|---|---|---|---|
 | Both ends and jogs | move | **main**, as a curve's points | generic curve grips | |
-| Depth | how far it sees | **missing** on screen; set in the properties panel | `panels/properties/annotations.rs` `set_section_line_depth` | yes |
+| Depth | how far it sees | **branch** `check/section-depth` (cf8771eb6): a grip on screen. Set in the panel on main | `panels/properties/annotations.rs` `set_section_line_depth` | |
 | Viewing direction (arrow) | which side it looks to | **missing** on screen; flip in the panel | `annotations.rs` `flip_section_line` | yes |
 | Reference text place | where the reference shows | **missing** on screen; set in the panel | `annotations.rs` `set_section_line_reference` | yes |
 | Add or remove a jog | by the line | **main** (command and button) | `section_line.rs` | |
@@ -109,11 +109,17 @@ Not written here: that code is being re-cut.
 
 ## Missing, in order of use
 
-1. Curtain walls: the height arrow, then the side arrows.
-2. Openings: the height grip and the points of the base.
-3. Sections: the depth grip.
-4. Slabs: the thickness grip.
-5. Walls: rotate the path, which needs the joined-corner move.
-6. Doors: the height grip and the position button.
-7. Roofs, spaces: no object on main yet.
-8. Columns and beams: on `check/member-grips-part2`; then merge.
+Branches written from this inventory, each from main, not built or run:
+- `check/curtain-height`: the curtain wall height arrow.
+- `check/section-depth`: the section depth grip.
+- `check/door-head`: the head grip of a door.
+
+Still missing, in order of use:
+1. Curtain walls: the side arrows and the start and end points.
+2. Openings that are neither doors nor windows: the height grip and the points of the base.
+3. Slabs: the thickness grip.
+4. Walls: rotate the path, which needs the joined-corner move. The rotate grip on `check/rotate-grip` leaves walls out.
+5. Windows: a flip arrow on screen. The Flip command already flips them.
+6. Doors: the position button.
+7. Roofs and spaces: no object on main yet.
+8. Columns and beams: their controls are on `check/member-grips-part2`; merge them after that branch is reviewed.
