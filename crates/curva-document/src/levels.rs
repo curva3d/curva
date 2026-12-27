@@ -148,9 +148,97 @@ impl Document {
             .collect()
     }
 
-    /// Changes a level's height and moves the walls and slabs on it; doors follow at the next
-    /// refresh. False when there is no such level or the height is not a number.
+    /// Changes a level's height as [`Self::set_level_elevation_settling`] does, and says nothing else.
+    /// False when there is no such level or the height is not a number.
     pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
+        self.set_level_elevation_settling(id, elevation).is_some()
+    }
+
+    /// Changes a level's height, and moves the walls and slabs on it. Returns how many walls that
+    /// reached the level above kept the height they had, as their own: the level they reached is
+    /// gone, or none is above them now. None when the height is refused.
+    pub fn set_level_elevation_settling(&mut self, id: u64, elevation: f64) -> Option<usize> {
+        let before = self.reaching_walls();
+        if !self.set_elevation_only(id, elevation) {
+            return None;
+        }
+        Some(self.settle_reaching_walls(&before))
+    }
+
+    /// The walls that reach the level above, each with that level's id and the height the wall has
+    /// now, in millimetres. Taken before a level moves or goes, so a wall can keep it.
+    fn reaching_walls(&self) -> Vec<(u64, u64, f64)> {
+        let unit_mm = self.state.unit.millimetres();
+        let mut found = Vec::new();
+        for level in &self.state.levels.list {
+            for wall in self.walls_on_level(level.id) {
+                let Some(object) = self.opo_object(wall) else {
+                    continue;
+                };
+                let Some(on) = object.level.filter(|on| on.reaches_above) else {
+                    continue;
+                };
+                let Some(above) = self.state.levels.above(on.id) else {
+                    continue;
+                };
+                let Some(height) =
+                    Self::reach_height_mm(object, above.elevation * unit_mm, unit_mm)
+                else {
+                    continue;
+                };
+                found.push((wall, above.id, height));
+            }
+        }
+        found
+    }
+
+    /// Each wall from `before` whose level now has no level above, or whose level above went, takes
+    /// the height it had as its own height, and stops reaching. Returns how many.
+    fn settle_reaching_walls(&mut self, before: &[(u64, u64, f64)]) -> usize {
+        let mut kept = 0;
+        for &(wall, target, height) in before {
+            let Some(on) = self.opo_object(wall).and_then(|w| w.level) else {
+                continue;
+            };
+            let target_gone = self.state.levels.get(target).is_none();
+            let none_above = self.state.levels.above(on.id).is_none();
+            if !target_gone && !none_above {
+                continue;
+            }
+            self.edit_opo(wall, |w| {
+                w.values.insert("top_mode".into(), "unconnected".into());
+                // The height is stored in metres.
+                w.values
+                    .insert("unconnected_height".into(), (height / 1000.0).into());
+                w.level = Some(OnLevel {
+                    id: on.id,
+                    reaches_above: false,
+                });
+            });
+            kept += 1;
+        }
+        kept
+    }
+
+    /// The height a wall reaching a level at `above_mm` has, in millimetres: the level's height, less
+    /// the wall's base, plus its offsets. The architecture's own rule. Path points are in the model's
+    /// unit, so the base is taken to millimetres.
+    fn reach_height_mm(wall: &OpoObject, above_mm: f64, unit_mm: f64) -> Option<f64> {
+        let base = wall.inputs.get(PATH)?.first()?[2] * unit_mm;
+        // The offsets are stored in metres.
+        let offset = |name: &str| {
+            wall.values
+                .get(name)
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0)
+                * 1000.0
+        };
+        Some(above_mm + offset("top_offset") - base - offset("base_offset"))
+    }
+
+    /// Moves the level and the walls and slabs on it; doors follow at the next refresh. False when
+    /// there is no such level or the height is not a number.
+    fn set_elevation_only(&mut self, id: u64, elevation: f64) -> bool {
         if !elevation.is_finite() {
             return false;
         }
@@ -164,9 +252,25 @@ impl Document {
         true
     }
 
+    /// Deletes a level with no walls or slabs on it, and no sub-levels. False when it has any, or does
+    /// not exist.
+    pub fn remove_level(&mut self, id: u64) -> bool {
+        self.remove_level_settling(id).is_some()
+    }
+
+    /// Deletes a level as [`Self::remove_level`] does, and returns how many walls that reached it kept
+    /// the height they had, as their own. None when the level is not deleted.
+    pub fn remove_level_settling(&mut self, id: u64) -> Option<usize> {
+        let before = self.reaching_walls();
+        if !self.remove_level_only(id) {
+            return None;
+        }
+        Some(self.settle_reaching_walls(&before))
+    }
+
     /// Deletes a level with no walls or slabs on it. When it was the current one, the next lower level takes
     /// its place, or else the lowest left.
-    pub fn remove_level(&mut self, id: u64) -> bool {
+    fn remove_level_only(&mut self, id: u64) -> bool {
         if !self.walls_on_level(id).is_empty() {
             return false;
         }
@@ -362,5 +466,71 @@ mod tests {
         doc.set_unit(Unit::Metres, true);
         let height = doc.state().levels.get(first).map(|l| l.elevation);
         assert_eq!(height, Some(3.0));
+    }
+}
+
+#[cfg(test)]
+mod reach_tests {
+    use super::*;
+
+    /// A first floor at 3 m with a top at 6.5 m, and a wall on it reaching the top: 3.5 m high.
+    fn reaching_wall(unit: Unit) -> (Document, u64, u64, u64) {
+        let mut doc = Document::default();
+        doc.set_unit(unit, false);
+        let first = doc.add_level("First floor", 3.0).unwrap();
+        let top = doc.add_level("Top", 6.5).unwrap();
+        let id = doc.add_opo(
+            OpoObject::new("wall").with_input(PATH, vec![[0.0, 0.0, 3.0], [5.0, 0.0, 3.0]]),
+        );
+        doc.edit_opo(id, |w| {
+            w.level = Some(OnLevel {
+                id: first,
+                reaches_above: true,
+            });
+        });
+        (doc, first, top, id)
+    }
+
+    #[test]
+    fn a_wall_reaching_a_level_keeps_its_height_when_that_level_is_deleted_and_undo_brings_it_back()
+    {
+        let (mut doc, _first, top, id) = reaching_wall(Unit::Millimetres);
+        let before = doc.state().clone();
+        assert_eq!(doc.remove_level_settling(top), Some(1));
+        let wall = doc.opo_object(id).unwrap();
+        assert!((wall.values["unconnected_height"].as_f64().unwrap() - 3.5).abs() < 1e-9);
+        doc.record_change(before);
+        assert!(doc.undo());
+        assert_eq!(
+            doc.opo_object(id).unwrap().level.map(|l| l.reaches_above),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn a_wall_reaching_a_level_in_a_metre_model_keeps_its_height_when_that_level_goes() {
+        let (mut doc, _first, top, id) = reaching_wall(Unit::Metres);
+        assert_eq!(doc.remove_level_settling(top), Some(1));
+        let wall = doc.opo_object(id).unwrap();
+        assert!((wall.values["unconnected_height"].as_f64().unwrap() - 3.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_wall_keeps_its_height_when_its_level_is_moved_above_all_others() {
+        let (mut doc, first, _top, id) = reaching_wall(Unit::Millimetres);
+        assert_eq!(doc.set_level_elevation_settling(first, 7000.0), Some(1));
+        let wall = doc.opo_object(id).unwrap();
+        assert!((wall.values["unconnected_height"].as_f64().unwrap() - 3.5).abs() < 1e-9);
+        assert_eq!(wall.level.map(|l| l.reaches_above), Some(false));
+    }
+
+    #[test]
+    fn a_wall_still_reaching_a_level_above_keeps_reaching() {
+        let (mut doc, first, _top, id) = reaching_wall(Unit::Millimetres);
+        assert_eq!(doc.set_level_elevation_settling(first, 3200.0), Some(0));
+        assert_eq!(
+            doc.opo_object(id).unwrap().level.map(|l| l.reaches_above),
+            Some(true)
+        );
     }
 }
