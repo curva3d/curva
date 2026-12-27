@@ -327,7 +327,9 @@ mod tests {
     use crate::commands::run;
     use curva_document::annotation::Annotation;
     use curva_document::room_spaces::{ROOM_KEY, ROOM_OPEN_KEY};
-    use curva_document::spaces::{HEIGHT_KEY, LABEL_OFFSET_KEY, OUTLINE_KEY, TEMPLATE_KEY};
+    use curva_document::spaces::{
+        HEIGHT_KEY, LABEL_OFFSET_KEY, NAME_KEY, OUTLINE_KEY, TEMPLATE_KEY,
+    };
     use curva_document::{Document, Shape};
     use curva_kernel::Curve;
 
@@ -623,6 +625,29 @@ mod tests {
     }
 
     /// The words of a space's label.
+    #[test]
+    fn an_emptied_space_name_reads_as_no_name_not_as_the_old_one() {
+        let mut doc = Document::default();
+        let kitchen = room(&mut doc);
+        doc.select(&[kitchen]);
+        run(&mut doc, &["Space", "Name", "Kitchen"]);
+        let label = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| {
+                matches!(&o.shape, Shape::Annotation(Annotation::Text(t)) if t.content.starts_with("Kitchen"))
+            })
+            .map(|o| o.id)
+            .expect("the space has a label named Kitchen");
+        doc.set_user_text(&[label], NAME_KEY, "");
+        doc.refresh_history();
+        let words = content_of(&doc, label);
+        assert!(!words.contains("Kitchen"), "{words}");
+        let object = doc.state().objects.iter().find(|o| o.id == label).unwrap();
+        assert!(object.user_text.get(NAME_KEY).is_none());
+    }
+
     fn content_of(doc: &Document, id: u64) -> String {
         match &doc
             .state()
