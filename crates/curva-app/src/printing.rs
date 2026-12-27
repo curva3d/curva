@@ -86,7 +86,7 @@ impl Curva {
                     Ok(count) => {
                         Message::with("done.print_each", vec![count.to_string(), folder.clone()])
                     }
-                    Err(error) => write_failure(&error),
+                    Err(error) => write_failure(&error, None),
                 },
                 None => Message::new("error.print_no_format"),
             }),
@@ -133,7 +133,7 @@ impl Curva {
             std::env::temp_dir().join(format!("curva-print-{}-{stamp}.pdf", std::process::id()));
         let shown = file.display().to_string();
         if let Err(error) = write_beside(write, pages, &file, &shown, info) {
-            return Some(write_failure(&error));
+            return Some(write_failure(&error, Some(&file)));
         }
         self.prints.push(PendingPrint::start(shown, pages.len()));
         None
@@ -231,7 +231,7 @@ impl Curva {
 fn save(write: PageWriter, pages: &[Page], path: &str, info: &PageInfo) -> Message {
     match write_beside(write, pages, Path::new(path), path, info) {
         Ok(done) => Message::with(done.key, done.args),
-        Err(error) => write_failure(&error),
+        Err(error) => write_failure(&error, Some(Path::new(path))),
     }
 }
 
@@ -257,18 +257,29 @@ fn write_beside(
 }
 
 /// The message for a print that failed to write. The system's own words go to the log, and the
-/// command line says what to do.
-fn write_failure(raw: &str) -> Message {
+/// command line says what to do. When the file's folder is gone, the message names it in plain words.
+fn write_failure(raw: &str, at: Option<&Path>) -> Message {
     eprintln!("print failed: {raw}");
+    if let Some(file) = at {
+        if let Some(key) = write_reason(file) {
+            return Message::with(key, vec![file.display().to_string(), raw.to_owned()]);
+        }
+    }
     Message::new(failure_key(raw))
 }
 
-/// The text key for a failed write, by its kind: a file open in another program, or any other write.
+/// The reason a write cannot succeed that is known from the path alone: its folder does not exist.
+fn write_reason(file: &Path) -> Option<&'static str> {
+    let folder = file.parent()?;
+    (!folder.as_os_str().is_empty() && !folder.exists()).then_some("error.print_folder_gone")
+}
+
 /// The message for a print that could not be made, with the reason.
 fn failed(error: String) -> Message {
     Message::with("error.print_failed", vec![error])
 }
 
+/// The text key for a failed write, by its kind: a file open in another program, or any other write.
 fn failure_key(raw: &str) -> &'static str {
     let lower = raw.to_lowercase();
     let open_elsewhere = lower.contains("os error 32")

@@ -164,7 +164,8 @@ impl Curva {
             | Annotation::Dot(_)
             | Annotation::Hatch(_)
             | Annotation::ScaleBar(_)
-            | Annotation::Table(_) => {
+            | Annotation::Table(_)
+            | Annotation::NorthArrow(_) => {
                 return;
             }
             Annotation::Dimension(d) => self.doc.length_text(d.value()),
