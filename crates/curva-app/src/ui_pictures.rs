@@ -317,30 +317,19 @@ impl Curva {
         self.doc.select(&ids);
     }
 
-    /// One object of its own, selected, zoomed out so it fills about a third of the view, with the
-    /// gumball on or off, for the rotate handle pictures.
+    /// One object of its own in an empty model, selected and zoomed to, with the gumball on or
+    /// off, for the rotate handle pictures. The camera is left to ZoomSelected and its glide.
     fn picture_turn_object(&mut self, opo_type: &str, path: bool, gumball: bool) {
         self.layout = layout::Layout::default();
+        self.doc = curva_document::Document::default();
         let mut object = curva_document::opo::OpoObject::new(opo_type);
         if path {
             object = object.with_input("path", vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
         }
         let id = self.doc.add_opo(object);
-        // Away from the house, so the object is not hidden by its walls.
-        self.doc.translate(&[id], [12000.0, -12000.0, 0.0]);
         self.doc.refresh_history();
         self.doc.select(&[id]);
         self.processor.submit(&mut self.doc, "ZoomSelected");
-        let active = self.active;
-        // Frame the object's own box by hand: its outline is not known to the picture run yet.
-        let (centre, half) = if path {
-            ([15000.0, -12000.0, 0.0], [4000.0, 1000.0, 1000.0])
-        } else {
-            ([12000.0, -12000.0, 0.0], [1000.0, 1000.0, 1000.0])
-        };
-        let far = std::array::from_fn::<f64, 3, _>(|k| centre[k] - half[k]);
-        let near = std::array::from_fn::<f64, 3, _>(|k| centre[k] + half[k]);
-        self.panes[active].camera.frame(far, near);
         self.gumball_on = gumball;
     }
 
