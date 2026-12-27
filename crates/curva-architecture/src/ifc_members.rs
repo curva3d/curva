@@ -1,9 +1,11 @@
 //! Columns and beams for the IFC export: each one's section, ends, type, material, load-bearing
 //! flag and quantities, read the way the members are built.
 
-use crate::members::{BEAM_TYPE, COLUMN_TYPE, Kind};
+use crate::members::{BEAM_TYPE, COLUMN_TYPE, I_FLANGE_M, I_WEB_M, Kind};
 use curva_document::opo::{OpoObject, PATH};
+use curva_document::quantities::members::own_member_volume_m3;
 use curva_document::quantities::members::path_length_units;
+use curva_document::{Document, OwnProfile};
 use curva_ifc::{Member, MemberKind, Quantities, Section};
 use curva_kernel::{Body, Point};
 use serde_json::{Map, Value};
@@ -11,7 +13,12 @@ use serde_json::{Map, Value};
 /// The column or beam `o`, which is object `id`, as an IFC member; or why it cannot be written.
 /// `unit_mm` is the model's unit, in millimetres. A section with no IFC shape of its own is cut
 /// from the member's solid across its axis, so its outline is its real one.
-pub(crate) fn member_of(o: &OpoObject, id: u64, unit_mm: f64) -> Result<Member, String> {
+pub(crate) fn member_of(
+    o: &OpoObject,
+    id: u64,
+    unit_mm: f64,
+    doc: &Document,
+) -> Result<Member, String> {
     let (kind, solid_kind) = if o.opo_type == COLUMN_TYPE {
         (MemberKind::Column, Kind::Column)
     } else if o.opo_type == BEAM_TYPE {
@@ -24,22 +31,35 @@ pub(crate) fn member_of(o: &OpoObject, id: u64, unit_mm: f64) -> Result<Member, 
         .get(PATH)
         .filter(|p| p.len() >= 2)
         .ok_or_else(|| "it has no path".to_owned())?;
-    let (first, last) = (path[0], path[path.len() - 1]);
-    let section = match section_of(&o.values)? {
-        Some(section) => section,
-        None => {
-            let bodies = crate::members::solids(solid_kind, [first, last], &o.values, unit_mm)
-                .map_err(|e| format!("its solid could not be built: {e}"))?;
-            crate::ifc_members::outline_from_bodies(&bodies, first, last, unit_mm)
-                .ok_or_else(|| "its outline could not be cut across its axis".to_owned())?
-        }
+    // The ends with their extensions added, so the extrusion, the length and the volume cover the
+    // same axis as the built solid does.
+    let (first, last, grown) = extended_ends(o, path[0], path[path.len() - 1], unit_mm);
+    let grown_path = vec![first, last];
+    let own = match o.own_profile {
+        None => None,
+        Some(profile) => Some(
+            doc.own_profile(profile)
+                .ok_or_else(|| "its profile is no longer in the document".to_owned())?,
+        ),
     };
-    let length_m = path_length_units(path) * (unit_mm / 1000.0);
-    let area_m2 = section_area_mm2(&section) / 1.0e6;
-    let quantities = Quantities {
-        length_m,
-        area_m2,
-        volume_m3: area_m2 * length_m,
+    let section = section_for(o, solid_kind, own, [first, last], unit_mm)?;
+    let length_m = (path_length_units(path) + grown) * (unit_mm / 1000.0);
+    let quantities = match own {
+        // A profile the designer drew: its own area and volume, as the profile has them.
+        Some(profile) => Quantities {
+            length_m,
+            area_m2: profile.area_mm2() / 1.0e6,
+            volume_m3: curva_document::quantities::members::built_volume_m3(doc, id, unit_mm)
+                .unwrap_or_else(|| own_member_volume_m3(profile, &grown_path, unit_mm)),
+        },
+        None => {
+            let area_m2 = section_area_mm2(&section) / 1.0e6;
+            Quantities {
+                length_m,
+                area_m2,
+                volume_m3: area_m2 * length_m,
+            }
+        }
     };
     let (name, default_type) = match kind {
         MemberKind::Column => (format!("Column {id}"), "Column"),
@@ -56,6 +76,45 @@ pub(crate) fn member_of(o: &OpoObject, id: u64, unit_mm: f64) -> Result<Member, 
         load_bearing: o.values.get("load_bearing").and_then(Value::as_bool),
         quantities,
     })
+}
+
+/// The section of a member: its own profile's outline when it names one, else its library
+/// section, from its values when that has an IFC shape of its own, or cut from its solid.
+fn section_for(
+    o: &OpoObject,
+    solid_kind: Kind,
+    own: Option<&OwnProfile>,
+    points: [Point; 2],
+    unit_mm: f64,
+) -> Result<Section, String> {
+    if let Some(profile) = own {
+        return own_section(profile, &o.values, points, unit_mm);
+    }
+    match section_of(&o.values)? {
+        Some(section) => Ok(section),
+        None => {
+            let bodies = crate::members::solids(solid_kind, points, &o.values, unit_mm)
+                .map_err(|e| format!("its solid could not be built: {e}"))?;
+            outline_from_bodies(&bodies, points[0], points[1], unit_mm)
+                .ok_or_else(|| "its outline could not be cut across its axis".to_owned())
+        }
+    }
+}
+
+/// The outline of a column or beam on its own profile: the profile's solid, with its roll,
+/// justification and ends (see [`crate::own_body::solids_with`]), cut across its axis at its
+/// middle. The IFC section is then the profile's own outline, holes and all, extruded along the
+/// member, as IFC writes an arbitrary profile.
+fn own_section(
+    profile: &OwnProfile,
+    values: &Map<String, Value>,
+    points: [Point; 2],
+    unit_mm: f64,
+) -> Result<Section, String> {
+    let bodies = crate::own_body::solids_with(profile, points, unit_mm, values)
+        .map_err(|e| format!("its solid could not be built: {e}"))?;
+    outline_from_bodies(&bodies, points[0], points[1], unit_mm)
+        .ok_or_else(|| "its outline could not be cut across its axis".to_owned())
 }
 
 /// The section of a member from its values when it has an IFC shape of its own; `None` for any
@@ -93,12 +152,28 @@ fn section_of(values: &Map<String, Value>) -> Result<Option<Section>, String> {
             width: need("width")?,
             depth: need("depth")?,
             // The command never writes the thicknesses; they fall back to the IfcBeam type defaults.
-            web: need_or("web_thickness", 0.008)?,
-            flange: need_or("flange_thickness", 0.012)?,
+            web: need_or("web_thickness", I_WEB_M)?,
+            flange: need_or("flange_thickness", I_FLANGE_M)?,
         },
         _ => return Ok(None),
     };
     Ok(Some(section))
+}
+
+/// The two ends of a member's axis with its `start_extension` and `end_extension` added (metres in
+/// the values), and the length the two add, in the model's unit.
+fn extended_ends(o: &OpoObject, first: Point, last: Point, unit_mm: f64) -> (Point, Point, f64) {
+    let metres = |name: &str| o.values.get(name).and_then(Value::as_f64).unwrap_or(0.0);
+    let (start, end) = (metres("start_extension") * 1000.0 / unit_mm, metres("end_extension") * 1000.0 / unit_mm);
+    let d = [last[0] - first[0], last[1] - first[1], last[2] - first[2]];
+    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    if len <= 0.0 {
+        return (first, last, 0.0);
+    }
+    let u = d.map(|c| c / len);
+    let a = [0, 1, 2].map(|i| first[i] - u[i] * start);
+    let b = [0, 1, 2].map(|i| last[i] + u[i] * end);
+    (a, b, start + end)
 }
 
 /// A non-empty text value.
@@ -281,6 +356,65 @@ mod tests {
         );
         // Two flanges of 200 by 20 mm and a web of 10 mm by 260 mm: 0.0106 m2.
         assert!((quantity(&text, "IFCQUANTITYAREA", "CrossSectionArea") - 0.0106).abs() < 1e-9);
+    }
+
+    #[test]
+    fn an_i_section_column_with_no_thickness_values_still_exports_with_the_type_defaults() {
+        // The command writes only the width and depth of an I section; the thicknesses come from
+        // the type default, so the member is still written.
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let id = column(&mut doc, 0.0, 3.0);
+        doc.edit_opo(id, |o| {
+            o.values.insert("profile_kind".into(), json!("i_section"));
+        });
+        let (_, left_out) = written(&doc);
+        assert!(left_out.is_empty(), "{left_out:?}");
+    }
+
+    #[test]
+    fn a_start_extension_adds_to_the_length_and_the_volume_the_file_writes() {
+        // A 3 m column with a 0.3 m start extension: 3.3 m long, 0.3 × 0.2 m² × 3.3 m = 0.198 m³.
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let id = column(&mut doc, 0.0, 3.0);
+        doc.edit_opo(id, |o| {
+            o.values.insert("start_extension".into(), json!(0.3));
+        });
+        let (text, left_out) = written(&doc);
+        assert!(left_out.is_empty(), "{left_out:?}");
+        let scale = declared_length_scale(&text);
+        assert!((quantity(&text, "IFCQUANTITYLENGTH", "Length") * scale - 3.3).abs() < 1e-9);
+        assert!((quantity(&text, "IFCQUANTITYVOLUME", "Volume") - 0.198).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_column_on_its_own_profile_is_written_as_that_outline_and_its_volume() {
+        // A 100 mm square profile, 3 000 mm high: 0.01 m2 × 3 m = 0.03 m3. The file writes the
+        // outline as an arbitrary closed profile, not as a rectangle.
+        for (unit, path) in [
+            (Unit::Millimetres, [[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]),
+            (Unit::Metres, [[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]]),
+        ] {
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            let square = curva_document::ProfileCurve::from_points(
+                &[[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]],
+                true,
+            )
+            .expect("a square");
+            let profile = doc
+                .add_own_profile("Square", square, Vec::new(), [50.0, 50.0])
+                .expect("a name");
+            let mut object = OpoObject::new(COLUMN_TYPE).with_input(PATH, path.to_vec());
+            object.own_profile = Some(profile);
+            doc.add_opo(object);
+            let (text, left_out) = written(&doc);
+            assert!(left_out.is_empty(), "{left_out:?}");
+            assert!(text.contains("=IFCARBITRARYCLOSEDPROFILEDEF("), "{text}");
+            assert!(!text.contains("=IFCRECTANGLEPROFILEDEF("), "{text}");
+            assert!((quantity(&text, "IFCQUANTITYVOLUME", "Volume") - 0.03).abs() < 1e-9);
+        }
     }
 
     #[test]

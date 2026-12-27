@@ -7,7 +7,7 @@
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::member_cuts;
-use curva_architecture::members::{self, BEAM_TYPE, COLUMN_TYPE, Kind, Section};
+use curva_architecture::members::{self, BEAM_TYPE, COLUMN_TYPE, Kind, PROFILES, Section};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
@@ -28,15 +28,6 @@ const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
 const COVERED: &str = "Covered";
 /// How far the column's top goes past its cover's lowest height.
 const EXTENSION: &str = "Extension";
-
-/// The profiles, as the command names them, with OPO's own name for each.
-const PROFILES: [(&str, &str); 5] = [
-    ("Rectangle", "rectangle"),
-    ("Circle", "circle"),
-    ("IBeam", "i_section"),
-    ("RectangularHollow", "rect_hollow"),
-    ("CircularHollow", "circ_hollow"),
-];
 
 /// The justifications, as the command names them, with OPO's (horizontal, vertical) for each.
 const JUSTIFICATIONS: [(&str, (&str, &str)); 9] = [
@@ -123,6 +114,24 @@ fn section(cx: &Context<'_>, unit: f64, default: &str) -> Section {
     }
 }
 
+/// The document's own profile that the Profile option names, if it names one.
+fn own_profile(cx: &Context<'_>) -> Option<&curva_document::OwnProfile> {
+    let typed = cx.name(PROFILE);
+    cx.doc
+        .own_profiles()
+        .iter()
+        .find(|p| p.name.eq_ignore_ascii_case(&typed))
+}
+
+/// The profile choices: the library's, then the names of the document's own profiles.
+pub(super) fn choices_with_own(cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    let mut list = choices(option)?;
+    if option == PROFILE {
+        list.extend(cx.doc.own_profiles().iter().map(|p| p.name.clone()));
+    }
+    Some(list)
+}
+
 /// The profile and justification choices, for the options that have a list.
 pub(super) fn choices(option: &str) -> Option<Vec<String>> {
     match option {
@@ -171,8 +180,8 @@ impl Recipe for Column {
     const NAME: &'static str = "column";
     const OPTIONS: &'static [OptionDef] = COLUMN_OPTIONS;
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        choices(option)
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        choices_with_own(cx, option)
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -238,25 +247,20 @@ impl Recipe for Column {
         };
         let sec = section(cx, unit, "Centre");
         let values = sec.values();
-        let solids = members::solids(Kind::Column, [base, top], &values, unit)
-            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        let own = own_profile(cx);
+        let solids = match own {
+            Some(profile) => {
+                curva_architecture::own_body::solids_with(profile, [base, top], unit, &values)
+            }
+            None => members::solids(Kind::Column, [base, top], &values, unit),
+        }
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
         if cx.previewing {
-            // The plan outline of the column, as a curve, so the preview shows in plan too. The
-            // section's width and depth are in millimetres; the outline is in the model's unit.
-            let (w, d) = (sec.width / unit / 2.0, sec.depth / unit / 2.0);
-            let (x, y) = (base[0], base[1]);
-            let outline = Curve::polyline(
-                vec![
-                    [x - w, y - d, base[2]],
-                    [x + w, y - d, base[2]],
-                    [x + w, y + d, base[2]],
-                    [x - w, y + d, base[2]],
-                ],
-                true,
-            )
-            .ok();
+            // The plan outline of the column: the outline of its built solids, so the preview shows
+            // the real section, its notch and its holes, as the placed column does.
             let mut add: Vec<Shape> = solids.into_iter().map(Shape::Body).collect();
-            add.extend(outline.map(Shape::Curve));
+            let outline = curva_architecture::members::outline_curves(&add);
+            add.extend(outline.into_iter().map(Shape::Curve));
             return Ok(Made {
                 add,
                 ..Made::default()
@@ -264,6 +268,7 @@ impl Recipe for Column {
         }
         let mut column = OpoObject::new(COLUMN_TYPE).with_input(PATH, vec![base, top]);
         column.values = values;
+        column.own_profile = own.map(|profile| profile.id);
         column.cover = cover;
         column.level = level.map(|l| OnLevel {
             id: l.id,
@@ -285,8 +290,8 @@ impl Recipe for Beam {
     const NAME: &'static str = "beam";
     const OPTIONS: &'static [OptionDef] = BEAM_OPTIONS;
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        choices(option)
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        choices_with_own(cx, option)
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -357,8 +362,12 @@ pub(super) fn beam_shapes(cx: &Context<'_>, path: [Point; 2]) -> Result<Vec<Shap
     let stored = section(cx, unit, "Centre").values();
     // The corner cuts are worked out from the geometry when built, and never stored.
     let values = member_cuts::with_corner_cuts(cx.doc, None, &path, &stored);
-    let solids = members::solids(Kind::Beam, path, &values, unit)
-        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+    let own = own_profile(cx);
+    let solids = match own {
+        Some(profile) => curva_architecture::own_body::solids_with(profile, path, unit, &values),
+        None => members::solids(Kind::Beam, path, &values, unit),
+    }
+    .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
     if cx.previewing {
         // The beam's line, as a curve, so the preview shows in plan too.
         let mut add: Vec<Shape> = solids.into_iter().map(Shape::Body).collect();
@@ -367,6 +376,7 @@ pub(super) fn beam_shapes(cx: &Context<'_>, path: [Point; 2]) -> Result<Vec<Shap
     }
     let mut beam = OpoObject::new(BEAM_TYPE).with_input(PATH, path.to_vec());
     beam.values = stored;
+    beam.own_profile = own.map(|profile| profile.id);
     beam.level = level.map(|l| OnLevel {
         id: l.id,
         reaches_above: false,

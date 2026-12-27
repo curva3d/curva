@@ -10,22 +10,39 @@ use crate::convert::{self, MM, Report};
 use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
 use curva_kernel::{Body, Point};
-use geo::{Area, BooleanOps, Coord, LineString, MultiPolygon, Polygon};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
+use geo::{Area, BooleanOps, Coord, LineString, MultiPolygon, Polygon};
 
 /// The type key of the built-in beam.
 pub const BEAM_TYPE: &str = "IfcBeam";
 /// The type key of the built-in column.
-pub const COLUMN_TYPE: &str = "IfcColumn";
+pub use curva_document::opo::COLUMN_TYPE;
 
 /// The name of the input that holds the member's path: its two points in the model's unit, as
 /// the commands write them, `member_of` and the IFC export read them, and `rebuild` builds from
 /// them. Saved files hold them so (a `.curva` record and a `.3dm` record are the object's JSON).
 pub const PATH: &str = "path";
 
+/// The library profiles a column or beam may take, as the commands and Properties name them, with
+/// OPO's own name for each (`profile_kind`).
+pub const PROFILES: [(&str, &str); 5] = [
+    ("Rectangle", "rectangle"),
+    ("Circle", "circle"),
+    ("IBeam", "i_section"),
+    ("RectangularHollow", "rect_hollow"),
+    ("CircularHollow", "circ_hollow"),
+];
+
 /// The OPO library's beam (class template `IfcBeam`, CC0-1.0).
 const BEAM_OBJECT: &[u8] = include_bytes!("../assets/IfcBeam/object.ifcx");
+
+/// The I-section thicknesses of the IfcBeam type, in metres: the solid is built with them (the
+/// type's defaults in its asset), and the IFC export falls back to them. The test below checks the
+/// asset still holds these values.
+pub const I_WEB_M: f64 = 0.008;
+/// See [`I_WEB_M`].
+pub const I_FLANGE_M: f64 = 0.012;
 /// The OPO library's column (class template `IfcColumn`, CC0-1.0).
 const COLUMN_OBJECT: &[u8] = include_bytes!("../assets/IfcColumn/object.ifcx");
 
@@ -175,23 +192,48 @@ pub(crate) fn rebuild_each(
 ) {
     let grid = crate::member_cuts::BeamGrid::of(doc);
     for &id in ids {
-        let made = doc
-            .opo_object(id)
-            .map(|object| rebuild(id, object, unit, &grid));
-        match made {
-            Some(Ok(made)) => out.push(made),
-            Some(Err(error)) => failed.push((vec![id], error.to_string())),
-            None => {}
+        let Some(object) = doc.opo_object(id) else {
+            continue;
+        };
+        let own = match object.own_profile {
+            None => None,
+            Some(profile) => match doc.own_profile(profile) {
+                Some(found) => Some(found),
+                None => {
+                    let reason = format!("member {id}'s profile is no longer in the document");
+                    failed.push((vec![id], reason));
+                    continue;
+                }
+            },
+        };
+        match rebuild(id, object, unit, &grid, own) {
+            Ok(made) => out.push(made),
+            Err(error) => failed.push((vec![id], error.to_string())),
         }
     }
 }
 
-/// A column's or beam's copy, as the document keeps it.
+/// The solids of a member: its own profile's extrusion when it names one, else OPO's.
+fn member_solids(
+    kind: Kind,
+    own: Option<&curva_document::OwnProfile>,
+    points: [Point; 2],
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Vec<Body>, WallError> {
+    match own {
+        Some(profile) => crate::own_body::solids_with(profile, points, unit, values),
+        None => solids(kind, points, values, unit),
+    }
+}
+
+/// A column's or beam's copy, as the document keeps it. `own` is the profile it names, if any.
 fn rebuild(
     id: u64,
     object: &curva_document::opo::OpoObject,
     unit: f64,
     grid: &crate::member_cuts::BeamGrid,
+    own: Option<&curva_document::OwnProfile>,
 ) -> Result<curva_document::opo::Rebuilt, WallError> {
     let kind = if object.opo_type == COLUMN_TYPE {
         Kind::Column
@@ -209,14 +251,20 @@ fn rebuild(
     } else {
         (format!("member {id}"), object.values.clone())
     };
-    let shapes: Vec<curva_document::Shape> = solids(kind, [path[0], path[1]], &values, unit)?
-        .into_iter()
-        .map(curva_document::Shape::Body)
-        .collect();
-    let plan = if kind == Kind::Beam {
+    let shapes: Vec<curva_document::Shape> =
+        member_solids(kind, own, [path[0], path[1]], &values, unit)?
+            .into_iter()
+            .map(curva_document::Shape::Body)
+            .collect();
+    // A member switched off for plan has no plan data, so it is not drawn in plan; it stays in the
+    // model and in every other view. A member with no such value is shown.
+    let shown_in_plan = show_in_plan(&values);
+    let plan = if !shown_in_plan {
+        None
+    } else if kind == Kind::Beam {
         Some(beam_plan(&shapes))
     } else {
-        column_plan(&shapes, path[0], &values, unit)
+        column_plan(&shapes, path[0], &values, unit, own.is_some())
     };
     Ok(curva_document::opo::Rebuilt {
         object: id,
@@ -226,6 +274,13 @@ fn rebuild(
         opo_type: None,
         plan,
     })
+}
+
+/// The plan outline of built solids, as curves at plan height: the same outline a placed member
+/// is drawn with, so a preview shows the real section, its notch and its holes.
+#[must_use]
+pub fn outline_curves(shapes: &[curva_document::Shape]) -> Vec<Curve> {
+    beam_plan(shapes).curves.into_iter().map(|c| c.curve).collect()
 }
 
 /// A beam's or column's plan lines: the outline of its built solids seen from above, the union of
@@ -292,11 +347,17 @@ fn column_plan(
     at: Point,
     values: &Map<String, Value>,
     unit: f64,
+    own: bool,
 ) -> Option<PlanData> {
     let mark = values.get("insert_mark")?.as_str()?;
     let width = values.get("width").and_then(Value::as_f64).unwrap_or(0.0);
     let depth = values.get("depth").and_then(Value::as_f64).unwrap_or(0.0);
-    let reach = 0.75 * width.max(depth) * 1000.0 / unit;
+    // An own profile is as wide as its drawn outline, not the section values the command kept.
+    let reach = if own {
+        0.75 * plan_extent(shapes)
+    } else {
+        0.75 * width.max(depth) * 1000.0 / unit
+    };
     let (x, y) = (at[0], at[1]);
     let p = |dx: f64, dy: f64| [x + dx, y + dy, 0.0];
     let lines = |pairs: [(Point, Point); 2]| -> Vec<curva_kernel::Curve> {
@@ -333,6 +394,29 @@ fn column_plan(
 
 #[cfg(test)]
 mod tests {
+    /// The `default` of the parameter called `name` anywhere in the asset's JSON.
+    fn asset_default(value: &Value, name: &str) -> Option<f64> {
+        match value {
+            Value::Object(map) => {
+                if map.get("name").and_then(Value::as_str) == Some(name)
+                    && let Some(default) = map.get("default").and_then(Value::as_f64)
+                {
+                    return Some(default);
+                }
+                map.values().find_map(|v| asset_default(v, name))
+            }
+            Value::Array(items) => items.iter().find_map(|v| asset_default(v, name)),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn the_i_section_thicknesses_the_ifc_falls_back_to_are_the_beam_types_defaults() {
+        let asset: Value = serde_json::from_slice(super::BEAM_OBJECT).expect("the asset is JSON");
+        assert_eq!(asset_default(&asset, "web_thickness"), Some(super::I_WEB_M));
+        assert_eq!(asset_default(&asset, "flange_thickness"), Some(super::I_FLANGE_M));
+    }
+
 
     /// A column edited after it was placed is rebuilt at its true height, in a millimetre model and in a
     /// metre model. Its path is stored in the model's unit: 3 m is 3000 in mm and 3 in metres, and
@@ -610,11 +694,7 @@ mod tests {
         let plan = projected(&positions, &triangles);
         assert_eq!(plan.0.len(), 1);
         assert!(plan.0[0].interiors().is_empty());
-        assert!(
-            (plan.unsigned_area() - 27500.0).abs() < 1e-6,
-            "{}",
-            plan.unsigned_area()
-        );
+        assert!((plan.unsigned_area() - 27500.0).abs() < 1e-6, "{}", plan.unsigned_area());
     }
 }
 
@@ -635,20 +715,20 @@ mod column_plan_tests {
     fn a_column_without_a_mark_has_no_plan_of_its_own() {
         let mut values = values("axes");
         values.remove("insert_mark");
-        assert!(column_plan(&[], [0.0; 3], &values, 1.0).is_none());
+        assert!(column_plan(&[], [0.0; 3], &values, 1.0, false).is_none());
     }
 
     #[test]
     fn an_axes_mark_is_two_lines_through_the_insert_point() {
-        let plan = column_plan(&[], [1000.0, 2000.0, 0.0], &values("axes"), 1.0).expect("a plan");
+        let plan = column_plan(&[], [1000.0, 2000.0, 0.0], &values("axes"), 1.0, false).expect("a plan");
         assert_eq!(plan.curves.len(), 2);
     }
 
     #[test]
     fn a_cross_mark_is_two_diagonals_and_a_circle_mark_is_one_circle() {
-        let cross = column_plan(&[], [0.0; 3], &values("cross"), 1.0).expect("a plan");
+        let cross = column_plan(&[], [0.0; 3], &values("cross"), 1.0, false).expect("a plan");
         assert_eq!(cross.curves.len(), 2);
-        let circle = column_plan(&[], [0.0; 3], &values("circle"), 1.0).expect("a plan");
+        let circle = column_plan(&[], [0.0; 3], &values("circle"), 1.0, false).expect("a plan");
         assert_eq!(circle.curves.len(), 1);
     }
 }
@@ -718,5 +798,49 @@ mod unit_round_trip_tests {
                 5.0 * scale
             );
         }
+    }
+}
+
+/// The larger of the two sides of the box the shapes' corners fill in plan, in the model's unit.
+fn plan_extent(shapes: &[curva_document::Shape]) -> f64 {
+    let mut low = [f64::INFINITY; 2];
+    let mut high = [f64::NEG_INFINITY; 2];
+    for shape in shapes {
+        if let curva_document::Shape::Body(body) = shape
+            && let Ok(mesh) = body.mesh()
+        {
+            for p in &mesh.positions {
+                for axis in 0..2 {
+                    low[axis] = low[axis].min(p[axis]);
+                    high[axis] = high[axis].max(p[axis]);
+                }
+            }
+        }
+    }
+    (high[0] - low[0]).max(high[1] - low[1]).max(0.0)
+}
+
+/// Whether a member is drawn in plan: its `show_in_plan` value, which is true when it is not set.
+#[must_use]
+pub fn show_in_plan(values: &serde_json::Map<String, serde_json::Value>) -> bool {
+    values
+        .get("show_in_plan")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true)
+}
+
+#[cfg(test)]
+mod show_in_plan_tests {
+    use super::show_in_plan;
+    use serde_json::{Map, Value, json};
+
+    #[test]
+    fn a_member_is_in_plan_unless_it_is_switched_off() {
+        let mut values: Map<String, Value> = Map::new();
+        assert!(show_in_plan(&values), "unset means shown");
+        values.insert("show_in_plan".into(), json!(false));
+        assert!(!show_in_plan(&values));
+        values.insert("show_in_plan".into(), json!(true));
+        assert!(show_in_plan(&values));
     }
 }

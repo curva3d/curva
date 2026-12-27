@@ -6,3 +6,4 @@ pub mod walls;
 
 pub mod marks;
 pub mod members;
+pub mod walls;

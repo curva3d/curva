@@ -39,7 +39,10 @@ fn context<'a>(doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         cursor: None,
         set_aside: &[],
         flipped: &[],
+        names: &[],
+        remembers_names: true,
         default_number: Starts::default_number,
+        default_name: Starts::default_name,
     }
 }
 

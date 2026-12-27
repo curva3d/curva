@@ -27,6 +27,32 @@ pub fn member_volume_m3(
     Some(profile_area_m2(values)? * length_m)
 }
 
+/// A member's volume in cubic metres from its built solid: the solid the viewport and the IFC
+/// write, so an extended or cut end counts as it is drawn. `millimetres` is the model's unit in
+/// millimetres. `None` when the member has no built solid yet.
+#[must_use]
+pub fn built_volume_m3(doc: &crate::Document, id: u64, millimetres: f64) -> Option<f64> {
+    let opo = doc.opo_object(id)?;
+    let copy = doc.state().blocks.iter().find(|d| Some(d.id) == opo.built)?;
+    let model: f64 = copy
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            crate::Shape::Body(body) => body.volume().ok(),
+            _ => None,
+        })
+        .sum();
+    Some(model * (millimetres / 1000.0).powi(3))
+}
+
+/// A member's volume in cubic metres when its profile is one the designer drew: the profile's area
+/// in square millimetres, times its path's length. `millimetres` is the model's unit in millimetres.
+#[must_use]
+pub fn own_member_volume_m3(profile: &crate::OwnProfile, path: &[Point], millimetres: f64) -> f64 {
+    let area_m2 = profile.area_mm2() / 1.0e6;
+    area_m2 * path_length_units(path) * (millimetres / 1000.0)
+}
+
 /// The area of a member's profile in square metres, from its values: a rectangle, a circle, an
 /// I section, a rectangular or a circular hollow. Circles are exact; the others are the areas
 /// their outlines enclose. `None` when the width or depth is missing.
@@ -124,5 +150,47 @@ mod member_tests {
         let values = member("rectangle", 0.3, 0.2);
         let volume = member_volume_m3(&values, &path, 1.0).expect("a volume");
         assert!((volume - 0.3).abs() < 1e-9, "got {volume}");
+    }
+}
+
+#[cfg(test)]
+mod own_profile_quantity_tests {
+    use super::own_member_volume_m3;
+    use curva_document::OwnProfile;
+
+    /// The L of the worked example: 27 500 mm² (300 × 50 + 250 × 50), over a 3 000 mm column,
+    /// is 0.0825 m³ in a millimetre model and the same in a metre model (where the path is 3 m).
+    fn l_profile() -> OwnProfile {
+        OwnProfile {
+            id: 1,
+            name: "L".to_owned(),
+            outline: curva_document::ProfileCurve::from_points(
+                &[
+                    [0.0, 0.0],
+                    [300.0, 0.0],
+                    [300.0, 50.0],
+                    [50.0, 50.0],
+                    [50.0, 300.0],
+                    [0.0, 300.0],
+                ],
+                true,
+            )
+            .expect("an L is a polyline"),
+            holes: Vec::new(),
+            base: [150.0, 150.0],
+        }
+    }
+
+    #[test]
+    fn an_l_column_in_millimetres_is_its_area_times_its_height() {
+        assert!((l_profile().area_mm2() - 27_500.0).abs() < 1e-6);
+        let path = [[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]];
+        assert!((own_member_volume_m3(&l_profile(), &path, 1.0) - 0.0825).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_same_column_in_a_metre_model_is_the_same_volume() {
+        let path = [[0.0, 0.0, 0.0], [0.0, 0.0, 3.0]];
+        assert!((own_member_volume_m3(&l_profile(), &path, 1000.0) - 0.0825).abs() < 1e-9);
     }
 }

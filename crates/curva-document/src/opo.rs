@@ -17,6 +17,8 @@ use std::sync::{Arc, OnceLock};
 
 /// The slot holding a wall's path among an object's inputs.
 pub const PATH: &str = "path";
+/// The OPO type of a column: its profile, its frame and its own profile are read by it.
+pub const COLUMN_TYPE: &str = "IfcColumn";
 
 /// The input that holds a slab's outline.
 pub const BOUNDARY: &str = "boundary";
@@ -96,6 +98,10 @@ pub struct OpoObject {
     /// For a column under a slab or roof, the link to the cover it stops under.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<Cover>,
+    /// For a column or a beam whose profile is one the designer drew, its id in the document's
+    /// own profiles; none for a library profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_profile: Option<u64>,
 }
 
 impl OpoObject {
@@ -123,6 +129,7 @@ impl OpoObject {
             placement: PLACED_AS_IS,
             built_from: 0,
             cover: None,
+            own_profile: None,
         }
     }
 
@@ -355,6 +362,24 @@ impl Document {
         }
     }
 
+    /// As [`Self::edit_opo`], for several objects at once: `edit` is called with each id and that
+    /// object, and the whole edit, across all of them, is one undo step. Ids that are no OPO object
+    /// are skipped.
+    pub fn edit_opos(&mut self, ids: &[u64], mut edit: impl FnMut(u64, &mut OpoObject)) {
+        let before = self.state.clone();
+        for &id in ids {
+            let Some(mut object) = self.opo_object(id).cloned() else {
+                continue;
+            };
+            edit(id, &mut object);
+            self.replace_shape(id, Shape::Opo(object));
+        }
+        self.refresh_history();
+        if self.state != before {
+            self.record_change(before);
+        }
+    }
+
     /// Gives this document a builder of its own in place of the one [`set_builder`] set, as tests
     /// do; `None` goes back to that one.
     pub fn set_opo_builder(&mut self, builder: Option<Builder>) {
@@ -416,6 +441,11 @@ impl Document {
         if let Some(level) = object.level {
             let above = self.state.levels.above(level.id).map(|l| l.elevation);
             text.push_str(&format!("{level:?} {above:?}"));
+        }
+        // A column or beam with its own profile is rebuilt when that profile's shape changes.
+        if let Some(profile) = object.own_profile.and_then(|id| self.own_profile(id)) {
+            let shape = serde_json::json!([profile.outline, profile.holes, profile.base]);
+            text.push_str(&shape.to_string());
         }
         fingerprint(&text)
     }
@@ -802,4 +832,156 @@ mod path_move_tests {
         assert_eq!(path[0], [1000.0, 2000.0, 500.0]);
         assert_eq!(path[1], [1000.0, 2000.0, 3500.0]);
     }
+}
+
+/// Which end of a column is lengthened: its top, the end of its path, or its bottom, the start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnEnd {
+    Top,
+    Bottom,
+}
+
+impl ColumnEnd {
+    /// The value the extension is kept under; the member's ends follow the same values.
+    fn key(self) -> &'static str {
+        match self {
+            ColumnEnd::Top => "end_extension",
+            ColumnEnd::Bottom => "start_extension",
+        }
+    }
+}
+
+impl Document {
+    /// Lengthens a column at its top or bottom by `metres`, or takes the extension away when it is
+    /// 0. Returns false, and changes nothing, for an object that is not a column or a length that is
+    /// negative or not a number.
+    pub fn extend_column(&mut self, id: u64, end: ColumnEnd, metres: f64) -> bool {
+        let is_column = self.opo_object(id).is_some_and(|o| o.opo_type == COLUMN_TYPE);
+        if !is_column || !metres.is_finite() || metres < 0.0 {
+            return false;
+        }
+        self.edit_opo(id, |opo| {
+            if metres == 0.0 {
+                opo.values.remove(end.key());
+            } else {
+                opo.values.insert(end.key().into(), serde_json::json!(metres));
+            }
+        });
+        true
+    }
+
+    /// Takes the extension off both ends of every column, in one undo step. Returns how many
+    /// columns had one.
+    pub fn unextend_all(&mut self) -> usize {
+        let ids: Vec<u64> = self
+            .state()
+            .objects
+            .iter()
+            .filter_map(|object| match &object.shape {
+                Shape::Opo(opo)
+                    if opo.opo_type == COLUMN_TYPE
+                        && (opo.values.contains_key("start_extension")
+                            || opo.values.contains_key("end_extension")) =>
+                {
+                    Some(object.id)
+                }
+                _ => None,
+            })
+            .collect();
+        let before = self.state.clone();
+        for id in &ids {
+            if let Some(mut object) = self.opo_object(*id).cloned() {
+                object.values.remove("start_extension");
+                object.values.remove("end_extension");
+                self.replace_shape(*id, Shape::Opo(object));
+            }
+        }
+        self.refresh_history();
+        if self.state != before {
+            self.record_change(before);
+        }
+        ids.len()
+    }
+}
+
+#[cfg(test)]
+mod column_extend_tests {
+    use super::*;
+
+    fn column_and_beam(doc: &mut Document) -> (u64, u64) {
+        let column = OpoObject::new(COLUMN_TYPE)
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
+        let beam = OpoObject::new("IfcBeam")
+            .with_input(PATH, vec![[0.0, 0.0, 3000.0], [4000.0, 0.0, 3000.0]]);
+        (doc.add_opo(column), doc.add_opo(beam))
+    }
+
+    #[test]
+    fn a_column_extends_at_its_top_and_its_bottom_and_a_beam_does_not() {
+        let mut doc = Document::default();
+        let (column, beam) = column_and_beam(&mut doc);
+        assert!(doc.extend_column(column, ColumnEnd::Top, 0.5));
+        assert!(doc.extend_column(column, ColumnEnd::Bottom, 0.2));
+        let values = &doc.opo_object(column).expect("the column").values;
+        assert_eq!(values.get("end_extension").and_then(|v| v.as_f64()), Some(0.5));
+        assert_eq!(values.get("start_extension").and_then(|v| v.as_f64()), Some(0.2));
+        assert!(!doc.extend_column(beam, ColumnEnd::Top, 0.5), "a beam is not a column");
+        assert!(!doc.extend_column(column, ColumnEnd::Top, -1.0), "a negative length is refused");
+    }
+
+    #[test]
+    fn a_zero_extension_takes_the_end_away() {
+        let mut doc = Document::default();
+        let (column, _) = column_and_beam(&mut doc);
+        assert!(doc.extend_column(column, ColumnEnd::Top, 0.5));
+        assert!(doc.extend_column(column, ColumnEnd::Top, 0.0));
+        assert!(!doc.opo_object(column).expect("the column").values.contains_key("end_extension"));
+    }
+
+    #[test]
+    fn unextend_all_takes_every_column_extension_off_in_one_undo_step() {
+        let mut doc = Document::default();
+        let (column, beam) = column_and_beam(&mut doc);
+        assert!(doc.extend_column(column, ColumnEnd::Top, 0.5));
+        assert!(doc.extend_column(column, ColumnEnd::Bottom, 0.2));
+        assert_eq!(doc.unextend_all(), 1);
+        let values = &doc.opo_object(column).expect("the column").values;
+        assert!(!values.contains_key("end_extension") && !values.contains_key("start_extension"));
+        assert!(doc.opo_object(beam).is_some());
+        assert!(doc.undo(), "one undo brings the extensions back");
+        let values = &doc.opo_object(column).expect("the column").values;
+        assert_eq!(values.get("end_extension").and_then(|v| v.as_f64()), Some(0.5));
+        assert_eq!(values.get("start_extension").and_then(|v| v.as_f64()), Some(0.2));
+    }
+}
+
+/// The column with its extension at one end set to `metres` (0 takes it away). None, changing
+/// nothing, for an object that is not a column or a length that is negative or not a number.
+#[must_use]
+pub fn with_column_extension(opo: &OpoObject, end: ColumnEnd, metres: f64) -> Option<OpoObject> {
+    if opo.opo_type != COLUMN_TYPE || !metres.is_finite() || metres < 0.0 {
+        return None;
+    }
+    let mut changed = opo.clone();
+    if metres == 0.0 {
+        changed.values.remove(end.key());
+    } else {
+        changed.values.insert(end.key().into(), serde_json::json!(metres));
+    }
+    Some(changed)
+}
+
+/// The column with both its extensions taken away. None for an object that is not a column, or a
+/// column with neither.
+#[must_use]
+pub fn without_column_extensions(opo: &OpoObject) -> Option<OpoObject> {
+    if opo.opo_type != COLUMN_TYPE
+        || !(opo.values.contains_key("start_extension") || opo.values.contains_key("end_extension"))
+    {
+        return None;
+    }
+    let mut changed = opo.clone();
+    changed.values.remove("start_extension");
+    changed.values.remove("end_extension");
+    Some(changed)
 }

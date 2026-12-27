@@ -48,6 +48,12 @@ pub struct State {
     /// The clipping planes (spec `layouts.md` §3); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clipping_planes: Vec<clipping::ClippingPlane>,
+    /// The profiles the designer drew for columns and beams (`own_profiles`); files leave out none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub own_profiles: Vec<crate::own_profiles::OwnProfile>,
+    /// The id the next own profile receives.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub next_own_profile: u64,
     /// The document's own annotation styles; empty means the standard ones for its unit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub annotation_styles: Vec<annotation::AnnotationStyle>,
@@ -474,6 +480,8 @@ impl Default for State {
             next_layout: 0,
             layout_folders: Vec::new(),
             clipping_planes: Vec::new(),
+            own_profiles: Vec::new(),
+            next_own_profile: 0,
             annotation_styles: Vec::new(),
             current_annotation_style: 0,
             annotation_scale: 100.0,
