@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn each_level_is_a_storey_with_its_own_walls() {
         let mut doc = Document::default();
-        doc.add_level("Ground floor", 0.0).unwrap();
+        let ground = doc.add_level("Ground floor", 0.0).unwrap();
         let first = doc.add_level("First floor", 2600.0).unwrap();
         doc.add_level("Roof", 5200.0).unwrap();
         doc.add_opo(wall(0.0, 2600.0, Some(first)));
