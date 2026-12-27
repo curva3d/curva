@@ -3,10 +3,18 @@
 
 use curva_kernel::Point;
 
-/// The length of a path in the document's units: the sum of its segments.
+/// The true length of a path in the document's units: the sum of its segments in three dimensions,
+/// so a sloped member is as long as it is, not as long as its plan.
 pub fn path_length_units(path: &[Point]) -> f64 {
     path.windows(2)
-        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
+        .map(|pair| {
+            let d = [
+                pair[1][0] - pair[0][0],
+                pair[1][1] - pair[0][1],
+                pair[1][2] - pair[0][2],
+            ];
+            (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
+        })
         .sum()
 }
 
@@ -104,6 +112,16 @@ mod member_tests {
         values.insert("wall_thickness".into(), json!(0.005));
         let area = profile_area_m2(&values).expect("an area");
         assert!((area - 0.0015).abs() < 1e-12, "got {area}");
+    }
+
+    #[test]
+    fn a_sloped_member_is_as_long_as_it_is_not_as_long_as_its_plan() {
+        // Three metres across the plan and four up: five metres long. A 0.3 by 0.2 m section gives
+        // 0.06 m2 times 5 m = 0.3 m3; the plan length would give 0.18 m3.
+        let path = [[0.0, 0.0, 0.0], [3000.0, 0.0, 4000.0]];
+        let values = member("rectangle", 0.3, 0.2);
+        let volume = member_volume_m3(&values, &path, 1.0).expect("a volume");
+        assert!((volume - 0.3).abs() < 1e-9, "got {volume}");
     }
 
     #[test]
