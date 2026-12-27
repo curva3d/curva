@@ -1347,6 +1347,7 @@ mod tests {
             held: Vec::new(),
             axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
             diagonals: true,
+            along: None,
         };
         guides.toggle([0.0; 3]);
         let camera = Camera::default();
@@ -1368,12 +1369,33 @@ mod tests {
     }
 
     #[test]
+    fn the_last_direction_is_a_guideline_with_no_point_held() {
+        let shapes = outlines(Vec::new());
+        let guides = Guides {
+            held: Vec::new(),
+            axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            diagonals: false,
+            along: Some(([0.0; 3], [0.0, 1.0, 0.0])),
+        };
+        let camera = Camera::default();
+        // A few pixels off the line through the last point, along the last segment's direction.
+        let at = camera.project([0.0, 7.0, 0.0], SIZE).unwrap();
+        let hit = shapes
+            .guide_snap(&camera, [at[0] + 3.0, at[1]], SIZE, &guides)
+            .expect("snaps onto the last direction");
+        assert_eq!(hit.kind, SnapKind::Track);
+        assert!(hit.point[0].abs() < 1e-6, "{:?}", hit.point);
+        assert!((hit.point[1] - 7.0).abs() < 0.5, "{:?}", hit.point);
+    }
+
+    #[test]
     fn held_points_give_crossings_midpoints_and_hits_on_objects() {
         let shapes = outlines(vec![line([20.0, -5.0, 0.0], [20.0, 5.0, 0.0])]);
         let mut guides = Guides {
             held: Vec::new(),
             axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
             diagonals: true,
+            along: None,
         };
         guides.toggle([0.0; 3]);
         guides.toggle([10.0, 10.0, 0.0]);

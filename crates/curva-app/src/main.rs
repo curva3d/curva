@@ -571,6 +571,8 @@ impl Curva {
         self.follow_document(ui.ctx());
         // Keys go to whichever field has focus; the command line takes them when no other does.
         self.keys_to_command_line(ui.ctx());
+        // Before the command line, so an Escape that ends a gumball drag cancels only the drag.
+        self.cancel_gumball_drag(ui.ctx());
         // Before the panels, so its Enter is not also taken by the command line.
         self.gumball_value_box(ui.ctx());
         // Before the panels too, so their Tab, Enter and Space are not taken by the command line.

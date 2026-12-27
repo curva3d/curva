@@ -354,6 +354,17 @@ impl Curva {
         self.gumball_state.gumball_drag = Some(drag);
     }
 
+    /// Escape during a gumball drag ends it and changes nothing, since a drag applies only on
+    /// release. Taken before the command line sees the key, so no command is cancelled and the
+    /// selection is kept.
+    pub(crate) fn cancel_gumball_drag(&mut self, ctx: &egui::Context) {
+        if self.gumball_state.gumball_drag.is_some()
+            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.gumball_state.gumball_drag = None;
+        }
+    }
+
     /// Applies a finished drag as one undo step.
     pub(crate) fn finish_gumball(&mut self, drag: &GumballDrag) {
         if drag.relocate {

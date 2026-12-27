@@ -255,7 +255,20 @@ impl Curva {
             held: self.mouse.held.clone(),
             axes: [plane.x, plane.y],
             diagonals: self.ortho == shift,
+            along: self.last_segment_line(),
         }
+    }
+
+    /// SmartTrack's last direction: the line through the last point of the command's preview
+    /// along the segment before it, if the command has drawn two or more points.
+    fn last_segment_line(&self) -> Option<(Point, Point)> {
+        let preview = &self.processor.current_request()?.preview;
+        let [.., before, last] = preview.as_slice() else {
+            return None;
+        };
+        let offset: Point = std::array::from_fn(|i| last[i] - before[i]);
+        let length = offset.iter().map(|v| v * v).sum::<f64>().sqrt();
+        (length > 1e-9).then(|| (*last, offset.map(|v| v / length)))
     }
 
     /// Holds a snap point the pointer has rested on for a moment, or lets it go if it was held,
@@ -367,7 +380,12 @@ impl Curva {
             plane: &view.plane,
             display: view.display,
             snaps: self.snaps,
-            guides: self.guides(pane, shift),
+            // SmartTrack stays out of the way while Tab's direction lock holds.
+            guides: if lock.is_some() {
+                curva_viewport::Guides::default()
+            } else {
+                self.guides(pane, shift)
+            },
             // On a rectangle's or box's opposite corner Shift makes it square (#524), where
             // Ortho would only flatten it; elsewhere Shift is Ortho for the moment, as in Rhino.
             ortho: self.ortho != (shift && !request.corner),

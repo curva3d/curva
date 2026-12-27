@@ -14,6 +14,9 @@ pub struct Guides {
     pub axes: [Point; 2],
     /// Whether the guidelines also run at 45°; off while ortho is on.
     pub diagonals: bool,
+    /// SmartTrack's last direction: the line through the last point along the last segment
+    /// drawn, as (point, direction of length 1). `None` when there is no segment yet.
+    pub along: Option<(Point, Point)>,
 }
 
 /// How far each way a guideline is taken to run, in millimetres: further than any model.
@@ -33,10 +36,13 @@ impl Guides {
             directions.push(std::array::from_fn(|i| (x[i] + y[i]) * half));
             directions.push(std::array::from_fn(|i| (x[i] - y[i]) * half));
         }
-        self.held
+        let mut lines: Vec<(Point, Point)> = self
+            .held
             .iter()
             .flat_map(|p| directions.iter().map(move |d| (*p, *d)))
-            .collect()
+            .collect();
+        lines.extend(self.along);
+        lines
     }
 
     /// Holds `point`, or lets it go if it is held already. The oldest goes past the most held.
@@ -64,7 +70,7 @@ impl Outlines {
         size: [f64; 2],
         guides: &Guides,
     ) -> Option<SnapHit> {
-        if guides.held.is_empty() {
+        if guides.held.is_empty() && guides.along.is_none() {
             return None;
         }
         let view = camera.projector(size);
