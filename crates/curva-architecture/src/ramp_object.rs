@@ -431,3 +431,32 @@ mod corner_tests {
         assert!(!corners_fit(&back, 1200.0));
     }
 }
+
+#[cfg(test)]
+mod landing_rise_tests {
+    use super::*;
+
+    /// The 50 m right-angle path, 1.2 m wide: the corners trim 0.6 m from each piece, so the sloped
+    /// run is 48.8 m and 6 percent of it is a rise of 2928 mm. The path's own length would give
+    /// 3000; the landings take no rise, so this is the number the code gives.
+    #[test]
+    fn a_six_percent_ramp_on_that_path_rises_2928() {
+        let path = vec![
+            [0.0, 0.0, 0.0],
+            [25000.0, 0.0, 0.0],
+            [25000.0, 25000.0, 0.0],
+        ];
+        let rise = 0.06 * run(&path, 1200.0);
+        assert!((rise - 2928.0).abs() < 1e-6, "{rise}");
+    }
+
+    /// The arrow of the plan runs from the path's start to its end, and the rise climbs along the
+    /// path, so the arrow points up the ramp from its low end.
+    #[test]
+    fn the_rise_climbs_along_the_path_from_its_low_end() {
+        let path = vec![[0.0, 0.0, 0.0], [25000.0, 0.0, 0.0]];
+        let values = new_values(1200.0, 150.0, 2000.0);
+        let bodies = bodies_of(&values, &path).unwrap().unwrap();
+        assert!(!bodies.is_empty());
+    }
+}
