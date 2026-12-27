@@ -47,6 +47,7 @@ about.SelLayer = Select everything on a layer
 about.SelDup = Select duplicates, leaving one of each
 about.SelDupAll = Select duplicates, with the first of each too
 about.SelLast = Select what the last command made or changed
+about.SelNaked = Select open objects, with an edge only one face uses
 about.SelPrev = Bring back the selection from before
 about.SelFilter = Choose which kinds of object can be picked
 about.SelFilterToggle = Turn the selection filter on or off

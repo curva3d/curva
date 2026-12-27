@@ -23,6 +23,7 @@ pub(crate) mod sel_last;
 pub(crate) mod sel_layer;
 pub(crate) mod sel_line;
 pub(crate) mod sel_linetype;
+pub(crate) mod sel_naked;
 pub(crate) mod sel_name;
 pub(crate) mod sel_none;
 pub(crate) mod sel_open_crv;
@@ -61,6 +62,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SelDup", [], false, sel_dup::SelDup),
     recipe!("SelDupAll", [], false, sel_dup::SelDupAll),
     listed!("SelLast", [], false, false, sel_last::SelLast),
+    listed!("SelNaked", [], false, false, sel_naked::SelNaked),
     listed!("SelPrev", [], false, false, sel_prev::SelPrev),
     listed!("SelFilter", [], false, false, sel_filter::SelFilter),
     listed!(

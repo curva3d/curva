@@ -51,6 +51,7 @@ pub(super) const ORDER: &[&str] = &[
     "SelDup",
     "SelDupAll",
     "SelLast",
+    "SelNaked",
     "SelPrev",
     "SelFilter",
     "SelFilterToggle",
