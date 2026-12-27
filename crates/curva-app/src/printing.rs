@@ -66,6 +66,10 @@ impl Curva {
                 Some(write) => save(write, &pages, path, &info),
                 None => Message::new("error.print_no_format"),
             },
+            PrintTo::Sheets(path) => match self.write_sheets_file(job, path, &fields, colour) {
+                Ok(message) => message,
+                Err(error) => failed(error),
+            },
             PrintTo::Pdf(path) => match printer {
                 Some(write) => save(write, &pages, path, &info),
                 None => Message::new("error.print_no_format"),
@@ -86,6 +90,32 @@ impl Curva {
         };
         let line = self.text.render(&report);
         self.processor.note(line);
+    }
+
+    /// Writes the job's layouts to one DXF or DWG file, one sheet each, and says what it wrote.
+    fn write_sheets_file(
+        &self,
+        job: &PrintJob,
+        path: &str,
+        fields: &curva_document::fields::FieldContext,
+        colour: curva_viewport::print::PrintColour,
+    ) -> Result<Message, String> {
+        let sheets: Vec<_> = job
+            .layouts
+            .iter()
+            .filter_map(|id| crate::sheet_export::sheet_of_layout(&self.doc, *id, fields, colour))
+            .collect();
+        // The DWG version the Export command remembered; the first version when none is.
+        let version = self
+            .doc
+            .remembered(curva_formats::DWG_VERSION_KEY)
+            .and_then(curva_formats::DwgVersion::from_index)
+            .unwrap_or_default();
+        crate::sheet_export::write_sheets(&sheets, std::path::Path::new(path), version)?;
+        Ok(Message::with(
+            "done.print_sheets",
+            vec![sheets.len().to_string(), path.to_owned()],
+        ))
     }
 
     /// The file name of a sheet's PDF: its number and its name, with the characters a file name
