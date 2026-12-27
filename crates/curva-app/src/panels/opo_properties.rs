@@ -6,12 +6,15 @@ use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group, Input};
 use curva_architecture::library_versions::{self, VERSION_KEY};
+use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
 use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::levels::Levels;
 use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, PATH};
+use curva_document::quantities;
 use serde_json::Value;
 use std::ops::RangeInclusive;
 
@@ -128,10 +131,32 @@ fn whole_range(name: &str) -> RangeInclusive<f64> {
 
 impl Curva {
     /// The settings of a wall or door, in OPO's groups, with a door's hinge and swing after them.
+    /// A column's or beam's standard section: its name, or Custom once a size is changed by hand.
+    fn member_section_row(&mut self, ui: &mut egui::Ui, opo: &OpoObject) {
+        if opo.opo_type != COLUMN_TYPE && opo.opo_type != BEAM_TYPE {
+            return;
+        }
+        let Some(name) = curva_architecture::steel_sections::label(&opo.values) else {
+            return;
+        };
+        let shown = if name == "Custom" {
+            self.text.render(&Message::new("ui.member.custom"))
+        } else {
+            name
+        };
+        let label = self.text.render(&Message::new("ui.member.section"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            ui.label(shown);
+        });
+    }
+
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        self.member_section_row(ui, opo);
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
+        self.member_insertion_row(ui, id, opo);
         let declared = declared(opo);
         let drawn = self.library_rows(ui, id, opo, &declared);
         let mut group = String::new();
@@ -161,6 +186,114 @@ impl Curva {
             ui_kit::section(ui, say);
             self.door_sides(ui, id, opo);
         }
+        if opo.opo_type == COLUMN_TYPE || opo.opo_type == BEAM_TYPE {
+            self.member_quantities(ui, opo);
+        }
+    }
+
+    /// A column's or beam's length and volume, read-only, under its settings. The volume is uncut
+    /// for now: cuts by slabs or other members are not taken off.
+    /// A column's or beam's insertion point: its first point, typed in the model's unit. Moving it
+    /// moves the whole member, keeping its shape.
+    fn member_insertion_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type != COLUMN_TYPE && opo.opo_type != BEAM_TYPE {
+            return;
+        }
+        let Some(first) = opo
+            .inputs
+            .get(curva_document::opo::PATH)
+            .and_then(|path| path.first())
+            .copied()
+        else {
+            return;
+        };
+        let mut at = first;
+        let label = self.text.render(&Message::new("ui.member.insertion"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            for value in &mut at {
+                ui.add(egui::DragValue::new(value).speed(1.0));
+            }
+        });
+        if at != first {
+            let by: [f64; 3] = std::array::from_fn(|i| at[i] - first[i]);
+            self.doc.edit_opo(id, |o| o.move_path(by));
+        }
+    }
+
+    fn member_quantities(&self, ui: &mut egui::Ui, opo: &OpoObject) {
+        let Some(path) = opo.inputs.get(PATH) else {
+            return;
+        };
+        let millimetres = self.doc.state().unit.millimetres();
+        let units = quantities::members::path_length_units(path);
+        ui_kit::section(ui, "Quantities".to_owned());
+        ui.label(format!("Length {:.2} m", units * (millimetres / 1000.0)))
+            .on_hover_text("Along the member's axis, not its plan run");
+        if let Some(volume) = quantities::members::member_volume_m3(&opo.values, path, millimetres)
+        {
+            ui.label(format!(
+                "Volume {volume:.2} m3, uncut: cuts by slabs or other members are not taken off yet"
+            ));
+        }
+    }
+
+    /// A door's or window's library inputs, in their groups: Shape is open, the others are folded
+    /// behind a More switch with how many rows they hold. Returns the names drawn here, so the
+    /// settings list does not draw them again. Nothing for a type with no library inputs.
+    fn library_rows(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        opo: &OpoObject,
+        declared: &[Parameter],
+    ) -> Vec<String> {
+        let names: Vec<&str> = declared.iter().map(|p| p.name.as_str()).collect();
+        let rows = library_inputs::shown(&opo.opo_type, &names);
+        let mut drawn = Vec::new();
+        for group in [
+            Group::Shape,
+            Group::Frame,
+            Group::Glass,
+            Group::Drawing,
+            Group::More,
+        ] {
+            let members: Vec<&Input> = rows.iter().filter(|row| row.group == group).collect();
+            if members.is_empty() {
+                continue;
+            }
+            let title = group_title(group);
+            let open = if group.folded() {
+                let key = ui.make_persistent_id(("library-group", id, title));
+                let mut open = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
+                let words = if open {
+                    self.text.render(&Message::new("ui.style.less"))
+                } else {
+                    self.text.render(&Message::with(
+                        "ui.style.more",
+                        vec![members.len().to_string()],
+                    ))
+                };
+                if ui_kit::section_with_more(ui, title, Some(words)) {
+                    open = !open;
+                    ui.data_mut(|d| d.insert_temp(key, open));
+                }
+                open
+            } else {
+                ui_kit::section(ui, title);
+                true
+            };
+            for row in members {
+                drawn.push(row.name.to_owned());
+                if !open {
+                    continue;
+                }
+                if let Some(parameter) = declared.iter().find(|p| p.name == row.name) {
+                    self.opo_setting(ui, id, opo, parameter);
+                }
+            }
+        }
+        drawn
     }
 
     /// A door's or window's library inputs, in their groups: Shape is open, the others are folded
