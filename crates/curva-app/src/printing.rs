@@ -195,7 +195,12 @@ fn write_beside(
     })?;
     std::fs::rename(&part, file).map_err(|error| {
         let _ = std::fs::remove_file(&part);
-        error.to_string()
+        // Windows refuses to replace a file another program has open, as access denied or in use.
+        if matches!(error.raw_os_error(), Some(5 | 32 | 33)) {
+            format!("being used by another process ({error})")
+        } else {
+            error.to_string()
+        }
     })?;
     Ok(done)
 }
@@ -586,5 +591,18 @@ mod write_tests {
         assert!(!old.exists());
         assert!(keep.exists());
         std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+#[cfg(test)]
+mod replaced_file_tests {
+    use super::failure_key;
+
+    #[test]
+    fn a_pdf_open_in_a_viewer_that_cannot_be_replaced_says_it_is_open() {
+        assert_eq!(
+            failure_key("being used by another process (os error 5)"),
+            "error.print_file_open"
+        );
     }
 }
