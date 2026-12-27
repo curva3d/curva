@@ -56,6 +56,9 @@ pub struct State {
     /// The paper sheets, in their order (spec `layouts.md`); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layouts: Vec<layouts::Layout>,
+    /// The document's revision list, oldest first (`doc_revisions.rs`); files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub document_revisions: Vec<crate::doc_revisions::DocRevision>,
     /// The id the next layout receives.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub next_layout: u64,
@@ -415,6 +418,7 @@ impl State {
             block_edit,
             length_display,
             layouts,
+            document_revisions,
             next_layout,
             layout_folders,
             folder_start_numbers,
@@ -452,6 +456,7 @@ impl State {
             && *group_names == other.group_names
             && *group_views == other.group_views
             && *section_sheet_numbers == other.section_sheet_numbers
+            && *document_revisions == other.document_revisions
             && *mark_labels == other.mark_labels
             && *blocks == other.blocks
             && *next_block == other.next_block
@@ -549,6 +554,7 @@ impl Default for State {
             group_views: std::collections::BTreeMap::new(),
             section_sheet_numbers: std::collections::BTreeMap::new(),
             mark_labels: std::collections::BTreeMap::new(),
+            document_revisions: Vec::new(),
             blocks: Vec::new(),
             next_block: 0,
             block_edit: None,

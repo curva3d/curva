@@ -49,6 +49,7 @@ pub mod annotation;
 pub mod clipping;
 pub mod cutting;
 pub mod drawing;
+pub mod doc_revisions;
 pub mod fields;
 pub mod formats;
 pub mod hatch;
