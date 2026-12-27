@@ -11,6 +11,7 @@
 
 use crate::grip_drag::{self, Drag, GripSpot};
 use crate::*;
+use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
 use curva_architecture::walls::WALL_TYPE;
 use curva_commands::DisplayMode;
 use curva_document::opo::{OpoObject, PATH};
@@ -75,17 +76,43 @@ pub(crate) struct Kind {
 }
 
 /// The kinds with handles. Each lane adds its own kind here.
-pub(crate) const KINDS: &[Kind] = &[Kind {
-    matches: is_wall,
-    points: PATH,
-    mover: grips_mover,
-    allow: allow_any,
-    path_handles: false,
-    values: &[WALL_HEIGHT],
-}];
+pub(crate) const KINDS: &[Kind] = &[
+    Kind {
+        matches: is_wall,
+        points: PATH,
+        mover: grips_mover,
+        allow: allow_any,
+        path_handles: false,
+        values: &[WALL_HEIGHT],
+    },
+    Kind {
+        matches: is_column,
+        points: PATH,
+        mover: grips_mover,
+        allow: allow_any,
+        path_handles: true,
+        values: &[],
+    },
+    Kind {
+        matches: is_beam,
+        points: PATH,
+        mover: grips_mover,
+        allow: allow_any,
+        path_handles: true,
+        values: &[],
+    },
+];
 
 fn is_wall(kind: &str) -> bool {
     kind == WALL_TYPE
+}
+
+fn is_column(kind: &str) -> bool {
+    kind == COLUMN_TYPE
+}
+
+fn is_beam(kind: &str) -> bool {
+    kind == BEAM_TYPE
 }
 
 /// A wall's height, kept in metres and read and written in millimetres. Its corners are moved by
@@ -581,5 +608,15 @@ mod tests {
             Some(2.7)
         );
         assert_eq!((WALL_HEIGHT.read)(object), 2700.0);
+    }
+
+    /// A column and a beam each show their two path points as handles, and a wall shows none: its
+    /// corners are moved by the wall code.
+    #[test]
+    fn a_column_and_a_beam_have_path_handles_and_a_wall_does_not() {
+        let kind_of = |name: &str| KINDS.iter().find(|k| (k.matches)(name));
+        assert!(kind_of(COLUMN_TYPE).is_some_and(|k| k.path_handles));
+        assert!(kind_of(BEAM_TYPE).is_some_and(|k| k.path_handles));
+        assert!(kind_of(WALL_TYPE).is_some_and(|k| !k.path_handles));
     }
 }
