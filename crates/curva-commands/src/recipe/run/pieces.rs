@@ -59,3 +59,35 @@ pub(super) fn add_derived(
     })
     .collect()
 }
+
+/// Re-hosts each opening on the object at its index in `added`, at its new distance along it.
+pub(super) fn rehost(doc: &mut Document, moves: Vec<(usize, u64, f64)>, added: &[u64]) {
+    for (index, opening, distance) in moves {
+        let Some(&wall) = added.get(index) else {
+            continue;
+        };
+        doc.edit_opo(opening, |o| {
+            if let Some(host) = o.host {
+                o.host = Some(curva_document::opo::Host {
+                    wall,
+                    distance,
+                    at: None,
+                    ..host
+                });
+            }
+        });
+    }
+}
+
+/// Puts runs of `added` in new groups, these many in each.
+pub(super) fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
+    let mut rest = added;
+    for &count in counts {
+        let (group, after) = rest.split_at(count.min(rest.len()));
+        // Rhino leaves one object on its own out of any group.
+        if group.len() > 1 {
+            doc.group(group);
+        }
+        rest = after;
+    }
+}

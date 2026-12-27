@@ -13,7 +13,7 @@ mod command;
 mod pieces;
 mod preview;
 
-use pieces::{add_derived, piece_looks};
+use pieces::{add_derived, group_runs, piece_looks, rehost};
 
 /// A preview made, with the answers and mode it was made from.
 type Shown = std::cell::RefCell<Option<(Preview, Made)>>;
@@ -529,11 +529,10 @@ impl<R: Recipe> RecipeCommand<R> {
     fn apply(doc: &mut Document, made: Made) -> Vec<u64> {
         let mut added = Vec::new();
         // Layers are looked up first, as a source may be among the objects taken away.
-        let output_layer = made.output_layer;
         let layers: Vec<Option<u64>> = made
             .derived
             .iter()
-            .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
+            .map(|d| made.output_layer.or_else(|| doc.layer_of(d.from)))
             .collect();
         let looks = piece_looks(doc, &made);
         let changed: Vec<u64> = made.replace.iter().map(|(id, _)| *id).collect();
@@ -563,23 +562,7 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
-                Edit::Rehost(moves) => {
-                    for (index, opening, distance) in moves {
-                        let Some(&wall) = added.get(index) else {
-                            continue;
-                        };
-                        doc.edit_opo(opening, |o| {
-                            if let Some(host) = o.host {
-                                o.host = Some(curva_document::opo::Host {
-                                    wall,
-                                    distance,
-                                    at: None,
-                                    ..host
-                                });
-                            }
-                        });
-                    }
-                }
+                Edit::Rehost(moves) => rehost(doc, moves, &added),
                 Edit::LayerNew(path) => {
                     let layer = doc.layer_at_path(&path);
                     doc.move_to_layer(&added, layer);
@@ -622,21 +605,6 @@ impl<R: Recipe> RecipeCommand<R> {
             }
         }
         added
-    }
-
-    /// A click on a wall's path, where the step takes walls, answers at the nearest point on the path.
-    pub(super) fn snapped_to_wall(&self, doc: &Document, answer: Option<Answer>) -> Option<Answer> {
-        if let Some(Answer::Point(at)) = answer
-            && let Some(step) = self.steps(doc).get(self.values.len())
-            && step.kind == Kind::PickPart
-            && step.walls
-            && !matches!(crate::commands::curve_at(doc, at, ON_CURVE), Ok(Some(_)))
-            && let Some(on) =
-                crate::commands::wall_point_at(doc, at, crate::commands::WALL_PICK_REACH)
-        {
-            return Some(Answer::Point(on));
-        }
-        answer
     }
 
     /// Answers taken before the step's own: a number that sets an option, a pick that missed, and a word at a choice step.
@@ -813,18 +781,5 @@ impl<R: Recipe> RecipeCommand<R> {
             }
             None => crate::commands::unexpected_step(),
         }
-    }
-}
-
-/// Puts runs of `added` in new groups, these many in each.
-fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
-    let mut rest = added;
-    for &count in counts {
-        let (group, after) = rest.split_at(count.min(rest.len()));
-        // Rhino leaves one object on its own out of any group.
-        if group.len() > 1 {
-            doc.group(group);
-        }
-        rest = after;
     }
 }

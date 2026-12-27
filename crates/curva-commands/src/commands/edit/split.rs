@@ -49,39 +49,7 @@ impl Recipe for Split {
                 }));
             }
         }
-        // Walls, cut where the cutting curves and the other cutting walls cross their paths.
-        let cutter_curves: Vec<Curve> = curves_of(cx.doc, cutter_ids)
-            .into_iter()
-            .map(|(_, c)| c)
-            .collect();
-        for &id in targets {
-            let others: Vec<Vec<Point>> = cutter_ids
-                .iter()
-                .filter(|c| **c != id)
-                .filter_map(|c| wall_path(cx.doc, *c))
-                .collect();
-            let Some(cut) = cut_wall(cx.doc, id, &cutter_curves, &others)
-                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?
-            else {
-                continue;
-            };
-            // The pieces are derived from the wall, so they keep its layer and look; the openings
-            // are re-hosted on them by index, after the pieces are added.
-            let base = made.derived.len();
-            made.remove.push(id);
-            made.derived
-                .extend(cut.pieces.into_iter().map(|piece| Derived {
-                    shape: Shape::Opo(piece),
-                    from: id,
-                    history: None,
-                }));
-            made.edits.push(Edit::Rehost(
-                cut.rehost
-                    .into_iter()
-                    .map(|(index, opening, distance)| (base + index, opening, distance))
-                    .collect(),
-            ));
-        }
+        cut_walls(cx, targets, cutter_ids, &mut made)?;
         // Surfaces and polysurfaces, along the cutting curves on them.
         let cutters: Vec<_> = curves_of(cx.doc, cutter_ids)
             .into_iter()
@@ -106,6 +74,48 @@ impl Recipe for Split {
         ));
         Ok(made)
     }
+}
+
+/// Cuts each wall among the targets where the cutting curves and the other cutting walls cross its
+/// path. The pieces are derived from the wall, so they keep its layer and look; the openings are
+/// re-hosted on them by index, after the pieces are added.
+fn cut_walls(
+    cx: &Context<'_>,
+    targets: &[u64],
+    cutter_ids: &[u64],
+    made: &mut Made,
+) -> Result<(), Message> {
+    let cutter_curves: Vec<Curve> = curves_of(cx.doc, cutter_ids)
+        .into_iter()
+        .map(|(_, c)| c)
+        .collect();
+    for &id in targets {
+        let others: Vec<Vec<Point>> = cutter_ids
+            .iter()
+            .filter(|c| **c != id)
+            .filter_map(|c| wall_path(cx.doc, *c))
+            .collect();
+        let Some(cut) = cut_wall(cx.doc, id, &cutter_curves, &others)
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?
+        else {
+            continue;
+        };
+        let base = made.derived.len();
+        made.remove.push(id);
+        made.derived
+            .extend(cut.pieces.into_iter().map(|piece| Derived {
+                shape: Shape::Opo(piece),
+                from: id,
+                history: None,
+            }));
+        made.edits.push(Edit::Rehost(
+            cut.rehost
+                .into_iter()
+                .map(|(index, opening, distance)| (base + index, opening, distance))
+                .collect(),
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
