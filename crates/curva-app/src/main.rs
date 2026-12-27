@@ -70,6 +70,7 @@ mod neighbour_dimensions;
 mod neighbours;
 mod notices;
 mod open_views;
+mod opening_dimensions;
 mod opening_slide;
 mod opo_select;
 mod pan;
@@ -90,6 +91,7 @@ mod sheets_png;
 mod shortcut_profile;
 mod shortcut_settings;
 mod shortcuts;
+mod size_dimensions;
 mod sketchup_import;
 mod slab_edit;
 mod status_bar;
@@ -257,6 +259,8 @@ struct Curva {
     startup: Startup,
     /// The panels' focus, sliding and dragging.
     frames: Frames,
+    /// The undo steps of drags on numbers in the panels: one drag is one step.
+    drags: curva_document::DragSteps,
     /// The Settings panel's tab and the questions it is asking.
     settings_ui: SettingsUi,
     /// The top bar's chosen command tab and specialization.
@@ -337,6 +341,7 @@ impl Curva {
             mouse: MouseState::default(),
             startup: Startup::after(left_behind),
             frames: Frames::default(),
+            drags: Default::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
             command_bar,
@@ -549,9 +554,28 @@ impl Curva {
     }
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let (down, escape) = ui.input(|i| (i.pointer.any_down(), i.key_pressed(egui::Key::Escape)));
+        self.drags.observe(&mut self.doc, down, escape);
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);
+        // A live remake that took over its wait is applied here when it finishes.
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            let key = match self.doc.escape_remakes() {
+                Some(true) => Some("done.escape_undid_remake"),
+                Some(false) => Some("error.remake_stopped"),
+                None => None,
+            };
+            if let Some(key) = key {
+                let line = self.text.render(&Message::new(key));
+                self.processor.note(line);
+            }
+        }
+        self.doc.finish_remakes(false);
+        if self.doc.has_pending_remakes() {
+            ui.ctx().request_repaint_after(ui_kit::REPAINT_EVERY);
+        }
+        self.report_remake_failures();
         self.follow_space();
         self.text_editor(ui.ctx());
         self.follow_document(ui.ctx());

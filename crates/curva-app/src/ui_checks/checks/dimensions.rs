@@ -10,7 +10,7 @@ pub(super) fn dimensions() -> Vec<Step> {
     vec![
         Step::Start,
         Step::Settle,
-        Step::Do("show the first sheet", first_sheet),
+        Step::Do("show the first sheet", sheet_to_draw_on),
         Step::Wait(SETTLE),
         Step::Do("note the object count", note_count),
         Step::Command("Circle"),
@@ -50,6 +50,16 @@ pub(super) fn dimensions() -> Vec<Step> {
         Step::Escape,
         Step::Wait(3),
     ]
+}
+
+/// Shows the first sheet of the model the check was given, or of an A3 one when it has none.
+fn sheet_to_draw_on(c: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    if c.doc.layouts().is_empty() {
+        let millimetres = curva_document::layouts::PaperUnit::Millimetres;
+        c.doc
+            .add_layout_sized("A3".to_owned(), [420.0, 297.0], millimetres);
+    }
+    first_sheet(c, ui, run)
 }
 
 pub(super) fn pick_5_0(
