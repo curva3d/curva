@@ -441,7 +441,10 @@ mod annotation_grip_tests {
         let (mut doc, id) = dimension_document();
         assert_eq!(doc.points_on(&[id]), 1);
         let shown = doc.shown_grips();
-        assert_eq!(shown.iter().filter(|((owner, _), _)| *owner == id).count(), 3);
+        assert_eq!(
+            shown.iter().filter(|((owner, _), _)| *owner == id).count(),
+            3
+        );
     }
 
     #[test]
