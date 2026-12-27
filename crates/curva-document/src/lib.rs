@@ -57,6 +57,7 @@ pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+mod opo_covers;
 mod organise;
 pub mod plan;
 mod purge;
