@@ -13,6 +13,7 @@ use crate::Camera;
 use curva_document::fields::FieldContext;
 
 mod detail;
+mod level_marks;
 pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_page};
 pub mod plan;
 mod raster;
@@ -509,6 +510,24 @@ pub fn layout_drawing_styled(
             CutStyle::for_view(view),
             &mut marks,
         ));
+        // Elevations and sections: each level inside the frame is marked at its side, and an
+        // elevation gets the ground line across it.
+        if matches!(detail.projection.as_str(), "Front" | "Right") {
+            let levels: Vec<(String, f64)> = state
+                .levels
+                .highest_first()
+                .iter()
+                .map(|level| (level.name.clone(), level.elevation))
+                .collect();
+            let height_at = |elevation: f64| {
+                project([detail.target[0], detail.target[1], elevation]).map(|p| p[1])
+            };
+            let frame = [
+                [low[0] * to_mm, low[1] * to_mm],
+                [high[0] * to_mm, high[1] * to_mm],
+            ];
+            level_marks::add_level_marks(&levels, &height_at, frame, model_mm, &mut marks);
+        }
     }
     let flat = move |p: Point| Some([p[0] * to_mm, p[1] * to_mm]);
     let placing = Placing {
