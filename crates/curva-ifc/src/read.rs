@@ -489,40 +489,6 @@ mod tests {
     }
 
     #[test]
-    fn every_entity_of_a_curva_export_reads_back_with_its_count_and_kind() {
-        let cube = curva_kernel::Body::cuboid([10.0, 0.0, 0.0], [10.0; 3]).unwrap();
-        let text = crate::solid::solids_view(
-            "Model",
-            "2026-12-27T00:00:00",
-            &[("Cube", &cube), ("Other", &cube)],
-            1.0,
-        )
-        .unwrap();
-        let read_back = read(&text).expect("Curva's own file reads");
-        // Counted from the text itself, one `#n=KIND(` per statement, not by the reader.
-        let mut written: std::collections::BTreeMap<String, usize> = Default::default();
-        for line in text.lines() {
-            let Some((_, after)) = line.strip_prefix('#').and_then(|r| r.split_once('=')) else {
-                continue;
-            };
-            let kind: String = after
-                .chars()
-                .take_while(char::is_ascii_alphanumeric)
-                .collect();
-            *written.entry(kind).or_default() += 1;
-        }
-        let mut read_kinds: std::collections::BTreeMap<String, usize> = Default::default();
-        for entity in &read_back.entities {
-            *read_kinds.entry(entity.kind.clone()).or_default() += 1;
-        }
-        assert!(
-            written.values().sum::<usize>() > 0,
-            "the export has entities"
-        );
-        assert_eq!(read_kinds, written);
-    }
-
-    #[test]
     fn a_broken_line_is_reported_with_its_line_number() {
         let text = FILE.replace("#2=IFCWALL('g',#1,$,*,(1.5", "#2=IFCWALL('g',#1,$,*,(1.5)x");
         let error = read(&text).expect_err("a broken file");

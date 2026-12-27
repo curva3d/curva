@@ -8,8 +8,11 @@ use std::collections::BTreeMap;
 /// A building storey as the file gives it. The elevation is in the file's length unit.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Storey {
+    /// The entity number in the file.
     pub id: u32,
+    /// The storey name, empty when it has none.
     pub name: String,
+    /// Its elevation in millimetres, when the file gives one.
     pub elevation: Option<f64>,
 }
 

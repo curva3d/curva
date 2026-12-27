@@ -28,7 +28,8 @@ pub fn ifc() -> Listed {
 ///
 /// When the file cannot be read or parsed, has no length unit, or a mesh is not valid.
 fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let text = decode(bytes);
     let file =
         curva_ifc::read::read(&text).map_err(|e| format!("line {}: {}", e.line, e.message))?;
     let found = curva_ifc::import::products(&file)?;
@@ -151,6 +152,15 @@ fn label(doc: &mut Document, id: u64, item: &curva_ifc::import::Imported) {
     }
     for (key, value) in &item.properties {
         doc.set_user_text(&[id], key, value);
+    }
+}
+
+/// A file's text: UTF-8 as it is, and any other bytes read as Latin-1 (each byte one character),
+/// so that an older or other program's file still comes in rather than failing.
+fn decode(bytes: Vec<u8>) -> String {
+    match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(e) => e.into_bytes().into_iter().map(char::from).collect(),
     }
 }
 
@@ -346,5 +356,66 @@ mod tests {
         let path = std::env::temp_dir().join(format!("curva-ifc-sel-{}.ifc", std::process::id()));
         assert!(export(&doc, Some(&[1_u64][..]), &path, "house.ifc").is_err());
         assert!(!path.exists());
+    }
+
+    /// A house Curva exports comes back with the same walls, doors and windows, each a closed body
+    /// with its outside facing out (a positive volume), in the place and size it was drawn.
+    #[test]
+    fn a_house_exported_by_curva_reads_back_with_its_walls_doors_and_windows() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Millimetres, false);
+        doc.set_opo_builder(Some(crate::builder::rebuild));
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1000.0)));
+        doc.add_opo(OpoObject::new(crate::windows::WINDOW_TYPE).hosted(Host::new(wall, 3000.0)));
+        doc.refresh_history();
+        let exported = ifc::export(&doc, "2026-12-27T00:00:00").expect("exports");
+        let path = std::env::temp_dir().join(format!("curva-ifc-house-{}.ifc", std::process::id()));
+        std::fs::write(&path, &exported.bytes).expect("written");
+        let mut back = Document::default();
+        back.set_unit(Unit::Millimetres, false);
+        let done = import(&mut back, &path, "house.ifc");
+        let _ = std::fs::remove_file(&path);
+        assert!(done.is_ok(), "{done:?}");
+        let mut count = std::collections::BTreeMap::<String, usize>::new();
+        for object in &back.state().objects {
+            let class = object
+                .user_text
+                .get("IFC class")
+                .cloned()
+                .unwrap_or_default();
+            *count.entry(class.clone()).or_default() += 1;
+            if let Shape::Mesh(mesh) = &object.shape {
+                let volume = mesh.volume().expect("a closed body");
+                assert!(volume > 0.0, "{class}: its faces point out ({volume})");
+                if class == "IFCWALL" {
+                    // Written as a whole box: its openings are separate elements, as IFC does.
+                    assert!((volume - 5000.0 * 230.0 * 3000.0).abs() < 1.0, "{volume}");
+                }
+            }
+        }
+        for class in ["IFCWALL", "IFCDOOR", "IFCWINDOW"] {
+            assert_eq!(count.get(class), Some(&1), "{class} in {count:?}");
+        }
+    }
+
+    /// A file that is not UTF-8 (here an e with acute as Latin-1, byte 0xE9) still comes in, with
+    /// its text read as Latin-1 rather than failing.
+    #[test]
+    fn a_file_that_is_not_utf8_is_read_as_latin_1() {
+        let text = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition'),'2;1');\nFILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n#1=IFCPROJECT('g',$,'Caf\u{e9}',$,$,$,$,$,$);\nENDSEC;\nEND-ISO-10303-21;\n";
+        let mut bytes = text.as_bytes().to_vec();
+        let at = bytes
+            .iter()
+            .position(|&b| b == 0xC3)
+            .expect("the e with acute in UTF-8");
+        bytes.splice(at..at + 2, [0xE9]);
+        assert!(
+            std::str::from_utf8(&bytes).is_err(),
+            "the test file is not UTF-8"
+        );
+        assert_eq!(decode(bytes), text);
     }
 }
