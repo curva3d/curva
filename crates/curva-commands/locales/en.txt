@@ -144,6 +144,7 @@ error.unknown_command = Unknown command: {0}
 error.bad_point = Not a point: {0}. Type x,y or x,y,z.
 error.bad_number = Not a number: {0}
 error.needs_input = This step needs an answer.
+error.wall.second_corner = A wall needs a second corner.
 error.pick_objects = Click objects in the viewport, then press Enter.
 error.geometry = That could not be made: {0}
 warn.door_off_wall.one = {0} door does not fit the wall any more.

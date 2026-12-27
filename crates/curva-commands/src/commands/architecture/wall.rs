@@ -391,6 +391,20 @@ mod tests {
     }
 
     #[test]
+    fn enter_after_one_corner_says_a_wall_needs_a_second_corner() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["wall", "0,0", ""]);
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("A wall needs a second corner.")),
+            "{:?}",
+            processor.log()
+        );
+    }
+
+    #[test]
     fn two_clicks_make_one_wall() {
         let mut doc = Document::default();
         let processor = run(&mut doc, &["wall", "0,0", "5000,0", ""]);
