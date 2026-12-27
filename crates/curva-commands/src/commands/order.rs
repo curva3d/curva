@@ -428,6 +428,7 @@ pub(super) const ORDER: &[&str] = &[
     "BeamFromCurves",
     "BeamSetPath",
     "BeamSplit",
+    "BeamSetPoint",
     "Levels",
     "SectionLine",
     "SectionDraw",

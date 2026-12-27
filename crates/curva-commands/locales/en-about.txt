@@ -481,3 +481,4 @@ about.SelColumns = Select every column
 about.SelBeams = Select every beam
 about.BeamSetPath = Run a beam along a picked straight line
 about.BeamSplit = Split a straight beam in two at a point
+about.BeamSetPoint = Move the nearer end of a beam to a picked point
