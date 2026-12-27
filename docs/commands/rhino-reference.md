@@ -406,7 +406,7 @@ measured value.
 
 | Command | Rhino's steps | Rhino's options | In Curva | Status |
 |---|---|---|---|---|
-| Dim | Two points; a third point places the dimension line; horizontal or vertical | `AnnotationStyle` `Object` `Continue` `Undo` `Baseline` `Vertical` `Horizontal` | `Vertical` `Horizontal` (otherwise by where the line goes); the current annotation style | partly |
+| Dim | Two points; a third point places the dimension line; horizontal or vertical | `AnnotationStyle` `Object` `Continue` `Undo` `Baseline` `Vertical` `Horizontal` | `Vertical` `Horizontal` `Continue` `Undo` (Dim goes on until Enter; Continue starts the next dimension where the last ended; from the chain description, not yet checked against Rhino 8's help page); the current annotation style | partly (not built: Baseline, AnnotationStyle, Object) |
 | DimAligned | Two points; a third point places the dimension line, parallel to the points | `AnnotationStyle` `Object` `Continue` `Baseline` `Undo` | the current annotation style | partly |
 | DimRotated | The rotation angle (typed, or two points); two points; a third point places the dimension line | `AnnotationStyle` `Object` `Continue` `Baseline` | typed angle; the current annotation style | partly |
 | DimAngle | An arc, or two lines (polyline segments, linear edges); the dimension location | `AnnotationStyle` `Points` | the current annotation style; lines only (no polyline segments or edges yet); the smaller of the four angles that holds the arc point | partly |

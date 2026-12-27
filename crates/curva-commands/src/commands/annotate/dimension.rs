@@ -1,6 +1,9 @@
 //! Linear dimensions, as in Rhino 8 (spec `annotation.md` §3; `rhino-reference.md`): `Dim`
 //! (horizontal or vertical), `DimAligned` and `DimRotated`. Two points, then a third where the
-//! dimension line goes; the finished dimension previews while it is placed.
+//! dimension line goes; the finished dimension previews while it is placed. `Dim` then goes on
+//! until Enter: `Continue` starts the next dimension where the last one ended, and `Undo` takes
+//! the last dimension off (not yet checked against Rhino 8's help page).
+//! `Baseline`, `AnnotationStyle` and `Object` are not built.
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
@@ -10,6 +13,8 @@ use curva_kernel::{Curve, Point};
 
 const HORIZONTAL: &str = "Horizontal";
 const VERTICAL: &str = "Vertical";
+const CONTINUE: &str = "Continue";
+const UNDO: &str = "Undo";
 
 /// Which linear dimension the command makes.
 #[derive(Clone, Copy, PartialEq)]
@@ -29,6 +34,10 @@ pub struct LinearDimension {
     second: Option<Point>,
     /// Where the measured points are tied, if they snapped to objects.
     ties: [Option<curva_document::tie::Tie>; 2],
+    /// Each dimension made in this run, with its id and its two measured points, for `Undo`.
+    made: Vec<(u64, Point, Point)>,
+    /// Whether the next dimension starts where the last one ended (`Continue`, then on).
+    chain: bool,
 }
 
 impl LinearDimension {
@@ -38,7 +47,20 @@ impl LinearDimension {
             first: None,
             second: None,
             ties: [None; 2],
+            made: Vec::new(),
+            chain: false,
         }
+    }
+
+    /// Whether the command goes on after a dimension: `Dim` does, until Enter (`DimAligned` and
+    /// `DimRotated` end after one).
+    fn repeats(&self) -> bool {
+        matches!(self.making, Making::Linear(_))
+    }
+
+    /// Where `Continue` starts the next dimension: the end of the last one made.
+    fn last_end(&self) -> Option<Point> {
+        self.made.last().map(|made| made.2)
     }
 
     /// The dimension to the points known so far, with its line through `line`.
@@ -80,10 +102,18 @@ impl LinearDimension {
             (_, Some(_), None) => ("prompt.dim.second", Kind::Point),
             _ => ("prompt.dim.line", Kind::Point),
         };
-        let options = match self.making {
+        let mut options = match self.making {
             Making::Linear(_) => vec![HORIZONTAL, VERTICAL],
             _ => Vec::new(),
         };
+        if self.repeats() {
+            if self.first.is_none() && self.last_end().is_some() {
+                options.push(CONTINUE);
+            }
+            if !self.made.is_empty() {
+                options.push(UNDO);
+            }
+        }
         Step::Ask(Request {
             options,
             from: self.second.or(self.first),
@@ -104,6 +134,27 @@ impl Command for LinearDimension {
             Some(Answer::Option(VERTICAL)) => {
                 self.making = Making::Linear(Some(DimensionKind::Vertical));
                 self.ask()
+            }
+            Some(Answer::Option(CONTINUE)) if self.first.is_none() && self.last_end().is_some() => {
+                self.first = self.last_end();
+                self.second = None;
+                self.chain = true;
+                self.ties = [None; 2];
+                self.ask()
+            }
+            Some(Answer::Option(UNDO)) if self.repeats() && !self.made.is_empty() => {
+                if let Some((id, first, _)) = self.made.pop() {
+                    doc.remove(&[id]);
+                    // The removed dimension's start is asked again, as Rhino's Undo does.
+                    self.first = Some(first);
+                    self.second = None;
+                    self.chain = !self.made.is_empty();
+                    self.ties = [None; 2];
+                }
+                self.ask()
+            }
+            Some(Answer::Empty) if self.second.is_none() && self.repeats() => {
+                Step::Done(None)
             }
             Some(Answer::Number(degrees)) if self.making == Making::Rotated(None) => {
                 self.making = Making::Rotated(Some(degrees.to_radians()));
@@ -127,9 +178,21 @@ impl Command for LinearDimension {
                     return Step::Failed(Message::new("error.dim_zero"));
                 }
                 let shown = doc.length_text(dimension.value());
+                let (Some(first), Some(second)) = (self.first, self.second) else {
+                    return unexpected();
+                };
                 let id = doc.add_annotation(Annotation::Dimension(dimension));
                 doc.set_ties(id, self.ties.to_vec());
-                Step::Done(Some(Message::with("done.dim", vec![shown])))
+                if !self.repeats() {
+                    return Step::Done(Some(Message::with("done.dim", vec![shown])));
+                }
+                // The next dimension starts where this one ended while `Continue` is on, and
+                // otherwise at a new first point.
+                self.made.push((id, first, second));
+                self.first = if self.chain { Some(second) } else { None };
+                self.second = None;
+                self.ties = [if self.chain { self.ties[1] } else { None }, None];
+                self.ask()
             }
             Some(_) => unexpected(),
         }
@@ -243,6 +306,35 @@ mod tests {
         // Two extension lines, the dimension line, two arrowheads, and the letters of "100.00".
         assert!(drawing.lines.len() > 5);
         assert!(drawing.fills.len() >= 2 + 5);
+    }
+
+    fn dimensions(doc: &Document) -> Vec<curva_document::annotation::Dimension> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Dimension(d)) => Some(d.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn continue_starts_each_dimension_where_the_last_ended_until_enter() {
+        let mut doc = Document::default();
+        // The first dimension runs 0 to 30; Continue starts the next at 30 and runs it to 60.
+        run(&mut doc, &["Dim", "0,0", "30,0", "15,10", "Continue", "60,0", "45,10", ""]);
+        let all = dimensions(&doc);
+        assert_eq!(all.len(), 2);
+        assert!((all[1].first[0] - 30.0).abs() < 1e-9);
+        assert!((all[1].value() - 30.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn undo_takes_the_last_dimension_off_and_asks_its_start_again() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Dim", "0,0", "30,0", "15,10", "Continue", "60,0", "45,10", "Undo", ""]);
+        assert_eq!(dimensions(&doc).len(), 1);
     }
 
     #[test]
