@@ -120,6 +120,20 @@ fn export(doc: &Document, only: Option<&[u64]>, path: &Path, shown: &str) -> Res
     let objects: usize = report.brought.iter().map(|(_, n)| n).sum();
     Ok(Done {
         key: "done.export",
-        args: vec![objects.to_string(), shown.to_owned(), left_out(&report)],
+        args: vec![
+            objects.to_string(),
+            format!("{shown} (in {})", unit_word(doc.state().unit)),
+            left_out(&report),
+        ],
     })
+}
+
+/// The unit a Rhino file is written in, as the done line names it.
+fn unit_word(unit: curva_document::Unit) -> &'static str {
+    match unit {
+        curva_document::Unit::Millimetres => "millimetres",
+        curva_document::Unit::Metres => "metres",
+        curva_document::Unit::Feet => "feet",
+        curva_document::Unit::Inches => "inches",
+    }
 }

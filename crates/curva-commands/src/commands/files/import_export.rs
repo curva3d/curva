@@ -417,6 +417,20 @@ mod tests {
     }
 
     #[test]
+    fn a_rhino_file_says_which_unit_it_is_written_in() {
+        let dir = folder("threedmunit");
+        let file = dir.join("unit.3dm");
+        let mut doc = Document::default();
+        let processor = run(
+            &mut doc,
+            &["line", "0,0", "5,0", "export", file.to_str().unwrap()],
+        );
+        let last = processor.log().last().cloned().unwrap_or_default();
+        assert!(last.contains("in millimetres"), "{last}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_dxf_says_which_unit_it_is_written_in() {
         let dir = folder("dxfunit");
         let file = dir.join("unit.dxf");
