@@ -292,6 +292,11 @@ impl UiChecks {
 
     /// Presses a key, then releases it a frame later.
     pub(crate) fn key(&mut self, key: egui::Key) {
+        self.chord(key, egui::Modifiers::NONE);
+    }
+
+    /// Presses `key` with `modifiers` held and lets it go a frame later.
+    pub(crate) fn chord(&mut self, key: egui::Key, modifiers: egui::Modifiers) {
         for (frames, pressed) in [(0, true), (1, false)] {
             self.timed.push((
                 frames,
@@ -300,7 +305,7 @@ impl UiChecks {
                     physical_key: Some(key),
                     pressed,
                     repeat: false,
-                    modifiers: egui::Modifiers::NONE,
+                    modifiers,
                 },
             ));
         }

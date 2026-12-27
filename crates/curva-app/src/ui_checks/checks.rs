@@ -19,6 +19,7 @@ mod closing;
 mod command_line;
 mod corner;
 mod dimensions;
+mod file_templates;
 mod focus;
 mod folding;
 mod house;
@@ -53,6 +54,7 @@ use architecture::*;
 use clipboard::*;
 use closing::*;
 use dimensions::*;
+use file_templates::file_template_steps;
 use layouts::*;
 use levels::*;
 use panels::*;
@@ -106,6 +108,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "start-box" => start_box(),
         "clipboard" => clipboard(),
         "closing" => closing(),
+        "file-templates" => file_template_steps(),
         "closing-changed" => closing_changed(),
         "architecture" => architecture(),
         "slabs" => slabs(),

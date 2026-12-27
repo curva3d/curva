@@ -86,6 +86,9 @@ impl Curva {
         }
         self.interface_size_keys(ctx);
         if let Some(name) = file_command {
+            if name == "New" {
+                self.new_at_once();
+            }
             self.run_from_button(name);
         }
     }

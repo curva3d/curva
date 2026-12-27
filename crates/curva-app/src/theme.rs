@@ -278,6 +278,10 @@ pub struct Settings {
     pub sketchup: curva_document::formats::SketchUpImport,
     /// Whether those choices are used without showing the SketchUp import dialog.
     pub sketchup_always: bool,
+    /// The file template new files start with, by name.
+    pub file_template: String,
+    /// The one last chosen from the list `New` shows, which is marked in it the next time.
+    pub last_file_template: String,
     /// How large the interface is drawn, in percent: 100 to 200, as Apple's text size.
     pub interface_size: u32,
     /// Firmer edges, nearly solid panels and stronger quiet text, as Apple's Increase contrast.
@@ -315,6 +319,8 @@ impl Default for Settings {
             desktop_offered: false,
             sketchup: curva_document::formats::SketchUpImport::default(),
             sketchup_always: false,
+            file_template: curva_document::file_templates::EMPTY.to_owned(),
+            last_file_template: curva_document::file_templates::EMPTY.to_owned(),
             interface_size: 100,
             increased_contrast: false,
             reduce_motion: false,

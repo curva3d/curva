@@ -138,6 +138,7 @@ impl Curva {
             if matches!(self.doc.state().unit, Unit::Feet | Unit::Inches) {
                 length_display(ui, &mut display, &say);
             }
+            file_templates::default_choice(ui, settings, text);
             setting_switch(ui, &mut settings.grid, &say("ui.settings.grid"), None);
             undo(ui, settings, &held, &say);
         });

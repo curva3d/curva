@@ -26,6 +26,9 @@ const SHOWN_PIECES: &[layout::Piece] = &[
     layout::Piece::Styles,
 ];
 
+/// The item that runs `New` with its list, where "New" starts at once.
+const FROM_TEMPLATE: &str = "New from Template";
+
 impl Curva {
     /// The menus' row in the top bar. Returns a command to run.
     pub(crate) fn menus(&mut self, ui: &mut egui::Ui) -> Option<&'static str> {
@@ -52,21 +55,31 @@ impl Curva {
         chosen
     }
 
-    /// File: New, Open…, Save, Save As…, then Import…, Export…, Export Selected…, then Print….
+    /// File: New, which starts with the default file template, New from Template…, which lists them,
+    /// Open…, Save, Save As…, Save as Template…, then Import…, Export…, Export Selected…, then Print….
     fn file_menu(&mut self, ui: &mut egui::Ui) -> Option<&'static str> {
         let selected = !self.doc.selection().is_empty();
-        let items: [(&str, &str, Option<&str>, bool); 9] = [
+        let items: [(&str, &str, Option<&str>, bool); 11] = [
             ("New", "ui.menu.new", Some("Ctrl+N"), true),
+            (FROM_TEMPLATE, "ui.menu.new_from", None, true),
             ("Open", "ui.menu.open", Some("Ctrl+O"), true),
             ("Save", "ui.menu.save", Some("Ctrl+S"), true),
             ("SaveAs", "ui.menu.save_as", Some("Ctrl+Shift+S"), true),
+            ("SaveAsTemplate", "ui.menu.save_template", None, true),
             ("", "", None, true),
             ("Import", "ui.menu.import", None, true),
             ("Export", "ui.menu.export", None, true),
             ("ExportSelected", "ui.menu.export_selected", None, selected),
             ("Print", "ui.menu.print", None, true),
         ];
-        self.menu_items(ui, &items)
+        match self.menu_items(ui, &items) {
+            Some("New") => {
+                self.new_at_once();
+                Some("New")
+            }
+            Some(FROM_TEMPLATE) => Some("New"),
+            other => other,
+        }
     }
 
     /// The items of a menu that each run a command; an empty name is a separator.

@@ -83,3 +83,5 @@ What was built differently from the pictures, and why. Added to as each step is 
 | 13 | The bar moves commands behind the dots, then drops the names | The names stay while each group has two commands to show | Three groups with names fit between the panels of a 1280 wide window |
 | 13 | Panels at the sides end under their last row | They keep the height of the window | Nothing jumps as the selection changes, and long lists have room |
 | 13 | Print's button under the page | Under the choices at the left | The page gets the whole height |
+| 14 | `New` with a list of file templates (coordinator, 27 December) | `File`, `New` and Ctrl+N start at once with the default file template of Settings; `File`, `New from Template…` and the typed `New` show the list | One key press for the usual start, and the list for the rest |
+| 14 | A template without objects | Its layouts keep all that is drawn on them, title block too | An office's sheet is a large part of its template |

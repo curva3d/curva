@@ -80,6 +80,8 @@ pub(crate) const PILL_PAD: egui::Vec2 = egui::vec2(12.0, 4.0);
 pub(crate) const DIALOG_NARROWEST: f32 = 320.0;
 /// The widest a dialog is.
 pub(crate) const DIALOG_WIDEST: f32 = 440.0;
+/// The most a list in a dialog takes, about ten rows, before it scrolls.
+pub(crate) const DIALOG_LIST: f32 = 320.0;
 /// Rows the list of names shows before it scrolls.
 pub(crate) const MOST_SUGGESTIONS: f32 = 10.0;
 

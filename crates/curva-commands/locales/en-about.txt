@@ -353,6 +353,7 @@ about.Undo = Step back one command
 about.Redo = Bring back what was undone
 about.Save = Save the model to its file
 about.SaveAs = Save the model to a new file
+about.SaveAsTemplate = Keep layers, units, levels and sheets for new files
 about.Open = Open a model from a file
 about.Import = Add a file's contents to this model
 about.Export = Write the model in another file format

@@ -191,10 +191,11 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | NamedCPlane | A panel in Rhino: save, restore, delete construction planes | `List` `Save` `Restore` `Delete` `Rename` `Import` `Select` `Visible` | `List` `Save` `Restore` `Delete` `Rename` | partly |
 | SetDisplayMode | Not read: Rhino's page redirected; complete from Rhino | to confirm | `Wireframe` `Shaded` `Ghosted` | partly |
 | Styles | Rhino 8's Options > View > Display Modes page, where each mode's settings are edited | none | none (Curva's Style panel: the view's style chosen and edited live; spec `views-and-styles.md` §3) | partly |
-| New | Choose a template | none | none | partly |
+| New | Choose a template | none | none; the file templates are listed in a window: Empty, two for architecture and one's own | partly |
 | Open | Choose a file | none | none; `.curva`, `.3dm`, and `.dxf` and `.dwg` (curves, points, text, hatches, blocks, dimensions, leaders, layers and layouts with their viewports) as a new model | partly |
 | Save | File name | `Version` `SaveSmall` `GeometryOnly` `SaveTextures` `SavePlugInData` `Browse` | none | partly |
 | SaveAs | Asks for a file name; saves there and keeps saving there | none | none | partly |
+| SaveAsTemplate | Asks for a file name in the template folder | none | `WithoutObjects` `WithObjects` (Curva's own: the set-up alone, or the objects too); the name goes in Curva's own folder and `New` lists it | partly |
 | Import | Choose a file (.3dm, .curva, .dxf or .dwg); its contents join the model, layers merged by name | none | none | partly |
 | Export | Choose a file and its type; the model is written in that format | none | Version (`.dwg` only): AutoCAD 2000, 2004, 2007, 2010, 2013 or 2018, remembered for the session; Enter keeps it, and 2000 at first | none; `.3dm`, `.dxf` and `.dwg` (curves, points, text, hatches, blocks, dimensions, leaders, layers and layouts with their details as viewports), and `.svg` for drawings: the open layout as it prints, or every layout (one file each, named after them) from the model; `.ifc` (IFC 4.3) for the whole model's walls, doors and windows, with what is left out listed | partly |
 | ExportSelected | Select objects; choose a file; they are written as .3dm, .dxf or .dwg | none | none | partly |

@@ -51,6 +51,7 @@ mod dimension_layout;
 mod dots;
 mod drawing_aids;
 mod file_dialogs;
+mod file_templates;
 mod flat_space;
 mod focus_view;
 mod gestures;
@@ -170,6 +171,7 @@ struct Curva {
     processor: Processor,
     /// The system's file dialogs for commands that ask for a file.
     file_dialogs: FileDialogs,
+    file_templates: file_templates::FileTemplates,
     /// The Print panel's choices and its waiting save dialog.
     print_panel: panels::print::PrintPanel,
     /// The layout open in the viewport area, if any.
@@ -299,6 +301,7 @@ impl Curva {
             doc,
             processor: command_processor(benchmark.is_none()),
             file_dialogs: FileDialogs::default(),
+            file_templates: file_templates::FileTemplates::default(),
             print_panel: panels::print::PrintPanel::default(),
             sheets: Sheets::default(),
             pane_areas: [None; VIEW_SLOTS],
@@ -596,6 +599,7 @@ impl Curva {
         self.dialogs(ui);
         self.mesh_panel(ui.ctx());
         self.sketchup_import_window(ui);
+        self.file_template_windows(ui.ctx());
         self.questions(ui.ctx());
         if let Some(autosave) = &mut self.autosave {
             autosave.tick(&self.doc, std::time::Instant::now());

@@ -15,6 +15,7 @@ mod value;
 pub use builtin::BUILT_IN;
 pub use file::{Problem, ReadStyle};
 pub use kept::{StyleError, built_in_name};
+pub(crate) use library::file_stem;
 pub use library::{EXTENSION, Library, LibraryError, LibraryStyle};
 pub use objects::*;
 pub use reset::Part;
