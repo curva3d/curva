@@ -163,6 +163,8 @@ pub struct Document {
     /// For each object made with History: its inputs as they were and the object it made, so a
     /// refresh remakes only what changed since (#912). Not saved, and not part of undo.
     history_made: std::collections::BTreeMap<u64, history::Made>,
+    /// Live results whose remake failed since the app last asked, so it can say so. Not saved.
+    remake_failed: Vec<u64>,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
@@ -409,6 +411,11 @@ impl Document {
             }
         }
         shown
+    }
+
+    /// The live results whose remake failed since this was last asked. Each is reported once.
+    pub fn take_remake_failures(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.remake_failed)
     }
 
     /// Where the undo history stands, for [`Self::squash_undo`].
