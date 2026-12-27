@@ -124,6 +124,36 @@ pub fn union(faces: &[Face]) -> Vec<Loop> {
     loops
 }
 
+/// The faces with the holes' area taken away: what is left of the faces where no hole is. Used so
+/// a column that stands in a wall wins its own area: the wall's fill stops at the column's outline.
+/// With no hole the faces are returned as they are.
+#[must_use]
+pub fn cut_away(faces: &[Face], holes: &[Face]) -> Vec<Loop> {
+    let mut kept = MultiPolygon::new(Vec::new());
+    for face in faces {
+        let parts = polygon_of(face);
+        if parts.is_empty() {
+            return faces.iter().flatten().cloned().collect();
+        }
+        kept = kept.union(&MultiPolygon::new(parts));
+    }
+    let mut cut = MultiPolygon::new(Vec::new());
+    for face in holes {
+        cut = cut.union(&MultiPolygon::new(polygon_of(face)));
+    }
+    let left = if cut.0.is_empty() {
+        kept
+    } else {
+        kept.difference(&cut)
+    };
+    let mut loops = Vec::new();
+    for polygon in left.0 {
+        loops.push(open(polygon.exterior()));
+        loops.extend(polygon.interiors().iter().map(open));
+    }
+    loops
+}
+
 fn open(ring: &LineString<f64>) -> Loop {
     let mut points: Vec<[f64; 2]> = ring.0.iter().map(|c| [c.x, c.y]).collect();
     if points.len() > 1 && points.first() == points.last() {
@@ -202,5 +232,32 @@ mod key_tests {
             body_key(&concrete, concrete[0]),
             body_key(&concrete, concrete[0])
         );
+    }
+}
+
+#[cfg(test)]
+mod cut_away_tests {
+    use super::*;
+
+    fn area(loops: &[Loop]) -> f64 {
+        loops.iter().map(|l| area2(l).abs() / 2.0).sum()
+    }
+
+    #[test]
+    fn a_column_takes_its_area_out_of_a_wall_face_in_millimetres() {
+        // A wall 10 mm long and 2 mm thick on the paper: 20 mm². A column 2 mm by 2 mm through it
+        // (4 mm²) takes its area out: 16 mm² is left, in two pieces either side of the column.
+        let wall: Face = vec![vec![[0.0, 0.0], [10.0, 0.0], [10.0, 2.0], [0.0, 2.0]]];
+        let column: Face = vec![vec![[4.0, 0.0], [6.0, 0.0], [6.0, 2.0], [4.0, 2.0]]];
+        let left = cut_away(std::slice::from_ref(&wall), &[column]);
+        assert_eq!(left.len(), 2, "one piece either side of the column");
+        assert!((area(&left) - 16.0).abs() < 1e-9, "20 minus 4 is 16, got {}", area(&left));
+    }
+
+    #[test]
+    fn a_wall_with_no_column_keeps_its_whole_area() {
+        let wall: Face = vec![vec![[0.0, 0.0], [10.0, 0.0], [10.0, 2.0], [0.0, 2.0]]];
+        let left = cut_away(std::slice::from_ref(&wall), &[]);
+        assert!((area(&left) - 20.0).abs() < 1e-9);
     }
 }

@@ -44,3 +44,20 @@ numbered; a schedule with lengths and volumes; copied one storey up; plan with b
 - 17: the cut height for beams above the plan cut, and the dash for them.
 - 16: a copy of members to another storey, not traced.
 - 8: a moved axis does not move columns; say so to the owner, not a change.
+
+## Second pass (coordinator's order: 16, then 11; push after each)
+
+- 16, copy to another storey: `6be040466` (check/storeys-daily, "A copy moved to another storey belongs to that storey")
+  is cherry-picked as `b32690f58`. Its relevel runs in `copy`, which now calls it (`copying.rs`). On top, a column copy that
+  reaches the level above takes its top on the level above its new storey (`aa8f92158`). Tests: a column copied up a
+  storey in millimetres (foot 3000, top 6500 with the roof at 6500) and in metres (3.0 to 6.5), and a beam copied up keeps
+  its height on the new storey, both ends at 3000. Not run.
+- 11, a column in a wall: the join rule from `check/section-join` (`6ee387693`, `9c5c6f6ef`) is cherry-picked as
+  `4e94c35d9` and `00d4ecb4d`. On top, the column wins its area: each non-column cut face is trimmed by the columns' faces
+  before it is drawn or joined (`join::cut_away`, `detail.rs` `fill_marks`, `is_column`). Hand test in paper millimetres:
+  a 10 by 2 mm wall face (20 mm²) with a 2 by 2 mm column through it leaves 16 mm² in two pieces. Not run.
+  Not done: (a) the wall's outline lines do not stop at the column (only its fill is trimmed); (b) the wall's hatch lines are
+  not trimmed; (c) the quantities do not yet subtract the column's volume from the wall. These are the open parts of item 11.
+- 8, a moved axis: check/columns-on-guides already makes columns follow the axes. Skipped here.
+- 15, the member schedule: comes with the tables. Skipped here.
+- 17, beams above the cut dashed: waits for the owner's answer on dashed overhead lines. Skipped here.
