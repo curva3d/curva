@@ -2,7 +2,7 @@
 //! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
-use crate::panels::setting_units::Measure;
+use crate::panels::setting_units::MeasureField;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group, Input};
@@ -11,11 +11,11 @@ use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
-use curva_document::Document;
+use curva_document::Measure;
 use curva_document::levels::Levels;
-use curva_document::opo::{OpoObject, PATH};
-use curva_document::quantities::walls::wall_figures;
+use curva_document::opo::OpoObject;
 use serde_json::Value;
+use serde_json::json;
 use std::ops::RangeInclusive;
 
 /// The thickness limits OPO's wall type gives a layer, in metres.
@@ -86,6 +86,9 @@ fn by_group(mut parameters: Vec<Parameter>) -> Vec<Parameter> {
 /// The parameters an object declares: the newest version's for an object built with it, the
 /// bundled (older) version's for any other.
 fn declared(opo: &OpoObject) -> Vec<Parameter> {
+    if curva_architecture::slabs::is_newer(&opo.values) {
+        return curva_architecture::settings::newer_slab_parameters();
+    }
     let current =
         opo.values.get(VERSION_KEY).and_then(Value::as_str) == Some(library_versions::CURRENT);
     if current {
@@ -120,45 +123,6 @@ fn beyond_the_panels(opo: &OpoObject, parameter: &Parameter) -> bool {
     panel > panels.unwrap_or(TYPE_PANELS)
 }
 
-/// The first of an object's numbers that is set, under any of `names`.
-fn number_of(opo: &OpoObject, names: &[&str]) -> Option<f64> {
-    names
-        .iter()
-        .find_map(|name| opo.values.get(*name)?.as_f64())
-}
-
-/// The metres a wall's own layers add up to, when it has layers of its own.
-fn layers_thickness_m(opo: &OpoObject) -> Option<f64> {
-    let layers = opo.values.get("layers")?.as_array()?;
-    Some(
-        layers
-            .iter()
-            .filter_map(|layer| layer.get("thickness").and_then(Value::as_f64))
-            .sum(),
-    )
-}
-
-/// The area in square metres of the openings a wall hosts that have both sizes given.
-fn openings_m2(doc: &Document, wall: u64) -> f64 {
-    doc.hosted_by(wall)
-        .into_iter()
-        .filter_map(|id| doc.opo_object(id))
-        .filter_map(|opening| {
-            let width = number_of(opening, &["nominal_width", "width"])?;
-            let height = number_of(opening, &["nominal_height", "height"])?;
-            Some(width * height)
-        })
-        .sum()
-}
-
-/// One figure's row: its label, then its value.
-fn figure_row(ui: &mut egui::Ui, label: String, value: String) {
-    ui.horizontal(|ui| {
-        ui.label(label);
-        ui.label(value);
-    });
-}
-
 /// What a whole-number setting may be: a window has one to three panels.
 fn whole_range(name: &str) -> RangeInclusive<f64> {
     if name == "panels" {
@@ -176,9 +140,6 @@ impl Curva {
         }
         let declared = declared(opo);
         let drawn = self.library_rows(ui, id, opo, &declared);
-        if opo.opo_type == WALL_TYPE {
-            self.wall_figures_rows(ui, id, opo);
-        }
         let mut group = String::new();
         for parameter in by_group(declared.clone()) {
             if drawn.contains(&parameter.name) {
@@ -309,53 +270,6 @@ impl Curva {
                     });
                 }
             });
-        }
-    }
-
-    /// The figures of a wall, read-only: its length, gross and net areas, thickness and volume.
-    /// They come from the quantities module, the same one the schedules use, so the two agree.
-    /// The volume is the net area times the thickness of the layers, and is left out when the
-    /// wall has no layers of its own.
-    fn wall_figures_rows(&self, ui: &mut egui::Ui, wall: u64, opo: &OpoObject) {
-        let Some(path) = opo.inputs.get(PATH) else {
-            return;
-        };
-        let Some(height) = number_of(opo, &["unconnected_height"]) else {
-            return;
-        };
-        let millimetres = self.doc.state().unit.millimetres();
-        let figures = wall_figures(path, height, millimetres, openings_m2(&self.doc, wall));
-        let say = |key: &'static str| -> String { self.text.render(&Message::new(key)) };
-        ui_kit::section(ui, say("ui.opo.wall_figures"));
-        figure_row(
-            ui,
-            say("ui.opo.wall_length"),
-            format!("{:.3} m", figures.length_m),
-        );
-        figure_row(
-            ui,
-            say("ui.opo.wall_gross_area"),
-            format!("{:.2} m²", figures.gross_m2),
-        );
-        figure_row(
-            ui,
-            say("ui.opo.wall_net_area"),
-            format!("{:.2} m²", figures.net_m2),
-        );
-        match layers_thickness_m(opo) {
-            Some(thickness) => {
-                figure_row(
-                    ui,
-                    say("ui.opo.wall_thickness"),
-                    format!("{:.0} mm", thickness * 1000.0),
-                );
-                figure_row(
-                    ui,
-                    say("ui.opo.wall_volume"),
-                    format!("{:.3} m³", figures.net_m2 * thickness),
-                );
-            }
-            None => figure_row(ui, say("ui.opo.wall_thickness"), "—".to_owned()),
         }
     }
 
@@ -513,6 +427,18 @@ impl Curva {
             });
         }
     }
+}
+
+/// Sets a wall's base offset in millimetres, stored in metres as the command stores it. One step.
+pub(crate) fn set_wall_base_offset(doc: &mut Document, id: u64, mm: f64) -> bool {
+    if !mm.is_finite() {
+        return false;
+    }
+    doc.edit_opo(id, |wall| {
+        wall.values
+            .insert("base_offset".to_owned(), json!(mm / 1000.0));
+    });
+    true
 }
 
 #[cfg(test)]

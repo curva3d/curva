@@ -126,8 +126,6 @@ pub(crate) fn popup_frame(ui: &egui::Ui) -> egui::Frame {
 pub(crate) enum Scroll {
     Down,
     Both,
-    /// Down, kept at the bottom as more is added, as the command history.
-    DownFromBottom,
 }
 
 /// A panel's contents, scrolling `way` when they do not fit, filling the panel.
@@ -135,7 +133,6 @@ pub(crate) fn scroll<R>(ui: &mut egui::Ui, way: Scroll, add: impl FnOnce(&mut eg
     let area = match way {
         Scroll::Down => egui::ScrollArea::vertical(),
         Scroll::Both => egui::ScrollArea::both(),
-        Scroll::DownFromBottom => egui::ScrollArea::vertical().stick_to_bottom(true),
     };
     area.auto_shrink([false, false]).show(ui, add).inner
 }
@@ -179,20 +176,5 @@ pub(crate) fn dock_preview(ctx: &egui::Context, spot: egui::Rect) {
         colours::dock_fill(),
         colours::strong_line(super::MARK),
         egui::StrokeKind::Inside,
-    );
-}
-
-/// A quiet caption in the window's corner behind everything, as Curva's version.
-pub(crate) fn corner_caption(ctx: &egui::Context, window: egui::Rect, text: String) {
-    let painter = ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Background,
-        egui::Id::NULL.with("corner caption"),
-    ));
-    painter.text(
-        window.max - egui::vec2(super::GAP, 0.0),
-        egui::Align2::RIGHT_BOTTOM,
-        text,
-        super::caption_font(),
-        colours::quiet(),
     );
 }

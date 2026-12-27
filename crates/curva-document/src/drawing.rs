@@ -5,6 +5,31 @@
 /// A colour, red, green and blue from 0 to 1.
 pub type Colour = [f32; 3];
 
+/// An arc or a circle on paper, in millimetres, as the projection of a true arc or circle of the
+/// model keeps it. An arc starts `start_deg` counter-clockwise from the paper's horizontal and
+/// turns `sweep_deg` counter-clockwise, so `sweep_deg` is positive.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PageArc {
+    /// Part of a circle.
+    Arc {
+        /// The centre.
+        centre: [f64; 2],
+        /// The radius.
+        radius: f64,
+        /// Where it starts, in degrees counter-clockwise from the paper's horizontal.
+        start_deg: f64,
+        /// How far it turns, in degrees counter-clockwise; positive.
+        sweep_deg: f64,
+    },
+    /// A whole circle.
+    Circle {
+        /// The centre.
+        centre: [f64; 2],
+        /// The radius.
+        radius: f64,
+    },
+}
+
 /// One mark on paper.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
@@ -23,6 +48,9 @@ pub enum Mark {
         /// The object it was drawn from, for picking and snapping on the page; `None` for a mark
         /// drawn from no object. Writers ignore it (spec `live-plans.md` §5).
         source: Option<u64>,
+        /// The arc or circle the points are sampled from, when it is one whole curve on paper: a
+        /// writer may keep it as an arc. The points are the same either way.
+        arc: Option<PageArc>,
     },
     /// A filled shape: closed outlines, inside even–odd so inner outlines are holes.
     Fill {
@@ -30,6 +58,26 @@ pub enum Mark {
         contours: Vec<Vec<[f64; 2]>>,
         /// Its colour.
         colour: Colour,
+        /// The object it was drawn from, as for a line.
+        source: Option<u64>,
+    },
+    /// A hatch: one item for a whole filled region, whose pattern lines are made only when the
+    /// mark is drawn. The page holds one item per hatched fill, not one stroke per hatch line, so
+    /// the screen and the print hold the same thing. A writer that needs lines calls
+    /// [`Mark::strokes`], and the screen makes its mesh from them.
+    Hatch {
+        /// The region's outlines, in millimetres: the fill's outline, for picking and checks.
+        rings: Vec<Vec<[f64; 2]>>,
+        /// The hatch pattern, in millimetres, as the pattern is defined.
+        pattern: crate::hatch::Pattern,
+        /// The pattern's scale on the page (paper millimetres per pattern millimetre).
+        scale: f64,
+        /// The point the pattern starts from, in page millimetres.
+        base: [f64; 2],
+        /// Its colour.
+        colour: Colour,
+        /// Its width in millimetres.
+        width: f64,
         /// The object it was drawn from, as for a line.
         source: Option<u64>,
     },
@@ -46,6 +94,53 @@ pub enum Mark {
         /// The object it came from, if any.
         source: Option<u64>,
     },
+}
+
+impl Mark {
+    /// The lines a hatch is drawn with, as plain line marks of the same colour, width and object;
+    /// a mark that is not a hatch gives itself. Writers that draw lines use this.
+    #[must_use]
+    pub fn strokes(&self) -> Vec<Mark> {
+        match self {
+            Mark::Hatch {
+                rings,
+                pattern,
+                scale,
+                base,
+                colour,
+                width,
+                source,
+            } => crate::hatch::pattern_pieces(pattern, rings, *scale, 0.0, *base)
+                .into_iter()
+                .map(|(from, to)| Mark::Line {
+                    points: vec![from, to],
+                    closed: false,
+                    colour: *colour,
+                    width: *width,
+                    dashes: Vec::new(),
+                    source: *source,
+                    arc: None,
+                })
+                .collect(),
+            other => vec![other.clone()],
+        }
+    }
+
+    /// The outlines of a filled shape or hatch, in millimetres; `None` for a line or text.
+    #[must_use]
+    pub fn outline(&self) -> Option<&[Vec<[f64; 2]>]> {
+        match self {
+            Mark::Fill { contours, .. } => Some(contours),
+            Mark::Hatch { rings, .. } => Some(rings),
+            _ => None,
+        }
+    }
+}
+
+/// The marks of a page with each hatch made into its lines, as a writer draws them.
+#[must_use]
+pub fn with_strokes(marks: &[Mark]) -> Vec<Mark> {
+    marks.iter().flat_map(Mark::strokes).collect()
 }
 
 /// PDF points in a millimetre (1/72 inch over 25.4 mm).

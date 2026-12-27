@@ -274,6 +274,17 @@ impl Body {
         if self.wholly_beside(at, normal)? {
             return Ok(Vec::new());
         }
+        // Flat solids are cut face by face here, which the engine does slowly on big models.
+        if let Some(pieces) = self.section_flat(at, normal)? {
+            return crate::join_all(&pieces);
+        }
+        self.section_by_engine(at, normal)
+    }
+
+    /// The section made by the engine face by face, for any solid. Used by [`Body::section`]
+    /// when the solid is not flat-sided, and by the comparison tests.
+    #[doc(hidden)]
+    pub fn section_by_engine(&self, at: Point, normal: Point) -> Result<Vec<Curve>, KernelError> {
         let (body, order) = self.engine_with_order()?;
         let mut pieces = Vec::new();
         for face in 0..order.faces.len() {
