@@ -63,14 +63,62 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
     })
 }
 
-/// The exact solid of an extrusion: its outline and holes, swept along its direction by its depth.
+/// The exact solid of an extrusion: its outline and holes, swept along its direction by its depth, then
+/// cut by each of its clips in turn.
 fn prism_body(prism: &curva_ifc::import::Prism) -> Result<curva_kernel::Body, String> {
     let mut curves = vec![curve_of(&prism.outer)?];
     for hole in &prism.holes {
         curves.push(curve_of(hole)?);
     }
-    curva_kernel::Body::extruded(&curves, prism.direction, prism.depth, true)
-        .map_err(|e| e.to_string())
+    let mut body = curva_kernel::Body::extruded(&curves, prism.direction, prism.depth, true)
+        .map_err(|e| e.to_string())?;
+    for clip in &prism.clips {
+        let how = if clip.remove {
+            curva_kernel::Combine::Difference
+        } else {
+            curva_kernel::Combine::Intersection
+        };
+        body = body
+            .combined(&half_space(clip)?, how)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "a clipping leaves nothing".to_owned())?;
+    }
+    Ok(body)
+}
+
+/// How far a half-space's slab reaches from its plane, in millimetres: more than any building part.
+const HALF_SPACE_REACH: f64 = 1.0e5;
+
+/// A half-space as a slab on its plane: a square `2 × HALF_SPACE_REACH` across, pushed along the normal
+/// by `HALF_SPACE_REACH`. A part further than that from its plane is not cut.
+fn half_space(clip: &curva_ifc::import::Clip) -> Result<curva_kernel::Body, String> {
+    let n = clip.normal;
+    // Two unit axes across the plane: the first is the normal crossed with the axis it is least like.
+    let helper = if n[0].abs() < 0.9 {
+        [1.0, 0.0, 0.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
+    let u = cross_unit(n, helper);
+    let v = cross_unit(n, u);
+    let r = HALF_SPACE_REACH;
+    let at = |a: f64, b: f64| -> [f64; 3] {
+        std::array::from_fn(|i| clip.origin[i] + u[i] * a + v[i] * b)
+    };
+    let square = vec![at(-r, -r), at(r, -r), at(r, r), at(-r, r)];
+    let outline = curva_kernel::Curve::polyline(square, true).map_err(|e| e.to_string())?;
+    curva_kernel::Body::extruded(&[outline], n, r, true).map_err(|e| e.to_string())
+}
+
+/// The unit vector of `a × b`.
+fn cross_unit(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    let c = [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ];
+    let length = (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt();
+    c.map(|x| x / length)
 }
 
 /// A profile's curve: a closed polyline, or a circle.
@@ -192,6 +240,33 @@ mod tests {
     use curva_document::opo::{Host, OpoObject, PATH};
     use ifc_lite_core::EntityScanner;
     use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn a_wall_cut_above_its_middle_keeps_the_lower_half_of_its_volume() {
+        let corners = [
+            [-1000.0, -115.0],
+            [1000.0, -115.0],
+            [1000.0, 115.0],
+            [-1000.0, 115.0],
+        ];
+        let prism = curva_ifc::import::Prism {
+            outer: curva_ifc::import::Outline::Polygon(
+                corners.iter().map(|p| [p[0], p[1], 0.0]).collect(),
+            ),
+            holes: Vec::new(),
+            direction: [0.0, 0.0, 1.0],
+            depth: 2700.0,
+            simplified: None,
+            clips: vec![curva_ifc::import::Clip {
+                origin: [0.0, 0.0, 1350.0],
+                normal: [0.0, 0.0, 1.0],
+                remove: true,
+            }],
+        };
+        let volume = prism_body(&prism).unwrap().volume().unwrap();
+        let expected = 2000.0 * 230.0 * 1350.0;
+        assert!((volume - expected).abs() < 1e-6 * expected, "{volume}");
+    }
 
     #[test]
     fn the_time_stamp_is_iso_8601_in_utc() {

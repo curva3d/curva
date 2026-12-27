@@ -32,6 +32,14 @@ pub enum Item {
         transform: Frame,
         items: Vec<(String, Result<Item, String>)>,
     },
+    /// A solid cut by a half-space: `operand` with the half-space removed when `remove`, or kept
+    /// (intersected) when not. The half-space is the points `(x - origin) · z >= 0` of `half`, in the
+    /// frame of the product.
+    Clipped {
+        operand: Box<Item>,
+        half: Frame,
+        remove: bool,
+    },
 }
 
 /// A profile in its own plane, in model units, about its origin.
@@ -135,6 +143,7 @@ fn read_at(lookup: &Lookup, id: u32, depth: u32) -> Result<Item, String> {
         "IFCEXTRUDEDAREASOLID" => extrusion(lookup, entity),
         "IFCTRIANGULATEDFACESET" => faces(lookup, entity),
         "IFCMAPPEDITEM" => mapped(lookup, entity, depth),
+        "IFCBOOLEANCLIPPINGRESULT" => clipped(lookup, entity, depth),
         "IFCPOLYGONALFACESET" => polygonal(lookup, entity),
         "IFCFACETEDBREP" => brep(lookup, entity),
         "IFCSHELLBASEDSURFACEMODEL" => surface_model(lookup, entity),
@@ -735,4 +744,34 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
 
 fn minus(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+/// A boolean clipping result (`IFCBOOLEANCLIPPINGRESULT`) of a solid and a half-space
+/// (`IFCHALFSPACESOLID` on an `IFCPLANE`). Only a difference or an intersection is read; the clipped
+/// solid is read at `depth` like any other item.
+fn clipped(lookup: &Lookup, entity: &Entity, depth: u32) -> Result<Item, String> {
+    let remove = match entity.args.first() {
+        Some(Value::Enum(e)) if e == "DIFFERENCE" => true,
+        Some(Value::Enum(e)) if e == "INTERSECTION" => false,
+        _ => return Err("a clipping of this operator is not read yet".to_owned()),
+    };
+    let operand = read_at(lookup, reference(entity, 1)?, depth + 1)?;
+    let space = lookup.get(reference(entity, 2)?)?;
+    if space.kind != "IFCHALFSPACESOLID" {
+        return Err(format!("a clipping by {} is not read yet", space.kind));
+    }
+    let surface = lookup.get(reference(space, 0)?)?;
+    if surface.kind != "IFCPLANE" {
+        return Err(format!("a half-space on {} is not read yet", surface.kind));
+    }
+    let mut half = axis2(lookup, reference(surface, 0)?)?;
+    // The agreement flag says whether the half-space lies on the side the plane's normal points to.
+    if matches!(space.args.get(1), Some(Value::Enum(e)) if e == "F") {
+        half.z = half.z.map(|c| -c);
+    }
+    Ok(Item::Clipped {
+        operand: Box::new(operand),
+        half,
+        remove,
+    })
 }

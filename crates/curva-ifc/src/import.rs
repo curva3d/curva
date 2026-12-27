@@ -39,10 +39,21 @@ pub struct Prism {
     pub depth: f64,
     /// A simplification made to draw it, such as rounded corners drawn square; `None` when it is exact.
     pub simplified: Option<String>,
+    /// Half-spaces that cut it, in the order they apply.
+    pub clips: Vec<Clip>,
+}
+
+/// A half-space cutting a solid: the points `(x - origin) · normal >= 0`, in millimetres. The solid
+/// loses them when `remove`, and keeps only them when not.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Clip {
+    pub origin: Point,
+    pub normal: Point,
+    pub remove: bool,
 }
 
 impl Prism {
-    /// Its volume in cubic millimetres: the outer area less the holes, times the depth.
+    /// Its volume in cubic millimetres before any clip: the outer area less the holes, times the depth.
     #[must_use]
     pub fn volume(&self) -> f64 {
         let holes: f64 = self.holes.iter().map(outline_area).sum();
@@ -216,6 +227,31 @@ fn add_item(
                 add_item(inner_kind, inner, &placed, bodies, out);
             }
         }
+        Ok(Item::Clipped {
+            operand,
+            half,
+            remove,
+        }) => {
+            // The clip goes on the one extrusion it cuts; anything else is named, not guessed at.
+            let mut inner = Bodies::default();
+            add_item(kind.clone(), Ok(*operand), frame, &mut inner, out);
+            if inner.points.is_empty() && inner.prisms.len() == 1 {
+                let placed = half.within(frame);
+                let mut prism = inner.prisms.remove(0);
+                prism.clips.push(Clip {
+                    origin: placed.origin,
+                    normal: placed.z,
+                    remove,
+                });
+                bodies.prisms.push(prism);
+            } else if !(inner.points.is_empty() && inner.prisms.is_empty()) {
+                count(
+                    out,
+                    kind,
+                    "a clipping of something that is not one extrusion is not read yet".to_owned(),
+                );
+            }
+        }
         Err(reason) => count(out, kind, reason),
     }
 }
@@ -270,6 +306,7 @@ fn prism_of(
         direction: world,
         depth,
         simplified,
+        clips: Vec::new(),
     })
 }
 
@@ -290,6 +327,9 @@ fn move_prism(prism: &mut Prism, shift: Option<Point>, to_mm: f64) {
         move_outline(hole, shift, to_mm);
     }
     prism.depth *= to_mm;
+    for clip in &mut prism.clips {
+        clip.origin = place_point(clip.origin, shift, to_mm);
+    }
 }
 
 fn move_outline(outline: &mut Outline, shift: Option<Point>, to_mm: f64) {
@@ -650,6 +690,41 @@ ENDSEC;\nEND-ISO-10303-21;\n",
             )),
             Some(&1)
         );
+    }
+
+    #[test]
+    fn a_wall_cut_by_a_half_space_carries_the_clip_in_millimetres() {
+        // The wall's extrusion (#6) minus the half-space above z = 1350 on the plane's normal.
+        let extra = "#61=IFCCARTESIANPOINT((0.,0.,1350.));\n\
+#62=IFCDIRECTION((0.,0.,1.));\n\
+#63=IFCDIRECTION((1.,0.,0.));\n\
+#64=IFCAXIS2PLACEMENT3D(#61,#62,#63);\n\
+#65=IFCPLANE(#64);\n\
+#66=IFCHALFSPACESOLID(#65,.T.);\n\
+#67=IFCBOOLEANCLIPPINGRESULT(.DIFFERENCE.,#6,#66);\n\
+#68=IFCSHAPEREPRESENTATION($,'Body','Clipping',(#67));\n\
+#69=IFCPRODUCTDEFINITIONSHAPE($,$,(#68));\n\
+#70=IFCWALL('cw',$,$,$,$,#9,#69,$);\n";
+        let found = read_with(extra);
+        let wall = found
+            .imported
+            .iter()
+            .find(|i| i.global_id == "cw")
+            .expect("a wall");
+        assert_eq!(wall.prisms.len(), 1);
+        let clip = &wall.prisms[0].clips;
+        assert_eq!(clip.len(), 1);
+        assert!(
+            (clip[0].origin[2] - 1350.0).abs() < 1e-6,
+            "{:?}",
+            clip[0].origin
+        );
+        assert!(
+            (clip[0].normal[2] - 1.0).abs() < 1e-9,
+            "{:?}",
+            clip[0].normal
+        );
+        assert!(clip[0].remove);
     }
 
     #[test]
