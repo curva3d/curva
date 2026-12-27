@@ -574,3 +574,6 @@ pub(crate) const HANDLE_STEP: f32 = 4.0;
 
 /// The least screen distance, in pixels, between a wall's handle and any other handle of the wall.
 pub(crate) const WALL_HANDLE_GAP: f32 = 24.0;
+
+/// The round rotate handle's radius, in pixels: 14 px across.
+pub(crate) const ROTATE_HANDLE_RADIUS: f32 = 7.0;

@@ -6,7 +6,7 @@
 
 use crate::grip_drag::{Drag, typed_so_far};
 use crate::ui_kit::GRIP_SIDE as GRIP;
-use crate::ui_kit::ROTATE_RADIUS;
+use crate::ui_kit::{ROTATE_HANDLE_RADIUS, ROTATE_RADIUS};
 use crate::*;
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
@@ -193,12 +193,9 @@ pub(crate) fn turn_handle_round(
     if lit {
         painter.line_segment([from, at], crate::ui_kit::line_stroke(crate::theme::HANDLE));
     }
-    painter.circle_filled(at, GRIP / 2.0, colour);
-    painter.circle_stroke(
-        at,
-        GRIP / 2.0,
-        crate::ui_kit::line_stroke(crate::theme::HANDLE),
-    );
+    // 14 px across, filled as the kit's handles are, with the kit's ring so it reads on light and dark.
+    painter.circle_filled(at, ROTATE_HANDLE_RADIUS, colour);
+    grips::handle_ring(painter, at, ROTATE_HANDLE_RADIUS);
     response
 }
 
