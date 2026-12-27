@@ -1,16 +1,21 @@
 //! `Arc`, as in Rhino. By default from its centre: centre, start, then the end point, or a typed
 //! angle in degrees. Option `StartPoint`: start, end, then a point the arc passes through.
-//! Option `Midpoint`: a point on the arc, then its start and end. Option `Length`: the centre and
-//! start, then the length of the arc along itself (negative turns clockwise). Rhino's `Tangent`,
-//! `Direction`, `Extension` and `Deformable` ways, and `Tilted`, are still to come
+//! Option `ThroughPoint`: start, the point it passes through, then the end (the same arc, asked in
+//! Rhino's order). Option `Direction`: start, a point that sets the direction it leaves in, then the
+//! end. Option `Midpoint`: a point on the arc, then its start and end. Option `Length`: the centre
+//! and start, then the length of the arc along itself (negative turns clockwise). Rhino's `Tangent`,
+//! `Extension` and `Deformable` ways, and `Tilted`, are still to come
 //! (`docs/commands/rhino-reference.md`).
 
+use super::tangent_arc::tangent_arc;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_kernel::{Curve, Point, cross, dot, gap, sub, unit};
 
 const START_POINT: &str = "StartPoint";
+const THROUGH_POINT: &str = "ThroughPoint";
+const DIRECTION: &str = "Direction";
 const MIDPOINT: &str = "Midpoint";
 const LENGTH: &str = "Length";
 const TILTED: &str = "Tilted";
@@ -85,10 +90,97 @@ fn three_point(
     })
 }
 
+/// `Direction`: the arc from `start` to `end` leaves `start` along the line towards the second
+/// point, in the construction plane's normal. `None` when a point is missing; an error when the
+/// direction is not a direction or no arc fits.
+fn direction_arc(points: &[Option<Point>], plane: [Point; 2]) -> Result<Option<Curve>, Message> {
+    let (Some(start), Some(toward), Some(end)) = (
+        points.first().copied().flatten(),
+        points.get(1).copied().flatten(),
+        points.get(2).copied().flatten(),
+    ) else {
+        return Ok(None);
+    };
+    let tangent =
+        unit(sub(toward, start)).ok_or_else(|| Message::new("error.arc_points_in_line"))?;
+    let normal = cross(plane[0], plane[1]);
+    let arc = tangent_arc(start, end, tangent, normal)
+        .ok_or_else(|| Message::new("error.arc_points_in_line"))?;
+    Curve::arc(arc.centre, start, end, arc.x, arc.y)
+        .map(Some)
+        .map_err(|e| failed(&e))
+}
+
+/// Steps of a mode that asks three points in turn: the second is drawn from the first, the third
+/// from the second. Each point is offered no options.
+fn three_in_turn(cx: &Context<'_>, labels: [&'static str; 3]) -> Vec<StepDef> {
+    let mut steps = vec![StepDef::point(labels[0]).offering(&[])];
+    let Some(first) = cx.values.first().and_then(Value::point) else {
+        return steps;
+    };
+    steps.push(StepDef::point(labels[1]).from(first).offering(&[]));
+    if let Some(second) = cx.values.get(1).and_then(Value::point) {
+        steps.push(StepDef::point(labels[2]).from(second).offering(&[]));
+    }
+    steps
+}
+
+/// The arc of the tools that begin from a centre: centre, start, then an end point or a typed
+/// angle. A centre and start alone draw only the guide.
+fn centre_arc(
+    cx: &Context<'_>,
+    plane: [Point; 2],
+    points: &[Option<Point>],
+    made: &mut Made,
+) -> Result<Option<Curve>, Message> {
+    let guide = |a: Point, b: Point| Curve::line(a, b).ok();
+    let centre = points.first().copied().flatten();
+    let start = points.get(1).copied().flatten();
+    Ok(match (centre, start, cx.values.get(2)) {
+        (Some(centre), Some(start), Some(end)) => {
+            let plane = tilted_or(cx, plane, centre, start, end)?;
+            let end = match end {
+                Value::Point(p) => *p,
+                // A typed angle: the end turned that far from the start, anticlockwise.
+                Value::Number(amount) => {
+                    let normal = cross(plane[0], plane[1]);
+                    let r = sub(start, centre);
+                    let side = cross(normal, r);
+                    // A typed length turns the end by that length over the radius.
+                    let radians = if cx.mode == Some(LENGTH) {
+                        *amount / gap(start, centre)
+                    } else {
+                        amount.to_radians()
+                    };
+                    let (sin, cos) = radians.sin_cos();
+                    std::array::from_fn(|i| centre[i] + cos * r[i] + sin * side[i])
+                }
+                _ => return Err(Message::new("error.unexpected")),
+            };
+            let turning_back = matches!(cx.values.get(2), Some(Value::Number(d)) if *d < 0.0);
+            made.guides.extend(guide(centre, start));
+            made.guides.extend(guide(centre, end));
+            let (a, b) = if turning_back {
+                (end, start)
+            } else {
+                (start, end)
+            };
+            Some(Curve::arc(centre, a, b, plane[0], plane[1]).map_err(|e| failed(&e))?)
+        }
+        (Some(centre), Some(start), None) => {
+            made.guides.extend(guide(centre, start));
+            None
+        }
+        _ => None,
+    })
+}
+
 impl Recipe for Arc {
     const NAME: &'static str = "arc";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::mode(START_POINT),
+        OptionDef::mode(THROUGH_POINT),
+        OptionDef::mode(DIRECTION),
         OptionDef::mode(MIDPOINT),
         OptionDef::mode(LENGTH),
         OptionDef::mode(TILTED),
@@ -96,23 +188,35 @@ impl Recipe for Arc {
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let first = cx.values.first().and_then(Value::point);
+        if cx.mode == Some(THROUGH_POINT) {
+            return three_in_turn(
+                cx,
+                [
+                    "prompt.arc.through_start",
+                    "prompt.arc.through_through",
+                    "prompt.arc.through_end",
+                ],
+            );
+        }
+        if cx.mode == Some(DIRECTION) {
+            return three_in_turn(
+                cx,
+                [
+                    "prompt.arc.dir_start",
+                    "prompt.arc.dir_toward",
+                    "prompt.arc.dir_end",
+                ],
+            );
+        }
         if cx.mode == Some(MIDPOINT) {
-            let mut steps = vec![StepDef::point("prompt.arc.midpoint").offering(&[])];
-            if let Some(mid) = first {
-                steps.push(
-                    StepDef::point("prompt.arc.mid_start")
-                        .from(mid)
-                        .offering(&[]),
-                );
-                if let Some(start) = cx.values.get(1).and_then(Value::point) {
-                    steps.push(
-                        StepDef::point("prompt.arc.mid_end")
-                            .from(start)
-                            .offering(&[]),
-                    );
-                }
-            }
-            return steps;
+            return three_in_turn(
+                cx,
+                [
+                    "prompt.arc.midpoint",
+                    "prompt.arc.mid_start",
+                    "prompt.arc.mid_end",
+                ],
+            );
         }
         if cx.mode == Some(START_POINT) {
             let mut steps = vec![StepDef::point("prompt.arc.start_first").offering(&[])];
@@ -148,13 +252,21 @@ impl Recipe for Arc {
         let points: Vec<Option<Point>> = cx.values.iter().map(Value::point).collect();
         let mut made = Made::default();
         let guide = |a: Point, b: Point| Curve::line(a, b).ok();
-        // Midpoint asks the point on the arc first, then its start and end.
-        let (start_at, end_at, through_at) = if cx.mode == Some(MIDPOINT) {
-            (1, 2, 0)
-        } else {
-            (0, 1, 2)
+        if cx.mode == Some(DIRECTION) {
+            if let Some(curve) = direction_arc(&points, plane)? {
+                made.add.push(Shape::Curve(curve));
+                made.message = Some(Message::new("done.arc"));
+            }
+            return Ok(made);
+        }
+        // Midpoint asks the point on the arc first, then its start and end; ThroughPoint asks the
+        // start, the point it passes through, then the end.
+        let (start_at, end_at, through_at) = match cx.mode {
+            Some(MIDPOINT) => (1, 2, 0),
+            Some(THROUGH_POINT) => (0, 2, 1),
+            _ => (0, 1, 2),
         };
-        let arc = if matches!(cx.mode, Some(START_POINT | MIDPOINT)) {
+        let arc = if matches!(cx.mode, Some(START_POINT | THROUGH_POINT | MIDPOINT)) {
             match (
                 points.get(start_at).copied().flatten(),
                 points.get(end_at).copied().flatten(),
@@ -175,46 +287,7 @@ impl Recipe for Arc {
                 _ => None,
             }
         } else {
-            let centre = points.first().copied().flatten();
-            let start = points.get(1).copied().flatten();
-            match (centre, start, cx.values.get(2)) {
-                (Some(centre), Some(start), Some(end)) => {
-                    let plane = tilted_or(cx, plane, centre, start, end)?;
-                    let end = match end {
-                        Value::Point(p) => *p,
-                        // A typed angle: the end turned that far from the start, anticlockwise.
-                        Value::Number(amount) => {
-                            let normal = cross(plane[0], plane[1]);
-                            let r = sub(start, centre);
-                            let side = cross(normal, r);
-                            // A typed length turns the end by that length over the radius.
-                            let radians = if cx.mode == Some(LENGTH) {
-                                *amount / gap(start, centre)
-                            } else {
-                                amount.to_radians()
-                            };
-                            let (sin, cos) = radians.sin_cos();
-                            std::array::from_fn(|i| centre[i] + cos * r[i] + sin * side[i])
-                        }
-                        _ => return Err(Message::new("error.unexpected")),
-                    };
-                    let turning_back =
-                        matches!(cx.values.get(2), Some(Value::Number(d)) if *d < 0.0);
-                    made.guides.extend(guide(centre, start));
-                    made.guides.extend(guide(centre, end));
-                    let (a, b) = if turning_back {
-                        (end, start)
-                    } else {
-                        (start, end)
-                    };
-                    Some(Curve::arc(centre, a, b, plane[0], plane[1]).map_err(|e| failed(&e))?)
-                }
-                (Some(centre), Some(start), None) => {
-                    made.guides.extend(guide(centre, start));
-                    None
-                }
-                _ => None,
-            }
+            centre_arc(cx, plane, &points, &mut made)?
         };
         if let Some(arc) = arc {
             made.add.push(Shape::Curve(arc));
@@ -290,6 +363,22 @@ mod tests {
         let mut doc = Document::default();
         run(&mut doc, &["arc", "midpoint", "0,5", "-5,0", "5,0"]);
         assert!((length(&doc) - 5.0 * PI).abs() < 1e-9);
+    }
+
+    #[test]
+    fn through_point_asks_start_then_the_point_it_passes_then_the_end() {
+        // The same semicircle as midpoint: from (-5,0) through (0,5) to (5,0).
+        let mut doc = Document::default();
+        run(&mut doc, &["arc", "throughpoint", "-5,0", "0,5", "5,0"]);
+        assert!((length(&doc) - 5.0 * PI).abs() < 1e-9);
+    }
+
+    #[test]
+    fn direction_leaves_the_start_along_the_line_to_the_second_point() {
+        // From (5,0) leaving along +y, ending at (0,5): the circle about the origin, a quarter turn.
+        let mut doc = Document::default();
+        run(&mut doc, &["arc", "direction", "5,0", "5,5", "0,5"]);
+        assert!((length(&doc) - 5.0 * FRAC_PI_2).abs() < 1e-6);
     }
 
     #[test]

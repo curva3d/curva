@@ -56,6 +56,29 @@ pub struct Levels {
 }
 
 impl Levels {
+    /// The levels, oldest first.
+    pub fn list(&self) -> &[Level] {
+        &self.list
+    }
+
+    /// Adds a level and returns its id, or `None` when the name is empty or taken, or the height
+    /// is not a number. The first level becomes the current one.
+    pub fn add(&mut self, name: &str, elevation: f64) -> Option<u64> {
+        let name = name.trim();
+        if name.is_empty() || !elevation.is_finite() || self.named(name).is_some() {
+            return None;
+        }
+        let id = self.next;
+        self.next += 1;
+        self.list.push(Level {
+            id,
+            name: name.to_owned(),
+            elevation,
+        });
+        self.current.get_or_insert(id);
+        Some(id)
+    }
+
     /// Whether the model has never had a level, so that files can leave all this out.
     #[must_use]
     pub fn is_unused(&self) -> bool {

@@ -40,13 +40,18 @@ pub(crate) fn recording() -> bool {
 }
 
 /// Keeps where `what`, a kind of thing and its name, was drawn, for a running check to click it.
-pub(crate) fn note_spot(ctx: &egui::Context, what: (&'static str, &'static str), rect: egui::Rect) {
+pub(crate) fn note_spot(ctx: &egui::Context, what: (&str, &str), rect: egui::Rect) {
     if recording() {
         ctx.data_mut(|data| data.insert_temp(spot_id(what), rect));
     }
 }
 
-fn spot_id(what: (&'static str, &'static str)) -> egui::Id {
+/// Where something noted with [`note_spot`] was last drawn.
+fn spot_rect(ctx: &egui::Context, what: (&str, &str)) -> Option<egui::Rect> {
+    ctx.data(|data| data.get_temp(spot_id(what)))
+}
+
+fn spot_id(what: (&str, &str)) -> egui::Id {
     egui::Id::unique(("ui-checks-spot", what))
 }
 
@@ -95,7 +100,7 @@ pub(crate) enum Spot {
     Option(&'static str),
     /// So far, in points right and down, from the middle of something noted with [`note_spot`]:
     /// a part of the row along the top ("top"), a command on the bar ("bar") or in its sheet
-    /// ("sheet"), or a group's dots ("dots").
+    /// ("sheet"), a group's dots ("dots"), or a row of Properties by its name ("field").
     Noted(&'static str, &'static str, f32, f32),
     /// A button of the floating Layouts panel's title row.
     Layouts(Target),
@@ -365,8 +370,20 @@ fn pointer_button_with(
     }
 }
 
+/// Set when a check ends with a failure, so the process ends with an error and a run by hand or
+/// in CI is not taken for a pass.
+static ANY_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// Whether a check that ended this run had a failure.
+pub(crate) fn any_failed() -> bool {
+    ANY_FAILED.load(Ordering::Relaxed)
+}
+
 /// Ends the run with its summary line; the window is closed next.
 fn finish(run: &mut UiChecks) {
+    if run.failed > 0 {
+        ANY_FAILED.store(true, Ordering::Relaxed);
+    }
     run.record(&format!(
         "DONE {}: {} passed, {} failed",
         run.name, run.passed, run.failed

@@ -22,6 +22,8 @@ mod last_line_tests;
 #[cfg(test)]
 mod mesh_faces_tests;
 mod options;
+#[cfg(test)]
+mod pick_tests;
 mod run;
 #[cfg(test)]
 mod settings_tests;
@@ -341,6 +343,11 @@ impl Context<'_> {
             return 0.0;
         };
         let default = match option.kind {
+            OptionKind::Distance {
+                default,
+                millimetres: true,
+                ..
+            } => default / self.doc.state().unit.millimetres(),
             OptionKind::Number(default)
             | OptionKind::Distance { default, .. }
             | OptionKind::SignedDistance { default }
@@ -359,8 +366,17 @@ impl Context<'_> {
                 .find(|(value, _)| value.eq_ignore_ascii_case(&by))
                 .map_or(default, |(_, start)| *start)
         });
+        let in_mm = matches!(
+            option.kind,
+            OptionKind::Distance {
+                millimetres: true,
+                ..
+            }
+        );
+        let unit = self.doc.state().unit.millimetres();
         self.doc
             .remembered(&self.memory_key(option))
+            .map(|kept| if in_mm { kept / unit } else { kept })
             .unwrap_or(starting)
     }
 
@@ -454,6 +470,18 @@ pub trait Recipe: Default + 'static {
     /// A message saying why the command cannot go on.
     fn check(&self, _cx: &Context<'_>) -> Result<(), Message> {
         Ok(())
+    }
+
+    /// The number a pick gives to the option it fills (see [`OptionKind::Pick`]): `picked` is the
+    /// object's id and the part picked on its mesh. `None` (the default) when the pick gives none,
+    /// and the pick is asked again.
+    fn value_of_pick(
+        &self,
+        _cx: &Context<'_>,
+        _option: &'static str,
+        _picked: (u64, curva_document::MeshPart),
+    ) -> Option<f64> {
+        None
     }
 
     /// The names a name option may take, such as the document's hatch patterns; `None` (the

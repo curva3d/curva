@@ -160,6 +160,9 @@ pub struct Outlines {
     pub(crate) filter: PickFilter,
     /// The objects and snap places indexed by where they are, made the first time snapping asks.
     pub(crate) snap_index: snap::SnapIndex,
+    /// The text of each annotation, as points along its letters, for picking a click inside it.
+    /// Snapping never reads these (they are not in `sites` or `objects`).
+    pub(crate) texts: Vec<(u64, std::sync::Arc<[Point]>)>,
 }
 
 /// Mesh-cache keys from here up are instances' parts.
@@ -294,6 +297,7 @@ impl Outlines {
         self.snap_index = snap::SnapIndex::default();
         self.faces.extend(other.faces.iter().cloned());
         self.objects.extend(other.objects.iter().cloned());
+        self.texts.extend(other.texts.iter().cloned());
         snap::ties::append(&mut self.sites, &mut self.ties, (&other.sites, &other.ties));
         self.colours.extend_from_slice(&other.colours);
         self.locked.extend_from_slice(&other.locked);
@@ -334,7 +338,7 @@ impl Outlines {
                     if matches!(curve, Curve::Point { .. }) {
                         kind = PickKind::Point;
                     }
-                    vec![(curve.clone(), None)]
+                    curve_pieces(state, object, curve)
                 }
                 Shape::Body(body) => {
                     let Some((edges, body_kind, seams)) =
@@ -564,6 +568,11 @@ impl Outlines {
         if let Some(mesh) = cache.annotation_mesh(key, &drawing.fills) {
             self.push_faces(object.id, look, mesh, None, PickKind::Curve);
         }
+        if let Some(points) =
+            curva_document::shape::annotation_text_points(annotation, state, object.space)
+        {
+            self.texts.push((object.id, points.into()));
+        }
         drawing.lines.into_iter().map(|c| (c, None)).collect()
     }
 
@@ -644,4 +653,22 @@ impl Look {
             line: crate::LineKind::Curve,
         }
     }
+}
+
+/// A curve's own piece, plus, for a section line, the marks its record draws over it.
+fn curve_pieces(state: &State, object: &Object, curve: &Curve) -> Vec<(Curve, Option<usize>)> {
+    let mut pieces = vec![(curve.clone(), None)];
+    // A section line's marks are drawn from its record, over its line.
+    if let Some(settings) = curva_document::section_line::settings_of(state, object.id)
+        && let Ok(points) = curve.sample()
+    {
+        let drawing = curva_document::section_line::section_line_drawing(
+            &settings,
+            &points,
+            state,
+            object.space,
+        );
+        pieces.extend(drawing.lines.into_iter().map(|c| (c, None)));
+    }
+    pieces
 }

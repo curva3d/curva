@@ -89,13 +89,15 @@ pub(crate) fn sill_mm(opening: &OpoObject) -> Option<f64> {
 
 /// The other openings of a wall, as (distance, width) in millimetres, leaving out `this`.
 pub(crate) fn others_in(doc: &Document, wall: u64, this: u64) -> Vec<(f64, f64)> {
+    let unit_mm = doc.state().unit.millimetres();
     doc.state()
         .objects
         .iter()
         .filter_map(|o| match &o.shape {
             Shape::Opo(x) if o.id != this && is_opening(&x.opo_type) => {
                 let host = x.host.as_ref().filter(|h| h.wall == wall)?;
-                Some((host.distance, width_mm(x)?))
+                let width = width_mm(x)?;
+                Some((host.distance * unit_mm - width / 2.0, width))
             }
             _ => None,
         })
@@ -157,8 +159,10 @@ pub(crate) fn set_gap(doc: &mut Document, id: u64, part: Part, mm: f64) -> bool 
     let Some(wall_length) = wall_length_mm(doc, host.wall) else {
         return false;
     };
+    let unit_mm = doc.state().unit.millimetres();
     let others = others_in(doc, host.wall, id);
-    let (left, right) = bounds(host.distance, width, &others, wall_length);
+    let edge = host.distance * unit_mm - width / 2.0;
+    let (left, right) = bounds(edge, width, &others, wall_length);
     let distance = match part {
         Part::Start => left + mm,
         Part::End => right - mm - width,
@@ -169,7 +173,7 @@ pub(crate) fn set_gap(doc: &mut Document, id: u64, part: Part, mm: f64) -> bool 
     }
     doc.edit_opo(id, |o| {
         if let Some(h) = o.host.as_mut() {
-            h.distance = distance;
+            h.distance = (distance + width / 2.0) / unit_mm;
         }
     });
     true
@@ -181,7 +185,7 @@ fn wall_length_mm(doc: &Document, wall: u64) -> Option<f64> {
     let [a, b] = ends.as_slice() else {
         return None;
     };
-    Some(crate::wall_dimensions::plan_length(*a, *b))
+    Some(crate::wall_dimensions::plan_length(*a, *b) * doc.state().unit.millimetres())
 }
 
 /// One number of a selected opening, with the marks that carry it.
@@ -207,15 +211,18 @@ struct Place {
     height: f64,
     left: f64,
     right: f64,
+    /// Millimetres per model unit, to place points in the model.
+    unit_mm: f64,
 }
 
 impl Place {
     /// A point along the wall at `d` millimetres, and `z` millimetres above its base.
     fn point(&self, d: f64, z: f64) -> Point {
+        let k = 1.0 / self.unit_mm;
         [
-            self.a[0] + self.dir[0] * d,
-            self.a[1] + self.dir[1] * d,
-            self.a[2] + z,
+            self.a[0] + self.dir[0] * d * k,
+            self.a[1] + self.dir[1] * d * k,
+            self.a[2] + z * k,
         ]
     }
 
@@ -244,12 +251,15 @@ fn place_of(doc: &Document, id: u64) -> Option<Place> {
         return None;
     }
     let dir = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    let unit_mm = doc.state().unit.millimetres();
     let others = others_in(doc, host.wall, id);
-    let (left, right) = bounds(host.distance, width, &others, length);
+    let edge = host.distance * unit_mm - width / 2.0;
+    let (left, right) = bounds(edge, width, &others, length * unit_mm);
     Some(Place {
         a: *a,
         dir,
-        distance: host.distance,
+        distance: host.distance * unit_mm - width / 2.0,
+        unit_mm,
         width,
         sill: sill_mm(opening),
         height: height_mm(opening).unwrap_or(0.0),
@@ -448,6 +458,7 @@ impl Curva {
                     return;
                 };
                 let Some(value) = typed_value(&edit.text) else {
+                    self.refuse_typed_length();
                     return;
                 };
                 match edit.part {
@@ -510,7 +521,8 @@ mod tests {
     fn a_typed_start_gap_moves_the_opening_and_undo_puts_it_back() {
         let (mut doc, _, window, door) = wall_with_openings();
         assert!(set_gap(&mut doc, door, Part::Start, 500.0));
-        assert!((distance_of(&doc, door) - 2500.0).abs() < 1e-6);
+        // The window ends at 1500, so the door's left edge is at 2000 and its centre at 2450.
+        assert!((distance_of(&doc, door) - 2450.0).abs() < 1e-6);
         doc.undo();
         assert!((distance_of(&doc, door) - 3000.0).abs() < 1e-6);
         assert!(
@@ -522,9 +534,10 @@ mod tests {
     #[test]
     fn a_typed_end_gap_is_measured_to_the_opening_after_it() {
         let (mut doc, _, window, _) = wall_with_openings();
-        assert!(set_gap(&mut doc, window, Part::End, 2000.0));
-        // The door after the window starts at 3000, so a gap of 2000 puts the window at 0.
-        assert!((distance_of(&doc, window) - 0.0).abs() < 1e-6);
+        assert!(set_gap(&mut doc, window, Part::End, 1000.0));
+        // The door after the window starts at 2550 (its left edge), so a gap of 1000 puts the window's
+        // left edge at 550 and its centre at 1050.
+        assert!((distance_of(&doc, window) - 1050.0).abs() < 1e-6);
     }
 
     #[test]
@@ -547,6 +560,39 @@ mod tests {
         assert!(
             !set_gap(&mut doc, window, Part::End, 9000.0),
             "a gap cannot leave the wall"
+        );
+    }
+
+    /// In a metre model the gaps are measured in millimetres: a window 1 m wide at 1 m (centre) in a 5 m
+    /// wall, with a 0.9 m door at 3 m, has its left edge at 500 mm and its right gap to the door's
+    /// left edge at 2550 mm. A typed end gap of 500 mm moves the window to a centre of 1.55 m.
+    #[test]
+    fn the_gaps_in_a_metre_model_are_in_millimetres() {
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]]),
+        );
+        let mut window = OpoObject::new(WINDOW_TYPE).hosted(Host::new(wall, 1.0));
+        window.values.insert("width".to_owned(), json!(1.0));
+        let window = doc.add_opo(window);
+        let mut door = OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 3.0));
+        door.values.insert("nominal_width".to_owned(), json!(0.9));
+        doc.add_opo(door);
+        let place = place_of(&doc, window).expect("the window is in its wall");
+        assert!(
+            (place.distance - 500.0).abs() < 1e-9,
+            "left edge in millimetres"
+        );
+        assert!(
+            (place.right - 2550.0).abs() < 1e-9,
+            "right gap in millimetres"
+        );
+        assert!(set_gap(&mut doc, window, Part::End, 500.0));
+        let centre = distance_of(&doc, window);
+        assert!(
+            (centre - 1.55).abs() < 1e-9,
+            "stored in model units, metres here"
         );
     }
 }
@@ -594,8 +640,8 @@ mod numbers_tests {
         );
         let end = numbers.iter().find(|n| n.part == Part::End).expect("end");
         assert_eq!(
-            end.text, "3800",
-            "6000 less the window's end at 2200 (1000 plus its 1200 width)"
+            end.text, "4400",
+            "6000 less the window's end at 1600 (its centre at 1000, half its 1200 width each side)"
         );
     }
 
