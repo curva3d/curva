@@ -100,6 +100,26 @@ impl crate::Document {
             .filter(|(low, high)| low < high)
     }
 
+    /// The top face of the highest slab under `outline`: a slab counts when its outline's box
+    /// overlaps the outline's box in plan. `None` when no built slab is under it, in metres.
+    #[must_use]
+    pub fn top_of_slabs_under(&self, outline: &[curva_kernel::Point]) -> Option<f64> {
+        let (lo, hi) = bounds_of(outline)?;
+        self.state
+            .objects
+            .iter()
+            .filter_map(|o| {
+                let crate::Shape::Opo(slab) = &o.shape else {
+                    return None;
+                };
+                let (slab_lo, slab_hi) = bounds_of(slab.inputs.get(crate::opo::BOUNDARY)?)?;
+                let overlaps = (0..2).all(|i| slab_lo[i] <= hi[i] && slab_hi[i] >= lo[i]);
+                overlaps.then(|| self.built_span(slab)).flatten()
+            })
+            .map(|(_, top)| top)
+            .reduce(f64::max)
+    }
+
     /// Makes each slab's shaft holes: one for each shaft that reaches the slab's span and fits in
     /// its outline. A hole made by a shaft that no longer does is taken out, so deleting a shaft,
     /// or moving it or the slab out of reach, closes the hole. Holes made from curves stay as
@@ -281,4 +301,15 @@ mod document_tests {
         assert_eq!(holes(&doc, slabs[0]), 0);
         assert_eq!(holes(&doc, slabs[1]), 0);
     }
+}
+
+/// The lowest and highest corners of `points` in plan, or `None` when there are none.
+fn bounds_of(points: &[curva_kernel::Point]) -> Option<(curva_kernel::Point, curva_kernel::Point)> {
+    let first = *points.first()?;
+    Some(points.iter().fold((first, first), |(lo, hi), p| {
+        (
+            std::array::from_fn(|i| lo[i].min(p[i])),
+            std::array::from_fn(|i| hi[i].max(p[i])),
+        )
+    }))
 }

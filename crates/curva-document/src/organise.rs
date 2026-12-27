@@ -121,6 +121,7 @@ impl Document {
                 }
             }
         }
+        self.refresh_opo();
     }
 
     /// Sets one key of the document user text; an empty value removes the key, as in Rhino's

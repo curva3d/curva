@@ -4,6 +4,7 @@
 pub(crate) mod door;
 pub(crate) mod levels;
 mod opening;
+pub(crate) mod shaft;
 pub(crate) mod slab;
 pub(crate) mod wall;
 pub(crate) mod wall_path;
@@ -13,6 +14,7 @@ pub(crate) mod window;
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
 pub(crate) use opening::Opening;
+pub(crate) use shaft::Shaft;
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
 pub(crate) use wall_path::WallSetPath;
@@ -30,6 +32,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Slab", [], true, Slab),
     recipe!("Window", [], true, Window),
     recipe!("Opening", [], true, Opening),
+    recipe!("Shaft", [], true, Shaft),
     listed!("Levels", [], false, false, Levels),
 ];
 
