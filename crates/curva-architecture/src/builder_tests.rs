@@ -1582,13 +1582,6 @@ fn a_door_cuts_an_added_block_through_its_depth_as_it_cuts_the_wall() {
     // The door, 900 wide, 2100 high, centred on the block: taken from the wall and the block's
     // whole depth, 900 × 500 × 2100 = 9.45e8 mm³.
     let block = Body::cuboid([2000.0, -250.0, 0.0], [1000.0, 500.0, 3000.0]).unwrap();
-    let (doc, wall, _) = house(
-        Unit::Millimetres,
-        WallSettings::default(),
-        ALONG_X.to_vec(),
-        &[Host::new(0, 2500.0)],
-    );
-    let _ = (doc, wall);
     let (doc, wall) = house_with_solids(
         &[Host::new(0, 2500.0)],
         vec![LoftInput::Solid {
