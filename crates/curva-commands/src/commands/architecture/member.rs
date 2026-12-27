@@ -277,7 +277,11 @@ impl Recipe for Column {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let placed = clicks(cx);
         let Some(&click) = placed.first() else {
-            return Ok(Made::default());
+            return if cx.previewing {
+                Ok(Made::default())
+            } else {
+                Err(Message::new("error.column.point"))
+            };
         };
         let unit = cx.doc.state().unit.millimetres();
         let level = cx.doc.state().levels.current();
@@ -402,7 +406,11 @@ impl Recipe for Beam {
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let [first, second] = clicks(cx)[..] else {
-            return Ok(Made::default());
+            return if cx.previewing {
+                Ok(Made::default())
+            } else {
+                Err(Message::new("error.beam.points"))
+            };
         };
         let path = beam_path(cx, first, second);
         let add = beam_shapes(cx, path)?;
