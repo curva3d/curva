@@ -111,6 +111,29 @@ fn built_copies_are_named_by_kind_and_number() {
 }
 
 #[test]
+fn a_users_own_door_block_keeps_its_name_and_identical_doors_share_one_block() {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    doc.define_block("Door 1".to_owned(), [0.0; 3], &[]);
+    let wall = doc.add_opo(OpoObject::new(WALL_TYPE).with_input(PATH, ALONG_X.to_vec()));
+    doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 1500.0)));
+    doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(wall, 3500.0)));
+    doc.refresh_history();
+    let names: Vec<&str> = doc.state().blocks.iter().map(|b| b.name.as_str()).collect();
+    assert!(
+        names.contains(&"Door 1"),
+        "the user's block keeps its name: {names:?}"
+    );
+    assert_eq!(
+        names.iter().filter(|n| n.starts_with("Door")).count(),
+        2,
+        "two doors, one shared built copy, named after the user's: {names:?}"
+    );
+    assert!(names.contains(&"Door 2"), "{names:?}");
+}
+
+#[test]
 fn an_old_door_keeps_its_shape_when_switched_to_the_newest_version() {
     let (mut doc, _, doors) = house(
         Unit::Millimetres,
