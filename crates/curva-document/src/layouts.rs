@@ -440,6 +440,26 @@ impl Document {
         }
     }
 
+    /// A copy of layout `id` as `copy_layout` makes it, with its title block and annotation, but none of its details:
+    /// the copy's frames are removed, so its details are placed anew.
+    pub fn duplicate_layout(&mut self, id: u64, name: String) -> Option<u64> {
+        let copy = self.copy_layout(id, name)?;
+        let frames: Vec<u64> = self
+            .state
+            .layouts
+            .iter()
+            .find(|l| l.id == copy)?
+            .details
+            .iter()
+            .map(|d| d.frame)
+            .collect();
+        if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == copy) {
+            layout.details.clear();
+        }
+        self.remove(&frames);
+        Some(copy)
+    }
+
     /// Deletes a layout and everything on it. If it was being worked on, the model is again.
     pub fn delete_layout(&mut self, id: u64) {
         self.state.layouts.retain(|l| l.id != id);
@@ -506,6 +526,24 @@ impl Document {
 
     /// Where new objects go and what can be picked: `None` for the model, or a layout's id.
     #[must_use]
+    /// Gives the copy `to` of the detail frame `from` a detail of its own, on the sheet that `to` is on: the same view,
+    /// scale, lock and hidden layers. False when `from` frames no detail or is gone, or `to` is not on a sheet.
+    pub fn carry_detail(&mut self, from: u64, to: u64) -> bool {
+        if self.state.object(from).is_none() {
+            return false;
+        }
+        let Some((_, detail)) = self.detail_of(from) else {
+            return false;
+        };
+        let mut copy = detail.clone();
+        let Some(sheet) = self.state.object(to).and_then(|o| o.space) else {
+            return false;
+        };
+        copy.frame = to;
+        self.add_detail(sheet, copy);
+        true
+    }
+
     pub fn space(&self) -> Option<u64> {
         self.space
     }

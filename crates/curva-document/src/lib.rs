@@ -58,6 +58,7 @@ mod organise;
 pub mod plan;
 pub mod primitive_sizes;
 mod purge;
+pub mod templates;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 mod repairs;
