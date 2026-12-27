@@ -41,10 +41,13 @@ impl Recipe for Patch {
         // Spans are a whole number of at least one.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let spans = cx.number(SPANS).round().max(1.0) as usize;
+        // Spans or stiffness away from their defaults take the general way on every boundary, so they
+        // apply; with neither changed, the one-surface fast path for four sides stays.
+        let stiffness = cx.number(STIFFNESS);
+        let general = spans != 10 || (stiffness - 1.0).abs() > f64::EPSILON;
         // The record names the way the surface was made, so a remake takes the same way.
-        let (body, off, options) =
-            curva_document::make_patch(&boundary, spans, cx.number(STIFFNESS))
-                .map_err(|e| failed(&e))?;
+        let (body, off, options) = curva_document::make_patch(&boundary, spans, stiffness, general)
+            .map_err(|e| failed(&e))?;
         Ok(Made {
             derived: vec![Derived {
                 shape: Shape::Body(body),
