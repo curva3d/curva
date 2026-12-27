@@ -447,6 +447,33 @@ pub(super) fn one_live_union(
     Ok("one live union, two inputs hidden".to_owned())
 }
 
+/// Selects the oldest object (the first input box) by id, without a click in the overlap.
+pub(super) fn select_first_input(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    _run: &mut UiChecks,
+) -> Result<String, String> {
+    let first = c.doc.state().objects.iter().map(|o| o.id).min();
+    let Some(id) = first else {
+        return Err("no object to select".to_owned());
+    };
+    c.doc.select(&[id]);
+    Ok(format!("selected input {id}"))
+}
+
+/// After a drag of an input, the union is still one live object (its inputs may show).
+pub(super) fn live_union_still_one(
+    c: &mut Curva,
+    _ui: &egui::Ui,
+    _run: &mut UiChecks,
+) -> Result<String, String> {
+    let live = live_objects(c);
+    if live.len() != 1 {
+        return Err(format!("expected one live union, found {}", live.len()));
+    }
+    Ok("one live union after the drag".to_owned())
+}
+
 pub(super) fn select_the_union(
     c: &mut Curva,
     _ui: &egui::Ui,
@@ -482,4 +509,57 @@ pub(super) fn save_and_reopen(
         ));
     }
     Ok("saved and opened: the union is still live".to_owned())
+}
+
+/// A live union with its inputs shown (EditBoolean), then one input dragged with the button held:
+/// the picture is taken while it is held, then the button is released.
+pub(super) fn live_drag() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Type("box"),
+        Step::Enter,
+        Step::Type("0,0,0"),
+        Step::Enter,
+        Step::Type("2000,2000,0"),
+        Step::Enter,
+        Step::Type("2000"),
+        Step::Enter,
+        Step::Type("box"),
+        Step::Enter,
+        Step::Type("1000,1000,0"),
+        Step::Enter,
+        Step::Type("3000,3000,0"),
+        Step::Enter,
+        Step::Type("2000"),
+        Step::Enter,
+        Step::Wait(6),
+        Step::Do("select both boxes", select_both_boxes),
+        Step::Type("booleanunion"),
+        Step::Enter,
+        Step::Wait(10),
+        Step::Do("one live union", one_live_union),
+        Step::Do("select the union", select_the_union),
+        Step::Type("editboolean"),
+        Step::Enter,
+        Step::Wait(10),
+        Step::Do("select the first input by id", select_first_input),
+        Step::Wait(6),
+        Step::Do("note the first input", note_solids),
+        Step::Press(
+            Spot::Handle(Handle::Move(0)),
+            egui::PointerButton::Primary,
+            egui::Modifiers::NONE,
+        ),
+        Step::Move(Spot::Outward(Handle::Move(0), PULL)),
+        Step::Wait(6),
+        Step::Picture("live-drag-held.png"),
+        Step::Release(egui::PointerButton::Primary, egui::Modifiers::NONE),
+        Step::Wait(SETTLE),
+        Step::Do(
+            "after the release, still one live union",
+            live_union_still_one,
+        ),
+        Step::Picture("live-drag-released.png"),
+    ]
 }

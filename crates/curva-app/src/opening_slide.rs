@@ -4,7 +4,7 @@
 use crate::*;
 use curva_architecture::doors::is_opening;
 
-/// Sets a door's or window's distance along its wall, in the model's units. False when `id` is not
+/// Sets a door's or window's distance along its wall to its centre, in the model's units. False when `id` is not
 /// an opening in a wall, or the change is refused.
 pub(crate) fn commit_slide(doc: &mut Document, id: u64, distance: f64) -> bool {
     if !doc

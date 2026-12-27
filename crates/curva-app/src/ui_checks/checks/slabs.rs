@@ -63,3 +63,41 @@ fn select_slab(c: &mut Curva, _: &egui::Ui, _: &mut UiChecks) -> Result<String, 
     c.doc.select(&[id]);
     Ok(format!("selected object {id}"))
 }
+
+/// `--check grip-pictures`: the slab check's slab, selected, with its grips shown, for the pull
+/// request's picture of a slab's grips.
+pub(super) fn grip_pictures() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Command("slab"),
+        Step::Command("0,0"),
+        Step::Command("6000,0"),
+        Step::Command("6000,4000"),
+        Step::Command("0,4000"),
+        Step::Command(""),
+        Step::Command(""),
+        Step::Do("frame the slab", frame_slab),
+        Step::Wait(SETTLE),
+        Step::Check("G1 the slab is built", |c, _, _| {
+            let volumes = built_volumes(c);
+            let found = format!("volumes {volumes:.0?}");
+            if volumes.len() == 3 {
+                Ok(found)
+            } else {
+                Err(found)
+            }
+        }),
+        Step::Do("select the slab", select_slab),
+        Step::Wait(SETTLE),
+        Step::Picture("grips-slab.png"),
+        Step::Command("wall"),
+        Step::Command("0,-3000"),
+        Step::Command("6000,-3000"),
+        Step::Command(""),
+        Step::Wait(SETTLE),
+        Step::Do("select the wall, the last object drawn", select_slab),
+        Step::Wait(SETTLE),
+        Step::Picture("grips-wall.png"),
+    ]
+}
