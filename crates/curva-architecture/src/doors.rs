@@ -143,7 +143,6 @@ pub(crate) fn body_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
             body_points(from, out);
             minus.iter().for_each(|p| body_points(p, out));
         }
-        _ => {}
     }
 }
 
@@ -157,7 +156,6 @@ fn uncut_points(b: &OpoBody, out: &mut Vec<[f64; 3]>) {
             body_points(b, out);
         }
         OpoBody::Revolution { .. } => {}
-        _ => {}
     }
 }
 
@@ -552,7 +550,6 @@ fn in_frame(
             outer: outer.mapped(point),
             holes: holes.iter().map(|h| h.mapped(point)).collect(),
         },
-        _ => b.clone(),
     }
 }
 
