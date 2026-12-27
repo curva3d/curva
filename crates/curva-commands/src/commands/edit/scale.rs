@@ -417,6 +417,38 @@ mod tests {
     }
 
     #[test]
+    fn a_scaled_copy_of_a_loft_keeps_its_memory() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let a = doc.add(Curve::circle([0.0; 3], 2.0).unwrap());
+        let b = doc.add(Curve::circle([0.0, 0.0, 3.0], 2.0).unwrap());
+        doc.select(&[a, b]);
+        run(&mut doc, &["loft"]);
+        let lofted = doc.state().objects[2].id;
+        doc.select(&[lofted]);
+        run(&mut doc, &["scale", "copy", "0,0", "2"]);
+        let copy = doc.state().objects.last().unwrap().id;
+        assert_ne!(copy, lofted);
+        assert!(
+            doc.recipe_of(copy).is_some(),
+            "a scaled copy keeps the loft's memory, as the Copy command does"
+        );
+        doc.remove(&[a]);
+        doc.refresh_history();
+        assert!(
+            doc.state()
+                .objects
+                .iter()
+                .find(|o| o.id == copy)
+                .unwrap()
+                .shape
+                .body()
+                .is_some(),
+            "the copy is still a loft after its input is deleted"
+        );
+    }
+
+    #[test]
     fn copy_resizes_a_copy_and_keeps_the_original() {
         let mut doc = selected_line();
         run(&mut doc, &["scale", "copy", "0,0", "2"]);
