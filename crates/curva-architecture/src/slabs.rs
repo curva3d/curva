@@ -6,6 +6,7 @@
 //! are lifted to the height of the outline's first point.
 
 use crate::convert::{self, MM, Report};
+use crate::slab_layers;
 use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, Rebuilt};
@@ -113,8 +114,36 @@ fn evaluate(
     inputs.insert(BOUNDARY.to_owned(), ring(outline, unit));
     let holes = holes.iter().map(|h| ring(h, unit)).collect();
     inputs.insert("holes".to_owned(), Value::Array(holes));
-    slab.evaluate(library, values, &inputs, None)
+    // The slab's own thicknesses are Curva's, not OPO's: its layers carry them instead.
+    let mut settings = values.clone();
+    settings.remove(slab_layers::OVERRIDES_KEY);
+    slab.evaluate(library, &settings, &inputs, None)
         .map_err(failed)
+}
+
+/// The slab's settings with its layers as they stand: the built-in layers, each with the slab's own
+/// thickness where it has one. Without own thicknesses the settings are the slab's as they are.
+fn with_own_layers(
+    outline: &[Point],
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Values, WallError> {
+    let own = slab_layers::overrides(values);
+    let mut built = values.clone();
+    if own.is_empty() {
+        return Ok(built);
+    }
+    let Value::Array(template) = value(outline, values, unit, "layers")? else {
+        return Err(WallError("the slab's layers are not a list".to_owned()));
+    };
+    let style: Vec<(u32, Value)> = template
+        .into_iter()
+        .enumerate()
+        .map(|(index, layer)| (slab_layers::id_at(index), layer))
+        .collect();
+    let layers = slab_layers::built_layers(&style, &own);
+    built.insert("layers".to_owned(), Value::Array(layers));
+    Ok(built)
 }
 
 /// One of the values of the slab so set, such as its layers.
@@ -141,7 +170,8 @@ pub fn solids(
     values: &Map<String, Value>,
     unit: f64,
 ) -> Result<Vec<Body>, WallError> {
-    let evaluated = evaluate(outline, holes, values, unit)?;
+    let built = with_own_layers(outline, values, unit)?;
+    let evaluated = evaluate(outline, holes, &built, unit)?;
     // OPO's solids come in millimetres here, at height zero.
     let mut to_model = [[0.0; 4]; 4];
     for (i, row) in to_model.iter_mut().enumerate().take(3) {
@@ -280,6 +310,26 @@ mod tests {
         let solids = solids(&outline(0.0), &[hole], &Map::new(), 1.0).expect("builds");
         let (volume, _, _) = measured(&solids);
         assert!((volume - (24.0e6 - 1.0e6) * 290.0).abs() < 1e4, "{volume}");
+    }
+
+    #[test]
+    fn an_own_thickness_changes_the_volume_as_its_layer_does() {
+        let mut values = Map::new();
+        slab_layers::set_thickness(&mut values, 2, 0.050);
+        let solids = solids(&outline(0.0), &[], &values, 1.0).expect("builds");
+        let (volume, _, _) = measured(&solids);
+        // The insulation is 50 mm, not 30 mm: 6 m by 4 m by 20 mm more.
+        assert!((volume - 6000.0 * 4000.0 * 310.0).abs() < 1e4, "{volume}");
+    }
+
+    #[test]
+    fn a_style_change_drops_the_own_thickness_so_the_slab_is_the_style_again() {
+        let mut values = Map::new();
+        slab_layers::set_thickness(&mut values, 2, 0.050);
+        slab_layers::on_style_change(&mut values);
+        let solids = solids(&outline(0.0), &[], &values, 1.0).expect("builds");
+        let (volume, _, _) = measured(&solids);
+        assert!((volume - 6000.0 * 4000.0 * 290.0).abs() < 1e4, "{volume}");
     }
 
     /// A 20 degree slope on the 6 m by 4 m outline, with the edge cut `edge`.
