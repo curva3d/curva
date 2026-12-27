@@ -2380,5 +2380,5 @@ error.sectionline.taken = The reference {0} is already used by another section l
 prompt.openingarray.openings = Pick the doors or windows to copy
 prompt.openingarray.base = Pick the base point
 prompt.openingarray.to = Pick the second point: the spacing along the wall
-done.openingarray = {0} copy(ies) placed along the wall, {1} left out
+done.openingarray = Placed {0} along the wall, {1} left out
 error.openingarray.no_spacing = The second point is across the wall, not along it
