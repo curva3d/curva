@@ -48,7 +48,7 @@ impl Curva {
             for (row, line) in lines.cells.iter().enumerate() {
                 for (column, cell) in line.iter().enumerate() {
                     if row < heading {
-                        ui.strong(cell);
+                        ui.strong(cell.as_str());
                         continue;
                     }
                     match self.doc.cell_target(id, row, column) {
@@ -70,7 +70,7 @@ impl Curva {
                         }
                         Err(reason) => {
                             let why = self.text.render(&Message::new(reason));
-                            ui.label(cell).on_hover_text(why);
+                            ui.label(cell.as_str()).on_hover_text(why);
                         }
                     }
                 }
