@@ -13,7 +13,7 @@
 use crate::ifc::building;
 use crate::walls::{Detail, Run, WallSettings};
 use curva_ifc::Wall;
-use geo::{Area, BooleanOps, Coord, LineString, MultiPolygon, Polygon};
+use geo::{Area, BooleanOps, Contains, Coord, LineString, MultiPolygon, Polygon};
 use serde_json::{Map, Value, json};
 
 /// A wall's plan outline, in millimetres, from its footprint.
@@ -138,12 +138,12 @@ fn t_three_layer_through_against_plain() {
     check(&tee(90.0, &[100.0, 100.0, 100.0], &[200.0]), 2_370_000.0);
 }
 
-// Y at 60°: the stem meets the through wall at an odd angle.
+// A slanted T at 60°: a stem meets the through wall at an odd angle. Not a Y: a Y has three ends meeting at one point, below.
 
 /// Equal walls of 200 mm at 60°. Overlap 200 × 200 / (2 × 0.8660) = 23 094.01. Union =
 /// 1 200 000 + 600 000 − 23 094.01 = 1 776 905.99 mm².
 #[test]
-fn y_equal_walls() {
+fn slanted_t_equal_walls() {
     check(
         &tee(60.0, &[200.0], &[200.0]),
         tee_union(60.0, 200.0, 200.0),
@@ -154,7 +154,7 @@ fn y_equal_walls() {
 /// Through 300 and stem 200 at 60°. Overlap 300 × 200 / (2 × 0.8660) = 34 641.02. Union =
 /// 1 800 000 + 600 000 − 34 641.02 = 2 365 358.98 mm².
 #[test]
-fn y_different_thicknesses() {
+fn slanted_t_different_thicknesses() {
     check(
         &tee(60.0, &[300.0], &[200.0]),
         tee_union(60.0, 300.0, 200.0),
@@ -165,7 +165,7 @@ fn y_different_thicknesses() {
 /// The through wall as three 100 mm layers against a plain 300 mm wall, stem plain 200, at 60°:
 /// the union is the plain case's 2 365 358.98 mm².
 #[test]
-fn y_three_layer_through_against_plain() {
+fn slanted_t_three_layer_through_against_plain() {
     check(
         &tee(60.0, &[100.0, 100.0, 100.0], &[200.0]),
         tee_union(60.0, 300.0, 200.0),
@@ -192,4 +192,64 @@ fn cross_different_thicknesses() {
 #[test]
 fn cross_three_layer_against_plain() {
     check(&cross(&[100.0, 100.0, 100.0], &[200.0]), 2_940_000.0);
+}
+
+// Y: three wall ends meeting at one point, 120° apart. Each wall is cut along the bisectors
+// through the point, so the three pieces share seams and nothing overlaps.
+
+/// Three walls from the origin at 90°, 210° and 330°, each `length` long from the point.
+fn star(length: f64, thicknesses: [f64; 3]) -> Vec<Run> {
+    [90.0_f64, 210.0, 330.0]
+        .iter()
+        .zip(thicknesses)
+        .map(|(deg, t)| {
+            let a = deg.to_radians();
+            wall(
+                vec![[0.0, 0.0, 0.0], [length * a.cos(), length * a.sin(), 0.0]],
+                &[t],
+            )
+        })
+        .collect()
+}
+
+/// Equal walls, 200 mm, 3000 long from the point. Each piece is its wall's length times its
+/// thickness, less the corner triangle at the point: t·L − t²/(4√3). Three pieces:
+/// 3·t·L − 3·t²/(4√3) = 3·t·L − (√3/4)·t² = 1 800 000 − 17 320.51 = 1 782 679.49 mm².
+#[test]
+fn y_equal_walls_at_120_degrees() {
+    let (t, l) = (200.0_f64, 3000.0_f64);
+    let want = 3.0 * t * l - 3.0 * t * t / (4.0 * 3.0_f64.sqrt());
+    assert!((want - 1_782_679.49).abs() < 0.01);
+    check(&star(l, [t, t, t]), want);
+}
+
+/// Walls of 300, 200 and 200 mm at 120°, the same length. No hand area is asserted here: the
+/// test is only that no two pieces overlap and that the joint has no gap, so the three points
+/// on each wall's centreline near the joint must lie inside the union.
+#[test]
+fn y_unequal_thicknesses_no_gap_no_overlap() {
+    let runs = star(3000.0, [300.0, 200.0, 200.0]);
+    let built = building("Meet", "Ground", "t", &runs, &[], Detail::default()).expect("builds");
+    let plans: Vec<Polygon<f64>> = built.walls.iter().map(plan).collect();
+    for i in 0..plans.len() {
+        for j in i + 1..plans.len() {
+            let overlap = plans[i].intersection(&plans[j]).unsigned_area();
+            assert!(overlap < 1.0, "walls {i} and {j} overlap by {overlap} mm²");
+        }
+    }
+    let mut union = MultiPolygon::new(vec![plans[0].clone()]);
+    for p in &plans[1..] {
+        union = union.union(&MultiPolygon::new(vec![p.clone()]));
+    }
+    for deg in [90.0_f64, 210.0, 330.0] {
+        let a = deg.to_radians();
+        let at = Coord {
+            x: 300.0 * a.cos(),
+            y: 300.0 * a.sin(),
+        };
+        assert!(
+            union.contains(&at),
+            "a gap at the joint, on the wall at {deg}°"
+        );
+    }
 }
