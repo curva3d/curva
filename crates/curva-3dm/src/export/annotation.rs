@@ -235,6 +235,9 @@ pub(super) fn annotation_geometry(
         Annotation::Ordinate(d) => ordinate_out(d, styles, state, shown())?,
         Annotation::Angle(d) => angle_out(d, styles, state, shown())?,
         Annotation::Leader(l) => leader_out(l, styles, state)?,
+        // A level or slope mark goes out as its point, with its record as the point's user text.
+        Annotation::Level(l) => Geometry::Point(l.point),
+        Annotation::Slope(s) => Geometry::Point(s.point),
         // Annotation goes into .3dm files with the round trip at the end of Milestone 3.
         _ => return Err("annotation is not written to .3dm files yet".to_owned()),
     })

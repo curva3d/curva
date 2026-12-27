@@ -36,23 +36,59 @@ pub fn level_places(unit: Unit, style: &AnnotationStyle) -> usize {
     }
 }
 
-/// A height as a level shows it: rounded by `units::rounded_text`, with `+` above zero. A height
-/// that rounds to zero, or below it (which shows its own `-`), has no `+`.
+/// A height as a level shows it: rounded by `units::rounded_text`, with `+` above zero and `-`
+/// below it. A height that rounds to zero shows `±` with its zero, as `±0` in millimetres and
+/// `±0.000` in metres.
 ///
 /// Hand-worked example: 3000 mm to no places is `3000`, so `+3000`; 3.0 m to three places is
-/// `3.000`, so `+3.000`; -0.25 m to three places is `-0.250`, which keeps its `-`.
+/// `3.000`, so `+3.000`; -0.25 m to three places is `-0.250`, which keeps its `-`; 0 m to three
+/// places is `0.000`, so `±0.000`; 0.4 mm to no places is `0`, so `±0`.
 #[must_use]
 pub fn level_text(height: f64, places: usize) -> String {
     let shown = rounded_text(height, places);
     let has_digit = shown.chars().any(|c| c.is_ascii_digit() && c != '0');
-    if has_digit && !shown.starts_with('-') {
-        format!("+{shown}")
-    } else {
+    if !has_digit {
+        format!("±{}", shown.trim_start_matches('-'))
+    } else if shown.starts_with('-') {
         shown
+    } else {
+        format!("+{shown}")
     }
 }
 
+/// The user-text key a level mark's record is kept under, on its point in a `.3dm` file.
+pub const LEVEL_RECORD_KEY: &str = "curva.levelmark";
+
 impl LevelMark {
+    /// Its record for a `.3dm` file: its shelf and up directions, as six numbers.
+    #[must_use]
+    pub fn record_text(&self) -> String {
+        let [x, y] = [self.x, self.y];
+        format!(
+            "{:?} {:?} {:?} {:?} {:?} {:?}",
+            x[0], x[1], x[2], y[0], y[1], y[2]
+        )
+    }
+
+    /// The mark a record makes on `point`, in `style`; `None` when the record is not six numbers.
+    #[must_use]
+    pub fn from_record(point: Point, text: &str, style: u64) -> Option<Self> {
+        let numbers: Vec<f64> = text
+            .split_whitespace()
+            .map(|s| s.parse::<f64>())
+            .collect::<Result<_, _>>()
+            .ok()?;
+        let [x0, x1, x2, y0, y1, y2] = numbers[..] else {
+            return None;
+        };
+        Some(Self {
+            point,
+            x: [x0, x1, x2],
+            y: [y0, y1, y2],
+            style,
+        })
+    }
+
     /// The height it reads, in the model's unit, from the project zero.
     #[must_use]
     pub fn height(&self) -> f64 {
@@ -116,9 +152,9 @@ mod tests {
         );
         // -0.25 m: rounds to -0.250 (a tie would go away from zero), keeps its "-".
         assert_eq!(level_text(-0.25, 3), "-0.250");
-        // Exactly zero, or rounding to zero, has no sign.
-        assert_eq!(level_text(0.0, 3), "0.000");
-        assert_eq!(level_text(0.4, 0), "0");
+        // Exactly zero, or rounding to zero, shows the sign of zero: plus or minus.
+        assert_eq!(level_text(0.0, 3), "±0.000");
+        assert_eq!(level_text(0.4, 0), "±0");
     }
 
     #[test]

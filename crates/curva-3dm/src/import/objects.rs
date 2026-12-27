@@ -5,6 +5,7 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::levels::{levels_in, remap_levels};
+use super::marks::marks_in;
 use super::*;
 use crate::archive::Uuid;
 
@@ -84,6 +85,7 @@ pub(super) fn bring_in(
     detail_layers_in(model, state, &look, &came);
     blocks_in(model, state, report, &look, came.definitions);
     opo_in(model, state, report, look.scale, &came.object_numbers);
+    marks_in(model, state, report, &came.object_numbers);
     if into_existing {
         let left_off = remap_levels(state, &came.object_numbers, &level_map);
         match levels_added {

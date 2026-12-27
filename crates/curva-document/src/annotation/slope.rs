@@ -137,7 +137,8 @@ pub fn rise_over_run(down: Point) -> Option<f64> {
 }
 
 /// A slope as it is written: a percentage, an angle from the horizontal, or a ratio of run to
-/// rise, from its rise over run. A level slope is `0`, and a flat ratio is `1:∞`.
+/// rise, from its rise over run. A flat slope reads `0 %`; a flat ratio, which has no finite run
+/// over rise, reads `0 %` too, never infinity.
 ///
 /// Hand-worked example: a line rising 1 m over 10 m has rise over run 1/10. As a percentage that is
 /// 10 (shown `10 %`); as an angle, atan(0.1) = 5.7105931 degrees (shown `5.711°`); as a ratio,
@@ -154,11 +155,47 @@ pub fn slope_text(rise_over_run: f64, unit: SlopeUnit) -> String {
         SlopeUnit::Ratio if rise_over_run > 1e-12 => {
             format!("1:{}", rounded_text(1.0 / rise_over_run, 0))
         }
-        SlopeUnit::Ratio => "1:∞".to_owned(),
+        SlopeUnit::Ratio => "0 %".to_owned(),
     }
 }
 
+/// The user-text key a slope mark's record is kept under, on its point in a `.3dm` file.
+pub const SLOPE_RECORD_KEY: &str = "curva.slopemark";
+
 impl SlopeMark {
+    /// Its record for a `.3dm` file: its downhill direction and unit, as text.
+    #[must_use]
+    pub fn record_text(&self) -> String {
+        let [x, y, z] = self.down;
+        let unit = match self.unit {
+            SlopeUnit::Percent => "percent",
+            SlopeUnit::Degrees => "degrees",
+            SlopeUnit::Ratio => "ratio",
+        };
+        format!("{x:?} {y:?} {z:?} {unit}")
+    }
+
+    /// The mark a record makes on `point`, in `style`; `None` when the record is not a direction
+    /// and a unit.
+    #[must_use]
+    pub fn from_record(point: Point, text: &str, style: u64) -> Option<Self> {
+        let mut parts = text.split_whitespace();
+        let mut number = || parts.next()?.parse::<f64>().ok();
+        let down = [number()?, number()?, number()?];
+        let unit = match parts.next()? {
+            "percent" => SlopeUnit::Percent,
+            "degrees" => SlopeUnit::Degrees,
+            "ratio" => SlopeUnit::Ratio,
+            _ => return None,
+        };
+        Some(Self {
+            point,
+            down,
+            unit,
+            style,
+        })
+    }
+
     /// The slope it reads, as rise over run; a vertical direction reads as level.
     #[must_use]
     pub fn slope(&self) -> f64 {

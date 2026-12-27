@@ -166,6 +166,7 @@ impl Out {
                 .iter()
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .chain(opo_text(t, o))
+                .chain(mark_text(o))
                 .collect(),
             records: Vec::new(),
             linetype,
@@ -249,4 +250,18 @@ fn section_of(t: &Tables<'_>, o: &Object) -> (u8, Option<crate::sections::Sectio
         source,
         section.map(|s| crate::sections::to_rhino(&s, &t.pattern_index)),
     )
+}
+
+/// A level or slope mark's record as Curva's own user text on its point, read back as the mark.
+fn mark_text(o: &Object) -> Option<(String, String)> {
+    use curva_document::annotation::{Annotation, LEVEL_RECORD_KEY, SLOPE_RECORD_KEY};
+    match &o.shape {
+        Shape::Annotation(Annotation::Level(l)) => {
+            Some((LEVEL_RECORD_KEY.to_owned(), l.record_text()))
+        }
+        Shape::Annotation(Annotation::Slope(s)) => {
+            Some((SLOPE_RECORD_KEY.to_owned(), s.record_text()))
+        }
+        _ => None,
+    }
 }
