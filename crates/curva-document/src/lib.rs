@@ -164,6 +164,10 @@ pub struct Document {
     history_made: std::collections::BTreeMap<u64, history::Made>,
     /// Live results whose remake failed since the app last asked, so it can say so. Not saved.
     remake_failed: Vec<u64>,
+    /// Live remakes running in the background, applied when they finish. Not saved.
+    pending_remakes: Vec<live::PendingRemake>,
+    /// How long a remake may take on the spot; `None` for [`live::REMAKE_WAIT`]. Not saved.
+    remake_wait: Option<std::time::Duration>,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
@@ -647,6 +651,8 @@ impl Document {
 
     /// Writes the document to a file and remembers the location.
     pub fn save(&mut self, path: &Path) -> Result<(), FileError> {
+        // Nothing is written half remade: a live remake still running is finished first.
+        self.finish_remakes(true);
         self.write_copy(path)?;
         self.path = Some(path.to_owned());
         self.disk = disk::Stamp::of_file(path);

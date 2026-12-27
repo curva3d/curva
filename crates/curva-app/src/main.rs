@@ -536,6 +536,16 @@ impl Curva {
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);
+        // A live remake that took over its wait is applied here when it finishes; Escape drops
+        // the ones still running, and each result keeps its last good shape.
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.doc.cancel_remakes();
+        }
+        self.doc.finish_remakes(false);
+        if self.doc.has_pending_remakes() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(50));
+        }
         self.report_remake_failures();
         self.follow_space();
         self.text_editor(ui.ctx());
