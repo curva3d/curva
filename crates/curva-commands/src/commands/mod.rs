@@ -412,7 +412,6 @@ mod tests {
         ("ExtrudeCrv", &[]),
         ("Revolve", &["0,0", "0,9"]),
         ("Pipe", &[]),
-        ("SlopeMark", &["0,0"]),
     ];
 
     /// These finish at once when objects are selected, so there is no moment to show a preview.
@@ -611,6 +610,8 @@ mod tests {
         // Each picked point places its mark at once, so the model changes as points are picked; its
         // preview at the cursor is tested in level.rs.
         "LevelMark",
+        // Needs a face or a sloped line picked first; its preview is tested in slope.rs.
+        "SlopeMark",
         // The block's curves and solids follow the pointer; tested in insert.rs.
         "Insert",
         // Needs a wall to place the door in.

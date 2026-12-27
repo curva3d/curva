@@ -4,10 +4,10 @@
 //! choose how it is written.
 
 use crate::commands::unexpected;
-use crate::{Answer, Command, Kind, Message, Request, Step};
+use crate::{Answer, Command, Kind, Live, Message, Request, Step};
 use curva_document::annotation::{Annotation, SlopeMark, SlopeUnit, downhill_on};
 use curva_document::{Document, FacePick};
-use curva_kernel::Point;
+use curva_kernel::{Curve, Point};
 
 const PERCENT: &str = "Percent";
 const DEGREES: &str = "Degrees";
@@ -103,6 +103,34 @@ impl Slope {
 }
 
 impl Command for Slope {
+    /// The mark at the cursor, as it would be placed on the picked face (or the line under it).
+    fn preview(&self, doc: &Document, live: &Live) -> Vec<Curve> {
+        if self.asking != Asking::Point {
+            return Vec::new();
+        }
+        let Some(at) = live.cursor else {
+            return Vec::new();
+        };
+        let tie = match self.face {
+            Some((object, face)) => doc.face_tie(object, face, at),
+            None => doc.pick_tie_at(at),
+        };
+        let down = tie.and_then(|tie| {
+            let object = doc.state().object(tie.object)?;
+            downhill_on(&object.shape, &tie, at)
+        });
+        let Some(down) = down else {
+            return Vec::new();
+        };
+        let mark = Annotation::Slope(SlopeMark {
+            point: at,
+            down,
+            unit: self.unit,
+            style: doc.current_annotation_style(),
+        });
+        curva_document::shape::annotation_drawing(&mark, doc.state(), doc.space()).lines
+    }
+
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match answer {
             None => self.ask(),
@@ -164,6 +192,38 @@ mod tests {
 
     fn close(a: Point, b: Point) -> bool {
         (0..3).all(|k| (a[k] - b[k]).abs() < 1e-6)
+    }
+
+    #[test]
+    fn a_face_mark_previews_at_the_cursor_and_places_nothing() {
+        let mut doc = Document::default();
+        let turn = Similarity::rotation([0.0; 3], [0.0, 1.0, 0.0], 30f64.to_radians());
+        let body = doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap().mapped(&turn));
+        let Shape::Body(solid) = &doc.state().objects[0].shape else {
+            panic!("not a body");
+        };
+        let faces = solid.face_surfaces().unwrap().len();
+        let top = (0..faces)
+            .max_by(|a, b| {
+                let up = |f| {
+                    solid
+                        .face_normal_near(f, [5.0; 3])
+                        .map_or(f64::MIN, |n| n[2])
+                };
+                up(*a).total_cmp(&up(*b))
+            })
+            .unwrap();
+        let at = solid.face_closest_point(top, [5.0; 3]).unwrap();
+        let mut slope = Slope::default();
+        let _ = slope.step(&mut doc, None);
+        let _ = slope.step(&mut doc, Some(Answer::Faces(vec![(body, top)])));
+        let mut live = crate::Live::default();
+        live.cursor = Some(at);
+        assert!(
+            !slope.preview(&doc, &live).is_empty(),
+            "the mark shows at the cursor"
+        );
+        assert_eq!(doc.state().objects.len(), 1, "a preview places nothing");
     }
 
     #[test]
