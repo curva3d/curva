@@ -200,7 +200,7 @@ The roof follows the surfaces. Its type is Composite, and it cannot become a she
 | Open its style: Alt, Shift or Ctrl with a double-click | **missing** | **missing**: double-click only selects; no modifier handling | Not in description |
 | Open its style: long right-click, Roof > Style Properties | **missing** | **interface**: same right-click question (main.rs:166) | Not in description |
 | Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **missing** | **interface**: right-click is Enter (main.rs:166); design question | Not in description |
-| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **missing** | **missing**: sel_kinds.rs has no roof kind | `docs/behaviour/24` describes `SelRoofs` |
+| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **partly** | partly: `SelRoofs` command and test in sel_kinds.rs; no button or menu entry yet | `docs/behaviour/24` describes `SelRoofs` |
 
 ### Add a boundary
 
