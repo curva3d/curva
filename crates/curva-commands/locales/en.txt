@@ -13,6 +13,7 @@ prompt.line.extension_end = End of line, or length
 error.line_base = The base line needs two different points.
 error.line_sides = The two sides of the angle must not lie in one line.
 error.line_direction = The curve has no direction at that point, so no line can be made.
+error.level.inverts = The level cannot move: column {0} would have its top at or below its base.
 error.profile_too_few = A profile needs a closed curve with at least three points that are not in one line.
 error.profile_open = The curve is open. A profile needs a closed curve.
 error.profile_not_flat = The curve is not flat. A profile needs all its points in one plane.

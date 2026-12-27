@@ -163,7 +163,7 @@ impl Document {
             };
             object.layer = match self.state.layer_named(&source.name) {
                 Some(id) => id,
-                None => self.add_layer(source.name.clone()),
+                None => self.add_layer_like(source),
             };
         }
     }
