@@ -4,6 +4,7 @@
 pub(crate) mod add_solids;
 pub(crate) mod solid_plan;
 pub(crate) mod subtract_solids;
+pub(crate) mod interferences;
 pub(crate) mod curtain_wall;
 pub(crate) mod door;
 pub(crate) mod extract_solids;
@@ -30,6 +31,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("AddSolids", [], true, add_solids::AddSolids),
     recipe!("SubtractSolids", [], true, subtract_solids::SubtractSolids),
     recipe!("ExtractSolids", [], true, extract_solids::ExtractSolids),
+    recipe!("AddInterferences", [], true, interferences::AddInterferences),
+    recipe!("RemoveInterferences", [], true, interferences::RemoveInterferences),
     recipe!("WallRectangle", [], true, WallRectangle),
     recipe!("WallSetPath", [], true, WallSetPath),
     recipe!("WallFromCurves", [], true, WallFromCurves),
