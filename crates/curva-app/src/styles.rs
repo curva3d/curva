@@ -140,7 +140,7 @@ impl Pane {
 
 /// The style `pane` draws with in `doc`: the model's style it names, or else its display mode's
 /// built-in style, as when the style it named has been deleted.
-fn style_of<'d>(doc: &'d curva_document::Document, pane: &Pane) -> Cow<'d, ViewStyle> {
+pub(crate) fn style_of<'d>(doc: &'d curva_document::Document, pane: &Pane) -> Cow<'d, ViewStyle> {
     pane.style
         .as_deref()
         .and_then(|name| doc.style_named(name))

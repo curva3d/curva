@@ -215,19 +215,13 @@ impl Curva {
                 connection.model
             )));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .small_button("⟲")
-                    .on_hover_text(self.text.render(&Message::new("ui.assistant.change")))
-                    .clicked()
-                {
+                let button = ui.small_button("⟲");
+                if ui_kit::described(button, || self.about("ui.assistant.change")).clicked() {
                     self.settings.assistant.connected = false;
                     self.save_settings();
                 }
-                if ui
-                    .small_button("+")
-                    .on_hover_text(self.text.render(&Message::new("ui.assistant.new")))
-                    .clicked()
-                {
+                let button = ui.small_button("+");
+                if ui_kit::described(button, || self.about("ui.assistant.new")).clicked() {
                     self.assistant.assistant_lines.clear();
                     self.assistant.assistant_history.clear();
                 }

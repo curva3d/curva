@@ -259,7 +259,7 @@ pub(crate) fn opener(ui: &mut egui::Ui, prefix: &str, name: &str) -> egui::Respo
 /// the pointer and the name on hover. Draws the name instead where there is no icon yet.
 pub(crate) fn icon_button(ui: &mut egui::Ui, name: &str, size: f32, hint: &str) -> egui::Response {
     if !crate::icons::has(name) {
-        return ui.button(name).on_hover_text(hint);
+        return super::described(ui.button(name), || hint.to_owned().into());
     }
     let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::click());
     if response.hovered() {
@@ -269,7 +269,7 @@ pub(crate) fn icon_button(ui: &mut egui::Ui, name: &str, size: f32, hint: &str) 
     crate::icons::paint(ui.painter(), rect.shrink(size * 0.15), name);
     // Named for screen readers by what it does, as its tooltip says.
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, hint));
-    response.on_hover_text(hint)
+    super::described(response, || hint.to_owned().into())
 }
 
 /// A small control drawn as a mark, such as a panel's hide or close: a clickable area at `rect`
@@ -280,7 +280,7 @@ pub(crate) fn mark_button(
     ui: &egui::Ui,
     rect: egui::Rect,
     id: impl std::hash::Hash + std::fmt::Debug,
-    hint: String,
+    about: super::Description,
     near: bool,
     mark: impl FnOnce(&egui::Painter, egui::Pos2, egui::Stroke),
 ) -> egui::Response {
@@ -290,7 +290,7 @@ pub(crate) fn mark_button(
     if shown <= 0.0 {
         return response;
     }
-    let response = response.on_hover_text(hint);
+    let response = super::described(response, || about);
     let stroke = colours::mark(MARK, response.hovered());
     let stroke = egui::Stroke::new(stroke.width, stroke.color.gamma_multiply(shown));
     mark(ui.painter(), rect.center(), stroke);
