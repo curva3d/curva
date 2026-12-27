@@ -10,11 +10,13 @@
 use crate::dimension_edit::{Typing, typed_value, typing_field};
 use crate::dimension_layout;
 use crate::grips;
+use crate::ramp_edit;
 use crate::*;
+use curva_architecture::ramp_object::{self, MAX_PERCENT, RAMP_TYPE};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
 use curva_document::Shape;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, PATH};
 use curva_kernel::Point;
 use serde_json::json;
 
@@ -39,6 +41,8 @@ pub(crate) type SizeSetter = fn(&mut Document, u64, f64, usize) -> bool;
 pub(crate) enum Setter {
     Fixed(SizeSetter),
     Segment(usize),
+    /// A flight of a ramp, by its place in the path.
+    RampFlight(usize),
 }
 
 impl Setter {
@@ -47,6 +51,7 @@ impl Setter {
         match self {
             Setter::Fixed(set) => set(doc, id, mm, near),
             Setter::Segment(index) => set_segment(doc, id, index, mm, near),
+            Setter::RampFlight(leg) => ramp_edit::set_flight_length(doc, id, leg, mm, near).is_ok(),
         }
     }
 }
@@ -88,6 +93,7 @@ pub(crate) fn size_lines(doc: &Document, id: u64) -> Vec<SizeLine> {
     };
     match object.opo_type.as_str() {
         WALL_TYPE => wall_lines(doc, id, object),
+        RAMP_TYPE => ramp_lines(doc, object),
         _ => Vec::new(),
     }
 }
@@ -478,6 +484,92 @@ pub(crate) fn set_line_length(doc: &mut Document, id: u64, mm: f64, near: usize)
         }
         Err(_) => false,
     }
+}
+
+/// A ramp's sizes: each flight's length, the width across the middle flight, and the rise from its start up to
+/// its top. A typed flight length moves one of its ends, a typed width sets it from the right side, and a typed
+/// rise sets the rise. The ramp's checks refuse any value that makes it too steep.
+fn ramp_lines(doc: &Document, object: &OpoObject) -> Vec<SizeLine> {
+    let Some(path) = object.inputs.get(PATH).cloned() else {
+        return Vec::new();
+    };
+    let Some(first) = path.first().copied() else {
+        return Vec::new();
+    };
+    let Some(mm) = ramp_object::number(&object.values, "rise") else {
+        return Vec::new();
+    };
+    let per_mm = model_per_mm(doc);
+    let run = |a: Point, b: Point| (b[0] - a[0]).hypot(b[1] - a[1]);
+    let mut lines: Vec<SizeLine> = path
+        .windows(2)
+        .enumerate()
+        .map(|(leg, pair)| SizeLine {
+            name: format!("Flight {}", leg + 1),
+            from: pair[0],
+            to: pair[1],
+            prefer: egui::vec2(0.0, 1.0),
+            mm: run(pair[0], pair[1]) / per_mm,
+            set: Setter::RampFlight(leg),
+        })
+        .collect();
+    if let (Some(width), true) = (
+        ramp_object::number(&object.values, "width"),
+        path.len() >= 2,
+    ) {
+        let leg = (path.len() - 1) / 2;
+        let (a, b) = (path[leg], path[leg + 1]);
+        let length = run(a, b);
+        if length > 0.0 {
+            let n = [(b[1] - a[1]) / length, -(b[0] - a[0]) / length];
+            let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, a[2]];
+            let half = width * per_mm / 2.0;
+            lines.push(SizeLine {
+                name: "Width".into(),
+                from: [mid[0] - n[0] * half, mid[1] - n[1] * half, mid[2]],
+                to: [mid[0] + n[0] * half, mid[1] + n[1] * half, mid[2]],
+                prefer: egui::vec2(0.0, -1.0),
+                mm: width,
+                set: Setter::Fixed(set_ramp_width),
+            });
+        }
+    }
+    lines.push(SizeLine {
+        name: "Rise".into(),
+        from: first,
+        to: [first[0], first[1], first[2] + mm * per_mm],
+        prefer: egui::vec2(-1.0, 0.0),
+        mm,
+        set: Setter::Fixed(set_ramp_rise),
+    });
+    lines
+}
+
+/// Sets a ramp's width from its right side, in millimetres. False when the change is refused.
+fn set_ramp_width(doc: &mut Document, id: u64, mm: f64, _near: usize) -> bool {
+    ramp_edit::set_width_from_right(doc, id, mm).is_ok()
+}
+
+/// Sets a ramp's rise, in millimetres. False when the rise is not positive, or the slope it makes is
+/// above the steepest allowed.
+fn set_ramp_rise(doc: &mut Document, id: u64, mm: f64, _near: usize) -> bool {
+    let Some(object) = doc.opo_object(id).filter(|o| o.opo_type == RAMP_TYPE) else {
+        return false;
+    };
+    let Some(path) = object.inputs.get(PATH).cloned() else {
+        return false;
+    };
+    let unit = doc.state().unit.millimetres();
+    // The slope is taken over the sloped length, which leaves out corners and landings.
+    let values = ramp_object::in_model_units(&object.values, unit);
+    let run_mm = ramp_object::sloped_of(&values, &path) * unit;
+    if !(mm.is_finite() && mm > 0.0) || run_mm <= 0.0 || mm / run_mm * 100.0 > MAX_PERCENT {
+        return false;
+    }
+    doc.edit_opo(id, |ramp| {
+        ramp.values.insert("rise".to_owned(), json!(mm));
+    });
+    true
 }
 
 /// A wall's length along its plan line, and its height above its start.

@@ -459,6 +459,10 @@ impl Curva {
             self.panes[pane].gestures.drop_press();
             return;
         }
+        // Dragging a ramp's path point moves it in plan, through the ramp's checks.
+        if self.ramp_grip_gesture(ui, pane, response, size) {
+            return;
+        }
         // Dragging a wall corner, or clicking a door arrow, edits it in place (spec §4).
         if self.wall_edit_gesture(ui, pane, response, size) {
             return;

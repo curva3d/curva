@@ -111,6 +111,8 @@ mod updates;
 mod viewports;
 mod wall_arrows;
 mod wall_dimensions;
+mod ramp_edit;
+mod ramp_grips;
 mod wall_edit;
 mod wall_handles;
 mod window_sill_head;
@@ -222,6 +224,7 @@ struct Curva {
     outlines: Outlines,
     /// A wall corner being dragged, until it is committed or cancelled (spec §4).
     corner_drag: Option<wall_edit::CornerDrag>,
+    ramp_drag: Option<ramp_grips::RampDrag>,
     scene: Arc<Vec<curva_viewport::Vertex>>,
     /// The selected solid or surface measured for the properties panel, on its own thread.
     measured: panels::measure::Measure,
@@ -325,6 +328,7 @@ impl Curva {
             filter_row: false,
             outlines: Outlines::default(),
             corner_drag: None,
+            ramp_drag: None,
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,
