@@ -21,3 +21,5 @@ curva-architecture = { path = "../curva-architecture" }
 curva-formats = { path = "../curva-formats" }
 # Some file tests read back what Export wrote.
 curva-3dm = { path = "../curva-3dm" }
+# A test writes a model file by hand, with one object damaged.
+serde_json = "1"

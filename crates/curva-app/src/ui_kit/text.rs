@@ -74,6 +74,11 @@ pub(crate) fn name_font() -> egui::FontId {
     egui::FontId::new(SMALL_FONT, egui::FontFamily::Name("Bold".into()))
 }
 
+/// The font for what a panel is about: a title's size, bold.
+pub(crate) fn title_bold() -> egui::FontId {
+    egui::FontId::new(TITLE_FONT, egui::FontFamily::Name("Bold".into()))
+}
+
 /// An error's words, in red.
 pub(crate) fn error(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text).color(colours::danger())
