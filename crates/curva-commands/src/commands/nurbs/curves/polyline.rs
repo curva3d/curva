@@ -4,8 +4,10 @@
 //! direction of the point picked after it; it is off again after that segment. `Mode` (`Line` or
 //! `Arc`) is how the next point is reached: an arc starts tangent to the segment before it, or to
 //! the direction `Direction` gives (asked for when nothing is before it), and ends on the point.
-//! `Direction` is off again after the arc it is for. `Helpers` and `PersistentClose` are still to
-//! come (`docs/commands/rhino-reference.md`).
+//! `Direction` is off again after the arc it is for. `ThroughPoint` makes the next arc pass through
+//! a picked point (then its end), and `Center` makes it turn about a picked centre (then its end);
+//! both are from the Rhino 8 help page, not confirmed in Rhino. `Helpers` and `PersistentClose` are
+//! still to come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use super::tangent_arc::tangent_arc;
@@ -23,6 +25,10 @@ const NEXT: &str = "prompt.polyline.next";
 const LENGTH_PROMPT: &str = "prompt.polyline.length";
 const LENGTH_DIRECTION: &str = "prompt.polyline.direction";
 const TANGENT: &str = "prompt.polyline.tangent";
+const THROUGH: &str = "ThroughPoint";
+const CENTRE: &str = "Center";
+const THROUGH_PROMPT: &str = "prompt.polyline.through";
+const CENTRE_PROMPT: &str = "prompt.polyline.centre";
 
 /// The recipe.
 #[derive(Default)]
@@ -39,6 +45,14 @@ enum Pending {
     LengthSet(f64),
     /// `Direction` was given: its point is awaited.
     Direction,
+    /// `ThroughPoint` was given: the point the arc passes through is awaited.
+    Through,
+    /// The point the arc passes through is given: the arc's end is awaited.
+    ThroughSet(Point),
+    /// `Center` was given: the arc's centre is awaited.
+    Centre,
+    /// The centre is given: the arc's end is awaited.
+    CentreSet(Point),
 }
 
 /// One piece of the path: a straight line, or an arc from `start` to `end` about `centre`, going
@@ -87,6 +101,22 @@ impl Walk {
                 self.turn = unit(sub(p, last));
                 return;
             }
+            Pending::Through => {
+                self.pending = Pending::ThroughSet(p);
+                return;
+            }
+            Pending::ThroughSet(through) => {
+                self.through_to(p, last, through);
+                return;
+            }
+            Pending::Centre => {
+                self.pending = Pending::CentreSet(p);
+                return;
+            }
+            Pending::CentreSet(centre) => {
+                self.centre_to(p, last, centre, normal);
+                return;
+            }
             _ => {}
         }
         if arc && self.tangent.is_none() && self.turn.is_none() {
@@ -97,6 +127,51 @@ impl Walk {
             Some(tangent) if arc => self.arc_to(p, last, tangent, normal),
             _ => self.line_to(p, last),
         }
+    }
+
+    /// Adds an arc from `start` to `end` about `centre`, turning anticlockwise about `turning`
+    /// from `start` (so the arc is in the plane of `x` and the turning direction).
+    fn push_arc(&mut self, centre: Point, start: Point, end: Point, x: Point, turning: Point) {
+        let y = cross(turning, x);
+        self.segs.push(Seg::Arc {
+            centre,
+            start,
+            end,
+            x,
+            y,
+        });
+        self.vertices.push(end);
+        self.tangent = unit(cross(turning, sub(end, centre)));
+    }
+
+    /// `ThroughPoint`: the arc from `last` through `through` to `p`, on the plane of the three
+    /// points. A straight line when they lie in a line.
+    fn through_to(&mut self, p: Point, last: Point, through: Point) {
+        let turning = unit(cross(sub(through, last), sub(p, last)));
+        let centre = circumcentre(last, through, p);
+        let (Some(turning), Some(centre), Some(x)) = (
+            turning,
+            centre,
+            centre.and_then(|c| unit(sub(last, c))),
+        ) else {
+            self.line_to(p, last);
+            return;
+        };
+        // The three points run anticlockwise about `turning`, so the arc from `last` meets `through`
+        // before `p`.
+        self.push_arc(centre, last, p, x, turning);
+    }
+
+    /// `Center`: the arc from `last` about `centre` to the point `p` in its direction, turning
+    /// anticlockwise about the plane's `normal`; the end is set on the radius through `last`.
+    fn centre_to(&mut self, p: Point, last: Point, centre: Point, normal: Point) {
+        let radius = dot(sub(last, centre), sub(last, centre)).sqrt();
+        let (Some(x), Some(toward)) = (unit(sub(last, centre)), unit(sub(p, centre))) else {
+            self.line_to(p, last);
+            return;
+        };
+        let end: Point = std::array::from_fn(|i| centre[i] + toward[i] * radius);
+        self.push_arc(centre, last, end, x, normal);
     }
 
     fn line_to(&mut self, p: Point, last: Point) {
@@ -131,6 +206,20 @@ impl Walk {
     }
 }
 
+/// The centre of the circle through three points, in their plane; `None` when they lie in a line.
+fn circumcentre(a: Point, b: Point, c: Point) -> Option<Point> {
+    let u = sub(b, a);
+    let v = sub(c, a);
+    let w = cross(u, v);
+    let ww = dot(w, w);
+    if ww < 1e-18 {
+        return None;
+    }
+    let t: Point = std::array::from_fn(|i| dot(u, u) * v[i] - dot(v, v) * u[i]);
+    let offset = cross(t, w);
+    Some(std::array::from_fn(|i| a[i] + offset[i] / (2.0 * ww)))
+}
+
 /// The path the answers make, read in order: each point is an arc when its mode is `Arc`.
 fn walk(cx: &Context<'_>) -> Walk {
     let plane = cx.plane();
@@ -141,6 +230,12 @@ fn walk(cx: &Context<'_>) -> Walk {
             Value::Word(LENGTH) if !walk.vertices.is_empty() => walk.pending = Pending::Length,
             Value::Word(DIRECTION) if !walk.vertices.is_empty() => {
                 walk.pending = Pending::Direction;
+            }
+            Value::Word(THROUGH) if !walk.vertices.is_empty() => {
+                walk.pending = Pending::Through;
+            }
+            Value::Word(CENTRE) if !walk.vertices.is_empty() => {
+                walk.pending = Pending::Centre;
             }
             Value::Number(n) if walk.pending == Pending::Length => {
                 walk.pending = Pending::LengthSet(*n);
@@ -191,6 +286,20 @@ fn path_of(walk: &Walk, closed: bool) -> Result<Curve, KernelError> {
     }
 }
 
+/// The step for a point an arc asks for: the arc's through point or centre, then its end.
+fn arc_point_step(pending: Pending, last: Option<Point>) -> StepDef {
+    let prompt = match pending {
+        Pending::Through => THROUGH_PROMPT,
+        Pending::Centre => CENTRE_PROMPT,
+        _ => NEXT,
+    };
+    let mut step = StepDef::point(prompt);
+    if let Some(last) = last {
+        step = step.from(last);
+    }
+    step
+}
+
 impl Recipe for Polyline {
     const NAME: &'static str = "polyline";
     const OPTIONS: &'static [OptionDef] = &[
@@ -200,6 +309,8 @@ impl Recipe for Polyline {
         OptionDef::mode(LINE),
         OptionDef::mode(ARC),
         OptionDef::act(DIRECTION),
+        OptionDef::act(THROUGH),
+        OptionDef::act(CENTRE),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -230,6 +341,9 @@ impl Recipe for Polyline {
                 }
                 step
             }
+            Pending::Through | Pending::Centre | Pending::ThroughSet(_) | Pending::CentreSet(_) => {
+                arc_point_step(walk.pending, last)
+            }
             Pending::Nothing | Pending::Direction => {
                 let mut offered = Vec::new();
                 if count > 0 {
@@ -240,6 +354,9 @@ impl Recipe for Polyline {
                     if arc {
                         if walk.pending != Pending::Direction {
                             offered.push(DIRECTION);
+                        }
+                        if walk.pending == Pending::Nothing {
+                            offered.extend([THROUGH, CENTRE]);
                         }
                     } else {
                         offered.push(LENGTH);
@@ -445,5 +562,31 @@ mod tests {
             (length - (10.0 + 10.0 * std::f64::consts::PI)).abs() < 1e-6,
             "{length}"
         );
+    }
+}
+
+#[cfg(test)]
+mod through_and_centre_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    fn length(doc: &Document) -> f64 {
+        doc.state().objects[0].curve().unwrap().length().unwrap()
+    }
+
+    #[test]
+    fn through_point_arc_passes_its_through_point_to_the_end() {
+        // (0,0) through (5,5) to (10,0): the lower half of a circle of radius 5 about (5,0).
+        let mut doc = Document::default();
+        run(&mut doc, &["polyline", "0,0", "arc", "throughpoint", "5,5", "10,0", ""]);
+        assert!((length(&doc) - 5.0 * std::f64::consts::PI).abs() < 1e-6);
+    }
+
+    #[test]
+    fn centre_arc_turns_from_the_last_point_about_the_centre() {
+        // From (0,0) about (0,5) to (5,5): a quarter turn of radius 5, anticlockwise.
+        let mut doc = Document::default();
+        run(&mut doc, &["polyline", "0,0", "arc", "center", "0,5", "5,5", ""]);
+        assert!((length(&doc) - 5.0 * std::f64::consts::FRAC_PI_2).abs() < 1e-6);
     }
 }
