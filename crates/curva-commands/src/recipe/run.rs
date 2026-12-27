@@ -571,6 +571,7 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
+                Edit::SlabHole(slab, ring) => add_slab_hole(doc, slab, &ring),
                 Edit::LayerNew(path) => {
                     let layer = doc.layer_at_path(&path);
                     doc.move_to_layer(&added, layer);
@@ -732,4 +733,15 @@ impl<R: Recipe> RecipeCommand<R> {
             ..Request::new("prompt.option.name", Kind::Path)
         })
     }
+}
+
+/// Adds the ring as a hole of the slab: its next free hole input, drawn inside the outline.
+fn add_slab_hole(doc: &mut curva_document::Document, slab: u64, ring: &[curva_kernel::Point]) {
+    doc.edit_opo(slab, |o| {
+        let next = (0..).find(|&n| !o.inputs.contains_key(&curva_architecture::slabs::hole(n)));
+        if let Some(n) = next {
+            o.inputs
+                .insert(curva_architecture::slabs::hole(n), ring.to_vec());
+        }
+    });
 }

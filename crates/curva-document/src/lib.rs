@@ -63,6 +63,7 @@ pub mod log_file;
 pub mod meshing;
 pub mod opo;
 mod opo_fit;
+pub mod outline_join;
 mod organise;
 pub mod plan;
 pub mod primitive_sizes;
