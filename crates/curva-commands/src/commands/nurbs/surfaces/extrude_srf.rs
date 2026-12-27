@@ -25,7 +25,7 @@ impl Recipe for ExtrudeSrf {
     const NAME: &'static str = "extrudesrf";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::toggle("BothSides", false),
-        OptionDef::toggle("DeleteInput", true),
+        OptionDef::toggle("DeleteInput", false),
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
