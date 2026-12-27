@@ -761,7 +761,7 @@ mod tests {
                     target: [2000.0, 1500.0, 0.0],
                     distance: 8000.0,
                     scale: Some(1.0 / denominator),
-                    display: "Wireframe".to_owned(),
+                    display: "Shaded".to_owned(),
                     locked: false,
                     hidden_layers: Vec::new(),
                     look: None,
@@ -781,7 +781,7 @@ mod tests {
             );
             doc.add_clipping_plane(ClippingPlane {
                 frame: level,
-                flipped: false,
+                flipped: true,
                 views: vec![ClipView::Detail(frame)],
                 section: SectionFill::Solid([0.0; 3]),
                 hatch: None,
