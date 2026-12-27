@@ -285,7 +285,7 @@ mod tests {
         let tilted = doc.add(Curve::line([0.0, 0.0, 0.0], [4000.0, 0.0, 500.0]).unwrap());
         let level = doc.add(Curve::line([0.0, 6000.0, 3000.0], [4000.0, 6000.0, 3000.0]).unwrap());
         doc.select(&[tilted, level]);
-        run(&mut doc, &["wallfromcurves"]);
+        run(&mut doc, &["wallfromcurves", ""]);
         assert_eq!(
             walls(&doc),
             1,
@@ -321,7 +321,7 @@ mod tests {
         let line = doc.add(Curve::line([0.0; 3], [5000.0, 0.0, 0.0]).unwrap());
         let arc = doc.add(Curve::circle([0.0, -9000.0, 0.0], 1000.0).unwrap());
         doc.select(&[line, arc]);
-        let processor = run(&mut doc, &["wallfromcurves"]);
+        let processor = run(&mut doc, &["wallfromcurves", ""]);
         assert_eq!(walls(&doc), 1, "the line is a wall");
         assert!(
             processor
