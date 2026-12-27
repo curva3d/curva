@@ -2148,3 +2148,52 @@ fn a_sphere_comes_back_with_its_whole_bounding_box() {
         assert!((hi[k] - want[1]).abs() < 1e-6, "max {k}: {}", hi[k]);
     }
 }
+
+#[test]
+fn a_dimension_style_at_1_100_keeps_its_paper_size_and_draws_scaled() {
+    use curva_document::annotation::{
+        Annotation, AnnotationStyle, Dimension, DimensionKind, standard_styles,
+    };
+    let mut state = State {
+        annotation_scale: 100.0,
+        ..State::default()
+    };
+    let mut styles = standard_styles(false);
+    styles.push(AnnotationStyle {
+        id: 40,
+        name: "Plans".to_owned(),
+        font: None,
+        text_height: 3.5,
+        imperial: false,
+        arrow_size: Some(2.0),
+        extension_offset: Some(1.0),
+        extension_extension: Some(1.5),
+        text_gap: Some(0.8),
+        linear_resolution: Some(1),
+    });
+    state.annotation_styles = styles;
+    let dimension = Dimension {
+        kind: DimensionKind::Horizontal,
+        first: [0.0; 3],
+        second: [5000.0, 0.0, 0.0],
+        line: [0.0, 800.0, 0.0],
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        style: 40,
+        text: None,
+    };
+    state
+        .objects
+        .push(object(0, Shape::Annotation(Annotation::Dimension(dimension)), 0).into());
+    state.next_id = 1;
+    // On paper the text is 3.5 and the arrows 2.0; at 1:100 they are drawn 100 times larger.
+    let back = round_trip(&state);
+    let style = back
+        .annotation_styles
+        .iter()
+        .find(|s| s.name == "Plans")
+        .expect("the style comes back");
+    assert_eq!(style.text_height, 350.0);
+    assert_eq!(style.arrow_size, Some(200.0));
+    assert_eq!(style.extension_offset, Some(100.0));
+}
