@@ -389,6 +389,7 @@ impl Curva {
             });
         }
         self.table_properties(ui, id);
+        self.legend_properties(ui, id);
     }
 
     pub(crate) fn properties_panel(&mut self, ui: &mut egui::Ui) {

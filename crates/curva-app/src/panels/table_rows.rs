@@ -31,6 +31,34 @@ impl Curva {
         self.table_cells(ui, id);
     }
 
+    /// The rows of a legend's text, read from the model: each type's mark, count and main sizes, and
+    /// a line saying the legend is redrawn with the model. Nothing is shown for a text that is not a legend.
+    pub(crate) fn legend_properties(&mut self, ui: &mut egui::Ui, id: u64) {
+        let is_legend = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .any(|object| object.id == id && object.user_text.contains_key(curva_document::legend::LEGEND_KEY));
+        if !is_legend {
+            return;
+        }
+        let rows = curva_document::legend::rows(&self.doc, None);
+        ui.label(self.text.render(&Message::new("ui.legend.redrawn")));
+        if rows.is_empty() {
+            ui.label(self.text.render(&Message::new("ui.legend.empty")));
+        }
+        egui::Grid::new(egui::Id::new(("legend.rows", id))).show(ui, |ui| {
+            for row in &rows {
+                ui.label(&row.mark);
+                ui.label(&row.opo_type);
+                ui.label(row.count.to_string());
+                ui.label(row.sizes.iter().map(|(key, cell)| format!("{key} {cell}")).collect::<Vec<_>>().join(", "));
+                ui.end_row();
+            }
+        });
+    }
+
     /// The table's lines as a grid. A name or a number is typed into its object; a cell worked out
     /// from the model says why it cannot be typed when it is hovered. Each change is one undo step.
     fn table_cells(&mut self, ui: &mut egui::Ui, id: u64) {
