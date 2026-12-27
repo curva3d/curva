@@ -13,10 +13,10 @@ use std::path::{Path, PathBuf};
 use crate::panels::list::{Opening, PANELS, Start};
 pub(crate) use crate::ui_kit::{
     AIDS_WIDTH, ALIGN_REACH, BAR_HEIGHT, COMMAND_HEIGHT, COMMAND_LEAST, COMMAND_SQUEEZED,
-    COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DIALOG_ABOVE, DISPLAY_CORNER, DOCK_REACH,
-    FLOATING_GAP, FLOATING_STANDARD, GAP, MIN_PANEL, NAVIGATION_HEIGHT, NAVIGATION_WIDTH, PAST_GAP,
-    PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH, STATUS_LEAST, STATUS_WIDTH, STRIP, TAB_LENGTH,
-    TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT,
+    COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DIALOG_ABOVE, DISPLAY_CORNER,
+    DOCK_REACH, FLOATING_GAP, FLOATING_STANDARD, GAP, MIN_PANEL, NAVIGATION_HEIGHT,
+    NAVIGATION_WIDTH, PAST_GAP, PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH, STATUS_LEAST,
+    STATUS_WIDTH, STRIP, TAB_LENGTH, TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT,
 };
 
 mod arrange;
@@ -372,8 +372,27 @@ impl Layout {
                     .ok()
                     .map(older::Layout::updated)
             })
-            .map(Self::usable)
+            .map(|layout| layout.with_legacy_columns(&text).usable())
             .unwrap_or_default()
+    }
+
+    /// This arrangement with the Layers table's widths taken from `text`, a layout file saved by
+    /// 0.2.0, when the file has no table of its own: its six widths are carried over.
+    #[must_use]
+    fn with_legacy_columns(mut self, text: &str) -> Self {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
+            return self;
+        };
+        if value.get("layer_table").is_some() {
+            return self;
+        }
+        if let Some(widths) = value
+            .get("layer_columns")
+            .and_then(|widths| serde_json::from_value::<[f32; 6]>(widths.clone()).ok())
+        {
+            self.layer_table = columns::from_legacy_widths(widths);
+        }
+        self
     }
 
     /// This arrangement with any panel it lacks added, or the standard one if it holds one twice.
@@ -807,6 +826,31 @@ mod tests {
 
     fn window(width: f32, height: f32) -> Rect {
         Rect::from_min_size(Pos2::ZERO, vec2(width, height))
+    }
+
+    #[test]
+    fn a_0_2_0_file_keeps_its_six_layer_column_widths() {
+        let old = r#"{ "layer_columns": [150.0, 24.0, 28.0, 36.0, 80.0, 70.0] }"#;
+        let layout = Layout::default().with_legacy_columns(old);
+        assert_eq!(layout.layer_table.width(Column::Name), 150.0);
+        assert_eq!(layout.layer_table.width(Column::On), 24.0);
+        assert_eq!(layout.layer_table.width(Column::Lock), 28.0);
+        assert_eq!(layout.layer_table.width(Column::Colour), 36.0);
+        assert_eq!(layout.layer_table.width(Column::Linetype), 80.0);
+        assert_eq!(layout.layer_table.width(Column::PrintWidth), 70.0);
+    }
+
+    #[test]
+    fn a_file_with_its_own_layer_table_is_not_overwritten_by_old_widths() {
+        let mut own = Columns::default();
+        own.set_width(Column::Name, 200.0);
+        let text = serde_json::json!({
+            "layer_columns": [150.0, 24.0, 28.0, 36.0, 80.0, 70.0],
+            "layer_table": own,
+        })
+        .to_string();
+        let layout = Layout::default().with_legacy_columns(&text);
+        assert_eq!(layout.layer_table.width(Column::Name), 200.0);
     }
 
     #[test]
@@ -1420,7 +1464,10 @@ mod tests {
         let settings = layout.restored(Piece::Settings, screen);
         let below = screen.with_min_y(GAP + TOP_BAR_HEIGHT);
         let rect = rect_of(&settings.arrange(below).0, Piece::Settings);
-        assert!((rect.center().x - screen.center().x).abs() < 1.0, "{rect:?}");
+        assert!(
+            (rect.center().x - screen.center().x).abs() < 1.0,
+            "{rect:?}"
+        );
         let over = rect.min.y / (screen.height() - rect.height());
         assert!((over - 0.4).abs() < 0.01, "{rect:?}");
         // Tabs reorder, and the one showing stays showing.

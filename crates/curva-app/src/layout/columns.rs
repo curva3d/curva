@@ -120,6 +120,26 @@ impl Columns {
     }
 }
 
+/// The Layers table's columns from the six widths a layout file saved by 0.2.0 kept, which had no
+/// table of its own. Those widths were in the order the columns then stood: name, on, lock,
+/// colour, linetype, print width.
+#[must_use]
+pub fn from_legacy_widths(widths: [f32; 6]) -> Columns {
+    const ORDER: [Column; 6] = [
+        Column::Name,
+        Column::On,
+        Column::Lock,
+        Column::Colour,
+        Column::Linetype,
+        Column::PrintWidth,
+    ];
+    let mut columns = Columns::default();
+    for (column, width) in ORDER.into_iter().zip(widths) {
+        columns.set_width(column, width);
+    }
+    columns
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -593,6 +593,7 @@ impl Document {
 
     /// Works on the model, or on a layout's sheet. Not saved, and not part of undo.
     pub fn set_space(&mut self, space: Option<u64>) {
+        self.touch();
         let space = space.filter(|id| self.layout(*id).is_some());
         if space != self.space {
             self.space = space;

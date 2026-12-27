@@ -362,7 +362,7 @@ impl Curva {
             Chosen::Ask(asked) => self.workspaces.asked = Some(asked),
             Chosen::Reset => self.reset_workspace(),
             Chosen::HidePanels => self.toggle_panels(),
-            Chosen::Focus => self.ask_focus(true),
+            Chosen::Focus => self.ask_focus(!self.is_focused()),
         }
     }
 

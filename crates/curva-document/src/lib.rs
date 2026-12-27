@@ -26,6 +26,7 @@ mod identity;
 mod network;
 mod patch_record;
 mod record_surfaces;
+mod revision;
 mod undo_budget;
 mod undo_steps;
 mod used_by;
@@ -159,6 +160,8 @@ pub struct Document {
     /// How many objects the change path left alone, because they are hidden or locked, since the
     /// command began. The command runner reads and clears it.
     left_out: usize,
+    /// This model's revision: see [`Document::revision`].
+    revision: revision::Revision,
     /// The objects that could not be read when the file was opened, each named (kind, layer,
     /// id, and the reason). The first save asks before writing the model again.
     skipped_on_open: Vec<String>,
@@ -319,6 +322,12 @@ impl Document {
     #[must_use]
     pub fn state(&self) -> &State {
         &self.state
+    }
+
+    /// Marks the model as changed without recording an undo step, for a change made while a drag
+    /// is still open or a setting that is not undoable. Caches built on the revision are let go.
+    pub(crate) fn touch(&mut self) {
+        self.revision.bump();
     }
 
     /// Where the document was last saved or opened from.
@@ -503,6 +512,7 @@ impl Document {
     /// Makes everything undoable since `mark` a single undo step back to `before`, so that a
     /// group of commands can be undone as one. Does nothing if the model did not change.
     pub fn squash_undo(&mut self, mark: usize, before: State) {
+        self.revision.bump();
         let mark = mark.saturating_sub(self.undo_dropped);
         let (styles, selection, name) = match self.undo.get(mark) {
             Some(step) => (
@@ -525,6 +535,7 @@ impl Document {
 
     /// Sets how feet and inches are shown.
     pub fn set_length_display(&mut self, display: units::LengthDisplay) {
+        self.touch();
         self.state.length_display = display;
     }
 
@@ -599,12 +610,14 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
+        self.revision.bump();
         let styles = self.styles.clone();
         self.record_before(before, styles);
     }
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
     pub fn restore(&mut self, state: State) {
+        self.revision.bump();
         self.state = state;
         self.drop_missing_selection();
     }
@@ -616,6 +629,7 @@ impl Document {
 
     /// Steps back one change. Returns false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
+        self.revision.bump();
         let Some(Step {
             state,
             styles,
@@ -638,6 +652,7 @@ impl Document {
 
     /// Repeats one undone change. Returns false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
+        self.revision.bump();
         let Some(Step {
             state,
             styles,
