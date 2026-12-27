@@ -28,6 +28,29 @@ fn base_of(cx: &Context<'_>) -> Option<Point> {
 
 /// The direction given by a second point picked from the base, when `Direction` is on and the
 /// point is there: the unit vector from the base to it.
+/// The normal of a flat curve's plane, when the curve is flat and not a straight line.
+fn flat_normal(curve: &Curve) -> Option<Point> {
+    if !curve.is_planar(1e-6).ok()? {
+        return None;
+    }
+    let pts = curve.sample().ok()?;
+    let p0 = *pts.first()?;
+    let a = pts
+        .iter()
+        .map(|q| [q[0] - p0[0], q[1] - p0[1], q[2] - p0[2]])
+        .find(|v| v.iter().any(|c| c.abs() > 1e-9))?;
+    let n = pts
+        .iter()
+        .map(|q| cross(a, [q[0] - p0[0], q[1] - p0[1], q[2] - p0[2]]))
+        .max_by(|x, y| {
+            x.iter()
+                .map(|c| c * c)
+                .sum::<f64>()
+                .total_cmp(&y.iter().map(|c| c * c).sum::<f64>())
+        })?;
+    unit(n)
+}
+
 fn directed(cx: &Context<'_>, base: Point) -> Option<Point> {
     if !cx.toggle(DIRECTION) {
         return None;
@@ -125,6 +148,14 @@ impl Recipe for ExtrudeCrv {
             direction,
         };
         let curves = chosen(cx);
+        // A direction in the plane of a flat curve extrudes nothing: say so, not the kernel's code.
+        if curves.iter().any(|(_, curve)| {
+            flat_normal(curve).is_some_and(|n| {
+                (direction[0] * n[0] + direction[1] * n[1] + direction[2] * n[2]).abs() < 1e-9
+            })
+        }) {
+            return Err(Message::new("error.extrude_in_plane"));
+        }
         // As in Rhino, closed curves made solid are grouped: an outline and the curves inside
         // it become one solid with holes. Everything else is extruded on its own.
         let (closed, open): (Vec<_>, Vec<_>) = curves
@@ -258,7 +289,7 @@ mod tests {
     fn direction_sends_the_extrusion_along_the_picked_way() {
         let mut doc = Document::default();
         selected_square(&mut doc);
-        run(&mut doc, &["extrudecrv", "direction", "-1,0", "3"]);
+        run(&mut doc, &["extrudecrv", "direction", "-1,0,1", "3"]);
         let (low, high) = doc.state().objects[1]
             .shape
             .body()
@@ -266,9 +297,20 @@ mod tests {
             .bounds()
             .unwrap();
         assert!(
-            close(low[0], -3.0) && close(high[0], 10.0),
+            close(low[0], -3.0 / 2f64.sqrt()) && close(high[0], 10.0),
             "{low:?} {high:?}"
         );
+    }
+
+    /// A direction lying in the plane of a flat curve is refused with a message, and nothing is made.
+    #[test]
+    fn a_direction_in_the_curves_plane_is_refused_with_a_message() {
+        let mut doc = Document::default();
+        selected_square(&mut doc);
+        let processor = run(&mut doc, &["extrudecrv", "direction", "-1,0", "3"]);
+        let last = processor.log().last().cloned().unwrap_or_default();
+        assert!(last.contains("plane"), "{last}");
+        assert_eq!(doc.state().objects.len(), 1);
     }
 
     #[test]

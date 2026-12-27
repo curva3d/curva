@@ -79,16 +79,16 @@ impl Recipe for BooleanDifference {
             if changed {
                 cut += 1;
             }
-            // A solid no cutter touched stays where it is when its input is kept: no copy of it then.
-            // A solid cut away entirely is gone, as in Rhino.
-            if changed || delete_input {
+            // A solid no cutter touched is left exactly as it is: same object, no copy, whatever
+            // DeleteInput says. A solid cut away entirely is gone, as in Rhino.
+            if changed {
                 made.derived.extend(left.map(|body| Derived {
                     shape: Shape::Body(body),
                     from: id,
                     history: None,
                 }));
+                made.remove.push(id);
             }
-            made.remove.push(id);
         }
         let delete_cutters = delete_input && cx.toggle(DELETE_CUTTERS);
         if delete_cutters {
@@ -282,10 +282,25 @@ mod tests {
                 _ => None,
             })
             .collect();
-        // A (8, untouched, kept once), the cutter (16), and D cut to 4 (D' = 4 remains beside the cutter's
-        // cut-off part). Exactly one 8 mm³ cube: no coincident copy of A.
-        let eights = volumes.iter().filter(|v| (**v - 8.0).abs() < 1e-6).count();
-        assert_eq!(eights, 1, "{volumes:?}");
+        // A is untouched, so it stays the same object: its id is still there, and no other
+        // object sits at its position (no coincident copy). D is an input kept, so it stays too.
+        assert!(
+            doc.state().objects.iter().any(|o| o.id == a),
+            "A was replaced"
+        );
+        let at_a = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| match &o.shape {
+                curva_document::Shape::Body(b) => b
+                    .bounds()
+                    .map(|bb| bb.0 == [0.0, 0.0, 0.0])
+                    .unwrap_or(false),
+                _ => false,
+            })
+            .count();
+        assert_eq!(at_a, 1, "{volumes:?}");
     }
 
     #[test]

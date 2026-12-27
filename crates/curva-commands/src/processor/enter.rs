@@ -64,6 +64,7 @@ impl Processor {
             // A wall's second corner needs one more point, and says so; other steps give the general reason.
             let reason = match request.prompt.key {
                 "prompt.wall.next" => "error.wall.second_corner",
+                "prompt.curve.next" => "error.curve.needs_two",
                 _ => "error.needs_input",
             };
             self.say(&Message::new(reason));
