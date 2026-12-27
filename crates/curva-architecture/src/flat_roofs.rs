@@ -108,6 +108,31 @@ pub fn solids(
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_level_flat_roof_at_3000_mm_is_its_outline_area_times_its_thickness_on_the_level() {
+        // By hand, in millimetres. The outline is 6000 by 4000, so its area is 24 000 000 mm². The
+        // layers are 5 mm membrane, 160 mm insulation and 200 mm concrete: 365 mm in all. With no fall
+        // and no parapet the deck is a prism: 24 000 000 x 365 = 8 760 000 000 mm³. Its top is the
+        // reference face at the outline's level, 3000 mm, so it runs from 3000 - 365 = 2635 mm up to
+        // 3000 mm.
+        let outline: Vec<Point> = [[0.0, 0.0], [6000.0, 0.0], [6000.0, 4000.0], [0.0, 4000.0]]
+            .iter()
+            .map(|p| [p[0], p[1], 3000.0])
+            .collect();
+        let values = new_values(0.0, 270.0, false, 0.3, 0.2);
+        let bodies = solids(&outline, &[], &values, 1.0).expect("a flat roof");
+        let volume: f64 = bodies.iter().map(|b| b.volume().expect("a solid")).sum();
+        assert!((volume - 8.76e9).abs() < 1e-6 * 8.76e9, "{volume}");
+        let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+        for body in &bodies {
+            let (min, max) = body.bounds().expect("bounds");
+            low = low.min(min[2]);
+            high = high.max(max[2]);
+        }
+        assert!((low - 2635.0).abs() < 1e-3, "soffit at {low}");
+        assert!((high - 3000.0).abs() < 1e-3, "top at {high}");
+    }
+
     /// The test values of the object: a 6 by 4 m boundary, a 2 % fall towards -y, a parapet.
     fn roof_volume(unit: f64, scale: f64) -> f64 {
         let outline: Vec<Point> = [[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]]
