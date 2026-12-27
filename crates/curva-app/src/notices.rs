@@ -330,11 +330,13 @@ impl Curva {
         let buttons = [
             ui_kit::main_choice(say("ui.recovery.restore")),
             ui_kit::other_choice(say("ui.recovery.discard")),
+            // Last, so Escape and a click outside answer with it: the file is kept.
+            ui_kit::other_choice(say("ui.recovery.later")),
         ];
         let answer = ui_kit::dialog(ui.ctx(), "recovery", &say("ui.recovery"), &buttons, |ui| {
             ui.label(say("ui.recovery.question"));
         });
-        let (restore, discard) = (answer == Some(0), answer == Some(1));
+        let (restore, discard, later) = (answer == Some(0), answer == Some(1), answer == Some(2));
         if restore {
             self.startup.left_behind = None;
             match recovery::restore(&file) {
@@ -364,6 +366,10 @@ impl Curva {
         } else if discard {
             self.startup.left_behind = None;
             recovery::discard(&file);
+        } else if later {
+            self.startup.left_behind = None;
+            let line = self.text.render(&Message::new("done.recovery_kept"));
+            self.processor.note(line);
         }
     }
 }
