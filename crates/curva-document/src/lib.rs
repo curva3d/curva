@@ -1,7 +1,6 @@
 //! The model: objects, selection, undo and redo, and saving.
 
 use curva_kernel::{Body, Curve, Point, Similarity};
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
