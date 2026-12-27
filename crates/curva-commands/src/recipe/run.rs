@@ -468,6 +468,11 @@ impl<R: Recipe> RecipeCommand<R> {
                     });
                 }
                 Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
+                Edit::UserTextNew(pairs) => {
+                    for (key, value) in pairs {
+                        doc.set_user_text(&added, &key, &value);
+                    }
+                }
                 Edit::Group(ids) => {
                     doc.group(&ids);
                 }
