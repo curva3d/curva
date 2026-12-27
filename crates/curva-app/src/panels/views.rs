@@ -3,18 +3,10 @@
 //! change is one undo step.
 
 use crate::*;
-use curva_kernel::Curve;
 use eframe::egui;
 
 /// The frame a placed view gets, in sheet units, at the sheet's top left. The person can move or
 /// size it afterwards.
-const FRAME: [[f64; 3]; 4] = [
-    [20.0, 20.0, 0.0],
-    [120.0, 20.0, 0.0],
-    [120.0, 100.0, 0.0],
-    [20.0, 100.0, 0.0],
-];
-
 /// A view dragged by its handle, to a folder's header or to the "No folder" header.
 struct DraggedView(u64);
 
@@ -237,19 +229,14 @@ impl Curva {
         renamed
     }
 
-    /// Places a view on the open sheet in a new frame, as one undo step. If the view cannot be
-    /// placed, the frame is taken away again and the command line says so.
+    /// Places a view on the sheet in the first free space that holds it, at its own scale, as one undo step. The
+    /// model's size is not known yet, so its frame takes the default size. If there is no room, the command line says so.
     fn place_view(&mut self, view: u64, name: &str, sheet: u64) {
         let mut placed = false;
         self.undoable(|doc| {
-            let Ok(outline) = Curve::polyline(FRAME.to_vec(), true) else {
-                return;
-            };
-            let frame = doc.add(outline);
-            placed = doc.place_view_on_layout(view, sheet, frame).is_ok();
-            if !placed {
-                doc.remove(&[frame]);
-            }
+            placed = doc
+                .place_view_in_free_space(view, sheet, None, None)
+                .is_ok();
         });
         if placed {
             self.view_note("done.view_placed", vec![name.to_owned()]);
