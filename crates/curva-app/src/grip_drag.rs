@@ -118,8 +118,7 @@ pub(crate) fn value_label(
 
 /// Draws one grip and runs its drag. `slot` holds the drag in progress for the whole view, and
 /// `value` is the object's value for this grip when no drag runs. `clamp` keeps a dragged value
-/// within its limits, and `snap`, when given, takes the value from a snap point under the pointer,
-/// as long as nothing is typed. Returns the value a drag set when it ended with a change: the
+/// within its limits. Returns the value a drag set when it ended with a change: the
 /// caller commits it as one undo step.
 pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
     ui: &egui::Ui,
@@ -128,7 +127,6 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
     spot: &GripSpot<K>,
     value: f64,
     clamp: &dyn Fn(f64) -> f64,
-    snap: Option<&dyn Fn(egui::Pos2) -> Option<f64>>,
 ) -> Option<f64> {
     let square = egui::Rect::from_center_size(spot.drawn, egui::Vec2::splat(GRIP));
     let key = ui.scope_id().with((spot.name, spot.object, spot.key));
@@ -162,14 +160,6 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
             && let Some(mm) = dragged_mm(current.offset, spot.per_metre)
         {
             current.now = clamp(current.start + mm);
-        }
-        if current.typed.is_empty()
-            && let Some(snap) = snap
-            && !ui.input(|i| i.modifiers.alt)
-            && let Some(cursor) = ui.input(|i| i.pointer.interact_pos())
-            && let Some(mm) = snap(cursor)
-        {
-            current.now = mm;
         }
         let typed = typed_so_far(ui, &current.typed, spot.signed);
         if typed != current.typed {

@@ -2,8 +2,7 @@
 //!
 //! A column stands on its first point and reaches up to its second: its base and top grips set
 //! the heights, each kept at least `MIN_MM` from the other. A beam runs from its first point to its
-//! second, and each of its ends is free: the end follows the pointer on the beam's own level, with
-//! the scene's snapping, so it can reach another column. While it is dragged the length and the
+//! second, and each of its ends is free: the end follows the pointer on the beam's own level, so it can reach another column. While it is dragged the length and the
 //! angle in plan are shown. A typed number sets the length along the current direction. Shift keeps
 //! the beam's axis, so the end only slides along the beam. Release commits the member as one undo
 //! step, and Escape keeps it as it was.
@@ -271,14 +270,13 @@ impl Curva {
                 &spot,
                 value,
                 &clamp,
-                None,
             ) {
                 commit_member(&mut self.doc, id, &member.moved_height(end, now));
             }
         }
     }
 
-    /// One beam end, dragged freely: it follows the pointer on the beam's level, snapped, with the
+    /// One beam end, dragged freely: it follows the pointer on the beam's level, with the
     /// length and angle shown. Shift keeps the axis; a typed number sets the length.
     #[allow(clippy::too_many_arguments)]
     fn beam_end_drag(
@@ -477,5 +475,20 @@ mod tests {
     fn the_angle_is_measured_in_plan_from_the_x_axis() {
         assert!((plan_angle([0.0; 3], [1.0, 1.0, 0.0]) - 45.0).abs() < 1e-9);
         assert!((plan_angle([0.0; 3], [0.0, 2.0, 0.0]) - 90.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_member_shows_its_own_grips_and_no_generic_points() {
+        let mut doc = Document::default();
+        let column = doc.add_opo(
+            curva_document::opo::OpoObject::new(COLUMN_TYPE)
+                .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]),
+        );
+        assert_eq!(
+            doc.points_on(&[column]),
+            0,
+            "a member shows its own grips only"
+        );
+        assert!(doc.shown_grips().is_empty());
     }
 }
