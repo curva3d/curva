@@ -49,6 +49,10 @@ pub struct SavedView {
     /// Files from before the switch read as shown.
     #[serde(default = "shown_by_default")]
     pub shows_above: bool,
+    /// The level whose plan this view is, when it is a level's plan (the Floor plan button sets it).
+    /// `None` for an ordinary view, and for files from before it.
+    #[serde(default)]
+    pub level: Option<u64>,
 }
 
 /// The default for a view that does not say: its plan shows what lies above the cut.
@@ -196,9 +200,22 @@ mod tests {
         assert_eq!(back.lens, Some(28.0));
     }
 
+    /// A view saved before the level field has no level: it is an ordinary view, not a level's plan.
+    #[test]
+    fn a_view_from_before_the_level_field_is_no_level() {
+        let mut json = serde_json::to_value(view("Top", 1.0)).unwrap();
+        json.as_object_mut().unwrap().remove("level");
+        let back: SavedView = serde_json::from_value(json).unwrap();
+        assert_eq!(back.level, None);
+        let plan = SavedView { level: Some(7), ..view("Plan, 1", 1.0) };
+        let round: SavedView = serde_json::from_value(serde_json::to_value(&plan).unwrap()).unwrap();
+        assert_eq!(round.level, Some(7));
+    }
+
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
             shows_above: true,
+            level: None,
             name: name.to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -307,6 +324,7 @@ mod opened_tests {
     fn view(name: &str, kind: &str) -> SavedView {
         SavedView {
             shows_above: true,
+            level: None,
             name: name.to_owned(),
             kind: kind.to_owned(),
             target: [0.0; 3],

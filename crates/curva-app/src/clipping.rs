@@ -126,7 +126,8 @@ impl Curva {
     /// The planes cutting `view`, as the graphics card cuts with them, and the sections of the
     /// solids they cut.
     pub(crate) fn clipping_for(&mut self, view: ClipView, origin: Point) -> (Planes, Sections) {
-        let cuts = self.doc.planes_cutting(view);
+        let mut cuts = self.doc.planes_cutting(view);
+        cuts.extend(self.level_plan_cut(view));
         if cuts.is_empty() {
             return (Vec::new(), Sections::default());
         }
@@ -147,6 +148,35 @@ impl Curva {
         let made = sections_for(self.doc.state(), &cuts, origin);
         fills.by_planes.push((planes.clone(), made.clone()));
         (planes, made)
+    }
+
+    /// The horizontal plane a level's plan cuts at: only for a pane that shows a level's plan (its
+    /// `level` is set), so an ordinary Top view keeps everything it sees from above. Everything above
+    /// the cut is cut away, and its cut faces are filled as a clipping plane's are.
+    pub(crate) fn level_plan_cut(&self, view: ClipView) -> Option<PlaneCut> {
+        let ClipView::Viewport(pane) = view else {
+            return None;
+        };
+        let shown = self.panes.get(pane)?;
+        let level_id = shown.level?;
+        if shown.view != StandardView::Top || self.shows_sheet(pane) {
+            return None;
+        }
+        let state = self.doc.state();
+        let level = state.levels.get(level_id)?;
+        let style = self.pane_view_style(pane);
+        let cut = curva_viewport::plan_screen::pane_plan_cut(
+            Some(level),
+            style.drawings.cut.plan_height,
+            state.unit.millimetres(),
+        );
+        Some(PlaneCut {
+            // Not a clipping plane object: frame 0 takes the default section style, as cutting.rs does.
+            frame: 0,
+            origin: [0.0, 0.0, cut],
+            keep: [0.0, 0.0, -1.0],
+            section: curva_document::clipping::SectionFill::default(),
+        })
     }
 
     /// The view being worked in: the detail entered on a sheet, else the active viewport.

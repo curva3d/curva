@@ -36,6 +36,7 @@ mod tests {
     fn view(name: &str) -> SavedView {
         SavedView {
             shows_above: true,
+            level: None,
             name: name.to_owned(),
             kind: "Top".to_owned(),
             target: Point::default(),

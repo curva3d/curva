@@ -228,6 +228,7 @@ mod tests {
         assert_eq!(Camera::from_saved(&saved).lens_length(), 100.0);
         let older = curva_document::SavedView {
             shows_above: true,
+            level: None,
             lens: None,
             ..saved
         };
