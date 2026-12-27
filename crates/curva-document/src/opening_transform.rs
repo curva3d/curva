@@ -1,12 +1,23 @@
 //! Doors and windows after a transform (spec: a transformed opening stays in its wall). Move,
 //! Copy, Mirror, Rotate, Array, paste and the gumball all come through here. An opening takes
-//! the distance along its wall that its new place gives, and the side the transform gives it: a
-//! door mirrored with its wall stays hinged where it was for the person passing through. An
-//! opening whose new place is past either end of its wall stays as it was.
+//! the wall it now stands in: its own, or another one whose thickness it sits within. Along that
+//! wall it takes the distance its new centre gives, and the side the transform gives it: a door
+//! mirrored with its wall keeps the swing side of the room it had. An opening its new place does
+//! not put in any wall stays as it was, and the command line says how many did.
 
 use crate::opo::{Host, PATH, host_frame};
 use crate::{Document, Shape};
 use curva_kernel::Point;
+
+/// The type of a wall object, as the architecture crate names it.
+const WALL: &str = "IfcWall";
+
+/// The thickness a wall without layers is taken to have, in millimetres: a door dragged a little
+/// off a wall's centre line still finds that wall.
+const DEFAULT_THICKNESS_MM: f64 = 300.0;
+
+/// How far past a wall's face, in millimetres, an opening may sit and still be in that wall.
+const SLOP_MM: f64 = 1.0;
 
 /// An opening's place in plan before a transform: its origin and its two plan axes, as the host
 /// placed them.
@@ -15,6 +26,15 @@ pub(crate) struct Place {
     origin: Point,
     x: [f64; 2],
     y: [f64; 2],
+}
+
+/// Where a point sits along a wall: the distance along it, the wall's unit direction there, and
+/// how far the point is from the wall's centre line.
+#[derive(Clone, Copy, Debug)]
+struct Along {
+    distance: f64,
+    direction: [f64; 2],
+    off: f64,
 }
 
 impl Document {
@@ -48,9 +68,70 @@ impl Document {
         }
     }
 
-    /// Hosts each opening in `places` (ids of the openings as they are now) again, after the
-    /// transform `map` gives: on its wall, at the distance along it of its new origin, with the
-    /// flips that keep its plan axes. An opening whose origin is not along its wall is left as it is.
+    /// The walls of the document, by id.
+    fn walls(&self) -> Vec<u64> {
+        self.state
+            .objects
+            .iter()
+            .filter_map(|object| match &object.shape {
+                Shape::Opo(opo) if opo.opo_type == WALL && opo.host.is_none() => Some(object.id),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Half the thickness of wall `wall` in model units: its layers' sum, or a default for a wall
+    /// without layers.
+    fn half_thickness(&self, wall: u64) -> f64 {
+        let layers = self
+            .state
+            .object(wall)
+            .and_then(|object| match &object.shape {
+                Shape::Opo(opo) => opo.values.get("layers").and_then(|v| v.as_array()).cloned(),
+                _ => None,
+            });
+        let thickness_mm = match layers {
+            Some(layers) if !layers.is_empty() => {
+                layers
+                    .iter()
+                    .filter_map(|l| l["thickness"].as_f64())
+                    .sum::<f64>()
+                    * 1000.0
+            }
+            _ => DEFAULT_THICKNESS_MM,
+        };
+        thickness_mm / 2.0 / self.state.unit.millimetres()
+    }
+
+    /// The wall an opening at `origin` is in: its own wall when it is within that wall's thickness,
+    /// otherwise the nearest other wall it is within. `None` when no wall has it.
+    fn wall_for(&self, own: u64, origin: Point) -> Option<u64> {
+        let slop = SLOP_MM / self.state.unit.millimetres();
+        let within = |wall: u64| -> Option<Along> {
+            let along = along(&self.wall_path(wall)?, origin)?;
+            (along.off <= self.half_thickness(wall) + slop).then_some(along)
+        };
+        if within(own).is_some() {
+            return Some(own);
+        }
+        let mut best: Option<(f64, u64)> = None;
+        for wall in self.walls() {
+            if wall == own {
+                continue;
+            }
+            if let Some(along) = within(wall)
+                && best.is_none_or(|(off, _)| along.off < off)
+            {
+                best = Some((along.off, wall));
+            }
+        }
+        best.map(|(_, wall)| wall)
+    }
+
+    /// Hosts each opening in `places` again, after the transform `map` gives: on the wall it is
+    /// within (see [`Document::wall_for`]), at the distance along it of its new origin, with the
+    /// flips that keep its plan axes. Returns how many were left where they were, because no wall
+    /// has their new place.
     pub(crate) fn rehost_places(
         &mut self,
         places: &[(u64, Place)],
@@ -68,10 +149,6 @@ impl Document {
             else {
                 continue;
             };
-            let Some(path) = self.wall_path(host.wall) else {
-                stayed += 1;
-                continue;
-            };
             let origin = map(place.origin);
             let axis = |v: [f64; 2]| {
                 let p = map([
@@ -85,18 +162,22 @@ impl Document {
                 stayed += 1;
                 continue;
             };
-            let Some((distance, wall)) = along(&path, origin) else {
+            let Some(wall) = self.wall_for(host.wall, origin) else {
                 stayed += 1;
                 continue;
             };
-            let across = [-wall[1], wall[0]];
+            let Some(along) = self.wall_path(wall).and_then(|path| along(&path, origin)) else {
+                stayed += 1;
+                continue;
+            };
+            let across = [-along.direction[1], along.direction[0]];
             let flipped = |axis: [f64; 2], wall_axis: [f64; 2]| {
                 axis[0] * wall_axis[0] + axis[1] * wall_axis[1] < 0.0
             };
             let moved = Host {
-                wall: host.wall,
-                distance,
-                hinge_flipped: flipped(x, wall),
+                wall,
+                distance: along.distance,
+                hinge_flipped: flipped(x, along.direction),
                 swing_flipped: flipped(y, across),
                 at: host.at,
             };
@@ -118,11 +199,12 @@ fn unit(v: [f64; 2]) -> Option<[f64; 2]> {
     (n > f64::EPSILON).then(|| [v[0] / n, v[1] / n])
 }
 
-/// The distance along `path` of the point of it nearest `at` in plan, and the unit direction of
-/// the piece there. `None` when that nearest point is past either end of the path.
-fn along(path: &[Point], at: Point) -> Option<(f64, [f64; 2])> {
+/// Where `at` sits along `path` in plan: the nearest point of the path, its distance along the path,
+/// the unit direction of the piece there, and how far `at` is from that point. `None` when the
+/// nearest point is past either end of the path.
+fn along(path: &[Point], at: Point) -> Option<Along> {
     let mut walked = 0.0;
-    // (squared distance, distance along, its raw fraction along its piece, direction)
+    // (squared distance to the path, distance along it, raw fraction along its piece, direction)
     let mut best: Option<(f64, f64, f64, [f64; 2])> = None;
     for pair in path.windows(2) {
         let (a, b) = (pair[0], pair[1]);
@@ -141,8 +223,12 @@ fn along(path: &[Point], at: Point) -> Option<(f64, [f64; 2])> {
         }
         walked += len;
     }
-    let (_, distance, raw, direction) = best?;
-    (0.0..=1.0).contains(&raw).then_some((distance, direction))
+    let (dist2, distance, raw, direction) = best?;
+    (0.0..=1.0).contains(&raw).then_some(Along {
+        distance,
+        direction,
+        off: dist2.sqrt(),
+    })
 }
 
 #[cfg(test)]
@@ -155,7 +241,7 @@ mod tests {
     fn wall_and_door() -> (Document, u64, u64) {
         let mut doc = Document::default();
         let wall = doc.add_opo(
-            OpoObject::new("test-wall").with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+            OpoObject::new(WALL).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
         );
         let door = doc.add_opo(OpoObject::new("test-opening").hosted(Host::new(wall, 2000.0)));
         (doc, wall, door)
@@ -170,7 +256,8 @@ mod tests {
         let (mut doc, _, door) = wall_and_door();
         doc.translate(&[door], [1000.0, 0.0, 0.0]);
         assert_eq!(host_of(&doc, door).distance, 3000.0);
-        assert!(!host_of(&doc, door).hinge_flipped && !host_of(&doc, door).swing_flipped);
+        let host = host_of(&doc, door);
+        assert!(!host.hinge_flipped && !host.swing_flipped);
     }
 
     #[test]
@@ -212,5 +299,20 @@ mod tests {
         let (mut doc, _, door) = wall_and_door();
         doc.translate(&[door], [9000.0, 0.0, 0.0]);
         assert_eq!(host_of(&doc, door).distance, 2000.0);
+        assert_eq!(doc.openings_stayed(), 1, "the command line says it stayed");
+    }
+
+    #[test]
+    fn an_opening_moved_into_another_wall_within_its_thickness_is_hosted_by_it() {
+        let (mut doc, wall, door) = wall_and_door();
+        let other = doc.add_opo(
+            OpoObject::new(WALL).with_input(PATH, vec![[0.0, 1000.0, 0.0], [5000.0, 1000.0, 0.0]]),
+        );
+        doc.translate(&[door], [0.0, 1000.0, 0.0]);
+        let host = host_of(&doc, door);
+        assert_eq!(host.wall, other, "it moved onto the other wall");
+        assert_eq!(host.distance, 2000.0);
+        assert_eq!(doc.openings_stayed(), 0);
+        assert_ne!(host.wall, wall);
     }
 }
