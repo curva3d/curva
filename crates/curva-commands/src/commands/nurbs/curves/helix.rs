@@ -25,7 +25,14 @@ impl Recipe for Helix {
         if let Some(a) = point(cx, 0) {
             steps.push(StepDef::point("prompt.helix.end").from(a));
             if let Some(b) = point(cx, 1) {
-                steps.push(StepDef::number("prompt.helix.radius").from(b));
+                steps.push(
+                    StepDef::number(if cx.toggle("Diameter") {
+                        "prompt.helix.diameter"
+                    } else {
+                        "prompt.helix.radius"
+                    })
+                    .from(b),
+                );
             }
         }
         steps
