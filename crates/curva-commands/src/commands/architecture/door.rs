@@ -23,6 +23,7 @@ const WIDTH: &str = "Width";
 const HEIGHT: &str = "Height";
 const HINGE: &str = "Hinge";
 const OPENS: &str = "Opens";
+const INSERT: &str = "Insert";
 /// The shape of the head of the opening (the table's `top_shape`).
 const TOP: &str = "Top";
 /// The frame (the table's `frame_type`).
@@ -47,6 +48,7 @@ impl Recipe for Door {
         OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::name(HINGE, "Left"),
         OptionDef::name(OPENS, "In"),
+        OptionDef::name(INSERT, "Centre"),
         OptionDef::name(TOP, "Flat"),
         OptionDef::name(FRAME, "Wrap around"),
         OptionDef::name(GLAZING, "None"),
@@ -56,6 +58,7 @@ impl Recipe for Door {
         match option {
             HINGE => Some(vec!["Left".into(), "Right".into()]),
             OPENS => Some(vec!["In".into(), "Out".into()]),
+            INSERT => Some(vec!["Left".into(), "Centre".into(), "Right".into()]),
             TOP => library_inputs::choice_labels("top_shape"),
             FRAME => library_inputs::choice_labels("frame_type"),
             GLAZING => library_inputs::choice_labels("leaf_glazing"),
@@ -64,7 +67,7 @@ impl Recipe for Door {
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING];
+        let offered = &[WIDTH, HEIGHT, HINGE, INSERT, OPENS, TOP, FRAME, GLAZING];
         vec![StepDef::point_or_number("prompt.door.place").offering(offered)]
     }
 
@@ -151,8 +154,26 @@ fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
     Some(Host {
         hinge_flipped: cx.name(HINGE).eq_ignore_ascii_case("Right"),
         swing_flipped: swing_flipped(&pick, cx.name(OPENS).eq_ignore_ascii_case("In")),
-        ..Host::new(pick.wall, distance.clamp(margin, length - margin))
+        ..Host::new(
+            pick.wall,
+            (distance + insert_shift(cx.name(INSERT), size.width.unwrap_or(TYPE_SIZE[0]), unit))
+                .clamp(margin, length - margin),
+        )
     })
+}
+
+/// Where a click puts a door or window along its wall's path: `Centre`, the default, puts the
+/// click at its middle; `Left` and `Right` put it at that end, which is half its width away from
+/// the middle. `width` and `unit` are in millimetres and the model's units.
+pub(crate) fn insert_shift(insert: &str, width: f64, unit: f64) -> f64 {
+    let half = width / 2.0 / unit;
+    if insert.eq_ignore_ascii_case("Left") {
+        half
+    } else if insert.eq_ignore_ascii_case("Right") {
+        -half
+    } else {
+        0.0
+    }
 }
 
 /// A door not flipped opens to the left of its wall's path: opening in, towards the pointer, is
@@ -275,5 +296,23 @@ mod tests {
         // the door keeps is the version it was built with.
         assert_eq!(values.len(), 1, "{values:?}");
         assert_eq!(values[VERSION_KEY], CURRENT);
+    }
+}
+
+#[cfg(test)]
+mod insert_tests {
+    use super::insert_shift;
+
+    #[test]
+    fn the_centre_is_the_default_and_the_ends_are_half_a_width_away() {
+        assert_eq!(insert_shift("Centre", 900.0, 1.0), 0.0);
+        assert_eq!(insert_shift("Left", 900.0, 1.0), 450.0);
+        assert_eq!(insert_shift("Right", 900.0, 1.0), -450.0);
+        assert_eq!(insert_shift("Anything else", 900.0, 1.0), 0.0);
+    }
+
+    #[test]
+    fn the_shift_is_in_the_model_units_of_the_document() {
+        assert!((insert_shift("Left", 900.0, 1000.0) - 0.45).abs() < 1e-9);
     }
 }

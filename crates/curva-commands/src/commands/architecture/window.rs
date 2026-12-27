@@ -22,6 +22,7 @@ const HEIGHT: &str = "Height";
 const SILL: &str = "Sill";
 const PANELS: &str = "Panels";
 const OPENS: &str = "Opens";
+const INSERT: &str = "Insert";
 const HINGE: &str = "Hinge";
 const FLIP: &str = "Flip";
 /// The shape of the opening (the library's `outline_mode`).
@@ -46,6 +47,7 @@ impl Recipe for Window {
         OptionDef::distance(SILL, TYPE_SIZE[2], true),
         OptionDef::whole(PANELS, TYPE_PANELS, 1, 3),
         OptionDef::name(OPENS, "Side"),
+        OptionDef::name(INSERT, "Centre"),
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
         OptionDef::name(SHAPE, "Rectangle"),
@@ -55,6 +57,7 @@ impl Recipe for Window {
         let names: &[&str] = match option {
             OPENS => &["Fixed", "Side", "TiltTurn"],
             HINGE => &["Left", "Right"],
+            INSERT => &["Left", "Centre", "Right"],
             SHAPE => return library_inputs::choice_labels("outline_mode"),
             _ => return None,
         };
@@ -62,7 +65,9 @@ impl Recipe for Window {
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE];
+        let offered = &[
+            WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, INSERT, FLIP, SHAPE,
+        ];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
     }
 
@@ -157,7 +162,16 @@ fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
         hinge_flipped: cx.name(HINGE).eq_ignore_ascii_case("Right"),
         // Not flipped, a window faces the left of its wall's path.
         swing_flipped: (!pick.left) != cx.toggle(FLIP),
-        ..Host::new(pick.wall, distance.clamp(margin, length - margin))
+        ..Host::new(
+            pick.wall,
+            (distance
+                + super::door::insert_shift(
+                    cx.name(INSERT),
+                    size.width.unwrap_or(TYPE_SIZE[0]),
+                    unit,
+                ))
+            .clamp(margin, length - margin),
+        )
     })
 }
 
