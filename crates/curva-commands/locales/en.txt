@@ -2204,3 +2204,4 @@ error.parameter.value = The default does not fit the type.
 error.parameter.choices = A List needs choices that are not blank or repeated.
 error.parameter.class = Pick an architecture object, not plain geometry.
 error.parameter.exists = That class already has a parameter of that name.
+ui.custom.parameters = Custom parameters

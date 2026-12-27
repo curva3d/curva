@@ -153,6 +153,7 @@ impl Curva {
             }
             self.opo_setting(ui, id, opo, &parameter);
         }
+        self.custom_rows(ui, id, opo);
         if is_opening(&opo.opo_type) && opo.host.is_some() {
             let of = if opo.opo_type == WINDOW_TYPE {
                 "ui.opo.window_sides"
@@ -221,6 +222,53 @@ impl Curva {
             }
         }
         drawn
+    }
+
+    /// The custom parameters defined for this object's class, in a section after the settings. Each
+    /// shows its value in the model's unit. A text is taken when the field loses focus, and one that
+    /// does not fit the type is refused, so the value stays as it was.
+    fn custom_rows(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        let defs: Vec<curva_document::parameters::Parameter> = self
+            .doc
+            .custom_parameters_of(&opo.opo_type)
+            .into_iter()
+            .cloned()
+            .collect();
+        if defs.is_empty() {
+            return;
+        }
+        let metres_per_unit = self.doc.state().unit.millimetres() / 1000.0;
+        let title = self.text.render(&Message::new("ui.custom.parameters"));
+        ui_kit::section(ui, title);
+        for parameter in defs {
+            let shown = parameter.shown(&opo.values, metres_per_unit);
+            ui.horizontal(|ui| {
+                ui.label(parameter.name.as_str());
+                if matches!(parameter.kind, curva_document::parameters::ParamType::YesNo) {
+                    let mut on = shown.as_bool().unwrap_or(false);
+                    if ui_kit::toggle(ui, &mut on, "").changed() {
+                        let word = if on { "yes" } else { "no" };
+                        self.doc.edit_opo(id, |o| {
+                            let _ = parameter.set_in(&mut o.values, word, metres_per_unit);
+                        });
+                    }
+                } else {
+                    let mut text = match &shown {
+                        Value::String(s) => s.clone(),
+                        Value::Number(n) => n.to_string(),
+                        _ => String::new(),
+                    };
+                    let before = text.clone();
+                    let field = egui::TextEdit::singleline(&mut text).desired_width(120.0);
+                    let response = ui.add(field);
+                    if response.lost_focus() && text != before {
+                        self.doc.edit_opo(id, |o| {
+                            let _ = parameter.set_in(&mut o.values, &text, metres_per_unit);
+                        });
+                    }
+                }
+            });
+        }
     }
 
     /// The level a wall or slab is on, and whether a wall reaches the one above; nothing in a model
