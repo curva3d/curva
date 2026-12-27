@@ -49,6 +49,7 @@ impl Recipe for Window {
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
         OptionDef::name(SHAPE, "Rectangle"),
+        OptionDef::undo(),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -71,8 +72,11 @@ impl Recipe for Window {
         if matches!(values.last(), Some(Value::Empty)) {
             return steps;
         }
-        let offered = &[WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE];
-        steps.push(StepDef::point_or_number("prompt.window.place").offering(offered));
+        let mut offered = vec![WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, FLIP, SHAPE];
+        if !values.is_empty() {
+            offered.push("Undo");
+        }
+        steps.push(StepDef::point_or_number("prompt.window.place").offering(&offered));
         steps
     }
 

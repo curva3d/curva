@@ -50,6 +50,7 @@ impl Recipe for Door {
         OptionDef::name(TOP, "Flat"),
         OptionDef::name(FRAME, "Wrap around"),
         OptionDef::name(GLAZING, "None"),
+        OptionDef::undo(),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -73,8 +74,11 @@ impl Recipe for Door {
         if matches!(values.last(), Some(Value::Empty)) {
             return steps;
         }
-        let offered = &[WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING];
-        steps.push(StepDef::point_or_number("prompt.door.place").offering(offered));
+        let mut offered = vec![WIDTH, HEIGHT, HINGE, OPENS, TOP, FRAME, GLAZING];
+        if !values.is_empty() {
+            offered.push("Undo");
+        }
+        steps.push(StepDef::point_or_number("prompt.door.place").offering(&offered));
         steps
     }
 
@@ -336,5 +340,19 @@ mod repeat_tests {
             .get("nominal_width")
             .and_then(|v| v.as_f64());
         assert!(width.is_some_and(|w| (w - 1.2).abs() < 1e-9), "{width:?}");
+    }
+
+    #[test]
+    fn an_undo_after_a_door_removes_that_door() {
+        let mut doc = with_wall();
+        run(&mut doc, &["door", "2000,300", "", "2000,400", "undo", ""]);
+        let doors = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|o| o.host.is_some())
+            .count();
+        assert_eq!(doors, 1);
     }
 }
