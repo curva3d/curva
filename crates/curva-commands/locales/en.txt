@@ -10,6 +10,7 @@ prompt.line.bisect_end = End of angle to bisect
 prompt.line.curve = Select a curve
 prompt.line.extension_curve = Select a curve near the end to extend
 prompt.line.extension_end = End of line, or length
+error.macro_stopped = The macro stopped at step {0}.
 error.line_base = The base line needs two different points.
 error.line_sides = The two sides of the angle must not lie in one line.
 error.line_direction = The curve has no direction at that point, so no line can be made.

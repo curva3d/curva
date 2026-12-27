@@ -6,6 +6,12 @@ use super::{Answer, Document, Kind, Lock, Point, Processor};
 impl Processor {
     /// Handles a click at a model position. Ignored when the current step takes no position.
     pub fn click(&mut self, doc: &mut Document, at: Point) {
+        self.paused = false;
+        self.click_once(doc, at);
+        self.drain(doc);
+    }
+
+    fn click_once(&mut self, doc: &mut Document, at: Point) {
         if self.working.is_some() {
             return;
         }

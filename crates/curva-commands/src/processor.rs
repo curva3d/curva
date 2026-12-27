@@ -1,5 +1,7 @@
 //! Runs commands: turns typed text and clicks into answers, and makes each command one undo step.
 
+mod macros;
+
 use crate::commands::{CommandDef, autofilled, completions, resolve};
 use crate::{
     Answer, Command, Kind, Live, Lock, Message, Request, Step, Translations, ViewRequest, Working,
@@ -60,6 +62,10 @@ pub struct Processor {
     repairing: Vec<crate::repairing::Repairing>,
     /// How many times each command has been started this session, for offering the most used first.
     uses: std::collections::BTreeMap<&'static str, u32>,
+    /// Steps of macros still to run, each with its number in its macro; see `macros`.
+    queue: std::collections::VecDeque<(usize, crate::macro_text::Step)>,
+    /// Whether a macro waits for the person at a Pause.
+    paused: bool,
 }
 
 impl Default for Processor {
@@ -69,6 +75,8 @@ impl Default for Processor {
         curva_document::opo::set_builder(curva_architecture::builder::rebuild);
         Self {
             uses: std::collections::BTreeMap::new(),
+            queue: std::collections::VecDeque::new(),
+            paused: false,
             active: None,
             last: None,
             last_point: None,
@@ -432,6 +440,12 @@ impl Processor {
     /// command can read it with the answer (`Context::cursor`), so a typed amount goes on the
     /// side the pointer is on, as in Rhino. Typed distances and angles held apply to it.
     pub fn submit_at(&mut self, doc: &mut Document, typed: &str, cursor: Option<Point>) {
+        self.paused = false;
+        self.submit_once(doc, typed, cursor);
+        self.drain(doc);
+    }
+
+    fn submit_once(&mut self, doc: &mut Document, typed: &str, cursor: Option<Point>) {
         let cursor = cursor.map(|at| self.constrained(doc, at));
         if let Some(active) = self.active.as_mut() {
             active.command.note_cursor(cursor);
@@ -598,6 +612,8 @@ impl Processor {
 
     /// Stops the running command and discards what it changed.
     pub fn cancel(&mut self, doc: &mut Document) {
+        self.queue.clear();
+        self.paused = false;
         // Work on its own thread is asked to stop, and what it would have done is dropped.
         if let Some(working) = self.working.take() {
             working.job.stop();
