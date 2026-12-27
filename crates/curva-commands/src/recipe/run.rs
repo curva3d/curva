@@ -542,7 +542,13 @@ impl<R: Recipe> RecipeCommand<R> {
         if let (Some((how, first, second)), [result]) = (made.live, added.as_slice()) {
             doc.make_live(*result, how, first, second);
         }
-        for edit in made.edits {
+        Self::apply_edits(doc, &added, &changed, made.edits);
+        added
+    }
+
+    /// Applies the edits a recipe made, to the objects just added and to the ones it changed.
+    fn apply_edits(doc: &mut Document, added: &[u64], changed: &[u64], edits: Vec<Edit>) {
+        for edit in edits {
             match edit {
                 Edit::Lock(ids) => {
                     doc.lock(&ids);
@@ -557,9 +563,9 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
                 Edit::LayerNew(path) => {
                     let layer = doc.layer_at_path(&path);
-                    doc.move_to_layer(&added, layer);
+                    doc.move_to_layer(added, layer);
                 }
-                Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
+                Edit::UserTextNew(key, value) => doc.set_user_text(added, &key, &value),
                 Edit::RenameParameter(class, old, new) => {
                     let _ = doc.rename_custom_parameter(&class, &old, &new);
                 }
@@ -570,7 +576,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     // Refused names are caught by the command before it is made.
                     let _ = doc.define_custom_parameter(&def.class, def.parameter);
                 }
-                Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
+                Edit::GroupNew(counts) => group_runs(doc, added, &counts),
                 Edit::Group(ids) => {
                     doc.group(&ids);
                 }
@@ -591,7 +597,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     doc.select(&copies);
                 }
                 Edit::Select(ids) => doc.select(&ids),
-                Edit::SelectPieces => doc.select(&[changed.as_slice(), &added].concat()),
+                Edit::SelectPieces => doc.select(&[changed, added].concat()),
                 Edit::Show(ids) => {
                     doc.show(&ids);
                 }
@@ -606,7 +612,6 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
             }
         }
-        added
     }
 
     /// Answers taken before the step's own: a number that sets an option, a pick that missed, and a word at a choice step.
