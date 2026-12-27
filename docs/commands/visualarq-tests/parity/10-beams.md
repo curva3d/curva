@@ -15,9 +15,9 @@ Curva Lite has toolbars and a menu since commit f07e087. Buttons and entries exi
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| Command to draw beams | **done** | — | `Beam`. `ABeamLiesUnderItsLineAndCanSlope` |
+| Command to draw beams | **done** | **done**: architecture/mod.rs Beam; test two_clicks_make_a_beam_between_them | `Beam`. `ABeamLiesUnderItsLineAndCanSlope` |
 | Button Beam on the Objects toolbar, left click | **done** | **missing**: no beam key in icons/architecture.rs; no Beam in menus.rs or top_bar.rs | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| The same button, right click: Beam Styles | **done** | — | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
+| The same button, right click: Beam Styles | **done** | **interface**: right-click menu is a design question; no beam styles | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
 | Toolbar Beams of its own: Beam, Beam Styles, Beam from Curves | **done** | **missing**: no beam toolbar group | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Menu Beam: Beam, from curves, Beam Styles | **done** | **missing**: no beam entries in menus.rs | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Command for beam styles | **done** | **missing**: no BeamStyles command | `BeamStyles`. `AnImpossibleSizeOfABeamStyleIsRefusedWithAMessage` |
@@ -56,7 +56,7 @@ Steps in VisualARQ:
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
 | The button Beam from Curves | **done** | **missing**: no beam icon; no toolbar or menu entry | `ToolbarTests.AButtonMakesItsObjectFromWhatIsPicked` |
-| The option `FromCurves` | **done** | — | With its own button. Several curves can be picked at once. `LinesAndPolylinesGiveBeamsAndTheRestIsSkippedWithOneMessage` |
+| The option `FromCurves` | **done** | **differs**: BeamFromCurves is a separate command (architecture/mod.rs:40) | With its own button. Several curves can be picked at once. `LinesAndPolylinesGiveBeamsAndTheRestIsSkippedWithOneMessage` |
 | A line gives one beam | **done** | **done**: beam_curves.rs beam_segments; test each_line_and_polyline_piece | The same test |
 | A polyline gives one beam for each straight piece | **done** | **done**: beam_curves.rs beam_segments; same test | The same test |
 | An arc or a free curve gives one curved beam | **waits on OPO** | OPO | Ours skips it with a message. OPO issue 65. `docs/behaviour/34` |
@@ -76,13 +76,13 @@ draw the beam as in way 1 or 2. The profile keeps the size it was drawn at.
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| A style made by Grasshopper, along the line of the beam. Only these beams have parts | **missing** | — | Not in description |
+| A style made by Grasshopper, along the line of the beam. Only these beams have parts | **missing** | **missing**: no Grasshopper code found | Not in description |
 
 ## Command-line options and starting values
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| FromCurves | **done** | — | With its own button. |
+| FromCurves | **done** | **differs**: BeamFromCurves is a separate command, not an option of Beam | With its own button. |
 | Start style | **unsure** | styles | Ours: Concrete 250 x 500 mm. Also there: IPE 270, Glulam 140 x 400 mm. VisualARQ: to try in VisualARQ |
 | Start alignment | **differs** | main (Justification) | Ours: top centre. VisualARQ 3.2, as tried: centre |
 | Start offset, roll, mirrored | **unsure** | main (Elevation, Rotation, Mirror) | Ours: 0, 0, No. VisualARQ 3.2, as tried: roll 0, mirrored off. Offset: to try in VisualARQ |
@@ -184,7 +184,7 @@ draw the beam as in way 1 or 2. The profile keeps the size it was drawn at.
 | Open its style: button or menu, then pick the object | **done** | **missing**: no member style; Styles is view styles only | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
 | Open its style: Alt, Shift or Ctrl with a double-click | **done** | **missing**: no member style | `PropertiesTests.Styled` |
 | Open its style: long right-click, Beam > Style Properties | **missing** | **interface**: right-click menu is a design question | Not in description |
-| Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **missing** | — | Not in description |
+| Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **missing** | **interface**: right-click menu and More button are a design question | Not in description |
 | Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done** | **missing**: no select-by-kind for members (order.rs has SelAll, SelName, SelLayer only) | `docs/behaviour/24` describes `SelBeams`. `SelectionTests`; skipping hidden and locked ones is not tested |
 | Split at points, or with curves that cross it | **done** | **missing**: edit/split.rs handles curves and surfaces only | `SplitObjects` at a point. `EditToolKindsTests.ABeamIsSplitAtAPointAndTwoBeamsMeetInAFillet`; a curve that crosses it is not tested for beams |
 | Fillet two beams; with radius, join, trim | **differs** | unsure | `FilletObjects` with radius 0 is tested: the ends meet. Other radii are not tested for beams. `EditToolKindsTests.ABeamIsSplitAtAPointAndTwoBeamsMeetInAFillet` |
@@ -206,7 +206,7 @@ draw the beam as in way 1 or 2. The profile keeps the size it was drawn at.
 
 | VisualARQ | Status | Curva | Curva Lite |
 |---|---| --- |---|
-| In plan a beam above the cut is one dash-dot line on its line, at the alignment place | **done** | — | `ABeamAboveTheCutIsADashDotLine`, `a_plan_shows_the_beams_above_its_cut` |
+| In plan a beam above the cut is one dash-dot line on its line, at the alignment place | **done** | **differs**: plan gives hull outline lines (members.rs:221-250), not one dash-dot line on the axis | `ABeamAboveTheCutIsADashDotLine`, `a_plan_shows_the_beams_above_its_cut` |
 | That line can be clicked to select the beam | **done** | **unsure**: no test | `ABeamAboveTheCutCanBeClicked` |
 | A beam that the cut goes through | **unsure** | **unsure**: members.rs:218-220 comment; behaviour not tested | Ours shows filled. The help does not say: to try in VisualARQ |
 | In plan drawings | **done** | **done**: members.rs beam_plan; test a_straight_beam_above_the_cut_gives_its_outline_in_plan | `APlanDrawingShowsAColumnInAWallAndABeamAbove` |

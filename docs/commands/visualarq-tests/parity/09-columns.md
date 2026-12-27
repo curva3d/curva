@@ -237,7 +237,7 @@ the old profile.
 | Open its style: button or menu, then pick the object | **done** | **missing**: no member style command | `StyleProperties`. `PropertiesTests.AScriptHearsWhatIsSelectedAndItsStyle` |
 | Open its style: Alt, Shift or Ctrl with a double-click | **done** | **missing**: no member style command | `PropertiesTests.Styled` |
 | Open its style: long right-click, Column > Style Properties | **missing** | **interface**: no member context menu; right-click design question | Not in description |
-| Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **missing** | — | Not in description |
+| Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **missing** | **interface**: right-click menu and More button are a design question | Not in description |
 | Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done** | **missing**: no SelColumns (select/sel_kinds.rs has geometry kinds only) | `SelColumns`. `SelectionTests.SelColumnsSelectsOnlyColumns`; skipping hidden and locked ones is not tested |
 | Move, rotate, copy, mirror, undo as any Rhino object | **done** | **unsure**: move_path (opo_properties.rs); generic OPO transforms not read | `MovingColumnsAndBeams`, `RotatingColumnsAndBeams`, `MirroringColumnsAndBeams`, `moving_turning_and_mirroring_keep_the_shape` |
 | Add, subtract and extract solids | **done** | **unsure**: not read | `SolidKindsTests.AColumnTakesAndGivesBackSolids` |
