@@ -263,7 +263,7 @@ impl Curva {
                         _ => String::new(),
                     };
                     let before = text.clone();
-                    let field = egui::TextEdit::singleline(&mut text).desired_width(120.0);
+                    let field = egui::TextEdit::singleline(&mut text).desired_width(ui_kit::PARAMETER_BOX);
                     let response = ui.add(field);
                     if response.lost_focus() && text != before {
                         self.doc.edit_opo(id, |o| {

@@ -264,6 +264,8 @@ pub(crate) const NAME_BOX: f32 = 120.0;
 pub(crate) const LONG_BOX: f32 = 140.0;
 /// Text edited in place in the model.
 pub(crate) const TEXT_BOX: f32 = 260.0;
+/// A parameter's value, typed in Properties.
+pub(crate) const PARAMETER_BOX: f32 = 120.0;
 
 // Inside single panels.
 

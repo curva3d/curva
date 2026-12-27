@@ -22,6 +22,25 @@ pub(super) fn documentation(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in((12.0, 12.0), (12.0, 15.0), pen.stroke());
             pen.line_in((16.0, 12.0), (16.0, 15.0), pen.stroke());
         }
+        "addparameter" => {
+            // A bracket with a plus: a value added to the list.
+            pen.line((4.0, 4.0), (4.0, 20.0));
+            pen.line((4.0, 20.0), (20.0, 20.0));
+            pen.line((12.0, 8.0), (12.0, 16.0));
+            pen.line((8.0, 12.0), (16.0, 12.0));
+        }
+        "renameparameter" => {
+            // A tag with a pencil stroke beside it: the name changes, the value stays.
+            pen.path(&[(4.0, 4.0), (14.0, 4.0), (20.0, 12.0), (14.0, 20.0), (4.0, 20.0)], true);
+            pen.line((8.0, 12.0), (14.0, 12.0));
+        }
+        "deleteparameter" => {
+            // A bracket with a cross: a value taken out of the list.
+            pen.line((4.0, 4.0), (4.0, 20.0));
+            pen.line((4.0, 20.0), (20.0, 20.0));
+            pen.line((10.0, 9.0), (16.0, 15.0));
+            pen.line((16.0, 9.0), (10.0, 15.0));
+        }
         _ => return false,
     }
     true
