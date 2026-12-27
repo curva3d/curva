@@ -82,12 +82,7 @@ impl Recipe for Opening {
             return Ok(Made::default());
         }
         let host = aligned(host, &cx.name(HORIZONTAL), cx.number(WIDTH));
-        let base = cx
-            .doc
-            .opo_object(host.wall)
-            .and_then(|wall| wall.values.get("base_offset"))
-            .and_then(|value| value.as_f64())
-            .map_or(0.0, |metres| metres * 1000.0);
+        let base = base_mm(cx, host.wall);
         let stored = kinds::stored_sill(cx.number(SILL) * unit, base)
             .map_err(|_| Message::new("error.opening.sill_below_base"))?;
         let mut opening = OpoObject::new(OPENING_NICHE).hosted(host);
@@ -120,6 +115,27 @@ fn aligned(host: Host, alignment: &str, width: f64) -> Host {
     }
 }
 
+/// The points of the picked curve `id` without its repeated end, or the reason it cannot make an
+/// opening, as a skip line.
+fn ring_of(cx: &Context<'_>, id: u64) -> Result<Vec<Point>, String> {
+    let curve = cx
+        .doc
+        .state()
+        .objects
+        .iter()
+        .find(|o| o.id == id)
+        .and_then(|o| o.shape.curve())
+        .ok_or_else(|| format!("{id}: not a curve"))?;
+    let ring = match (curve.control_points(), curve.is_closed()) {
+        (Ok(points), Ok(true)) => without_repeat(points),
+        _ => return Err(format!("{id}: open or not a polyline")),
+    };
+    if ring.len() < 3 {
+        return Err(format!("{id}: fewer than three points"));
+    }
+    Ok(ring)
+}
+
 /// The holes made from the picked closed curves, one run's worth.
 fn curve_holes(cx: &Context<'_>) -> Result<Made, Message> {
     // The slabs changed so far in this run, each with the holes it now has.
@@ -129,28 +145,13 @@ fn curve_holes(cx: &Context<'_>) -> Result<Made, Message> {
     let mut made = 0usize;
     let mut skipped: Vec<String> = Vec::new();
     for &id in objects(cx, 0) {
-        let Some(curve) = cx
-            .doc
-            .state()
-            .objects
-            .iter()
-            .find(|o| o.id == id)
-            .and_then(|o| o.shape.curve())
-        else {
-            skipped.push(format!("{id}: not a curve"));
-            continue;
-        };
-        let ring = match (curve.control_points(), curve.is_closed()) {
-            (Ok(points), Ok(true)) => without_repeat(points),
-            _ => {
-                skipped.push(format!("{id}: open or not a polyline"));
+        let ring = match ring_of(cx, id) {
+            Ok(ring) => ring,
+            Err(reason) => {
+                skipped.push(reason);
                 continue;
             }
         };
-        if ring.len() < 3 {
-            skipped.push(format!("{id}: fewer than three points"));
-            continue;
-        }
         // An upright curve on a wall is a niche in it, at its own place and size.
         match wall_niche(cx, &ring, unit) {
             Ok(Some(niche)) => {
@@ -212,9 +213,18 @@ fn curve_holes(cx: &Context<'_>) -> Result<Made, Message> {
     })
 }
 
+/// The wall's base offset above its path, in millimetres (the wall stores it in metres).
+pub(super) fn base_mm(cx: &Context<'_>, wall: u64) -> f64 {
+    cx.doc
+        .opo_object(wall)
+        .and_then(|wall| wall.values.get("base_offset"))
+        .and_then(|value| value.as_f64())
+        .map_or(0.0, |metres| metres * 1000.0)
+}
+
 /// The niche an upright closed curve makes in the wall it stands on, at its own place and size.
 /// `None` when it is not upright or no wall is near it, so a slab may take it; an `Err` gives the
-/// reason when it sits below that wall's floor.
+/// reason when it sits below that wall's base.
 fn wall_niche(
     cx: &Context<'_>,
     ring: &[Point],
@@ -235,13 +245,8 @@ fn wall_niche(
         return Ok(None);
     };
     let sill = (outline.low - outline.floor) * unit;
-    let base = cx
-        .doc
-        .opo_object(host.wall)
-        .and_then(|wall| wall.values.get("base_offset"))
-        .and_then(|value| value.as_f64())
-        .map_or(0.0, |metres| metres * 1000.0);
-    let stored = kinds::stored_sill(sill, base).map_err(|_| "below its wall's floor")?;
+    let stored =
+        kinds::stored_sill(sill, base_mm(cx, host.wall)).map_err(|_| "below its wall's base")?;
     let mut niche = OpoObject::new(OPENING_NICHE).hosted(host);
     niche.values = kinds::niche_values(width, height, stored);
     Ok(Some(niche))
@@ -602,7 +607,8 @@ mod from_curves_table_tests {
     fn from_curves_makes_one_undo_step_for_each_command() {
         for case in CASES {
             let mut doc = wall_doc(false);
-            let curve = upright(&mut doc, 1000.0, 2000.0, 900.0, 2100.0);
+            // On the ground: a door must stand on its wall's floor, a window or niche may stand higher.
+            let curve = upright(&mut doc, 1000.0, 2000.0, 0.0, 2100.0);
             let before = doc.state().objects.len();
             from_curves(&mut doc, case.command, curve);
             assert!(
@@ -647,7 +653,7 @@ mod from_curves_table_tests {
     fn from_curves_in_a_metre_model_makes_one_for_each_command() {
         for case in CASES {
             let mut doc = wall_doc(true);
-            let curve = upright(&mut doc, 1.0, 2.0, 0.9, 2.1);
+            let curve = upright(&mut doc, 1.0, 2.0, 0.0, 2.1);
             let before = doc.state().objects.len();
             from_curves(&mut doc, case.command, curve);
             assert_eq!(

@@ -6,7 +6,7 @@
 //!
 //! The window belongs to its wall, as a door does.
 
-use super::opening::aligned_distance;
+use super::opening::{aligned_distance, base_mm};
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
@@ -242,9 +242,10 @@ pub(super) fn host_at(
 }
 
 /// `FromCurves`: a window of each closed upright curve picked, at its place along the nearest wall.
-/// Its width and height are the curve's, and its sill is its lowest point above the wall's floor, as
-/// a window's sill is above its wall's base. A curve that cannot be a window is left out and the
-/// message says why. A curve that is neither a rectangle nor round is made as a rectangle around it.
+/// Its width and height are the curve's, and its sill is its lowest point above the wall's base (its
+/// floor plus the wall's base offset), as a window's sill is. A curve that cannot be a window is left
+/// out and the message says why. A curve that is neither a rectangle nor round is made as a rectangle
+/// around it.
 fn from_curves(cx: &Context<'_>) -> Result<Made, Message> {
     if cx.previewing {
         return Ok(Made::default());
@@ -317,11 +318,6 @@ fn from_curve(
     unit: f64,
 ) -> Result<(OpoObject, Host, DoorSize, bool), &'static str> {
     let outline = super::door::curve_outline(cx, points, unit)?;
-    // Its sill, above the wall's floor, in millimetres; a curve below the floor is no window.
-    let sill = outline.low - outline.floor;
-    if sill < -1e-9 {
-        return Err("below its wall's floor");
-    }
     let shape = if outline.round && !outline.rectangle {
         "round"
     } else {
@@ -330,12 +326,15 @@ fn from_curve(
     let mut size = size(cx);
     size.width = Some(outline.width * unit);
     size.height = Some(outline.height * unit);
-    if let Kind::Window(window) = &mut size.kind {
-        window.sill = Some(sill * unit);
-    }
     size.choices =
         library_inputs::picked_values(WINDOW_TYPE, &[("outline_mode", shape.to_owned())]);
     let host = host_at(cx, outline.at, None, &size).ok_or("no wall near it")?;
+    // Its sill is above the wall's base, as a window's typed sill is: the floor plus the base offset.
+    let sill = kinds::stored_sill((outline.low - outline.floor) * unit, base_mm(cx, host.wall))
+        .map_err(|_| "below its wall's base")?;
+    if let Kind::Window(window) = &mut size.kind {
+        window.sill = Some(sill);
+    }
     let mut window = OpoObject::new(WINDOW_TYPE).hosted(host);
     window.values = size.values();
     Ok((window, host, size, !outline.rectangle && !outline.round))

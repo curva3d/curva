@@ -251,7 +251,7 @@ fn from_curves(cx: &Context<'_>) -> Result<Made, Message> {
         )
     };
     let rectangles = if as_rectangles > 0 {
-        format!(" {as_rectangles} curves made as rectangles: not a rectangle.")
+        format!(" {as_rectangles} curves made as rectangles: neither a rectangle nor round.")
     } else {
         String::new()
     };
@@ -365,27 +365,7 @@ pub(super) fn curve_outline(
     if wall_length <= 1e-9 || (ux * wy - uy * wx).abs() / wall_length > 0.1736 {
         return Err("not along its wall");
     }
-    // Rectangle or round, by where the curve's points lie in its own plane.
-    let project = |p: &Point| ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy, p[2]);
-    let tolerance = 0.01 * width.max(height);
-    let rectangle = points.iter().all(|p| {
-        let (u, z) = project(p);
-        [
-            u.abs(),
-            (u - width).abs(),
-            (z - low[2]).abs(),
-            (z - high[2]).abs(),
-        ]
-        .into_iter()
-        .fold(f64::INFINITY, f64::min)
-            <= tolerance
-    });
-    let round = points.iter().all(|p| {
-        let (u, z) = project(p);
-        let x = (u - width / 2.0) / (width / 2.0);
-        let y = (z - (low[2] + high[2]) / 2.0) / (height / 2.0);
-        (x * x + y * y - 1.0).abs() <= 0.05
-    });
+    let (rectangle, round) = outline_shape(points, a, (ux, uy), (width, height), (low[2], high[2]));
     Ok(Outline {
         width,
         height,
@@ -395,6 +375,41 @@ pub(super) fn curve_outline(
         rectangle,
         round,
     })
+}
+
+/// Whether the curve's points lie on its bounding rectangle, and whether they lie on the ellipse
+/// inside it, in the curve's own plane. `a` is the end of its width, `dir` the unit direction of the
+/// width, `size` its width and height, and `heights` its lowest and highest points.
+fn outline_shape(
+    points: &[Point],
+    a: Point,
+    dir: (f64, f64),
+    size: (f64, f64),
+    heights: (f64, f64),
+) -> (bool, bool) {
+    let (width, height) = size;
+    let (low, high) = heights;
+    let project = |p: &Point| ((p[0] - a[0]) * dir.0 + (p[1] - a[1]) * dir.1, p[2]);
+    let tolerance = 0.01 * width.max(height);
+    let rectangle = points.iter().all(|p| {
+        let (u, z) = project(p);
+        [
+            u.abs(),
+            (u - width).abs(),
+            (z - low).abs(),
+            (z - high).abs(),
+        ]
+        .into_iter()
+        .fold(f64::INFINITY, f64::min)
+            <= tolerance
+    });
+    let round = points.iter().all(|p| {
+        let (u, z) = project(p);
+        let x = (u - width / 2.0) / (width / 2.0);
+        let y = (z - (low + high) / 2.0) / (height / 2.0);
+        (x * x + y * y - 1.0).abs() <= 0.05
+    });
+    (rectangle, round)
 }
 
 /// Where the answer, or the pointer, puts the door: the wall nearest, how far along it, and
