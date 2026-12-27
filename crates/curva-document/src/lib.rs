@@ -845,6 +845,9 @@ impl Document {
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
         // Views saved before ids were kept get theirs now, so details can refer to them.
         doc.give_missing_view_ids();
+        // Files from before views were kept: each detail's own camera becomes a view (spec
+        // layouts-and-views-panels.md §4), so nothing is lost.
+        doc.views_for_details_on_open();
         doc.refresh_opo();
         // A result whose inputs changed after its last remake (or was saved out of date) is remade here.
         doc.refresh_live();
