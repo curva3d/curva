@@ -75,7 +75,7 @@ pub fn placement(doc: &Document, ids: &[u64]) -> Placement {
             _ => None,
         })
         .collect();
-    let level = opos.and_then(|opos| shared(opos.into_iter().map(|opo| opo.level.clone())));
+    let level = opos.and_then(|opos| shared(opos.into_iter().map(|opo| opo.level)));
     Placement { layer, level }
 }
 
