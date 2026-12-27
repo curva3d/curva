@@ -18,6 +18,8 @@ use curva_document::shape_store::{ShapeKeeper, Viewpoint};
 use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::hidden::{DrawnLine, Options, View, hidden_lines};
 use curva_kernel::{Body, Curve, Point};
+mod kinds;
+use kinds::{above_group, kind_looks};
 
 /// An object and its layer, which the lines it prints come from.
 type Source<'a> = (&'a Object, Option<&'a Layer>);
@@ -423,6 +425,8 @@ struct PlanLook<'a> {
 /// the screen and the PDF can take them from the same style. `None` keeps the paper weights.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CutStyle {
+    /// What lies above the cut draws: hidden, dashed or solid.
+    pub above: curva_document::style::Above,
     /// The cut lines' width, in millimetres on the page.
     pub width: f64,
     /// The cut lines' colour, as the screen draws it.
@@ -436,6 +440,7 @@ impl CutStyle {
     pub fn of_view(style: &curva_document::style::ViewStyle) -> Self {
         let [red, green, blue] = style.drawings.cut.colour.0;
         Self {
+            above: style.drawings.above,
             width: f64::from(style.drawings.cut.width),
             colour: [f32::from(red), f32::from(green), f32::from(blue)].map(|part| part / 255.0),
         }
@@ -504,28 +509,6 @@ fn placed_plans_kept(
     )
 }
 
-/// The marks of one object's placed plan, each with the object as its source.
-/// The looks of a plan's lines below the cut (half a cut's width) and above it (dashed).
-fn kind_looks(style: &Style, cut_width: f64, layer_width: f64) -> (Style, Style) {
-    let below = Style {
-        colour: style.colour,
-        width: cut_width * BELOW_WIDTH,
-        dashes: style.dashes.clone(),
-    };
-    let above = Style {
-        colour: style.colour,
-        width: layer_width,
-        dashes: ABOVE_DASHES.to_vec(),
-    };
-    (below, above)
-}
-
-/// The share of a cut's width a line seen below the cut prints at.
-const BELOW_WIDTH: f64 = 0.5;
-
-/// The dashes of a line above the cut, in millimetres on the page: a dash, then a gap.
-const ABOVE_DASHES: [f64; 2] = [2.0, 1.0];
-
 fn plan_marks_of(
     look: &PlanLook<'_>,
     object: &Object,
@@ -561,13 +544,17 @@ fn plan_marks_of(
         },
     };
     // A line seen below the cut is thinner than a cut; one above it is dashed (`LineKind`).
-    let (below_look, above_look) = kind_looks(style, cut_look.width, layer_look.width);
-    for (curves, line_look) in [
+    let (below_look, _) = kind_looks(style, cut_look.width, layer_look.width);
+    let above_group = above_group(plan.above_choice, look.cut_style, style, &layer_look);
+    let mut groups: Vec<(&Vec<Curve>, &Style)> = vec![
         (&plan.lines, &layer_look),
         (&plan.cut_outlines, &cut_look),
         (&plan.below, &below_look),
-        (&plan.above, &above_look),
-    ] {
+    ];
+    if let Some(look_above) = &above_group {
+        groups.push((&plan.above, look_above));
+    }
+    for (curves, line_look) in groups {
         for line in curves {
             for piece in clipped_curve(line, look.cuts, None) {
                 // A curve a cut has trimmed is sampled, as it was before; only a whole one keeps its arc.
