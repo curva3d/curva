@@ -194,6 +194,28 @@ mod tests {
         assert_eq!(shown_in(Unit::Metres, -0.25), "-0.250");
     }
 
+    /// A level whose style sets no decimals shows the places it always showed: none in
+    /// millimetres, three in metres, and the style's linear resolution in feet.
+    #[test]
+    fn a_level_whose_style_sets_no_decimals_keeps_the_old_places() {
+        let plain = standard(false);
+        assert_eq!(plain.linear_resolution, None);
+        assert_eq!(level_places(Unit::Millimetres, &plain), 0);
+        assert_eq!(level_places(Unit::Metres, &plain), 3);
+        assert_eq!(level_places(Unit::Feet, &plain), plain.linear_resolution());
+    }
+
+    /// A mark style that sets four decimals shows four in millimetres.
+    #[test]
+    fn a_mark_style_with_four_decimals_shows_four_in_millimetres() {
+        let mut style = standard(false);
+        style.linear_resolution = Some(4);
+        assert_eq!(
+            level_text(3000.0, level_places(Unit::Millimetres, &style)),
+            "+3000.0000"
+        );
+    }
+
     fn standard(imperial: bool) -> AnnotationStyle {
         standard_styles(imperial).remove(1)
     }
