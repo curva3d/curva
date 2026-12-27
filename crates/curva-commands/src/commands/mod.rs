@@ -541,6 +541,7 @@ mod tests {
         "SelDot",
         "SelClippingPlane",
         "SelBlockInstance",
+        "SelRailings",
         "SelShortCrv",
         "SelSmall",
         "SelPlanarCrv",

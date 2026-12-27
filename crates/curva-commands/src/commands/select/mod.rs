@@ -29,6 +29,7 @@ pub(crate) mod sel_open_crv;
 pub(crate) mod sel_polyline;
 pub(crate) mod sel_prev;
 pub(crate) mod sel_pt;
+pub(crate) mod sel_railings;
 pub(crate) mod sel_sizes;
 pub(crate) mod sel_window;
 pub(crate) mod show;
@@ -54,6 +55,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         sel_body::SelPolysrf
     ),
     listed!("SelClosedSrf", [], false, false, sel_body::SelClosedSrf),
+    listed!("SelRailings", [], false, false, sel_railings::SelRailings),
     listed!("SelOpenSrf", [], false, false, sel_body::SelOpenSrf),
     listed!("SelPt", [], false, false, sel_pt::SelPt),
     listed!("SelName", [], false, false, sel_name::SelName),

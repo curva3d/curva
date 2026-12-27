@@ -112,46 +112,6 @@ impl Recipe for Railing {
         }
     }
 
-    /// The points of the railing being drawn: those since the last Enter.
-    fn current_run(values: &[Value]) -> Vec<Point> {
-        let mut run: Vec<Point> = values
-            .iter()
-            .rev()
-            .take_while(|v| **v != Value::Empty)
-            .filter_map(|v| match v {
-                Value::Point(p) => Some(*p),
-                _ => None,
-            })
-            .collect();
-        run.reverse();
-        run
-    }
-
-    /// Each railing's points, split at the Enter that closed it; a railing with fewer than two is left out.
-    /// Each railing's path, split at the Enter that closed it, with that Enter's index.
-    fn runs_of(values: &[Value]) -> Vec<(Vec<Point>, Option<usize>)> {
-        let mut runs: Vec<(Vec<Point>, Option<usize>)> = vec![(Vec::new(), None)];
-        for (index, value) in values.iter().enumerate() {
-            match value {
-                Value::Empty => {
-                    if let Some(run) = runs.last_mut() {
-                        run.1 = Some(index);
-                    }
-                    runs.push((Vec::new(), None));
-                }
-                Value::Point(p) => {
-                    if let Some(run) = runs.last_mut() {
-                        run.0.push(*p);
-                    }
-                }
-                _ => {}
-            }
-        }
-        runs.into_iter()
-            .filter(|(path, _)| path.len() >= 2)
-            .collect()
-    }
-
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut settings = SETTINGS.to_vec();
         settings.push(BALUSTER_SPACING);
@@ -317,6 +277,46 @@ fn settings(cx: &Context<'_>) -> RailingSettings {
         rail_stop_start: typed(RAIL_STOP_START),
         rail_stop_end: typed(RAIL_STOP_END),
     }
+}
+
+/// The points of the railing being drawn: those since the last Enter.
+fn current_run(values: &[Value]) -> Vec<Point> {
+    let mut run: Vec<Point> = values
+        .iter()
+        .rev()
+        .take_while(|v| **v != Value::Empty)
+        .filter_map(|v| match v {
+            Value::Point(p) => Some(*p),
+            _ => None,
+        })
+        .collect();
+    run.reverse();
+    run
+}
+
+/// Each railing's points, split at the Enter that closed it; a railing with fewer than two is left out.
+/// Each railing's path, split at the Enter that closed it, with that Enter's index.
+fn runs_of(values: &[Value]) -> Vec<(Vec<Point>, Option<usize>)> {
+    let mut runs: Vec<(Vec<Point>, Option<usize>)> = vec![(Vec::new(), None)];
+    for (index, value) in values.iter().enumerate() {
+        match value {
+            Value::Empty => {
+                if let Some(run) = runs.last_mut() {
+                    run.1 = Some(index);
+                }
+                runs.push((Vec::new(), None));
+            }
+            Value::Point(p) => {
+                if let Some(run) = runs.last_mut() {
+                    run.0.push(*p);
+                }
+            }
+            _ => {}
+        }
+    }
+    runs.into_iter()
+        .filter(|(path, _)| path.len() >= 2)
+        .collect()
 }
 
 #[cfg(test)]
