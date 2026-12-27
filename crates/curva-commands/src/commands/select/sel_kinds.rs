@@ -19,6 +19,7 @@
 use super::support::{adding, clipping_frames, selectable_where};
 use crate::Message;
 use crate::recipe::{Context, Made, Recipe, StepDef};
+use curva_architecture::roofs::ROOF_TYPE;
 use curva_document::annotation::Annotation;
 use curva_document::{Object, Shape};
 use curva_kernel::{Body, Curve};
@@ -46,10 +47,11 @@ enum Kind {
     OpenMesh,
     ClosedMesh,
     SubD,
+    Roof,
 }
 
 /// Each command's name and the kind it takes, in the order of the aliases below.
-const KINDS: [(&str, Kind); 19] = [
+const KINDS: [(&str, Kind); 20] = [
     ("SelClosedPolysrf", Kind::ClosedPolysrf),
     ("SelOpenPolysrf", Kind::OpenPolysrf),
     ("SelTrimmedSrf", Kind::TrimmedSrf),
@@ -69,6 +71,7 @@ const KINDS: [(&str, Kind); 19] = [
     ("SelOpenMesh", Kind::OpenMesh),
     ("SelClosedMesh", Kind::ClosedMesh),
     ("SelSubD", Kind::SubD),
+    ("SelRoofs", Kind::Roof),
 ];
 
 /// How flat Rhino 8's SelPlanarSrf wants a surface, whatever the model's tolerance: openNURBS's
@@ -135,6 +138,7 @@ impl Kind {
             Self::OpenMesh => matches!(&object.shape, Shape::Mesh(mesh) if !mesh.is_closed()),
             Self::ClosedMesh => matches!(&object.shape, Shape::Mesh(mesh) if mesh.is_closed()),
             Self::SubD => matches!(object.shape, Shape::SubD(_)),
+            Self::Roof => opo_is(object, ROOF_TYPE),
         }
     }
 }
@@ -197,6 +201,8 @@ pub type SelOpenMesh = SelKindOf<16>;
 pub type SelClosedMesh = SelKindOf<17>;
 /// `SelSubD`.
 pub type SelSubD = SelKindOf<18>;
+/// `SelRoofs`.
+pub type SelRoofs = SelKindOf<19>;
 
 #[cfg(test)]
 mod tests {
@@ -600,5 +606,34 @@ mod tests {
         doc.select(&[plain]);
         run(&mut doc, &["SelObjectsWithHistory"]);
         assert_eq!(doc.selection(), [plain, mirrored]);
+    }
+}
+
+/// Whether an object is an OPO of this type.
+fn opo_is(object: &Object, opo_type: &str) -> bool {
+    matches!(&object.shape, Shape::Opo(o) if o.opo_type == opo_type)
+}
+
+#[cfg(test)]
+mod roof_kind_tests {
+    use crate::commands::run;
+    use curva_architecture::roofs::ROOF_TYPE;
+    use curva_architecture::slabs::BOUNDARY;
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+
+    #[test]
+    fn select_roofs_takes_every_roof_and_no_other_object() {
+        let mut doc = Document::default();
+        run(&mut doc, &["beam", "0,0", "3000,0"]);
+        let square = vec![
+            [0.0, 0.0, 0.0],
+            [3000.0, 0.0, 0.0],
+            [3000.0, 3000.0, 0.0],
+            [0.0, 3000.0, 0.0],
+        ];
+        let roof = doc.add_opo(OpoObject::new(ROOF_TYPE).with_input(BOUNDARY, square));
+        run(&mut doc, &["SelRoofs"]);
+        assert_eq!(doc.selection(), [roof]);
     }
 }

@@ -479,3 +479,4 @@ about.RoofExplode = Split a roof into its roof slabs
 about.RoofSubtract = Take a boundary out of a roof
 about.RoofAdd = Add a boundary to a roof
 about.RoofEdge = Change how the edge of a roof is cut
+about.SelRoofs = Select every roof
