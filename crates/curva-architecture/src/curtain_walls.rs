@@ -225,6 +225,9 @@ fn evaluate_path(
     }
     let mut inputs = Map::new();
     inputs.insert("surface".to_owned(), surface);
+    // The bays the user changed (glass, solid or nothing) are the stick's `overrides` slot, which
+    // the engine reads as edits of its cells.
+    inputs.insert("overrides".to_owned(), bay_overrides(values, points));
     stick
         .evaluate(library, values, &inputs, None)
         .map_err(failed)
@@ -338,6 +341,173 @@ fn frame_span(
     }
     Ok((lo, hi))
 }
+
+/// The bay classes of a curtain wall: one `{"bay", "storey", "class"}` for each cell the user has
+/// changed. `bay` counts from the start of the run (0 is the first), `storey` from the bottom (0 is
+/// the bottom). `class` is `vision` (glass), `spandrel` (solid) or `empty` (nothing).
+pub const BAY_CLASSES: &str = "bay_classes";
+
+/// The three panel choices, as the command line and Properties word them, and the class each gives.
+pub const PANEL_CHOICES: [(&str, &str); 3] = [
+    ("Glass", "vision"),
+    ("Solid", "spandrel"),
+    ("Nothing", "empty"),
+];
+
+/// One changed cell of a curtain wall.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BayClass {
+    /// The bay, counted from the start of the run.
+    pub bay: u32,
+    /// The storey, counted from the bottom.
+    pub storey: u32,
+    /// `vision`, `spandrel` or `empty`.
+    pub class: String,
+}
+
+/// The classes the user has set, read back from a curtain wall's values.
+#[must_use]
+pub fn bay_classes(values: &Map<String, Value>) -> Vec<BayClass> {
+    values
+        .get(BAY_CLASSES)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            Some(BayClass {
+                bay: u32::try_from(entry.get("bay")?.as_u64()?).ok()?,
+                storey: u32::try_from(entry.get("storey")?.as_u64()?).ok()?,
+                class: entry.get("class")?.as_str()?.to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// Sets the classes of some cells in a curtain wall's values: a cell already set is replaced, the
+/// others are kept. Each cell appears once, in bay then storey order.
+pub fn set_bay_classes(values: &mut Map<String, Value>, changes: &[BayClass]) {
+    let mut all = bay_classes(values);
+    for change in changes {
+        all.retain(|c| (c.bay, c.storey) != (change.bay, change.storey));
+        all.push(change.clone());
+    }
+    all.sort_by_key(|c| (c.bay, c.storey));
+    let entries: Vec<Value> = all
+        .into_iter()
+        .map(|c| json!({"bay": c.bay, "storey": c.storey, "class": c.class}))
+        .collect();
+    values.insert(BAY_CLASSES.to_owned(), Value::Array(entries));
+}
+
+/// The changed cells as the engine's `overrides`: each edit names its cell by the engine's id,
+/// `c{bay}.{storey}`, and gives its class.
+#[must_use]
+pub fn bay_overrides(values: &Map<String, Value>, points: &[Point]) -> Value {
+    // Every choice stays stored. Only those the count still reaches go to the engine: a count
+    // that is smaller than before keeps its choices on the wall for when it is raised again.
+    let (bays, storeys) = bay_counts(values, points);
+    Value::Array(
+        bay_classes(values)
+            .into_iter()
+            .filter(|c| bays.is_none_or(|n| c.bay < n) && storeys.is_none_or(|n| c.storey < n))
+            .map(|c| json!({"cell": format!("c{}.{}", c.bay, c.storey), "cls": c.class}))
+            .collect(),
+    )
+}
+
+/// The bays and storeys of a curtain wall as its settings divide it, when the settings say so
+/// exactly: a straight wall of one run, the bays in count mode or in size mode from the start, and
+/// the storeys in count mode or in size mode from the bottom. Anything else (module, a size from
+/// the middle or the end, a polyline) is not known from the settings, and `None` is returned for
+/// that part. The engine keeps its own grid to itself, so this is worked out here.
+#[must_use]
+pub fn bay_counts(values: &Map<String, Value>, points: &[Point]) -> (Option<u32>, Option<u32>) {
+    if points.len() != 2 {
+        return (None, None);
+    }
+    let bays = match values.get("columns_mode").and_then(Value::as_str) {
+        Some("count") => values
+            .get("columns_count")
+            .and_then(Value::as_u64)
+            .map(|n| n as u32),
+        _ => None,
+    };
+    let storeys = match values.get("rows_mode").and_then(Value::as_str) {
+        Some("count") => values
+            .get("rows_count")
+            .and_then(Value::as_u64)
+            .map(|n| n as u32),
+        _ => None,
+    };
+    (bays, storeys)
+}
+
+/// The bay and storey a point on the wall falls in, from the settings `bay_counts` can read.
+/// The bay counts along the run from its start; the storey counts up from the bottom of the wall.
+///
+/// # Errors
+///
+/// When the settings do not say where the bays or storeys are, or the point is off the run.
+pub fn cell_at(
+    values: &Map<String, Value>,
+    points: &[Point],
+    unit: f64,
+    at: Point,
+) -> Result<(u32, u32), String> {
+    if points.len() != 2 {
+        return Err("a bay can be picked only on a straight wall".to_owned());
+    }
+    let (p0, p1) = (points[0], points[1]);
+    let len = distance([p0[0], p0[1], 0.0], [p1[0], p1[1], 0.0]);
+    let along = ((at[0] - p0[0]) * (p1[0] - p0[0]) + (at[1] - p0[1]) * (p1[1] - p0[1])) / len;
+    if along < -1.0 || along > len + 1.0 {
+        return Err("the point is off the wall".to_owned());
+    }
+    let bay = match values.get("columns_mode").and_then(Value::as_str) {
+        Some("count") => {
+            let n = values
+                .get("columns_count")
+                .and_then(Value::as_u64)
+                .ok_or("the bay count is missing")? as u32;
+            ((along / len * f64::from(n)).floor() as i64).clamp(0, i64::from(n) - 1) as u32
+        }
+        Some("size") if values.get("columns_anchor").and_then(Value::as_str) == Some("start") => {
+            let size_model = values
+                .get("column_size")
+                .and_then(Value::as_f64)
+                .ok_or("the bay size is missing")?
+                * MM
+                / unit;
+            (along.max(0.0) / size_model).floor() as u32
+        }
+        _ => return Err("the bays of this wall are not known from its settings".to_owned()),
+    };
+    let height_mm = values
+        .get(HEIGHT)
+        .and_then(Value::as_f64)
+        .unwrap_or(DEFAULT_HEIGHT);
+    let rise_mm = (at[2] - p0[2]) * unit;
+    let storey = match values.get("rows_mode").and_then(Value::as_str) {
+        Some("count") => {
+            let n = values
+                .get("rows_count")
+                .and_then(Value::as_u64)
+                .ok_or("the storey count is missing")? as f64;
+            ((rise_mm / (height_mm / n)).floor() as i64).clamp(0, n as i64 - 1) as u32
+        }
+        Some("size") if values.get("rows_anchor").and_then(Value::as_str) == Some("start") => {
+            let row_mm = values
+                .get("row_size")
+                .and_then(Value::as_f64)
+                .ok_or("the storey size is missing")?
+                * MM;
+            (rise_mm.max(0.0) / row_mm).floor() as u32
+        }
+        _ => return Err("the storeys of this wall are not known from its settings".to_owned()),
+    };
+    Ok((bay, storey))
+}
+
 
 /// Where a size grid of bays or rows starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

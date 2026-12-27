@@ -603,6 +603,8 @@ mod tests {
         "Slab",
         // Needs two corners before there is a wall, tested in its own file.
         "CurtainWall",
+        // Needs a curtain wall to pick a bay of.
+        "CurtainPanel",
         // Needs a wall to place the window in.
         "Window",
         "SelChain",
@@ -1297,7 +1299,8 @@ mod tests {
                 "ClippingPlane",
                 "CPlane",
                 "Curve",
-                "CurtainWall"
+                "CurtainWall",
+                "CurtainPanel"
             ]
         );
         assert_eq!(

@@ -4,6 +4,7 @@
 
 use crate::panels::setting_units::MeasureField;
 use crate::*;
+use curva_architecture::curtain_walls::{self, BayClass, CURTAIN_TYPE, PANEL_CHOICES};
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group};
 use curva_architecture::library_versions::{self, VERSION_KEY};
@@ -13,7 +14,7 @@ use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::Measure;
 use curva_document::levels::Levels;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{OpoObject, PATH};
 use serde_json::Value;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -327,9 +328,72 @@ impl Curva {
             ui_kit::field_group(ui, &say);
             self.door_sides(ui, &chosen);
         }
+        if shapes && chosen.all(|o| o.opo_type == CURTAIN_TYPE) && ids.len() == 1 {
+            let say = self.text.render(&Message::new("ui.opo.curtain_panels"));
+            ui_kit::field_group(ui, &say);
+            if let Some(opo) = self.doc.opo_object(ids[0]).cloned() {
+                self.curtain_panel(ui, ids[0], &opo);
+            }
+        }
         if shapes {
             let say = self.text.render(&Message::new("ui.properties.appearance"));
             ui_kit::field_group(ui, &say);
+        }
+    }
+
+    /// A curtain wall's panels: the bay and storey to set, and the panel it gets (glass, solid or
+    /// nothing). These are the choices of the CurtainPanel command, stored the same way, and a
+    /// change is one undo step, as every change in this panel is.
+    fn curtain_panel(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        let points = opo.inputs.get(PATH).cloned().unwrap_or_default();
+        let (bays, storeys) = curtain_walls::bay_counts(&opo.values, &points);
+        let bay_key = ui.make_persistent_id(("curtain-bay", id));
+        let storey_key = ui.make_persistent_id(("curtain-storey", id));
+        let mut bay: u32 = ui.data(|d| d.get_temp(bay_key)).unwrap_or(0);
+        let mut storey: u32 = ui.data(|d| d.get_temp(storey_key)).unwrap_or(0);
+        let bay_max = bays.map_or(u32::MAX, |n| n.saturating_sub(1));
+        let storey_max = storeys.map_or(u32::MAX, |n| n.saturating_sub(1));
+        let bay_say = self.text.render(&Message::new("ui.opo.panel_bay"));
+        let storey_say = self.text.render(&Message::new("ui.opo.panel_storey"));
+        let choice_say = self.text.render(&Message::new("ui.opo.panel_choice"));
+        ui.horizontal(|ui| {
+            ui.label(bay_say);
+            ui.add(egui::DragValue::new(&mut bay).range(0..=bay_max));
+        });
+        ui.horizontal(|ui| {
+            ui.label(storey_say);
+            ui.add(egui::DragValue::new(&mut storey).range(0..=storey_max));
+        });
+        ui.data_mut(|d| {
+            d.insert_temp(bay_key, bay);
+            d.insert_temp(storey_key, storey);
+        });
+        let current = curtain_walls::bay_classes(&opo.values)
+            .into_iter()
+            .find(|c| c.bay == bay && c.storey == storey)
+            .map_or_else(|| "vision".to_owned(), |c| c.class);
+        let mut chosen = current.clone();
+        ui.horizontal(|ui| {
+            ui.label(choice_say);
+            let shown = PANEL_CHOICES
+                .iter()
+                .find(|(_, class)| *class == chosen)
+                .map_or("", |(name, _)| *name);
+            ui_kit::dropdown(ui, ("curtain-panel", id), shown, |ui| {
+                for (name, class) in PANEL_CHOICES {
+                    ui_kit::pick(ui, &mut chosen, class.to_owned(), name);
+                }
+            });
+        });
+        if chosen != current {
+            let change = BayClass {
+                bay,
+                storey,
+                class: chosen,
+            };
+            self.doc.edit_opo(id, |o| {
+                curtain_walls::set_bay_classes(&mut o.values, &[change]);
+            });
         }
     }
 
