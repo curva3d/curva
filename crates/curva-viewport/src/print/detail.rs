@@ -95,6 +95,7 @@ pub(super) fn detail_marks(
         None => edge_marks(state, &cut, placing, colour_mode, marks),
     }
     let placing = Placing {
+        denominator: placing.denominator,
         project: placing.project,
         frame: placing.frame,
         cuts: &cuts,
@@ -545,7 +546,6 @@ fn placed_plans_kept(
     )
 }
 
-/// The marks of one object's placed plan, each with the object as its source.
 fn plan_marks_of(
     look: &PlanLook<'_>,
     object: &Object,
@@ -663,6 +663,7 @@ pub fn plan_page(
     let objects: Vec<&Object> = shown.iter().map(|(object, _)| *object).collect();
     let cuts: &[PlaneCut] = &[];
     let placing = Placing {
+        denominator: Some(denominator),
         project,
         frame,
         cuts,

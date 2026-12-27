@@ -237,6 +237,18 @@ pub(crate) fn dropdown_sized<R>(
         .show_ui(ui, add)
 }
 
+/// A dropdown with its name beside it.
+pub(crate) fn labelled_dropdown<R>(
+    ui: &mut egui::Ui,
+    label: impl Into<egui::WidgetText>,
+    selected: impl Into<egui::WidgetText>,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<Option<R>> {
+    egui::ComboBox::from_label(label)
+        .selected_text(selected)
+        .show_ui(ui, add)
+}
+
 /// One item in a dropdown's or a menu's list, lit when it is the one chosen.
 pub(crate) fn choice(
     ui: &mut egui::Ui,
@@ -260,18 +272,6 @@ pub(crate) fn pick<T: PartialEq>(
         response.mark_changed();
     }
     response
-}
-
-/// A dropdown with its name beside it.
-pub(crate) fn labelled_dropdown<R>(
-    ui: &mut egui::Ui,
-    label: impl Into<egui::WidgetText>,
-    selected: impl Into<egui::WidgetText>,
-    add: impl FnOnce(&mut egui::Ui) -> R,
-) -> egui::InnerResponse<Option<R>> {
-    egui::ComboBox::from_label(label)
-        .selected_text(selected)
-        .show_ui(ui, add)
 }
 
 /// A control that opens something, filling the row: a quiet `prefix`, the `name` it shows, and

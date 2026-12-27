@@ -1,6 +1,9 @@
 //! The In plan row of Properties: how an object shows in a plan (by style, hidden, projection or overhead).
 
 use super::*;
+use curva_architecture::doors::is_opening;
+use curva_architecture::kinds::is_offered;
+use curva_document::Shape;
 use serde_json::Value;
 
 pub(super) const PLAN_KEY: &str = "plan_visibility";
@@ -34,6 +37,71 @@ pub(super) fn plan_label(choice: &str) -> &'static str {
         "projection" => "ui.properties.plan.projection",
         "overhead" => "ui.properties.plan.overhead",
         _ => "ui.properties.plan.style",
+    }
+}
+
+impl Curva {
+    /// In plan: how the selected architecture objects show in plan, by their style, hidden, or
+    /// projected or overhead. A mixed selection shows Varies, and a choice applies to all of them in
+    /// one undo step. Only the choices that change something for every selected object are offered.
+    pub(super) fn plan_property(&mut self, ui: &mut egui::Ui, selection: &[u64]) {
+        let found: Vec<(u64, String, Option<String>)> = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .filter(|object| selection.contains(&object.id))
+            .filter_map(|object| match &object.shape {
+                Shape::Opo(opo) if is_offered(&opo.opo_type) => Some((
+                    object.id,
+                    opo.opo_type.clone(),
+                    opo.values
+                        .get(PLAN_KEY)
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                )),
+                _ => None,
+            })
+            .collect();
+        if found.is_empty() {
+            return;
+        }
+        let kinds: Vec<&str> = found.iter().map(|(_, kind, _)| kind.as_str()).collect();
+        let choices = plan_choices(&kinds);
+        let keys: Vec<&str> = found
+            .iter()
+            .map(|(_, _, value)| value.as_deref().unwrap_or(PLAN_STYLE))
+            .collect();
+        let shared = keys
+            .first()
+            .copied()
+            .filter(|first| keys.iter().all(|key| key == first));
+        let shown = shared.map_or_else(
+            || self.text.render(&Message::new("ui.properties.varies")),
+            |key| self.text.render(&Message::new(plan_label(key))),
+        );
+        let mut chosen = None;
+        ui_kit::labelled_dropdown(
+            ui,
+            self.text.render(&Message::new("ui.properties.plan")),
+            shown,
+            |ui| {
+                for choice in &choices {
+                    let label = self.text.render(&Message::new(plan_label(choice)));
+                    if ui_kit::choice(ui, shared == Some(*choice), &label).clicked() {
+                        chosen = Some(*choice);
+                    }
+                }
+            },
+        );
+        if let Some(choice) = chosen {
+            let ids: Vec<u64> = found.iter().map(|(id, _, _)| *id).collect();
+            self.undoable(|doc| {
+                for id in &ids {
+                    doc.edit_opo(*id, |object| set_plan(&mut object.values, choice));
+                }
+            });
+        }
     }
 }
 
