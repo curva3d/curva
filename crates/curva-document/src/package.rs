@@ -31,3 +31,20 @@ fn zip_error(error: zip::result::ZipError) -> io::Error {
         other => io::Error::other(other.to_string()),
     }
 }
+
+#[cfg(all(test, unix))]
+mod full_disk_tests {
+    use super::*;
+
+    /// A disk with no room refuses the write, and the error comes back rather than being lost, so
+    /// a save never replaces the user's file with a short copy. `/dev/full` is a device that
+    /// refuses every write as a full disk does.
+    #[test]
+    fn a_full_disk_refuses_the_write_and_says_so() {
+        let result = write(Path::new("/dev/full"), b"{\"model\":true}");
+        assert!(
+            result.is_err(),
+            "the full disk is an error, not a silent short write"
+        );
+    }
+}
