@@ -220,7 +220,26 @@ impl Export {
         let path = path.to_path_buf();
         if let Some(export) = doc.formats().of(&path).and_then(|f| f.export) {
             let chosen = self.chosen.as_deref();
-            return done(export(doc, chosen, &path, &path.display().to_string()));
+            if !self.selected {
+                return done(export(doc, chosen, &path, &path.display().to_string()));
+            }
+            // A selection writes only its visible objects: nothing visible means no file at all.
+            let (shown, hidden) = selection_counts(doc, chosen.unwrap_or(&[]));
+            if shown == 0 {
+                return Step::Failed(Message::new("error.export_nothing"));
+            }
+            let written = export(doc, chosen, &path, &path.display().to_string());
+            if written.is_ok() && hidden > 0 {
+                return Step::Done(Some(Message::with(
+                    "done.export_left_out",
+                    vec![
+                        shown.to_string(),
+                        path.display().to_string(),
+                        hidden.to_string(),
+                    ],
+                )));
+            }
+            return done(written);
         }
         if doc.formats().of(&path).is_some_and(|f| f.drawing.is_some()) {
             // A drawing: the open layout, as it prints, or every layout from the model.
@@ -314,6 +333,20 @@ impl Command for Export {
     }
 }
 
+/// How many of the chosen objects are visible, and how many are hidden and so left out of the file.
+fn selection_counts(doc: &Document, chosen: &[u64]) -> (usize, usize) {
+    chosen
+        .iter()
+        .filter_map(|id| doc.state().objects.iter().find(|o| o.id == *id))
+        .fold((0, 0), |(shown, hidden), object| {
+            if object.hidden {
+                (shown, hidden + 1)
+            } else {
+                (shown + 1, hidden)
+            }
+        })
+}
+
 /// Whether `path` is a DXF or DWG file, the drawing formats that can draw an open layout as a sheet.
 fn is_sheet_file(path: &Path) -> bool {
     path.extension()
@@ -380,6 +413,45 @@ mod tests {
         run(&mut doc, &["exportselected", file.to_str().unwrap()]);
         let model = curva_3dm::read::read(&std::fs::read(&file).unwrap()).unwrap();
         assert_eq!(model.objects.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_selected_with_only_hidden_objects_writes_no_file() {
+        let dir = folder("exporthidden");
+        let file = dir.join("none.3dm");
+        let mut doc = Document::default();
+        run(&mut doc, &["line", "0,0", "5,0"]);
+        let id = doc.state().objects[0].id;
+        doc.hide(&[id]);
+        doc.select(&[id]);
+        let processor = run(&mut doc, &["exportselected", file.to_str().unwrap()]);
+        assert!(!file.exists(), "no file for nothing visible");
+        assert_eq!(
+            processor.log().last().map(String::as_str),
+            Some("Nothing to write: the selection has no visible objects, so no file was written.")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_selected_says_how_many_hidden_objects_it_left_out() {
+        let dir = folder("exportleft");
+        let file = dir.join("some.3dm");
+        let mut doc = Document::default();
+        run(&mut doc, &["line", "0,0", "5,0", "line", "0,1", "5,1"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        doc.hide(&ids[1..]);
+        doc.select(&ids);
+        let processor = run(&mut doc, &["exportselected", file.to_str().unwrap()]);
+        assert!(file.exists());
+        assert_eq!(
+            processor.log().last().map(String::as_str),
+            Some(&*format!(
+                "Wrote 1 objects to {}; 1 hidden object(s) were left out.",
+                file.display()
+            ))
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
