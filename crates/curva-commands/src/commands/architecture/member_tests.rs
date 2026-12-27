@@ -158,6 +158,24 @@ fn a_crossing_that_already_has_a_column_is_skipped() {
     );
 }
 
+#[test]
+fn a_curved_guide_gives_no_crossing_as_its_chord_would() {
+    // A spline bowing up to y = 3000 is not straight, so it gives no guide piece. Its chord would
+    // cross the line at x = 5000 at (5000, 0), which must not make a column.
+    let mut doc = Document::default();
+    let curved = doc.add(
+        Curve::interpolated(
+            vec![[0.0, 0.0, 0.0], [5000.0, 3000.0, 0.0], [10000.0, 0.0, 0.0]],
+            false,
+        )
+        .expect("a curve"),
+    );
+    let straight = guide(&mut doc, [5000.0, -5000.0, 0.0], [5000.0, 5000.0, 0.0]);
+    doc.select(&[curved, straight]);
+    run(&mut doc, &["column", "onguides"]);
+    assert!(members(&doc, COLUMN_TYPE).is_empty());
+}
+
 /// Each corner is a justification of its own: top left is left across and top down.
 #[test]
 fn a_column_justified_at_a_corner_keeps_both_its_places() {

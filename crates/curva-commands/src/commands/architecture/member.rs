@@ -184,8 +184,8 @@ fn guide_pieces(doc: &curva_document::Document, id: u64) -> Vec<[Point; 2]> {
     let parts = curve.exploded().unwrap_or_else(|| vec![curve.clone()]);
     parts
         .iter()
-        .filter_map(|part| match part.divided(1) {
-            Ok(points) if points.len() == 2 => Some([points[0], points[1]]),
+        .filter_map(|part| match part {
+            Curve::Line { start, end } => Some([*start, *end]),
             _ => None,
         })
         .collect()
