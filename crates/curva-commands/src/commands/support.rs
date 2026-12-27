@@ -390,11 +390,22 @@ pub(crate) fn wall_point_at(doc: &Document, at: Point, reach: f64) -> Option<Poi
     })
 }
 
-/// Half the thickness of a wall, in millimetres. Every wall the command makes is the library wall,
-/// 230 mm thick; a wall of another thickness is picked within the margin.
-fn wall_half_thickness(_wall: &curva_document::opo::OpoObject) -> f64 {
+/// Half the thickness of a wall, in millimetres: the sum of its layers, which a wall without layers
+/// of its own takes as the library wall's 230 mm.
+fn wall_half_thickness(wall: &curva_document::opo::OpoObject) -> f64 {
     const LIBRARY_WALL_THICKNESS: f64 = 230.0;
-    LIBRARY_WALL_THICKNESS / 2.0
+    let total = wall
+        .values
+        .get("layers")
+        .and_then(|layers| layers.as_array())
+        .map(|layers| {
+            layers
+                .iter()
+                .filter_map(|layer| layer.get("thickness").and_then(|t| t.as_f64()))
+                .sum::<f64>()
+                * curva_architecture::convert::MM
+        });
+    total.unwrap_or(LIBRARY_WALL_THICKNESS) / 2.0
 }
 
 /// The point of the segment from `a` to `b` nearest to `at` in plan.

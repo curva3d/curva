@@ -433,6 +433,40 @@ mod tests {
     }
 
     #[test]
+    fn a_wall_is_picked_by_the_thickness_of_its_own_layers() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "4000,0", ""]);
+        let wall = doc.state().objects[0].id;
+        // Two layers of 150 mm: 300 mm in all, where the library wall is 230 mm.
+        let mut layers =
+            curva_architecture::settings::parameters(curva_architecture::walls::WALL_TYPE)
+                .into_iter()
+                .find(|p| p.name == "layers")
+                .expect("the wall type has layers")
+                .default;
+        let template = layers[0].clone();
+        let list = layers.as_array_mut().expect("a list of layers");
+        list.clear();
+        for _ in 0..2 {
+            let mut layer = template.clone();
+            layer["thickness"] = 0.15.into();
+            list.push(layer);
+        }
+        doc.edit_opo(wall, |o| {
+            o.values.insert("layers".into(), layers.clone());
+        });
+        // 190 mm from the path: inside 150 mm + 50 mm, outside 115 mm + 50 mm.
+        assert!(
+            crate::commands::wall_point_at(&doc, [2000.0, -190.0, 2000.0], 50.0).is_some(),
+            "a 300 mm wall is not picked 190 mm from its path"
+        );
+        assert!(
+            crate::commands::wall_point_at(&doc, [2000.0, -210.0, 2000.0], 50.0).is_none(),
+            "a click 210 mm from the path of a 300 mm wall picked it"
+        );
+    }
+
+    #[test]
     fn a_click_on_a_walls_body_at_any_height_picks_it_at_its_path() {
         let mut doc = Document::default();
         run(&mut doc, &["wall", "0,0", "4000,0", ""]);
