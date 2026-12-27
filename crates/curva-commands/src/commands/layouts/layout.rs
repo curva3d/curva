@@ -11,6 +11,14 @@ use curva_document::{Document, Unit};
 const PORTRAIT: &str = "Portrait";
 const LANDSCAPE: &str = "Landscape";
 const TITLE_BLOCK: &str = "TitleBlock";
+const CUSTOM: &str = "Custom";
+
+/// The sheet size a custom sheet is still waiting for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Awaiting {
+    Width,
+    Height,
+}
 
 /// The paper sizes as option words: their names without spaces (`A3`, `ANSIB`, `ArchD`).
 fn size_words() -> Vec<&'static str> {
@@ -53,6 +61,9 @@ pub struct Layout {
     title_block: bool,
     /// The number of details, once it is asked.
     details: Option<usize>,
+    /// The custom size's width, once typed, and the value a custom size is waiting for.
+    width: Option<f64>,
+    awaiting: Option<Awaiting>,
 }
 
 impl Default for Layout {
@@ -62,6 +73,8 @@ impl Default for Layout {
             paper: None,
             title_block: false,
             details: None,
+            width: None,
+            awaiting: None,
         }
     }
 }
@@ -97,6 +110,7 @@ fn add_details(doc: &mut Document, layout: u64, count: usize) {
 impl Layout {
     fn ask(&self) -> Step {
         let mut options = size_words();
+        options.push(CUSTOM);
         options.push(if self.landscape { PORTRAIT } else { LANDSCAPE });
         options.push(TITLE_BLOCK);
         let labels = options
@@ -159,6 +173,31 @@ impl Layout {
 
 impl Command for Layout {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        if let Some(awaiting) = self.awaiting {
+            let value = match answer {
+                Some(Answer::Number(n)) if n.is_finite() && n > 0.0 => n,
+                _ => return Step::Failed(Message::new("error.layout_size")),
+            };
+            return match awaiting {
+                Awaiting::Width => {
+                    self.width = Some(value);
+                    self.awaiting = Some(Awaiting::Height);
+                    Step::Ask(Request::new("prompt.layout.height", Kind::Number))
+                }
+                Awaiting::Height => {
+                    let Some(width) = self.width else {
+                        return unexpected();
+                    };
+                    self.awaiting = None;
+                    let paper = PaperSize {
+                        name: "Custom",
+                        size: [width, value],
+                        unit: usual(doc).unit,
+                    };
+                    self.ask_details(paper)
+                }
+            };
+        }
         if let Some(paper) = self.paper {
             let Some(details) = self.details else {
                 let count = match answer {
@@ -197,6 +236,10 @@ impl Command for Layout {
             Some(Answer::Option(LANDSCAPE)) => {
                 self.landscape = true;
                 self.ask()
+            }
+            Some(Answer::Option(CUSTOM)) => {
+                self.awaiting = Some(Awaiting::Width);
+                Step::Ask(Request::new("prompt.layout.width", Kind::Number))
             }
             Some(Answer::Option(word)) => match size_words().iter().position(|w| *w == word) {
                 Some(index) => self.ask_details(PAPER_SIZES[index]),
@@ -282,6 +325,17 @@ mod tests {
         run(&mut doc, &["Layout", "", "0", ""]);
         let bare = doc.layouts()[2].id;
         assert!(doc.state().objects.iter().all(|o| o.space != Some(bare)));
+    }
+
+    #[test]
+    fn a_custom_sheet_asks_its_width_then_height_and_refuses_a_bad_size_without_making_anything() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "Custom", "297", "210", "0", ""]);
+        let sheet = &doc.layouts()[0];
+        assert_eq!(sheet.size, [297.0, 210.0]);
+        let mut fresh = Document::default();
+        run(&mut fresh, &["Layout", "Custom", "-5"]);
+        assert!(fresh.layouts().is_empty());
     }
 
     #[test]
