@@ -498,6 +498,38 @@ pub fn layout_drawing(
 /// A sheet's page, as [`layout_drawing`], with each plan's cut lines drawn in the view's cut style
 /// when a view is given. The same view gives the same cut lines on the screen and on paper (live-plans
 /// spec §1).
+/// A detail's clip on the sheet, in millimetres: its frame, cut to its crop where it has one. Drawing (the
+/// print and the screen) clips with this. `low` and `high` are the frame in sheet units, `to_mm` is the sheet's
+/// unit and `model_mm` the model's, both in millimetres. `origin` is where the model's origin stands in the
+/// camera's coordinates: `[0; 3]` when the model is not measured from a point, else the negative of that point.
+#[must_use]
+pub fn detail_clip_mm(
+    detail: &curva_document::layouts::Detail,
+    [low, high]: [[f64; 2]; 2],
+    model_height: f64,
+    to_mm: f64,
+    model_mm: f64,
+    origin: Point,
+) -> [[f64; 2]; 2] {
+    let frame = [
+        [low[0] * to_mm, low[1] * to_mm],
+        [high[0] * to_mm, high[1] * to_mm],
+    ];
+    let Some(crop) = detail.crop else {
+        return frame;
+    };
+    let camera = Camera::of_detail(detail, model_height);
+    let size = [(high[0] - low[0]) * to_mm, (high[1] - low[1]) * to_mm];
+    let corner = [low[0] * to_mm, high[1] * to_mm];
+    let project = |p: Point| {
+        camera
+            .project(p, size)
+            .map(|[x, y]| [corner[0] + x, corner[1] - y])
+    };
+    crop_on_sheet(&camera, crop, model_mm, origin, &project)
+        .map_or(frame, |cut| intersect(frame, cut))
+}
+
 /// A detail's crop on the sheet, in millimetres: the rectangle its crop covers, as the camera sees it. The
 /// crop is in the view plane at real size, so it is divided by the model's unit to get model units. The
 /// plane's zero is the model's origin seen in it, so panning the view does not move the crop. `None` when a
@@ -506,11 +538,12 @@ fn crop_on_sheet(
     camera: &Camera,
     crop: ViewCrop,
     model_mm: f64,
+    origin: Point,
     project: &dyn Fn(Point) -> Option<[f64; 2]>,
 ) -> Option<[[f64; 2]; 2]> {
     let (forward, right, up) = camera.axes();
     let eye = camera.eye();
-    let relative: Point = std::array::from_fn(|i| -eye[i]);
+    let relative: Point = std::array::from_fn(|i| origin[i] - eye[i]);
     let dot = |a: Point, b: Point| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     let (across, along, depth) = (
         dot(relative, right),
@@ -576,15 +609,15 @@ pub fn layout_drawing_styled(
                 .project(p, size)
                 .map(|[x, y]| [corner[0] + x, corner[1] - y])
         };
-        // A detail with a crop clips to the crop, inside its frame.
-        let frame = [
-            [low[0] * to_mm, low[1] * to_mm],
-            [high[0] * to_mm, high[1] * to_mm],
-        ];
-        let clip = detail
-            .crop
-            .and_then(|crop| crop_on_sheet(&camera, crop, model_mm, &project))
-            .map_or(frame, |cut| intersect(frame, cut));
+        // A detail clips to its frame, and to its crop inside it: the same clip the screen uses.
+        let clip = detail_clip_mm(
+            &detail,
+            [low, high],
+            model_height,
+            to_mm,
+            model_mm,
+            [0.0; 3],
+        );
         let placing = Placing {
             project: &project,
             frame: Some(clip),
@@ -985,6 +1018,7 @@ mod crop_tests {
                 max: [2000.0, 1350.0],
             },
             1.0,
+            [0.0; 3],
             &project,
         )
         .unwrap();
@@ -1000,7 +1034,7 @@ mod crop_tests {
         // stays in millimetres whatever the unit is.
         let camera = Camera::of_detail(&detail, 7.5);
         let project = |p: Point| camera.project(p, size);
-        let cut = crop_on_sheet(&camera, detail.crop.unwrap(), 1000.0, &project).unwrap();
+        let cut = crop_on_sheet(&camera, detail.crop.unwrap(), 1000.0, [0.0; 3], &project).unwrap();
         assert!((cut[1][0] - cut[0][0] - 80.0).abs() < 1e-6);
         assert!((cut[1][1] - cut[0][1] - 54.0).abs() < 1e-6);
     }
