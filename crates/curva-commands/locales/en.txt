@@ -2398,3 +2398,7 @@ error.trim.not_crossed = Click on a curve that another curve crosses.
 error.split_edge.inside = The point must lie inside the edge, not at an end or beyond it.
 error.pipe.inner_radius = The inner radius must be more than 0 and less than the outer radius.
 error.sel_chain.not_chained = This curve cannot be chained, or it does not carry the chain on.
+prompt.matchview.source = View to match from {0}
+prompt.matchview.targets = View to match {0} (Enter to finish)
+done.matchview = {0} views now match {1}.
+done.matchview.cut_skipped = {0} views now match {1}. The cut was skipped, as it only matches between plans.
