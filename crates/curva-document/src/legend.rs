@@ -4,8 +4,10 @@
 
 use crate::opo::OpoObject;
 use crate::schedule::{NUMBER_KEY, main_sizes, prefix_of, schedule_of_type};
-use crate::annotation::Annotation;
+use crate::annotation::{Annotation, Text, TextAlign};
 use crate::plan::HatchDef;
+use crate::schedule::columns;
+use curva_kernel::Point;
 use crate::{Document, Shape};
 use curva_kernel::Curve;
 use std::collections::BTreeMap;
@@ -252,29 +254,188 @@ pub fn rows_text(rows: &[LegendRow]) -> String {
         .join("\n")
 }
 
+/// Set on a legend's anchor text: the rows it was last laid out from, so a refresh with the same
+/// rows does nothing.
+pub const LEGEND_SIGNATURE_KEY: &str = ".curva.va.legend.rows";
+
+/// The sketch scale of a row's type: 1:20 for walls, 1:50 for doors and windows (the drawing's
+/// size on paper is its size in the model divided by this).
+#[must_use]
+pub fn scale_denominator(opo_type: &str) -> f64 {
+    if opo_type == "IfcWall" { 20.0 } else { 50.0 }
+}
+
+/// A legend laid out at a point: its text cells and its sketch curves, all in the model.
+#[derive(Debug, Default)]
+pub struct Layout {
+    /// Each text cell's point and content.
+    pub text: Vec<(Point, String)>,
+    /// The sketch curves, placed in their rows.
+    pub curves: Vec<Curve>,
+    /// The bottom of each row, from the top of the legend down.
+    pub row_bottoms: Vec<f64>,
+    /// The height of each row.
+    pub row_heights: Vec<f64>,
+    /// The left edge of each text column (mark, type, name, count, sizes), after the sketch column.
+    pub column_lefts: Vec<f64>,
+}
+
+/// Each text column's cells, in the order the legend shows them.
+fn cells_of(row: &LegendRow) -> [String; 5] {
+    let sizes: Vec<String> = row
+        .sizes
+        .iter()
+        .map(|(key, cell)| format!("{key} {cell}"))
+        .collect();
+    [
+        row.mark.clone(),
+        row.opo_type.clone(),
+        row.name.clone(),
+        row.count.to_string(),
+        sizes.join(", "),
+    ]
+}
+
+/// The extent of curves in the model: lower corner and upper corner, `None` when there are no points.
+fn extent(curves: &[Curve]) -> Option<([f64; 2], [f64; 2])> {
+    let mut lo = [f64::MAX; 2];
+    let mut hi = [f64::MIN; 2];
+    let mut any = false;
+    for curve in curves {
+        for p in curve.control_points().ok()? {
+            any = true;
+            for axis in 0..2 {
+                lo[axis] = lo[axis].min(p[axis]);
+                hi[axis] = hi[axis].max(p[axis]);
+            }
+        }
+    }
+    any.then_some((lo, hi))
+}
+
+/// The matrix that scales by `k` and then moves the model by `(dx, dy)`.
+fn scale_then_move(k: f64, dx: f64, dy: f64) -> [[f64; 4]; 4] {
+    [
+        [k, 0.0, 0.0, 0.0],
+        [0.0, k, 0.0, 0.0],
+        [0.0, 0.0, k, 0.0],
+        [dx, dy, 0.0, 1.0],
+    ]
+}
+
+/// Lays a legend out at `origin`: one row per type, a sketch column first (scaled by the row's
+/// scale), then the mark, type, name, count and sizes in columns whose widths the table gives
+/// (`schedule::columns`). A row is as high as its sketch and a margin, at least two text heights.
+/// Nothing is placed at the origin unless the legend is.
+#[must_use]
+pub fn layout(
+    rows: &[LegendRow],
+    origin: Point,
+    height: f64,
+    font: Option<&str>,
+    per_unit: f64,
+    sketch: &dyn Fn(&LegendRow, f64) -> Vec<Curve>,
+) -> Layout {
+    let cells: Vec<[String; 5]> = rows.iter().map(cells_of).collect();
+    let words = cells
+        .iter()
+        .map(|cell| cell.join("\t"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let aligns = [TextAlign::Left; 5];
+    let widths: Vec<f64> = columns(&words, &aligns, font, height)
+        .iter()
+        .map(|column| column.width)
+        .collect();
+    // Each row's sketch, scaled about its own corner to sit at the origin.
+    let scaled: Vec<(Vec<Curve>, ([f64; 2], [f64; 2]))> = rows
+        .iter()
+        .map(|row| {
+            let k = 1.0 / scale_denominator(&row.opo_type);
+            let curves: Vec<Curve> = sketch(row, per_unit)
+                .iter()
+                .filter_map(|c| c.mapped_affine(scale_then_move(k, 0.0, 0.0)).ok())
+                .collect();
+            let bounds = extent(&curves).unwrap_or(([0.0, 0.0], [0.0, 0.0]));
+            (curves, bounds)
+        })
+        .collect();
+    let sketch_width = scaled
+        .iter()
+        .map(|(_, (lo, hi))| hi[0] - lo[0])
+        .fold(0.0_f64, f64::max);
+    let sketch_column = sketch_width + height;
+    let mut column_lefts = Vec::new();
+    let mut left = origin[0] + sketch_column;
+    for width in &widths {
+        column_lefts.push(left);
+        left += width;
+    }
+    let mut out = Layout {
+        column_lefts: column_lefts.clone(),
+        ..Layout::default()
+    };
+    let mut top = origin[1];
+    for (row_cells, (curves, (lo, hi))) in cells.iter().zip(&scaled) {
+        let sketch_height = hi[1] - lo[1];
+        let row_height = (sketch_height + height).max(2.0 * height);
+        let bottom = top - row_height;
+        let text_y = bottom + (row_height - height) / 2.0;
+        for (column, content) in row_cells.iter().enumerate() {
+            if content.is_empty() {
+                continue;
+            }
+            out.text.push(([column_lefts[column], text_y, origin[2]], content.clone()));
+        }
+        // The sketch's corner goes one text height in from the sketch column's left edge, and
+        // the sketch sits centred in its row.
+        let dx = origin[0] + height - lo[0];
+        let dy = bottom + (row_height - sketch_height) / 2.0 - lo[1];
+        for curve in curves {
+            if let Ok(moved) = curve.mapped_affine(scale_then_move(1.0, dx, dy)) {
+                out.curves.push(moved);
+            }
+        }
+        out.row_bottoms.push(bottom);
+        out.row_heights.push(row_height);
+        top = bottom;
+    }
+    out
+}
+
 impl Document {
-    /// Brings each legend up to date with the model, after the walls are rebuilt: its text is its
-    /// rows, and when that text changed its sketches are drawn again (with the sketcher set; without
-    /// one, the rows alone). The sketches are placed at the origin until a legend is placed on a sheet.
+    /// Brings each legend up to date with the model, after the walls are rebuilt. A legend is its
+    /// anchor text at the picked point and its members, grouped with it: the text cells and the
+    /// sketches, laid out by `layout`. The members are laid out again only when the rows changed.
     pub(crate) fn refresh_legends(&mut self) {
-        let legends: Vec<u64> = self
+        let anchors: Vec<u64> = self
             .state
             .objects
             .iter()
             .filter(|object| object.user_text.contains_key(LEGEND_KEY))
             .map(|object| object.id)
             .collect();
-        for legend in legends {
+        for anchor in anchors {
+            let Some(object) = self.state.objects.iter().find(|o| o.id == anchor) else {
+                continue;
+            };
+            let Shape::Annotation(Annotation::Text(text)) = &object.shape else {
+                continue;
+            };
+            let (origin, x, y, height, font, style) = (
+                text.origin,
+                text.x,
+                text.y,
+                text.height,
+                text.font.clone(),
+                text.style.clone(),
+            );
             let rows = rows(self, None);
-            let text = rows_text(&rows);
-            let shown = self.state.objects.iter().find(|o| o.id == legend).and_then(|o| match &o.shape {
-                Shape::Annotation(Annotation::Text(t)) => Some(t.content.clone()),
-                _ => None,
-            });
-            if shown.as_deref() == Some(text.as_str()) {
+            let signature = rows_text(&rows);
+            if object.user_text.get(LEGEND_SIGNATURE_KEY) == Some(&signature) {
                 continue;
             }
-            let owner = legend.to_string();
+            let owner = anchor.to_string();
             let old: Vec<u64> = self
                 .state
                 .objects
@@ -283,25 +444,160 @@ impl Document {
                 .map(|o| o.id)
                 .collect();
             self.remove(&old);
-            let mut drawn = Vec::new();
-            if let Some(sketch) = SKETCHER.get().copied() {
-                let per_unit = self.state.unit.millimetres();
-                for row in &rows {
-                    for (curve, _hatch) in sketch(row, per_unit) {
-                        drawn.push(self.add_shape(Shape::Curve(curve)));
-                    }
-                }
+            let per_unit = self.state.unit.millimetres();
+            let sketcher = SKETCHER.get().copied();
+            let drawn = layout(&rows, origin, height, font.as_deref(), per_unit, &|row, unit| {
+                sketcher
+                    .map(|sketch| sketch(row, unit).into_iter().map(|(curve, _)| curve).collect())
+                    .unwrap_or_default()
+            });
+            let mut members = Vec::new();
+            for (at, content) in drawn.text {
+                members.push(self.add_annotation_text(Text {
+                    content,
+                    origin: at,
+                    x,
+                    y,
+                    height,
+                    font: font.clone(),
+                    align: TextAlign::Left,
+                    style: style.clone(),
+                    columns: Vec::new(),
+                    heading_rows: 0,
+                    total_rows: 0,
+                }));
             }
-            self.set_user_text(&drawn, LEGEND_SKETCH_KEY, &owner);
-            for object in &mut self.state.objects {
-                if object.id == legend {
-                    if let Shape::Annotation(Annotation::Text(t)) =
-                        &mut std::sync::Arc::make_mut(object).shape
-                    {
-                        t.content = text.clone();
-                    }
-                }
+            for curve in drawn.curves {
+                members.push(self.add_shape(Shape::Curve(curve)));
             }
+            self.set_user_text(&members, LEGEND_SKETCH_KEY, &owner);
+            self.set_user_text(&[anchor], LEGEND_SIGNATURE_KEY, &signature);
+            let mut grouped = members.clone();
+            grouped.push(anchor);
+            self.add_to_group(&grouped, &format!("legend {owner}"));
         }
+    }
+
+    /// Adds one annotation text and returns its id.
+    fn add_annotation_text(&mut self, text: Text) -> u64 {
+        self.add_shape(Shape::Annotation(Annotation::Text(text)))
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+    use crate::opo::OpoObject;
+
+    fn row(opo_type: &str, name: &str, mark: &str) -> LegendRow {
+        LegendRow {
+            mark: mark.to_owned(),
+            opo_type: opo_type.to_owned(),
+            name: name.to_owned(),
+            count: 1,
+            sizes: Vec::new(),
+            layers: Vec::new(),
+        }
+    }
+
+    /// A rectangle the size of a wall or a door, in model units of `per_unit` millimetres to one.
+    fn rectangle(row: &LegendRow, per_unit: f64) -> Vec<Curve> {
+        let (w, h) = if row.opo_type == "IfcWall" {
+            (1000.0, 200.0)
+        } else {
+            (900.0, 2100.0)
+        };
+        Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [w / per_unit, 0.0, 0.0],
+                [w / per_unit, h / per_unit, 0.0],
+                [0.0, h / per_unit, 0.0],
+            ],
+            true,
+        )
+        .into_iter()
+        .collect()
+    }
+
+    fn three_rows() -> Vec<LegendRow> {
+        vec![
+            row("IfcWall", "A", "WL1"),
+            row("IfcWall", "B", "WL2"),
+            row("door-single-swing", "", "D1"),
+        ]
+    }
+
+    #[test]
+    fn three_rows_share_their_columns_and_their_sketches_stand_inside_their_rows() {
+        let at = [100.0, 200.0, 0.0];
+        let out = layout(&three_rows(), at, 10.0, None, 1.0, &rectangle);
+        assert_eq!(out.row_bottoms.len(), 3);
+        assert_eq!(out.column_lefts.len(), 5);
+        assert!(out.column_lefts[0] > at[0], "the columns start after the sketch column");
+        let marks: Vec<&(Point, String)> = out
+            .text
+            .iter()
+            .filter(|(_, content)| content.starts_with("WL") || content.starts_with("D"))
+            .collect();
+        assert_eq!(marks.len(), 3);
+        assert!(marks.iter().all(|(p, _)| (p[0] - out.column_lefts[0]).abs() < 1e-9));
+        assert_eq!(out.curves.len(), 3);
+        for (curve, (bottom, height)) in out.curves.iter().zip(out.row_bottoms.iter().zip(&out.row_heights)) {
+            let (lo, hi) = extent(std::slice::from_ref(curve)).expect("a sketch has points");
+            assert!(lo[1] >= *bottom - 1e-9 && hi[1] <= bottom + height + 1e-9, "sketch outside its row");
+            assert!(hi[0] <= out.column_lefts[0] + 1e-9, "sketch outside the sketch column");
+        }
+    }
+
+    #[test]
+    fn a_wall_sketch_is_one_twentieth_of_its_size_in_a_millimetre_and_a_metre_model() {
+        let wall = row("IfcWall", "A", "WL1");
+        let mm = layout(std::slice::from_ref(&wall), [0.0, 0.0, 0.0], 10.0, None, 1.0, &rectangle);
+        let (lo, hi) = extent(&mm.curves[..1]).expect("a sketch");
+        assert!((hi[0] - lo[0] - 50.0).abs() < 1e-9);
+        let m = layout(std::slice::from_ref(&wall), [0.0, 0.0, 0.0], 10.0, None, 1000.0, &rectangle);
+        let (lo, hi) = extent(&m.curves[..1]).expect("a sketch");
+        assert!((hi[0] - lo[0] - 0.05).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_refresh_adds_a_row_for_a_new_type_and_keeps_the_legend_where_it_was() {
+        let mut doc = Document::default();
+        doc.add_opo(OpoObject::new("IfcWall"));
+        let anchor = doc.add_shape(Shape::Annotation(Annotation::Text(Text {
+            content: String::new(),
+            origin: [500.0, 700.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 10.0,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+        })));
+        doc.set_user_text(&[anchor], LEGEND_KEY, "1");
+        doc.refresh_legends();
+        let key = anchor.to_string();
+        let members = |doc: &Document| -> Vec<u64> {
+            doc.state()
+                .objects
+                .iter()
+                .filter(|o| o.user_text.get(LEGEND_SKETCH_KEY) == Some(&key))
+                .map(|o| o.id)
+                .collect()
+        };
+        let before = members(&doc).len();
+        assert!(before > 0, "the first refresh lays the legend out");
+        doc.add_opo(OpoObject::new("door-single-swing"));
+        doc.refresh_legends();
+        assert!(members(&doc).len() > before, "a new type adds its row");
+        let placed = doc.state().objects.iter().find(|o| o.id == anchor).expect("the anchor");
+        assert!(matches!(&placed.shape, Shape::Annotation(Annotation::Text(t)) if t.origin == [500.0, 700.0, 0.0]));
+        assert!(members(&doc)
+            .iter()
+            .all(|id| doc.state().objects.iter().any(|o| o.id == *id && o.group.is_some())));
     }
 }

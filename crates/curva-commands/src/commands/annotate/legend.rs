@@ -8,7 +8,7 @@ use crate::commands::arguments::point;
 use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
-use curva_document::legend::{self, LEGEND_KEY};
+use curva_document::legend::LEGEND_KEY;
 
 /// The Legend recipe: one step, a point where the legend's text goes.
 pub(crate) struct Legend;
@@ -30,10 +30,9 @@ impl Recipe for Legend {
         };
         let [x, y] = cx.plane();
         let height = usual_height(cx.doc);
-        let content = legend::rows_text(&legend::rows(cx.doc, None));
         let mut made = Made::default();
         made.add.push(Shape::Annotation(Annotation::Text(Text {
-            content,
+            content: String::new(),
             origin: at,
             x,
             y,
