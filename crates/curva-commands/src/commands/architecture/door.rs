@@ -63,6 +63,7 @@ impl Recipe for Door {
         OptionDef::name(TOP, "Flat"),
         OptionDef::name(FRAME, "Wrap around"),
         OptionDef::name(GLAZING, "None"),
+        OptionDef::undo(),
     ];
 
     fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -89,13 +90,16 @@ impl Recipe for Door {
         if matches!(values.last(), Some(Value::Empty)) {
             return steps;
         }
-        let mut offered: Vec<&'static str> = vec![
-            KIND, SIZE, WIDTH, HEIGHT, HINGE, OPENS, HORIZONTAL, TOP, FRAME, GLAZING,
-        ];
+        let offered: Vec<&'static str> = if values.is_empty() {
+            vec![
+                KIND, SIZE, WIDTH, HEIGHT, HINGE, OPENS, HORIZONTAL, TOP, FRAME, GLAZING,
+            ]
+        } else {
+            vec!["Undo"]
+        };
         let pending = if values.is_empty() {
             StepDef::point_or_number("prompt.door.place")
         } else {
-            offered.push("Undo");
             StepDef::point_or_number("prompt.door.place").optional()
         };
         steps.push(pending.offering(&offered));

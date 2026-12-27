@@ -70,6 +70,7 @@ impl Recipe for Window {
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
         OptionDef::name(SHAPE, "Rectangle"),
+        OptionDef::undo(),
     ];
 
     fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -96,14 +97,17 @@ impl Recipe for Window {
         if matches!(values.last(), Some(Value::Empty)) {
             return steps;
         }
-        let mut offered: Vec<&'static str> = vec![
-            KIND, SIZE, WIDTH, HEIGHT, SILL, VERTICAL, PANELS, OPENS, HINGE, HORIZONTAL, FLIP,
-            SHAPE,
-        ];
+        let offered: Vec<&'static str> = if values.is_empty() {
+            vec![
+                KIND, SIZE, WIDTH, HEIGHT, SILL, VERTICAL, PANELS, OPENS, HINGE, HORIZONTAL, FLIP,
+                SHAPE,
+            ]
+        } else {
+            vec!["Undo"]
+        };
         let pending = if values.is_empty() {
             StepDef::point_or_number("prompt.window.place_vertical")
         } else {
-            offered.push("Undo");
             StepDef::point_or_number("prompt.window.place_vertical").optional()
         };
         steps.push(pending.offering(&offered));
