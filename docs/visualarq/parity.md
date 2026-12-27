@@ -287,7 +287,6 @@ Sorted by how much an architect would miss each item. Sizes are rough: S is a fe
 6. **Stairs**: flights with landings, spiral, balanced steps; styles and clearance contour missing. Open PRs #1549, #1443, #1489. Size M.
 7. **Wall corners** (miter and butt) and per-layer offsets: partly in main; the sharp corner is a lane measurement. Size M.
 8. **Slab add, subtract and styles**, including headroom over stairs. Missing. Size M.
-9. **Grips** for walls, doors and windows (slab handles are in PR #1461). Size M.
 9. **Attributes by object, parent or layer**, and custom parameters. Layers only in main. Size L.
 10. **Select by type** (`vaSel…`). Missing. Size S.
 11. **Insert dialog** with plan and 3D preview. Missing. Size M.
