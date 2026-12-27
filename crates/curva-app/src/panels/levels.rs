@@ -30,17 +30,23 @@ impl Curva {
         let state = self.doc.state();
         let unit = state.unit;
         let current = state.levels.current().map(|l| l.id);
-        let rows: Vec<(u64, String, f64, usize)> = state
+        // Stairs on a level do not stop its deletion: they keep their height and leave the level.
+        let rows: Vec<(u64, String, f64, usize, usize)> = state
             .levels
             .highest_first()
             .iter()
             .map(|l| {
-                let walls = self.doc.walls_on_level(l.id).len();
-                (l.id, l.name.clone(), l.elevation, walls)
+                let (stairs, walls): (Vec<u64>, Vec<u64>) =
+                    self.doc.walls_on_level(l.id).into_iter().partition(|&id| {
+                        self.doc
+                            .opo_object(id)
+                            .is_some_and(|o| curva_architecture::stairs::is_stair(&o.opo_type))
+                    });
+                (l.id, l.name.clone(), l.elevation, walls.len(), stairs.len())
             })
             .collect();
         let mut change = None;
-        for (id, name, elevation, walls) in &rows {
+        for (id, name, elevation, walls, stairs) in &rows {
             ui.horizontal(|ui| {
                 if ui.radio(current == Some(*id), "").clicked() {
                     change = Some(Change::Current(*id));
@@ -67,10 +73,16 @@ impl Curva {
                 ui.label(unit.symbol());
                 let delete = self.text.render(&Message::new("ui.levels.delete"));
                 let button = ui.add_enabled(*walls == 0, egui::Button::new(delete));
-                if *walls > 0 {
+                let button = if *walls > 0 {
                     let why = Message::with("ui.levels.has_walls", vec![walls.to_string()]);
-                    button.on_disabled_hover_text(self.text.render(&why));
-                } else if button.clicked() {
+                    button.on_disabled_hover_text(self.text.render(&why))
+                } else if *stairs > 0 {
+                    let why = Message::with("ui.levels.stairs_leave", vec![stairs.to_string()]);
+                    button.on_hover_text(self.text.render(&why))
+                } else {
+                    button
+                };
+                if *walls == 0 && button.clicked() {
                     change = Some(Change::Delete(*id));
                 }
             });
@@ -96,6 +108,19 @@ impl Curva {
                         doc.set_level_elevation(id, height);
                     }
                     Change::Delete(id) => {
+                        // Stairs leave the level where they stand, keeping their height.
+                        let stairs: Vec<u64> = doc
+                            .walls_on_level(id)
+                            .into_iter()
+                            .filter(|&s| {
+                                doc.opo_object(s).is_some_and(|o| {
+                                    curva_architecture::stairs::is_stair(&o.opo_type)
+                                })
+                            })
+                            .collect();
+                        for stair in stairs {
+                            doc.put_on_level(stair, None);
+                        }
                         doc.remove_level(id);
                     }
                 }
