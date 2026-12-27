@@ -722,15 +722,27 @@ mod wall_outline_tests {
     }
 
     #[test]
-    fn an_angled_join_is_a_mitre_and_a_free_end_is_a_gap() {
-        // Two walls meeting at a right angle at (4000, 0), forming an L: the outer corner is a mitre
-        // at (4150, -150), so the outline reaches that point.
+    fn a_closed_square_of_four_walls_mitres_its_corners_into_14_19_square_metres() {
+        // Centre lines 4000 by 3000, 300 thick: the mitred outer faces make 4.3 by 3.3 = 14.19 m².
+        let w = |start: Point, end: Point| WallLine { start, end, left: 150.0, right: 150.0 };
+        let lines = vec![
+            w([0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]),
+            w([4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0]),
+            w([4000.0, 3000.0, 0.0], [0.0, 3000.0, 0.0]),
+            w([0.0, 3000.0, 0.0], [0.0, 0.0, 0.0]),
+        ];
+        let outlines = wall_outlines(&lines).expect("a closed square");
+        let found = all_footprints(&outlines, &[], 1.0).expect("one building");
+        assert_eq!(found.len(), 1);
+        assert!((found[0].area_m2 - 14.19).abs() < 1e-6, "got {}", found[0].area_m2);
+    }
+
+    #[test]
+    fn an_open_l_names_its_free_ends_as_gaps() {
         let a = WallLine { start: [0.0, 0.0, 0.0], end: [4000.0, 0.0, 0.0], left: 150.0, right: 150.0 };
         let b = WallLine { start: [4000.0, 0.0, 0.0], end: [4000.0, 3000.0, 0.0], left: 150.0, right: 150.0 };
-        let outlines = wall_outlines(&[a.clone(), b.clone()]).expect("an L with its ends free");
-        assert!(outlines.len() == 2);
-        // Lone, the first wall's free start is a gap.
-        let err = wall_outlines(&[a]).expect_err("a free start is a gap");
-        assert!(err.contains("(0, 0)"), "got {err}");
+        let err = wall_outlines(&[a, b]).expect_err("an open L has free ends");
+        assert!(err.contains("(0, 0)") && err.contains("(4000, 3000)"), "got {err}");
+
     }
 }
