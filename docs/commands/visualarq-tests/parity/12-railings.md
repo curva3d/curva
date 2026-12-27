@@ -61,7 +61,7 @@ Steps in VisualARQ:
 | The option `FromCurves` | **done** | With its own button. `EachOpenCurveGivesOneRailingAndTheRestIsSkipped` |
 | Several curves at once | **done** | The same test |
 | Lines and polylines give one railing for each curve | **done** | The same test |
-| Arcs and free curves | **waits on OPO** | Ours skips them with a message. OPO issue 65. `docs/behaviour/34` |
+| Arcs and free curves | **done** | A free curve (arc, circle, spline) is sampled into its railing path, `FromCurves`; `from_curves_makes_a_railing_for_each_curve`, the circle included. Sampled points, not OPO curves |
 | Closed curves are not taken | **done** | Skipped with a message. The same test |
 | The curves stay in the model | **unsure** | Ours stay. The help does not say: to try in VisualARQ |
 
@@ -273,3 +273,16 @@ Curva Lite a style has one top rail, posts and one kind of infill.
 13. Grasshopper styles, parameters and IFC export.
 
 Lines: 78 done, 11 differ, 10 missing, 28 wait on OPO, 8 unsure.
+
+## Changes since this checklist (27 December 2026)
+
+Curva's own, not in VisualARQ's description. Frozen on `check/railing-hosts` (`b89bda1fd`), `check/railing-lost-side` (`990ee7181`) and `check/railing-hosts-stairs` (`ff754be37`); not compiled yet.
+
+| Feature | Status | Curva Lite |
+|---|---|---|
+| Railing on a slab's sides: pick a slab, then sides by points; Enter takes the whole outline; Inset 50 mm | **done** | `a_railing_on_three_sides_of_a_slab_stands_inside_them_by_the_inset`; `the_whole_outline_with_an_enter_is_a_closed_railing_inside_the_slab` |
+| Moving the slab moves its railing; a side that goes is marked lost and keeps its path | **done** | `moving_the_slab_moves_its_railing_with_it`; `a_side_that_goes_keeps_the_last_path_and_is_marked_lost` |
+| A slab that goes leaves its railing free, and undo brings it back | **done** | `a_slab_that_goes_leaves_its_railing_free_and_undo_brings_it_back` |
+| A lost railing is put on new sides with ReSide, from Properties or the command line | **done** | `a_lost_railing_is_put_on_new_sides_by_reside_and_the_old_one_goes` |
+| A picked stair side switches its railing on: left or right when straight, inner or outer when it turns or spirals | **done** | `a_picked_stair_side_switches_its_railing_on`; `a_stair_side_is_its_left_or_right_railing_when_straight_and_inner_or_outer_when_it_turns` |
+| Sides next to each other make one railing with posts at the corners; sides apart make one each | **done** | `runs_of_sides` in `railing.rs`; no test of two separate runs yet |

@@ -274,3 +274,16 @@ curve appears at the top of the stair, to cut a slab with by hand.
 13. Grasshopper styles, parameters and IFC export.
 
 Lines: 83 done, 8 differ, 15 missing, 21 wait on OPO, 10 unsure.
+
+## Changes since this checklist (27 December 2026)
+
+Frozen on `check/stairs-daily` (`17870bbb7`) and `check/railing-hosts-stairs` (`f85e68452` and later).
+
+| Feature | Status | Curva Lite |
+|---|---|---|
+| Steps follow the height: the fewest steps whose risers stay within 180 mm; a typed count that makes taller risers is refused with the count needed | **done** | `a_stair_takes_the_fewest_steps_its_height_needs_under_the_riser_limit`; `steps_that_make_risers_over_the_limit_are_refused_with_the_steps_needed` |
+| The Steps prompt shows that count and follows the Height while it is typed | **done**; no test of the prompt yet | `default_number` in `stair.rs`, with `RunOptions` in `recipe/mod.rs` |
+| Mirror of an L-shaped or spiral stair is built as the mirror image | **done** | `a_mirrored_l_stair_is_built_as_the_mirror_image_of_itself`; `a_mirrored_spiral_turns_the_other_way_round_its_centre` |
+| Several stairs selected: a typed value reaches all of them, in one undo step | **done**; no test yet | `commit_setting` in `opo_properties.rs` |
+| A level with a stair on it cannot be deleted; the words count walls, slabs and stairs | **done**; no test yet | `ui.levels.blocked` in `en.txt` |
+| Railings on a stair's sides: outer and inner for spirals and turning stairs | **done** | `a_stair_side_is_its_left_or_right_railing_when_straight_and_inner_or_outer_when_it_turns` |

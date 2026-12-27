@@ -150,3 +150,15 @@ Nothing here exists. Description 02 names only a frame that comes later, so the 
 4. Plan visibility and plan cut elevation, for niches and high openings. Done.
 5. Openings in curtain walls.
 6. Named sizes.
+
+## Changes since this checklist (27 December 2026)
+
+Frozen on `check/opening-daily` (`57650c4d2`), `check/opening-split` (`c722741e7`) and `check/opening-replace` (`ac8ce5ea5`); not compiled yet.
+
+| Feature | Status | Curva Lite |
+|---|---|---|
+| A door at a corner slides away from it along its own run | **done** | `a_door_at_a_corner_slides_away_from_it_along_its_own_run` |
+| A door too high for its wall says it no longer fits | **done** | `a_door_too_high_for_its_wall_is_said_to_no_longer_fit` |
+| Several openings selected: a typed value reaches all of them, in one undo step | **done**; the test is in `opo_tests.rs` | `96f28502c`, cherry-picked as `9b5714ca2` |
+| The Type row changes the kind of every selected opening of the same family; a door never becomes a window kind | **done** | `a_window_takes_the_kind_of_the_source_window_and_keeps_its_place`; `a_door_is_never_matched_onto_a_window_kind` |
+| A wall split by a point inside a door: the door goes to the half its centre lies in | **done** | `a_point_inside_a_door_splits_and_the_door_stays_on_the_near_half` |
