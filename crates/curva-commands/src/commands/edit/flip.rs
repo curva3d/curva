@@ -18,12 +18,22 @@ impl Command for Flip {
             doc.replace(id, curve.reversed());
             flipped += 1;
         }
-        // A surface turns over; a closed solid can't, and is left as it is.
+        // A surface turns over; a closed solid can't, and is left as it is, and the reply says so.
+        let mut unchanged = 0;
         for (id, body) in bodies_of(doc, &chosen) {
-            if let Ok(turned) = body.turned_over() {
-                doc.replace_shape(id, curva_document::Shape::Body(turned));
-                flipped += 1;
+            match body.turned_over() {
+                Ok(turned) => {
+                    doc.replace_shape(id, curva_document::Shape::Body(turned));
+                    flipped += 1;
+                }
+                Err(_) => unchanged += 1,
             }
+        }
+        if unchanged > 0 {
+            return Step::Done(Some(Message::with(
+                "done.flip_skipped",
+                vec![flipped.to_string(), unchanged.to_string()],
+            )));
         }
         Step::Done(Some(Message::with("done.flip", vec![flipped.to_string()])))
     }
