@@ -370,6 +370,42 @@ mod tests {
         std::fs::remove_dir_all(&folder).unwrap();
     }
 
+    #[test]
+    fn a_new_view_is_gone_after_undo_and_a_deleted_one_comes_back_with_its_id() {
+        let mut doc = Document::default();
+        doc.save_view(view("Entrance", 10.0));
+        let id = doc.saved_view("Entrance").unwrap().id;
+        assert!(doc.delete_view("Entrance"));
+        assert!(doc.views().is_empty());
+        assert!(doc.undo());
+        assert_eq!(doc.view_by_id(id).map(|v| v.distance), Some(10.0));
+        assert!(doc.undo());
+        assert!(doc.views().is_empty());
+    }
+
+    #[test]
+    fn a_rename_is_one_undo_step_and_undo_brings_the_old_name_back() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", 5.0));
+        assert!(doc.rename_view("Plan", "Ground"));
+        assert!(doc.saved_view("Plan").is_none());
+        assert!(doc.undo());
+        assert!(doc.saved_view("Plan").is_some());
+        assert!(doc.saved_view("Ground").is_none());
+    }
+
+    #[test]
+    fn a_scale_change_is_one_undo_step_and_undo_brings_the_old_scale_back() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", 5.0));
+        let id = doc.saved_view("Plan").unwrap().id;
+        assert!(doc.set_view_scale(id, Some(0.02)));
+        assert!(doc.set_view_scale(id, Some(0.01)));
+        assert_eq!(doc.view_by_id(id).unwrap().scale, Some(0.01));
+        assert!(doc.undo());
+        assert_eq!(doc.view_by_id(id).unwrap().scale, Some(0.02));
+    }
+
     fn cut() -> crate::section_view::SectionCut {
         crate::section_view::SectionCut {
             origin: [0.0, 0.0, 0.0],

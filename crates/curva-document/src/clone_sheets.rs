@@ -216,6 +216,20 @@ impl Document {
         Ok(())
     }
 
+    /// Removes a clone sheet folder but keeps its sheets, with their details and views, where they
+    /// are. Asks nothing; one undo brings the folder back. False if there is no such folder.
+    pub fn remove_clone_sheet_folder(&mut self, name: &str) -> bool {
+        if self.clone_sheet_folder(name).is_none() {
+            return false;
+        }
+        self.styles_edit(|doc| {
+            doc.state
+                .clone_sheet_folders
+                .retain(|f| !f.folder.eq_ignore_ascii_case(name));
+        });
+        true
+    }
+
     /// Removes a level as `remove_level` does, but keeps every sheet of a clone sheet folder made
     /// for it, and marks its view as having lost its level. False when the level cannot be removed.
     pub fn remove_level_keeping_sheets(&mut self, id: u64) -> bool {
@@ -337,5 +351,41 @@ mod tests {
         assert!(doc.view_lost_its_level(upper.view));
         assert!(!doc.view_lost_its_level(lower.view));
         assert!(!doc.remove_level_keeping_sheets(first));
+    }
+
+    #[test]
+    fn undoing_the_delete_of_a_view_a_sheet_uses_brings_it_back_with_its_place() {
+        let (mut doc, from, title, [ground, first]) = model();
+        doc.add_clone_sheet_folder("Floors", from, title, &[ground, first])
+            .unwrap();
+        let folder = doc.clone_sheet_folder("Floors").unwrap();
+        let upper = *folder.sheets.iter().find(|s| s.level == first).unwrap();
+        let name = doc.view_by_id(upper.view).unwrap().name.clone();
+        assert!(doc.delete_view(&name));
+        assert!(doc.view_by_id(upper.view).is_none());
+        assert!(doc.undo());
+        let back = doc.view_by_id(upper.view).unwrap();
+        assert_eq!(back.name, name);
+        assert_eq!(back.folder.as_deref(), Some("Floors"));
+        assert_eq!(back.scale, Some(0.02));
+        assert!(doc.layout(upper.sheet).is_some());
+        assert!(!doc.layout(upper.sheet).unwrap().details.is_empty());
+    }
+
+    #[test]
+    fn removing_a_clone_folder_keeps_its_sheets_and_one_undo_brings_it_back() {
+        let (mut doc, from, title, [ground, first]) = model();
+        doc.add_clone_sheet_folder("Floors", from, title, &[ground, first])
+            .unwrap();
+        let folder = doc.clone_sheet_folder("Floors").unwrap();
+        let sheets: Vec<u64> = folder.sheets.iter().map(|s| s.sheet).collect();
+        assert!(doc.remove_clone_sheet_folder("floors"));
+        assert!(doc.clone_sheet_folder("Floors").is_none());
+        for sheet in &sheets {
+            assert!(doc.layout(*sheet).is_some());
+        }
+        assert!(!doc.remove_clone_sheet_folder("Floors"));
+        assert!(doc.undo());
+        assert_eq!(doc.clone_sheet_folder("Floors").unwrap().sheets.len(), 2);
     }
 }

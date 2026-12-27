@@ -208,6 +208,19 @@ mod tests {
     }
 
     #[test]
+    fn a_move_into_a_folder_is_one_undo_step_and_undo_puts_the_view_back() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan A", "Top"));
+        doc.add_view_folder("Client");
+        assert!(doc.move_view_to_folder("Plan A", "Client"));
+        assert_eq!(doc.views_in_folder("Client").len(), 1);
+        assert!(doc.undo());
+        assert!(doc.views_in_folder("Client").is_empty());
+        assert_eq!(doc.views_in_folder("Plan").len(), 1);
+        assert_eq!(doc.saved_view("Plan A").unwrap().folder, None);
+    }
+
+    #[test]
     fn removing_a_folder_moves_its_views_to_their_kinds_defaults() {
         let mut doc = Document::default();
         doc.save_view(view("Front A", "Front"));
