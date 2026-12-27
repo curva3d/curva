@@ -22,6 +22,15 @@ pub(crate) fn typed_value(text: &str) -> Option<f64> {
     (value.is_finite() && value > 0.0).then_some(value)
 }
 
+impl crate::Curva {
+    /// Says on the command line that a typed length was refused, so the field does not close
+    /// with nothing changed and no word why.
+    pub(crate) fn refuse_typed_length(&mut self) {
+        let line = self.text.render(&Message::new("error.typed_length"));
+        self.processor.note(line);
+    }
+}
+
 /// The field a typed value is entered in, over `field` on screen. `key` names it, so two open
 /// fields never share one; Enter asks for the value to be applied and Escape for it to be dropped.
 pub(crate) fn typing_field(

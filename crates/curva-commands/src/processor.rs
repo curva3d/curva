@@ -10,6 +10,7 @@ use curva_kernel::{Curve, Point, cross};
 
 mod distance;
 mod enter;
+mod escape;
 mod history;
 mod named_value;
 mod pointer;
