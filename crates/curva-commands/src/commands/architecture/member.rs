@@ -271,7 +271,9 @@ fn column_at(
     base[0] += cx.number(OFFSET_X);
     base[1] += cx.number(OFFSET_Y);
     let above = level.and_then(|l| cx.doc.state().levels.above(l.id));
-    let to_level_above = cx.toggle(TO_LEVEL_ABOVE);
+    // A typed Height replaces following the level above, as it does for a wall; turn the option
+    // off to use it, or leave Height out to follow the level again.
+    let to_level_above = cx.toggle(TO_LEVEL_ABOVE) && !cx.typed(HEIGHT);
     let height = match (to_level_above, above, level) {
         (true, Some(above), Some(_)) => above.elevation - base[2],
         _ => cx.number(HEIGHT),
@@ -355,7 +357,6 @@ impl Recipe for Column {
             HEIGHT,
             STYLE,
             SIZE,
-            TO_LEVEL_ABOVE,
             JUSTIFICATION,
             ROLL,
             LOAD_BEARING,
@@ -364,6 +365,8 @@ impl Recipe for Column {
             "Undo",
             MIRROR,
         ];
+        // ToLevelAbove is offered only with a level above to reach, as Wall offers it.
+        let offered = super::wall::with_above(cx, &offered);
         if cx.toggle(COVERED) {
             return vec![
                 StepDef::point("prompt.column.start").offering(&offered),
