@@ -192,6 +192,7 @@ about.ChangeLayer = Move objects to another layer
 about.OneLayerOff = Turn off the layers of the objects you choose
 about.OneLayerOn = Show only the layers of the objects you choose
 about.OneLayerLock = Lock the layers of the objects you choose
+about.SetLayerToObject = Make the layer of an object the current layer
 about.MatchProperties = Copy layer, colour and lines from another object
 about.Linetype = Draw objects dashed, dotted or continuous
 about.PrintWidth = How thick objects print

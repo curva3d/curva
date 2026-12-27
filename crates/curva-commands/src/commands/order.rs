@@ -194,6 +194,7 @@ pub(super) const ORDER: &[&str] = &[
     "OneLayerOff",
     "OneLayerOn",
     "OneLayerLock",
+    "SetLayerToObject",
     "MatchProperties",
     "Linetype",
     "PrintWidth",

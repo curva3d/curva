@@ -83,6 +83,22 @@ impl Command for OneLayerLock {
     }
 }
 
+/// `SetLayerToObject`: makes the layer of the object chosen the current layer. Rhino's name for it
+/// is confirmed in its Rhino 6 Mac docs; the Rhino 8 page is not checked yet.
+#[derive(Default)]
+pub struct SetLayerToObject;
+
+impl Command for SetLayerToObject {
+    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        let objects = chosen(doc, &answer);
+        let Some(layer) = objects.iter().find_map(|id| doc.layer_of(*id)) else {
+            return ask_objects("prompt.setlayertoobject.object");
+        };
+        doc.set_current_layer(layer);
+        Step::Done(None)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
@@ -121,6 +137,14 @@ mod tests {
         run(&mut doc, &["OneLayerOn"]);
         assert!(visible(&doc, a));
         assert!(!visible(&doc, b));
+    }
+
+    #[test]
+    fn set_layer_to_object_makes_the_object_layer_current() {
+        let (mut doc, a, _, on_a, _) = two_layers();
+        doc.select(&[on_a]);
+        run(&mut doc, &["SetLayerToObject"]);
+        assert_eq!(doc.current_layer(), a);
     }
 
     #[test]
