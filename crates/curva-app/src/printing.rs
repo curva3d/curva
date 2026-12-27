@@ -86,6 +86,31 @@ impl Curva {
         };
         let line = self.text.render(&report);
         self.processor.note(line);
+        // Dots are labels for the screen only: no page, PDF, SVG or DXF carries them. Say so
+        // when the job leaves any out, rather than let the sheet differ from the screen unasked.
+        let dots = self.dots_left_out();
+        if dots > 0 {
+            let line = self.text.render(&Message::with(
+                "done.print_dots_left_out",
+                vec![dots.to_string()],
+            ));
+            self.processor.note(line);
+        }
+    }
+
+    /// How many dots the drawing holds. Each one shows on every pane but prints on none.
+    fn dots_left_out(&self) -> usize {
+        self.doc
+            .state()
+            .objects
+            .iter()
+            .filter(|object| {
+                matches!(
+                    object.shape,
+                    Shape::Annotation(curva_document::annotation::Annotation::Dot(_))
+                )
+            })
+            .count()
     }
 
     /// Writes the job's layouts to one DXF or DWG file, one sheet each, and says what it wrote.
