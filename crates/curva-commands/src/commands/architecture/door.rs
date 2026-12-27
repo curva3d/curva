@@ -43,8 +43,8 @@ pub struct Door;
 impl Recipe for Door {
     const NAME: &'static str = "door";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
-        OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
+        OptionDef::size(WIDTH, TYPE_SIZE[0], false),
+        OptionDef::size(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::name(HINGE, "Left"),
         OptionDef::name(OPENS, "In"),
         OptionDef::name(TOP, "Flat"),

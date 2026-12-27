@@ -1223,6 +1223,19 @@ mod tests {
     }
 
     #[test]
+    fn a_length_default_shows_its_real_size_in_a_metre_model() {
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        let line = doc.add(curva_kernel::Curve::line([0.0; 3], [5.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "wallfromcurves");
+        processor.submit(&mut doc, "height");
+        let question = processor.question().unwrap_or_default();
+        assert!(question.contains("<3 m>"), "{question}");
+    }
+
+    #[test]
     fn the_start_of_an_option_is_enough_when_only_one_option_has_it() {
         let mut doc = Document::default();
         let mut processor = Processor::default();
