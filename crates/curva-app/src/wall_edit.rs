@@ -121,6 +121,37 @@ fn joined_walls(doc: &Document, corner: Point) -> Vec<u64> {
     cluster
 }
 
+/// What a drag of a point it holds shows while it lasts: a slab's outline as it would be moved, a
+/// space's room where the point lands, or else a cross at the point, so the point follows the
+/// pointer and does not wait for the release.
+fn owner_preview(doc: &Document, owner: u64, from: Point, to: Point) -> (Vec<Curve>, Vec<Body>) {
+    if table_edit::is_table(doc, owner) {
+        return (cross(to), Vec::new());
+    }
+    if doc.opo_object(owner).is_some() {
+        return slab_edit::preview(doc, owner, from, to);
+    }
+    let room = doc
+        .closed_room_outline(owner, to)
+        .and_then(|outline| Curve::polyline(outline, true).ok());
+    match room {
+        Some(room) => (vec![room], Vec::new()),
+        None => (cross(to), Vec::new()),
+    }
+}
+
+/// A small cross at `at`, in the plane of the drag.
+fn cross(at: Point) -> Vec<Curve> {
+    const ARM: f64 = 200.0;
+    [
+        ([at[0] - ARM, at[1], at[2]], [at[0] + ARM, at[1], at[2]]),
+        ([at[0], at[1] - ARM, at[2]], [at[0], at[1] + ARM, at[2]]),
+    ]
+    .into_iter()
+    .filter_map(|(a, b)| Curve::line(a, b).ok())
+    .collect()
+}
+
 /// What a drag shows while it lasts: the walls the corner moves, as they would be once moved, as
 /// lines and as solids. The solids are built without their doors, so the preview stays quick; the
 /// openings come back on release. Empty when no drag is under way, so nothing is left behind.
@@ -129,7 +160,7 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
         return (Vec::new(), Vec::new());
     };
     if let Some(owner) = drag.owner {
-        return owned_preview(doc, owner, drag.from, drag.to);
+        return owner_preview(doc, owner, drag.from, drag.to);
     }
     let mut lines = Vec::new();
     let group = joined_walls(doc, drag.from);
@@ -209,17 +240,13 @@ impl CornerDrag {
     pub(crate) fn cancel(self) {}
 }
 
-/// What a drag of a slab's point or a table's anchor shows: a table shows nothing until release.
-fn owned_preview(doc: &Document, owner: u64, from: Point, to: Point) -> (Vec<Curve>, Vec<Body>) {
-    if table_edit::is_table(doc, owner) {
-        return (Vec::new(), Vec::new());
-    }
-    slab_edit::preview(doc, owner, from, to)
-}
-
-/// Moves a slab's point or a table's anchor as one undo step: 1 when it moved.
+/// Moves what a drag holds, a table's anchor, a space's room point or a slab's corner, as one
+/// undo step. Returns how many points moved.
 fn move_owned(doc: &mut Document, owner: u64, from: Point, to: Point) -> usize {
     if table_edit::move_origin(doc, owner, from, to) {
+        return 1;
+    }
+    if space_edit::move_point(doc, owner, from, to) {
         return 1;
     }
     usize::from(slab_edit::move_corner(doc, owner, from, to))
@@ -248,6 +275,9 @@ impl Curva {
                 table_edit::selected_points(&self.doc)
                     .into_iter()
                     .map(|(table, at)| (Some(table), at)),
+                space_edit::selected_points(&self.doc)
+                    .into_iter()
+                    .map(|(label, at)| (Some(label), at)),
             )
             .chain(
                 slab_edit::selected_corners(&self.doc)
