@@ -134,7 +134,7 @@ fn size(cx: &Context<'_>) -> DoorSize {
 }
 
 /// Whether the point the answer or the pointer gives is at a curtain wall, the nearest wall in reach.
-fn in_curtain_wall(cx: &Context<'_>) -> bool {
+pub(super) fn in_curtain_wall(cx: &Context<'_>) -> bool {
     let unit = cx.doc.state().unit.millimetres();
     let at = match cx.values.first() {
         Some(Value::Point(p)) => *p,
