@@ -96,6 +96,26 @@ impl Recipe for Match {
         steps
     }
 
+    /// Two picks on one curve cannot match each other: refused with the reason, and asked again.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
+        let (Some(at_a), Some(at_b)) = (
+            cx.values.first().and_then(Value::point),
+            cx.values.get(1).and_then(Value::point),
+        ) else {
+            return Ok(());
+        };
+        let (Ok(Some((id, _))), Ok(Some((b_id, _)))) = (
+            curve_at(cx.doc, at_a, ON_CURVE),
+            curve_at(cx.doc, at_b, ON_CURVE),
+        ) else {
+            return Ok(());
+        };
+        if id == b_id {
+            return Err(Message::new("error.match_one_curve"));
+        }
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let (Some(at_a), Some(at_b)) = (
             cx.values.first().and_then(Value::point),

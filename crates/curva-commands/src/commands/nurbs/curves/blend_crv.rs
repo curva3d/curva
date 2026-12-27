@@ -25,6 +25,27 @@ impl Recipe for BlendCrv {
         steps
     }
 
+    /// Two picks on one curve cannot blend with each other: refused with the reason, and asked
+    /// again.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
+        let (Some(at_a), Some(at_b)) = (
+            cx.values.first().and_then(Value::point),
+            cx.values.get(1).and_then(Value::point),
+        ) else {
+            return Ok(());
+        };
+        let (Ok(Some((a_id, _))), Ok(Some((b_id, _)))) = (
+            curve_at(cx.doc, at_a, ON_CURVE),
+            curve_at(cx.doc, at_b, ON_CURVE),
+        ) else {
+            return Ok(());
+        };
+        if a_id == b_id {
+            return Err(Message::new("error.blend_one_curve"));
+        }
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let (Some(at_a), Some(at_b)) = (
             cx.values.first().and_then(Value::point),

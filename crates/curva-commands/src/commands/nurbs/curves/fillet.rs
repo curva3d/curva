@@ -87,6 +87,26 @@ impl Recipe for Fillet {
         steps
     }
 
+    /// Two picks at one spot of one curve leave nothing to fillet: refused with the reason, and
+    /// asked again. Two spots on one curve are fine.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
+        let (Some(a), Some(b)) = (
+            cx.values.first().and_then(Value::point),
+            cx.values.get(1).and_then(Value::point),
+        ) else {
+            return Ok(());
+        };
+        let (Ok(Some((first_id, _))), Ok(Some((second_id, _)))) =
+            (curve_at(cx.doc, a, ON_CURVE), curve_at(cx.doc, b, ON_CURVE))
+        else {
+            return Ok(());
+        };
+        if first_id == second_id && gap(a, b) <= ON_CURVE {
+            return Err(Message::new("error.fillet_same_spot"));
+        }
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let (Some(a), Some(b)) = (
             cx.values.first().and_then(Value::point),
