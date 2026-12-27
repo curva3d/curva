@@ -262,3 +262,107 @@ fn raising_one_joined_wall_fills_its_corner_above_the_neighbour_and_keeps_the_ne
     assert!(doc.undo(), "the height change is one undo step");
     assert!((volume_of(&doc, second) - second_before).abs() < 5e4);
 }
+
+/// The area of the outline a built wall object makes in the plane at `z`.
+fn outline_area_at(doc: &Document, id: u64, z: f64) -> f64 {
+    let instance = doc
+        .opo_object(id)
+        .expect("the wall")
+        .instance()
+        .expect("built");
+    doc.instance_shapes(&instance)
+        .iter()
+        .filter_map(|(s, _)| s.body())
+        .map(|b| {
+            b.section([0.0, 0.0, z], [0.0, 0.0, 1.0])
+                .expect("a section")
+                .iter()
+                .map(|c| c.area().expect("an area"))
+                .sum::<f64>()
+        })
+        .sum()
+}
+
+#[test]
+fn the_mid_height_outline_of_the_joined_corner_does_not_change_when_one_wall_is_raised() {
+    // Below the neighbour's top (2700), raising the second wall must leave its outline as it was.
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    let add = |doc: &mut Document, path: Vec<Point>| {
+        let mut object = OpoObject::new(WALL_TYPE).with_input(PATH, path);
+        object.values = WallSettings::default().values();
+        doc.add_opo(object)
+    };
+    let first = add(&mut doc, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
+    let second = add(&mut doc, vec![[4000.0, 0.0, 0.0], [4000.0, 2000.0, 0.0]]);
+    doc.refresh_history();
+    let before = (
+        outline_area_at(&doc, first, 1350.0),
+        outline_area_at(&doc, second, 1350.0),
+    );
+    doc.edit_opo(second, |o| {
+        o.values.insert("unconnected_height".into(), json!(3.5));
+    });
+    let after = (
+        outline_area_at(&doc, first, 1350.0),
+        outline_area_at(&doc, second, 1350.0),
+    );
+    assert!(
+        (after.0 - before.0).abs() < 1.0 && (after.1 - before.1).abs() < 1.0,
+        "at mid height, before {before:?} and after {after:?} (first wall, second wall), in mm²"
+    );
+}
+
+#[test]
+fn the_outline_above_the_neighbour_of_the_raised_joined_wall_is_its_length_times_thickness_plus_the_corner()
+ {
+    // At 3100 mm, above the neighbour's 2700 and below the raised 3500: the raised wall's outline is
+    // 2000 x 230 plus the 230 x 115 corner piece that the first wall does not reach: 486 450 mm².
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    let add = |doc: &mut Document, path: Vec<Point>| {
+        let mut object = OpoObject::new(WALL_TYPE).with_input(PATH, path);
+        object.values = WallSettings::default().values();
+        doc.add_opo(object)
+    };
+    let _first = add(&mut doc, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
+    let second = add(&mut doc, vec![[4000.0, 0.0, 0.0], [4000.0, 2000.0, 0.0]]);
+    doc.refresh_history();
+    doc.edit_opo(second, |o| {
+        o.values.insert("unconnected_height".into(), json!(3.5));
+    });
+    let above = outline_area_at(&doc, second, 3100.0);
+    assert!(
+        (above - 486_450.0).abs() < 1.0,
+        "the raised wall's outline at 3100 mm is {above} mm², expected 486450 mm²"
+    );
+}
+
+#[test]
+fn the_raised_wall_outline_across_the_band_above_the_neighbour() {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    let add = |doc: &mut Document, path: Vec<Point>| {
+        let mut object = OpoObject::new(WALL_TYPE).with_input(PATH, path);
+        object.values = WallSettings::default().values();
+        doc.add_opo(object)
+    };
+    let _first = add(&mut doc, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]);
+    let second = add(&mut doc, vec![[4000.0, 0.0, 0.0], [4000.0, 2000.0, 0.0]]);
+    doc.refresh_history();
+    doc.edit_opo(second, |o| {
+        o.values.insert("unconnected_height".into(), json!(3.5));
+    });
+    let probes = [2650.0, 2800.0, 3100.0, 3450.0];
+    let areas: Vec<f64> = probes
+        .iter()
+        .map(|z| outline_area_at(&doc, second, *z))
+        .collect();
+    assert!(
+        areas.iter().all(|a| (a - 486_450.0).abs() < 1.0),
+        "outline areas at {probes:?} mm are {areas:?} mm², expected 486450 at each"
+    );
+}
