@@ -210,6 +210,10 @@ impl Recipe for MeshToNurb {
     }
 }
 
+/// Above this many faces, the command says that it will take a while and make a heavy object, and
+/// shows its progress, as Rhino does for large meshes.
+const LARGE_FACES: usize = 20_000;
+
 impl MeshToNurb {
     /// The conversion, checking `stop` between faces: when it is set the work ends at once with
     /// nothing made, and the model is not touched.
@@ -218,14 +222,28 @@ impl MeshToNurb {
         if found.is_empty() {
             return Err(Message::new("error.check_no_meshes"));
         }
+        let job = curva_document::progress::current();
         let mut made = Made::default();
         for (id, mesh) in found {
             let options = MeshToNurbOptions {
                 trim_triangles: cx.toggle("TrimTriangularFaces"),
                 ngons: cx.toggle("UseNgons"),
             };
+            let large = mesh.face_count() > LARGE_FACES;
+            if let Some(job) = job.as_ref().filter(|_| large) {
+                job.step(
+                    "job.step.meshtonurb",
+                    vec![mesh.face_count().to_string()],
+                    mesh.face_count(),
+                );
+            }
             let body = mesh
-                .to_nurbs_checked(options, &mut |_, _| !stop())
+                .to_nurbs_checked(options, &mut |_, _| {
+                    if let Some(job) = job.as_ref().filter(|_| large) {
+                        job.one_done();
+                    }
+                    !stop()
+                })
                 .map_err(|e| failed(&e))?;
             let Some(body) = body else {
                 return Err(Message::new("note.cancelled"));

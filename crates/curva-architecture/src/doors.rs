@@ -334,6 +334,11 @@ pub(crate) fn add(
         ];
         let copy = door_copy(object, origin, p.along, &mut built.report)?;
         built.placed.push(PlacedDoor {
+            kind: if matches!(door.size.kind, Kind::Window(_)) {
+                "window"
+            } else {
+                "door"
+            },
             copy: Arc::clone(&copy),
             depth: depth * MM,
             lift: lifts[p.wall],
@@ -410,6 +415,8 @@ pub(crate) struct DoorPlan {
 /// door's depth) lies to the left of the wall's path, in millimetres.
 #[derive(Clone, Debug)]
 pub(crate) struct PlacedDoor {
+    /// What the opening is, for its copy's name and key: `door` or `window`.
+    pub(crate) kind: &'static str,
     pub(crate) copy: Arc<DoorCopy>,
     pub(crate) depth: f64,
     /// The wall's base_offset, in millimetres: the door stands with its wall.

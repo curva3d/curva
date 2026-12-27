@@ -5,12 +5,11 @@
 //! Plan data is read at medium detail, the only level the builder makes yet.
 
 use super::{Placing, PrintColour, Style};
-use crate::page_hatch::{OpoHatch, OpoLine, OpoScale, colour_of, pattern_of, sheet_scale};
+use crate::page_hatch::{HatchScale, OpoHatch, OpoLine, OpoScale, colour_of, pattern_of};
 use curva_document::annotation::{Annotation, Text, TextAlign};
 use curva_document::blocks::shape_placed;
 use curva_document::clipping::PlaneCut;
 use curva_document::drawing::Mark;
-use curva_document::hatch::pattern_pieces;
 use curva_document::plan::{
     HatchDef, HatchSpec, Level, LineFamily, PlanData, PlanHatch, ScaleMode, shown_on_plan,
 };
@@ -161,13 +160,14 @@ pub(super) fn unhatched(regions: &[PlanHatch], names: &mut Vec<String>) {
     }
 }
 
-/// Appends the marks of a plan's regions, at the detail's scale `denominator`: a solid fill in its
-/// colour, or a hatch of lines in its pattern, starting at the model's origin. A region whose
-/// material the object does not define has no fill, and its outline is still drawn as a line.
+/// Appends the marks of a plan's regions on a page whose hatches follow `hatches`: a solid fill in
+/// its colour, or a hatch of lines in its pattern, starting at the model's origin, scaled by
+/// [`HatchScale::factor`]. A region whose material the object does not define has no fill, and its
+/// outline is still drawn as a line.
 pub(super) fn region_marks(
     regions: &[PlanHatch],
     placing: &Placing<'_>,
-    denominator: f64,
+    hatches: HatchScale,
     colour_mode: PrintColour,
     style: &Style,
     source: u64,
@@ -195,7 +195,7 @@ pub(super) fn region_marks(
             }
             Some(HatchSpec::Lines { scale, families }) => {
                 let scale = opo_scale(*scale);
-                let Some(factor) = sheet_scale(scale, denominator) else {
+                let Some(factor) = hatches.factor(scale) else {
                     continue;
                 };
                 let Some(start) = (placing.project)([0.0; 3]) else {
@@ -206,16 +206,15 @@ pub(super) fn region_marks(
                     lines: families.iter().map(opo_line).collect(),
                 };
                 let pattern = pattern_of(&region.hatch.material, &hatch);
-                for (from, to) in pattern_pieces(&pattern, &rings, factor, 0.0, start) {
-                    marks.push(Mark::Line {
-                        points: vec![from, to],
-                        closed: false,
-                        colour: style.colour,
-                        width: super::paper_weights::HATCH_MM,
-                        dashes: Vec::new(),
-                        source: Some(source),
-                    });
-                }
+                marks.push(Mark::Hatch {
+                    rings,
+                    pattern,
+                    scale: factor,
+                    base: start,
+                    colour: style.colour,
+                    width: super::paper_weights::HATCH_MM,
+                    source: Some(source),
+                });
             }
             None => {}
         }

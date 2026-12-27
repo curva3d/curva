@@ -55,8 +55,8 @@ impl Recipe for Door {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::name(KIND, "Single"),
         OptionDef::name(SIZE, OTHER),
-        OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
-        OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
+        OptionDef::size(WIDTH, TYPE_SIZE[0], false),
+        OptionDef::size(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::name(HINGE, "Left"),
         OptionDef::name(OPENS, "In"),
         OptionDef::name(HORIZONTAL, "Centre"),
@@ -238,6 +238,52 @@ mod tests {
         let mut doc = Document::default();
         run(&mut doc, &["wall", "0,0", "5000,0", ""]);
         doc
+    }
+
+    /// The number and unit in a prompt's `<...>` value, such as 0.9 m.
+    fn shown(question: &str) -> (f64, String) {
+        let inner = question
+            .split('<')
+            .nth(1)
+            .unwrap_or("")
+            .split('>')
+            .next()
+            .unwrap_or("");
+        let mut parts = inner.split_whitespace();
+        let number = parts
+            .next()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(f64::NAN);
+        (number, parts.next().unwrap_or("").to_owned())
+    }
+
+    /// The prompt for one option of the command, after `first` is typed, in `unit`.
+    fn prompt_in(first: &str, option: &str, unit: curva_document::Unit) -> String {
+        let mut doc = Document::default();
+        doc.set_unit(unit, false);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, first);
+        processor.submit(&mut doc, option);
+        processor.question().unwrap_or_default()
+    }
+
+    /// The same real size in both units: the default of each option shows as the metre model's
+    /// number times a thousand, in millimetres.
+    fn same_real_size(first: &str, option: &str) {
+        let mm = shown(&prompt_in(first, option, curva_document::Unit::Millimetres));
+        let m = shown(&prompt_in(first, option, curva_document::Unit::Metres));
+        assert_eq!(mm.1, "mm", "{first} {option}");
+        assert_eq!(m.1, "m", "{first} {option}");
+        assert!(
+            (mm.0 - m.0 * 1000.0).abs() < 1e-9,
+            "{first} {option}: {mm:?} {m:?}"
+        );
+    }
+
+    #[test]
+    fn a_door_default_is_the_same_real_size_in_a_metre_model() {
+        same_real_size("door", "width");
+        same_real_size("door", "height");
     }
 
     fn door_host(doc: &Document) -> Host {

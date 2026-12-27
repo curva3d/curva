@@ -17,17 +17,21 @@ mod architecture;
 mod clipboard;
 mod closing;
 mod command_line;
+mod corner;
 mod dimensions;
 mod layout_names;
 mod layouts;
 mod lengths;
 mod levels;
+mod open_views;
 mod panels;
 mod plan_hatch;
 mod previews;
 mod print_steps;
 mod printing;
+mod side_by_side;
 mod slabs;
+mod smoke;
 mod snapping;
 mod solids;
 mod top_row;
@@ -46,6 +50,7 @@ use plan_hatch::*;
 use previews::*;
 use printing::*;
 use slabs::*;
+use smoke::*;
 use snapping::*;
 use solids::*;
 use top_row::*;
@@ -61,8 +66,12 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
     Ok(match options.check.as_str() {
         "" | "layouts" => layouts(options),
         "layout-names" => layout_names::layout_names(),
+        "smoke" => startup_smoke(),
         "print-steps" => print_steps::print_steps(),
         "typing" => typing(),
+        "corner" => corner::corner(),
+        "open-views" => open_views::open_views(),
+        "side-by-side" => side_by_side::side_by_side(),
         "command-line" => command_line::command_line(),
         "top-row" => top_row(),
         "specialization" => specialization(),
@@ -90,6 +99,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "plan-hatch" => plan_hatch_check(),
         "plan-print" => plan_print_check(),
         "plan-view" => plan_view_check(),
+        "grip-pictures" => slabs::grip_pictures(),
         "paper-plan-print" => paper_plan_print_check(),
         "joint-l" => joint_l_check(),
         "joint-t" => joint_t_check(),
@@ -101,9 +111,12 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-frame-after" => box_frame_after(),
         "wall-keyboard" => wall_keyboard(),
         "box-keyboard" => box_keyboard(),
+        "held-drag" => held_drag(),
+        "live-drag" => live_drag(),
+        "live-boolean" => live_boolean(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, command-line, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"
+                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"
             ));
         }
     })

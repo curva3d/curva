@@ -78,6 +78,9 @@ pub struct State {
     /// The named sizes of doors and windows, which people can add to; the common sizes at first.
     #[serde(default = "crate::named_sizes::default_named_sizes")]
     pub named_sizes: Vec<crate::named_sizes::NamedSize>,
+    /// The section lines' records (spec `section-line.md`); files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub section_lines: Vec<crate::section_line::SectionLine>,
 }
 
 impl State {
@@ -337,6 +340,7 @@ impl State {
             opo_types,
             levels,
             named_sizes,
+            section_lines,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -358,6 +362,7 @@ impl State {
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
             && *clipping_planes == other.clipping_planes
+            && *section_lines == other.section_lines
             && *annotation_styles == other.annotation_styles
             && *current_annotation_style == other.current_annotation_style
             && *hatch_patterns == other.hatch_patterns
@@ -450,6 +455,7 @@ impl Default for State {
             linetypes: Vec::new(),
             opo_types: Vec::new(),
             levels: levels::Levels::default(),
+            section_lines: Vec::new(),
         }
     }
 }

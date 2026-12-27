@@ -30,7 +30,10 @@ fn opening(pen: &Pen<'_>) {
 /// The selection pointer with a door and a window beside it, for SelOpenings.
 fn sel_openings(pen: &Pen<'_>) {
     pen.pointer();
-    pen.path(&[(12.0, 6.0), (20.0, 6.0), (20.0, 20.0), (12.0, 20.0)], false);
+    pen.path(
+        &[(12.0, 6.0), (20.0, 6.0), (20.0, 20.0), (12.0, 20.0)],
+        false,
+    );
     pen.line_in((12.0, 13.0), (20.0, 13.0), pen.stroke());
 }
 

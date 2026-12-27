@@ -11,10 +11,10 @@ use crate::kinds::{is_opening_type, is_window_type};
 use crate::levels::values_on_level;
 use crate::slabs::SLAB_TYPE;
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
-use crate::windows::{Kind, Opens, WINDOW_TYPE};
+use crate::windows::{Kind, Opens};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
-use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Slab, Wall, Window};
+use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Proxy, Slab, Wall, Window};
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
@@ -151,6 +151,8 @@ struct Exported {
     on: Vec<Option<u64>>,
     /// The slabs, each with the level it is on.
     slabs: Vec<(Option<u64>, Slab)>,
+    /// Plain solids, written as proxies (on no level, so the ground).
+    proxies: Vec<Proxy>,
     left_out: Vec<String>,
 }
 
@@ -171,6 +173,7 @@ fn exported(doc: &Document) -> Exported {
     // The level each run stands on.
     let mut on = Vec::new();
     let mut slabs = Vec::new();
+    let mut proxies = Vec::new();
     // The layer sets of slabs that have their own.
     let mut slab_layers = Vec::new();
     for object in &doc.state().objects {
@@ -195,6 +198,12 @@ fn exported(doc: &Document) -> Exported {
             }
             // Doors and windows are written inside their walls below.
             Shape::Opo(o) if is_opening_type(&o.opo_type) => {}
+            Shape::Body(body) => proxies.push(Proxy {
+                name: object.name.clone(),
+                description: doc.state().layer_path(object.layer),
+                body: body.clone(),
+                to_mm: unit,
+            }),
             Shape::Opo(o) => left_out.push(format!(
                 "object {id}: OPO type \"{}\" is not a wall, slab, door or window, so it is left out",
                 o.opo_type
@@ -210,6 +219,7 @@ fn exported(doc: &Document) -> Exported {
         doors,
         on,
         slabs,
+        proxies,
         left_out,
     }
 }
@@ -285,6 +295,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         doors,
         on,
         slabs,
+        proxies,
         left_out,
     } = exported(doc);
     let built = building(
@@ -297,7 +308,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
     )?;
     let state = doc.state();
     let unit = state.unit.millimetres();
-    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs);
+    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs, proxies);
     Ok(Export {
         bytes: file.into_bytes(),
         left_out,
@@ -393,7 +404,10 @@ fn openings_of(
             height: (z_hi - z_lo) * MM,
             door: window.is_none().then(|| format!("Door {number}")),
             hinge_left: hinge_left(door.hinge_flipped),
-            operation: door_operation(door.size.opo_type.as_deref(), hinge_left(door.hinge_flipped)),
+            operation: door_operation(
+                door.size.opo_type.as_deref(),
+                hinge_left(door.hinge_flipped),
+            ),
             window,
         });
     }
@@ -509,6 +523,7 @@ mod tests {
     use super::*;
     use crate::doors::DOOR_TYPE;
     use crate::walls::WallSettings;
+    use crate::windows::WINDOW_TYPE;
     use geo::{Area, BooleanOps, Coord, LineString, Polygon};
 
     /// Each wall names its library type when it has that type's layers, the default wall type
@@ -823,12 +838,7 @@ mod tests {
     fn no_other_kind_is_written_as_a_single_swing() {
         use curva_document::opo::{Host, OpoObject};
         // A double swing is written as DOUBLE_DOOR_SINGLE_SWING, tested below.
-        for kind in [
-            "door-sliding",
-            "door-folding",
-            "door-pocket",
-            "door-garage",
-        ] {
+        for kind in ["door-sliding", "door-folding", "door-pocket", "door-garage"] {
             let mut doc = Document::default();
             let wall = doc.add_opo(
                 OpoObject::new(WALL_TYPE)
