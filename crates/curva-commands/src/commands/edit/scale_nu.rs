@@ -30,6 +30,8 @@ pub struct ScaleNu {
     factors: Vec<f64>,
     /// The copies placed so far with `Copy`, each from the objects as they were.
     placed: usize,
+    /// The message that ends the command, from the last scaling made.
+    report: Option<Message>,
 }
 
 /// The three directions the factors act along: the construction plane's X, its Y and straight out
@@ -106,6 +108,7 @@ impl ScaleNu {
             made
         };
         let report = stretch_report(&ids, &made);
+        self.report = Some(report.clone());
         put(doc, made, options.copy);
         if !options.copy {
             return Step::Done(Some(report));
@@ -138,8 +141,7 @@ impl Command for ScaleNu {
         }
         if matches!(answer, Some(Answer::Empty)) && self.factors.is_empty() && self.placed > 0 {
             // Enter at the X factor after copies were placed ends the command, as Rhino does.
-            let count = self.ids.as_ref().map_or(0, Vec::len);
-            return Step::Done(Some(Message::with("done.scale", vec![count.to_string()])));
+            return Step::Done(self.report.clone());
         }
         match answer {
             Some(Answer::Empty) => self.factors.push(1.0),
