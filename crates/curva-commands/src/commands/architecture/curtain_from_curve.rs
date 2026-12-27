@@ -59,6 +59,18 @@ pub(super) fn baseline(
     Ok(points)
 }
 
+/// Refuses the settings a curve cannot take: a lean, since a curve is many runs and OPO leans one
+/// straight run only, and a spacing that is not more than zero.
+fn check_settings(lean: f64, across: f64) -> Result<(), Message> {
+    if lean != 0.0 {
+        return Err(Message::new("error.curtaincurve.lean"));
+    }
+    if across.is_nan() || across <= 0.0 {
+        return Err(Message::new("error.curtaincurve.across"));
+    }
+    Ok(())
+}
+
 /// The curtain walls along the picked curves, one for each open curve that is flat; the others are
 /// refused, and the first refusal's reason is shown when none is made.
 pub(super) fn make(cx: &Context<'_>) -> Result<Made, Message> {
@@ -66,16 +78,10 @@ pub(super) fn make(cx: &Context<'_>) -> Result<Made, Message> {
     if picked.is_empty() || cx.previewing {
         return Ok(Made::default());
     }
-    // A lean is refused, not dropped: a curve is many runs, and OPO leans one straight run only.
-    if cx.number(LEAN) != 0.0 {
-        return Err(Message::new("error.curtaincurve.lean"));
-    }
     let unit = cx.doc.state().unit.millimetres();
     // `Across` is in model units, the same as the points the curve is divided by.
     let across = cx.number(ACROSS);
-    if !(across > 0.0) {
-        return Err(Message::new("error.curtaincurve.across"));
-    }
+    check_settings(cx.number(LEAN), across)?;
     let values = settings(cx, unit);
     // A curve stands where it is drawn; on a level it is drawn at the level's height.
     let level = cx.doc.state().levels.current();
@@ -185,6 +191,23 @@ mod tests {
             last[0].abs() < 1e-6 && (last[1] - 4000.0).abs() < 1e-6,
             "ends at its end"
         );
+    }
+
+    #[test]
+    fn a_lean_or_a_zero_spacing_is_refused_for_a_curve() {
+        assert_eq!(
+            check_settings(10.0, 1500.0),
+            Err(Message::new("error.curtaincurve.lean"))
+        );
+        assert_eq!(
+            check_settings(0.0, 0.0),
+            Err(Message::new("error.curtaincurve.across"))
+        );
+        assert_eq!(
+            check_settings(0.0, -1.0),
+            Err(Message::new("error.curtaincurve.across"))
+        );
+        assert!(check_settings(0.0, 1500.0).is_ok());
     }
 
     #[test]
