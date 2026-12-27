@@ -19,6 +19,7 @@
 use super::support::{adding, clipping_frames, selectable_where};
 use crate::Message;
 use crate::recipe::{Context, Made, Recipe, StepDef};
+use curva_architecture::members::{BEAM_TYPE, COLUMN_TYPE};
 use curva_document::annotation::Annotation;
 use curva_document::{Object, Shape};
 use curva_kernel::{Body, Curve};
@@ -46,10 +47,12 @@ enum Kind {
     OpenMesh,
     ClosedMesh,
     SubD,
+    Column,
+    Beam,
 }
 
 /// Each command's name and the kind it takes, in the order of the aliases below.
-const KINDS: [(&str, Kind); 19] = [
+const KINDS: [(&str, Kind); 21] = [
     ("SelClosedPolysrf", Kind::ClosedPolysrf),
     ("SelOpenPolysrf", Kind::OpenPolysrf),
     ("SelTrimmedSrf", Kind::TrimmedSrf),
@@ -69,12 +72,19 @@ const KINDS: [(&str, Kind); 19] = [
     ("SelOpenMesh", Kind::OpenMesh),
     ("SelClosedMesh", Kind::ClosedMesh),
     ("SelSubD", Kind::SubD),
+    ("SelColumns", Kind::Column),
+    ("SelBeams", Kind::Beam),
 ];
 
 /// How flat Rhino 8's SelPlanarSrf wants a surface, whatever the model's tolerance: openNURBS's
 /// zero tolerance, 2⁻³². Rhino took a surface with a control point lifted 10⁻¹⁰ and left out one
 /// lifted 10⁻⁹, or 0.0009 at a tolerance of 0.001 (5 December 2026).
 const EXACTLY_FLAT: f64 = 2.328_306_436_538_696_3e-10;
+
+/// Whether the object is an OPO object of this type.
+fn opo_is(object: &Object, opo_type: &str) -> bool {
+    matches!(&object.shape, Shape::Opo(o) if o.opo_type == opo_type)
+}
 
 /// How many faces a body has, none when it cannot be read.
 fn faces(body: &Body) -> usize {
@@ -135,6 +145,8 @@ impl Kind {
             Self::OpenMesh => matches!(&object.shape, Shape::Mesh(mesh) if !mesh.is_closed()),
             Self::ClosedMesh => matches!(&object.shape, Shape::Mesh(mesh) if mesh.is_closed()),
             Self::SubD => matches!(object.shape, Shape::SubD(_)),
+            Self::Column => opo_is(object, COLUMN_TYPE),
+            Self::Beam => opo_is(object, BEAM_TYPE),
         }
     }
 }
@@ -197,6 +209,11 @@ pub type SelOpenMesh = SelKindOf<16>;
 pub type SelClosedMesh = SelKindOf<17>;
 /// `SelSubD`.
 pub type SelSubD = SelKindOf<18>;
+
+/// Columns and beams: OPO objects of the library's two member types.
+pub type SelColumns = SelKindOf<19>;
+
+pub type SelBeams = SelKindOf<20>;
 
 #[cfg(test)]
 mod tests {
@@ -600,5 +617,31 @@ mod tests {
         doc.select(&[plain]);
         run(&mut doc, &["SelObjectsWithHistory"]);
         assert_eq!(doc.selection(), [plain, mirrored]);
+    }
+}
+
+#[cfg(test)]
+mod member_kind_tests {
+    use crate::commands::run;
+    use curva_architecture::members::COLUMN_TYPE;
+    use curva_document::Document;
+
+    #[test]
+    fn select_columns_takes_every_column_and_no_beam() {
+        let mut doc = Document::default();
+        run(&mut doc, &["beam", "0,0", "3000,0"]);
+        run(&mut doc, &["column", "2000,2000"]);
+        let column = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| {
+                doc.opo_object(o.id)
+                    .is_some_and(|c| c.opo_type == COLUMN_TYPE)
+            })
+            .expect("a column")
+            .id;
+        run(&mut doc, &["SelColumns"]);
+        assert_eq!(doc.selection(), [column]);
     }
 }
