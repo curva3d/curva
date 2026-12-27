@@ -2210,6 +2210,7 @@ error.roofopening.noroof = No roof is under that point.
 error.roofopening.nohole = No opening is under that point.
 error.roofopening.crosses = An opening must lie inside the roof and clear of the other openings.
 error.roofopening.square = A square opening must lie on the roof's slope, inside its outline.
+error.roofopening.ridge = A square opening must not cross a ridge or hip of the roof.
 error.roofslope.range = A roof's slope is from 1 to 80 degrees; beyond that its ridge has no finite height.
 error.roof.fall_range = {0} must be from {1} to {2} per cent, which is a rise of {3} to {4} metres for each metre of run.
 error.roof.length_range = {0} must be from {1} to {2} m.

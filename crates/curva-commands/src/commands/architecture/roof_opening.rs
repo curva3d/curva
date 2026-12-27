@@ -149,11 +149,18 @@ impl Recipe for RoofOpening {
                 if square {
                     let bodies = roof_square::roof_bodies(&roof, unit)
                         .map_err(|_| Message::new("error.roofopening.square"))?;
-                    let lifted: Option<Vec<Point>> = opening
+                    let lifted: Option<Vec<(Point, Point)>> =
+                        opening.iter().map(|p| slope_under(&bodies, *p)).collect();
+                    let lifted = lifted.ok_or_else(|| Message::new("error.roofopening.square"))?;
+                    // Every corner on one face: a square over a ridge or hip has corners on two.
+                    let first = lifted[0].0;
+                    if lifted
                         .iter()
-                        .map(|p| slope_under(&bodies, *p).map(|(_, on)| on))
-                        .collect();
-                    squares.push(lifted.ok_or_else(|| Message::new("error.roofopening.square"))?);
+                        .any(|(normal, _)| (0..3).any(|k| (normal[k] - first[k]).abs() > 1e-6))
+                    {
+                        return Err(Message::new("error.roofopening.ridge"));
+                    }
+                    squares.push(lifted.into_iter().map(|(_, on)| on).collect());
                 } else {
                     holes.push(opening);
                 }
@@ -379,6 +386,45 @@ mod tests {
         processor.submit(&mut doc, "square");
         processor.submit(&mut doc, "curves");
         processor.submit(&mut doc, "4000,3000");
+        doc.select(&curves);
+        processor.submit(&mut doc, "");
+        let roofs = roof_objects(&doc);
+        assert_eq!(roofs[0].0, id);
+        assert!(!roofs[0].1.inputs.contains_key(&roof_square::key(0)));
+    }
+
+    #[test]
+    fn a_square_opening_across_a_ridge_is_refused_and_the_roof_is_unchanged() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "type",
+                "gable",
+                "0,0",
+                "8000,0",
+                "8000,6000",
+                "0,6000",
+                "",
+            ],
+        );
+        let id = roof_objects(&doc)[0].0;
+        // A 1000 mm square over y = 3000, where the gable's ridge runs.
+        run(&mut doc, &["rectangle", "3500,2500", "4500,3500"]);
+        let curves: Vec<u64> = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|&o| o != id)
+            .collect();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "roofopening");
+        processor.submit(&mut doc, "cut");
+        processor.submit(&mut doc, "square");
+        processor.submit(&mut doc, "curves");
+        processor.submit(&mut doc, "1000,1000");
         doc.select(&curves);
         processor.submit(&mut doc, "");
         let roofs = roof_objects(&doc);
