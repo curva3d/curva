@@ -652,6 +652,7 @@ impl Document {
         let step = self.step(before, self.selection.clone());
         self.undo.push(step);
         self.redo.clear();
+        self.refresh_section_views();
         self.trim_undo();
     }
 
@@ -677,6 +678,7 @@ impl Document {
         let now = std::mem::replace(&mut self.state, state);
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
+        self.refresh_section_views();
         self.redo.push(step);
         self.drop_missing_selection();
         true
@@ -693,6 +695,7 @@ impl Document {
         let now = std::mem::replace(&mut self.state, state);
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
+        self.refresh_section_views();
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();

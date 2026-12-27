@@ -83,6 +83,17 @@ pub fn cut_of_path(points: &[Point], flip: bool, depth: f64) -> Option<SectionCu
     })
 }
 
+/// Sets a section view's camera to its cut, so a sheet showing it draws the cut as it lies.
+fn set_camera_to_cut(view: &mut SavedView, cut: &SectionCut) {
+    view.target = [
+        (cut.start[0] + cut.end[0]) / 2.0,
+        (cut.start[1] + cut.end[1]) / 2.0,
+        0.0,
+    ];
+    view.distance = cut.depth;
+    view.axes = Some(cut.axes());
+}
+
 /// A section view's saved record. Its cut is worked out from its line, so it keeps none until its line goes.
 fn section_view_record(name: String, cut: SectionCut) -> SavedView {
     let middle = [
@@ -178,9 +189,13 @@ impl Document {
         let Some(settings) = self.section_line_settings(line) else {
             return false;
         };
-        if self.saved_view(&settings.reference).is_some() {
-            return false;
+        if let Some(view) = self.saved_view(&settings.reference) {
+            if view.kind != SECTION_KIND || self.section_line_of(view).is_some() {
+                return false;
+            }
         }
+        // A view left behind by an undone line has no line now; its name is free for the new one.
+        self.delete_view(&settings.reference);
         let Some(cut) = self.live_cut(line, settings.flip, settings.depth) else {
             return false;
         };
@@ -226,6 +241,22 @@ impl Document {
         }
     }
 
+    /// Brings every section view that has its line up to date with the line as it lies now, so a sheet
+    /// showing it draws the change. Called after each change, undo and redo.
+    pub(crate) fn refresh_section_views(&mut self) {
+        let updates: Vec<(usize, SectionCut)> = self
+            .views()
+            .iter()
+            .enumerate()
+            .filter(|(_, view)| self.section_line_of(view).is_some())
+            .filter_map(|(index, view)| Some((index, self.section_cut_of(view)?)))
+            .collect();
+        for (index, cut) in updates {
+            set_camera_to_cut(&mut self.views[index], &cut);
+            self.views[index].section_cut = Some(cut);
+        }
+    }
+
     /// Before lines go: each section view of a removed line keeps the cut it has now. Its viewpoint stays,
     /// so it still says its line is gone. Returns the names of those views, so the caller can say so.
     pub(crate) fn keep_section_cuts(&mut self, ids: &[u64]) -> Vec<String> {
@@ -243,6 +274,7 @@ impl Document {
             .collect();
         let mut kept = Vec::new();
         for (index, cut, name) in updates {
+            set_camera_to_cut(&mut self.views[index], &cut);
             self.views[index].section_cut = Some(cut);
             kept.push(name);
         }
@@ -386,5 +418,56 @@ mod tests {
         assert_eq!(doc.section_line(copy).unwrap().reference, "B");
         assert!(doc.saved_view("B").is_some());
         assert_eq!(doc.section_views().len(), 2);
+    }
+
+    #[test]
+    fn creating_a_line_with_its_view_is_one_undo_step() {
+        let mut doc = Document::default();
+        let before = doc.state().clone();
+        let line = doc
+            .add_section_line(vec![[5.0, -2.0, 0.0], [5.0, 12.0, 0.0]], 10.0, "A")
+            .expect("a line");
+        assert!(doc.add_section_view(line));
+        doc.record_change(before);
+        assert!(doc.undo());
+        assert!(
+            doc.section_views().is_empty(),
+            "the view goes with its line"
+        );
+        assert!(doc.redo());
+        assert_eq!(doc.section_views().len(), 1, "and comes back with it");
+    }
+
+    #[test]
+    fn a_new_line_takes_the_name_an_undone_line_left_free() {
+        let (mut doc, line) = house();
+        doc.add_section_view(line);
+        let id = doc.saved_view("A").expect("a view").id;
+        doc.set_viewpoint(id, None);
+        doc.remove(&[line]);
+        let again = doc
+            .add_section_line(vec![[5.0, -2.0, 0.0], [5.0, 12.0, 0.0]], 10.0, "A")
+            .expect("a line");
+        assert!(doc.add_section_view(again));
+        assert_eq!(doc.section_views().len(), 1);
+    }
+
+    #[test]
+    fn a_removed_line_leaves_its_view_showing_its_last_cut() {
+        let (mut doc, line) = house();
+        doc.add_section_view(line);
+        let before = doc.state().clone();
+        doc.translate(&[line], [3.0, 0.0, 0.0]);
+        doc.record_change(before);
+        let moved = cut(&doc, "A");
+        doc.remove(&[line]);
+        let view = doc.saved_view("A").expect("a view");
+        assert_eq!(
+            view.target,
+            [8.0, 5.0, 0.0],
+            "the camera stays at the last cut"
+        );
+        assert_eq!(view.distance, 10.0);
+        assert_eq!(doc.section_cut_of(view), Some(moved));
     }
 }
