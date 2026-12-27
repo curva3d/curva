@@ -35,6 +35,8 @@ pub(crate) struct PrintPanel {
     confirming: Option<(usize, PrintJob)>,
     /// The page preview, built once on another thread and kept while nothing changes.
     preview: super::print_preview::Preview,
+    /// Notes on saved choices this build does not know, shown until the person picks one again.
+    notices: Vec<&'static str>,
 }
 
 impl PrintPanel {
@@ -85,6 +87,10 @@ fn print_choices(
     say: &dyn Fn(&'static str) -> String,
     scale: Option<f64>,
 ) {
+    let before = (panel.colour, panel.paper);
+    for key in &panel.notices {
+        ui.label(say(key));
+    }
     output_choices(ui, panel, say, scale);
     ui.horizontal(|ui| {
         for (value, key) in [
@@ -95,6 +101,10 @@ fn print_choices(
             ui_kit::pick(ui, &mut panel.colour, value, say(key));
         }
     });
+    // Once the person picks a colour or a paper, the note about the saved one is no longer true.
+    if (panel.colour, panel.paper) != before {
+        panel.notices.clear();
+    }
     // One control of three, so that nothing under it moves when it is pressed.
     ui.horizontal(|ui| {
         let words = [
@@ -570,13 +580,25 @@ impl PrintPanel {
     /// The panel as the last session left it: the colour, paper, line widths and destination, but
     /// no sheets ticked.
     pub(crate) fn from_choices(choices: &crate::theme::PrintChoices) -> Self {
+        // A saved colour or paper this build does not know is not guessed at: the colour prints in
+        // colour and the paper falls back to the sheet's own size, and the panel says so.
+        let mut notices = Vec::new();
+        let known_colour = matches!(choices.colour.as_str(), "Colour" | "Grey" | "Black");
+        if !known_colour {
+            notices.push("ui.print.unknown_colour");
+        }
+        let paper = PAPER_SIZES.iter().position(|p| p.name == choices.paper);
+        if paper.is_none() && !choices.paper.is_empty() {
+            notices.push("ui.print.unknown_paper");
+        }
         Self {
             colour: match choices.colour.as_str() {
                 "Grey" => JobColour::Grey,
                 "Black" => JobColour::Black,
                 _ => JobColour::Colour,
             },
-            paper: PAPER_SIZES.iter().position(|p| p.name == choices.paper),
+            paper,
+            notices,
             keep_widths: choices.keep_widths,
             margin: match choices.margin.as_str() {
                 "Normal" => Margin::Normal,
@@ -661,5 +683,46 @@ mod remembered_tests {
         assert_eq!(panel.colour, JobColour::Colour);
         assert_eq!(panel.paper, None);
         assert!(!panel.keep_widths, "line widths scale by default");
+    }
+}
+
+#[cfg(test)]
+mod saved_choice_tests {
+    use super::*;
+    use crate::theme::PrintChoices;
+
+    fn saved(colour: &str, paper: &str) -> PrintChoices {
+        PrintChoices {
+            colour: colour.to_owned(),
+            paper: paper.to_owned(),
+            keep_widths: false,
+            printer: false,
+            each_sheet: false,
+        }
+    }
+
+    /// A paper this build does not know falls back to the sheet's own size, and the panel says so.
+    #[test]
+    fn an_unknown_saved_paper_falls_back_to_the_sheet_and_says_so() {
+        let panel = PrintPanel::from_choices(&saved("Grey", "A9 Imaginary"));
+        assert_eq!(panel.paper, None, "the sheet's own size");
+        assert_eq!(panel.notices, vec!["ui.print.unknown_paper"]);
+        assert_eq!(panel.colour, JobColour::Grey, "the known colour is kept");
+    }
+
+    /// A colour this build does not know prints in colour, and the panel says so.
+    #[test]
+    fn an_unknown_saved_colour_prints_in_colour_and_says_so() {
+        let panel = PrintPanel::from_choices(&saved("Sepia", "A3"));
+        assert_eq!(panel.colour, JobColour::Colour);
+        assert_eq!(panel.notices, vec!["ui.print.unknown_colour"]);
+        assert_eq!(panel.paper, PAPER_SIZES.iter().position(|p| p.name == "A3"));
+    }
+
+    /// Known choices, and no paper chosen, say nothing.
+    #[test]
+    fn known_or_unset_choices_say_nothing() {
+        assert!(PrintPanel::from_choices(&saved("Black", "A3")).notices.is_empty());
+        assert!(PrintPanel::from_choices(&saved("Colour", "")).notices.is_empty());
     }
 }
