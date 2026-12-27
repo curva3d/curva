@@ -68,7 +68,10 @@ impl Command for Level {
                     return Step::Failed(Message::new("error.level.name"));
                 }
                 self.first = Some(typed);
-                return Step::Ask(Request::new("prompt.level.elevation", Kind::Number));
+                // Enter alone takes the offered elevation: a storey above the top level.
+                let mut elevation = Request::new("prompt.level.elevation", Kind::Number);
+                elevation.allow_empty = true;
+                return Step::Ask(elevation);
             }
             let prompt = match mode {
                 Mode::Delete => "prompt.level.delete",
