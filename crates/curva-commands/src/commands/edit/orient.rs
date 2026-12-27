@@ -225,7 +225,11 @@ fn stretched_objects(
     doc.state()
         .objects
         .iter()
-        .filter(|object| ids.contains(&object.id))
+        // A door, window, slab or beam is left as it is, as Scale leaves it: it follows its wall.
+        .filter(|object| {
+            ids.contains(&object.id)
+                && !matches!(&object.shape, Shape::Opo(opo) if !opo.opo_type.starts_with("IfcWall"))
+        })
         .map(|object| {
             let shape = stretched_shape(&object.shape, origin, &axes, &[factor, 1.0, 1.0])?;
             Ok((object.id, shape))
