@@ -510,3 +510,52 @@ fn a_table_with_two_heading_rows_repeats_both_in_each_part() {
     let parts = table_parts(8, 2, 0, 5);
     assert_eq!(parts, vec![vec![0, 1, 2, 3, 4], vec![0, 1, 5, 6, 7]]);
 }
+
+#[test]
+fn a_table_longer_than_its_maximum_height_continues_beside_itself_in_parts() {
+    use crate::annotation::Text;
+    let mut doc = Document::default();
+    for n in 0..10 {
+        add_wall(&mut doc, 1000.0 + 100.0 * n as f64);
+    }
+    let table = place_table(&mut doc, "Walls=IfcWall", "walls", "name,length");
+    doc.set_user_text(&[table], super::MAX_HEIGHT_KEY, "2400");
+    doc.refresh_schedules();
+
+    let text_of = |id: u64| -> Text {
+        match &doc.state().objects.iter().find(|o| o.id == id).expect("an object").shape {
+            Shape::Annotation(Annotation::Text(text)) => text.clone(),
+            _ => panic!("a text"),
+        }
+    };
+    // 250 mm text: a line is 250 x 1.6 = 400 mm, so 2400 mm holds 6 lines: parts of 6, 5 and 3.
+    let main = text_of(table);
+    assert_eq!(main.content.lines().count(), 6, "heading and five rows");
+    assert_eq!(main.total_rows, 0, "the totals line is not in the first part");
+
+    let mut parts: Vec<(usize, Text)> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.user_text.get(super::PART_OF_KEY).map(String::as_str) == Some(&table.to_string()))
+        .filter_map(|o| {
+            let index: usize = o.user_text.get(super::PART_KEY)?.parse().ok()?;
+            match &o.shape {
+                Shape::Annotation(Annotation::Text(text)) => Some((index, text.clone())),
+                _ => None,
+            }
+        })
+        .collect();
+    parts.sort_by_key(|(index, _)| *index);
+    assert_eq!(parts.len(), 2, "two parts beside the table");
+    assert_eq!(parts[0].1.content.lines().count(), 5, "heading and four rows");
+    assert_eq!(parts[0].1.heading_rows, 1, "the heading is repeated");
+    assert_eq!(parts[1].1.content.lines().count(), 3, "heading, a row and the totals");
+    assert_eq!(parts[1].1.total_rows, 1, "the totals line is in the last part");
+
+    // Each part is set beside the last, the width of the table and the gap of two text heights.
+    let width: f64 = main.columns.iter().map(|column| column.width).sum();
+    let step = width + super::PART_GAP * main.height;
+    assert!((parts[0].1.origin[0] - main.origin[0] - step).abs() < 1e-6);
+    assert!((parts[1].1.origin[0] - main.origin[0] - 2.0 * step).abs() < 1e-6);
+}

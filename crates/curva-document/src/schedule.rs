@@ -733,6 +733,96 @@ impl Document {
                 text.total_rows = update.total_rows;
             }
         }
+        self.refresh_parts();
+    }
+
+    /// Lays the parts of each table longer than its maximum height beside it, at a gap of
+    /// [`PART_GAP`] text heights, each part a text of its own marked with its table and its number.
+    /// The parts of a table that no longer needs them are removed.
+    fn refresh_parts(&mut self) {
+        let mains: Vec<(u64, BTreeMap<String, String>, crate::annotation::Text)> = self
+            .state
+            .objects
+            .iter()
+            .filter_map(|object| {
+                if !object.user_text.contains_key(TABLE_KEY)
+                    || object.user_text.contains_key(PART_OF_KEY)
+                {
+                    return None;
+                }
+                match &object.shape {
+                    Shape::Annotation(Annotation::Text(text)) => {
+                        Some((object.id, object.user_text.clone(), text.clone()))
+                    }
+                    _ => None,
+                }
+            })
+            .collect();
+        for (main, marks, text) in mains {
+            let Some(settings) = Settings::of(&marks) else {
+                continue;
+            };
+            let table = lines(self, &settings);
+            let parts = parts_of(&table, &marks, text.height);
+            let width: f64 = text.columns.iter().map(|column| column.width).sum();
+            let step = width + PART_GAP * text.height;
+            let existing: Vec<(u64, usize)> = self
+                .state
+                .objects
+                .iter()
+                .filter(|object| {
+                    object
+                        .user_text
+                        .get(PART_OF_KEY)
+                        .is_some_and(|of| *of == main.to_string())
+                })
+                .filter_map(|object| {
+                    object
+                        .user_text
+                        .get(PART_KEY)?
+                        .parse::<usize>()
+                        .ok()
+                        .map(|index| (object.id, index))
+                })
+                .collect();
+            for (index, part) in parts.iter().enumerate().skip(1) {
+                let (words, heading_rows, total_rows) = part_text(&table, part);
+                let offset = step * index as f64;
+                let placed = crate::annotation::Text {
+                    content: words,
+                    origin: [
+                        text.origin[0] + text.x[0] * offset,
+                        text.origin[1] + text.x[1] * offset,
+                        text.origin[2] + text.x[2] * offset,
+                    ],
+                    heading_rows,
+                    total_rows,
+                    columns: text.columns.clone(),
+                    ..text.clone()
+                };
+                match existing.iter().find(|(_, at)| *at == index) {
+                    Some((id, _)) => {
+                        if let Some(object) = self.state.object_mut(*id) {
+                            Arc::make_mut(object).shape =
+                                Shape::Annotation(Annotation::Text(placed));
+                        }
+                    }
+                    None => {
+                        let id = self.add_shape(Shape::Annotation(Annotation::Text(placed)));
+                        self.set_user_text(&[id], PART_OF_KEY, &main.to_string());
+                        self.set_user_text(&[id], PART_KEY, &index.to_string());
+                    }
+                }
+            }
+            let stale: Vec<u64> = existing
+                .iter()
+                .filter(|(_, index)| *index == 0 || *index >= parts.len())
+                .map(|(id, _)| *id)
+                .collect();
+            if !stale.is_empty() {
+                self.remove(&stale);
+            }
+        }
     }
 
     /// Runs several edits as one: the tables are brought up to date once, when the last of them is
@@ -823,10 +913,13 @@ impl Document {
         };
         let settings = Settings::of(&object.user_text)?;
         let table = lines(self, &settings);
-        let words = joined(&table.cells);
+        // The table's own text is its first part; the others sit beside it (see `refresh_parts`).
+        let parts = parts_of(&table, &object.user_text, text.height);
+        let (words, heading_rows, total_rows) = part_text(&table, &parts[0]);
+        let full = joined(&table.cells);
         if text.content == words
-            && text.heading_rows == table.heading_rows
-            && text.total_rows == table.total_rows
+            && text.heading_rows == heading_rows
+            && text.total_rows == total_rows
             && !text.columns.is_empty()
         {
             return None;
@@ -835,13 +928,14 @@ impl Document {
             .iter()
             .map(|field| field.align)
             .collect();
-        let columns = columns(&words, &aligns, text.font.as_deref(), text.height);
+        // Every part shares the table's columns, so the parts line up with it.
+        let columns = columns(&full, &aligns, text.font.as_deref(), text.height);
         Some(TableUpdate {
             index,
             words,
             columns,
-            heading_rows: table.heading_rows,
-            total_rows: table.total_rows,
+            heading_rows,
+            total_rows,
         })
     }
 }
@@ -939,4 +1033,46 @@ pub fn table_parts(
             part
         })
         .collect()
+}
+
+/// The user text key a table's maximum height is kept under, in the document's units. A table with
+/// none is one piece, however long.
+pub const MAX_HEIGHT_KEY: &str = ".curva.va.table.max_height";
+/// The user text key a table part keeps the table it continues, by id.
+pub const PART_OF_KEY: &str = ".curva.va.table.part_of";
+/// The user text key a table part keeps its number under: 1 for the first part beside the table.
+pub const PART_KEY: &str = ".curva.va.table.part";
+/// The gap between a table and each part beside it, in text heights.
+pub const PART_GAP: f64 = 2.0;
+
+/// The parts of a table, as indexes into its lines: one part when the table has no maximum height
+/// or fits it, otherwise as [`table_parts`] splits it at the lines a text height gives.
+fn parts_of(table: &Lines, marks: &BTreeMap<String, String>, height: f64) -> Vec<Vec<usize>> {
+    let whole = || vec![(0..table.cells.len()).collect::<Vec<usize>>()];
+    let maximum = marks
+        .get(MAX_HEIGHT_KEY)
+        .and_then(|value| value.parse::<f64>().ok())
+        .filter(|value| *value > 0.0);
+    match maximum {
+        Some(max) if height > 0.0 => {
+            let line_pitch = height * crate::annotation::LINE_SPACING;
+            let max_lines = (max / line_pitch).floor() as usize;
+            table_parts(
+                table.cells.len(),
+                table.heading_rows,
+                table.total_rows,
+                max_lines,
+            )
+        }
+        _ => whole(),
+    }
+}
+
+/// The words of one part of a table, with how many of its lines are headings and totals.
+fn part_text(table: &Lines, part: &[usize]) -> (String, usize, usize) {
+    let n = table.cells.len();
+    let cells: Vec<Vec<String>> = part.iter().map(|&at| table.cells[at].clone()).collect();
+    let headings = part.iter().filter(|&&at| at < table.heading_rows).count();
+    let totals = part.iter().filter(|&&at| at + table.total_rows >= n).count();
+    (joined(&cells), headings, totals)
 }
