@@ -277,6 +277,26 @@ fn marks_of(
         }
     };
     for shape in shapes {
+        // A section line draws its marks from its record: short dashes, and not its whole length.
+        if let Shape::Curve(curve) = &shape
+            && let Some(settings) = curva_document::section_line::settings_of(state, object.id)
+            && let Ok(points) = curve.sample()
+        {
+            let drawing = curva_document::section_line::section_line_drawing(
+                &settings,
+                &points,
+                state,
+                object.space,
+            );
+            let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
+            for piece in drawing.lines.iter().filter(|c| !filled.contains(c)) {
+                if let Ok(points) = piece.sample() {
+                    line(&points, None, marks);
+                }
+            }
+            fill_marks(&drawing.fills, placing, colour, object.id, marks);
+            continue;
+        }
         match &shape {
             Shape::Curve(_)
             | Shape::Body(_)

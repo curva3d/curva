@@ -1,20 +1,21 @@
 //! A section line: the plan line a section is cut along, kept in the model as an object with what
-//! the section keeps: which side it looks to, how deep it sees and its reference text. The line is
-//! an ordinary curve object, so it moves, copies and undoes like one; its record lives in
-//! [`crate::State`] and is saved with it.
+//! the section keeps: which side it looks to, how deep it sees and its reference. The line is an
+//! ordinary curve object, so it moves, copies and undoes like one; its settings live in
+//! [`crate::State`] and are saved with it.
 //!
 //! Lines made before the record existed keep their settings as user text on the object (the keys
-//! below). [`Document::section_line_settings`] reads either, so an old line draws and edits as a new
-//! one with the same settings; the first edit of an old line writes its record.
+//! below), and their two arrows are curves of their own. [`settings_of`] reads either, so an old line
+//! draws and edits as a new one with the same settings; its first edit writes the record. Its arrows
+//! stay as they are, and are not drawn a second time as marks.
 
-use crate::Document;
+use crate::annotation::{Annotation, Text, TextAlign};
+use crate::shape::{AnnotationDrawing, annotation_drawing};
+use crate::{Document, State};
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 
 /// The depth a new section sees, in millimetres.
 pub const DEFAULT_DEPTH_MM: f64 = 10_000.0;
-/// The reference prefix; the suggestion is the next free number after the existing ones.
-pub const REFERENCE_PREFIX: &str = "S";
 /// The layer the section lines go on.
 pub const LAYER: &str = "Sections";
 /// The user-text key of an old line's viewing side: "+1" for the left of its direction, "-1" for the right.
@@ -24,7 +25,18 @@ pub const DEPTH_KEY: &str = "curva.va.section.depth";
 /// The user-text key of an old line's reference.
 pub const REFERENCE_KEY: &str = "curva.va.section.reference";
 
-/// One section line's settings: the curve object it is drawn as, and what it keeps.
+/// The diameter of the circle at each end, on paper, in millimetres.
+pub const CIRCLE_MM: f64 = 10.0;
+/// The height of the reference text in the circle, on paper, in millimetres.
+pub const TEXT_MM: f64 = 3.5;
+/// The length of each arrow, on paper, in millimetres.
+pub const ARROW_MM: f64 = 3.0;
+/// The length of each short dash on the line, on paper, in millimetres.
+pub const DASH_MM: f64 = 6.0;
+/// A turn of the path, in radians, from which it counts as a bend that gets a dash.
+const BEND_RAD: f64 = 0.2;
+
+/// One section line's settings: the curve object it is, and what it keeps.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SectionLine {
     /// The curve object the line is.
@@ -33,8 +45,194 @@ pub struct SectionLine {
     pub flip: bool,
     /// How far the section sees from the line, in the model's unit.
     pub depth: f64,
-    /// The reference text, such as `S1`, that marks the line and its view.
+    /// The reference text, such as `A`, that marks the line and its view.
     pub reference: String,
+    /// Whether the line's two arrows are curves of their own on the Sections layer, as old lines' are.
+    /// Such a line's arrows are not drawn as marks too.
+    #[serde(default)]
+    pub arrows_stored: bool,
+}
+
+/// The reference for the `n`th section, counting from zero: A to Z, then AA, AB, and so on.
+#[must_use]
+pub fn reference_name(mut n: usize) -> String {
+    let mut letters = Vec::new();
+    loop {
+        letters.push(b'A' + (n % 26) as u8);
+        if n < 26 {
+            break;
+        }
+        n = n / 26 - 1;
+    }
+    letters.reverse();
+    String::from_utf8(letters).unwrap_or_default()
+}
+
+/// The record of the section line that `object` is, if it has one.
+#[must_use]
+pub fn record_of(state: &State, object: u64) -> Option<&SectionLine> {
+    state
+        .section_lines
+        .iter()
+        .find(|line| line.object == object && state.objects.iter().any(|o| o.id == object))
+}
+
+/// The settings of the section line that `object` is, from its record or, for an old line, from its
+/// user text. None when it is no section line.
+#[must_use]
+pub fn settings_of(state: &State, object: u64) -> Option<SectionLine> {
+    if let Some(line) = record_of(state, object) {
+        return Some(line.clone());
+    }
+    let found = state.objects.iter().find(|o| o.id == object)?;
+    let viewer = found.user_text.get(VIEWER_KEY)?;
+    let depth_mm: f64 = found
+        .user_text
+        .get(DEPTH_KEY)
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(DEFAULT_DEPTH_MM);
+    Some(SectionLine {
+        object,
+        flip: viewer.parse::<f64>().is_ok_and(|v| v < 0.0),
+        depth: depth_mm / state.unit.millimetres(),
+        reference: found
+            .user_text
+            .get(REFERENCE_KEY)
+            .cloned()
+            .unwrap_or_default(),
+        arrows_stored: true,
+    })
+}
+
+/// Model units (or paper units on a layout) for one millimetre of a mark: the annotation style's scale,
+/// as the other annotations use. Swap this for the annotation scale when that lands.
+#[must_use]
+pub fn mark_unit(state: &State, space: Option<u64>) -> f64 {
+    let styles = if state.annotation_styles.is_empty() {
+        crate::annotation::standard_styles(matches!(
+            state.unit,
+            crate::Unit::Feet | crate::Unit::Inches
+        ))
+    } else {
+        state.annotation_styles.clone()
+    };
+    let Some(style) = styles.first() else {
+        return 1.0;
+    };
+    let paper = space
+        .and_then(|id| state.layouts.iter().find(|l| l.id == id))
+        .map(|l| l.unit);
+    style.scale_to(state.unit, paper)
+}
+
+fn offset(from: Point, along: Point, distance: f64) -> Point {
+    std::array::from_fn(|i| from[i] + along[i] * distance)
+}
+
+fn unit_between(from: Point, to: Point) -> Option<Point> {
+    let d: Point = std::array::from_fn(|i| to[i] - from[i]);
+    let len = d.iter().map(|v| v * v).sum::<f64>().sqrt();
+    (len > 1e-12).then(|| d.map(|v| v / len))
+}
+
+/// The marks of a section line whose path is `points`, in `space`: a short dash at each end and at
+/// each bend, a circle at each end with the reference in it, and an arrow at each end on the side the
+/// section looks to (unless the line's own arrows are stored). Its sheet number goes under the
+/// reference once the section's view is on a sheet; no view yet, so none.
+#[must_use]
+pub fn section_line_drawing(
+    line: &SectionLine,
+    points: &[Point],
+    state: &State,
+    space: Option<u64>,
+) -> AnnotationDrawing {
+    let mut drawing = AnnotationDrawing::default();
+    let Some(&first) = points.first() else {
+        return drawing;
+    };
+    let Some(&last) = points.last() else {
+        return drawing;
+    };
+    if points.len() < 2 {
+        return drawing;
+    }
+    let u = mark_unit(state, space);
+    let dash = DASH_MM * u;
+    let mut lines = Vec::new();
+
+    // A dash in from each end, and across each bend.
+    if let Some(inward) = unit_between(first, points[1]) {
+        lines.push((first, offset(first, inward, dash)));
+    }
+    if let Some(inward) = unit_between(last, points[points.len() - 2]) {
+        lines.push((last, offset(last, inward, dash)));
+    }
+    for i in 1..points.len() - 1 {
+        let (Some(before), Some(after)) = (
+            unit_between(points[i - 1], points[i]),
+            unit_between(points[i], points[i + 1]),
+        ) else {
+            continue;
+        };
+        if before.iter().zip(after).map(|(a, b)| a * b).sum::<f64>() < BEND_RAD.cos() {
+            lines.push((
+                offset(points[i], before, -dash / 2.0),
+                offset(points[i], before, dash / 2.0),
+            ));
+        }
+    }
+    for (a, b) in lines {
+        if let Ok(curve) = Curve::line(a, b) {
+            drawing.lines.push(curve);
+        }
+    }
+
+    // A circle at each end, beyond it, with the reference in it.
+    let radius = CIRCLE_MM * u / 2.0;
+    for (end, outward) in [
+        (first, unit_between(points[1], first)),
+        (last, unit_between(points[points.len() - 2], last)),
+    ] {
+        let Some(outward) = outward else { continue };
+        let centre = offset(end, outward, radius);
+        if let Ok(circle) = Curve::circle(centre, radius) {
+            drawing.lines.push(circle);
+        }
+        if !line.reference.is_empty() {
+            let text = Text {
+                content: line.reference.clone(),
+                origin: [centre[0], centre[1] - TEXT_MM * u / 2.0, centre[2]],
+                x: [1.0, 0.0, 0.0],
+                y: [0.0, 1.0, 0.0],
+                height: TEXT_MM * u,
+                font: None,
+                align: TextAlign::Centre,
+                style: 0,
+            };
+            let words = annotation_drawing(&Annotation::Text(text), state, space);
+            drawing.lines.extend(words.lines);
+            drawing.fills.extend(words.fills);
+        }
+    }
+
+    // An arrow at each end, on the side the section looks to.
+    if !line.arrows_stored
+        && let Some(along) = unit_between(first, last)
+    {
+        let sign = if line.flip { -1.0 } else { 1.0 };
+        let normal: Point = [-along[1] * sign, along[0] * sign, 0.0];
+        let size = ARROW_MM * u;
+        for end in [first, last] {
+            let tip = offset(end, normal, size);
+            let base_a = offset(end, along, size / 2.0);
+            let base_b = offset(end, along, -size / 2.0);
+            if let Ok(head) = Curve::polyline(vec![tip, base_a, base_b], true) {
+                drawing.lines.push(head.clone());
+                drawing.fills.push(vec![head]);
+            }
+        }
+    }
+    drawing
 }
 
 impl Document {
@@ -42,37 +240,14 @@ impl Document {
     /// [`Self::section_line_settings`].
     #[must_use]
     pub fn section_line(&self, object: u64) -> Option<&SectionLine> {
-        self.state
-            .section_lines
-            .iter()
-            .find(|line| line.object == object && self.state.objects.iter().any(|o| o.id == object))
+        record_of(&self.state, object)
     }
 
-    /// The settings of the section line that `object` is, from its record or, for an old line, from its user
-    /// text. None when it is no section line.
+    /// The settings of the section line that `object` is, from its record or, for an old line, from its
+    /// user text. None when it is no section line.
     #[must_use]
     pub fn section_line_settings(&self, object: u64) -> Option<SectionLine> {
-        if let Some(line) = self.section_line(object) {
-            return Some(line.clone());
-        }
-        let found = self.state.objects.iter().find(|o| o.id == object)?;
-        let viewer = found.user_text.get(VIEWER_KEY)?;
-        let unit_mm = self.state.unit.millimetres();
-        let depth_mm: f64 = found
-            .user_text
-            .get(DEPTH_KEY)
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(DEFAULT_DEPTH_MM);
-        Some(SectionLine {
-            object,
-            flip: viewer.parse::<f64>().is_ok_and(|v| v < 0.0),
-            depth: depth_mm / unit_mm,
-            reference: found
-                .user_text
-                .get(REFERENCE_KEY)
-                .cloned()
-                .unwrap_or_default(),
-        })
+        settings_of(&self.state, object)
     }
 
     /// Every section line's settings, records first, then the old lines that have none.
@@ -104,25 +279,24 @@ impl Document {
             flip: false,
             depth,
             reference: reference.to_owned(),
+            arrows_stored: false,
         });
         Some(object)
     }
 
-    /// The first reference no section line has yet: S1, S2, and so on after the highest number in use.
+    /// The first letter reference no section line has yet: A, then B, and so on. Existing references,
+    /// old S-numbers included, are kept as they are.
     #[must_use]
     pub fn next_section_reference(&self) -> String {
-        let highest = self
-            .section_line_list()
-            .iter()
-            .filter_map(|line| {
-                line.reference
-                    .strip_prefix(REFERENCE_PREFIX)?
-                    .parse::<u32>()
-                    .ok()
+        let used = self.section_line_list();
+        (0..)
+            .map(reference_name)
+            .find(|name| {
+                !used
+                    .iter()
+                    .any(|line| line.reference.eq_ignore_ascii_case(name))
             })
-            .max()
-            .unwrap_or(0);
-        format!("{REFERENCE_PREFIX}{}", highest + 1)
+            .unwrap_or_default()
     }
 
     /// Whether another section line already has `reference`.
@@ -143,15 +317,17 @@ impl Document {
         }
     }
 
-    /// Turns the side a section line looks to. Returns false when `object` is no section line.
-    pub fn flip_section_line(&mut self, object: u64) -> bool {
+    fn section_record_mut(&mut self, object: u64) -> Option<&mut SectionLine> {
         self.ensure_section_record(object);
-        match self
-            .state
+        self.state
             .section_lines
             .iter_mut()
             .find(|line| line.object == object)
-        {
+    }
+
+    /// Turns the side a section line looks to. Returns false when `object` is no section line.
+    pub fn flip_section_line(&mut self, object: u64) -> bool {
+        match self.section_record_mut(object) {
             Some(line) => {
                 line.flip = !line.flip;
                 true
@@ -166,13 +342,7 @@ impl Document {
         if depth <= 0.0 {
             return false;
         }
-        self.ensure_section_record(object);
-        match self
-            .state
-            .section_lines
-            .iter_mut()
-            .find(|line| line.object == object)
-        {
+        match self.section_record_mut(object) {
             Some(line) => {
                 line.depth = depth;
                 true
@@ -188,13 +358,7 @@ impl Document {
         if reference.is_empty() || self.section_reference_taken(reference, object) {
             return false;
         }
-        self.ensure_section_record(object);
-        match self
-            .state
-            .section_lines
-            .iter_mut()
-            .find(|line| line.object == object)
-        {
+        match self.section_record_mut(object) {
             Some(line) => {
                 line.reference = reference.to_owned();
                 true
@@ -226,8 +390,9 @@ impl Document {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEPTH_KEY, REFERENCE_KEY, VIEWER_KEY};
+    use super::{DASH_MM, DEPTH_KEY, REFERENCE_KEY, VIEWER_KEY, reference_name};
     use crate::Document;
+    use curva_kernel::Curve;
 
     fn line(doc: &mut Document, reference: &str) -> u64 {
         doc.add_section_line(vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]], 3.0, reference)
@@ -235,18 +400,36 @@ mod tests {
     }
 
     #[test]
-    fn references_are_numbered_after_the_highest_in_use() {
+    fn references_are_letters_and_skip_those_in_use() {
+        assert_eq!(reference_name(0), "A");
+        assert_eq!(reference_name(25), "Z");
+        assert_eq!(reference_name(26), "AA");
         let mut doc = Document::default();
-        assert_eq!(doc.next_section_reference(), "S1");
-        line(&mut doc, "S1");
+        assert_eq!(doc.next_section_reference(), "A");
+        line(&mut doc, "A");
         line(&mut doc, "S4");
-        assert_eq!(doc.next_section_reference(), "S5");
+        assert_eq!(doc.next_section_reference(), "B");
+    }
+
+    #[test]
+    fn flip_depth_and_reference_are_one_record_and_refuse_a_taken_reference() {
+        let mut doc = Document::default();
+        let a = line(&mut doc, "A");
+        let b = line(&mut doc, "B");
+        assert!(doc.flip_section_line(a));
+        assert!(doc.section_line(a).expect("a record").flip);
+        assert!(doc.set_section_line_depth(a, 5.0));
+        assert_eq!(doc.section_line(a).expect("a record").depth, 5.0);
+        assert!(!doc.set_section_line_reference(b, "a"));
+        assert!(doc.set_section_line_reference(b, "Entrance"));
+        assert_eq!(doc.section_line(b).expect("a record").reference, "Entrance");
     }
 
     #[test]
     fn an_old_line_reads_its_user_text_and_its_first_edit_writes_a_record() {
         let mut doc = Document::default();
-        let curve = Curve::polyline(vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]], false).unwrap();
+        let curve =
+            Curve::polyline(vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0]], false).expect("a curve");
         let old = doc.add(curve);
         doc.set_user_text(&[old], VIEWER_KEY, "-1");
         doc.set_user_text(&[old], DEPTH_KEY, "4500");
@@ -255,23 +438,37 @@ mod tests {
         assert!(settings.flip);
         assert_eq!(settings.depth, 4500.0);
         assert_eq!(settings.reference, "S3");
+        assert!(settings.arrows_stored);
         assert!(doc.section_line(old).is_none());
         assert!(doc.set_section_line_depth(old, 6000.0));
         assert_eq!(doc.section_line(old).expect("a record").depth, 6000.0);
         assert!(doc.section_line(old).expect("a record").flip);
+        assert!(doc.section_line(old).expect("a record").arrows_stored);
     }
 
     #[test]
-    fn flip_depth_and_reference_are_one_record_and_refuse_a_taken_reference() {
+    fn a_line_has_marks_at_its_ends_and_dashes_not_its_whole_length() {
         let mut doc = Document::default();
-        let a = line(&mut doc, "S1");
-        let b = line(&mut doc, "S2");
-        assert!(doc.flip_section_line(a));
-        assert!(doc.section_line(a).unwrap().flip);
-        assert!(doc.set_section_line_depth(a, 5.0));
-        assert_eq!(doc.section_line(a).unwrap().depth, 5.0);
-        assert!(!doc.set_section_line_reference(b, "s1"));
-        assert!(doc.set_section_line_reference(b, "Entrance"));
-        assert_eq!(doc.section_line(b).unwrap().reference, "Entrance");
+        let object = line(&mut doc, "A");
+        let settings = doc.section_line_settings(object).expect("a line");
+        let state = doc.state();
+        let drawing = super::section_line_drawing(
+            &settings,
+            &[[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0]],
+            state,
+            None,
+        );
+        // Two dashes, two circles, the reference text in each circle, and two arrows.
+        assert!(drawing.fills.len() >= 2);
+        let longest = drawing
+            .lines
+            .iter()
+            .filter_map(|c| c.length().ok())
+            .fold(0.0_f64, f64::max);
+        assert!(
+            longest < 10000.0 / 2.0,
+            "a mark is not the whole line: {longest}"
+        );
+        assert!(DASH_MM > 0.0);
     }
 }

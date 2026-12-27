@@ -334,7 +334,21 @@ impl Outlines {
                     if matches!(curve, Curve::Point { .. }) {
                         kind = PickKind::Point;
                     }
-                    vec![(curve.clone(), None)]
+                    // A section line's marks are drawn from its record, over its line.
+                    let mut pieces = vec![(curve.clone(), None)];
+                    if let Some(settings) =
+                        curva_document::section_line::settings_of(state, object.id)
+                        && let Ok(points) = curve.sample()
+                    {
+                        let drawing = curva_document::section_line::section_line_drawing(
+                            &settings,
+                            &points,
+                            state,
+                            object.space,
+                        );
+                        pieces.extend(drawing.lines.into_iter().map(|c| (c, None)));
+                    }
+                    pieces
                 }
                 Shape::Body(body) => {
                     let Some((edges, body_kind, seams)) =

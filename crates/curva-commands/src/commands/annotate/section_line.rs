@@ -2,13 +2,13 @@
 //! "Click the side to look at, or type a depth": the click sets the side (left of the path is the
 //! default, Flip turns it) and its distance from the nearest piece sets the depth. A typed depth
 //! sets the depth and keeps the side; Enter takes the last depth. Options, typed on the command
-//! line: `Depth` (in millimetres; remembered in the document, 3000 mm at first), `Reference` (the
+//! line: `Depth` (in millimetres; remembered in the document, 10000 mm at first), `Reference` (the
 //! name on the drawing; when left out, the next free letter) and `Flip` (the side it looks to).
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
+use curva_document::Document;
 use curva_document::section_line::{DEFAULT_DEPTH_MM, LAYER};
-use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
 const DEPTH: &str = "Depth";
@@ -173,13 +173,9 @@ impl SectionLine {
                 if self.flip {
                     doc.flip_section_line(object);
                 }
-                // The line goes on the Sections layer, with an arrow at each end that shows the side it looks to.
+                // The line goes on the Sections layer. Its arrows and marks are drawn from its record.
                 let layer = doc.layer_at_path(LAYER);
                 doc.move_to_layer(&[object], layer);
-                let viewer = if self.flip { -1 } else { 1 };
-                for arrow in arrows(&self.points, viewer) {
-                    doc.add_shape_on(Shape::Curve(arrow), Some(layer));
-                }
                 Step::Done(Some(Message::with("done.sectionline", vec![reference])))
             }
             None => Step::Failed(Message::new("error.sectionline")),
@@ -285,50 +281,6 @@ impl Command for SectionLine {
     }
 }
 
-/// Two short arrows, one at each end of the line, pointing to the side the viewer is on: a V of two
-/// strokes whose tip stands off the line. `viewer` is +1 for the left of the path's direction, -1 for the right.
-fn arrows(points: &[Point], viewer: i32) -> Vec<Curve> {
-    let (Some(first), Some(last)) = (points.first(), points.last()) else {
-        return Vec::new();
-    };
-    let length: f64 = points
-        .windows(2)
-        .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
-        .sum();
-    let (dx, dy) = (last[0] - first[0], last[1] - first[1]);
-    let chord = dx.hypot(dy);
-    if chord <= 1e-12 {
-        return Vec::new();
-    }
-    let along = [dx / chord, dy / chord, 0.0];
-    let sign = f64::from(viewer);
-    let normal = [-along[1] * sign, along[0] * sign, 0.0];
-    let size = (length * 0.05).max(1e-6);
-    let mut out = Vec::new();
-    for (end, direction) in [(*first, along), (*last, [-along[0], -along[1], 0.0])] {
-        let tip = [end[0] + normal[0] * size, end[1] + normal[1] * size, 0.0];
-        let back = [
-            tip[0] - direction[0] * size,
-            tip[1] - direction[1] * size,
-            0.0,
-        ];
-        let wing_a = [
-            back[0] + normal[1] * size * 0.5,
-            back[1] - normal[0] * size * 0.5,
-            0.0,
-        ];
-        let wing_b = [
-            back[0] - normal[1] * size * 0.5,
-            back[1] + normal[0] * size * 0.5,
-            0.0,
-        ];
-        if let Ok(arrow) = Curve::polyline(vec![wing_a, tip, wing_b], false) {
-            out.push(arrow);
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
@@ -343,7 +295,7 @@ mod tests {
         );
         let lines = &doc.state().section_lines;
         assert_eq!(lines.len(), 1);
-        assert_eq!(lines[0].reference, "S1");
+        assert_eq!(lines[0].reference, "A");
     }
 
     #[test]
@@ -353,8 +305,8 @@ mod tests {
         run(&mut doc, &["SectionLine", "0,1000", "5000,1000", "", ""]);
         let lines = &doc.state().section_lines;
         assert_eq!(lines.len(), 2);
-        assert_eq!(lines[0].reference, "S1");
-        assert_eq!(lines[1].reference, "S2");
+        assert_eq!(lines[0].reference, "A");
+        assert_eq!(lines[1].reference, "B");
     }
 
     #[test]
@@ -420,7 +372,7 @@ mod tests {
             &[
                 "SectionLine",
                 "Reference",
-                "S1",
+                "A",
                 "0,1000",
                 "5000,1000",
                 "",
