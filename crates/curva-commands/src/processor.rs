@@ -5,7 +5,7 @@ use crate::{
     Answer, Command, Kind, Live, Lock, Message, Request, Step, Translations, ViewRequest, Working,
 };
 use curva_document::units::parse_length;
-use curva_document::{Document, State, Unit};
+use curva_document::{Document, Measure, State, Unit};
 use curva_kernel::{Curve, Point, cross};
 
 mod distance;
@@ -94,6 +94,46 @@ enum TypedLock {
     Angle(f64),
     /// `25<30`: both, which places the point at once.
     Both(f64, f64),
+}
+
+/// How a number prompt's answer is measured. A size in the model shows the model's unit; a size on
+/// the sheet, such as a text's height or a dimension's offset, is always in millimetres.
+#[derive(Clone, Copy)]
+enum Length {
+    Model,
+    Sheet,
+}
+
+/// The number prompts that ask a length, by key. Counts, factors and angles show no unit, and
+/// neither does a dot's height, which is in points on the screen.
+fn length_of(key: &str) -> Option<Length> {
+    match key {
+        "prompt.text.height"
+        | "prompt.detail.width"
+        | "prompt.detail.height"
+        | "prompt.dimordinate.kink" => Some(Length::Sheet),
+        "prompt.textobject.height"
+        | "prompt.cplane.elevation"
+        | "prompt.filletcorners.radius"
+        | "prompt.clippingplane.height"
+        | "prompt.option.zoffset"
+        | "prompt.scalebar.length" => Some(Length::Model),
+        _ => None,
+    }
+}
+
+/// A length prompt with its unit after it, such as "Elevation of the plane <m>", in the same
+/// style as an option's prompt. Any other prompt is returned as it is.
+fn length_prompt(text: &Translations, doc: &Document, prompt: Message) -> Message {
+    let Some(length) = length_of(prompt.key) else {
+        return prompt;
+    };
+    let suffix = match length {
+        Length::Model => Measure::length(doc.state().unit).suffix(),
+        Length::Sheet => "mm",
+    };
+    let shown = text.render(&prompt);
+    Message::with("prompt.length.unit", vec![shown, suffix.to_owned()])
 }
 
 /// Reads `25`, `<30` or `25<30`. A positive, finite distance only, in any typed unit; any
@@ -748,6 +788,7 @@ impl Processor {
                         return;
                     }
                 }
+                request.prompt = length_prompt(&self.text, doc, request.prompt);
                 active.request = Some(request);
             }
             Step::Done(message) => {
@@ -1233,6 +1274,31 @@ mod tests {
         processor.submit(&mut doc, "height");
         let question = processor.question().unwrap_or_default();
         assert!(question.contains("<3 m>"), "{question}");
+    }
+
+    #[test]
+    fn a_length_prompt_shows_millimetres_on_the_sheet_and_the_model_unit_in_the_model() {
+        let text = Translations::english();
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        let sheet = text.render(&length_prompt(
+            &text,
+            &doc,
+            Message::new("prompt.text.height"),
+        ));
+        assert_eq!(sheet, "Height of capital letters <mm>");
+        let model = text.render(&length_prompt(
+            &text,
+            &doc,
+            Message::new("prompt.cplane.elevation"),
+        ));
+        assert_eq!(model, "Elevation of the plane <m>");
+        let plain = text.render(&length_prompt(
+            &text,
+            &doc,
+            Message::new("prompt.cplane.angle"),
+        ));
+        assert_eq!(plain, text.render(&Message::new("prompt.cplane.angle")));
     }
 
     #[test]
