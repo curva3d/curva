@@ -163,6 +163,31 @@ impl Curva {
         self.processor.note(line);
     }
 
+    /// Whether `pane` is the detail being worked in and shows a plan, section or elevation: those are
+    /// drawn straight on and cannot be orbited in a detail.
+    fn detail_is_flat(&self, pane: usize) -> bool {
+        pane == crate::inside_detail::DETAIL_PANE
+            && self.inside_detail().is_some()
+            && self.panes[pane].camera.is_parallel()
+    }
+
+    /// Says once per drag that a flat detail cannot be orbited; said again after the button is let go.
+    fn note_flat_detail_orbit(&mut self, ui: &egui::Ui, pane: usize) {
+        let key = ui.id().with(("flat detail orbit said", pane));
+        if ui.input(|input| !input.pointer.any_down()) {
+            ui.data_mut(|data| data.remove::<bool>(key));
+            return;
+        }
+        if ui.data(|data| data.get_temp::<bool>(key)).unwrap_or(false) {
+            return;
+        }
+        ui.data_mut(|data| data.insert_temp(key, true));
+        let line = self
+            .text
+            .render(&crate::Message::new("error.detail_orbit_flat"));
+        self.processor.note(line);
+    }
+
     pub(crate) fn navigate(
         &mut self,
         ui: &egui::Ui,
@@ -201,18 +226,22 @@ impl Curva {
             });
             let parallel = self.panes[pane].camera.is_parallel();
             let movement = move_for(&self.settings.navigation, pressed, shift, ctrl, parallel);
-            let camera = &mut self.panes[pane].camera;
-            match movement {
-                Some(Move::Zoom) => {
-                    if let Some(about) = about {
-                        camera.zoom_about((dy * ZOOM_DRAG_SPEED).exp(), about);
-                    } else {
-                        camera.zoom((dy * ZOOM_DRAG_SPEED).exp());
+            if matches!(movement, Some(Move::Orbit)) && self.detail_is_flat(pane) {
+                self.note_flat_detail_orbit(ui, pane);
+            } else {
+                let camera = &mut self.panes[pane].camera;
+                match movement {
+                    Some(Move::Zoom) => {
+                        if let Some(about) = about {
+                            camera.zoom_about((dy * ZOOM_DRAG_SPEED).exp(), about);
+                        } else {
+                            camera.zoom((dy * ZOOM_DRAG_SPEED).exp());
+                        }
                     }
+                    Some(Move::Pan) => camera.pan(dx, dy, size[1]),
+                    Some(Move::Orbit) => camera.orbit(dx, dy),
+                    None => {}
                 }
-                Some(Move::Pan) => camera.pan(dx, dy, size[1]),
-                Some(Move::Orbit) => camera.orbit(dx, dy),
-                None => {}
             }
         }
         self.scroll_navigate(ui, pane, response, size);

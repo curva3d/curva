@@ -305,13 +305,36 @@ impl Curva {
         }
         let view = self.panes[DETAIL_PANE].view;
         let (shows, showed) = (2.0 * half_height(&camera), 2.0 * half_height(&kept));
+        // An orbit turns the direction: that is the view's, and it is `kept`'s direction that a
+        // linked detail shows (the detail is drawn from its view).
+        let turned = !camera.looks_as(&kept) || view.key() != detail.projection;
         // Only a real change: rounding alone would write to the model every frame.
-        let still = curva_kernel::gap(camera.target, kept.target) <= 1e-9 * showed
-            && (shows / showed - 1.0).abs() <= 1e-9
-            && camera.looks_as(&kept)
-            && view.key() == detail.projection;
+        let still = !turned
+            && curva_kernel::gap(camera.target, kept.target) <= 1e-9 * showed
+            && (shows / showed - 1.0).abs() <= 1e-9;
         if still {
             return;
+        }
+        let look = camera.detail_look(view);
+        let linked = self.doc.detail_view(frame).is_some();
+        if turned && linked {
+            let key = view.key().to_owned();
+            if let Ok(others) = self.doc.change_linked_view(frame, |v| {
+                v.kind = key;
+                v.look = look;
+                v.axes = None;
+            }) {
+                let name = self
+                    .doc
+                    .detail_view(frame)
+                    .map(|v| v.name.clone())
+                    .unwrap_or_default();
+                let line = self.text.render(&crate::Message::with(
+                    "done.detail_orbit_view",
+                    vec![name, others.to_string()],
+                ));
+                self.processor.note(line);
+            }
         }
         let per_height = self.detail_model_height(
             &curva_document::layouts::Detail {
@@ -323,8 +346,10 @@ impl Curva {
         );
         let flat = camera.is_parallel();
         self.doc.change_detail(frame, |d| {
-            view.key().clone_into(&mut d.projection);
-            d.look = camera.detail_look(view);
+            if !linked {
+                view.key().clone_into(&mut d.projection);
+                d.look = look;
+            }
             d.target = camera.target;
             d.distance = shows;
             d.scale = flat.then(|| (per_height / shows).clamp(1e-6, 1e3));
