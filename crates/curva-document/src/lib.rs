@@ -628,9 +628,21 @@ impl Document {
         self.drop_missing_selection();
     }
 
-    fn drop_missing_selection(&mut self) {
-        let existing: BTreeSet<u64> = self.state.objects.iter().map(|o| o.id).collect();
-        self.selection.retain(|id| existing.contains(id));
+    /// Leaves out of the selection what can no longer be picked: objects that are gone, hidden or
+    /// locked, and objects on a layer that is off or locked. Undo, redo and any change that hides
+    /// or locks an object (a block edit, a live boolean) can leave such an object selected, and a
+    /// grip would then change it.
+    pub(crate) fn drop_missing_selection(&mut self) {
+        let state = &self.state;
+        let pickable: BTreeSet<u64> = state
+            .objects
+            .iter()
+            .filter(|o| {
+                !o.hidden && !o.locked && state.layer_shown(o.layer) && !state.layer_locked(o.layer)
+            })
+            .map(|o| o.id)
+            .collect();
+        self.selection.retain(|id| pickable.contains(id));
     }
 
     /// Steps back one change. Returns false when there is nothing to undo.
@@ -792,6 +804,52 @@ mod tests {
 
     fn line(x: f64) -> Curve {
         Curve::line([0.0; 3], [x, 0.0, 0.0]).unwrap()
+    }
+
+    #[test]
+    fn undo_and_redo_never_select_a_locked_object() {
+        let mut doc = Document::default();
+        let id = doc.add_shape(Shape::Curve(line(1000.0)));
+        doc.select(&[id]);
+        let before = doc.state().clone();
+        doc.lock(&[id]);
+        doc.record_change_with(before, &[id]);
+        assert!(doc.undo());
+        assert_eq!(
+            doc.selection(),
+            vec![id],
+            "undo brings the selection back, unlocked"
+        );
+        assert!(doc.redo());
+        assert!(
+            doc.selection().is_empty(),
+            "redo leaves the locked object out"
+        );
+    }
+
+    #[test]
+    fn a_change_that_hides_a_selected_object_takes_it_out_of_the_selection() {
+        let mut doc = Document::default();
+        let id = doc.add_shape(Shape::Curve(line(1000.0)));
+        doc.select(&[id]);
+        // A block edit hides its instances without going through hide(), which would prune them.
+        std::sync::Arc::make_mut(&mut doc.state.objects[0]).hidden = true;
+        doc.refresh_history();
+        assert!(doc.selection().is_empty());
+    }
+
+    #[test]
+    fn locking_or_hiding_a_layer_takes_its_objects_out_of_the_selection() {
+        let mut doc = Document::default();
+        let walls = doc.add_layer("Walls".to_owned());
+        let id = doc.add_shape_on(Shape::Curve(line(1000.0)), Some(walls));
+        doc.select(&[id]);
+        doc.set_layer_locked(walls, true);
+        assert!(doc.selection().is_empty());
+        doc.set_layer_locked(walls, false);
+        doc.select(&[id]);
+        doc.set_layer_visible(walls, false);
+        assert!(doc.selection().is_empty());
     }
 
     #[test]
