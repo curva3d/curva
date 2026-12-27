@@ -6,15 +6,13 @@
 
 use crate::grip_drag::{Drag, typed_so_far};
 use crate::ui_kit::GRIP_SIDE as GRIP;
+use crate::ui_kit::ROTATE_RADIUS;
 use crate::*;
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
 use curva_kernel::{Point, Similarity};
 use eframe::egui;
-
-/// How far the handle stands from the insertion point on screen, in pixels.
-pub(crate) const RADIUS: f32 = 90.0;
 
 /// The snap of a dragged turn, in degrees.
 const SNAP_DEGREES: f64 = 15.0;
@@ -231,9 +229,9 @@ impl Curva {
             .clone()
             .filter(|d| d.is(pane, turn.id, ()));
         let amount = drag.as_ref().map_or(0.0, |d| d.now);
-        let at = centre + view.direction(turn.facing + amount) * RADIUS;
+        let at = centre + view.direction(turn.facing + amount) * ROTATE_RADIUS;
         let response = turn_handle(ui, &painter, ("rotate grip", turn.id), at);
-        let grab = view.direction(turn.facing) * RADIUS;
+        let grab = view.direction(turn.facing) * ROTATE_RADIUS;
         let done = turn_drag(
             ui,
             &mut self.frames.rotate_drag,
@@ -300,7 +298,7 @@ mod tests {
     #[test]
     fn a_drag_turns_by_the_angle_the_pointer_sweeps_and_alt_stops_the_snap() {
         let view = top_view();
-        let grab = view.direction(0.0) * RADIUS;
+        let grab = view.direction(0.0) * ROTATE_RADIUS;
         // Up and right of the grab: the pointer has swept 45 degrees north of east.
         let turned = dragged_turn(&view, grab, egui::vec2(0.0, -90.0));
         assert!(close(turned, 45.0), "{turned}");

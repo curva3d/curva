@@ -2,6 +2,7 @@
 //! §4): OPO's parameters, grouped as OPO groups them, and a door's hinge and swing sides. A change
 //! rebuilds the object at once and is one undo step; a dragged number is one step when let go.
 
+use crate::panels::setting_units::MeasureField;
 use crate::*;
 use curva_architecture::doors::is_opening;
 use curva_architecture::library_inputs::{self, Group};

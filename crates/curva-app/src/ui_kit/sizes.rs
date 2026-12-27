@@ -562,3 +562,9 @@ pub(crate) const GUMBALL_CLEAR_PX: f32 = 24.0;
 pub(crate) const ARROW_CLEAR: f32 = 10.0;
 /// How far an arrow steps when it moves aside, in points.
 pub(crate) const ARROW_STEP: f32 = 14.0;
+
+/// How far an arrow stands beyond its curtain wall end on screen, in pixels.
+pub(crate) const ARROW_OUT: f32 = 36.0;
+
+/// How far the rotate handle stands from the insertion point on screen, in pixels.
+pub(crate) const ROTATE_RADIUS: f32 = 90.0;

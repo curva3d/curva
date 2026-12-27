@@ -3,6 +3,7 @@
 //! is never made shorter than 100 mm. Each drag is one undo step; Escape leaves the wall as it was.
 
 use crate::grip_drag::{self, Drag, GripSpot};
+use crate::ui_kit::ARROW_OUT;
 use crate::*;
 use curva_architecture::curtain_walls::CURTAIN_TYPE;
 use curva_document::Document;
@@ -11,9 +12,6 @@ use curva_kernel::Point;
 
 /// The shortest a curtain wall may be, in millimetres.
 const MIN_LENGTH_MM: f64 = 100.0;
-
-/// How far an arrow stands beyond its end on screen, in pixels.
-const ARROW_OUT: f32 = 36.0;
 
 /// A plan view at one point: the screen vectors of one metre along each plan axis.
 #[derive(Clone, Copy, Debug)]
