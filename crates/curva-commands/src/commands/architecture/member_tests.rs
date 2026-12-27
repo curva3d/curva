@@ -5,6 +5,7 @@ use curva_document::Document;
 use curva_document::Unit;
 use curva_document::opo::PATH;
 use curva_document::opo::{BOUNDARY, OpoObject};
+use curva_document::{ObjectSize, ObjectStyle};
 use curva_kernel::Point;
 
 fn members(doc: &Document, opo_type: &str) -> Vec<OpoObject> {
@@ -424,4 +425,91 @@ fn a_slab_aligned_by_its_bottom_at_3000_stops_the_column_at_3000() {
         "top {}",
         column_top(&doc)
     );
+}
+
+fn style(kind: &str, name: &str, size: &str, width: f64) -> ObjectStyle {
+    ObjectStyle {
+        kind: kind.into(),
+        name: name.into(),
+        sizes: vec![ObjectSize {
+            name: size.into(),
+            width,
+            height: width,
+            values: Default::default(),
+        }],
+        layers: vec![],
+        next_layer_id: 0,
+        extra: Default::default(),
+        values: Default::default(),
+    }
+}
+
+#[test]
+fn a_column_on_a_named_size_takes_the_size_of_its_style() {
+    let mut doc = Document::default();
+    assert!(doc.add_object_style(style("column", "Concrete", "Small", 400.0)));
+    run(
+        &mut doc,
+        &["column", "style", "Concrete", "size", "Small", "0,0"],
+    );
+    let column = members(&doc, "IfcColumn").remove(0);
+    let style_ref = column.style.as_ref().expect("styled");
+    assert_eq!(style_ref.name, "Concrete");
+    assert_eq!(style_ref.size.as_deref(), Some("Small"));
+    assert!((column.values["width"].as_f64().expect("a width") - 0.4).abs() < 1e-9);
+}
+
+#[test]
+fn a_typed_width_wins_over_the_named_size_and_the_style_still_gives_the_depth() {
+    let mut doc = Document::default();
+    assert!(doc.add_object_style(style("column", "Concrete", "Small", 400.0)));
+    run(
+        &mut doc,
+        &[
+            "column", "width", "250", "style", "Concrete", "size", "Small", "0,0",
+        ],
+    );
+    let column = members(&doc, "IfcColumn").remove(0);
+    assert!((column.values["width"].as_f64().expect("a width") - 0.25).abs() < 1e-9);
+    assert!((column.values["depth"].as_f64().expect("a depth") - 0.4).abs() < 1e-9);
+}
+
+#[test]
+fn a_beam_on_a_style_without_that_size_keeps_its_own_numbers() {
+    let mut doc = Document::default();
+    assert!(doc.add_object_style(style("beam", "Steel", "Small", 250.0)));
+    run(&mut doc, &["beam", "style", "Steel", "0,0", "6000,0"]);
+    let beam = members(&doc, BEAM_TYPE).remove(0);
+    assert_eq!(beam.style.as_ref().and_then(|s| s.size.clone()), None);
+    assert!((beam.values["width"].as_f64().expect("a width") - 0.3).abs() < 1e-9);
+}
+
+#[test]
+fn a_member_with_no_style_has_no_style_reference_and_the_default_width() {
+    let mut doc = Document::default();
+    run(&mut doc, &["column", "0,0"]);
+    let column = members(&doc, "IfcColumn").remove(0);
+    assert!(column.style.is_none());
+    assert!((column.values["width"].as_f64().expect("a width") - 0.3).abs() < 1e-9);
+}
+
+#[test]
+fn a_style_gives_a_column_its_profile_material_and_size_thicknesses() {
+    let mut doc = Document::default();
+    assert!(doc.add_object_style(style("column", "Steel", "Tube", 300.0)));
+    doc.edit_object_style("column", "Steel", |s| {
+        s.values.insert("profile_kind".into(), "circ_hollow".into());
+        s.values.insert("material".into(), "steel".into());
+        s.sizes[0]
+            .values
+            .insert("wall_thickness".into(), 0.01.into());
+    });
+    run(
+        &mut doc,
+        &["column", "style", "Steel", "size", "Tube", "0,0"],
+    );
+    let columns = members(&doc, "IfcColumn");
+    assert_eq!(columns[0].values["profile_kind"], "circ_hollow");
+    assert_eq!(columns[0].values["material"], "steel");
+    assert_eq!(columns[0].values["wall_thickness"].as_f64(), Some(0.01));
 }

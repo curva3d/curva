@@ -2,7 +2,8 @@
 //! stands, and it reaches up `Height`, or to the level above with `ToLevelAbove`. `Beam`: click its
 //! two ends. Both show the real member as it will be placed. Options: `Profile`, `Width`, `Depth`,
 //! `Justification` (where the section sits on the line), `Rotation`, `Elevation`, `Load bearing`
-//! and `Mirror`. The section is typed or the default; no style supplies it.
+//! and `Mirror`. `Style` and `Size` take the section from a style of the kind: a typed value wins over
+//! the style, and the style over the default.
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
@@ -12,8 +13,8 @@ use curva_architecture::roofs::ROOF_TYPE;
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::steel_sections;
 use curva_document::levels::OnLevel;
-use curva_document::opo::{Cover, OpoObject, PATH};
-use curva_document::{Document, Shape};
+use curva_document::opo::{Cover, OpoObject, PATH, StyleRef};
+use curva_document::{Document, ObjectSize, ObjectStyle, Shape};
 use curva_kernel::{Curve, Point};
 
 const PROFILE: &str = "Profile";
@@ -33,6 +34,9 @@ const COVERED: &str = "Covered";
 const EXTENSION: &str = "Extension";
 const OFFSET_X: &str = "OffsetX";
 const OFFSET_Y: &str = "OffsetY";
+/// The style the member takes its section from, and the named size of that style.
+const STYLE: &str = "Style";
+const SIZE: &str = "Size";
 
 /// The profiles, as the command names them, with OPO's own name for each.
 const PROFILES: [(&str, &str); 5] = [
@@ -85,6 +89,8 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::toggle(COVERED, false),
     OptionDef::distance(EXTENSION, 0.0, true),
+    OptionDef::name(STYLE, ""),
+    OptionDef::name(SIZE, ""),
     OptionDef::undo(),
 ];
 
@@ -101,16 +107,32 @@ pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::name(SECTION, ""),
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(LOAD_BEARING, true),
+    OptionDef::name(STYLE, ""),
+    OptionDef::name(SIZE, ""),
     OptionDef::undo(),
 ];
 
 /// The section the options ask for, in OPO's terms. A name not in the lists keeps `default`'s.
-fn section(cx: &Context<'_>, unit: f64, default: &str) -> Section {
-    let typed_profile = cx.name(PROFILE);
-    let profile = PROFILES
+fn section(cx: &Context<'_>, unit: f64, default: &str, member: &str) -> Section {
+    let style = style_named(cx, member);
+    let size = style.as_ref().and_then(|s| named_size_of(cx, s));
+    // A typed profile wins, then the style's profile, then the default.
+    let typed = PROFILES
         .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case(&typed_profile))
-        .map_or("rectangle", |(_, opo)| *opo);
+        .find(|(name, _)| name.eq_ignore_ascii_case(&cx.name(PROFILE)))
+        .map(|(_, opo)| *opo);
+    let styled = style
+        .as_ref()
+        .and_then(|s| s.values.get("profile_kind"))
+        .and_then(|kind| kind.as_str())
+        .and_then(|kind| PROFILES.iter().find(|(_, opo)| *opo == kind))
+        .map(|(_, opo)| *opo);
+    let profile = if cx.typed(PROFILE) {
+        typed
+    } else {
+        styled.or(typed)
+    }
+    .unwrap_or("rectangle");
     let typed = cx.name(JUSTIFICATION);
     let (justification_h, justification_v) = JUSTIFICATIONS
         .iter()
@@ -121,17 +143,65 @@ fn section(cx: &Context<'_>, unit: f64, default: &str) -> Section {
                 .find(|(name, _)| name.eq_ignore_ascii_case(default))
         })
         .map_or(("centre", "centre"), |(_, pair)| *pair);
+    // A typed width or depth wins; else the named size's; else the default number.
+    let width = match &size {
+        Some(s) if !cx.typed(WIDTH) => s.width,
+        _ => cx.number(WIDTH) * unit,
+    };
+    let depth = match &size {
+        Some(s) if !cx.typed(DEPTH) => s.height,
+        _ => cx.number(DEPTH) * unit,
+    };
+    let taken = style
+        .as_ref()
+        .map(|s| members::taken_from_style(s, size.as_ref()))
+        .unwrap_or_default();
     Section {
         profile,
-        width: cx.number(WIDTH) * unit,
-        depth: cx.number(DEPTH) * unit,
+        width,
+        depth,
         justification_h,
         justification_v,
         roll: cx.number(ROLL),
         load_bearing: cx.toggle(LOAD_BEARING),
         mirror: cx.toggle(MIRROR),
-        taken: Default::default(),
+        taken,
     }
+}
+
+/// The style of this member's kind that the `Style` option names, if the document has it.
+fn style_named(cx: &Context<'_>, member: &str) -> Option<ObjectStyle> {
+    let name = cx.name(STYLE);
+    if name.is_empty() {
+        return None;
+    }
+    cx.doc
+        .object_styles()
+        .iter()
+        .find(|s| s.kind == member && s.name == name)
+        .cloned()
+}
+
+/// The named size the options ask for, of `style`, if it has one.
+fn named_size_of(cx: &Context<'_>, style: &ObjectStyle) -> Option<ObjectSize> {
+    let wanted = cx.name(SIZE);
+    style.sizes.iter().find(|s| s.name == wanted).cloned()
+}
+
+/// The style an object made now takes: the style the options name, with the size when the style
+/// has it, and no size otherwise.
+fn style_ref(cx: &Context<'_>, member: &str) -> Option<StyleRef> {
+    let style = style_named(cx, member)?;
+    let wanted = cx.name(SIZE);
+    let size = style
+        .sizes
+        .iter()
+        .any(|s| s.name == wanted)
+        .then_some(wanted);
+    Some(StyleRef {
+        name: style.name,
+        size,
+    })
 }
 
 /// The values a member is stored with: a named standard section's own values when one is typed,
@@ -142,6 +212,27 @@ fn stored_values(cx: &Context<'_>, sec: &Section) -> serde_json::Map<String, ser
         values.extend(steel_sections::member_values(steel));
     }
     values
+}
+
+/// The choices of an option for this member's kind: the styles of the kind for `Style`, the named
+/// sizes of the style named for `Size`, and the lists of `choices` for the rest.
+fn choices_for(cx: &Context<'_>, member: &str, option: &str) -> Option<Vec<String>> {
+    match option {
+        STYLE => Some(
+            cx.doc
+                .object_styles()
+                .iter()
+                .filter(|s| s.kind == member)
+                .map(|s| s.name.clone())
+                .collect(),
+        ),
+        SIZE => Some(
+            style_named(cx, member)
+                .map(|s| s.sizes.into_iter().map(|z| z.name).collect())
+                .unwrap_or_default(),
+        ),
+        _ => choices(option),
+    }
 }
 
 /// The profile and justification choices, for the options that have a list.
@@ -248,8 +339,8 @@ impl Recipe for Column {
         default_length(doc, option, COLUMN_SIZE, COLUMN_HEIGHT)
     }
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        choices(option)
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        choices_for(cx, "column", option)
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -260,6 +351,8 @@ impl Recipe for Column {
             WIDTH,
             DEPTH,
             HEIGHT,
+            STYLE,
+            SIZE,
             TO_LEVEL_ABOVE,
             JUSTIFICATION,
             ROLL,
@@ -334,7 +427,7 @@ impl Recipe for Column {
             },
             None => top,
         };
-        let mut sec = section(cx, unit, "Centre");
+        let mut sec = section(cx, unit, "Centre", "column");
         // The second click turns the column: its rotation is the angle from its place to that point.
         if let Some(to) = placed.get(1) {
             sec.roll += (to[1] - click[1]).atan2(to[0] - click[0]).to_degrees();
@@ -365,6 +458,7 @@ impl Recipe for Column {
             });
         }
         let mut column = OpoObject::new(COLUMN_TYPE).with_input(PATH, vec![base, top]);
+        column.style = style_ref(cx, "column");
         column.values = values;
         column.cover = cover;
         column.level = level.map(|l| OnLevel {
@@ -390,8 +484,8 @@ impl Recipe for Beam {
         default_length(doc, option, BEAM_SIZE, 0.0)
     }
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        choices(option)
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        choices_for(cx, "beam", option)
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
@@ -402,6 +496,8 @@ impl Recipe for Beam {
             DEPTH,
             JUSTIFICATION,
             ROLL,
+            STYLE,
+            SIZE,
             ELEVATION,
             LOAD_BEARING,
             "Undo",
@@ -466,7 +562,7 @@ pub(super) fn beam_path(cx: &Context<'_>, first: Point, second: Point) -> [Point
 pub(super) fn beam_shapes(cx: &Context<'_>, path: [Point; 2]) -> Result<Vec<Shape>, Message> {
     let unit = cx.doc.state().unit.millimetres();
     let level = cx.doc.state().levels.current();
-    let stored = stored_values(cx, &section(cx, unit, "Centre"));
+    let stored = stored_values(cx, &section(cx, unit, "Centre", "beam"));
     // The corner cuts are worked out from the geometry when built, and never stored.
     let values = member_cuts::with_corner_cuts(cx.doc, None, &path, &stored);
     let solids = members::solids(Kind::Beam, path, &values, unit)
@@ -478,6 +574,7 @@ pub(super) fn beam_shapes(cx: &Context<'_>, path: [Point; 2]) -> Result<Vec<Shap
         return Ok(add);
     }
     let mut beam = OpoObject::new(BEAM_TYPE).with_input(PATH, path.to_vec());
+    beam.style = style_ref(cx, "beam");
     beam.values = stored;
     beam.level = level.map(|l| OnLevel {
         id: l.id,
