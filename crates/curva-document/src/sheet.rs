@@ -695,6 +695,9 @@ mod north_arrow_tests {
                 font: None,
                 align: TextAlign::Left,
                 style: 0,
+                columns: Vec::new(),
+                heading_rows: 0,
+                total_rows: 0,
             },
             detail: 1,
         };

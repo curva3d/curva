@@ -55,6 +55,9 @@ impl Recipe for AddNorthArrow {
                 font: None,
                 align: TextAlign::Left,
                 style: cx.doc.current_annotation_style(),
+                columns: Vec::new(),
+                heading_rows: 0,
+                total_rows: 0,
             },
             detail: frame,
         };
