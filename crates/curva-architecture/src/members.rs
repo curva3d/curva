@@ -10,9 +10,9 @@ use crate::convert::{self, MM, Report};
 use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
 use curva_kernel::{Body, Point};
+use geo::{Area, BooleanOps, Coord, LineString, MultiPolygon, Polygon};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
-use geo::{Area, BooleanOps, Coord, LineString, MultiPolygon, Polygon};
 
 /// The type key of the built-in beam.
 pub const BEAM_TYPE: &str = "IfcBeam";
@@ -610,7 +610,11 @@ mod tests {
         let plan = projected(&positions, &triangles);
         assert_eq!(plan.0.len(), 1);
         assert!(plan.0[0].interiors().is_empty());
-        assert!((plan.unsigned_area() - 27500.0).abs() < 1e-6, "{}", plan.unsigned_area());
+        assert!(
+            (plan.unsigned_area() - 27500.0).abs() < 1e-6,
+            "{}",
+            plan.unsigned_area()
+        );
     }
 }
 
