@@ -1,9 +1,11 @@
 //! `Trim`: cuts curves with chosen cutters and removes the part clicked, as in Rhino. Each click
 //! trims at once, so later clicks see the curves as they now are; Enter ends it.
 
+use super::split_wall::{cut_wall, wall_path};
 use crate::Message;
 use crate::commands::{curve_at, curves_of, cut_by};
-use crate::recipe::{Context, Derived, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
+use crate::recipe::{Context, Derived, Edit, Made, ON_CURVE, OptionDef, Recipe, StepDef, Value};
+use curva_document::opo::{OpoObject, PATH};
 use curva_document::{Document, Shape};
 use curva_kernel::{Carry, Curve, Point, gap};
 use std::cell::RefCell;
@@ -52,16 +54,92 @@ struct Cut {
 }
 
 impl Trim {
-    /// The cutters: the curves chosen at the first step, as they now are.
+    /// The cutters: the curves chosen at the first step, as they now are, and each chosen wall's
+    /// path, as straight lines (one for each of its segments).
     fn cutters(&self, cx: &Context<'_>) -> Vec<Curve> {
         let mut kept = self.cutters.borrow_mut();
         kept.get_or_insert_with(|| match cx.values.first() {
             Some(Value::Objects(ids)) => {
-                curves_of(cx.doc, ids).into_iter().map(|(_, c)| c).collect()
+                let mut cutters: Vec<Curve> =
+                    curves_of(cx.doc, ids).into_iter().map(|(_, c)| c).collect();
+                for id in ids {
+                    for w in wall_path(cx.doc, *id).unwrap_or_default().windows(2) {
+                        if let Ok(line) = Curve::line(w[0], w[1]) {
+                            cutters.push(line);
+                        }
+                    }
+                }
+                cutters
             }
             _ => Vec::new(),
         })
         .clone()
+    }
+
+    /// Trims the wall under `at`: it is cut where the cutters cross it, and the piece nearest the
+    /// click is removed with the openings on it. None when the click is on no wall, or when no
+    /// cutter crosses that wall.
+    fn trim_wall(
+        &self,
+        cx: &Context<'_>,
+        doc: &Document,
+        at: Point,
+    ) -> Result<Option<Made>, Message> {
+        let Some((id, _)) = wall_under(doc, at) else {
+            return Ok(None);
+        };
+        let cutters = self.cutters(cx);
+        let cut = cut_wall(doc, id, &cutters, &[])
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        let Some(cut) = cut else {
+            return Ok(None);
+        };
+        let doomed = cut
+            .pieces
+            .iter()
+            .enumerate()
+            .min_by(|a, b| {
+                gap_to_path(&a.1.inputs[PATH], at).total_cmp(&gap_to_path(&b.1.inputs[PATH], at))
+            })
+            .map_or(0, |(index, _)| index);
+        let mut remove = vec![id];
+        remove.extend(
+            cut.rehost
+                .iter()
+                .filter(|(index, _, _)| *index == doomed)
+                .map(|(_, opening, _)| *opening),
+        );
+        // The kept pieces are the derived shapes in order, so an opening's piece index drops by one
+        // past the removed piece.
+        let rehost = cut
+            .rehost
+            .iter()
+            .filter(|(index, _, _)| *index != doomed)
+            .map(|&(index, opening, distance)| {
+                (
+                    if index > doomed { index - 1 } else { index },
+                    opening,
+                    distance,
+                )
+            })
+            .collect();
+        let derived = cut
+            .pieces
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| *index != doomed)
+            .map(|(_, piece)| Derived {
+                shape: Shape::Opo(piece),
+                from: id,
+                history: None,
+            })
+            .collect();
+        Ok(Some(Made {
+            remove,
+            derived,
+            edits: vec![Edit::Rehost(rehost)],
+            ..Made::default()
+        }))
     }
 
     /// The curve under `at` cut by every cutter but itself, if it is crossed.
@@ -111,13 +189,37 @@ impl Trim {
     }
 }
 
+/// The distance in plan from `at` to the nearest point of a polyline path.
+fn gap_to_path(path: &[Point], at: Point) -> f64 {
+    path.windows(2)
+        .map(|w| {
+            let (dx, dy) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
+            let length_squared = dx * dx + dy * dy;
+            let t = if length_squared > 0.0 {
+                (((at[0] - w[0][0]) * dx + (at[1] - w[0][1]) * dy) / length_squared).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            (at[0] - (w[0][0] + t * dx)).hypot(at[1] - (w[0][1] + t * dy))
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The wall under `at` and its path, when the click is within a curve's reach of it.
+fn wall_under(doc: &Document, at: Point) -> Option<(u64, Vec<Point>)> {
+    doc.state().objects.iter().find_map(|object| {
+        let path = wall_path(doc, object.id)?;
+        (gap_to_path(&path, at) <= ON_CURVE).then_some((object.id, path))
+    })
+}
+
 impl Recipe for Trim {
     const NAME: &'static str = "Trim";
     const APPLIES_EACH_ANSWER: bool = true;
     const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(EXTEND_CUTTING_LINES, false)];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::objects("prompt.trim.cutters").curves()];
+        let mut steps = vec![StepDef::objects("prompt.trim.cutters").curves_or_walls()];
         steps.extend(
             cx.values
                 .iter()
@@ -135,6 +237,7 @@ impl Recipe for Trim {
         match cx.values.last() {
             Some(Value::Point(at)) if cx.values.len() > 1 => {
                 matches!(self.cut_under(cx, cx.doc, *at), Ok(Some(_)))
+                    || matches!(self.trim_wall(cx, cx.doc, *at), Ok(Some(_)))
             }
             Some(Value::Objects(_) | Value::Empty) => true,
             _ => false,
@@ -155,6 +258,15 @@ impl Recipe for Trim {
             Some(Value::Point(at)) if cx.values.len() > 1 => {
                 if cx.previewing && cx.answered == cx.values.len() {
                     return Ok(Made::default());
+                }
+                // A wall under the click is trimmed as a wall; its preview is not drawn yet.
+                if wall_under(cx.doc, *at).is_some() {
+                    if cx.previewing {
+                        return Ok(Made::default());
+                    }
+                    if let Some(made) = self.trim_wall(cx, cx.doc, *at)? {
+                        return Ok(made);
+                    }
                 }
                 let Some(mut cut) = self.cut_under(cx, cx.doc, *at)? else {
                     return Ok(Made::default());
@@ -210,6 +322,34 @@ mod tests {
         doc.select(&[cutter]);
         processor.submit(&mut doc, "trim");
         (doc, processor, cutter)
+    }
+
+    #[test]
+    fn a_wall_crossed_by_a_cutter_loses_the_piece_clicked_and_keeps_the_rest() {
+        use curva_architecture::walls::WALL_TYPE;
+        use curva_document::opo::{OpoObject, PATH};
+        let mut doc = Document::default();
+        doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]),
+        );
+        let cutter = doc.add(Curve::line([2000.0, -500.0, 0.0], [2000.0, 500.0, 0.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        // The click at 1000 is on the first piece, 0 to 2000, which goes; 2000 to 6000 stays.
+        processor.click(&mut doc, [1000.0, 0.0, 0.0]);
+        let lengths: Vec<f64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|w| w.opo_type == WALL_TYPE)
+            .map(|w| {
+                let path = &w.inputs[PATH];
+                (path[1][0] - path[0][0]).hypot(path[1][1] - path[0][1])
+            })
+            .collect();
+        assert_eq!(lengths, vec![4000.0]);
     }
 
     fn length_of_all(doc: &Document) -> f64 {
