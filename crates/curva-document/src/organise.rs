@@ -141,7 +141,8 @@ impl Document {
     }
 
     /// Sets one key of a layout's user text; an empty value removes it. Returns whether the
-    /// layout exists.
+    /// layout exists. The document's revision changes with it, so pictures and stamps taken before
+    /// are not kept, even when the change is not recorded as an undo step.
     pub fn set_layout_text(&mut self, layout: u64, key: &str, value: &str) -> bool {
         let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == layout) else {
             return false;
@@ -151,6 +152,7 @@ impl Document {
         } else {
             layout.user_text.insert(key.to_owned(), value.to_owned());
         }
+        self.revision.bump();
         true
     }
 
