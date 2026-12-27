@@ -419,11 +419,15 @@ impl<R: Recipe> RecipeCommand<R> {
     fn finish(&mut self, doc: &mut Document) -> Step {
         // Enter ended the points without one: if the recipe cannot end yet, that Enter is taken
         // back and the step asked again with the reason. With no point at all, nothing is drawn.
-        if let Err(reason) = self.recipe.finish_check(&self.context(doc, &self.values))
-            && matches!(self.values.last(), Some(Value::Empty))
-        {
+        if let Err(reason) = self.recipe.finish_check(&self.context(doc, &self.values)) {
             if !self.values.iter().any(|v| matches!(v, Value::Point(_))) {
                 return Step::Done(Some(Message::new("done.nothing_drawn")));
+            }
+            // Ended by Enter: take that Enter back and ask again with the reason. Ended any other way
+            // (the Finish option, or the last step answered), there is no Enter to take back, so the
+            // command ends with the reason instead of making what the check refused.
+            if !matches!(self.values.last(), Some(Value::Empty)) {
+                return Step::Failed(reason);
             }
             self.values.pop();
             self.settings.pop();
