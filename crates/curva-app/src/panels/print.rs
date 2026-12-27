@@ -212,7 +212,7 @@ impl Curva {
             .chosen
             .get_or_insert_with(|| layouts.iter().map(|(id, _)| *id).collect());
         chosen.retain(|id| layouts.iter().any(|(l, _)| l == id));
-        let mut go = false;
+        let (mut go, mut export) = (false, false);
         let doc = &self.doc;
         // The sheets and the choices at the left; at the right the page, and under it the button.
         ui_kit::two_sides(
@@ -233,6 +233,9 @@ impl Curva {
                 let words = go_words(&self.text, panel.printer, chosen.len());
                 ui.add_space(ui_kit::ITEM_GAP);
                 go = ui_kit::main_button(ui, ready, &words).clicked();
+                // The ticked sheets as one drawing file, beside the paper ones.
+                let drawing = egui::Button::new(say("ui.print.export_drawing"));
+                export = ui.add_enabled(ready, drawing).clicked();
             },
             |ui, panel| {
                 let chosen = panel.chosen.clone().unwrap_or_default();
@@ -256,16 +259,38 @@ impl Curva {
                 PrintTo::Pdf(String::new())
             },
         };
+        let black = panel.black;
         if !chosen.is_empty() {
             let missing = panel.preview.unhatched().to_vec();
             self.notice_unhatched(&missing);
         }
+        self.act_on_buttons(go, export, job, black, &chosen);
+    }
+
+    /// Prints or saves the job the Print button asked for, or exports the ticked layouts to one
+    /// DXF or DWG file, one sheet each, as drawn on their sheets.
+    fn act_on_buttons(
+        &mut self,
+        go: bool,
+        export: bool,
+        job: PrintJob,
+        black: bool,
+        chosen: &[u64],
+    ) {
         if go {
             if job.to == PrintTo::Printer {
                 self.print(&job);
             } else {
-                self.ask_where_to_save(job, &chosen);
+                self.ask_where_to_save(job, chosen);
             }
+        }
+        if export {
+            let drawing = PrintJob {
+                layouts: chosen.to_vec(),
+                black,
+                to: PrintTo::Sheets(String::new()),
+            };
+            self.ask_where_to_save(drawing, chosen);
         }
     }
 
@@ -282,6 +307,19 @@ impl Curva {
                 ))
             })
             .unwrap_or_else(|| self.text.render(&Message::new("ui.untitled")));
+        if matches!(job.to, PrintTo::Sheets(_)) {
+            let filter = self.text.render(&Message::new("files.dxf"));
+            let dialog = rfd::AsyncFileDialog::new()
+                .add_filter(filter, &["dxf", "dwg"])
+                .set_file_name(format!("{name}.dxf"));
+            let (send, picked) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let chosen = pollster::block_on(dialog.save_file());
+                let _ = send.send(chosen.map(|file| file.path().to_path_buf()));
+            });
+            self.print_panel.saving = Some((picked, job));
+            return;
+        }
         if matches!(job.to, PrintTo::PdfEachSheet(_)) {
             let dialog = rfd::AsyncFileDialog::new()
                 .set_title(self.text.render(&Message::new("ui.print.each_sheet")));
@@ -374,12 +412,23 @@ impl Curva {
                 return;
             }
             let mut path = path.display().to_string();
-            if !path.to_ascii_lowercase().ends_with(".pdf") {
-                path.push_str(".pdf");
-            }
-            let key = model_key(&self.doc);
-            self.print_panel.last_pdf.insert(key, PathBuf::from(&path));
-            job.to = PrintTo::Pdf(path);
+            job.to = match job.to {
+                PrintTo::Sheets(_) => {
+                    let lower = path.to_ascii_lowercase();
+                    if !lower.ends_with(".dxf") && !lower.ends_with(".dwg") {
+                        path.push_str(".dxf");
+                    }
+                    PrintTo::Sheets(path)
+                }
+                _ => {
+                    if !path.to_ascii_lowercase().ends_with(".pdf") {
+                        path.push_str(".pdf");
+                    }
+                    let key = model_key(&self.doc);
+                    self.print_panel.last_pdf.insert(key, PathBuf::from(&path));
+                    PrintTo::Pdf(path)
+                }
+            };
             self.print(&job);
         }
     }
