@@ -107,6 +107,7 @@ impl Curva {
         self.paint_rotate_grip(ui, pane, rect, size);
         self.paint_curtain_height(ui, pane, rect, size);
         self.paint_curtain_ends(ui, pane, rect, size);
+        self.paint_section_depth(ui, pane, rect, size);
         self.paint_gumball(ui, pane, rect, size);
         self.paint_guides(ui, pane, rect, size);
         self.paint_dots(ui, pane, rect, size);

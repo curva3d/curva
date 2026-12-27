@@ -91,6 +91,7 @@ mod rotate_grip;
 mod scenes;
 mod screen_lines;
 mod scrolling;
+mod section_depth;
 mod selection_filter;
 mod selection_menu;
 mod settings;
