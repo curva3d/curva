@@ -94,13 +94,12 @@ impl Recipe for Door {
         if matches!(values.last(), Some(Value::Empty)) {
             return steps;
         }
-        let offered: Vec<&'static str> = if values.is_empty() {
-            vec![
-                KIND, SIZE, WIDTH, HEIGHT, HINGE, OPENS, HORIZONTAL, TOP, FRAME, GLAZING,
-            ]
-        } else {
-            vec!["Undo"]
-        };
+        let mut offered: Vec<&'static str> = vec![
+            KIND, SIZE, WIDTH, HEIGHT, HINGE, OPENS, HORIZONTAL, TOP, FRAME, GLAZING,
+        ];
+        if !values.is_empty() {
+            offered.push("Undo");
+        }
         let pending = if values.is_empty() {
             StepDef::point_or_number("prompt.door.place")
         } else {

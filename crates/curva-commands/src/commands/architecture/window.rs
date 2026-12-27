@@ -97,14 +97,13 @@ impl Recipe for Window {
         if matches!(values.last(), Some(Value::Empty)) {
             return steps;
         }
-        let offered: Vec<&'static str> = if values.is_empty() {
-            vec![
-                KIND, SIZE, WIDTH, HEIGHT, SILL, VERTICAL, PANELS, OPENS, HINGE, HORIZONTAL, FLIP,
-                SHAPE,
-            ]
-        } else {
-            vec!["Undo"]
-        };
+        let mut offered: Vec<&'static str> = vec![
+            KIND, SIZE, WIDTH, HEIGHT, SILL, VERTICAL, PANELS, OPENS, HINGE, HORIZONTAL, FLIP,
+            SHAPE,
+        ];
+        if !values.is_empty() {
+            offered.push("Undo");
+        }
         let pending = if values.is_empty() {
             StepDef::point_or_number("prompt.window.place_vertical")
         } else {
