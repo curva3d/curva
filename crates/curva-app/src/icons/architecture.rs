@@ -126,8 +126,8 @@ fn slab(pen: &Pen<'_>) {
 fn add_interferences(pen: &Pen<'_>) {
     pen.path(&[(2.0, 4.0), (14.0, 4.0), (14.0, 16.0), (2.0, 16.0)], true);
     pen.path(&[(8.0, 8.0), (20.0, 8.0), (20.0, 20.0), (8.0, 20.0)], true);
-    pen.line_in((8.0, 8.0), (14.0, 8.0), pen.accent());
-    pen.line_in((14.0, 8.0), (14.0, 16.0), pen.accent());
+    pen.line_in((8.0, 8.0), (14.0, 8.0), pen.stroke());
+    pen.line_in((14.0, 8.0), (14.0, 16.0), pen.stroke());
 }
 
 /// The same pair with the overlap struck through: the interference is taken back out.
