@@ -56,6 +56,18 @@ pub(crate) fn head_at(mm: f64, sill: f64, wall: f64) -> f64 {
     mm.max(low).min(wall.max(low))
 }
 
+/// The point `mm` above a grip's base. `unit_mm` is the millimetres in one model unit, and the base
+/// is in model units.
+pub(crate) fn height_point(base: Point, mm: f64, unit_mm: f64) -> Point {
+    [base[0], base[1], base[2] + mm / unit_mm]
+}
+
+/// The middle of a window's opening along its wall: `distance` model units from the wall's start to
+/// the opening's left edge, and half the window's width further. The width is in millimetres.
+pub(crate) fn along_centre(distance: f64, width_mm: f64, unit_mm: f64) -> f64 {
+    distance + width_mm / (2.0 * unit_mm)
+}
+
 /// Sets a window's sill and head, in millimetres, as one undo step. False when `id` is not a
 /// window in a wall, or the sill is not below the head.
 pub(crate) fn commit_sill_head(doc: &mut Document, id: u64, sill: f64, head: f64) -> bool {
@@ -95,7 +107,8 @@ fn grip_frame(doc: &Document, id: u64) -> Option<(Point, [f64; 2], Span)> {
         return None;
     }
     let u = [dx / length, dy / length];
-    let along = host.distance + width / 2.0;
+    let unit_mm = doc.state().unit.millimetres();
+    let along = along_centre(host.distance, width, unit_mm);
     let base = [a[0] + u[0] * along, a[1] + u[1] * along, a[2]];
     let wall = doc
         .opo_object(host.wall)
@@ -142,7 +155,8 @@ impl Curva {
                 .project(at, size)
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
-        let at_height = |mm: f64| -> Point { [base[0], base[1], base[2] + mm] };
+        let unit_mm = self.doc.state().unit.millimetres();
+        let at_height = |mm: f64| -> Point { height_point(base, mm, unit_mm) };
         let taken = taken_points(&self.doc, id, &screen);
         let painter = crate::ui_kit::clipped_painter(ui, rect);
         for grip in [Grip::Sill, Grip::Head] {
@@ -300,6 +314,24 @@ mod tests {
         let o = doc.opo_object(id).expect("the window");
         assert!((o.values["sill_height"].as_f64().expect("sill") - 0.9).abs() < 1e-9);
         assert!((o.values["height"].as_f64().expect("height") - 1.35).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_height_in_a_metre_model_is_its_millimetres_over_a_thousand() {
+        let base = [1.0, 2.0, 0.0];
+        assert!((height_point(base, 2100.0, 1000.0)[2] - 2.1).abs() < 1e-9);
+        assert!(
+            (height_point(base, 2100.0, 1.0)[2] - 2100.0).abs() < 1e-9,
+            "a millimetre model"
+        );
+    }
+
+    #[test]
+    fn the_middle_of_a_window_is_half_its_width_further_in_the_units_of_the_model() {
+        // A metre model: 1 m from the wall's start, a 1200 mm window, so its middle is 0.6 m further.
+        assert!((along_centre(1.0, 1200.0, 1000.0) - 1.6).abs() < 1e-9);
+        // A millimetre model: the same window starts 1000 mm along, and its middle is 600 mm further.
+        assert!((along_centre(1000.0, 1200.0, 1.0) - 1600.0).abs() < 1e-9);
     }
 
     #[test]

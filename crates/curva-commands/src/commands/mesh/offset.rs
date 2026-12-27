@@ -73,7 +73,9 @@ impl Recipe for OffsetMesh {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::objects("prompt.offsetmesh.objects").offering(&[])];
         if !cx.values.is_empty() {
-            steps.push(StepDef::number("prompt.offsetmesh.distance").remembered("Distance", 1.0));
+            steps.push(
+                StepDef::number("prompt.offsetmesh.distance").remembered_length("Distance", 1.0),
+            );
         }
         steps
     }
@@ -83,7 +85,7 @@ impl Recipe for OffsetMesh {
             return Ok(Made::default());
         }
         let mut distance = number(cx, 1)
-            .or_else(|| cx.doc.remembered("offsetmesh.distance"))
+            .or_else(|| cx.doc.remembered_length("offsetmesh.distance"))
             .unwrap_or(1.0);
         if distance == 0.0 {
             return Ok(Made::default());

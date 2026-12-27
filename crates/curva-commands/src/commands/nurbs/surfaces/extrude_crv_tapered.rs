@@ -40,7 +40,7 @@ impl Recipe for ExtrudeCrvTapered {
         if let Some(base) = first_point(cx, 0) {
             steps.push(
                 StepDef::along("prompt.extrudecrv.distance", base, up(cx))
-                    .remembered("Distance", 10.0),
+                    .remembered_length("Distance", 10.0),
             );
         }
         steps
