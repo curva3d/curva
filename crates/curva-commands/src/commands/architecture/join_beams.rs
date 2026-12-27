@@ -1,9 +1,10 @@
 //! JoinBeams: a joint between two picked beams at their nearest ends, as a mitre or a butt with the
-//! beam that runs through chosen, or a joint taken away.
+//! beam that runs through chosen, or a joint taken away. A joint is a rule: it is recorded on the
+//! two ends, and the cuts come from the beams as they are, so moving a beam moves its joint.
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
-use curva_architecture::member_cuts::{Joint, clear_end_cut, joint_normals, set_cut};
+use curva_architecture::member_cuts::{Joint, JointRecord, clear_joint, joint_normals, set_joint};
 use curva_architecture::members::{BEAM_TYPE, PATH};
 use curva_document::Shape;
 use curva_kernel::Point;
@@ -95,22 +96,37 @@ impl Recipe for JoinBeams {
         let mut vb = b.values.clone();
         match cx.name(JOIN).as_str() {
             REMOVE => {
-                clear_end_cut(&mut va, ea);
-                clear_end_cut(&mut vb, eb);
+                clear_joint(&mut va, ea);
+                clear_joint(&mut vb, eb);
             }
             word => {
                 let joint = if word == BUTT { Joint::Butt } else { Joint::Mitre };
-                // The beam that does not run through is the one stopped square against the other.
+                // The beam that does not run through is the one stopped square against the other:
+                // 0 for the first beam, 1 for the second.
                 let butted = if cx.name(THROUGH) == FIRST { 1 } else { 0 };
-                let Some(normals) = joint_normals(&pa, ea, &pb, eb, joint, butted) else {
+                // A straight pair of ends has no mitre to make: refuse it rather than record it.
+                if joint == Joint::Mitre && joint_normals(&pa, ea, &pb, eb, joint, butted).is_none()
+                {
                     return Err(Message::new("error.joinbeams.straight"));
-                };
-                if let Some(normal) = normals[0] {
-                    set_cut(&mut va, ea, normal);
                 }
-                if let Some(normal) = normals[1] {
-                    set_cut(&mut vb, eb, normal);
-                }
+                set_joint(
+                    &mut va,
+                    ea,
+                    JointRecord {
+                        with: b_id,
+                        kind: joint,
+                        butted: joint == Joint::Butt && butted == 0,
+                    },
+                );
+                set_joint(
+                    &mut vb,
+                    eb,
+                    JointRecord {
+                        with: a_id,
+                        kind: joint,
+                        butted: joint == Joint::Butt && butted == 1,
+                    },
+                );
             }
         }
         let mut changed_a = a.clone();

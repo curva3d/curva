@@ -32,6 +32,8 @@ pub struct BeamGrid {
     cell: f64,
     beams: Vec<(u64, [Point; 2])>,
     cells: std::collections::HashMap<[i64; 3], Vec<usize>>,
+    /// Each beam's joint records, by its id, at its start and its end.
+    joints: std::collections::HashMap<u64, [Option<JointRecord>; 2]>,
 }
 
 fn cell_of(p: Point, cell: f64) -> [i64; 3] {
@@ -73,11 +75,19 @@ impl BeamGrid {
                 }
             }
         }
+        let joints = beams
+            .iter()
+            .map(|(id, _)| {
+                let at = doc.opo_object(*id).map_or([None, None], |o| joints_of(&o.values));
+                (*id, at)
+            })
+            .collect();
         Self {
             tol,
             cell,
             beams,
             cells,
+            joints,
         }
     }
 
@@ -165,10 +175,20 @@ fn runs_through(at: Point, q: &[Point; 2], tol: f64) -> bool {
 /// An end gets one where exactly one other beam's end meets it at a corner that turns by
 /// `CORNER_TURN` or more, and no beam runs through the joint; a third end, or a beam through the
 /// joint, leaves the end square. Each normal points out of the beam.
-fn cuts_in(grid: &BeamGrid, skip: Option<u64>, path: &[Point; 2]) -> [Option<Point>; 2] {
+fn cuts_in(
+    grid: &BeamGrid,
+    skip: Option<u64>,
+    path: &[Point; 2],
+    joints: &[Option<JointRecord>; 2],
+) -> [Option<Point>; 2] {
     let mut cuts: [Option<Point>; 2] = [None, None];
     for (end, &at) in path.iter().enumerate() {
         let near = grid.near(at, skip);
+        // A joint the user made is a rule: its cut comes from the two beams as they are now.
+        if let Some(record) = joints[end] {
+            cuts[end] = joint_cut(path, end, &near, grid.tol, record);
+            continue;
+        }
         if near.iter().any(|(_, q)| runs_through(at, q, grid.tol)) {
             continue;
         }
@@ -199,7 +219,10 @@ pub fn corner_cuts(
     id: Option<u64>,
     path: &[Point; 2],
 ) -> [Option<Point>; 2] {
-    cuts_in(&BeamGrid::of(doc), id, path)
+    let joints = id
+        .and_then(|i| doc.opo_object(i))
+        .map_or([None, None], |o| joints_of(&o.values));
+    cuts_in(&BeamGrid::of(doc), id, path, &joints)
 }
 
 /// The values a beam is built with, given the grid of beams: its own values, and the mitre at each
@@ -211,7 +234,7 @@ pub fn with_cuts(
     path: &[Point; 2],
     values: &Map<String, Value>,
 ) -> Map<String, Value> {
-    apply_cuts(values, cuts_in(grid, id, path))
+    apply_cuts(values, cuts_in(grid, id, path, &joints_of(values)))
 }
 
 /// `values` with the mitre `cuts` written in at each end that has one and no cut of its own.
@@ -235,7 +258,7 @@ pub(crate) fn built_corners(
     path: &[Point; 2],
     values: &Map<String, Value>,
 ) -> (String, Map<String, Value>) {
-    let cuts = cuts_in(grid, Some(id), path);
+    let cuts = cuts_in(grid, Some(id), path, &joints_of(values));
     (cuts_key(id, &cuts), apply_cuts(values, cuts))
 }
 
@@ -283,7 +306,8 @@ pub(crate) fn corner_changes(doc: &curva_document::Document) -> Vec<u64> {
     grid.beams
         .iter()
         .filter(|(id, path)| {
-            let key = cuts_key(*id, &cuts_in(&grid, Some(*id), path));
+            let joints = grid.joints.get(id).copied().unwrap_or([None, None]);
+            let key = cuts_key(*id, &cuts_in(&grid, Some(*id), path, &joints));
             built_key(doc, *id).as_deref() != Some(key.as_str())
         })
         .map(|(id, _)| *id)
@@ -591,5 +615,158 @@ mod joint_tests {
         let b = [[1000.0, 0.0, 0.0], [1000.0, -1000.0, 0.0]];
         let normals = joint_normals(&a, 1, &b, 0, Joint::Mitre, 0).expect("a mitre");
         assert!(normals[0].is_some() && normals[1].is_some());
+    }
+}
+
+/// A joint the user made at one end of a beam: the partner beam's id, the kind, and for a butt
+/// whether this beam is the one stopped square against the other.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JointRecord {
+    pub with: u64,
+    pub kind: Joint,
+    pub butted: bool,
+}
+
+const JOINT_KEYS: [&str; 2] = ["joint_start", "joint_end"];
+const CUT_NAMES: [&str; 2] = ["start_cut", "end_cut"];
+const CUT_SUFFIXES: [&str; 4] = ["", "_nx", "_ny", "_nz"];
+const KEPT: &str = "kept_";
+
+/// The joint at each end of a beam, read from its values. An end with no joint, or a value that is
+/// not one, has `None`.
+#[must_use]
+pub fn joints_of(values: &Map<String, Value>) -> [Option<JointRecord>; 2] {
+    [0, 1].map(|end| {
+        let record = values.get(JOINT_KEYS[end])?;
+        let kind = match record.get("kind")?.as_str()? {
+            "mitre" => Joint::Mitre,
+            "butt" => Joint::Butt,
+            _ => return None,
+        };
+        Some(JointRecord {
+            with: record.get("with")?.as_u64()?,
+            kind,
+            butted: record.get("butted")?.as_bool()?,
+        })
+    })
+}
+
+/// Makes the joint at `end` of a beam. A cut the user put on that end is kept aside, under `kept_`,
+/// and comes back when the joint is taken off.
+pub fn set_joint(values: &mut Map<String, Value>, end: usize, record: JointRecord) {
+    let cut = CUT_NAMES[end];
+    for suffix in CUT_SUFFIXES {
+        if let Some(value) = values.remove(&format!("{cut}{suffix}")) {
+            values.insert(format!("{KEPT}{cut}{suffix}"), value);
+        }
+    }
+    let kind = match record.kind {
+        Joint::Mitre => "mitre",
+        Joint::Butt => "butt",
+    };
+    values.insert(
+        JOINT_KEYS[end].into(),
+        json!({ "with": record.with, "kind": kind, "butted": record.butted }),
+    );
+}
+
+/// Takes the joint off `end` of a beam, and brings back the cut the user kept aside there, unless
+/// the end has a cut now.
+pub fn clear_joint(values: &mut Map<String, Value>, end: usize) {
+    let cut = CUT_NAMES[end];
+    values.remove(JOINT_KEYS[end]);
+    for suffix in CUT_SUFFIXES {
+        if let Some(value) = values.remove(&format!("{KEPT}{cut}{suffix}")) {
+            values.entry(format!("{cut}{suffix}")).or_insert(value);
+        }
+    }
+}
+
+/// The cut a joint makes at `path[end]`, from the partner beam as it is now (`near`, the beams
+/// near the end). None when the partner is not there, or does not reach this end.
+fn joint_cut(
+    path: &[Point; 2],
+    end: usize,
+    near: &[(u64, [Point; 2])],
+    tol: f64,
+    record: JointRecord,
+) -> Option<Point> {
+    let (_, theirs) = near.iter().find(|(id, _)| *id == record.with)?;
+    let at = path[end];
+    let partner_end = theirs.iter().position(|p| length(sub(*p, at)) <= tol)?;
+    let butted = if record.butted { 0 } else { 1 };
+    joint_normals(path, end, theirs, partner_end, record.kind, butted)?[0]
+}
+
+#[cfg(test)]
+mod joint_rule_tests {
+    use super::*;
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+
+    fn beam(doc: &mut Document, a: Point, b: Point) -> u64 {
+        doc.add_opo(OpoObject::new(BEAM_TYPE).with_input(PATH, vec![a, b]))
+    }
+
+    /// Joins end `ea` of `a` to end `eb` of `b`, as JoinBeams does for a mitre.
+    fn mitre_join(doc: &mut Document, a: u64, ea: usize, b: u64, eb: usize) {
+        doc.edit_opo(a, |o| set_joint(&mut o.values, ea, JointRecord { with: b, kind: Joint::Mitre, butted: false }));
+        doc.edit_opo(b, |o| set_joint(&mut o.values, eb, JointRecord { with: a, kind: Joint::Mitre, butted: false }));
+    }
+
+    fn cut_at(doc: &Document, id: u64, end: usize) -> Option<Point> {
+        let object = doc.opo_object(id)?;
+        let name = CUT_NAMES[end];
+        if object.values.get(name)? != "plane" {
+            return None;
+        }
+        let n = |axis: &str| object.values.get(&format!("{name}_n{axis}")).and_then(Value::as_f64);
+        Some([n("x")?, n("y")?, n("z")?])
+    }
+
+    #[test]
+    fn a_joint_cuts_both_beams_and_follows_the_partner_when_it_moves() {
+        let mut doc = Document::default();
+        let a = beam(&mut doc, [0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]);
+        let b = beam(&mut doc, [1000.0, 0.0, 0.0], [1000.0, -1000.0, 0.0]);
+        mitre_join(&mut doc, a, 1, b, 0);
+        let before = cut_at(&doc, a, 1).expect("a mitre at a's end");
+        // Move b's far end: its direction changes, so the mitre on a changes with it.
+        doc.edit_opo(b, |o| {
+            o.inputs.insert(PATH.into(), vec![[1000.0, 0.0, 0.0], [1000.0, -3000.0, 0.0]]);
+        });
+        let moved = {
+            let grid = BeamGrid::of(&doc);
+            let path = doc.opo_object(a).and_then(|o| o.inputs.get(PATH)).expect("a path");
+            let joints = doc.opo_object(a).map(|o| joints_of(&o.values)).expect("a beam");
+            cuts_in(&grid, Some(a), &[path[0], path[1]], &joints)[1]
+        };
+        assert!(moved.is_some());
+        assert_ne!(moved, Some(before), "the joint follows the moved partner");
+    }
+
+    #[test]
+    fn a_cut_the_user_put_on_a_joined_end_comes_back_when_the_joint_is_taken_off() {
+        let mut doc = Document::default();
+        let a = beam(&mut doc, [0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]);
+        let b = beam(&mut doc, [1000.0, 0.0, 0.0], [1000.0, -1000.0, 0.0]);
+        doc.edit_opo(a, |o| {
+            set_end_cut(&mut o.values, &[[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]], 1, EndCut::Square);
+        });
+        mitre_join(&mut doc, a, 1, b, 0);
+        assert!(doc.opo_object(a).expect("a").values.contains_key("kept_end_cut"));
+        doc.edit_opo(a, |o| clear_joint(&mut o.values, 1));
+        assert!(doc.opo_object(a).expect("a").values.contains_key("end_cut"));
+        assert!(!doc.opo_object(a).expect("a").values.contains_key("kept_end_cut"));
+    }
+
+    #[test]
+    fn a_joint_with_a_partner_that_is_gone_makes_no_cut() {
+        let mut doc = Document::default();
+        let a = beam(&mut doc, [0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]);
+        let b = beam(&mut doc, [1000.0, 0.0, 0.0], [1000.0, -1000.0, 0.0]);
+        mitre_join(&mut doc, a, 1, b, 0);
+        doc.remove(&[b]);
+        assert_eq!(cut_at(&doc, a, 1), None);
     }
 }

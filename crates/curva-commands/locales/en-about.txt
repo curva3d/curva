@@ -416,7 +416,6 @@ about.ColumnExtend = Extend a column at its top or bottom by a length
 about.UnextendColumns = Take the extensions off every column
 about.BeamCut = Cut a beam's end square, vertical or at an angle
 about.JoinBeams = Join two beams at their ends as a mitre or a butt, or take the joint away
-about.PlanShow = Show or hide a column or beam in plan; it stays in the model
 about.WallRectangle = Four joined walls from two corners
 about.WallFromCurves = A wall along each line you pick
 about.WallSetPath = Make a wall follow another line
