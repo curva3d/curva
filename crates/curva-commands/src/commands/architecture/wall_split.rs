@@ -465,6 +465,28 @@ mod tests {
     }
 
     #[test]
+    fn a_cutting_line_through_a_door_is_refused_and_says_why() {
+        let (mut doc, wall, _, _) = wall_with_doors();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "wallsplit");
+        processor.submit(&mut doc, "Line");
+        doc.select(&[wall]);
+        processor.submit(&mut doc, "");
+        // A line across the wall at 1 m, through the near door.
+        processor.submit(&mut doc, "1000,-1000");
+        processor.submit(&mut doc, "1000,1000");
+        assert_eq!(walls(&doc).len(), 1, "nothing is cut");
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("would be cut through")),
+            "{:?}",
+            processor.log()
+        );
+    }
+
+    #[test]
     fn a_point_inside_a_door_is_refused_and_nothing_changes() {
         let (mut doc, wall, _, _) = wall_with_doors();
         let before = walls(&doc).len();
