@@ -94,6 +94,7 @@ mod sketchup_import;
 mod slab_edit;
 mod guide_edit;
 mod space_edit;
+mod stair_edit;
 mod status_bar;
 mod style_panel;
 mod styles;

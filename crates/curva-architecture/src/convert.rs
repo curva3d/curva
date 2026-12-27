@@ -2,6 +2,7 @@
 //! extrusions through Curva's kernel, unions and differences as kernel booleans, and plan areas as
 //! closed loops for hatching. OPO works in metres, Curva in millimetres.
 
+use crate::circles::{cylinder_on, full_circle};
 use curva_kernel::{Body, Combine, Curve, KernelError};
 use geo::{BooleanOps, Coord, LineString, MultiPolygon, Polygon};
 use opo_engine::{Body as OpoBody, Loop, NurbsCurve, Profile};
@@ -35,6 +36,12 @@ pub fn curve(c: &NurbsCurve) -> Result<Curve, KernelError> {
 
 /// A closed loop of OPO curves as one closed Curva curve.
 pub fn loop_curve(l: &Loop) -> Result<Curve, KernelError> {
+    if let [only] = l.0.as_slice()
+        && let Some(fc) = full_circle(only)
+        && let Ok(circle) = Curve::circle_on(mm(fc.centre), fc.radius * MM, fc.x, fc.y)
+    {
+        return Ok(circle);
+    }
     let mut parts = l.0.iter().map(curve).collect::<Result<Vec<_>, _>>()?;
     if parts.len() == 1 {
         return Ok(parts.remove(0));
@@ -53,8 +60,21 @@ pub struct Report {
     pub failed: Vec<String>,
     /// Walls made as one elevation outline extruded across the thickness, with no boolean.
     pub straight_cuts: usize,
+    /// Prisms cut at both ends by two planes, built as one solid with no boolean (see `mitre`).
+    pub mitres: usize,
     /// Objects taken from copies built before instead of built again.
     pub reused: usize,
+}
+
+/// A loft: the solid is the loft straight between the closed sections, as OPO's loft is, capped.
+fn loft_with(sections: &[Vec<[f64; 3]>]) -> Result<Option<Body>, KernelError> {
+    // Each section is a closed loop of points; the solid is the loft straight between
+    // them, as OPO's loft is, capped.
+    let curves = sections
+        .iter()
+        .map(|s| Curve::polyline(s.iter().copied().map(mm).collect(), true))
+        .collect::<Result<Vec<_>, _>>()?;
+    Body::lofted_straight(&curves, true).map(Some)
 }
 
 /// An OPO solid as a Curva solid, in millimetres. `None` when nothing is left (a cut removed it
@@ -73,6 +93,18 @@ fn body_with(
         } => {
             if straight && let Some(solid) = straight_faces(b, &[]) {
                 report.straight_cuts += 1;
+                return Ok(Some(solid));
+            }
+            if holes.is_empty()
+                && let [only] = outer.0.as_slice()
+                && let Some(fc) = full_circle(only)
+                && let Some((solid, reused)) = cylinder_on(fc, *direction)
+            {
+                if reused {
+                    report.reused += 1;
+                } else {
+                    report.extrusions += 1;
+                }
                 return Ok(Some(solid));
             }
             let mut curves = vec![loop_curve(outer)?];
@@ -107,15 +139,7 @@ fn body_with(
             Ok(acc)
         }
         OpoBody::Difference { from, minus } => difference(from, minus, report, straight),
-        OpoBody::Loft { sections } => {
-            // Each section is a closed loop of points; the solid is the loft straight between
-            // them, as OPO's loft is, capped.
-            let curves = sections
-                .iter()
-                .map(|s| Curve::polyline(s.iter().copied().map(mm).collect(), true))
-                .collect::<Result<Vec<_>, _>>()?;
-            Body::lofted_straight(&curves, true).map(Some)
-        }
+        OpoBody::Loft { sections } => loft_with(sections),
         OpoBody::Face { .. } => {
             report
                 .failed
@@ -140,6 +164,10 @@ fn difference(
     report: &mut Report,
     straight: bool,
 ) -> Result<Option<Body>, KernelError> {
+    if straight && let Some(solid) = crate::mitre::mitred_prism(from, minus) {
+        report.mitres += 1;
+        return Ok(Some(solid));
+    }
     if straight && let Some(solid) = straight_faces(from, minus) {
         report.straight_cuts += 1;
         return Ok(Some(solid));

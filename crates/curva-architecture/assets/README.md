@@ -17,6 +17,11 @@ the first time they are needed.
 - `IfcSlab/object.ifcx`: the OPO library's slab (class template `IfcSlab`), built with `opo
   generate` from `opo-format/library` at a97f75c with `opo-rs` at 8de6420. CC0-1.0. Its example
   slab types are not built in.
+- `stairs/library/objects/{stair-straight,stair-l-shaped,stair-walkline,railing-guard}/object.ifcx`: the
+  OPO library's three stairs and the railing they nest, built with `opo build` from
+  `opo-format/library` at 03b50de (the `IfcStair` and `IfcStairFlight` class templates made first with `opo generate`)
+  with `opo-rs` at 8de6420. CC0-1.0. They share one library folder, since a stair names its railing by
+  its place in the library. Their rule set layers (`layers/`) are not built in.
 
 Newer OPO library objects, built beside the ones above and not used yet (the owners decide when to switch), with `opo build` from `opo-format/library` at origin/main 9df6e36 and `opo-rs` at 0.5.0 (88e0885). CC0-1.0:
 - `roof-pitched-0.13.1/object.ifcx`: the pitched roof, version 0.13.1 (needs `edge_slopes`).
