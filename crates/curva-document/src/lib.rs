@@ -82,6 +82,7 @@ mod view_browse;
 pub mod viewpoints;
 pub use view_browse::{Grouping, default_folder};
 mod free_space;
+pub mod sheet_marks;
 mod view_folders;
 mod view_sheets;
 pub use free_space::{Placing, USUAL_SCALE};
