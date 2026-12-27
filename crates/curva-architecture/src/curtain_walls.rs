@@ -127,12 +127,31 @@ pub fn line(
     values: &Map<String, Value>,
     unit: f64,
 ) -> Result<Evaluated<'static>, WallError> {
+    path(&[start, end], height, values, unit)
+}
+
+/// OPO's stick curtain wall along the baseline `points`: one straight run between each pair of
+/// points, with a corner where the baseline turns at each point between. `height` and `unit` are as
+/// for [`line`]. OPO takes a lean only for a baseline of one straight run, so a lean is given only
+/// when there are two points.
+///
+/// # Errors
+///
+/// As [`line`].
+pub fn path(
+    points: &[Point],
+    height: f64,
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Evaluated<'static>, WallError> {
     let (library, stick) = stick()?;
     let metres = |v: f64| v * unit / MM;
-    let baseline = Value::Array(vec![
-        json!([metres(start[0]), metres(start[1])]),
-        json!([metres(end[0]), metres(end[1])]),
-    ]);
+    let baseline = Value::Array(
+        points
+            .iter()
+            .map(|p| json!([metres(p[0]), metres(p[1])]))
+            .collect(),
+    );
     let mut surface = json!({"baseline": baseline, "base": 0.0, "top": metres(height)});
     let lean = values.get(LEAN).and_then(Value::as_f64).unwrap_or(0.0);
     if lean != 0.0 {
@@ -284,6 +303,24 @@ pub fn plan_lines(
     Ok(curves)
 }
 
+/// The plan lines of the curtain wall along the baseline `points`: [`plan_lines`] for each straight
+/// run of it. At a corner each run's own end frame is drawn, so two frames can overlap there.
+///
+/// # Errors
+///
+/// As [`plan_lines`].
+pub fn plan_along(
+    points: &[Point],
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Vec<PlanCurve>, WallError> {
+    let mut curves = Vec::new();
+    for pair in points.windows(2) {
+        curves.extend(plan_lines(pair[0], pair[1], values, unit)?);
+    }
+    Ok(curves)
+}
+
 /// A plan line of a curtain wall: cut, at the medium level of detail.
 fn plan_curve(curve: Curve, category: &str) -> PlanCurve {
     PlanCurve {
@@ -307,16 +344,33 @@ pub fn solids(
     values: &Map<String, Value>,
     unit: f64,
 ) -> Result<Vec<Body>, WallError> {
+    solids_along(&[start, end], values, unit)
+}
+
+/// The solids of the curtain wall along the baseline `points`, as [`solids`] is for a line: at the
+/// first point's height, with the height from `values`.
+///
+/// # Errors
+///
+/// As [`path`], and when a solid cannot be made.
+pub fn solids_along(
+    points: &[Point],
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Vec<Body>, WallError> {
+    let Some(first) = points.first() else {
+        return Ok(Vec::new());
+    };
     let height_mm = values
         .get(HEIGHT)
         .and_then(Value::as_f64)
         .unwrap_or(DEFAULT_HEIGHT);
-    let evaluated = line(start, end, height_mm / unit, values, unit)?;
+    let evaluated = path(points, height_mm / unit, values, unit)?;
     let mut to_model = [[0.0; 4]; 4];
     for (i, row) in to_model.iter_mut().enumerate().take(3) {
         row[i] = 1.0 / unit;
     }
-    to_model[3] = [0.0, 0.0, start[2], 1.0];
+    to_model[3] = [0.0, 0.0, first[2], 1.0];
     let mut report = Report::default();
     let mut solids = Vec::new();
     for part in evaluated.model(Detail::Medium.lod()).map_err(failed)? {
@@ -381,15 +435,15 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
     let line = object
         .inputs
         .get(PATH)
-        .filter(|line| line.len() == 2)
+        .filter(|line| line.len() >= 2)
         .ok_or_else(|| WallError(format!("curtain wall {id} has no line")))?;
     let values = built_values(object);
-    let shapes = solids(line[0], line[1], &values, unit)?
+    let shapes = solids_along(line, &values, unit)?
         .into_iter()
         .map(Shape::Body)
         .collect();
     let plan = PlanData {
-        curves: plan_lines(line[0], line[1], &values, unit)?,
+        curves: plan_along(line, &values, unit)?,
         ..PlanData::default()
     };
     Ok(Rebuilt {
@@ -536,6 +590,19 @@ mod tests {
             plan_lines([0.0, 0.0, 0.0], [6000.0, 0.0, 0.0], &values, 1.0).expect("the plan lines");
         // Four bays, whatever the spacing across says: five frames and four glass lines.
         assert_eq!(plan.len(), 9);
+    }
+
+    #[test]
+    fn a_polyline_baseline_gives_geometry_and_plan_on_each_run() {
+        // Two straight runs that turn: 3 m, then about 4.2 m, at 1500 across.
+        let points = [[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0], [6000.0, 3000.0, 0.0]];
+        let values = settings("Centre", 0.0, 2700.0, 1500.0, 1200.0);
+        let parts = solids_along(&points, &values, 1.0).expect("the solids");
+        assert!(!parts.is_empty(), "a bent wall gives geometry");
+        let plan = plan_along(&points, &values, 1.0).expect("the plan lines");
+        // The first run is two bays (three frames, two glass), the second three bays (four, three).
+        assert_eq!(plan.len(), 5 + 7);
+        assert_eq!(plan.iter().filter(|c| c.category == "glass").count(), 5);
     }
 
     #[test]

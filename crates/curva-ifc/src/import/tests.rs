@@ -432,3 +432,14 @@ fn a_file_without_a_length_unit_is_refused() {
     let file = read(&text).expect("a file");
     assert!(products(&file).is_err());
 }
+
+#[test]
+fn a_filler_is_hosted_in_the_wall_whose_opening_it_fills() {
+    // Wall 10 voids opening 20, which door 30 fills; wall 11 voids 21, filled by window 31.
+    let voids: BTreeMap<u32, Vec<u32>> = [(10, vec![20]), (11, vec![21])].into_iter().collect();
+    let fills: BTreeMap<u32, u32> = [(20, 30), (21, 31)].into_iter().collect();
+    let hosts = super::hosts_of_fillers(&voids, &fills);
+    assert_eq!(hosts.get(&30), Some(&10));
+    assert_eq!(hosts.get(&31), Some(&11));
+    assert_eq!(hosts.get(&32), None, "an unfilled door has no host");
+}
