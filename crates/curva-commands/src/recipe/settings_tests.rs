@@ -271,3 +271,164 @@ fn a_plain_length_defaults_to_one_model_unit_and_is_kept_in_millimetres_once_typ
     let read = radius_after_in::<DistanceProbe>(&mut doc, vec![Answer::Point([0.0; 3])]);
     assert!((read - 2000.0).abs() < 1e-9, "read in millimetres: {read}");
 }
+
+const SIGNED: &str = "Offset";
+
+thread_local! {
+    /// The second number the distances probe's `make` read, as its command finished.
+    static SECOND: RefCell<f64> = const { RefCell::new(f64::NAN) };
+}
+
+/// One point, with a signed length option, as a wall's Offset is.
+#[derive(Default)]
+struct SignedProbe;
+
+impl Recipe for SignedProbe {
+    const NAME: &'static str = "settingssigned";
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::signed_distance(SIGNED, 0.0)];
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![StepDef::point("prompt.sphere.centre").offering(&[SIGNED])]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        READ.with(|r| *r.borrow_mut() = cx.number(SIGNED));
+        Ok(Made::default())
+    }
+}
+
+/// Two lengths, as Chamfer's Distances: the first is read by `make` and the second is kept too.
+#[derive(Default)]
+struct DistancesProbe;
+
+impl Recipe for DistancesProbe {
+    const NAME: &'static str = "settingsdistances";
+    const OPTIONS: &'static [OptionDef] = &[OptionDef::distances(RADIUS, 1.0)];
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![StepDef::point("prompt.sphere.centre").offering(&[RADIUS])]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        READ.with(|r| *r.borrow_mut() = cx.number(RADIUS));
+        SECOND.with(|r| *r.borrow_mut() = cx.second_number(RADIUS));
+        Ok(Made::default())
+    }
+}
+
+/// A point, then a remembered length, as Contour's distance is.
+#[derive(Default)]
+struct StepProbe;
+
+impl Recipe for StepProbe {
+    const NAME: &'static str = "settingsstep";
+    const OPTIONS: &'static [OptionDef] = &[];
+
+    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+        vec![
+            StepDef::point("prompt.sphere.centre"),
+            StepDef::number("prompt.contour.distance").remembered_length("Distance", 1.0),
+        ]
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if let Some(value) = cx.values.get(1).and_then(Value::number) {
+            READ.with(|r| *r.borrow_mut() = value);
+        }
+        Ok(Made::default())
+    }
+}
+
+/// Gives `answers` to a new run of the probe `R` and returns what its make read, as `read`
+/// picks it from the thread's values.
+fn read_after<R: Recipe + Default>(
+    doc: &mut Document,
+    answers: Vec<Answer>,
+    read: &'static std::thread::LocalKey<RefCell<f64>>,
+) -> f64 {
+    read.with(|r| *r.borrow_mut() = f64::NAN);
+    let mut command = RecipeCommand::<R>::default();
+    command.step(doc, None);
+    for answer in answers {
+        command.step(doc, Some(answer));
+    }
+    read.with(|r| *r.borrow())
+}
+
+/// A signed length is kept in millimetres as a plain length is, so a wall's Offset typed as minus
+/// 2 m is kept as minus 2000 mm and reads back as minus 2000 mm in a millimetre model. Its default
+/// is 0 in every unit.
+#[test]
+fn a_signed_length_is_kept_in_millimetres_once_typed() {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Metres, false);
+    let default = read_after::<SignedProbe>(&mut doc, vec![Answer::Point([0.0; 3])], &READ);
+    assert!(default.abs() < 1e-9, "default: {default}");
+    let typed = read_after::<SignedProbe>(
+        &mut doc,
+        vec![
+            Answer::Option(SIGNED),
+            Answer::Number(-2.0),
+            Answer::Point([0.0; 3]),
+        ],
+        &READ,
+    );
+    assert!((typed + 2.0).abs() < 1e-9, "typed: {typed}");
+    assert_eq!(doc.remembered("settingssigned.offset"), Some(-2000.0));
+    doc.set_unit(Unit::Millimetres, false);
+    let read = read_after::<SignedProbe>(&mut doc, vec![Answer::Point([0.0; 3])], &READ);
+    assert!((read + 2000.0).abs() < 1e-9, "read in millimetres: {read}");
+}
+
+/// Two lengths, typed 2 m and 3 m in a metre model, are kept as 2000 mm and 3000 mm, and read back
+/// as 2000 mm and 3000 mm in a millimetre model. Each is kept under its own key.
+#[test]
+fn both_lengths_of_a_pair_are_kept_in_millimetres() {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Metres, false);
+    let answers = vec![
+        Answer::Option(RADIUS),
+        Answer::Number(2.0),
+        Answer::Number(3.0),
+        Answer::Point([0.0; 3]),
+    ];
+    read_after::<DistancesProbe>(&mut doc, answers, &READ);
+    assert_eq!(doc.remembered("settingsdistances.radius"), Some(2000.0));
+    assert_eq!(
+        doc.remembered("settingsdistances.radius.second"),
+        Some(3000.0)
+    );
+    doc.set_unit(Unit::Millimetres, false);
+    let first = read_after::<DistancesProbe>(&mut doc, vec![Answer::Point([0.0; 3])], &READ);
+    let second = read_after::<DistancesProbe>(&mut doc, vec![Answer::Point([0.0; 3])], &SECOND);
+    assert!((first - 2000.0).abs() < 1e-9, "first: {first}");
+    assert!((second - 3000.0).abs() < 1e-9, "second: {second}");
+}
+
+/// A remembered length step is kept in millimetres too: typed 2 m in a metre model, it is 2000 mm,
+/// and Enter gives 2000 mm back as 2 m in a metre model, or 2000 mm in a millimetre model.
+#[test]
+fn a_remembered_length_step_is_kept_in_millimetres() {
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Metres, false);
+    let default = read_after::<StepProbe>(
+        &mut doc,
+        vec![Answer::Point([0.0; 3]), Answer::Empty],
+        &READ,
+    );
+    assert!((default - 1.0).abs() < 1e-9, "default in metres: {default}");
+    let typed = read_after::<StepProbe>(
+        &mut doc,
+        vec![Answer::Point([0.0; 3]), Answer::Number(2.0)],
+        &READ,
+    );
+    assert!((typed - 2.0).abs() < 1e-9, "typed in metres: {typed}");
+    assert_eq!(doc.remembered("settingsstep.distance"), Some(2000.0));
+    doc.set_unit(Unit::Millimetres, false);
+    let read = read_after::<StepProbe>(
+        &mut doc,
+        vec![Answer::Point([0.0; 3]), Answer::Empty],
+        &READ,
+    );
+    assert!((read - 2000.0).abs() < 1e-9, "read in millimetres: {read}");
+}
