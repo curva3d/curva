@@ -44,9 +44,9 @@ const FACES: [(&str, &str); 3] = [
 pub struct Slab;
 
 /// A slab's outline and the holes in it.
-struct Floor {
-    outline: Vec<Point>,
-    holes: Vec<Vec<Point>>,
+pub(crate) struct Floor {
+    pub(crate) outline: Vec<Point>,
+    pub(crate) holes: Vec<Vec<Point>>,
 }
 
 impl Recipe for Slab {
@@ -137,7 +137,7 @@ impl Recipe for Slab {
         // The space each floor was made from, when made from spaces.
         let mut space_ids: Vec<u64> = Vec::new();
         let floors = if cx.mode == Some(CURVES) {
-            picked(cx)?
+            picked(cx, "error.slab.closed")?
         } else if cx.mode == Some(FROM_WALLS) {
             from_walls(cx)?
         } else if cx.mode == Some(FROM_SPACES) {
@@ -335,7 +335,7 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
 
 /// The slabs of the picked curves: each outline that lies in no other, with those inside it as its
 /// holes. Fails when a picked curve is not a closed flat polyline.
-fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
+pub(crate) fn picked(cx: &Context<'_>, closed: &'static str) -> Result<Vec<Floor>, Message> {
     let mut rings = Vec::new();
     for &id in objects(cx, 0) {
         let curve = cx
@@ -346,7 +346,7 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
             .find(|o| o.id == id)
             .and_then(|o| o.shape.curve());
         let ring = curve.and_then(ring);
-        rings.push(ring.ok_or_else(|| Message::new("error.slab.closed"))?);
+        rings.push(ring.ok_or_else(|| Message::new(closed))?);
     }
     // A ring lies in another when its first corner does; picked outlines do not cross.
     let inside: Vec<Vec<usize>> = (0..rings.len())
@@ -416,7 +416,7 @@ pub(crate) fn ring(curve: &Curve) -> Option<Vec<Point>> {
 }
 
 /// Whether `p` is inside the outline `ring`, in plan.
-fn contains(ring: &[Point], p: Point) -> bool {
+pub(crate) fn contains(ring: &[Point], p: Point) -> bool {
     let mut inside = false;
     for i in 0..ring.len() {
         let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);

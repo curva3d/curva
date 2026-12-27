@@ -89,6 +89,10 @@ pub fn update(doc: &mut Document, _touched: &[u64]) -> bool {
             _ => None,
         })
         .collect();
+    if !links.is_empty() {
+        // The hook runs before the history refreshes spaces, so they are refreshed here first.
+        doc.refresh_history();
+    }
     let mut changed = false;
     for (slab, label) in links {
         let Some(mut object) = doc.opo_object(slab).cloned() else {

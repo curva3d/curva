@@ -1,0 +1,1447 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/roof-flat/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.2.0",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-27"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "8ce4a0be-c341-5de7-a929-c421a044818e",
+      "children": {
+        "Model_body_1": "e9a64b64-ace5-5aba-a3a1-8e110b6d57f3",
+        "Model_parapet_body_1": "1ca4a491-cdb4-59a3-95fe-c9c12227cf30",
+        "Model_upstand_body_1": "2720d0c4-bd01-5474-b037-e72e9f59cbc0",
+        "Model_upstand_body_2": "d83db2b4-f441-5648-b2c8-7315b2a991c6",
+        "Model_upstand_body_3": "366ef60b-0848-5798-96c6-6ca99a19e9df",
+        "Model_upstand_body_4": "ff49980c-bfb3-5df5-aa0b-87b988154ddb",
+        "Plan_edges_1": "68cc7f53-5f25-58c4-96f8-231a3b663dc4",
+        "Plan_parapet_edges_1": "5a0feba6-8885-5ed6-8898-6620f59ccbc0",
+        "Plan_fall_arrow_1": "ffc119cf-09f0-57b5-bcdc-db2ccb5b4030",
+        "Plan_fall_arrow_2": "8a67e18d-d167-5be2-a7f0-77be5d50b821"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcRoof",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcRoof"
+        },
+        "bsi::ifc::prop::Name": "Flat roof (falls, parapet and upstand)",
+        "bsi::ifc::prop::TypeName": "Flat roof (falls, parapet and upstand)",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/roof-flat",
+          "name": "Flat roof (falls, parapet and upstand)",
+          "version": "0.2.0",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Flat roof over a closed boundary of straight edges, with a fall in one plane to a low edge, an optional parapet round the whole boundary and an optional waterproofing upstand against its inside face. The roof is one solid with a level underside and a top that falls to the low edge; its layers (membrane, insulation, deck, ...) are hatches where it is cut and layer solids for the engine only, never 3D geometry (decision 0031). The first insulation layer takes up the fall, so it is thinnest at the low edge. The parapet and the upstand are separate parts that touch the deck exactly, so the deck, parapet and upstand have no overlap. Holes (roof drains, rooflights) are cut straight down through every layer. Sizes, the fall and the build-up are illustrative defaults, not maker or norm values; none is cited. Pitched roofs are the object roof-pitched, not this one.",
+          "tags": [
+            "roof",
+            "flat roof",
+            "falls",
+            "parapet",
+            "upstand"
+          ],
+          "references": [
+            {
+              "role": "IFC parameters",
+              "name": "IFC 4.3 ADD2 IfcRoof, IfcRoofTypeEnum and its property and quantity set templates",
+              "used": "Class, predefined type FLAT_ROOF, Pset_RoofCommon property names.",
+              "license": "buildingSMART",
+              "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcRoof"
+            },
+            {
+              "role": "rules",
+              "name": "EN 12056-3 Gravity drainage systems inside buildings — Roof drainage, layout and calculation",
+              "used": "Named for checking falls and roof outlets; no value is taken from it (all sizes illustrative, status to_verify)."
+            }
+          ]
+        },
+        "opo::parameters": [
+          {
+            "name": "predefined_type",
+            "type": "choice",
+            "default": "FLAT_ROOF",
+            "label": "Predefined type",
+            "group": "IFC",
+            "options": [
+              "BARREL_ROOF",
+              "BUTTERFLY_ROOF",
+              "DOME_ROOF",
+              "FLAT_ROOF",
+              "FREEFORM",
+              "GABLE_ROOF",
+              "GAMBREL_ROOF",
+              "HIPPED_GABLE_ROOF",
+              "HIP_ROOF",
+              "MANSARD_ROOF",
+              "PAVILION_ROOF",
+              "RAINBOW_ROOF",
+              "SHED_ROOF",
+              "USERDEFINED",
+              "NOTDEFINED"
+            ],
+            "description": "IFC 4.3 IfcRoofTypeEnum. Property sets that apply only to some types follow this choice."
+          },
+          {
+            "name": "object_type",
+            "type": "text",
+            "default": "",
+            "label": "Object type (user-defined)",
+            "group": "IFC",
+            "visible": "predefined_type = \"USERDEFINED\""
+          },
+          {
+            "name": "layers",
+            "type": "layers",
+            "default": [
+              {
+                "material": "bituminous_membrane",
+                "thickness": 0.005,
+                "function": "membrane"
+              },
+              {
+                "material": "rigid_insulation",
+                "thickness": 0.16,
+                "function": "insulation"
+              },
+              {
+                "material": "reinforced_concrete",
+                "thickness": 0.2,
+                "function": "structure",
+                "core": true
+              }
+            ],
+            "label": "Layers (top to bottom)",
+            "group": "Construction",
+            "description": "Layer build-up from the top: list of {material, thickness, function, core}. Layers are drawn as hatches where the roof is cut, never as separate solids (decision 0031). The first layer with function insulation takes up the fall (it is thinnest at the low edge); layers above it follow the sloping top, layers below it are level. Thickness is measured upright; the difference from square to the fall is below 0.1 % for falls up to 3 %.",
+            "limits": {
+              "thickness": {
+                "min": 0.001,
+                "max": 3.0
+              }
+            }
+          },
+          {
+            "name": "reference",
+            "type": "choice",
+            "default": "top",
+            "label": "Reference face at the offset (at the low edge)",
+            "group": "Construction",
+            "options": [
+              "top",
+              "core_top",
+              "centre",
+              "bottom"
+            ]
+          },
+          {
+            "name": "elevation_offset",
+            "type": "length",
+            "default": 0.0,
+            "label": "Offset from storey",
+            "group": "Construction",
+            "limits": {
+              "min": -20,
+              "max": 20
+            }
+          },
+          {
+            "name": "fall",
+            "type": "number",
+            "default": 0.02,
+            "label": "Fall (rise ÷ run)",
+            "group": "Falls",
+            "limits": {
+              "min": 0,
+              "max": 0.2
+            },
+            "description": "Fall of the finished top surface, in metres of rise per metre of run, across the whole roof in one plane. The finished top is lowest along the low edge, where the reference face is, and rises by this much for every metre away from it. 0 = level (a warning)."
+          },
+          {
+            "name": "fall_direction",
+            "type": "angle",
+            "default": 270.0,
+            "label": "Direction the water runs",
+            "group": "Falls",
+            "limits": {
+              "min": -360,
+              "max": 360
+            },
+            "description": "Direction in plan, degrees counter-clockwise from +x, in which the water runs: towards the low edge, where the gutter or the drains are. The default 270 runs towards -y, the front edge of the default boundary."
+          },
+          {
+            "name": "parapet",
+            "type": "boolean",
+            "default": true,
+            "label": "Parapet",
+            "group": "Parapet",
+            "description": "A wall round the whole boundary, standing on the roof's structure, with its outside face on the boundary and a level top."
+          },
+          {
+            "name": "parapet_height",
+            "type": "length",
+            "default": 0.3,
+            "label": "Parapet height above the roof",
+            "group": "Parapet",
+            "limits": {
+              "min": 0.05,
+              "max": 3.0
+            },
+            "description": "Height of the level top of the parapet above the highest point of the finished roof surface (the high edge).",
+            "visible": "parapet"
+          },
+          {
+            "name": "parapet_thickness",
+            "type": "length",
+            "default": 0.2,
+            "label": "Parapet thickness",
+            "group": "Parapet",
+            "limits": {
+              "min": 0.05,
+              "max": 1.0
+            },
+            "visible": "parapet"
+          },
+          {
+            "name": "parapet_material",
+            "type": "material",
+            "default": "reinforced_concrete",
+            "label": "Parapet material",
+            "group": "Materials",
+            "options": "materials",
+            "visible": "parapet"
+          },
+          {
+            "name": "upstand",
+            "type": "boolean",
+            "default": true,
+            "label": "Upstand",
+            "group": "Parapet",
+            "visible": "parapet",
+            "description": "The waterproofing turned up against the inside face of the parapet: a thin sheet standing on the finished roof surface. Needs the parapet."
+          },
+          {
+            "name": "upstand_height",
+            "type": "length",
+            "default": 0.15,
+            "label": "Upstand height",
+            "group": "Parapet",
+            "limits": {
+              "min": 0.02,
+              "max": 1.0
+            },
+            "description": "Height above the finished roof surface at each point.",
+            "visible": "parapet and upstand"
+          },
+          {
+            "name": "upstand_thickness",
+            "type": "length",
+            "default": 0.005,
+            "label": "Upstand thickness",
+            "group": "Parapet",
+            "limits": {
+              "min": 0.001,
+              "max": 0.05
+            },
+            "visible": "parapet and upstand"
+          },
+          {
+            "name": "upstand_material",
+            "type": "material",
+            "default": "bituminous_membrane",
+            "label": "Upstand material",
+            "group": "Materials",
+            "options": "materials",
+            "visible": "parapet and upstand"
+          },
+          {
+            "name": "load_bearing",
+            "type": "boolean",
+            "default": true,
+            "label": "Load bearing",
+            "group": "Data"
+          },
+          {
+            "name": "is_external",
+            "type": "boolean",
+            "default": true,
+            "label": "External",
+            "group": "Data"
+          },
+          {
+            "name": "Pset_ConcreteElementGeneral",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_ConcreteElementGeneral",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "AssemblyPlace",
+                "measure": "IfcLabel",
+                "enum": [
+                  "FACTORY",
+                  "OFFSITE",
+                  "SITE",
+                  "OTHER",
+                  "NOTKNOWN",
+                  "UNSET"
+                ]
+              },
+              {
+                "name": "CastingMethod",
+                "measure": "IfcLabel",
+                "enum": [
+                  "INSITU",
+                  "MIXED",
+                  "PRECAST",
+                  "PRINTED",
+                  "OTHER",
+                  "NOTKNOWN",
+                  "UNSET"
+                ]
+              },
+              {
+                "name": "StructuralClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "StrengthClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ExposureClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ReinforcementVolumeRatio",
+                "measure": "IfcMassDensityMeasure"
+              },
+              {
+                "name": "ReinforcementAreaRatio",
+                "measure": "IfcAreaDensityMeasure"
+              },
+              {
+                "name": "DimensionalAccuracyClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ConstructionToleranceClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ConcreteCover",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "ConcreteCoverAtMainBars",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "ConcreteCoverAtLinks",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "ReinforcementStrengthClass",
+                "measure": "IfcLabel"
+              }
+            ],
+            "optional": true
+          },
+          {
+            "name": "Pset_PrecastConcreteElementFabrication",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_PrecastConcreteElementFabrication",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "TypeDesignation",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ProductionLotId",
+                "measure": "IfcIdentifier"
+              },
+              {
+                "name": "SerialNumber",
+                "measure": "IfcIdentifier"
+              },
+              {
+                "name": "PieceMark",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "AsBuiltLocationNumber",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "ActualProductionDate",
+                "measure": "IfcDateTime"
+              },
+              {
+                "name": "ActualErectionDate",
+                "measure": "IfcDateTime"
+              }
+            ],
+            "optional": true
+          },
+          {
+            "name": "Pset_PrecastConcreteElementGeneral",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_PrecastConcreteElementGeneral",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "TypeDesignation",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "CornerChamfer",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "ManufacturingToleranceClass",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "FormStrippingStrength",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "LiftingStrength",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "ReleaseStrength",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "MinimumAllowableSupportLength",
+                "measure": "IfcPositiveLengthMeasure"
+              },
+              {
+                "name": "InitialTension",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "TendonRelaxation",
+                "measure": "IfcPositiveRatioMeasure"
+              },
+              {
+                "name": "TransportationStrength",
+                "measure": "IfcPressureMeasure"
+              },
+              {
+                "name": "SupportDuringTransportDescription",
+                "measure": "IfcText"
+              },
+              {
+                "name": "SupportDuringTransportDocReference",
+                "measure": "IfcExternalReference"
+              },
+              {
+                "name": "HollowCorePlugging",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "CamberAtMidspan",
+                "measure": "IfcRatioMeasure"
+              },
+              {
+                "name": "BatterAtStart",
+                "measure": "IfcPlaneAngleMeasure"
+              },
+              {
+                "name": "BatterAtEnd",
+                "measure": "IfcPlaneAngleMeasure"
+              },
+              {
+                "name": "Twisting",
+                "measure": "IfcPlaneAngleMeasure"
+              },
+              {
+                "name": "Shortening",
+                "measure": "IfcRatioMeasure"
+              },
+              {
+                "name": "PieceMark",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "DesignLocationNumber",
+                "measure": "IfcLabel"
+              }
+            ],
+            "optional": true
+          },
+          {
+            "name": "Pset_RoofCommon",
+            "type": "property_set",
+            "default": {},
+            "label": "Pset_RoofCommon",
+            "group": "IFC data",
+            "properties": [
+              {
+                "name": "Reference",
+                "measure": "IfcIdentifier"
+              },
+              {
+                "name": "Status",
+                "measure": "IfcLabel",
+                "enum": [
+                  "DEMOLISH",
+                  "EXISTING",
+                  "NEW",
+                  "TEMPORARY",
+                  "OTHER",
+                  "NOTKNOWN",
+                  "UNSET"
+                ]
+              },
+              {
+                "name": "AcousticRating",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "IsExternal",
+                "measure": "IfcBoolean"
+              },
+              {
+                "name": "ThermalTransmittance",
+                "measure": "IfcThermalTransmittanceMeasure"
+              },
+              {
+                "name": "FireRating",
+                "measure": "IfcLabel"
+              },
+              {
+                "name": "LoadBearing",
+                "measure": "IfcBoolean"
+              }
+            ],
+            "optional": false
+          }
+        ],
+        "opo::slots": [
+          {
+            "name": "boundary",
+            "type": "curve_loop",
+            "plane": "xy",
+            "default": [[0.0, 0.0], [6.0, 0.0], [6.0, 4.0], [0.0, 4.0]],
+            "rules": {
+              "closed": true,
+              "non_self_intersecting": true
+            },
+            "description": "Outline of the roof seen from above, a list of straight-edged points (arcs are not drawn yet). It is the outside face of the parapet, or the roof edge when there is no parapet."
+          },
+          {
+            "name": "holes",
+            "type": "curve_loop_list",
+            "plane": "xy",
+            "default": [],
+            "rules": {
+              "inside": "boundary"
+            },
+            "description": "Holes through the roof deck, for example for roof drains and rooflights: cut straight down through every layer. They are cut from the deck only."
+          },
+          {
+            "name": "solids",
+            "type": "solid_list",
+            "optional": true,
+            "default": [],
+            "description": "Solids added to and subtracted from the roof, in order (proposal 0047): a list of {op, solid} with op \"add\" or \"subtract\" and solid an exact solid of straight-edged extrusions in the form `opo exact` writes, in the object's coordinates. Each works on the result of the ones before it. An empty list gives the object without the slot. The result is one solid; layers stay hatches and follow the subtracts, an added solid is one part of the core layer's material. An entry that cannot be used is reported with its position and left out."
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "total_thickness",
+              "expr": "sum(layers.thickness)"
+            },
+            {
+              "name": "layer_start",
+              "expr": "for i in 1..count(layers) return sum(sublist(layers.thickness, 1, i)) - layers[i].thickness",
+              "note": "Depth of each layer's top face below the slab top."
+            },
+            {
+              "name": "core_index",
+              "expr": "if count(index_of(layers.core, true)) > 0 then index_of(layers.core, true)[1] else ceiling(count(layers) / 2)"
+            },
+            {
+              "name": "top_z",
+              "expr": "if reference = \"top\" then elevation_offset else if reference = \"core_top\" then elevation_offset + layer_start[core_index] else if reference = \"centre\" then elevation_offset + total_thickness / 2 else elevation_offset + total_thickness",
+              "note": "Height of the finished top surface at the low edge (where the fall starts), from the reference face and the offset."
+            },
+            {
+              "name": "bottom_z",
+              "expr": "top_z - total_thickness",
+              "note": "Level underside (soffit) of the roof deck."
+            },
+            {
+              "name": "gross_area",
+              "expr": "area(boundary)"
+            },
+            {
+              "name": "holes_area",
+              "expr": "sum(append(for h in holes return area(h), 0))"
+            },
+            {
+              "name": "perimeter",
+              "expr": "perimeter(boundary)"
+            },
+            {
+              "name": "bpts",
+              "expr": "if count(boundary) = null then [] else boundary",
+              "note": "The corners of the boundary; empty for a boundary with arcs (a check)."
+            },
+            {
+              "name": "n_pts",
+              "expr": "count(bpts)"
+            },
+            {
+              "name": "turn",
+              "expr": "if sum(for i in 1..n_pts return bpts[i][1] * bpts[modulo(i, n_pts) + 1][2] - bpts[modulo(i, n_pts) + 1][1] * bpts[i][2]) >= 0 then 1 else -1",
+              "note": "+1 if the boundary runs counter-clockwise, -1 if clockwise."
+            },
+            {
+              "name": "edge_dx",
+              "expr": "for i in 1..n_pts return bpts[modulo(i, n_pts) + 1][1] - bpts[i][1]"
+            },
+            {
+              "name": "edge_dy",
+              "expr": "for i in 1..n_pts return bpts[modulo(i, n_pts) + 1][2] - bpts[i][2]"
+            },
+            {
+              "name": "edge_len",
+              "expr": "for i in 1..n_pts return sqrt(edge_dx[i] * edge_dx[i] + edge_dy[i] * edge_dy[i])"
+            },
+            {
+              "name": "nx",
+              "expr": "for i in 1..n_pts return -turn * edge_dy[i] / edge_len[i]",
+              "note": "Inward unit normal of each edge, x."
+            },
+            {
+              "name": "ny",
+              "expr": "for i in 1..n_pts return turn * edge_dx[i] / edge_len[i]",
+              "note": "Inward unit normal of each edge, y."
+            },
+            {
+              "name": "mdot",
+              "expr": "for i in 1..n_pts return 1 + nx[modulo(i + n_pts - 2, n_pts) + 1] * nx[i] + ny[modulo(i + n_pts - 2, n_pts) + 1] * ny[i]"
+            },
+            {
+              "name": "mx",
+              "expr": "for i in 1..n_pts return (nx[modulo(i + n_pts - 2, n_pts) + 1] + nx[i]) / mdot[i]",
+              "note": "Mitre direction at each corner, x: moving a corner by d times this moves both edges in by d."
+            },
+            {
+              "name": "my",
+              "expr": "for i in 1..n_pts return (ny[modulo(i + n_pts - 2, n_pts) + 1] + ny[i]) / mdot[i]"
+            },
+            {
+              "name": "inset_1",
+              "expr": "if parapet then (for i in 1..n_pts return [bpts[i][1] + parapet_thickness * mx[i], bpts[i][2] + parapet_thickness * my[i]]) else bpts",
+              "note": "The boundary moved in by the parapet thickness: the inside face of the parapet, and the outline of the roof deck. Without a parapet, the boundary."
+            },
+            {
+              "name": "inset_2",
+              "expr": "if parapet and upstand then (for i in 1..n_pts return [bpts[i][1] + (parapet_thickness + upstand_thickness) * mx[i], bpts[i][2] + (parapet_thickness + upstand_thickness) * my[i]]) else inset_1",
+              "note": "The inside face of the upstand."
+            },
+            {
+              "name": "wx",
+              "expr": "cos(fall_direction)"
+            },
+            {
+              "name": "wy",
+              "expr": "sin(fall_direction)"
+            },
+            {
+              "name": "s_max",
+              "expr": "max(for p in bpts return p[1] * wx + p[2] * wy)",
+              "note": "Furthest position along the direction the water runs: the low edge."
+            },
+            {
+              "name": "s_min",
+              "expr": "min(for p in bpts return p[1] * wx + p[2] * wy)"
+            },
+            {
+              "name": "rise_max",
+              "expr": "fall * (s_max - s_min)",
+              "note": "How much higher the finished surface is at the high edge than at the low edge."
+            },
+            {
+              "name": "taper_index",
+              "expr": "if count(index_of(layers.function, \"insulation\")) > 0 then index_of(layers.function, \"insulation\")[1] else 1",
+              "note": "The layer that takes up the fall."
+            },
+            {
+              "name": "coping_z",
+              "expr": "top_z + rise_max + parapet_height",
+              "note": "Level top of the parapet."
+            },
+            {
+              "name": "cut_low",
+              "expr": "bottom_z - 1"
+            },
+            {
+              "name": "cut_high",
+              "expr": "top_z + rise_max + 1"
+            },
+            {
+              "name": "deck_area",
+              "expr": "area(inset_1) - holes_area",
+              "note": "Plan area of the roof deck inside the parapet, less holes."
+            },
+            {
+              "name": "surface_factor",
+              "expr": "sqrt(1 + fall * fall)",
+              "note": "Sloping area over plan area."
+            },
+            {
+              "name": "up_sec",
+              "expr": "for j in 1..n_pts return [[inset_1[j][1], inset_1[j][2], top_z + fall * (s_max - (inset_1[j][1] * wx + inset_1[j][2] * wy))], [inset_2[j][1], inset_2[j][2], top_z + fall * (s_max - (inset_2[j][1] * wx + inset_2[j][2] * wy))], [inset_2[j][1], inset_2[j][2], top_z + fall * (s_max - (inset_2[j][1] * wx + inset_2[j][2] * wy)) + upstand_height], [inset_1[j][1], inset_1[j][2], top_z + fall * (s_max - (inset_1[j][1] * wx + inset_1[j][2] * wy)) + upstand_height]]",
+              "note": "At each corner, the upright section of the upstand across the corner's mitre line (base on the finished surface, top above it)."
+            },
+            {
+              "name": "ctr",
+              "expr": "bounds(bpts).centre"
+            },
+            {
+              "name": "arrow_len",
+              "expr": "0.4 * min(bounds(bpts).size[1], bounds(bpts).size[2])"
+            },
+            {
+              "name": "arrow_tip",
+              "expr": "[ctr[1] + wx * arrow_len / 2, ctr[2] + wy * arrow_len / 2]"
+            },
+            {
+              "name": "arrow_tail",
+              "expr": "[ctr[1] - wx * arrow_len / 2, ctr[2] - wy * arrow_len / 2]"
+            }
+          ],
+          "checks": [
+            {
+              "id": "has_layers",
+              "expr": "count(layers) >= 1",
+              "severity": "error",
+              "message": "A slab needs at least one layer."
+            },
+            {
+              "id": "layer_thickness",
+              "expr": "min(layers.thickness) > 0",
+              "severity": "error",
+              "message": "Every layer needs a thickness above zero."
+            },
+            {
+              "id": "boundary_area",
+              "expr": "area(boundary) > 0",
+              "severity": "error",
+              "message": "The boundary needs an area above zero."
+            },
+            {
+              "id": "straight_boundary",
+              "expr": "n_pts >= 3",
+              "severity": "error",
+              "message": "The flat roof needs a boundary of straight edges given as a list of points (no arcs yet)."
+            },
+            {
+              "id": "has_fall",
+              "expr": "fall > 0",
+              "severity": "warning",
+              "message": "The roof has no fall: water would stand on it."
+            },
+            {
+              "id": "parapet_fits",
+              "expr": "not(parapet) or (2 * (parapet_thickness + (if upstand then upstand_thickness else 0)) < min(bounds(bpts).size[1], bounds(bpts).size[2]))",
+              "severity": "error",
+              "message": "The parapet and upstand are too thick for the size of the roof."
+            }
+          ],
+          "rulesets": []
+        },
+        "opo::recipe": [
+          {
+            "id": "region",
+            "op": "difference",
+            "plane": "xy",
+            "args": {
+              "a": "region(boundary)",
+              "b": "region(holes)"
+            }
+          },
+          {
+            "id": "hole_cutters",
+            "op": "for_each",
+            "plane": "xy",
+            "when": "count(holes) > 0",
+            "args": {
+              "items": "holes",
+              "as": "hole",
+              "do": "extrude(region(hole), cut_low, cut_high)"
+            }
+          },
+          {
+            "id": "body",
+            "op": "difference",
+            "args": {
+              "a": "loft([for p in inset_1 return [p[1], p[2], top_z + fall * (s_max - (p[1] * wx + p[2] * wy))], for p in inset_1 return [p[1], p[2], bottom_z]])",
+              "b": "if count(holes) > 0 then hole_cutters else []"
+            },
+            "note": "The roof deck as one solid: a level underside and a top that falls to the low edge, inside the parapet."
+          },
+          {
+            "id": "layer_solids",
+            "op": "for_each",
+            "plane": "xy",
+            "args": {
+              "items": "layers",
+              "as": "layer",
+              "index": "i",
+              "do": "difference(loft([for p in inset_1 return [p[1], p[2], top_z - layer_start[i] + (if i <= taper_index then fall * (s_max - (p[1] * wx + p[2] * wy)) else 0)], for p in inset_1 return [p[1], p[2], top_z - layer_start[i] - layer.thickness + (if i < taper_index then fall * (s_max - (p[1] * wx + p[2] * wy)) else 0)]]), if count(holes) > 0 then hole_cutters else [])"
+            },
+            "note": "One solid for each layer, for hatches, cuts and quantities only (role layer_solid): layers above the taper layer follow the top, the taper layer is thinnest at the low edge, layers below are level."
+          },
+          {
+            "id": "parapet_body",
+            "op": "extrude",
+            "plane": "xy",
+            "when": "parapet",
+            "args": {
+              "profile": "difference(polygon(bpts), polygon(inset_1))",
+              "from": "bottom_z",
+              "to": "coping_z"
+            }
+          },
+          {
+            "id": "upstand_body",
+            "op": "for_each",
+            "plane": "xy",
+            "when": "parapet and upstand",
+            "args": {
+              "items": "for k in 1..n_pts return k",
+              "as": "k",
+              "do": "loft([up_sec[k], up_sec[modulo(k, n_pts) + 1]])"
+            },
+            "note": "The upstand as one piece along each edge, cut at the mitre lines of the corners so neighbours touch exactly."
+          },
+          {
+            "id": "edges",
+            "op": "boundary_curves",
+            "plane": "xy",
+            "args": {
+              "region": "region"
+            }
+          },
+          {
+            "id": "parapet_edges",
+            "op": "boundary_curves",
+            "plane": "xy",
+            "when": "parapet",
+            "args": {
+              "region": "polygon(inset_1)"
+            }
+          },
+          {
+            "id": "fall_arrow",
+            "op": "union",
+            "plane": "xy",
+            "args": {
+              "items": "[polyline([arrow_tail, arrow_tip]), polyline([[arrow_tip[1] - 0.15 * arrow_len * wx - 0.08 * arrow_len * wy, arrow_tip[2] - 0.15 * arrow_len * wy + 0.08 * arrow_len * wx], arrow_tip, [arrow_tip[1] - 0.15 * arrow_len * wx + 0.08 * arrow_len * wy, arrow_tip[2] - 0.15 * arrow_len * wy - 0.08 * arrow_len * wx]])]"
+            },
+            "note": "An arrow across the middle of the roof showing the direction the water runs."
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "body",
+                "material": "layers[core_index].material"
+              },
+              {
+                "geometry": "parapet_body",
+                "material": "parapet_material",
+                "part": "Parapet"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "body",
+                "material": "layers[core_index].material"
+              },
+              {
+                "geometry": "parapet_body",
+                "material": "parapet_material",
+                "part": "Parapet"
+              },
+              {
+                "geometry": "upstand_body",
+                "material": "upstand_material",
+                "part": "Upstand"
+              },
+              {
+                "geometry": "layer_solids",
+                "material": "each.material",
+                "part": "Layer",
+                "role": "layer_solid"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "body",
+                "material": "layers[core_index].material"
+              },
+              {
+                "geometry": "parapet_body",
+                "material": "parapet_material",
+                "part": "Parapet"
+              },
+              {
+                "geometry": "upstand_body",
+                "material": "upstand_material",
+                "part": "Upstand"
+              },
+              {
+                "geometry": "layer_solids",
+                "material": "each.material",
+                "part": "Layer",
+                "role": "layer_solid"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "edges",
+                "class": "projected"
+              },
+              {
+                "geometry": "parapet_edges",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "edges",
+                "class": "projected"
+              },
+              {
+                "geometry": "parapet_edges",
+                "class": "projected"
+              },
+              {
+                "geometry": "fall_arrow",
+                "class": "annotation"
+              }
+            ],
+            "note": "A roof lies above the plan cut: its edge, the inside of the parapet and an arrow for the fall are drawn as projected lines."
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "edges",
+                "class": "projected"
+              },
+              {
+                "geometry": "parapet_edges",
+                "class": "projected"
+              },
+              {
+                "geometry": "fall_arrow",
+                "class": "annotation"
+              }
+            ]
+          },
+          {
+            "id": "section",
+            "context": "section",
+            "lod": "all",
+            "source": "derived",
+            "ifc": {
+              "context": "Profile",
+              "targetView": "SECTION_VIEW"
+            },
+            "derive": {
+              "from": "model.{lod}",
+              "method": "cut"
+            },
+            "note": "Each cut layer hatched with its material's cut hatch."
+          }
+        ],
+        "opo::host": {
+          "is_host": true,
+          "accepts": [
+            "IfcOpeningElement",
+            "IfcVoidingFeature",
+            "IfcStair",
+            "IfcRamp",
+            "IfcAirTerminal",
+            "IfcLightFixture",
+            "IfcFireSuppressionTerminal",
+            "IfcSensor",
+            "IfcAlarm"
+          ],
+          "provides": {
+            "thickness": "total_thickness",
+            "top": "top_z",
+            "bottom": "bottom_z"
+          },
+          "joins": {
+            "by": "material",
+            "rule": "Layers of the same material join with walls and other slabs without a line."
+          },
+          "level": "Placed on a storey; z = 0 is the storey elevation. The top at the low edge is at the offset; the roof rises from there."
+        },
+        "opo::handles": [
+          {
+            "slot": "boundary",
+            "kind": "points",
+            "view": [
+              "plan"
+            ]
+          },
+          {
+            "slot": "holes",
+            "kind": "points",
+            "view": [
+              "plan"
+            ]
+          }
+        ],
+        "opo::materials": {
+          "cement_screed": {
+            "label": "Cement screed",
+            "category": "finish",
+            "colour": "#c8c4bb",
+            "cut": {
+              "hatch": "screed"
+            },
+            "ifc_name": "Cement screed"
+          },
+          "reinforced_concrete": {
+            "label": "Reinforced concrete",
+            "category": "concrete",
+            "colour": "#a9a69c",
+            "cut": {
+              "hatch": "reinforced_concrete"
+            },
+            "density": 2500,
+            "ifc_name": "Reinforced concrete"
+          },
+          "rigid_insulation": {
+            "label": "Rigid insulation board",
+            "category": "insulation",
+            "colour": "#e3e3e3",
+            "cut": {
+              "hatch": "insulation_rigid"
+            },
+            "ifc_name": "Rigid insulation board"
+          },
+          "bituminous_membrane": {
+            "label": "Bituminous membrane",
+            "category": "membrane",
+            "colour": "#2f2f2f",
+            "cut": {
+              "hatch": "solid_dark"
+            },
+            "ifc_name": "Bituminous membrane"
+          },
+          "concrete_block": {
+            "label": "Concrete block masonry",
+            "category": "masonry",
+            "colour": "#9e9b94",
+            "cut": {
+              "hatch": "block"
+            },
+            "ifc_name": "Concrete block masonry"
+          },
+          "timber": {
+            "label": "Timber",
+            "category": "timber",
+            "colour": "#c49a6c",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber"
+          }
+        },
+        "opo::hatches": {
+          "screed": {
+            "label": "Screed",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 0,
+                "origin": [0.0, 0.0],
+                "offset": [0.0009, 0.0013],
+                "dashes": [0, -0.0019]
+              },
+              {
+                "angle": 0,
+                "origin": [0.0004, 0.0006],
+                "offset": [0.0015, 0.0026],
+                "dashes": [0.0004, -0.0026]
+              }
+            ]
+          },
+          "reinforced_concrete": {
+            "label": "Reinforced concrete",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 45,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0024]
+              },
+              {
+                "angle": 0,
+                "origin": [0.0, 0.0],
+                "offset": [0.0011, 0.0019],
+                "dashes": [0, -0.0027]
+              }
+            ]
+          },
+          "insulation_rigid": {
+            "label": "Insulation, rigid",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 45,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0035]
+              },
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0035]
+              },
+              {
+                "angle": 0,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0035],
+                "dashes": [0.0005, -0.003]
+              }
+            ]
+          },
+          "solid_dark": {
+            "label": "Solid, dark",
+            "kind": "solid",
+            "colour": "#3a3a3a"
+          },
+          "block": {
+            "label": "Concrete block",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 45,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0028]
+              },
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0028]
+              }
+            ]
+          },
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcRoof",
+          "predefinedType": "if predefined_type = \"USERDEFINED\" or predefined_type = \"NOTDEFINED\" then predefined_type else predefined_type",
+          "objectType": "if predefined_type = \"USERDEFINED\" then object_type else null",
+          "property_sets": "all parameters of type property_set, with the values set by `value` formulas",
+          "properties": {
+            "Pset_RoofCommon.LoadBearing": "load_bearing",
+            "Pset_RoofCommon.IsExternal": "is_external"
+          },
+          "quantities": {
+            "Qto_RoofBaseQuantities": {
+              "values": {
+                "GrossArea": "gross_area",
+                "NetArea": "deck_area * surface_factor",
+                "ProjectedArea": "deck_area"
+              }
+            }
+          },
+          "parameter_pset": "OPO_Parameters",
+          "material_layer_set": {
+            "layers": "layers",
+            "LayerSetDirection": "\"AXIS3\"",
+            "DirectionSense": "\"NEGATIVE\"",
+            "OffsetFromReferenceLine": "top_z",
+            "note": "First layer = top."
+          }
+        },
+        "opo::values": {},
+        "opo::provenance": {
+          "parameters.fall.default": {
+            "note": "Illustrative fall of 2 % (1 in 50). The falls a norm or a maker needs are to be verified (EN 12056-3, maker data for the waterproofing); none is cited.",
+            "status": "to_verify"
+          },
+          "parameters.parapet_height.default": {
+            "note": "Illustrative height of the top of the parapet above the highest point of the finished roof surface. Check the height a norm or the project needs.",
+            "status": "to_verify"
+          },
+          "parameters.parapet_thickness.default": {
+            "note": "Illustrative parapet thickness. Check against the wall design.",
+            "status": "to_verify"
+          },
+          "parameters.parapet_material.default": {
+            "note": "Design choice; masonry, timber frame and metal parapets exist.",
+            "status": "illustrative"
+          },
+          "parameters.upstand_height.default": {
+            "note": "Illustrative height of the waterproofing upstand above the finished roof surface. Check the height a norm, maker or the project needs.",
+            "status": "to_verify"
+          },
+          "parameters.upstand_thickness.default": {
+            "note": "Illustrative thickness of the turned-up membrane.",
+            "status": "to_verify"
+          },
+          "parameters.upstand_material.default": {
+            "note": "Design choice.",
+            "status": "illustrative"
+          }
+        }
+      }
+    },
+    {
+      "path": "e9a64b64-ace5-5aba-a3a1-8e110b6d57f3",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.2, 3.8, 0.076], [5.8, 3.8, 0.076], [5.8, 0.2, 0.004], [0.2, 0.2, 0.004], [0.2, 3.8, -0.365], [5.8, 3.8, -0.365], [5.8, 0.2, -0.365], [0.2, 0.2, -0.365]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 1, 5, 4, 4, 0, 1, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 0, 4, 7, 7, 3, 0]
+        },
+        "bsi::ifc::material": {
+          "code": "reinforced_concrete",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "1ca4a491-cdb4-59a3-95fe-c9c12227cf30",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.0, 4.0, -0.365], [0.0, 0.0, -0.365], [6.0, 0.0, -0.365], [6.0, 4.0, -0.365], [0.200000003, 0.200000003, -0.365], [0.200000003, 3.799999997, -0.365], [5.799999997, 3.799999997, -0.365], [5.799999997, 0.200000003, -0.365], [0.0, 4.0, 0.38], [0.0, 0.0, 0.38], [6.0, 0.0, 0.38], [6.0, 4.0, 0.38], [0.200000003, 0.200000003, 0.38], [0.200000003, 3.799999997, 0.38], [5.799999997, 3.799999997, 0.38], [5.799999997, 0.200000003, 0.38]],
+          "faceVertexIndices": [0, 4, 1, 7, 1, 4, 0, 5, 4, 7, 2, 1, 3, 5, 0, 6, 2, 7, 3, 6, 5, 6, 3, 2, 8, 9, 12, 15, 12, 9, 8, 12, 13, 15, 9, 10, 11, 8, 13, 14, 15, 10, 11, 13, 14, 14, 10, 11, 0, 1, 9, 0, 9, 8, 1, 2, 10, 1, 10, 9, 2, 3, 11, 2, 11, 10, 3, 0, 8, 3, 8, 11, 4, 5, 13, 4, 13, 12, 5, 6, 14, 5, 14, 13, 6, 7, 15, 6, 15, 14, 7, 4, 12, 7, 12, 15]
+        },
+        "bsi::ifc::material": {
+          "code": "reinforced_concrete",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "2720d0c4-bd01-5474-b037-e72e9f59cbc0",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.2, 0.2, 0.004], [0.205, 0.205, 0.0041], [0.205, 0.205, 0.1541], [0.2, 0.2, 0.154], [5.8, 0.2, 0.004], [5.795, 0.205, 0.0041], [5.795, 0.205, 0.1541], [5.8, 0.2, 0.154]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 3, 7, 6, 6, 2, 3, 0, 4, 7, 7, 3, 0]
+        },
+        "bsi::ifc::material": {
+          "code": "bituminous_membrane",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "d83db2b4-f441-5648-b2c8-7315b2a991c6",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[5.8, 0.2, 0.004], [5.795, 0.205, 0.0041], [5.795, 0.205, 0.1541], [5.8, 0.2, 0.154], [5.8, 3.8, 0.076], [5.795, 3.795, 0.0759], [5.795, 3.795, 0.2259], [5.8, 3.8, 0.226]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 1, 5, 4, 4, 0, 1, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 0, 4, 7, 7, 3, 0]
+        },
+        "bsi::ifc::material": {
+          "code": "bituminous_membrane",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "366ef60b-0848-5798-96c6-6ca99a19e9df",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[5.8, 3.8, 0.076], [5.795, 3.795, 0.0759], [5.795, 3.795, 0.2259], [5.8, 3.8, 0.226], [0.2, 3.8, 0.076], [0.205, 3.795, 0.0759], [0.205, 3.795, 0.2259], [0.2, 3.8, 0.226]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 1, 5, 4, 4, 0, 1, 2, 6, 5, 5, 1, 2, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "bituminous_membrane",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "ff49980c-bfb3-5df5-aa0b-87b988154ddb",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.2, 3.8, 0.076], [0.205, 3.795, 0.0759], [0.205, 3.795, 0.2259], [0.2, 3.8, 0.226], [0.2, 0.2, 0.004], [0.205, 0.205, 0.0041], [0.205, 0.205, 0.1541], [0.2, 0.2, 0.154]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 1, 5, 4, 4, 0, 1, 2, 6, 5, 5, 1, 2, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "bituminous_membrane",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "68cc7f53-5f25-58c4-96f8-231a3b663dc4",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.0, 0.0, 0.0], [6.0, 0.0, 0.0], [6.0, 4.0, 0.0], [0.0, 4.0, 0.0], [0.0, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "5a0feba6-8885-5ed6-8898-6620f59ccbc0",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.2, 0.2, 0.0], [5.8, 0.2, 0.0], [5.8, 3.8, 0.0], [0.2, 3.8, 0.0], [0.2, 0.2, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "ffc119cf-09f0-57b5-bcdc-db2ccb5b4030",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[3.0, 2.8, 0.0], [3.0, 1.2, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "annotation"
+      }
+    },
+    {
+      "path": "8a67e18d-d167-5be2-a7f0-77be5d50b821",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[3.128, 1.44, 0.0], [3.0, 1.2, 0.0], [2.872, 1.44, 0.0]],
+          "curveVertexCounts": [3]
+        },
+        "opo::line_class": "annotation"
+      }
+    }
+  ]
+}
