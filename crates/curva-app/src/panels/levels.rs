@@ -317,7 +317,18 @@ impl Curva {
             Change::DeleteState(name) => {
                 doc.delete_level_state(&name);
             }
-            _ => {}
+            // The level changes are applied by apply_change, which hands these to this function.
+            Change::Current(_)
+            | Change::Shown(..)
+            | Change::Linked(..)
+            | Change::Locked(..)
+            | Change::Isolate(_)
+            | Change::ShowAll
+            | Change::Rename(..)
+            | Change::Height(..)
+            | Change::Delete(_)
+            | Change::Building(..)
+            | Change::DuplicateLevel(_) => {}
         }
     }
 

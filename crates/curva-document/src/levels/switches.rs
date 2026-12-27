@@ -56,6 +56,28 @@ impl Document {
             return false;
         }
         self.state.levels.set_linked(id, linked);
+        // Its sub-levels, and their sub-levels in turn, follow it.
+        let mut below = vec![id];
+        let mut found: Vec<u64> = Vec::new();
+        while let Some(at) = below.pop() {
+            let subs: Vec<u64> = self
+                .state
+                .levels
+                .list
+                .iter()
+                .filter(|l| l.parent == Some(at))
+                .map(|l| l.id)
+                .collect();
+            for sub in subs {
+                if !found.contains(&sub) {
+                    found.push(sub);
+                    below.push(sub);
+                }
+            }
+        }
+        for sub in found {
+            self.state.levels.set_linked(sub, linked);
+        }
         true
     }
 

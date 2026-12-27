@@ -49,3 +49,24 @@ fn an_object_follows_its_level_only_while_both_switches_are_on() {
     assert!(doc.undo());
     assert!(!doc.state().levels.linked(level));
 }
+
+#[test]
+fn switching_a_level_off_switches_its_sub_levels_and_their_sub_levels_too() {
+    let mut doc = Document::default();
+    let first = doc.add_level("First", 3000.0).expect("level");
+    let mezzanine = doc
+        .add_sub_level(first, "Mezzanine", 1500.0)
+        .expect("sub-level");
+    let loft = doc
+        .add_sub_level(mezzanine, "Loft", 800.0)
+        .expect("sub-level of a sub-level");
+    assert!(doc.set_level_linked(first, false));
+    let levels = &doc.state().levels;
+    assert!(!levels.linked(mezzanine), "a sub-level follows its parent");
+    assert!(
+        !levels.linked(loft),
+        "and so does a sub-level of a sub-level"
+    );
+    assert!(doc.set_level_linked(first, true));
+    assert!(doc.state().levels.linked(loft));
+}
