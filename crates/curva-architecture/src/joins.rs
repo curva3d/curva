@@ -182,6 +182,15 @@ fn moved_path(old: &[(u64, Vec<Point>)], m: u64) -> Vec<Point> {
         .unwrap_or_default()
 }
 
+/// Whether `p` meets a middle vertex of a moved path within `tol`: a bend of the wall, not one of
+/// its ends.
+fn at_middle_vertex(p: Point, mpath: &[Point], tol: f64) -> bool {
+    mpath.len() > 2
+        && mpath[1..mpath.len() - 1]
+            .iter()
+            .any(|v| plan_distance(plan(*v), plan(p)) <= tol)
+}
+
 /// The end of a moved path that point `p` sits on, when `p` meets its segment `seg` at an end
 /// within `tol`: 0 for the first point, the last index for the last. None mid-segment.
 fn moved_end(p: Point, mpath: &[Point], seg: usize, tol: f64) -> Option<usize> {
@@ -237,6 +246,9 @@ fn fate(
             continue;
         };
         let mpath = moved_path(old, m);
+        if at_middle_vertex(path[i], &mpath, tol) {
+            continue;
+        }
         if locked {
             return Fate::Apart;
         }
@@ -474,6 +486,20 @@ mod tests {
         assert_near(&get(bottom), &[[0.0, 0.5, 0.0], [8.0, 0.5, 0.0]]);
         assert_near(&get(left), &[[0.0, 6.0, 0.0], [0.0, 0.5, 0.0]]);
         assert_near(&get(right), &[[8.0, 0.5, 0.0], [8.0, 6.0, 0.0]]);
+    }
+
+    #[test]
+    fn a_neighbour_joined_to_a_middle_vertex_keeps_its_place_and_is_not_counted() {
+        let mut doc = Document::default();
+        // `a` bends at (5000, 0): that vertex is its middle, not an end.
+        let a = wall_object(
+            &mut doc,
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]],
+        );
+        let _joined = wall_object(&mut doc, vec![[5000.0, 0.0, 0.0], [9000.0, 0.0, 0.0]]);
+        let f = following_walls(&doc, &[a], [0.0, 1000.0, 0.0]);
+        // Nothing follows, nothing is apart, and the moved wall's ends meet nothing.
+        assert_eq!(f, Followers::default());
     }
 
     #[test]
