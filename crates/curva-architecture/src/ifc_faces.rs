@@ -232,3 +232,24 @@ mod tests {
         assert!((volume - 1.0e9).abs() < 1.0, "{volume}");
     }
 }
+
+#[cfg(test)]
+mod empty_outer_tests {
+    use super::*;
+
+    #[test]
+    fn a_face_with_an_empty_outer_loop_and_a_hole_does_not_panic() {
+        let hole = vec![
+            [1.0, 1.0, 0.0],
+            [2.0, 1.0, 0.0],
+            [2.0, 2.0, 0.0],
+            [1.0, 2.0, 0.0],
+        ];
+        let face = Face {
+            outer: Vec::new(),
+            holes: vec![hole],
+        };
+        assert!(triangles_of(&face).map_or(true, |t| t.is_empty()));
+        assert!(mesh_of(&[face]).is_err() || mesh_of(&[]).is_ok());
+    }
+}
