@@ -187,3 +187,9 @@ Small pull requests, in order:
    step 7): no port and no separate repository (owner, 19 November 2026: "let's use openskp existing
    rust package").
 3. STEP's default schema is AP214 (it carries colours and layers; Rhino's default is AP203).
+
+## Hidden objects on export
+
+- Rhino (`.3dm`), DXF and DWG files keep hidden objects as hidden: a 3DM object is written with its visibility off, and a DXF or DWG entity with its visibility flag off (or on a layer that is off). A selection or a whole model is written whole, so there is no "left out" count and no refusal for hidden objects in these formats.
+- OBJ, STL, PLY and STEP cannot carry hidden objects. They leave them out, the done line gives the count written and the count left out, and when no visible object is left the export refuses and writes no file.
+- Tests: each format reads its file back (`.3dm` by its visibility, OBJ by its object lines) to check this.

@@ -174,6 +174,9 @@ pub fn open_mesh_file(path: &Path, format: MeshFormat) -> Result<(Document, Stri
 ///
 /// # Errors
 /// When there is nothing to write, or the file cannot be saved.
+/// The message key a mesh export is refused with when there is nothing to mesh.
+pub const NO_MESHES: &str = "error.mesh_none";
+
 pub fn export_mesh_file(
     doc: &Document,
     only: Option<&[u64]>,
@@ -183,7 +186,7 @@ pub fn export_mesh_file(
     let ids = exported_ids(doc, only);
     let (meshes, numbers) = mesh_objects(doc, &ids, &remembered_settings(doc));
     if meshes.is_empty() {
-        return Err("there are no meshes, SubDs, surfaces or solids to write".to_owned());
+        return Err(NO_MESHES.to_owned());
     }
     let bytes = file_bytes(&meshes, format);
     let partial = path.with_extension("partial");

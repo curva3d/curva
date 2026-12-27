@@ -31,9 +31,14 @@ fn failed(error: impl std::fmt::Display) -> Step {
 fn done(result: Result<curva_document::formats::Done, String>) -> Step {
     match result {
         Ok(done) => Step::Done(Some(Message::with(done.key, done.args))),
+        // A refusal the exporter keys by its message key, shown from the text file.
+        Err(error) if error == NO_MESHES => Step::Failed(Message::new(NO_MESHES)),
         Err(error) => Step::Failed(super::open::file_failed(error)),
     }
 }
+
+/// The message key a mesh export refuses with when there is nothing to mesh.
+pub const NO_MESHES: &str = "error.mesh_none";
 
 /// `Import`: a `.3dm`, `.curva`, `.dxf` or `.dwg` file's contents added to the model, its layers
 /// merged by name.
@@ -223,7 +228,12 @@ impl Export {
             if !self.selected {
                 return done(export(doc, chosen, &path, &path.display().to_string()));
             }
-            // A selection writes only its visible objects: nothing visible means no file at all.
+            // Rhino, DXF and DWG files keep hidden objects as hidden: the selection is written whole.
+            if keeps_hidden(&path) {
+                return done(export(doc, chosen, &path, &path.display().to_string()));
+            }
+            // The other formats leave hidden objects out, say how many, and write nothing when no
+            // visible object is left.
             let (visible, hidden) = visible_and_hidden(doc, chosen.unwrap_or(&[]));
             let shown = visible.len();
             if shown == 0 {
@@ -338,6 +348,15 @@ impl Command for Export {
             Some(_) => unexpected(),
         }
     }
+}
+
+/// Whether a file of this name keeps hidden objects as hidden: Rhino, DXF and DWG files do.
+fn keeps_hidden(path: &Path) -> bool {
+    path.extension().is_some_and(|e| {
+        e.eq_ignore_ascii_case("3dm")
+            || e.eq_ignore_ascii_case("dxf")
+            || e.eq_ignore_ascii_case("dwg")
+    })
 }
 
 /// The chosen objects that are visible, and how many are hidden and so left out of the file.
@@ -455,9 +474,9 @@ mod tests {
     #[test]
     fn export_selected_with_only_hidden_objects_writes_no_file() {
         let dir = folder("exporthidden");
-        let file = dir.join("none.3dm");
+        let file = dir.join("none.obj");
         let mut doc = Document::default();
-        run(&mut doc, &["line", "0,0", "5,0"]);
+        run(&mut doc, &["box", "0,0", "3,3", "2"]);
         let id = doc.state().objects[0].id;
         doc.hide(&[id]);
         doc.select(&[id]);
@@ -473,9 +492,12 @@ mod tests {
     #[test]
     fn export_selected_says_how_many_hidden_objects_it_left_out() {
         let dir = folder("exportleft");
-        let file = dir.join("some.3dm");
+        let file = dir.join("some.obj");
         let mut doc = Document::default();
-        run(&mut doc, &["line", "0,0", "5,0", "line", "0,1", "5,1"]);
+        run(
+            &mut doc,
+            &["box", "0,0", "3,3", "2", "box", "10,0", "13,3", "2"],
+        );
         let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
         doc.hide(&ids[1..]);
         doc.select(&ids);
@@ -488,6 +510,33 @@ mod tests {
                 file.display()
             ))
         );
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(
+            text.lines().filter(|l| l.starts_with("o ")).count(),
+            1,
+            "OBJ holds the visible box only"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_3dm_selection_keeps_hidden_objects_as_hidden_when_read_back() {
+        let dir = folder("exporthidden3dm");
+        let file = dir.join("kept.3dm");
+        let mut doc = Document::default();
+        run(&mut doc, &["line", "0,0", "5,0", "line", "0,1", "5,1"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        doc.hide(&ids[1..]);
+        doc.select(&ids);
+        run(&mut doc, &["exportselected", file.to_str().unwrap()]);
+        let model = curva_3dm::read::read(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(model.objects.len(), 2, "hidden objects are written too");
+        let hidden = model
+            .objects
+            .iter()
+            .filter(|o| !o.attributes.visible)
+            .count();
+        assert_eq!(hidden, 1, "one is written as hidden");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
