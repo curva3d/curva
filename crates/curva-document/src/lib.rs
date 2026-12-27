@@ -751,6 +751,12 @@ impl Document {
             disk: disk::Stamp::of_file(path),
             ..Self::default()
         };
+        // A block edit open when the file was written (a recovery copy after a crash, or an
+        // autosave) is saved into its block now, as Save would have done: the file never leaves
+        // copies standing in for a block.
+        if doc.block_editing().is_some() {
+            doc.finish_block_edit();
+        }
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
         doc.refresh_opo();
@@ -787,6 +793,34 @@ mod tests {
         partial.push(".partial");
         assert!(!std::path::Path::new(&partial).exists());
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_copy_made_during_a_block_edit_opens_with_the_block_finished() {
+        let folder = std::env::temp_dir().join(format!("curva-recovery-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("during-edit.curva");
+        let mut doc = Document::default();
+        let a = doc.add(line(1.0));
+        let b = doc.add(line(2.0));
+        let (definition, instance) = doc.define_block("Pair".to_owned(), [0.0; 3], &[a, b]);
+        let copies = doc.start_block_edit(instance).unwrap();
+        // The edit removes one of its copies, then the copy is written as a crash would leave it.
+        doc.remove(&[copies[1]]);
+        doc.write_copy(&path).unwrap();
+        let opened = Document::open(&path).unwrap();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(
+            opened.block_editing().is_none(),
+            "the edit is finished on opening"
+        );
+        let block = opened
+            .definitions()
+            .iter()
+            .find(|d| d.id == definition)
+            .unwrap();
+        assert_eq!(block.objects.len(), 1, "the edited shape is the block's");
+        assert!(!opened.state().objects.iter().any(|o| o.hidden));
     }
 
     /// Adds an object as one undoable change, the way the command layer does.
