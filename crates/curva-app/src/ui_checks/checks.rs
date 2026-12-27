@@ -93,6 +93,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "plan-hatch" => plan_hatch_check(),
         "plan-print" => plan_print_check(),
         "plan-view" => plan_view_check(),
+        "grip-pictures" => slabs::grip_pictures(),
         "paper-plan-print" => paper_plan_print_check(),
         "joint-l" => joint_l_check(),
         "joint-t" => joint_t_check(),
