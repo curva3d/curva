@@ -204,6 +204,10 @@ pub fn note_in(t: &Text, styles: &[DimStyle]) -> Note {
             _ => TextAlign::Left,
         },
         style: 0,
+        // A note from a file is an ordinary note: no table columns, heading or totals row.
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
     }
 }
 
