@@ -400,3 +400,45 @@ fn a_locked_wall_refuses_extract_and_keeps_its_cut() {
         "the cut stays in the wall"
     );
 }
+
+#[test]
+fn extract_takes_out_cuts_and_added_solids_but_leaves_interference_cuts_in_the_wall() {
+    let mut doc = Document::default();
+    let wall = wall_at(&mut doc, "0");
+    let cut = Body::cuboid([500.0, -150.0, 1000.0], [1000.0, 300.0, 1000.0]).unwrap();
+    let interference = Body::cuboid([2500.0, -150.0, 0.0], [500.0, 300.0, 500.0]).unwrap();
+    doc.set_solids(
+        wall,
+        curva_document::Recipe::solids(vec![
+            curva_document::LoftInput::Solid {
+                role: curva_document::SolidRole::Cut,
+                body: cut,
+            },
+            curva_document::LoftInput::Solid {
+                role: curva_document::SolidRole::Interference,
+                body: interference,
+            },
+        ]),
+    );
+    let objects_before = doc.state().objects.len();
+    let mut processor = Processor::default();
+    doc.select(&[wall]);
+    processor.submit(&mut doc, "extractsolids");
+    assert!(!processor.is_running());
+    assert_eq!(
+        doc.state().objects.len(),
+        objects_before + 1,
+        "only the cut comes out as a solid; the interference cut stays in the wall"
+    );
+    let kept: Vec<curva_document::SolidRole> = doc
+        .recipe_of(wall)
+        .expect("the wall keeps its solids record")
+        .inputs()
+        .iter()
+        .filter_map(|input| match input {
+            curva_document::LoftInput::Solid { role, .. } => Some(*role),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(kept, vec![curva_document::SolidRole::Interference]);
+}
