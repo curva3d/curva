@@ -743,3 +743,35 @@ impl Outlines {
         })
     }
 }
+
+/// Whether a point is cut away by one of a pane's clipping planes: `planes` are `[nx, ny, nz, d]`,
+/// each cutting away where `n·p + d > 0`, for points measured from the same origin as the planes.
+/// A point cut away cannot be picked or snapped to, so the next hit behind it is taken.
+#[must_use]
+pub fn cut_away(planes: &[[f32; 4]], point: Point) -> bool {
+    planes.iter().any(|plane| {
+        let [nx, ny, nz, d] = plane.map(f64::from);
+        nx * point[0] + ny * point[1] + nz * point[2] + d > 0.0
+    })
+}
+
+#[cfg(test)]
+mod cut_away_tests {
+    use super::cut_away;
+
+    /// A level's plan cuts at z = 1200 and keeps the side below: a point above is cut away, one
+    /// below is not, and a point on the plane is kept.
+    #[test]
+    fn a_hit_above_the_plane_is_passed_over_and_one_below_is_taken() {
+        let plane = [[0.0, 0.0, 1.0, -1200.0]];
+        assert!(cut_away(&plane, [0.0, 0.0, 3000.0]), "above the cut");
+        assert!(!cut_away(&plane, [0.0, 0.0, 0.0]), "below the cut");
+        assert!(!cut_away(&plane, [0.0, 0.0, 1200.0]), "on the cut");
+    }
+
+    /// With no planes nothing is cut away, so an ordinary view picks as before.
+    #[test]
+    fn with_no_planes_nothing_is_cut_away() {
+        assert!(!cut_away(&[], [0.0, 0.0, 1e9]));
+    }
+}
