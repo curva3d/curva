@@ -482,6 +482,7 @@ impl Document {
         Some(copy)
     }
 
+    /// Removes a layout and forgets its id.
     pub fn delete_layout(&mut self, id: u64) {
         self.state.layouts.retain(|l| l.id != id);
         self.state.objects.retain(|o| o.space != Some(id));
