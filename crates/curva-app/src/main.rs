@@ -73,6 +73,7 @@ mod notices;
 mod open_views;
 mod opening_dimensions;
 mod opening_slide;
+mod opening_slide_grip;
 mod opo_select;
 mod outline_handles;
 mod pan;
