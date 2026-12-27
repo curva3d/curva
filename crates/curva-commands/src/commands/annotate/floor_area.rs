@@ -5,8 +5,7 @@
 
 use crate::Message;
 use crate::commands::annotate::text::usual_height;
-use crate::commands::arguments::point;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Text, TextAlign};
 use curva_document::floor_area::{
@@ -21,8 +20,6 @@ const OUTER: &str = "OuterFace";
 const CENTER: &str = "Center";
 const INNER: &str = "Inner";
 const MEASURE_WORDS: [&str; 3] = [OUTER, CENTER, INNER];
-/// How many courtyards a first version takes: each is an optional point, and Enter skips the rest.
-const COURTYARDS: usize = 3;
 
 /// The FloorArea recipe: an optional pick, then up to three courtyards, then Enter runs it.
 pub(crate) struct FloorArea;
@@ -31,12 +28,19 @@ impl Recipe for FloorArea {
     const NAME: &'static str = "floorarea";
     const OPTIONS: &'static [OptionDef] = &[OptionDef::name(MEASURE, OUTER)];
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::point("prompt.floorarea.pick").optional()];
-        for _ in 0..COURTYARDS {
-            steps.push(StepDef::point("prompt.floorarea.courtyard").optional());
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        // Courtyards come first, one optional point at a time until Enter. Each answer, and the Enter
+        // that ends the run (an Empty answer), has its own step; after that the optional pick, then the
+        // options.
+        let empty = cx.values.iter().position(|v| *v == Value::Empty);
+        let answered = empty.unwrap_or(cx.values.len());
+        let mut steps: Vec<StepDef> = (0..=answered)
+            .map(|_| StepDef::point("prompt.floorarea.courtyard").optional())
+            .collect();
+        if empty.is_some() {
+            steps.push(StepDef::point("prompt.floorarea.pick").optional());
+            steps.push(StepDef::accepting_options("prompt.floorarea.options"));
         }
-        steps.push(StepDef::accepting_options("prompt.floorarea.options"));
         steps
     }
 
@@ -58,8 +62,13 @@ impl Recipe for FloorArea {
         let level = cx.doc.state().levels.current().map(|l| l.id);
         let lines = level_walls(cx.doc, level);
         let outlines = wall_outlines(&lines).map_err(gap)?;
-        let courtyards: Vec<_> = (0..COURTYARDS).filter_map(|i| point(cx, i + 1)).collect();
-        let buildings = match point(cx, 0) {
+        let empty = cx.values.iter().position(|v| *v == Value::Empty);
+        let courtyards: Vec<_> = cx.values[..empty.unwrap_or(cx.values.len())]
+            .iter()
+            .filter_map(Value::point)
+            .collect();
+        let pick = empty.and_then(|i| cx.values.get(i + 1)).and_then(Value::point);
+        let buildings = match pick {
             Some(at) => match footprint_at(&outlines, at, &courtyards, mm) {
                 Ok(found) => vec![found],
                 Err(e) => return Err(gap(e)),
