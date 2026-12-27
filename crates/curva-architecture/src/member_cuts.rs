@@ -115,10 +115,35 @@ fn outward(path: &[Point; 2], end: usize) -> Option<Point> {
 
 /// The normal of the mitre between two beams meeting at a corner, from each beam's outward
 /// direction there, pointing out of each. A corner that turns by `CORNER_TURN` or less gives `None`.
+/// The mitre plane contains the corner's outer line, so its normal is the difference of the two
+/// directions (for a right angle, `a - b`), not their sum.
 fn mitre(a: Point, b: Point) -> Option<Point> {
     let sum = [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-    let len = length(sum);
-    (len >= 2.0 * (CORNER_TURN.to_radians() / 2.0).sin()).then(|| sum.map(|x| x / len))
+    if length(sum) < 2.0 * (CORNER_TURN.to_radians() / 2.0).sin() {
+        return None;
+    }
+    let diff = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let len = length(diff);
+    (len > 1e-9).then(|| diff.map(|x| x / len))
+}
+
+#[cfg(test)]
+mod mitre_normal_tests {
+    use super::mitre;
+
+    #[test]
+    fn a_right_angle_mitre_plane_passes_through_the_outer_corner() {
+        // Beam A runs out along +x from the joint, beam B out along -y. The outer corner is at
+        // (1, -1) from the joint, so the plane's normal is (1, 1) / √2, perpendicular to it.
+        let n = mitre([1.0, 0.0, 0.0], [0.0, -1.0, 0.0]).expect("a right angle");
+        let r = std::f64::consts::FRAC_1_SQRT_2;
+        assert!((n[0] - r).abs() < 1e-9 && (n[1] - r).abs() < 1e-9, "{n:?}");
+    }
+
+    #[test]
+    fn a_straight_joint_has_no_mitre() {
+        assert!(mitre([1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]).is_none());
+    }
 }
 
 /// Whether `at` lies on the middle of the beam `q`, away from both its ends, within `tol`.
