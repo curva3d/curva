@@ -578,6 +578,8 @@ mod tests {
         doc.make_live(r, LiveHow::Intersection, vec![ia], vec![ib]);
         doc.translate(&[ib], [10.0, 0.0, 0.0]);
         doc.refresh_history();
+        // Wait for the failing remake itself, so its outcome is known.
+        doc.finish_remakes(true);
         assert!((volume(&doc, r) - 1.0).abs() < 1e-6);
         assert!(
             doc.state()
@@ -593,6 +595,7 @@ mod tests {
         // Reported once, not again for the same failure.
         assert_eq!(doc.take_remake_failures(), vec![r]);
         doc.refresh_history();
+        doc.finish_remakes(true);
         assert!(doc.take_remake_failures().is_empty());
     }
 
@@ -705,8 +708,10 @@ mod tests {
         doc.translate(&[ib], [0.5, 0.0, 0.0]);
         let path = std::env::temp_dir().join("curva-live-reopen-test.curva");
         doc.save(&path).expect("save");
-        let reopened = Document::open(&path).expect("open");
+        let mut reopened = Document::open(&path).expect("open");
         let _ = std::fs::remove_file(&path);
+        // The remake on open runs in the background too: wait for it.
+        reopened.finish_remakes(true);
         assert!((volume(&reopened, r) - 0.5).abs() < 1e-6);
     }
 }
