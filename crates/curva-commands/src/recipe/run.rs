@@ -598,7 +598,7 @@ impl<R: Recipe> RecipeCommand<R> {
                 }
                 Edit::Select(ids) => doc.select(&ids),
                 Edit::SelectPieces => doc.select(&[changed.as_slice(), &added].concat()),
-                Edit::Show(ids) => doc.show(&ids),
+                Edit::Show(ids) => _ = doc.show(&ids),
                 edit @ (Edit::UserText(_) | Edit::SetNumbers(_)) => apply_table(doc, &added, edit),
                 Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
                 Edit::LayerSectionStyle(layers, style) => {
