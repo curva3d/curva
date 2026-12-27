@@ -2,7 +2,7 @@
 //! curves stay. A curve that is not a line or a polyline cannot be a beam, so it is left out, and
 //! the number left out is reported once, with the beams made.
 
-use super::member::{BEAM_OPTIONS, beam_path, beam_shapes, choices};
+use super::member::{BEAM_OPTIONS, beam_path, beam_shapes};
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
@@ -17,8 +17,8 @@ impl Recipe for BeamFromCurves {
     const NAME: &'static str = "beamfromcurves";
     const OPTIONS: &'static [OptionDef] = BEAM_OPTIONS;
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
-        choices(option)
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        super::member::choices_with_own(cx, option)
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
