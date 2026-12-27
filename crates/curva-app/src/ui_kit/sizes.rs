@@ -341,6 +341,8 @@ pub(crate) const FLOATING_STANDARD: egui::Vec2 = egui::vec2(560.0, 460.0);
 /// The sizes Settings and Print open at: names or sheets at the left, the page beside them.
 pub(crate) const SETTINGS_SIZE: egui::Vec2 = egui::vec2(660.0, 520.0);
 pub(crate) const PRINT_SIZE: egui::Vec2 = egui::vec2(720.0, 428.0);
+/// How far down a dialog opens, as a part of the room over and under it: a little above the middle.
+pub(crate) const DIALOG_ABOVE: f32 = 0.4;
 /// How wide the column of sheets is in Print, and the narrowest panel that has it at the left.
 pub(crate) const PRINT_SIDE: f32 = 300.0;
 pub(crate) const PRINT_SIDES_APART: f32 = 18.0;
@@ -500,8 +502,6 @@ pub(crate) const SHEET_GRIP: f32 = 12.0;
 pub(crate) const SHEET_NUMBER_WIDTH: f32 = 52.0;
 /// The size of a view in the unfolded box.
 pub(crate) const VIEW_PICKER_CELL: egui::Vec2 = egui::vec2(58.0, 46.0);
-/// The tallest the page preview is drawn.
-pub(crate) const MOST_PREVIEW_HEIGHT: f32 = 260.0;
 /// The tallest the list of styles grows before it scrolls, so the editing page shows below it.
 pub(crate) const STYLE_LIST_HEIGHT: f32 = 170.0;
 
