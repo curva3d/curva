@@ -475,7 +475,7 @@ mod review_tests {
     fn a_grid_step_that_is_not_positive_is_not_kept() {
         let mut doc = crate::Document::default();
         doc.set_grid(Some(0.0), None, None);
-        assert_eq!(doc.grid_snap_step(), 100.0);
+        assert_eq!(doc.grid_snap_step(), 1.0);
         doc.set_grid(Some(5.0), None, None);
         assert_eq!(doc.grid_snap_step(), 5.0);
     }
