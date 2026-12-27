@@ -226,6 +226,25 @@ fn style_of(
 }
 
 /// What one object prints as, through `placing`.
+/// A model note drawn on a page at a scale takes its paper height at that scale: its height in the
+/// model is its paper height at the document's drawing scale, so it is scaled by the page's
+/// denominator over that. Other annotation, and a note on a sheet, is unchanged.
+fn note_at_page_scale(
+    shown: curva_document::annotation::Annotation,
+    state: &State,
+    denominator: Option<f64>,
+    space: Option<u64>,
+) -> curva_document::annotation::Annotation {
+    match (&shown, denominator, space) {
+        (curva_document::annotation::Annotation::Text(text), Some(denominator), None) => {
+            let mut text = text.clone();
+            text.height = text.height / state.annotation_scale * denominator;
+            curva_document::annotation::Annotation::Text(text)
+        }
+        _ => shown,
+    }
+}
+
 /// The filled outlines of an annotation's letters and arrowheads, one fill for each group.
 fn fill_marks(
     fills: &[Vec<Curve>],
@@ -300,6 +319,10 @@ fn marks_of(
             Shape::Annotation(curva_document::annotation::Annotation::Dot(_)) => {}
             Shape::Annotation(annotation) => {
                 let shown = crate::shown_annotation(annotation, state, object.space, fields);
+                // A model note on a page at a scale is drawn at its paper size at that scale, as a
+                // model dimension is: its height is its paper height, in model units at the
+                // document's drawing scale, times the page's denominator.
+                let shown = note_at_page_scale(shown, state, placing.denominator, object.space);
                 // A model annotation on a page at a scale keeps its paper sizes at that scale; a
                 // sheet's own annotation takes its paper, and other model annotation the document's
                 // drawing scale.
