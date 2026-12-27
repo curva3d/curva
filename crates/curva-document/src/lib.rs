@@ -569,11 +569,13 @@ impl Document {
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
-        self.copy_with(
+        let new = self.copy_with(
             ids,
             |shape| shape.translated(by),
             |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]],
-        )
+        );
+        self.relevel_copies(ids, &new, by[2]);
+        new
     }
 
     /// Adds copies of objects, changed by `change` (and their points by `move_point`), and gives
