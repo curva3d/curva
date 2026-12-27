@@ -578,6 +578,9 @@ mod tests {
 
     /// Commands whose preview needs its own setup, tested in their own files.
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
+        // Two picks on walls or lines: the preview after the first pick is tested in wall_corner.rs.
+        "WallTrim",
+        "WallExtendTo",
         // Needs a wall to place the door in.
         "Door",
         // Needs three corners before there is a slab, tested in its own file.
