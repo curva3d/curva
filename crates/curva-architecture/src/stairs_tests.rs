@@ -230,3 +230,28 @@ fn a_tread_number_falls_inside_its_own_tread() {
         }
     }
 }
+
+#[test]
+fn the_built_in_spiral_stair_loads_and_makes_a_solid_with_its_defaults() {
+    // The OPO library's stair-spiral 0.4.0, built in, with no values given: OPO's own defaults.
+    // `solids` takes a two-point path, which the spiral does not use, so the engine is called here.
+    let (library, object) = stair_type(SPIRAL).expect("the spiral is built in");
+    let evaluated = object
+        .evaluate(library, &Map::new(), &Map::new(), None)
+        .expect("the spiral evaluates with its defaults");
+    let mut report = Report::default();
+    let mut solids = Vec::new();
+    for part in evaluated.model(Detail::Medium.lod()).expect("a model") {
+        if let Some(body) = convert::body(&part.body, &mut report).expect("a body") {
+            solids.push(body);
+        }
+    }
+    assert!(!solids.is_empty(), "the spiral makes at least one solid");
+    assert!(solids.iter().all(|b| b.volume().unwrap_or(0.0) > 0.0));
+    let (lo, hi) = bounds(&solids);
+    // Default outer diameter 1.6 m: the footprint is about that wide in x and y.
+    assert!(
+        hi[0] - lo[0] > 1000.0 && hi[1] - lo[1] > 1000.0,
+        "{lo:?} {hi:?}"
+    );
+}

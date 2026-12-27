@@ -30,6 +30,9 @@ pub const STRAIGHT: &str = "stair-straight";
 pub const L_SHAPED: &str = "stair-l-shaped";
 /// The type key of the stair along a walkline of any number of segments.
 pub const WALKLINE: &str = "stair-walkline";
+/// The type key of the spiral stair round a centre column (OPO library 0.4.0). It is loaded
+/// here; the commands do not place it yet.
+pub const SPIRAL: &str = "stair-spiral";
 
 /// Whether `opo_type` is one of the stairs.
 #[must_use]
@@ -38,7 +41,7 @@ pub fn is_stair(opo_type: &str) -> bool {
 }
 
 /// The OPO library's stairs and the railing they nest (CC0-1.0; see `assets/README.md`).
-const OBJECTS: [(&str, &[u8]); 4] = [
+const OBJECTS: [(&str, &[u8]); 5] = [
     (
         "railing-guard",
         include_bytes!("../assets/stairs/library/objects/railing-guard/object.ifcx"),
@@ -54,6 +57,10 @@ const OBJECTS: [(&str, &[u8]); 4] = [
     (
         WALKLINE,
         include_bytes!("../assets/stairs/library/objects/stair-walkline/object.ifcx"),
+    ),
+    (
+        SPIRAL,
+        include_bytes!("../assets/stairs/library/objects/stair-spiral/object.ifcx"),
     ),
 ];
 
@@ -82,7 +89,10 @@ fn stairs() -> Result<&'static Stairs, WallError> {
         }
         let library = Library::new(&root);
         let mut objects = Vec::new();
-        for (name, _) in OBJECTS.iter().filter(|(name, _)| is_stair(name)) {
+        for (name, _) in OBJECTS
+            .iter()
+            .filter(|(name, _)| is_stair(name) || *name == SPIRAL)
+        {
             let folder = root.join("library").join("objects").join(name);
             let mut attempt = 0;
             let object = loop {
