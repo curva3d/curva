@@ -369,11 +369,11 @@ mod tests {
 
     /// The points of each line mark on a page, in order.
     fn line_points(marks: &[Mark]) -> Vec<Vec<[f64; 2]>> {
-        marks
-            .iter()
+        curva_document::drawing::with_strokes(marks)
+            .into_iter()
             .filter_map(|mark| match mark {
-                Mark::Line { points, .. } => Some(points.clone()),
-                Mark::Fill { .. } => None,
+                Mark::Line { points, .. } => Some(points),
+                Mark::Fill { .. } | Mark::Hatch { .. } => None,
                 Mark::Text { .. } => None,
             })
             .collect()
@@ -501,14 +501,15 @@ mod tests {
     #[test]
     fn a_block_hatch_on_a_sheet_prints_its_crossed_lines_inside_its_outline() {
         let (doc, sheet, _, _) = sheet_with_hatch(&block(), "OPO block", 1.0);
-        let lines: Vec<Vec<[f64; 2]>> = page_marks(&doc, sheet)
-            .into_iter()
-            .filter_map(|m| match m {
-                Mark::Line { points, .. } => Some(points),
-                Mark::Fill { .. } => None,
-                Mark::Text { .. } => None,
-            })
-            .collect();
+        let lines: Vec<Vec<[f64; 2]>> =
+            curva_document::drawing::with_strokes(&page_marks(&doc, sheet))
+                .into_iter()
+                .filter_map(|m| match m {
+                    Mark::Line { points, .. } => Some(points),
+                    Mark::Fill { .. } | Mark::Hatch { .. } => None,
+                    Mark::Text { .. } => None,
+                })
+                .collect();
         // Two families of about 17 lines each across a 40 by 30 mm outline.
         assert!((30..=40).contains(&lines.len()), "{} lines", lines.len());
         for point in lines.iter().flatten() {
@@ -520,11 +521,11 @@ mod tests {
     #[test]
     fn an_insulation_hatch_on_a_sheet_prints_dashes_of_3_2_millimetres() {
         let (doc, sheet, _, _) = sheet_with_hatch(&insulation_soft(), "OPO insulation_soft", 1.0);
-        let lengths: Vec<f64> = page_marks(&doc, sheet)
+        let lengths: Vec<f64> = curva_document::drawing::with_strokes(&page_marks(&doc, sheet))
             .into_iter()
             .filter_map(|m| match m {
                 Mark::Line { points, .. } => length_of(&points),
-                Mark::Fill { .. } => None,
+                Mark::Fill { .. } | Mark::Hatch { .. } => None,
                 Mark::Text { .. } => None,
             })
             .collect();
@@ -564,7 +565,7 @@ mod tests {
             .into_iter()
             .filter_map(|m| match m {
                 Mark::Fill { colour, .. } => Some(colour),
-                Mark::Line { .. } => None,
+                Mark::Line { .. } | Mark::Hatch { .. } => None,
                 Mark::Text { .. } => None,
             })
             .collect();
