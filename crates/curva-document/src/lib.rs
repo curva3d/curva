@@ -20,6 +20,7 @@ pub use mesh_picks::{MeshPart, MeshPick};
 mod borrowed;
 mod part_moves;
 pub use part_moves::CornerPick;
+mod drag_steps;
 mod extrude;
 mod extrude_height;
 mod grips;
@@ -29,10 +30,12 @@ mod network;
 mod patch_record;
 mod record_surfaces;
 mod undo_budget;
+pub use drag_steps::DragSteps;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
 pub mod blocks;
+pub mod quantities;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod disk;
 pub use disk::DiskState;
@@ -54,6 +57,7 @@ pub mod levels;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+mod opo_covers;
 mod organise;
 pub mod plan;
 pub mod primitive_sizes;
@@ -95,6 +99,7 @@ pub mod rooms;
 mod snapshot;
 mod state;
 pub mod wall_faces;
+pub mod tags;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
@@ -515,6 +520,7 @@ impl Document {
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
         self.clear_ties_to(&ids);
+        self.follow_covers();
     }
 
     /// Moves objects by a vector, by hand: they let go of their ties to guides, and what is tied

@@ -584,6 +584,7 @@ impl Document {
         self.refresh_ties();
         self.refresh_rooms();
         self.refresh_spaces();
+        self.refresh_tags();
     }
 
     /// Keeps the inputs of every remembered object as they are now, for a model that was just
