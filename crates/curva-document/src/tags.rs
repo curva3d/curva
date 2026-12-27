@@ -112,9 +112,9 @@ impl Document {
         }
         match (&object.shape, field) {
             (Shape::Opo(opo), TagField::Type) => opo.opo_type.clone(),
-            (Shape::Opo(opo), TagField::Parameter(name)) => {
-                opo.values.get(name).map(value_words).unwrap_or_default()
-            }
+            (Shape::Opo(opo), TagField::Parameter(name)) => self
+                .custom_parameter_words(opo, name)
+                .unwrap_or_else(|| opo.values.get(name).map(value_words).unwrap_or_default()),
             (Shape::Curve(_), TagField::Type) => "Curve".to_owned(),
             (_, TagField::Type) => "Object".to_owned(),
             _ => String::new(),

@@ -589,3 +589,56 @@ impl crate::Document {
         ids.len()
     }
 }
+
+impl crate::Document {
+    /// The words of a custom parameter of `opo` named `name`, in the model's unit, when the object's
+    /// class defines one of that name; `None` otherwise, so a tag falls back to the object's own
+    /// values. A length or area shows in the model's unit; yes/no shows as yes or no.
+    pub fn custom_parameter_words(
+        &self,
+        opo: &crate::opo::OpoObject,
+        name: &str,
+    ) -> Option<String> {
+        let parameter = self
+            .custom_parameters_of(&opo.opo_type)
+            .into_iter()
+            .find(|p| p.name.eq_ignore_ascii_case(name))?;
+        let metres_per_unit = self.state.unit.millimetres() / 1000.0;
+        Some(match parameter.shown(&opo.values, metres_per_unit) {
+            Value::String(text) => text,
+            Value::Bool(yes) => if yes { "yes" } else { "no" }.to_owned(),
+            Value::Number(number) => match number.as_f64() {
+                // Rounded to a millionth, so a value typed in millimetres shows as typed.
+                Some(n) => ((n * 1e6).round() / 1e6).to_string(),
+                None => number.to_string(),
+            },
+            Value::Null => String::new(),
+            other => other.to_string(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tag_tests {
+    use crate::Document;
+    use crate::Unit;
+    use crate::opo::OpoObject;
+    use crate::parameters::{ParamType, Parameter};
+    use crate::tags::TagField;
+
+    #[test]
+    fn a_tag_of_a_custom_length_shows_it_in_the_model_unit() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Millimetres, false);
+        let p = Parameter::new_in("Sill height", ParamType::Length, "0", 0.001).unwrap();
+        doc.define_custom_parameter("IfcWall", p.clone()).unwrap();
+        let wall = doc.add_opo(OpoObject::new("IfcWall"));
+        doc.edit_opo(wall, |o| {
+            p.set_in(&mut o.values, "2400", 0.001).unwrap();
+        });
+        assert_eq!(
+            doc.tag_words(wall, &TagField::Parameter("Sill height".into())),
+            "2400"
+        );
+    }
+}
