@@ -168,8 +168,7 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
             && let Some(cursor) = ui.input(|i| i.pointer.interact_pos())
             && let Some(mm) = snap(cursor)
         {
-            // A snapped height is held to the same range as a dragged or typed one.
-            current.now = clamp(mm);
+            current.now = mm;
         }
         let typed = typed_so_far(ui, &current.typed, spot.signed);
         if typed != current.typed {

@@ -35,7 +35,8 @@ fn snapped_height(point: Point, a: Point, b: Point, base_z: f64, unit_mm: f64) -
         .any(|own| (point[0] - own[0]).hypot(point[1] - own[1]) < 1.0);
     // The point's height is in model units; the grip works in millimetres.
     let above = (point[2] - base_z) * unit_mm;
-    (!on_own_end && above > HEIGHT_STEP / 2.0).then_some(above)
+    // A snap is kept exactly, but never under the grip's smallest height.
+    (!on_own_end && above > HEIGHT_STEP / 2.0).then_some(above.max(HEIGHT_STEP))
 }
 
 impl Curva {

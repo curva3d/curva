@@ -59,6 +59,12 @@ fn length_mm(opening: &OpoObject, key: &str) -> Option<f64> {
     stored_mm(opening, key).or_else(|| default_mm(opening, key))
 }
 
+/// A length in millimetres as its edit field shows it: in the model's unit, without trailing zeros.
+fn field_text(doc: &Document, mm: f64) -> String {
+    let shown = format!("{:.3}", in_model_unit(doc, mm));
+    shown.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
 /// A length given in millimetres, in the model's unit, as the rest of the model's sizes are written.
 fn in_model_unit(doc: &Document, mm: f64) -> f64 {
     mm / doc.state().unit.millimetres()
@@ -445,7 +451,7 @@ impl Curva {
                     pane,
                     opening: id,
                     part: number.part,
-                    text: format!("{:.0}", number.value),
+                    text: field_text(&self.doc, number.value),
                 });
             }
         }
@@ -470,12 +476,14 @@ impl Curva {
                     self.refuse_typed_length();
                     return;
                 };
+                // The field is in the model's unit; the openings are set in millimetres.
+                let mm = value * self.doc.state().unit.millimetres();
                 match edit.part {
                     Part::Width | Part::Sill => {
-                        set_size(&mut self.doc, edit.opening, edit.part, value);
+                        set_size(&mut self.doc, edit.opening, edit.part, mm);
                     }
                     Part::Start | Part::End => {
-                        set_gap(&mut self.doc, edit.opening, edit.part, value);
+                        set_gap(&mut self.doc, edit.opening, edit.part, mm);
                     }
                 }
             }
@@ -711,6 +719,16 @@ mod label_unit_tests {
     use curva_architecture::doors::DOOR_TYPE;
     use curva_document::opo::OpoObject;
     use curva_document::{Document, Unit};
+
+    #[test]
+    fn the_edit_field_shows_a_900_mm_door_in_the_models_unit() {
+        let mut metres = Document::default();
+        metres.set_unit(Unit::Metres, false);
+        assert_eq!(super::field_text(&metres, 900.0), "0.9");
+        let mut millimetres = Document::default();
+        millimetres.set_unit(Unit::Millimetres, false);
+        assert_eq!(super::field_text(&millimetres, 900.0), "900");
+    }
 
     #[test]
     fn a_900_mm_door_is_900_mm_in_each_unit() {
