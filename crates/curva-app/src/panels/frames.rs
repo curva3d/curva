@@ -39,6 +39,8 @@ pub(crate) struct Frames {
     pub(crate) arrow_drag: Option<crate::wall_arrows::ArrowDrag>,
     /// A wall's height grip being dragged, if any.
     pub(crate) height_drag: Option<crate::wall_handles::HeightDrag>,
+    /// A door's head grip being dragged or typed, if any.
+    pub(crate) door_head_drag: Option<crate::grip_drag::Drag<()>>,
     /// A section line's depth grip being dragged or typed, if any.
     pub(crate) section_depth_drag: Option<crate::grip_drag::Drag<()>>,
     /// A size line of the selected object being typed in the view, if any.
