@@ -100,3 +100,50 @@ impl Document {
         (0..count).take_while(|_| self.undo()).count()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::style::ViewStyle;
+
+    fn styled(name: &str) -> ViewStyle {
+        ViewStyle {
+            name: name.to_owned(),
+            ..ViewStyle::shaded()
+        }
+    }
+
+    #[test]
+    fn a_command_that_changes_only_a_view_style_is_one_undo_step() {
+        let mut doc = Document::default();
+        let mark = doc.undo_mark();
+        let before = doc.state().clone();
+        doc.save_style(styled("Plan")).expect("saved");
+        doc.squash_undo(mark, before);
+        assert_eq!(doc.undo_mark() - mark, 1, "one step");
+        assert!(doc.undo());
+        assert!(
+            !doc.styles().iter().any(|s| s.name == "Plan"),
+            "the style comes back"
+        );
+        assert!(!doc.undo(), "and nothing else");
+    }
+
+    #[test]
+    fn a_command_that_changes_objects_and_a_style_is_one_undo_step() {
+        let mut doc = Document::default();
+        let mark = doc.undo_mark();
+        let before = doc.state().clone();
+        doc.add(curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.save_style(styled("Plan")).expect("saved");
+        doc.squash_undo(mark, before);
+        assert_eq!(doc.undo_mark() - mark, 1, "one step, not two");
+        assert!(doc.undo());
+        assert!(doc.state().objects.is_empty(), "the object goes back");
+        assert!(
+            !doc.styles().iter().any(|s| s.name == "Plan"),
+            "and so does the style"
+        );
+        assert!(!doc.undo());
+    }
+}
