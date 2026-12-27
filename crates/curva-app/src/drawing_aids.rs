@@ -70,9 +70,13 @@ impl Curva {
     }
 
     /// Keeps how wide what a bar holds is, for the bar to fit: the coordinates' is the first, the
-    /// drawing aids' the second.
+    /// drawing aids' the second, the corner's the third.
     pub(crate) fn bar_width(&mut self, which: usize, width: f32) {
-        let standard = [ui_kit::STATUS_WIDTH, ui_kit::AIDS_WIDTH];
+        let standard = [
+            ui_kit::STATUS_WIDTH,
+            ui_kit::AIDS_WIDTH,
+            ui_kit::CORNER_WIDTH,
+        ];
         let widths = self.frames.bar_widths.get_or_insert(standard);
         widths[which] = (width + 2.0 * ui_kit::PAD).ceil();
     }
