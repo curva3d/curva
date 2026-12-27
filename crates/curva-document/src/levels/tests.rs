@@ -272,13 +272,13 @@ fn raising_a_level_moves_its_plain_objects_and_undo_brings_them_back() {
         (lowest(&doc, id) - 4300.0).abs() < 1e-9,
         "the object rises with its level"
     );
-    assert_eq!(object_level(&doc, id).map(|l| l.offset), Some(500.0));
+    assert_eq!(object_level(&doc, id).map(|l| l.offset), Some(0.5));
     assert!(doc.undo());
     assert!(
         (lowest(&doc, id) - 3500.0).abs() < 1e-9,
         "undo puts it back"
     );
-    assert_eq!(object_level(&doc, id).map(|l| l.offset), Some(500.0));
+    assert_eq!(object_level(&doc, id).map(|l| l.offset), Some(0.5));
 }
 
 #[test]
@@ -320,14 +320,14 @@ fn a_sub_level_moves_with_its_parent_and_keeps_its_offset() {
 }
 
 #[test]
-fn a_sub_level_of_a_sub_level_is_refused_and_a_parent_with_one_is_not_deleted() {
+fn a_sub_level_of_a_sub_level_is_kept_and_a_parent_with_one_is_not_deleted() {
     let (mut doc, _, first, _) = house();
     let sub = doc
         .add_sub_level(first, "Mezzanine", 1000.0)
         .expect("a sub-level");
     assert!(
-        doc.add_sub_level(sub, "Deeper", 500.0).is_none(),
-        "one step deep only"
+        doc.add_sub_level(sub, "Deeper", 500.0).is_some(),
+        "sub-levels go to any depth"
     );
     assert!(
         !doc.remove_level(first),
@@ -722,7 +722,7 @@ fn a_plain_box_and_a_wall_300_mm_above_their_level_read_the_same_after_saving_an
         near(reopened.level_offset(walled), 300.0),
         "after reopening"
     );
-    reopened.set_unit(crate::units::Unit::Metres, true);
+    reopened.set_unit(crate::state::Unit::Metres, true);
     assert!(
         near(reopened.level_offset(boxed), 0.3),
         "a metre model: {:?}",
