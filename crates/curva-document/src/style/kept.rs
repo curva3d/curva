@@ -134,6 +134,16 @@ impl Document {
         Ok(())
     }
 
+    /// Saves `style` as `save_style` does, except that when `joins` (a slider still being dragged,
+    /// so the edit joins the step the drag began with) it is not recorded again: that step holds it.
+    pub fn save_style_joined(&mut self, style: ViewStyle, joins: bool) -> Result<(), StyleError> {
+        if joins {
+            self.save_style_kept(style)
+        } else {
+            self.save_style(style)
+        }
+    }
+
     /// Forgets the model's style called `name`. Returns false if it had none of that name.
     pub fn delete_style(&mut self, name: &str) -> bool {
         self.styles_edit(|doc| doc.delete_style_kept(name))
