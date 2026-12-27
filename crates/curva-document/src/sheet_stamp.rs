@@ -1,33 +1,35 @@
 //! Which sheets have changed since they were last printed. Each sheet keeps a content stamp taken at
 //! each print, and a sheet is changed when its stamp now is not the one its last print recorded.
 //!
-//! The stamp is a hash, FNV-1a over 64 bits, of the sheet's own settings and text (its name, size,
-//! details, user text and revisions), of the objects drawn on it, of the model's objects when the
-//! sheet shows the model through a detail, and of the layers, which decide colour and width on
-//! paper. Each part is written as JSON in the model's order, so the same content gives the same
-//! stamp on any run; no clock is read. A sheet that was never printed is changed.
+//! The stamp is a hash, FNV-1a over 64 bits, of the whole printable state: the model's objects,
+//! layers, units, document user text, notes, linetypes, annotation styles and scale, blocks, hatch
+//! patterns, clipping planes, levels, section lines, and every sheet with its settings, details,
+//! user text and revisions. Any of these can change what a sheet prints, including what another
+//! sheet shows: the sheet index lists every sheet's number, name, title, scales and last revision,
+//! and a detail shows the model. The print stamps themselves are left out (every sheet's
+//! `printed_stamp` is cleared first), so marking a sheet printed changes no stamp. The sheet's
+//! id is hashed too, so the stamp names the sheet it was taken for.
+//! The state is written as JSON in the model's order, so the same content gives the same stamp on
+//! any run; no clock is read. A sheet that was never printed is changed.
+//!
+//! The cost is that any edit changes every sheet's stamp, so a sheet is then reprinted even when
+//! only another sheet or the model changed. That is the safe side: a stale print is never kept.
 
 use crate::Document;
 
 impl Document {
-    /// The stamp of a sheet as it is now, or `None` when there is no such sheet. The stamp the
-    /// sheet itself holds is left out, so printing it does not change it.
+    /// The stamp of a sheet as it is now, or `None` when there is no such sheet. Every sheet's
+    /// print stamp is left out, so printing a sheet does not change any stamp.
     #[must_use]
     pub fn sheet_stamp(&self, layout: u64) -> Option<u64> {
-        let sheet = self.layout(layout)?;
-        let mut own = sheet.clone();
-        own.printed_stamp = None;
-        let shows_model = !sheet.details.is_empty();
-        let state = self.state();
-        let mut text = String::new();
-        push_json(&mut text, &own);
-        push_json(&mut text, &state.layers);
-        for object in &state.objects {
-            let on_sheet = object.space == Some(layout);
-            if on_sheet || (shows_model && object.space.is_none()) {
-                push_json(&mut text, &**object);
-            }
+        self.layout(layout)?;
+        let mut printable = self.state().clone();
+        for sheet in &mut printable.layouts {
+            sheet.printed_stamp = None;
         }
+        let mut text = String::new();
+        push_json(&mut text, &layout);
+        push_json(&mut text, &printable);
         Some(fnv1a(text.as_bytes()))
     }
 
@@ -159,5 +161,65 @@ mod tests {
         );
         let back: Layout = serde_json::from_str(&json).unwrap();
         assert_eq!(back.printed_stamp, None);
+    }
+
+    #[test]
+    fn another_sheets_number_changes_this_sheets_stamp() {
+        let (mut doc, plan) = one_sheet();
+        let section = doc.add_layout("Section".to_owned(), paper_size("A3").unwrap(), true);
+        let before = doc.sheet_stamp(plan);
+        assert!(doc.set_layout_text(section, crate::layout_folders::NUMBER, "A-102"));
+        assert_ne!(
+            doc.sheet_stamp(plan),
+            before,
+            "the sheet index on the cover lists every sheet's number"
+        );
+    }
+
+    #[test]
+    fn a_document_text_changes_every_sheets_stamp() {
+        let (mut doc, plan) = one_sheet();
+        let section = doc.add_layout("Section".to_owned(), paper_size("A3").unwrap(), true);
+        let plan_before = doc.sheet_stamp(plan);
+        let section_before = doc.sheet_stamp(section);
+        doc.set_document_text("Project", "Harbour House");
+        assert_ne!(
+            doc.sheet_stamp(plan),
+            plan_before,
+            "the Project name prints"
+        );
+        assert_ne!(
+            doc.sheet_stamp(section),
+            section_before,
+            "the Project name prints on every sheet"
+        );
+    }
+
+    #[test]
+    fn marking_sheets_printed_changes_no_stamp() {
+        let (mut doc, plan) = one_sheet();
+        let section = doc.add_layout("Section".to_owned(), paper_size("A3").unwrap(), true);
+        let before = [doc.sheet_stamp(plan), doc.sheet_stamp(section)];
+        assert!(doc.mark_sheet_printed(plan));
+        assert!(doc.mark_sheet_printed(section));
+        assert_eq!(
+            [doc.sheet_stamp(plan), doc.sheet_stamp(section)],
+            before,
+            "a print mark is left out of every stamp"
+        );
+    }
+
+    #[test]
+    fn an_unchanged_sheet_keeps_its_stamp_when_nothing_is_edited() {
+        let (mut doc, plan) = one_sheet();
+        let section = doc.add_layout("Section".to_owned(), paper_size("A3").unwrap(), true);
+        let before = [doc.sheet_stamp(plan), doc.sheet_stamp(section)];
+        doc.set_document_text("Project", "");
+        assert_eq!(
+            [doc.sheet_stamp(plan), doc.sheet_stamp(section)],
+            before,
+            "removing a key that is not there changes nothing"
+        );
+        assert!(doc.sheet_stamp(plan).is_some());
     }
 }
