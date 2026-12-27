@@ -104,8 +104,21 @@ fn export(
     let summary = export_mesh_file(doc, only, path, format)?;
     Ok(Done {
         key: "done.export_cad",
-        args: vec![shown.to_owned(), summary],
+        args: vec![
+            shown.to_owned(),
+            format!("{summary}, in {}", unit_word(doc.state().unit)),
+        ],
     })
+}
+
+/// The unit a mesh file is written in, as its done line names it.
+fn unit_word(unit: curva_document::Unit) -> &'static str {
+    match unit {
+        curva_document::Unit::Millimetres => "Millimetres",
+        curva_document::Unit::Metres => "Metres",
+        curva_document::Unit::Feet => "Feet",
+        curva_document::Unit::Inches => "Inches",
+    }
 }
 
 /// The meshes in a mesh file added to the model, each a mesh object named as in the file.

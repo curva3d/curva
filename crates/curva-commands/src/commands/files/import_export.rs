@@ -224,11 +224,18 @@ impl Export {
                 return done(export(doc, chosen, &path, &path.display().to_string()));
             }
             // A selection writes only its visible objects: nothing visible means no file at all.
-            let (shown, hidden) = selection_counts(doc, chosen.unwrap_or(&[]));
+            let (visible, hidden) = visible_and_hidden(doc, chosen.unwrap_or(&[]));
+            let shown = visible.len();
             if shown == 0 {
                 return Step::Failed(Message::new("error.export_nothing"));
             }
-            let written = export(doc, chosen, &path, &path.display().to_string());
+            // Only the visible objects are written, so the done line says what the file holds.
+            let written = export(
+                doc,
+                Some(visible.as_slice()),
+                &path,
+                &path.display().to_string(),
+            );
             if written.is_ok() && hidden > 0 {
                 return Step::Done(Some(Message::with(
                     "done.export_left_out",
@@ -333,18 +340,18 @@ impl Command for Export {
     }
 }
 
-/// How many of the chosen objects are visible, and how many are hidden and so left out of the file.
-fn selection_counts(doc: &Document, chosen: &[u64]) -> (usize, usize) {
-    chosen
-        .iter()
-        .filter_map(|id| doc.state().objects.iter().find(|o| o.id == *id))
-        .fold((0, 0), |(shown, hidden), object| {
-            if object.hidden {
-                (shown, hidden + 1)
-            } else {
-                (shown + 1, hidden)
-            }
-        })
+/// The chosen objects that are visible, and how many are hidden and so left out of the file.
+fn visible_and_hidden(doc: &Document, chosen: &[u64]) -> (Vec<u64>, usize) {
+    let mut visible = Vec::new();
+    let mut hidden = 0;
+    for id in chosen {
+        match doc.state().objects.iter().find(|o| o.id == *id) {
+            Some(object) if object.hidden => hidden += 1,
+            Some(_) => visible.push(*id),
+            None => {}
+        }
+    }
+    (visible, hidden)
 }
 
 /// Whether `path` is a DXF or DWG file, the drawing formats that can draw an open layout as a sheet.

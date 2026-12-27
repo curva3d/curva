@@ -70,8 +70,21 @@ fn export(doc: &Document, only: Option<&[u64]>, path: &Path, shown: &str) -> Res
     let summary = write_step_file(doc, only, path, StepSchema::default())?;
     Ok(Done {
         key: "done.export_cad",
-        args: vec![shown.to_owned(), summary],
+        args: vec![
+            shown.to_owned(),
+            format!("{summary}, in {}", unit_word(doc.state().unit)),
+        ],
     })
+}
+
+/// The unit a STEP file is written in, as its done line names it.
+fn unit_word(unit: curva_document::Unit) -> &'static str {
+    match unit {
+        curva_document::Unit::Millimetres => "Millimetres",
+        curva_document::Unit::Metres => "Metres",
+        curva_document::Unit::Feet => "Feet",
+        curva_document::Unit::Inches => "Inches",
+    }
 }
 
 /// Whether a path names a STEP file.
