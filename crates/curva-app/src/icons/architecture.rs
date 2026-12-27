@@ -13,6 +13,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
         "levels" => levels(pen),
+        "setdefaultlayer" => set_default_layer(pen),
         _ => return false,
     }
     true
@@ -93,6 +94,14 @@ fn levels(pen: &Pen<'_>) {
     pen.line_in((2.0, 11.0), (20.0, 11.0), pen.stroke());
     pen.line((2.0, 17.0), (20.0, 17.0));
     pen.dot(2.0, 11.0);
+}
+
+/// Three layers one above another, the top one marked: the layer new objects go on.
+fn set_default_layer(pen: &Pen<'_>) {
+    pen.line((2.0, 5.0), (20.0, 5.0));
+    pen.line((2.0, 11.0), (20.0, 11.0));
+    pen.line((2.0, 17.0), (20.0, 17.0));
+    pen.dot(20.0, 5.0);
 }
 
 /// A floor seen from above and to one side: its top and the edge of its thickness.
