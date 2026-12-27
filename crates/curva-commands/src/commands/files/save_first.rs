@@ -5,8 +5,8 @@ use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step};
 use curva_document::Document;
 
-const YES: &str = "Yes";
-const NO: &str = "No";
+const YES: &str = "Save";
+const NO: &str = "Don't save";
 const CANCEL: &str = "Cancel";
 
 /// Whether the command may go on, with the answer it is then given, or what it does meanwhile.
@@ -92,6 +92,31 @@ mod save_first_tests {
     use crate::{Answer, Step};
     use curva_document::Document;
     use curva_document::annotation::{Annotation, Text, TextAlign};
+
+    #[test]
+    fn the_unsaved_question_offers_save_dont_save_and_cancel() {
+        let mut doc = Document::default();
+        doc.add_annotation(Annotation::Text(Text {
+            content: "Kitchen".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.5,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+        let mut gate = SaveFirst::NotAsked;
+        match gate.gate(&mut doc, None, "kept") {
+            Gate::Wait(step) => match *step {
+                Step::Ask(request) => {
+                    assert_eq!(request.options, vec!["Save", "Don't save", "Cancel"])
+                }
+                _ => panic!("expected a question"),
+            },
+            Gate::Go(_) => panic!("the command went on without asking"),
+        }
+    }
 
     #[test]
     fn a_cancelled_save_stops_the_command_and_keeps_the_model() {
