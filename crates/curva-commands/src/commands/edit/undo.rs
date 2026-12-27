@@ -9,12 +9,15 @@ pub struct Undo;
 
 impl Command for Undo {
     fn step(&mut self, doc: &mut Document, _answer: Option<Answer>) -> Step {
-        let key = if doc.undo() {
-            "done.undo"
-        } else {
-            "note.nothing_undo"
+        let name = doc.undo_name().map(str::to_owned);
+        if !doc.undo() {
+            return Step::Done(Some(Message::new("note.nothing_undo")));
+        }
+        let message = match name {
+            Some(name) => Message::with("done.undo_named", vec![name]),
+            None => Message::new("done.undo"),
         };
-        Step::Done(Some(Message::new(key)))
+        Step::Done(Some(message))
     }
 }
 
@@ -46,6 +49,18 @@ mod tests {
         }
         assert!(!processor.is_running());
         assert_eq!(doc.state().objects.len(), 2, "the earlier line is kept");
+    }
+
+    #[test]
+    fn the_undo_step_is_named_after_its_command_and_the_message_says_so() {
+        let mut doc = Document::default();
+        let mut processor = run(&mut doc, &["line", "0,0", "1,0"]);
+        assert_eq!(doc.undo_names(), vec!["Line".to_owned()]);
+        processor.submit(&mut doc, "undo");
+        assert_eq!(
+            processor.log().last().map(String::as_str),
+            Some("Undone: Line.")
+        );
     }
 
     #[test]

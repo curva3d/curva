@@ -125,6 +125,9 @@ pub use save_problem::{
     SAVE_DISK_FULL, SAVE_IN_USE, SAVE_NETWORK_LOST, SAVE_READ_ONLY, save_problem_key,
 };
 
+/// How many of the latest undo steps the undo list shows.
+const UNDO_LIST: usize = 20;
+
 /// One undo or redo step: the state to go back to, the styles and the selection with it, and about
 /// how many bytes it holds that the state next to it does not share.
 #[derive(Debug)]
@@ -133,6 +136,8 @@ struct Step {
     styles: Vec<style::ViewStyle>,
     selection: BTreeSet<u64>,
     bytes: usize,
+    /// The command that made the change, for the menu ("Undo Move"); empty when none.
+    name: String,
 }
 
 /// An open model.
@@ -474,6 +479,7 @@ impl Document {
             state: before,
             styles,
             selection,
+            name: String::new(),
         }
     }
 
@@ -481,16 +487,21 @@ impl Document {
     /// group of commands can be undone as one. Does nothing if the model did not change.
     pub fn squash_undo(&mut self, mark: usize, before: State) {
         let mark = mark.saturating_sub(self.undo_dropped);
-        let (styles, selection) = match self.undo.get(mark) {
-            Some(step) => (step.styles.clone(), step.selection.clone()),
-            None => (self.styles.clone(), self.selection.clone()),
+        let (styles, selection, name) = match self.undo.get(mark) {
+            Some(step) => (
+                step.styles.clone(),
+                step.selection.clone(),
+                step.name.clone(),
+            ),
+            None => (self.styles.clone(), self.selection.clone(), String::new()),
         };
         if self.state == before && self.styles == styles {
             self.undo.truncate(mark);
             return;
         }
         self.undo.truncate(mark);
-        let step = self.step(before, styles, selection);
+        let mut step = self.step(before, styles, selection);
+        step.name = name;
         self.undo.push(step);
         self.trim_undo();
     }
@@ -630,6 +641,38 @@ impl Document {
         self.trim_undo();
     }
 
+    /// Names the step just recorded after the command that made it, as the menu shows it.
+    pub fn name_undo_step(&mut self, name: &str) {
+        if let Some(step) = self.undo.last_mut() {
+            name.clone_into(&mut step.name);
+        }
+    }
+
+    /// The command behind the step undo would take back, if it has one.
+    #[must_use]
+    pub fn undo_name(&self) -> Option<&str> {
+        self.undo
+            .last()
+            .map(|step| step.name.as_str())
+            .filter(|name| !name.is_empty())
+    }
+
+    /// The commands behind the last steps, newest first: at most twenty.
+    #[must_use]
+    pub fn undo_names(&self) -> Vec<String> {
+        self.undo
+            .iter()
+            .rev()
+            .take(UNDO_LIST)
+            .map(|step| step.name.clone())
+            .collect()
+    }
+
+    /// Steps back `count` changes at once, and says how many there were to undo.
+    pub fn undo_steps(&mut self, count: usize) -> usize {
+        (0..count).take_while(|_| self.undo()).count()
+    }
+
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
     pub fn restore(&mut self, state: State) {
         self.state = state;
@@ -647,6 +690,7 @@ impl Document {
             state,
             styles,
             selection,
+            name,
             ..
         }) = self.undo.pop()
         else {
@@ -655,7 +699,8 @@ impl Document {
         let now = std::mem::replace(&mut self.state, state);
         let now_styles = std::mem::replace(&mut self.styles, styles);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let step = self.step(now, now_styles, selection);
+        let mut step = self.step(now, now_styles, selection);
+        step.name = name;
         self.redo.push(step);
         self.drop_missing_selection();
         true
@@ -667,6 +712,7 @@ impl Document {
             state,
             styles,
             selection,
+            name,
             ..
         }) = self.redo.pop()
         else {
@@ -675,7 +721,8 @@ impl Document {
         let now = std::mem::replace(&mut self.state, state);
         let now_styles = std::mem::replace(&mut self.styles, styles);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let step = self.step(now, now_styles, selection);
+        let mut step = self.step(now, now_styles, selection);
+        step.name = name;
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();

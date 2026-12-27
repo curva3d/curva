@@ -607,6 +607,7 @@ impl Processor {
                 if active.command.keeps_on_cancel() && doc.state() != &active.before {
                     // What it placed stays, as one undo step.
                     doc.record_change_with(active.before, &active.selection_before);
+                    doc.name_undo_step(active.def.name);
                 } else {
                     doc.restore(active.before);
                 }
@@ -772,6 +773,7 @@ impl Processor {
                     && doc.state() != &active.before
                 {
                     doc.record_change_with(active.before, &active.selection_before);
+                    doc.name_undo_step(active.def.name);
                 }
                 if let Some(message) = message {
                     self.say(&message);
@@ -782,12 +784,13 @@ impl Processor {
                 self.start_repairs(doc);
             }
             Step::View(request) => {
-                // A change made before the view was asked for is one undo step, as when the command is done.
+                // A change made before a view is asked for is one undo step, as when done.
                 if let Some(active) = self.active.take()
                     && active.def.records_undo
                     && doc.state() != &active.before
                 {
                     doc.record_change_with(active.before, &active.selection_before);
+                    doc.name_undo_step(active.def.name);
                 }
                 self.history.end();
                 self.view_requests.push_back(request);

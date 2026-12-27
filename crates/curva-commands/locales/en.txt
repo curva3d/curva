@@ -90,6 +90,7 @@ done.move = Moved {0} objects.
 done.copy = Copied {0} objects.
 done.delete = Deleted {0} objects.
 done.undo = Undone.
+done.undo_named = Undone: {0}.
 done.redo = Redone.
 done.save = Saved {0}.
 done.save.recreated = Saved {0}. The file was gone, so it was written again.
