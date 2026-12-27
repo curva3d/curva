@@ -49,21 +49,30 @@ struct Shaft {
     top: f64,
 }
 
+/// Why a shaft's span or curve was refused. A refused change makes no edit, so it records no undo step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShaftRefusal {
+    /// The base is not below the top, or one of them is not a finite number.
+    Span,
+    /// The curve is not in the model.
+    NoCurve,
+}
+
 impl crate::Document {
-    /// Marks closed curve `curve` as a shaft from `base` to `top` metres. False when the curve is
-    /// not there or the span is not one `base < top`.
-    pub fn set_shaft(&mut self, curve: u64, base: f64, top: f64) -> bool {
+    /// Marks closed curve `curve` as a shaft from `base` to `top` metres. Refused, with the reason,
+    /// when the curve is not there or the span is not one `base < top`; nothing is changed then.
+    pub fn set_shaft(&mut self, curve: u64, base: f64, top: f64) -> Result<(), ShaftRefusal> {
         if base >= top || !base.is_finite() || !top.is_finite() {
-            return false;
+            return Err(ShaftRefusal::Span);
         }
         let Some(object) = self.state.object_mut(curve) else {
-            return false;
+            return Err(ShaftRefusal::NoCurve);
         };
         std::sync::Arc::make_mut(object)
             .user_text
             .insert(SHAFT_KEY.to_owned(), format_span(base, top));
         self.refresh_opo();
-        true
+        Ok(())
     }
 
     /// Sets the span of slab `slab`: its bottom and top faces in metres. False when there is no
@@ -386,7 +395,7 @@ mod document_tests {
             )
             .expect("a closed polyline"),
         );
-        assert!(doc.set_shaft(shaft, 0.0, 6.0));
+        assert!(doc.set_shaft(shaft, 0.0, 6.0).is_ok());
         let holes = |doc: &Document, id: u64| {
             doc.opo_object(id)
                 .map(|o| o.inputs.keys().filter(|k| k.starts_with("hole ")).count())
@@ -593,5 +602,24 @@ mod touch_tests {
             [1000.0, 3500.0, 0.0],
         ];
         assert!(doc.slabs_touched_by(&inside).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::ShaftRefusal;
+    use crate::Document;
+
+    #[test]
+    fn a_base_at_or_above_the_top_is_refused_with_its_reason() {
+        let mut doc = Document::default();
+        assert_eq!(doc.set_shaft(1, 6.0, 6.0), Err(ShaftRefusal::Span));
+        assert_eq!(doc.set_shaft(1, 7.0, 6.0), Err(ShaftRefusal::Span));
+    }
+
+    #[test]
+    fn a_missing_curve_is_refused_with_its_reason() {
+        let mut doc = Document::default();
+        assert_eq!(doc.set_shaft(1, 0.0, 6.0), Err(ShaftRefusal::NoCurve));
     }
 }

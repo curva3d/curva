@@ -1138,7 +1138,7 @@ mod shaft_tests {
             )
             .expect("a closed polyline"),
         );
-        assert!(doc.set_shaft(id, 0.0, 6.0));
+        assert!(doc.set_shaft(id, 0.0, 6.0).is_ok());
         let project = |p: curva_kernel::Point| Some([p[0], p[1]]);
         let placing = Placing {
             project: &project,

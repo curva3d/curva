@@ -503,6 +503,21 @@ impl Curva {
         self.shaft_properties(ui, id);
     }
 
+    /// Says in the command line why a shaft's base or top was not changed. A refused change makes
+    /// no edit, so it records no undo step.
+    fn note_shaft_refusal(&mut self, refused: Option<curva_document::shafts::ShaftRefusal>) {
+        use curva_document::shafts::ShaftRefusal;
+        let Some(refusal) = refused else {
+            return;
+        };
+        let key = match refusal {
+            ShaftRefusal::Span => "error.shaft_span",
+            ShaftRefusal::NoCurve => "error.shaft_curve",
+        };
+        let line = self.text.render(&Message::new(key));
+        self.processor.note(line);
+    }
+
     /// The rows of a shaft in the Properties panel: its Base and Top, in the model's unit, the
     /// switch of its plan diagonals, and the slabs its outline touches without cutting them. Each
     /// change is one undo step.
@@ -535,34 +550,26 @@ impl Curva {
         ui.horizontal(|ui| {
             ui.label(base_label);
             let key = egui::Id::new(("shaft_base", id));
-            if let Some(value) = super::opo_properties::committed_number(
-                ui,
-                key,
-                to_model(base),
-                range.clone(),
-                1.0,
-            ) {
+            if let Some(value) =
+                super::opo_properties::committed_number(ui, key, to_model(base), range.clone(), 1.0)
+            {
                 let metres = to_metres(value);
-                self.undoable(|doc| {
-                    doc.set_shaft(id, metres, top);
-                });
+                let mut refused = None;
+                self.undoable(|doc| refused = doc.set_shaft(id, metres, top).err());
+                self.note_shaft_refusal(refused);
             }
         });
         let top_label = self.text.render(&Message::new("ui.shaft.top"));
         ui.horizontal(|ui| {
             ui.label(top_label);
             let key = egui::Id::new(("shaft_top", id));
-            if let Some(value) = super::opo_properties::committed_number(
-                ui,
-                key,
-                to_model(top),
-                range,
-                1.0,
-            ) {
+            if let Some(value) =
+                super::opo_properties::committed_number(ui, key, to_model(top), range, 1.0)
+            {
                 let metres = to_metres(value);
-                self.undoable(|doc| {
-                    doc.set_shaft(id, base, metres);
-                });
+                let mut refused = None;
+                self.undoable(|doc| refused = doc.set_shaft(id, base, metres).err());
+                self.note_shaft_refusal(refused);
             }
         });
         let mut on = diagonals;
