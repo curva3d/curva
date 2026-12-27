@@ -3,6 +3,7 @@
 //! product whose placement resolves is counted as kept with no body yet, and the survey says so
 //! rather than counting it as complete.
 
+use crate::body;
 use crate::read::{Entity, File, Value};
 use std::collections::{BTreeMap, HashMap};
 
@@ -79,7 +80,7 @@ impl<'a> Lookup<'a> {
         }
     }
 
-    fn get(&self, id: u32) -> Result<&'a Entity, String> {
+    pub(crate) fn get(&self, id: u32) -> Result<&'a Entity, String> {
         self.by_id
             .get(&id)
             .copied()
@@ -141,7 +142,7 @@ pub fn placement(lookup: &Lookup, id: u32, depth: u32) -> Result<Frame, String> 
 }
 
 /// The frame of an `IFCAXIS2PLACEMENT3D`: origin, the axis (z) and the reference direction (x).
-fn axis2(lookup: &Lookup, id: u32) -> Result<Frame, String> {
+pub(crate) fn axis2(lookup: &Lookup, id: u32) -> Result<Frame, String> {
     let entity = lookup.get(id)?;
     if entity.kind != "IFCAXIS2PLACEMENT3D" {
         return Err(format!("#{id} is {}, not a 3D axis placement", entity.kind));
@@ -169,7 +170,7 @@ fn axis2(lookup: &Lookup, id: u32) -> Result<Frame, String> {
     })
 }
 
-fn point(lookup: &Lookup, id: u32) -> Result<[f64; 3], String> {
+pub(crate) fn point(lookup: &Lookup, id: u32) -> Result<[f64; 3], String> {
     let entity = lookup.get(id)?;
     if entity.kind != "IFCCARTESIANPOINT" {
         return Err(format!("#{id} is {}, not a point", entity.kind));
@@ -177,7 +178,7 @@ fn point(lookup: &Lookup, id: u32) -> Result<[f64; 3], String> {
     coordinates(entity.args.first(), id)
 }
 
-fn direction(lookup: &Lookup, id: u32) -> Result<[f64; 3], String> {
+pub(crate) fn direction(lookup: &Lookup, id: u32) -> Result<[f64; 3], String> {
     let entity = lookup.get(id)?;
     if entity.kind != "IFCDIRECTION" {
         return Err(format!("#{id} is {}, not a direction", entity.kind));
@@ -198,7 +199,7 @@ fn coordinates(value: Option<&Value>, id: u32) -> Result<[f64; 3], String> {
     }
 }
 
-fn number(value: &Value) -> Option<f64> {
+pub(crate) fn number(value: &Value) -> Option<f64> {
     match value {
         Value::Real(r) => Some(*r),
         // Integers are small in a file's coordinates, so the conversion is exact in practice.
@@ -217,6 +218,10 @@ pub struct Survey {
     pub kept: BTreeMap<String, u32>,
     /// Products left out, by class and the reason.
     pub left_out: BTreeMap<(String, String), u32>,
+    /// Representation items read, by their type name (such as `IFCEXTRUDEDAREASOLID`).
+    pub items: BTreeMap<String, u32>,
+    /// Representation items not read, by their type name and the reason.
+    pub items_left_out: BTreeMap<(String, String), u32>,
 }
 
 /// Surveys the products of a file: each product of a counted class is kept when its placement
@@ -238,6 +243,14 @@ pub fn survey(file: &File) -> Survey {
                 *out.left_out
                     .entry((entity.kind.clone(), reason))
                     .or_insert(0) += 1;
+            }
+        }
+        for (item_kind, read) in body::items_of(&lookup, entity) {
+            match read {
+                Ok(_) => *out.items.entry(item_kind).or_insert(0) += 1,
+                Err(reason) => {
+                    *out.items_left_out.entry((item_kind, reason)).or_insert(0) += 1;
+                }
             }
         }
     }

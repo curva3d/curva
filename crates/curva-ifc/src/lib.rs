@@ -8,6 +8,7 @@
 //! Not yet written: property sets (`Pset_WallCommon`, `Pset_DoorCommon`), exact curved geometry,
 //! and wall types. Those are the later steps of #1064.
 
+pub mod body;
 mod contexts;
 mod guid;
 mod layers;
