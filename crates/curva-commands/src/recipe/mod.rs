@@ -519,6 +519,16 @@ pub trait Recipe: Default + 'static {
         Ok(())
     }
 
+    /// Checks the answers once the person has ended the points with Enter. A reason keeps the
+    /// command open: the step is asked again with it as the prompt. Asked only then, never for
+    /// previews. Nothing to check by default.
+    ///
+    /// # Errors
+    /// A message saying why the command cannot end yet.
+    fn finish_check(&self, _cx: &Context<'_>) -> Result<(), Message> {
+        Ok(())
+    }
+
     /// A number option's starting value, taken from the model and the answers so far, which it
     /// has until a value is typed: as Rhino starts ExtractMeshFacesByArea's limits from the mesh's
     /// faces. A value remembered for the document still wins over it, as a typed value wins in
