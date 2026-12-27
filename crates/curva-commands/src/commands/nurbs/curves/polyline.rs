@@ -8,6 +8,7 @@
 //! come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
+use super::tangent_arc::tangent_arc;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_kernel::{Curve, KernelError, Point, cross, dot, sub, unit};
@@ -107,33 +108,19 @@ impl Walk {
     /// The arc from `last`, leaving it along `tangent`, to `p`; a straight line when `p` lies on
     /// that tangent.
     fn arc_to(&mut self, p: Point, last: Point, tangent: Point, normal: Point) {
-        let d = sub(p, last);
-        let across = cross(normal, tangent);
-        let along = dot(d, across);
-        if along.abs() <= 1e-9 * dot(d, d).sqrt() {
-            self.line_to(p, last);
-            return;
-        }
-        let r = dot(d, d) / (2.0 * along);
-        let centre: Point = std::array::from_fn(|i| last[i] + across[i] * r);
-        let turning = if r > 0.0 { normal } else { normal.map(|c| -c) };
-        let (Some(x), Some(end_tangent)) = (
-            unit(sub(last, centre)),
-            unit(cross(turning, sub(p, centre))),
-        ) else {
+        let Some(arc) = tangent_arc(last, p, tangent, normal) else {
             self.line_to(p, last);
             return;
         };
-        let y = cross(turning, x);
         self.segs.push(Seg::Arc {
-            centre,
+            centre: arc.centre,
             start: last,
             end: p,
-            x,
-            y,
+            x: arc.x,
+            y: arc.y,
         });
         self.vertices.push(p);
-        self.tangent = Some(end_tangent);
+        self.tangent = Some(arc.end_tangent);
     }
 
     /// Whether the next point is the direction of an arc rather than a vertex.
