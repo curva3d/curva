@@ -78,5 +78,6 @@ pub(crate) fn write_window(
     relate_by_type(w, ids, &[written], window_type);
     let set = crate::qto::opening_set(opening.width, opening.height);
     crate::qto::quantity_set(w, ids, "Qto_WindowBaseQuantities", &set, &[written]);
+    crate::custom::custom_set(w, ids, &opening.custom, &[written]);
     written
 }

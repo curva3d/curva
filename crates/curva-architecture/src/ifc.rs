@@ -405,12 +405,13 @@ fn openings_of(
                 panels: window.panels.unwrap_or(TYPE_PANELS),
             }),
         };
-        // A door's own custom values; a window's are not written yet.
-        let custom = if window.is_none() {
-            custom_values(&door.size.choices, definitions, DOOR_TYPE)
+        // A door's or a window's own custom values, by its class.
+        let class = if window.is_none() {
+            DOOR_TYPE
         } else {
-            Vec::new()
+            WINDOW_TYPE
         };
+        let custom = custom_values(&door.size.choices, definitions, class);
         openings.push(Opening {
             // `at` is the door's middle, from the start of its piece as drawn (millimetres).
             along: door.at - width / 2.0,
