@@ -25,6 +25,9 @@ impl PaperUnit {
     }
 }
 
+/// ISO 5457's margins in millimetres, top, right, bottom and left: a 20 mm filing margin on the left, 10 mm elsewhere.
+pub const ISO_MARGINS_MM: [f64; 4] = [10.0, 10.0, 10.0, 20.0];
+
 /// A paper sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Layout {
@@ -278,6 +281,29 @@ pub fn paper_size(name: &str) -> Option<PaperSize> {
 }
 
 impl Document {
+    /// The margins of sheet `id` in its units, top, right, bottom and left: its own, else the standard ones for its
+    /// unit (ISO's in millimetres, and half an inch on an inch sheet, as ANSI's border has).
+    #[must_use]
+    pub fn sheet_margins(&self, id: u64) -> [f64; 4] {
+        if let Some(own) = self.state.sheet_margins.get(&id) {
+            return *own;
+        }
+        match self.layout(id).map(|l| l.unit) {
+            Some(PaperUnit::Inches) => [0.5; 4],
+            _ => ISO_MARGINS_MM,
+        }
+    }
+
+    /// Sets the margins of sheet `id`, in its units. False if there is no such sheet, or a margin is negative or not a
+    /// number.
+    pub fn set_sheet_margins(&mut self, id: u64, margins: [f64; 4]) -> bool {
+        if self.layout(id).is_none() || margins.iter().any(|m| !m.is_finite() || *m < 0.0) {
+            return false;
+        }
+        self.state.sheet_margins.insert(id, margins);
+        true
+    }
+
     /// The layouts, in their order.
     #[must_use]
     pub fn layouts(&self) -> &[Layout] {
@@ -390,6 +416,9 @@ impl Document {
             layout
                 .user_text
                 .insert(crate::layout_folders::NUMBER.to_owned(), number);
+        }
+        if let Some(own) = self.state.sheet_margins.get(&id).copied() {
+            self.state.sheet_margins.insert(copy, own);
         }
         self.state.layouts.insert(index + 1, layout);
         let on_it: Vec<Object> = self
@@ -684,5 +713,38 @@ mod flat_view_tests {
             assert_eq!(flat_view_axes(key), Some((way, up)));
             assert_eq!(flat_view_looking(way), Some(key));
         }
+    }
+}
+
+#[cfg(test)]
+mod margin_tests {
+    use super::*;
+
+    #[test]
+    fn a_sheet_has_the_standard_margins_until_it_sets_its_own_and_a_copy_keeps_them() {
+        let mut doc = Document::default();
+        let id = doc.add_layout("A".to_owned(), paper_size("A3").unwrap(), true);
+        assert_eq!(doc.sheet_margins(id), ISO_MARGINS_MM);
+        assert!(doc.set_sheet_margins(id, [15.0, 12.0, 15.0, 25.0]));
+        assert_eq!(doc.sheet_margins(id), [15.0, 12.0, 15.0, 25.0]);
+        let copy = doc.copy_layout(id, "B".to_owned()).unwrap();
+        assert_eq!(doc.sheet_margins(copy), [15.0, 12.0, 15.0, 25.0]);
+    }
+
+    #[test]
+    fn a_margin_that_is_negative_or_not_a_number_is_refused_and_nothing_changes() {
+        let mut doc = Document::default();
+        let id = doc.add_layout("A".to_owned(), paper_size("A3").unwrap(), true);
+        assert!(!doc.set_sheet_margins(id, [10.0, -1.0, 10.0, 10.0]));
+        assert!(!doc.set_sheet_margins(id, [f64::NAN, 10.0, 10.0, 10.0]));
+        assert!(!doc.set_sheet_margins(999, [10.0; 4]));
+        assert_eq!(doc.sheet_margins(id), ISO_MARGINS_MM);
+    }
+
+    #[test]
+    fn an_inch_sheet_has_half_an_inch_all_round() {
+        let mut doc = Document::default();
+        let id = doc.add_layout_sized("ANSI".to_owned(), [17.0, 11.0], PaperUnit::Inches);
+        assert_eq!(doc.sheet_margins(id), [0.5; 4]);
     }
 }

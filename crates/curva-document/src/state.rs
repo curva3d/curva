@@ -69,6 +69,10 @@ pub struct State {
     /// Files leave out an empty map.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub annotation_views: std::collections::BTreeMap<u64, u64>,
+    /// The margins of sheets that have their own, by the sheet's id: top, right, bottom and left, in the sheet's units.
+    /// A sheet with none has the standard margins for its unit. Files leave out an empty map.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub sheet_margins: std::collections::BTreeMap<u64, [f64; 4]>,
     /// The clipping planes (spec `layouts.md` §3); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clipping_planes: Vec<clipping::ClippingPlane>,
@@ -377,6 +381,7 @@ impl State {
             detail_views,
             view_viewpoints,
             annotation_views,
+            sheet_margins,
             clipping_planes,
             annotation_styles,
             current_annotation_style,
@@ -409,6 +414,7 @@ impl State {
             && *detail_views == other.detail_views
             && *view_viewpoints == other.view_viewpoints
             && *annotation_views == other.annotation_views
+            && *sheet_margins == other.sheet_margins
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
             && *clipping_planes == other.clipping_planes
@@ -498,6 +504,7 @@ impl Default for State {
             detail_views: std::collections::BTreeMap::new(),
             view_viewpoints: std::collections::BTreeMap::new(),
             annotation_views: std::collections::BTreeMap::new(),
+            sheet_margins: std::collections::BTreeMap::new(),
             clipping_planes: Vec::new(),
             annotation_styles: Vec::new(),
             current_annotation_style: 0,

@@ -100,14 +100,13 @@ impl TitleBlock {
         let layout = doc.layout(doc.space()?)?;
         let ansi = self.ansi(doc);
         let per_mm = 1.0 / layout.unit.millimetres();
-        // Paper units per block unit, and the border's margins in paper units.
+        // Paper units per block unit. The border's margins are the sheet's own, in its units.
         let k = if ansi { 6.25 * 25.4 / WIDE } else { 1.0 } * per_mm;
-        let (left, other) = if ansi { (12.7, 12.7) } else { (20.0, 10.0) };
         let [w, h] = layout.size;
-        let (left, other) = (left * per_mm, other * per_mm);
+        let margins = doc.sheet_margins(layout.id);
         // The block's lower left corner, in the border's lower right corner.
-        let corner = self.at.unwrap_or([w - other - WIDE * k, other]);
-        let lines = sheet_lines([w, h], left, other, corner, k);
+        let corner = self.at.unwrap_or([w - margins[1] - WIDE * k, margins[2]]);
+        let lines = sheet_lines([w, h], margins, corner, k);
         let scale = main_detail(doc, layout).map_or_else(
             || "-".to_owned(),
             |frame| {
@@ -212,15 +211,16 @@ pub(crate) fn add_standard(doc: &mut Document, layout: u64) {
 
 /// The border inside the sheet's margins, and the block's frame and cell lines, its lower left
 /// corner at `corner`, `k` paper units to a block unit.
-fn sheet_lines(size: [f64; 2], left: f64, other: f64, corner: [f64; 2], k: f64) -> Vec<Curve> {
+fn sheet_lines(size: [f64; 2], margins: [f64; 4], corner: [f64; 2], k: f64) -> Vec<Curve> {
     let [w, h] = size;
+    let [top, right, bottom, left] = margins;
     let point = |x: f64, y: f64| -> Point { [x, y, 0.0] };
     let mut lines = Vec::new();
     let border = [
-        point(left, other),
-        point(w - other, other),
-        point(w - other, h - other),
-        point(left, h - other),
+        point(left, bottom),
+        point(w - right, bottom),
+        point(w - right, h - top),
+        point(left, h - top),
     ];
     lines.extend(Curve::polyline(border.to_vec(), true));
     let at = |u: f64, v: f64| point(corner[0] + u * k, corner[1] + v * k);
