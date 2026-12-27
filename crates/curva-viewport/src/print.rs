@@ -12,6 +12,10 @@ use curva_kernel::{Curve, Point};
 use crate::Camera;
 use curva_document::fields::FieldContext;
 
+/// The width, in millimetres, of a line with no print width of its own (ByLayer with no layer width, or
+/// Default): Rhino's thinnest common width, visible on paper. A width set to 0 stays a hairline.
+pub const DEFAULT_PRINT_WIDTH: f64 = 0.13;
+
 mod detail;
 pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_page};
 pub mod plan;
@@ -217,7 +221,10 @@ fn style_of(
         } else {
             crate::CURVE_COLOUR
         }),
-        width: object.print_width.resolved(layer).unwrap_or(0.0),
+        width: object
+            .print_width
+            .resolved(layer)
+            .unwrap_or(DEFAULT_PRINT_WIDTH),
         dashes: state.object_pattern(object).to_vec(),
     }
 }
@@ -277,6 +284,20 @@ fn marks_of(
         }
     };
     for shape in shapes {
+        // A section line draws its marks from its record: short dashes, and not its whole length.
+        if let Shape::Curve(curve) = &shape
+            && let Some(settings) = curva_document::section_line::settings_of(state, object.id)
+            && let Ok(points) = curve.sample()
+        {
+            let drawing = curva_document::section_line::section_line_drawing(
+                &settings,
+                &points,
+                state,
+                object.space,
+            );
+            section_marks(&drawing, &line, placing, colour, object.id, marks);
+            continue;
+        }
         match &shape {
             Shape::Curve(_)
             | Shape::Body(_)
@@ -303,17 +324,32 @@ fn marks_of(
                 if let curva_document::annotation::Annotation::Text(text) = &shown {
                     text_marks(text, placing, Some(object.id), marks);
                 }
-                // Letters and arrowheads print filled; their outlines are not drawn again.
-                let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
-                for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
-                    if let Ok(points) = curve.sample() {
-                        line(&points, None, marks);
-                    }
-                }
-                fill_marks(&drawing.fills, placing, colour, object.id, marks);
+                section_marks(&drawing, &line, placing, colour, object.id, marks);
             }
         }
     }
+}
+
+/// Adds a run of points as a line mark.
+type LineFn<'a> = dyn Fn(&[Point], Option<&Curve>, &mut Vec<Mark>) + 'a;
+
+/// The marks of a drawn annotation or section line: its outlines as lines, and its filled parts
+/// as fills. Letters and arrowheads print filled, so their outlines are not drawn again.
+fn section_marks(
+    drawing: &curva_document::shape::AnnotationDrawing,
+    line: &LineFn<'_>,
+    placing: &Placing<'_>,
+    colour: Colour,
+    id: u64,
+    marks: &mut Vec<Mark>,
+) {
+    let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
+    for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
+        if let Ok(points) = curve.sample() {
+            line(&points, None, marks);
+        }
+    }
+    fill_marks(&drawing.fills, placing, colour, id, marks);
 }
 
 /// A text annotation's lines as invisible text where its outlines are, so a reader can search and
@@ -430,6 +466,22 @@ pub struct LayoutDrawing {
     pub unhatched: Vec<String>,
 }
 
+/// The objects a sheet prints as they are: its own, except a clipping plane's frame, which is a
+/// tool and never prints, even on a sheet.
+fn sheet_objects(state: &State, layout: u64) -> impl Iterator<Item = &Object> {
+    state
+        .objects
+        .iter()
+        .map(|object| &**object)
+        .filter(move |o| o.space == Some(layout))
+        .filter(move |o| {
+            !state
+                .clipping_planes
+                .iter()
+                .any(|plane| plane.frame == o.id)
+        })
+}
+
 /// The page a layout prints as, with the materials its plans name that have no hatch: its details'
 /// views of the model, then its own objects over them; `None` when there is no such layout.
 #[must_use]
@@ -500,7 +552,7 @@ pub fn layout_drawing_styled(
         frame: None,
         cuts: &[],
     };
-    for object in state.objects.iter().filter(|o| o.space == Some(layout)) {
+    for object in sheet_objects(state, layout) {
         if let Some(layer) = prints(state, object, &[]) {
             marks_of(
                 state,
@@ -546,7 +598,7 @@ mod tests {
             .iter()
             .filter_map(|m| match m {
                 Mark::Line { points, .. } => Some(points),
-                Mark::Fill { .. } => None,
+                Mark::Fill { .. } | Mark::Hatch { .. } => None,
                 Mark::Text { .. } => None,
             })
             .collect()
@@ -815,5 +867,27 @@ mod tests {
             cuts: &[],
         };
         assert!(inside.arc_of(Some(&arc), &points).is_some());
+    }
+}
+
+#[cfg(test)]
+mod width_tests {
+    use super::*;
+    use curva_document::PrintWidth;
+
+    /// The width a line prints at, with no layer width to follow.
+    fn width_of(doc: &Document, id: u64) -> f64 {
+        let object = doc.state().object(id).unwrap();
+        style_of(doc.state(), object, None, PrintColour::Display).width
+    }
+
+    #[test]
+    fn a_line_with_no_print_width_prints_at_the_default_and_a_hairline_stays_a_hairline() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap());
+        doc.set_print_width(&[id], PrintWidth::Default);
+        assert_eq!(width_of(&doc, id), DEFAULT_PRINT_WIDTH);
+        doc.set_print_width(&[id], PrintWidth::Millimetres(0.0));
+        assert_eq!(width_of(&doc, id), 0.0);
     }
 }

@@ -15,7 +15,7 @@ use crate::joins::{self, Bounds};
 use crate::slabs::{self, SLAB_TYPE};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
-use curva_document::opo::{Host, PATH, Rebuilt, host_frame};
+use curva_document::opo::{Host, PATH, Rebuilt, fitted_distance, host_frame};
 use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
@@ -493,7 +493,10 @@ fn door_copy(
     let across_um = (across * 1000.0).round() + 0.0;
     // Doors on walls with other base_offsets are other copies: the lift is part of the key.
     let lift_um = (placed.lift * 1000.0).round() + 0.0;
-    let key = format!("door {:016x} {across_um} {lift_um} {unit}", placed.copy.key);
+    let key = format!(
+        "{} {:016x} {across_um} {lift_um} {unit}",
+        placed.kind, placed.copy.key
+    );
     let mut m = scaled(1.0 / unit, across);
     // The door stands with its wall: the wall's base_offset above its path, in model units.
     m[3][2] = placed.lift / unit;
@@ -700,7 +703,10 @@ fn group_inputs(
         let in_wall = doc.hosted_by(id).into_iter().filter_map(|door| {
             let object = doc.opo_object(door).filter(|o| is_opening(&o.opo_type))?;
             let size = DoorSize::of(&object.opo_type, &object.values);
-            Some((door, object.host?, size))
+            let host = object.host?;
+            // Cut where it is placed: kept whole in the wall, as the placement keeps it.
+            let distance = fitted_distance(&path, object, 1.0, host.distance * unit) / unit;
+            Some((door, Host { distance, ..host }, size))
         });
         let new = new_door
             .as_ref()

@@ -38,13 +38,13 @@ impl Recipe for Shell {
         let (Some(Value::Faces(picked)), Some(thickness)) =
             (cx.values.first(), cx.values.get(1).and_then(Value::number))
         else {
-            return Ok(Made::default());
+            return Err(Message::new("error.needs_input"));
         };
         let Some(&(id, _)) = picked.first() else {
-            return Ok(Made::default());
+            return Err(Message::new("error.pick_faces"));
         };
         if thickness <= 0.0 {
-            return Ok(Made::default());
+            return Err(Message::new("error.bad_distance"));
         }
         let faces: Vec<usize> = picked
             .iter()
