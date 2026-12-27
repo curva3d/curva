@@ -105,6 +105,7 @@ pub(super) fn detail_marks(
         None => edge_marks(state, &cut, placing, colour_mode, marks),
     }
     let placing = Placing {
+        denominator: placing.denominator,
         project: placing.project,
         frame: placing.frame,
         cuts: &cuts,
@@ -113,6 +114,21 @@ pub(super) fn detail_marks(
         marks_of(state, object, layer, &placing, fields, colour_mode, marks);
     }
     unhatched
+}
+
+/// On a plan, the lines an object's plan gives (its curves print once, from the plan, #987) and its
+/// solid plan. A plan that gives lines or cut outlines stands for the object's 3D edges.
+fn plan_lines_of(state: &State, object: &Object) -> (Vec<Curve>, Option<plan::SolidPlan>) {
+    let lines = plan::placed(state, object)
+        .map(|plan| {
+            let mut lines = plan.lines;
+            lines.extend(plan.cut_outlines);
+            lines.extend(plan.below);
+            lines.extend(plan.above);
+            lines
+        })
+        .unwrap_or_default();
+    (lines, plan::solid_plan(state, object))
 }
 
 /// Splits a detail's printed objects into the solids and curves that its planes leave, and the
@@ -140,17 +156,8 @@ fn cut_model<'a>(
             others.push((object, layer));
             continue;
         };
-        // On a plan, the copy's curves that its plan also lists print once, from the plan (#987).
         let (lines, solids) = if on_plan {
-            // A plan that gives lines or cut outlines for an object stands for its 3D edges.
-            let lines = plan::placed(state, object)
-                .map(|plan| {
-                    let mut lines = plan.lines;
-                    lines.extend(plan.cut_outlines);
-                    lines
-                })
-                .unwrap_or_default();
-            (lines, plan::solid_plan(state, object))
+            plan_lines_of(state, object)
         } else {
             (Vec::new(), None)
         };
@@ -555,6 +562,27 @@ fn placed_plans_kept(
 }
 
 /// The marks of one object's placed plan, each with the object as its source.
+/// The looks of a plan's lines below the cut (half a cut's width) and above it (dashed).
+fn kind_looks(style: &Style, cut_width: f64, layer_width: f64) -> (Style, Style) {
+    let below = Style {
+        colour: style.colour,
+        width: cut_width * BELOW_WIDTH,
+        dashes: style.dashes.clone(),
+    };
+    let above = Style {
+        colour: style.colour,
+        width: layer_width,
+        dashes: ABOVE_DASHES.to_vec(),
+    };
+    (below, above)
+}
+
+/// The share of a cut's width a line seen below the cut prints at.
+const BELOW_WIDTH: f64 = 0.5;
+
+/// The dashes of a line above the cut, in millimetres on the page: a dash, then a gap.
+const ABOVE_DASHES: [f64; 2] = [2.0, 1.0];
+
 fn plan_marks_of(
     look: &PlanLook<'_>,
     object: &Object,
@@ -589,7 +617,14 @@ fn plan_marks_of(
             dashes: style.dashes.clone(),
         },
     };
-    for (curves, line_look) in [(&plan.lines, &layer_look), (&plan.cut_outlines, &cut_look)] {
+    // A line seen below the cut is thinner than a cut; one above it is dashed (`LineKind`).
+    let (below_look, above_look) = kind_looks(style, cut_look.width, layer_look.width);
+    for (curves, line_look) in [
+        (&plan.lines, &layer_look),
+        (&plan.cut_outlines, &cut_look),
+        (&plan.below, &below_look),
+        (&plan.above, &above_look),
+    ] {
         for line in curves {
             for piece in clipped_curve(line, look.cuts, None) {
                 // A curve a cut has trimmed is sampled, as it was before; only a whole one keeps its arc.
@@ -661,6 +696,7 @@ pub fn plan_page(
     let objects: Vec<&Object> = shown.iter().map(|(object, _)| *object).collect();
     let cuts: &[PlaneCut] = &[];
     let placing = Placing {
+        denominator: Some(denominator),
         project,
         frame,
         cuts,
