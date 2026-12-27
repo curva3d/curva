@@ -249,6 +249,8 @@ struct Curva {
     startup: Startup,
     /// The panels' focus, sliding and dragging.
     frames: Frames,
+    /// The print commands running on their own threads, and their outcomes still to report.
+    prints: Vec<crate::printing::PendingPrint>,
     /// The Settings panel's tab and the questions it is asking.
     settings_ui: SettingsUi,
     /// The top bar's chosen command tab and specialization.
@@ -332,6 +334,7 @@ impl Curva {
                 ..Startup::default()
             },
             frames: Frames::default(),
+            prints: Vec::new(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
             command_bar,
@@ -534,6 +537,7 @@ impl Curva {
     }
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.report_prints(ui.ctx());
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);
