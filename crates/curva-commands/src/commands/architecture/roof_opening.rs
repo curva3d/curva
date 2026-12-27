@@ -218,7 +218,11 @@ impl Recipe for RoofOpening {
         }
         Ok(Made {
             replace: vec![(id, Shape::Opo(roof))],
-            message: Some(Message::new("done.roofopening")),
+            message: Some(Message::new(if skylight {
+                "done.roofopening.skylight"
+            } else {
+                "done.roofopening"
+            })),
             ..Made::default()
         })
     }

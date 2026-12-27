@@ -2197,6 +2197,7 @@ prompt.roofadd.solids = Pick the solids to join to it
 done.roof = Made a roof.
 done.roof.heights = Made a roof on the walls. The walls differ in height, so the roof sits on the highest, {0} m.
 done.roofopening = Changed the roof's openings.
+done.roofopening.skylight = Made a skylight in the roof.
 done.roofslope = Changed the roofs' slope.
 done.roofexplode = Exploded the roofs into {0} solids.
 done.roofsubtract = Cut the roof: {0} solid(s) left.
