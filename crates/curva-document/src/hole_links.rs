@@ -57,7 +57,7 @@ fn crosses(a: Point, b: Point, c: Point, d: Point) -> bool {
 }
 
 /// Whether a hole's `ring` lies in the slab's `outline`: every corner inside and no edge crossing.
-fn fits(outline: &[Point], ring: &[Point]) -> bool {
+pub(crate) fn fits(outline: &[Point], ring: &[Point]) -> bool {
     if outline.len() < 3 || !ring.iter().all(|p| inside(outline, *p)) {
         return false;
     }
