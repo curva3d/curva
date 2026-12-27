@@ -6,8 +6,9 @@ use crate::dimension_layout;
 use crate::*;
 use curva_architecture::settings;
 use curva_architecture::slabs::{BOUNDARY, SLAB_TYPE};
-use curva_document::Document;
 use curva_document::opo::OpoObject;
+use curva_document::units::{format_length, parse_length};
+use curva_document::{Document, Unit};
 use curva_kernel::Point;
 
 /// A typed length for one side of a slab, in the pane it was clicked in.
@@ -19,8 +20,8 @@ pub(crate) struct SideEdit {
     pub(crate) text: String,
 }
 
-/// The length of side `side` of a ring, from its corner to the next, in millimetres.
-pub(crate) fn side_length_mm(ring: &[Point], side: usize) -> f64 {
+/// The length of side `side` of a ring, from its corner to the next, in the model's unit.
+pub(crate) fn side_length(ring: &[Point], side: usize) -> f64 {
     let n = ring.len();
     crate::wall_dimensions::plan_length(ring[side], ring[(side + 1) % n])
 }
@@ -57,9 +58,9 @@ fn crosses_itself(ring: &[Point]) -> bool {
 }
 
 /// The new positions of the side's end corner B and the corner C after it, when side A to B is
-/// made `mm` long. B slides along the line of A to B. C slides along the line of C to D, which
+/// made `length` long. B slides along the line of A to B. C slides along the line of C to D, which
 /// keeps B to C parallel to itself. None when B to C is parallel to C to D, or A to B is empty.
-fn reshaped(ring: &[Point], side: usize, mm: f64) -> Option<(Point, Point)> {
+fn reshaped(ring: &[Point], side: usize, length: f64) -> Option<(Point, Point)> {
     let n = ring.len();
     let (a, b, c, d) = (
         ring[side],
@@ -72,7 +73,7 @@ fn reshaped(ring: &[Point], side: usize, mm: f64) -> Option<(Point, Point)> {
         return None;
     }
     let dir = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
-    let b2 = [a[0] + dir[0] * mm, a[1] + dir[1] * mm, b[2]];
+    let b2 = [a[0] + dir[0] * length, a[1] + dir[1] * length, b[2]];
     // C + s·u = B2 + k·v, with v = C − B (kept) and u = D − C (the line C slides on).
     let v = [c[0] - b[0], c[1] - b[1]];
     let u = [d[0] - c[0], d[1] - c[1]];
@@ -86,12 +87,12 @@ fn reshaped(ring: &[Point], side: usize, mm: f64) -> Option<(Point, Point)> {
     Some((b2, c2))
 }
 
-/// Sets the length of a slab's side, in millimetres. The side's end corner moves along the side,
+/// Sets the length of a slab's side, in the model's unit. The side's end corner moves along the side,
 /// and the next side moves parallel to itself, so the other sides keep their directions. A
 /// change that is parallel-degenerate or would cross the outline changes nothing and returns
 /// false. One undo step.
-pub(crate) fn set_side_length(doc: &mut Document, id: u64, side: usize, mm: f64) -> bool {
-    if !mm.is_finite() || mm <= 0.0 {
+pub(crate) fn set_side_length(doc: &mut Document, id: u64, side: usize, length: f64) -> bool {
+    if !length.is_finite() || length <= 0.0 {
         return false;
     }
     let Some(ring) = doc
@@ -104,7 +105,7 @@ pub(crate) fn set_side_length(doc: &mut Document, id: u64, side: usize, mm: f64)
     if n < 4 || side >= n {
         return false;
     }
-    let Some((b2, c2)) = reshaped(&ring, side, mm) else {
+    let Some((b2, c2)) = reshaped(&ring, side, length) else {
         return false;
     };
     let (b, c) = (ring[(side + 1) % n], ring[(side + 2) % n]);
@@ -126,9 +127,9 @@ pub(crate) fn set_side_length(doc: &mut Document, id: u64, side: usize, mm: f64)
     true
 }
 
-/// A slab's thickness in millimetres: its stored value, or the type's default. Zero when neither
-/// is there.
-pub(crate) fn thickness_mm(slab: &OpoObject) -> f64 {
+/// A slab's thickness in the model's unit: its stored value, which OPO keeps in metres, or the
+/// type's default. Zero when neither is there.
+pub(crate) fn thickness_of(slab: &OpoObject, unit: Unit) -> f64 {
     let stored = slab
         .values
         .iter()
@@ -142,7 +143,7 @@ pub(crate) fn thickness_mm(slab: &OpoObject) -> f64 {
     };
     stored
         .or_else(default)
-        .map_or(0.0, |metres| metres * 1000.0)
+        .map_or(0.0, |metres| metres * 1000.0 / unit.millimetres())
 }
 
 /// One length of a slab's side, with the marks that carry it on screen. `normal` points from the
@@ -243,7 +244,7 @@ fn side_mark(
     let tick = (along + normal).normalized() * crate::ui_kit::DIMENSION_TICK;
     Some(SideMark {
         side,
-        value: side_length_mm(ring, side),
+        value: side_length(ring, side),
         marks: dimension_layout::Placement {
             line: [pa, pb],
             extensions: [[a, a + reach], [b, b + reach]],
@@ -299,6 +300,24 @@ pub(crate) fn inside_polygon(poly: &[egui::Pos2], p: egui::Pos2) -> bool {
 }
 
 impl Curva {
+    /// The selected slab's id, outline and thickness in the model's unit, when exactly one slab is
+    /// selected. Otherwise the side edit is dropped and None comes back.
+    fn selected_slab_outline(&mut self) -> Option<(u64, Vec<Point>, f64)> {
+        let selected = self.doc.selection();
+        let [id] = selected.as_slice() else {
+            self.frames.side_edit = None;
+            return None;
+        };
+        let id = *id;
+        let object = self
+            .doc
+            .opo_object(id)
+            .filter(|o| o.opo_type == SLAB_TYPE)?;
+        let ring = object.inputs.get(BOUNDARY).cloned()?;
+        let thickness = thickness_of(object, self.doc.state().unit);
+        Some((id, ring, thickness))
+    }
+
     /// Paints the lengths of the sides of the selected slab's outline, and takes a click on one.
     pub(crate) fn paint_side_dimensions(
         &mut self,
@@ -307,19 +326,11 @@ impl Curva {
         rect: egui::Rect,
         size: [f64; 2],
     ) {
-        let selected = self.doc.selection();
-        let [id] = selected.as_slice() else {
-            self.frames.side_edit = None;
+        let Some((id, ring, thickness)) = self.selected_slab_outline() else {
             return;
         };
-        let id = *id;
-        let Some(object) = self.doc.opo_object(id).filter(|o| o.opo_type == SLAB_TYPE) else {
-            return;
-        };
-        let Some(ring) = object.inputs.get(BOUNDARY).cloned() else {
-            return;
-        };
-        let thickness = thickness_mm(object);
+        let unit = self.doc.state().unit;
+        let display = self.doc.state().length_display;
         let camera = &self.panes[pane].camera;
         let screen = |at: Point| {
             camera
@@ -353,7 +364,7 @@ impl Curva {
                 &painter,
                 mark.marks.label,
                 egui::Align2::CENTER_CENTER,
-                &format!("{value:.0}"),
+                &format_length(value, unit, display),
                 &font,
                 colour,
                 panel,
@@ -364,13 +375,17 @@ impl Curva {
                     ui.scope_id().with(("slab side", id, side)),
                     egui::Sense::click(),
                 )
-                .on_hover_text(format!("Side {} length {value:.0} mm", side + 1));
+                .on_hover_text(format!(
+                    "Side {} length {}",
+                    side + 1,
+                    format_length(value, unit, display)
+                ));
             if response.clicked() {
                 self.frames.side_edit = Some(SideEdit {
                     pane,
                     object: id,
                     side,
-                    text: format!("{value:.0}"),
+                    text: format_length(value, unit, display),
                 });
             }
         }
@@ -380,6 +395,7 @@ impl Curva {
     /// leaves the slab as it was.
     fn side_field(&mut self, ui: &egui::Ui, at: egui::Pos2) {
         let field = egui::Rect::from_min_size(at - egui::vec2(50.0, 9.0), egui::vec2(100.0, 18.0));
+        let unit = self.doc.state().unit;
         let Some(edit) = self.frames.side_edit.as_mut() else {
             return;
         };
@@ -402,7 +418,7 @@ impl Curva {
             self.frames.side_edit = None;
         } else if enter
             && let Some(edit) = self.frames.side_edit.take()
-            && let Ok(value) = edit.text.trim().parse::<f64>()
+            && let Some(value) = parse_length(edit.text.trim(), unit)
         {
             set_side_length(&mut self.doc, edit.object, edit.side, value);
         }
@@ -507,8 +523,8 @@ mod tests {
     #[test]
     fn a_side_length_is_read_from_its_corners() {
         let ring = rectangle();
-        assert!((side_length_mm(&ring, 0) - 6000.0).abs() < 1e-6);
-        assert!((side_length_mm(&ring, 1) - 4000.0).abs() < 1e-6);
+        assert!((side_length(&ring, 0) - 6000.0).abs() < 1e-6);
+        assert!((side_length(&ring, 1) - 4000.0).abs() < 1e-6);
     }
 
     /// A view from `yaw` and `pitch` degrees, at 0.1 px/mm: model x and y turn with the yaw, and
@@ -627,20 +643,55 @@ mod tests {
     }
 
     #[test]
-    fn a_slab_thickness_is_read_from_its_stored_value() {
+    fn a_slab_thickness_is_read_from_its_stored_value_in_the_model_unit() {
         let slab = OpoObject::new(SLAB_TYPE).with_value("thickness", json!(0.2));
-        assert!((thickness_mm(&slab) - 200.0).abs() < 1e-9);
+        assert!((thickness_of(&slab, Unit::Millimetres) - 200.0).abs() < 1e-9);
+        assert!((thickness_of(&slab, Unit::Metres) - 0.2).abs() < 1e-9);
     }
 
     #[test]
-    fn a_typed_length_is_millimetres_and_a_stored_thickness_in_metres_reads_as_millimetres() {
+    fn a_side_in_a_metre_model_is_shown_and_typed_in_metres() {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Metres, false);
+        // The outline's numbers are the model's: this 6 by 4 rectangle is 6 m by 4 m.
+        let id = slab(
+            &mut doc,
+            vec![
+                [0.0, 0.0, 0.0],
+                [6.0, 0.0, 0.0],
+                [6.0, 4.0, 0.0],
+                [0.0, 4.0, 0.0],
+            ],
+        );
+        let unit = doc.state().unit;
+        let display = doc.state().length_display;
+        assert_eq!(
+            format_length(side_length(&ring_of(&doc, id), 0), unit, display),
+            "6.000 m"
+        );
+        // A typed 4.5 is read in the model's unit, metres, so the side becomes 4.5 m.
+        assert_eq!(parse_length("4.5", unit), Some(4.5));
+        assert!(set_side_length(&mut doc, id, 0, 4.5));
+        assert!((side_length(&ring_of(&doc, id), 0) - 4.5).abs() < 1e-9);
+        // A typed unit is converted to the model's: 4500 mm is 4.5 m here.
+        assert!(
+            (parse_length("4500 mm", unit).expect("a length") - 4.5).abs() < 1e-9,
+            "a typed millimetre length converts to the model's metres"
+        );
+        // A slab's thickness stored in metres is 0.2 model units here, not 200.
+        let thick = OpoObject::new(SLAB_TYPE).with_value("thickness", json!(0.2));
+        assert!((thickness_of(&thick, unit) - 0.2).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_side_in_a_millimetre_model_is_shown_and_typed_in_millimetres() {
         let mut doc = Document::default();
         let id = slab(&mut doc, rectangle());
-        // The outline is in millimetres, so a typed 4500 is 4500 mm, which is 4.5 m.
+        let unit = doc.state().unit;
+        assert_eq!(unit, Unit::Millimetres);
         assert!(set_side_length(&mut doc, id, 0, 4500.0));
-        assert!((side_length_mm(&ring_of(&doc, id), 0) - 4500.0).abs() < 1e-6);
-        // A thickness stored as 1.0 (metres) is 1000 mm on the dimension.
+        assert!((side_length(&ring_of(&doc, id), 0) - 4500.0).abs() < 1e-6);
         let thick = OpoObject::new(SLAB_TYPE).with_value("thickness", json!(1.0));
-        assert!((thickness_mm(&thick) - 1000.0).abs() < 1e-9);
+        assert!((thickness_of(&thick, unit) - 1000.0).abs() < 1e-9);
     }
 }
