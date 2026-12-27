@@ -2,6 +2,10 @@
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
 pub(crate) mod beam_curves;
+pub(crate) mod beam_path;
+pub(crate) mod beam_point;
+pub(crate) mod beam_split;
+pub(crate) mod column_extend;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod member;
@@ -12,6 +16,10 @@ pub(crate) mod wall_shapes;
 pub(crate) mod window;
 
 pub(crate) use beam_curves::BeamFromCurves;
+pub(crate) use beam_path::BeamSetPath;
+pub(crate) use beam_point::BeamSetPoint;
+pub(crate) use beam_split::BeamSplit;
+pub(crate) use column_extend::{ColumnExtend, ColumnUnextend};
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
 pub(crate) use member::{Beam, Column};
@@ -32,7 +40,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Slab", [], true, Slab),
     recipe!("Window", [], true, Window),
     recipe!("Column", [], true, Column),
+    recipe!("ColumnExtend", [], true, ColumnExtend),
+    recipe!("ColumnUnextend", [], true, ColumnUnextend),
     recipe!("Beam", [], true, Beam),
+    recipe!("BeamSetPath", [], true, BeamSetPath),
+    recipe!("BeamSplit", [], true, BeamSplit),
+    recipe!("BeamSetPoint", [], true, BeamSetPoint),
     recipe!("BeamFromCurves", [], true, BeamFromCurves),
     listed!("Levels", [], false, false, Levels),
 ];

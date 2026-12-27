@@ -23,6 +23,8 @@ const ROLL: &str = "Rotation";
 const ELEVATION: &str = "Elevation";
 const LOAD_BEARING: &str = "Load bearing";
 const MIRROR: &str = "Mirror";
+const OFFSET_X: &str = "OffsetX";
+const OFFSET_Y: &str = "OffsetY";
 const SECTION: &str = "Section";
 const TO_LEVEL_ABOVE: &str = "ToLevelAbove";
 
@@ -73,6 +75,8 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(MIRROR, false),
     OptionDef::toggle(LOAD_BEARING, true),
+    OptionDef::signed_distance(OFFSET_X, 0.0),
+    OptionDef::signed_distance(OFFSET_Y, 0.0),
     OptionDef::undo(),
 ];
 
@@ -87,6 +91,8 @@ pub(super) const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(LOAD_BEARING, true),
     OptionDef::toggle(MIRROR, false),
+    OptionDef::signed_distance(OFFSET_X, 0.0),
+    OptionDef::signed_distance(OFFSET_Y, 0.0),
     OptionDef::undo(),
 ];
 
@@ -143,6 +149,48 @@ pub(super) fn choices(option: &str) -> Option<Vec<String>> {
     }
 }
 
+/// The profile names, as the command lists them.
+pub(crate) fn profile_names() -> Vec<String> {
+    PROFILES.iter().map(|(n, _)| (*n).to_owned()).collect()
+}
+
+/// The justification names, as the command lists them.
+pub(crate) fn justification_names() -> Vec<String> {
+    JUSTIFICATIONS
+        .iter()
+        .map(|(n, _)| (*n).to_owned())
+        .collect()
+}
+
+/// The profile kind OPO stores for a profile name.
+pub(crate) fn profile_kind(name: &str) -> Option<&'static str> {
+    PROFILES
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case(name))
+        .map(|(_, kind)| *kind)
+}
+
+/// The profile name for a stored profile kind.
+pub(crate) fn profile_name(kind: &str) -> Option<&'static str> {
+    PROFILES.iter().find(|(_, k)| *k == kind).map(|(n, _)| *n)
+}
+
+/// The (horizontal, vertical) justification OPO stores for a justification name.
+pub(crate) fn justification_pair(name: &str) -> Option<(&'static str, &'static str)> {
+    JUSTIFICATIONS
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case(name))
+        .map(|(_, pair)| *pair)
+}
+
+/// The justification name for a stored (horizontal, vertical) pair.
+pub(crate) fn justification_name(h: &str, v: &str) -> Option<&'static str> {
+    JUSTIFICATIONS
+        .iter()
+        .find(|(_, (ph, pv))| *ph == h && *pv == v)
+        .map(|(n, _)| *n)
+}
+
 /// The points the clicks have given so far.
 fn clicks(cx: &Context<'_>) -> Vec<Point> {
     cx.values.iter().filter_map(|v| v.point()).collect()
@@ -156,8 +204,8 @@ impl Recipe for Column {
         choices(option)
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        // One click places it, as a door or a window is placed.
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        // One click places it, as a door or a window is placed; a second turns it to face the point.
         let offered = [
             PROFILE,
             SECTION,
@@ -171,11 +219,25 @@ impl Recipe for Column {
             "Undo",
             MIRROR,
         ];
-        vec![StepDef::point("prompt.column.start").offering(&offered)]
+        let placed = clicks(cx);
+        if placed.is_empty() {
+            return vec![StepDef::point("prompt.column.start").offering(&offered)];
+        }
+        let mut steps = vec![StepDef::point("prompt.column.start")];
+        if placed.len() == 1 {
+            steps.push(
+                StepDef::point("prompt.column.turn")
+                    .from(placed[0])
+                    .optional()
+                    .offering(&offered),
+            );
+        }
+        steps
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let Some(&click) = clicks(cx).first() else {
+        let placed = clicks(cx);
+        let Some(&click) = placed.first() else {
             return Ok(Made::default());
         };
         let unit = cx.doc.state().unit.millimetres();
@@ -184,6 +246,9 @@ impl Recipe for Column {
         // The base is at the level plus the elevation, as a beam's path is; a column with no level
         // stands at the point's height plus it.
         base[2] = level.map_or(click[2], |l| l.elevation) + cx.number(ELEVATION);
+        // The offsets move the column across the plan from its point, in the model's unit.
+        base[0] += cx.number(OFFSET_X);
+        base[1] += cx.number(OFFSET_Y);
         // `ToLevelAbove` with a level above reaches it; otherwise the column is `Height` tall.
         // Points are in the model's unit, as the rest of the document's.
         let above = level.and_then(|l| cx.doc.state().levels.above(l.id));
@@ -193,7 +258,11 @@ impl Recipe for Column {
             _ => cx.number(HEIGHT),
         };
         let top = [base[0], base[1], base[2] + height];
-        let sec = section(cx, unit, "Centre");
+        let mut sec = section(cx, unit, "Centre");
+        // The second click turns the column: its rotation is the angle from its place to that point.
+        if let Some(to) = placed.get(1) {
+            sec.roll += (to[1] - click[1]).atan2(to[0] - click[0]).to_degrees();
+        }
         let values = stored_values(cx, &sec);
         let solids = members::solids(Kind::Column, [base, top], &values, unit)
             .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
@@ -299,7 +368,10 @@ pub(super) fn beam_path(cx: &Context<'_>, first: Point, second: Point) -> [Point
         let base = level.map_or(first[2], |l| l.elevation) + elevation;
         [p[0], p[1], base + (p[2] - first[2])]
     };
-    [lift(first), lift(second)]
+    // The two offsets move the beam across the plan, both of its ends alike.
+    let (dx, dy) = (cx.number(OFFSET_X), cx.number(OFFSET_Y));
+    let shift = |p: Point| -> Point { [p[0] + dx, p[1] + dy, p[2]] };
+    [shift(lift(first)), shift(lift(second))]
 }
 
 /// The shapes of one beam on a path: the object, or while previewing its solids and its line.
@@ -401,6 +473,67 @@ mod tests {
         assert_eq!(beams[0].inputs["path"][0], [0.0, 0.0, 0.0]);
         assert_eq!(beams[0].inputs["path"][1], [6000.0, 0.0, 0.0]);
         assert!(beams[0].built.is_some());
+    }
+
+    #[test]
+    fn a_second_click_turns_the_column_to_face_it() {
+        let mut doc = Document::default();
+        run(&mut doc, &["column", "2000,2000", "2000,3000"]);
+        let turned = members(&doc, "IfcColumn").remove(0);
+        let roll = turned.values["roll"].as_f64().expect("a roll");
+        assert!((roll - 90.0).abs() < 1e-6, "{roll}");
+    }
+
+    #[test]
+    fn the_two_offsets_move_a_column_and_a_beam_across_the_plan() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["column", "offsetx", "500", "offsety", "-300", "2000,2000"],
+        );
+        run(&mut doc, &["beam", "offsetx", "1000", "0,0", "3000,0"]);
+        let column = members(&doc, "IfcColumn").remove(0);
+        assert_eq!(column.inputs[PATH][0][0], 2500.0);
+        assert_eq!(column.inputs[PATH][0][1], 1700.0);
+        let beam = members(&doc, "IfcBeam").remove(0);
+        assert_eq!(beam.inputs[PATH][0][0], 1000.0);
+        assert_eq!(beam.inputs[PATH][1][0], 4000.0);
+    }
+
+    #[test]
+    fn every_profile_and_justification_name_is_stored_and_read_back() {
+        for name in super::profile_names() {
+            let kind = super::profile_kind(&name).expect("a kind");
+            assert_eq!(super::profile_name(kind), Some(name.as_str()));
+        }
+        for name in super::justification_names() {
+            let (h, v) = super::justification_pair(&name).expect("a pair");
+            assert_eq!(super::justification_name(h, v), Some(name.as_str()));
+        }
+        assert_eq!(super::profile_kind("IBeam"), Some("i_section"));
+        assert_eq!(super::justification_pair("Top left"), Some(("left", "top")));
+    }
+
+    #[test]
+    fn a_column_size_is_stored_in_metres_in_a_millimetre_model_and_a_metre_model() {
+        let mut millimetres = Document::default();
+        run(
+            &mut millimetres,
+            &["column", "width", "300", "depth", "200", "0,0"],
+        );
+        let mm = members(&millimetres, "IfcColumn").remove(0);
+        assert!((mm.values["width"].as_f64().expect("a width") - 0.3).abs() < 1e-9);
+        assert!((mm.values["depth"].as_f64().expect("a depth") - 0.2).abs() < 1e-9);
+
+        let mut metres = Document::default();
+        metres.set_unit(curva_document::Unit::Metres, false);
+        run(
+            &mut metres,
+            &["column", "width", "0.3", "depth", "0.2", "0,0"],
+        );
+        let m = members(&metres, "IfcColumn").remove(0);
+        assert!((m.values["width"].as_f64().expect("a width") - 0.3).abs() < 1e-9);
+        assert!((m.values["depth"].as_f64().expect("a depth") - 0.2).abs() < 1e-9);
     }
 
     #[test]
