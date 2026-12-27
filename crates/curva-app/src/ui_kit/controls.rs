@@ -231,11 +231,7 @@ pub(crate) fn dropdown_sized<R>(
 /// One item in a dropdown's or a menu's list, lit when it is the one chosen.
 pub(crate) fn choice(ui: &mut egui::Ui, chosen: bool, word: impl AsRef<str>) -> egui::Response {
     let word = word.as_ref();
-    let look = super::menus::Row {
-        ticked: Some(chosen),
-        ..super::menus::Row::default()
-    };
-    let response = super::menus::row(ui, word, &look);
+    let response = super::menus::ticked_row(ui, word, chosen);
     response
         .widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItemRadio, true, chosen, word));
     response

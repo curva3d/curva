@@ -10,9 +10,9 @@ use eframe::egui;
 
 /// What a menu's row shows.
 #[derive(Default)]
-pub(super) struct Row<'a> {
+struct Row<'a> {
     /// Room for a tick before the words, and whether it is there.
-    pub(super) ticked: Option<bool>,
+    ticked: Option<bool>,
     /// What stands at its other end, quieter.
     end: &'a str,
     /// Whether it opens another menu beside it.
@@ -26,7 +26,7 @@ pub(super) struct Row<'a> {
 }
 
 /// One row of a menu, across all of it, with nothing under it.
-pub(super) fn row(ui: &mut egui::Ui, words: &str, look: &Row<'_>) -> egui::Response {
+fn row(ui: &mut egui::Ui, words: &str, look: &Row<'_>) -> egui::Response {
     // Rows stand on one another, and their corners run beside the menu's.
     ui.spacing_mut().item_spacing.y = 0.0;
     let font = egui::TextStyle::Button.resolve(ui.style());
@@ -130,7 +130,16 @@ pub(crate) fn menu_danger(ui: &mut egui::Ui, word: impl AsRef<str>) -> egui::Res
 /// One of several choices in a menu, ticked when it is the one `chosen`.
 pub(crate) fn menu_choice(ui: &mut egui::Ui, chosen: bool, word: &str) -> egui::Response {
     least_width(ui);
-    choice(ui, chosen, word)
+    super::choice(ui, chosen, word)
+}
+
+/// A row of a list one thing is chosen from, ticked when it is the one.
+pub(super) fn ticked_row(ui: &mut egui::Ui, word: &str, chosen: bool) -> egui::Response {
+    let look = Row {
+        ticked: Some(chosen),
+        ..Row::default()
+    };
+    row(ui, word, &look)
 }
 
 /// A switch in a menu, ticked while it is `on`, greyed while it is not `enabled`.
