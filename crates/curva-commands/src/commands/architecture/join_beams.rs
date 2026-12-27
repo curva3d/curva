@@ -75,19 +75,7 @@ impl Recipe for JoinBeams {
             return Err(Message::new("error.joinbeams.notstraight"));
         };
         // The nearest pair of ends is the joint; they must meet within the joint tolerance.
-        let mut nearest = (0, 0, f64::INFINITY);
-        for (ea, end_a) in pa.iter().enumerate() {
-            for (eb, end_b) in pb.iter().enumerate() {
-                let gap = (0..3)
-                    .map(|axis| (end_a[axis] - end_b[axis]).powi(2))
-                    .sum::<f64>()
-                    .sqrt();
-                if gap < nearest.2 {
-                    nearest = (ea, eb, gap);
-                }
-            }
-        }
-        let (ea, eb, gap) = nearest;
+        let (ea, eb, gap) = nearest_ends(&pa, &pb);
         let unit = cx.doc.state().unit.millimetres();
         if gap > JOINT_MM / unit {
             return Err(Message::new("error.joinbeams.apart"));
@@ -113,24 +101,8 @@ impl Recipe for JoinBeams {
                 {
                     return Err(Message::new("error.joinbeams.straight"));
                 }
-                set_joint(
-                    &mut va,
-                    ea,
-                    JointRecord {
-                        with: b_id,
-                        kind: joint,
-                        butted: joint == Joint::Butt && butted == 0,
-                    },
-                );
-                set_joint(
-                    &mut vb,
-                    eb,
-                    JointRecord {
-                        with: a_id,
-                        kind: joint,
-                        butted: joint == Joint::Butt && butted == 1,
-                    },
-                );
+                record_joint(&mut va, ea, b_id, joint, butted == 0);
+                record_joint(&mut vb, eb, a_id, joint, butted == 1);
             }
         }
         let mut changed_a = a.clone();
@@ -142,4 +114,41 @@ impl Recipe for JoinBeams {
             ..Made::default()
         })
     }
+}
+
+/// The pair of ends nearest each other, as (the end of the first, the end of the second, the gap).
+fn nearest_ends(pa: &[Point; 2], pb: &[Point; 2]) -> (usize, usize, f64) {
+    let mut nearest = (0, 0, f64::INFINITY);
+    for (ea, end_a) in pa.iter().enumerate() {
+        for (eb, end_b) in pb.iter().enumerate() {
+            let gap = (0..3)
+                .map(|axis| (end_a[axis] - end_b[axis]).powi(2))
+                .sum::<f64>()
+                .sqrt();
+            if gap < nearest.2 {
+                nearest = (ea, eb, gap);
+            }
+        }
+    }
+    nearest
+}
+
+/// Records the joint at `end` of a beam, with the beam `with` it meets there. A butt stops this
+/// beam square against the other when `butted`.
+fn record_joint(
+    values: &mut serde_json::Map<String, serde_json::Value>,
+    end: usize,
+    with: u64,
+    joint: Joint,
+    butted: bool,
+) {
+    set_joint(
+        values,
+        end,
+        JointRecord {
+            with,
+            kind: joint,
+            butted: joint == Joint::Butt && butted,
+        },
+    );
 }

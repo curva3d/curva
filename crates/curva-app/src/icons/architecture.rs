@@ -25,6 +25,8 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "unextendcolumns" => column_extend(pen, false),
         "beamcut" => beam_cut(pen),
         "joinbeams" => join_beams(pen),
+        "profilefromcurve" => profile_from_curve(pen),
+        "beamfromcurves" => beam_from_curves(pen),
         _ => return false,
     }
     true
@@ -172,6 +174,21 @@ fn column(pen: &Pen<'_>) {
 /// A beam in plan: a long bar.
 fn beam(pen: &Pen<'_>) {
     pen.path(&[(2.0, 9.0), (20.0, 9.0), (20.0, 13.0), (2.0, 13.0)], true);
+}
+
+/// A closed profile, a diamond, centred.
+fn profile_from_curve(pen: &Pen<'_>) {
+    pen.path(
+        &[(11.0, 3.0), (19.0, 11.0), (11.0, 19.0), (3.0, 11.0)],
+        true,
+    );
+}
+
+/// A beam with the curves it is drawn from, one above and one below.
+fn beam_from_curves(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 9.0), (20.0, 9.0), (20.0, 13.0), (2.0, 13.0)], true);
+    pen.line((2.0, 5.0), (20.0, 5.0));
+    pen.line((2.0, 17.0), (20.0, 17.0));
 }
 
 /// A column with an arrow out of its top (`up`) or its bottom.

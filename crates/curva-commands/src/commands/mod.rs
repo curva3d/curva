@@ -419,6 +419,13 @@ mod tests {
 
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
+        // A typed length or an end chosen at Enter: nothing is drawn before it is given.
+        "ColumnExtend",
+        "UnextendColumns",
+        // A beam picked and cut square or at an angle the Enter gives: no pointer step to show.
+        "BeamCut",
+        // Two beams picked and joined at the Enter: the joint is made, nothing is drawn before it.
+        "JoinBeams",
         "WallFromCurves",
         "SectionDraw",
         "WallSetPath",
@@ -626,6 +633,9 @@ mod tests {
         "CurtainWall",
         // Needs a wall to place the window in.
         "Window",
+        // Needs a curve picked for the profile or the beam, tested in its own files.
+        "ProfileFromCurve",
+        "BeamFromCurves",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",
@@ -1320,6 +1330,7 @@ mod tests {
                 "CPlane",
                 "Curve",
                 "Column",
+                "ColumnExtend",
                 "CurtainWall"
             ]
         );
@@ -1339,7 +1350,8 @@ mod tests {
                 "CollapseMeshFacesByAspectRatio",
                 "CollapseMeshFacesByEdgeLength",
                 "CopyLayout",
-                "Column"
+                "Column",
+                "ColumnExtend"
             ]
         );
     }
