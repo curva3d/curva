@@ -72,4 +72,4 @@ Status: reading of the code. Nothing compiled or run on this PC. Partial pass: t
 ## Round 6 corrections
 
 - **Stretch: dropped from the list.** There is no box Stretch command in the code; the name came from round five's list. The stretch helper in `edit/stretch.rs` is used by Orient, Scale1D and Flow.
-- **Flip:** a selection mixing curves or surfaces with walls or doors flips the curves and surfaces and counts the walls and doors left (`done.flip_left`). A selection of only walls or doors is refused with `error.flip_architecture`. The wall flip itself is PR #1485's.
+- **Flip:** left as main has it. Doors and windows flip through `Document::flip_opening` on check/flips-main; walls wait for the wall flip (#1485). This branch changes nothing in Flip.

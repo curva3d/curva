@@ -13,25 +13,6 @@ impl Command for Flip {
         let Some(chosen) = objects_or_selection(doc, answer) else {
             return ask_objects("prompt.flip.objects");
         };
-        // Walls and doors are flipped by the wall flip (pull request #1485), not yet on this branch:
-        // they are left as they are and counted, as Scale leaves what it cannot scale.
-        let left = chosen
-            .iter()
-            .filter(|id| {
-                doc.opo_object(**id)
-                    .is_some_and(|opo| opo.opo_type.starts_with("IfcWall") || opo.host.is_some())
-            })
-            .count();
-        let chosen: Vec<u64> = chosen
-            .into_iter()
-            .filter(|id| {
-                !doc.opo_object(*id)
-                    .is_some_and(|opo| opo.opo_type.starts_with("IfcWall") || opo.host.is_some())
-            })
-            .collect();
-        if chosen.is_empty() && left > 0 {
-            return Step::Failed(Message::new("error.flip_architecture"));
-        }
         let mut flipped = 0;
         for (id, curve) in curves_of(doc, &chosen) {
             doc.replace(id, curve.reversed());
@@ -48,12 +29,10 @@ impl Command for Flip {
                 Err(_) => unchanged += 1,
             }
         }
-        // Walls and doors left alone and bodies that cannot turn over are one skipped count.
-        let skipped = left + unchanged;
-        if skipped > 0 {
+        if unchanged > 0 {
             return Step::Done(Some(Message::with(
                 "done.flip_skipped",
-                vec![flipped.to_string(), skipped.to_string()],
+                vec![flipped.to_string(), unchanged.to_string()],
             )));
         }
         Step::Done(Some(Message::with("done.flip", vec![flipped.to_string()])))
