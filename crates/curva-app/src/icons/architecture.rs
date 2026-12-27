@@ -23,7 +23,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "walljoin" => wall_join(pen),
         "walltrim" => wall_trim(pen),
         "wallextendto" => wall_extend_to(pen),
-        "levels" => levels(pen),
+        "level" | "levels" => levels(pen),
         "space" => space(pen),
         _ => return false,
     }

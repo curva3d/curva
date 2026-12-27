@@ -5,11 +5,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The ids given, as a set, so that a long list is matched in one lookup per object (#913).
-fn id_set(ids: &[u64]) -> BTreeSet<u64> {
-    ids.iter().copied().collect()
-}
-
+mod ids;
+use ids::id_set;
 #[cfg(test)]
 mod bulk_tests;
 
@@ -33,6 +30,7 @@ pub use undo_budget::UndoLimits;
 use undo_budget::weigh;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
+mod default_layers;
 mod disk;
 pub use disk::DiskState;
 mod layers;
@@ -343,6 +341,7 @@ impl Document {
             space: self.space,
             section: None,
             ties: Vec::new(),
+            level: None,
         }));
         id
     }
@@ -374,12 +373,14 @@ impl Document {
     #[must_use]
     pub fn selectable(&self) -> Vec<u64> {
         // Through the layer's parents (spec `sublayers.md` §1).
-        let open = |layer: u64| self.state.layer_shown(layer) && !self.state.layer_locked(layer);
         self.state
             .objects
             .iter()
             .filter(|object| {
-                !object.hidden && !object.locked && object.space == self.space && open(object.layer)
+                self.state.is_shown(object)
+                    && !object.locked
+                    && object.space == self.space
+                    && !self.state.layer_locked(object.layer)
             })
             .map(|object| object.id)
             .collect()
@@ -404,6 +405,7 @@ impl Document {
             && object.space == self.space
             && self.state.layer_shown(object.layer)
             && !self.state.layer_locked(object.layer)
+            && !self.state.on_hidden_level(object)
     }
 
     /// Shows those of these objects that [`Self::can_show`], leaving them unselected, and returns
@@ -535,6 +537,9 @@ impl Document {
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
+        for &id in &ids {
+            self.state.levels.forget_object(id);
+        }
         self.selection.retain(|id| !ids.contains(id));
     }
 
