@@ -238,6 +238,14 @@ impl Recipe for Circle {
         }
     }
 
+    /// Ends only with enough points: the command stays open and asks again otherwise.
+    fn finish_check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        if matches!(cx.mode, Some(FIT_POINTS)) && run_points(cx).len() < 3 {
+            return Err(Message::new("error.circle_three_points"));
+        }
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let [mut x, mut y] = cx.plane();
         let (centre, radius, guides) = match cx.mode {
