@@ -330,6 +330,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | BlockManager | none | none | none | partly |
 | RenameBlock | Rhino renames a block in the Block Manager, not on the command line (not measured in Rhino) | none | none | partly
 | CountBlock | Block name; then the copies are counted and selected (Rhino counts them in the Block Manager; not measured in Rhino) | none | none | partly
+| CancelBlockEdit | Not a Rhino command: an open block edit is cancelled, and the block keeps its shape from before the edit (Rhino cancels its block edit with Escape; not measured in Rhino) | none | none | partly
 | BlockEdit | An instance | none | none | partly |
 | ExplodeBlock | Instances | none | none | partly |
 | ReplaceBlock | Instances; name | none | none | partly |

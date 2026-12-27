@@ -1277,6 +1277,7 @@ mod tests {
                 "Conic",
                 "CurveBoolean",
                 "CrvSeam",
+                "CancelBlockEdit",
                 "CountBlock",
                 "Count",
                 "ChangeLayer",
