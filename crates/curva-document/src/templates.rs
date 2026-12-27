@@ -1,9 +1,14 @@
 //! Sheet templates (spec `layouts-and-views-panels.md` §3 and §5, step 4): a sheet marked as a template is offered by
-//! New from template. The new sheet is a duplicate of it, with no details, numbered in the series of the folder it goes in.
+//! New from template. The new sheet is a duplicate of it, with no details and no revisions, numbered in the series of
+//! the folder it goes in. Its drawing title is its own name, and its title block fills itself from the project's details
+//! (the document texts) as any title block does.
 
 use crate::Document;
+use crate::Shape;
+use crate::annotation::Annotation;
 use crate::layout_folders::NUMBER;
 use crate::layouts::Layout;
+use crate::sheet::TableKind;
 
 /// The layout user text that marks a sheet as a template.
 pub const TEMPLATE: &str = "Template";
@@ -111,10 +116,37 @@ impl Document {
             return None;
         }
         let name = self.unused_layout_name(&source.name);
-        let copy = self.duplicate_layout(template, name)?;
+        let copy = self.duplicate_layout(template, name.clone())?;
         self.set_template(copy, false);
+        // The sheet is its own: its drawing title is its name, and it starts with no revisions, so
+        // its title block does not show the template's.
+        self.set_layout_text(copy, "Title", &name);
+        self.set_layout_text(copy, "Revision", "");
+        if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == copy) {
+            layout.revisions.clear();
+        }
+        self.point_revision_tables(template, copy);
         self.place_new_sheet(copy, folder);
         Some(copy)
+    }
+
+    /// Makes the revision tables on sheet `to` list `to` rather than `from`, which a copy of `from` keeps listing.
+    fn point_revision_tables(&mut self, from: u64, to: u64) {
+        for object in &mut self.state.objects {
+            if object.space != Some(to) {
+                continue;
+            }
+            let lists_from = matches!(
+                &object.shape,
+                Shape::Annotation(Annotation::Table(table)) if table.kind == TableKind::Revisions(from)
+            );
+            if lists_from
+                && let Shape::Annotation(Annotation::Table(table)) =
+                    &mut std::sync::Arc::make_mut(object).shape
+            {
+                table.kind = TableKind::Revisions(to);
+            }
+        }
     }
 
     /// Puts the new sheet `id` in `folder` (None: unfiled) and gives it the next number of that folder's series. A folder
@@ -145,8 +177,12 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use crate::Document;
+    use crate::Shape;
+    use crate::annotation::{Annotation, Text, TextAlign};
+    use crate::fields::{FieldContext, resolve};
     use crate::layout_folders::NUMBER;
     use crate::layouts::PAPER_SIZES;
+    use crate::sheet::{Revision, Table, TableKind, table_rows};
 
     /// A sheet numbered `number`, as a template or not.
     fn sheet(doc: &mut Document, number: &str, template: bool) -> u64 {
@@ -234,5 +270,161 @@ mod tests {
         let plain = sheet(&mut doc, "A-100", false);
         assert!(doc.new_from_template(plain, None).is_none());
         assert_eq!(doc.layouts().len(), 1);
+    }
+
+    /// A title block text on sheet `sheet` that shows `content`, with its fields worked out when read.
+    fn cell(doc: &mut Document, sheet: u64, content: &str) {
+        doc.set_space(Some(sheet));
+        let style = doc.current_annotation_style();
+        doc.add_annotation(Annotation::Text(Text {
+            content: content.to_owned(),
+            origin: [0.0, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 2.5,
+            font: None,
+            align: TextAlign::Left,
+            style,
+        }));
+    }
+
+    #[test]
+    fn six_sheets_from_a_template_are_numbered_named_and_filled_from_the_project() {
+        let mut doc = Document::default();
+        doc.set_document_text("Project", "Harbour Library");
+        doc.set_document_text("ProjectNumber", "24-017");
+        doc.set_document_text("DrawnBy", "LV");
+        doc.set_document_text("CheckedBy", "JS");
+        let template = sheet(&mut doc, "A-100", true);
+        doc.set_layout_text(template, "Title", "Template drawing");
+        doc.add_revision(
+            template,
+            Revision {
+                mark: "A".to_owned(),
+                date: "2026-12-01".to_owned(),
+                description: "Issued".to_owned(),
+                by: "LV".to_owned(),
+            },
+        );
+        // The template's title block: the project's details, the sheet's title, number and revision.
+        for content in [
+            "%<DocumentText(\"Project\")>%",
+            "%<DocumentText(\"ProjectNumber\")>%",
+            "%<DocumentText(\"DrawnBy\")>%",
+            "%<DocumentText(\"CheckedBy\")>%",
+            "%<LayoutUserText(\"Title\")>%",
+            "%<LayoutUserText(\"Number\")>%",
+        ] {
+            cell(&mut doc, template, content);
+        }
+        doc.set_space(Some(template));
+        let at = Text {
+            content: String::new(),
+            origin: [0.0, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 2.5,
+            font: None,
+            align: TextAlign::Left,
+            style: doc.current_annotation_style(),
+        };
+        doc.add_annotation(Annotation::Table(Table {
+            at,
+            kind: TableKind::Revisions(template),
+            headings: Vec::new(),
+            title: None,
+            unnamed: None,
+            width: None,
+        }));
+
+        let made: Vec<u64> = (0..6)
+            .map(|_| doc.new_from_template(template, None).unwrap())
+            .collect();
+        let names = ["Plan 2", "Plan 3", "Plan 4", "Plan 5", "Plan 6", "Plan 7"];
+        let numbers = ["A-101", "A-102", "A-103", "A-104", "A-105", "A-106"];
+        for (index, id) in made.iter().enumerate() {
+            let layout = doc.layout(*id).unwrap();
+            assert_eq!(layout.name, names[index]);
+            assert_eq!(layout.number(), Some(numbers[index]));
+            assert!(!layout.is_template());
+            assert_eq!(
+                layout.user_text.get("Title").map(String::as_str),
+                Some(names[index])
+            );
+            assert!(!layout.user_text.contains_key("Revision"));
+            assert!(layout.revisions.is_empty());
+            // Its title block reads the project's details and its own sheet.
+            let shown: Vec<String> = doc
+                .state()
+                .objects
+                .iter()
+                .filter(|o| o.space == Some(*id))
+                .filter_map(|o| match &o.shape {
+                    Shape::Annotation(Annotation::Text(t)) => Some(resolve(
+                        &t.content,
+                        doc.state(),
+                        Some(*id),
+                        &FieldContext::default(),
+                    )),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                shown,
+                [
+                    "Harbour Library",
+                    "24-017",
+                    "LV",
+                    "JS",
+                    names[index],
+                    numbers[index],
+                ]
+            );
+            // Its revision table lists its own revisions, which are none.
+            let rows: Vec<Vec<String>> = doc
+                .state()
+                .objects
+                .iter()
+                .filter(|o| o.space == Some(*id))
+                .filter_map(|o| match &o.shape {
+                    Shape::Annotation(Annotation::Table(table)) => {
+                        assert_eq!(table.kind, TableKind::Revisions(*id));
+                        Some(table_rows(table, doc.state()))
+                    }
+                    _ => None,
+                })
+                .flatten()
+                .collect();
+            assert!(rows.is_empty(), "{rows:?}");
+        }
+        // The template keeps its own title, number, mark and revision row.
+        let source = doc.layout(template).unwrap();
+        assert!(source.is_template());
+        assert_eq!(source.number(), Some("A-100"));
+        assert_eq!(
+            source.user_text.get("Title").map(String::as_str),
+            Some("Template drawing")
+        );
+        assert_eq!(source.revisions.len(), 1);
+        let source_rows: Vec<Vec<String>> = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| o.space == Some(template))
+            .filter_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Table(table)) => Some(table_rows(table, doc.state())),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        assert_eq!(
+            source_rows,
+            [vec![
+                "A".to_owned(),
+                "2026-12-01".to_owned(),
+                "Issued".to_owned(),
+                "LV".to_owned(),
+            ]]
+        );
     }
 }
