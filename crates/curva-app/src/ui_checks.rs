@@ -365,8 +365,20 @@ fn pointer_button_with(
     }
 }
 
+/// Set when a check ends with a failure, so the process ends with an error and a run by hand or
+/// in CI is not taken for a pass.
+static ANY_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// Whether a check that ended this run had a failure.
+pub(crate) fn any_failed() -> bool {
+    ANY_FAILED.load(Ordering::Relaxed)
+}
+
 /// Ends the run with its summary line; the window is closed next.
 fn finish(run: &mut UiChecks) {
+    if run.failed > 0 {
+        ANY_FAILED.store(true, Ordering::Relaxed);
+    }
     run.record(&format!(
         "DONE {}: {} passed, {} failed",
         run.name, run.passed, run.failed

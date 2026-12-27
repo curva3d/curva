@@ -619,6 +619,11 @@ fn main() -> Result<(), String> {
     // Lines a format writes for the log, such as a DWG's type codes, go to `curva.log` too.
     curva_document::log_file::set_log(notices::append_to_log);
     let result = run();
+    // A window check that failed ends the run with an error, whatever the window did.
+    let result = match result {
+        Ok(()) if ui_checks::any_failed() => Err("a window check failed".to_owned()),
+        other => other,
+    };
     if let Err(error) = &result {
         // Without a console the error would be lost, so it is kept where a user can find it.
         if let Some(folder) = recovery::app_folder() {
