@@ -298,76 +298,75 @@ fn copying_a_layout_copies_what_is_on_it_and_deleting_removes_it() {
     assert_eq!(count(&doc, sheet), 0);
 }
 
-    #[test]
-    fn a_detail_with_no_height_is_left_out_and_the_others_still_count() {
-        let mut doc = Document::default();
-        let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
-        doc.set_space(Some(sheet));
-        let flat = doc.add(Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap());
-        let box_frame = doc.add(
-            Curve::polyline(
-                vec![
-                    [0.0, 10.0, 0.0],
-                    [400.0, 10.0, 0.0],
-                    [400.0, 80.0, 0.0],
-                    [0.0, 80.0, 0.0],
-                ],
-                true,
-            )
-            .unwrap(),
+#[test]
+fn a_detail_with_no_height_is_left_out_and_the_others_still_count() {
+    let mut doc = Document::default();
+    let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+    doc.set_space(Some(sheet));
+    let flat = doc.add(Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap());
+    let box_frame = doc.add(
+        Curve::polyline(
+            vec![
+                [0.0, 10.0, 0.0],
+                [400.0, 10.0, 0.0],
+                [400.0, 80.0, 0.0],
+                [0.0, 80.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap(),
+    );
+    for frame in [flat, box_frame] {
+        doc.add_detail(
+            sheet,
+            Detail {
+                frame,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 100.0,
+                scale: Some(0.02),
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
         );
-        for frame in [flat, box_frame] {
-            doc.add_detail(
-                sheet,
-                Detail {
-                    frame,
-                    projection: "Top".to_owned(),
-                    target: [0.0; 3],
-                    distance: 100.0,
-                    scale: Some(0.02),
-                    display: "Wireframe".to_owned(),
-                    locked: false,
-                    hidden_layers: Vec::new(),
-                    look: None,
-                },
-            );
-        }
-        assert_eq!(doc.details_left_out(sheet), 1);
-        assert_eq!(doc.details_on(sheet).len(), 2);
     }
+    assert_eq!(doc.details_left_out(sheet), 1);
+    assert_eq!(doc.details_on(sheet).len(), 2);
+}
 
-    #[test]
-    fn a_detail_is_flat_by_its_scale_once_it_looks_its_own_way() {
-        let detail = |projection: &str, scale: Option<f64>, look: Option<DetailLook>| Detail {
-            frame: 0,
-            projection: projection.to_owned(),
-            target: [0.0; 3],
-            distance: 1.0,
-            scale,
-            display: "Shaded".to_owned(),
-            locked: false,
-            hidden_layers: Vec::new(),
-            look,
-        };
-        let look = DetailLook::new([1.0, 1.0, -1.0], [0.0, 0.0, 1.0], Some(35.0));
-        assert!(detail("Top", None, None).is_flat());
-        assert!(detail("Perspective", Some(0.01), look).is_flat());
-        assert!(!detail("Top", None, look).is_flat());
-        assert!(!detail("Perspective", None, None).is_flat());
-        assert!(!detail("TwoPoint", None, None).is_flat());
+#[test]
+fn a_detail_is_flat_by_its_scale_once_it_looks_its_own_way() {
+    let detail = |projection: &str, scale: Option<f64>, look: Option<DetailLook>| Detail {
+        frame: 0,
+        projection: projection.to_owned(),
+        target: [0.0; 3],
+        distance: 1.0,
+        scale,
+        display: "Shaded".to_owned(),
+        locked: false,
+        hidden_layers: Vec::new(),
+        look,
+    };
+    let look = DetailLook::new([1.0, 1.0, -1.0], [0.0, 0.0, 1.0], Some(35.0));
+    assert!(detail("Top", None, None).is_flat());
+    assert!(detail("Perspective", Some(0.01), look).is_flat());
+    assert!(!detail("Top", None, look).is_flat());
+    assert!(!detail("Perspective", None, None).is_flat());
+    assert!(!detail("TwoPoint", None, None).is_flat());
+}
+
+#[test]
+fn a_way_of_looking_finds_its_flat_view_within_a_degree() {
+    // From the owner's files (#478): a Back elevation, a Left one, and one a hair off square.
+    assert_eq!(flat_view_looking([0.0, -1.0, 0.0]), Some("Back"));
+    assert_eq!(flat_view_looking([2.0, 0.0, 0.0]), Some("Left"));
+    assert_eq!(flat_view_looking([-0.0003, 1.0, 0.0]), Some("Front"));
+    assert_eq!(flat_view_looking([0.0, 0.0, 1.0]), Some("Bottom"));
+    assert_eq!(flat_view_looking([1.0, 1.0, -1.0]), None);
+    for (key, way, up) in FLAT_VIEWS {
+        assert_eq!(flat_view_axes(key), Some((way, up)));
+        assert_eq!(flat_view_looking(way), Some(key));
     }
-
-    #[test]
-    fn a_way_of_looking_finds_its_flat_view_within_a_degree() {
-        // From the owner's files (#478): a Back elevation, a Left one, and one a hair off square.
-        assert_eq!(flat_view_looking([0.0, -1.0, 0.0]), Some("Back"));
-        assert_eq!(flat_view_looking([2.0, 0.0, 0.0]), Some("Left"));
-        assert_eq!(flat_view_looking([-0.0003, 1.0, 0.0]), Some("Front"));
-        assert_eq!(flat_view_looking([0.0, 0.0, 1.0]), Some("Bottom"));
-        assert_eq!(flat_view_looking([1.0, 1.0, -1.0]), None);
-        for (key, way, up) in FLAT_VIEWS {
-            assert_eq!(flat_view_axes(key), Some((way, up)));
-            assert_eq!(flat_view_looking(way), Some(key));
-        }
-    }
-
+}
