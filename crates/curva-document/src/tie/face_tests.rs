@@ -450,3 +450,63 @@ fn marks_on_the_opposite_side_face_keep_their_ties_when_a_side_face_moves() {
         "{said:?}"
     );
 }
+
+#[test]
+fn a_mark_on_a_side_face_keeps_its_tie_when_the_top_is_raised() {
+    // The box is x 0 to 4, y 0 to 3, z 0 to 2, centroid (2, 1.5, 1). The mark is on the face x = 0
+    // at (0, 1.5, 1). The top is picked and raised 3 mm: the box is 4 by 3 by 5, its volume is 60,
+    // and its centroid is (2, 1.5, 2.5). The face x = 0 has two moved corners, so its centre moves
+    // to (0, 1.5, 2.5) (the mean of its corners), and the old centre-based pose cannot find it. Its
+    // plane x = 0 is unchanged and it is the only face with normal (-1, 0, 0) in that plane, so it
+    // keeps its tie by plane alone, and its pose is stored again with origin (2, 1.5, 2.5).
+    let mut doc = Document::default();
+    let (solid, slope) = tied_to_facing(&mut doc, 0, -1.0, [0.0, 1.5, 1.0]);
+    let top = face_facing(&body_of(&doc, solid), 2, 1.0);
+    doc.select_faces(&[(solid, top)]);
+    let _ = crate::log_file::take_said();
+    doc.move_picked_parts(&|p| [p[0], p[1], p[2] + 3.0])
+        .unwrap();
+    doc.refresh_history();
+    assert!((body_of(&doc, solid).volume().unwrap() - 60.0).abs() < 1e-6);
+    assert_on_facing(&doc, solid, slope, 0, -1.0, [0.0, 1.5, 1.0]);
+    let pose = doc.ties_of(slope)[0].unwrap().face.unwrap();
+    assert!(
+        curva_kernel::gap(pose.origin, [2.0, 1.5, 2.5]) < 1e-6,
+        "{pose:?}"
+    );
+    let said = crate::log_file::take_said();
+    assert!(
+        said.iter().all(|(key, _)| *key != MARK_TIE_LOST),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_side_face_whose_plane_changed_loses_its_mark_and_one_in_its_plane_keeps_it() {
+    // The box is x 0 to 4, y 0 to 3, z 0 to 2, centroid (2, 1.5, 1). The top is picked and moved
+    // 1 mm along x: its corners go to (1, 0, 2), (5, 0, 2), (5, 3, 2) and (1, 3, 2). The volume is
+    // still 4 x 3 x 2 = 24 (a slide keeps it), and the centroid is (2.5, 1.5, 1). The face x = 0 has
+    // corners (0, 0, 0), (0, 3, 0), (1, 3, 2) and (1, 0, 2): it lies in the plane x = z / 2, so its
+    // normal has changed and no face is in its old plane. Its mark at (0, 1.5, 1) is untied with
+    // the notice. The face y = 0 has corners (0, 0, 0), (4, 0, 0), (5, 0, 2) and (1, 0, 2): it
+    // still lies in the plane y = 0 and is the only face there with normal (0, -1, 0), so its mark
+    // at (2, 0, 1) keeps its tie, and its pose is stored again.
+    let mut doc = Document::default();
+    let (solid, left) = tied_to_facing(&mut doc, 0, -1.0, [0.0, 1.5, 1.0]);
+    let front_face = face_facing(&body_of(&doc, solid), 1, -1.0);
+    let front = mark_on(&mut doc, solid, front_face, [2.0, 0.0, 1.0]);
+    let top = face_facing(&body_of(&doc, solid), 2, 1.0);
+    doc.select_faces(&[(solid, top)]);
+    let _ = crate::log_file::take_said();
+    doc.move_picked_parts(&|p| [p[0] + 1.0, p[1], p[2]])
+        .unwrap();
+    doc.refresh_history();
+    assert!((body_of(&doc, solid).volume().unwrap() - 24.0).abs() < 1e-6);
+    assert!(doc.ties_of(left).iter().all(Option::is_none));
+    assert_on_facing(&doc, solid, front, 1, -1.0, [2.0, 0.0, 1.0]);
+    let said = crate::log_file::take_said();
+    assert!(
+        said.iter().any(|(key, _)| *key == MARK_TIE_LOST),
+        "{said:?}"
+    );
+}
