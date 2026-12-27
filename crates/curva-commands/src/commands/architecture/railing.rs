@@ -35,6 +35,13 @@ const RAIL_STOP_START: &str = "RailStopStart";
 const RAIL_STOP_END: &str = "RailStopEnd";
 const DELETE_INPUT: &str = "DeleteInput";
 const LOAD_BEARING: &str = "LoadBearing";
+/// Whether the railing has posts, a middle rail, and its top rail: the OPO inputs `with_posts`,
+/// `middle_rail` and `top_rail`.
+const POSTS: &str = "Posts";
+const MIDDLE_RAIL: &str = "MiddleRail";
+const TOP_RAIL: &str = "TopRail";
+/// The choices of the top rail, as OPO's `top_rail` names them.
+const TOP_RAILS: [&str; 3] = ["Auto", "Yes", "No"];
 
 /// The alignments VisualARQ offers for a railing on its path.
 const ALIGNMENTS: [&str; 3] = ["Centre", "Right", "Left"];
@@ -100,6 +107,9 @@ impl Recipe for Railing {
         OptionDef::distance(RAIL_STOP_END, 0.0, true),
         OptionDef::toggle(DELETE_INPUT, false),
         OptionDef::toggle(LOAD_BEARING, false),
+        OptionDef::toggle(POSTS, true),
+        OptionDef::toggle(MIDDLE_RAIL, false),
+        OptionDef::name(TOP_RAIL, "Auto"),
         OptionDef::mode(FROM_CURVES),
         OptionDef::undo(),
     ];
@@ -108,6 +118,7 @@ impl Recipe for Railing {
         match option {
             ALIGNMENT => Some(ALIGNMENTS.iter().map(|a| (*a).to_owned()).collect()),
             INFILL => Some(Infill::ALL.iter().map(|i| i.name().to_owned()).collect()),
+            TOP_RAIL => Some(TOP_RAILS.iter().map(|t| (*t).to_owned()).collect()),
             _ => None,
         }
     }
@@ -116,6 +127,9 @@ impl Recipe for Railing {
         let mut settings = SETTINGS.to_vec();
         settings.push(BALUSTER_SPACING);
         settings.push(LOAD_BEARING);
+        settings.push(POSTS);
+        settings.push(MIDDLE_RAIL);
+        settings.push(TOP_RAIL);
         if cx.mode == Some(FROM_CURVES) {
             settings.push(DELETE_INPUT);
             return vec![
@@ -216,6 +230,13 @@ fn railings_of(cx: &Context<'_>, paths: Vec<Vec<Point>>, used: Vec<u64>) -> Resu
     values.extend(settings.values(unit));
     // Load-bearing is kept as the wall keeps it: the value is on the railing, on or off.
     values.insert("load_bearing".into(), cx.toggle(LOAD_BEARING).into());
+    // The posts, the middle rail and the top rail are the object's own inputs, typed or left as they start.
+    values.insert("with_posts".into(), cx.toggle(POSTS).into());
+    values.insert("middle_rail".into(), cx.toggle(MIDDLE_RAIL).into());
+    values.insert(
+        "top_rail".into(),
+        cx.name(TOP_RAIL).to_ascii_lowercase().into(),
+    );
     // The railing lies on the path by half its post, to the side the alignment says, and
     // `Offset` moves it further.
     let side = match cx.name(ALIGNMENT).to_ascii_lowercase().as_str() {
@@ -366,6 +387,40 @@ mod tests {
             &["railing", "LoadBearing", "yes", "0,0", "3000,0", ""],
         );
         assert_eq!(railings(&doc)[0].values["load_bearing"], true);
+    }
+
+    #[test]
+    fn posts_middle_rail_and_top_rail_are_set_as_the_objects_inputs() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "railing",
+                "Posts",
+                "no",
+                "MiddleRail",
+                "yes",
+                "TopRail",
+                "no",
+                "0,0",
+                "3000,0",
+                "",
+            ],
+        );
+        let railing = &railings(&doc)[0];
+        assert_eq!(railing.values["with_posts"], false);
+        assert_eq!(railing.values["middle_rail"], true);
+        assert_eq!(railing.values["top_rail"], "no");
+    }
+
+    #[test]
+    fn posts_are_on_with_no_middle_rail_and_an_automatic_top_rail_as_they_start() {
+        let mut doc = Document::default();
+        run(&mut doc, &["railing", "0,0", "3000,0", ""]);
+        let railing = &railings(&doc)[0];
+        assert_eq!(railing.values["with_posts"], true);
+        assert_eq!(railing.values["middle_rail"], false);
+        assert_eq!(railing.values["top_rail"], "auto");
     }
 
     #[test]
