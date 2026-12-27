@@ -267,14 +267,17 @@ impl<R: Recipe> RecipeCommand<R> {
     /// What `step` asks; a remembered number shows its last value (or its starting one).
     fn prompt_of(doc: &Document, step: &StepDef) -> Message {
         match step.remembered {
-            Some((name, starting)) => Message::with(
-                step.prompt,
-                vec![
-                    kept_number(doc, &key(R::NAME, name), step.remembered_is_length)
-                        .unwrap_or(starting)
-                        .to_string(),
-                ],
-            ),
+            Some((name, starting)) => {
+                let value = kept_number(doc, &key(R::NAME, name), step.remembered_is_length)
+                    .unwrap_or(starting);
+                // A remembered length shows its unit after it, as an option's length does.
+                let unit = if step.remembered_is_length {
+                    Measure::length(doc.state().unit).suffix()
+                } else {
+                    ""
+                };
+                Message::with(step.prompt, vec![format!("{value}{unit}")])
+            }
             None => Message::new(step.prompt),
         }
     }
