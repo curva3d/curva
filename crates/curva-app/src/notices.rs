@@ -23,6 +23,16 @@ pub(crate) struct Startup {
     pub(crate) bevy_failure_said: bool,
 }
 
+impl Startup {
+    /// Nothing under way, with the model a crash left behind, if any.
+    pub(crate) fn after(left_behind: Option<std::path::PathBuf>) -> Self {
+        Self {
+            left_behind,
+            ..Self::default()
+        }
+    }
+}
+
 /// What clicking one of the command bar's own lines does.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum NoticeAction {
