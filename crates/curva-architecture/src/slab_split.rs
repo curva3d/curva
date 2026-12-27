@@ -150,4 +150,24 @@ mod tests {
         let cutter = Cutter::Line([9000.0, 0.0, 0.0], [9000.0, 4000.0, 0.0]);
         assert!(split(&slab(), &[], &cutter).is_none());
     }
+
+    #[test]
+    fn a_closed_curve_inside_a_slab_makes_its_inside_and_an_outside_with_a_hole() {
+        let square = vec![
+            [1000.0, 1000.0, 0.0],
+            [2000.0, 1000.0, 0.0],
+            [2000.0, 2000.0, 0.0],
+            [1000.0, 2000.0, 0.0],
+        ];
+        let pieces = split(&slab(), &[], &Cutter::Ring(square)).expect("two pieces");
+        assert_eq!(pieces.len(), 2);
+        assert!(
+            pieces.iter().any(|p| p.holes.len() == 1),
+            "the outside keeps the square as a hole"
+        );
+        assert!(
+            pieces.iter().any(|p| p.holes.is_empty()),
+            "the inside is the square itself"
+        );
+    }
 }
