@@ -19,7 +19,7 @@ mod text;
 
 pub use angle::*;
 pub use arc_length::*;
-pub use chain::{join_chain, split_chain};
+pub use chain::{NOT_DIMENSIONS, join_chain, split_chain};
 pub use hatch::*;
 pub use leader::*;
 pub use linear::*;

@@ -4,6 +4,7 @@
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step};
 use curva_document::Document;
+use curva_document::annotation::NOT_DIMENSIONS;
 
 /// The running command: the dimension picked, if any.
 #[derive(Default)]
@@ -35,6 +36,14 @@ impl Command for DimSplit {
             ),
             (Some(id), Some(Answer::Point(at))) => match doc.split_dimension(id, at) {
                 Ok(_) => Step::Done(Some(Message::new("done.dim_split"))),
+                Err(reason) if reason == NOT_DIMENSIONS => {
+                    // The object picked is not a dimension: pick again instead of asking the point.
+                    self.dimension = None;
+                    ask(
+                        Request::new("prompt.dim_split.pick", Kind::Objects),
+                        Some(reason),
+                    )
+                }
                 Err(reason) => ask(
                     Request::new("prompt.dim_split.point", Kind::Point),
                     Some(reason),
