@@ -110,6 +110,9 @@ pub struct Made {
     pub edits: Vec<Edit>,
     /// A change of view to ask the interface for when done, as Plan asks.
     pub view: Option<crate::ViewRequest>,
+    /// Saved views to keep, made with the objects: they are saved after the objects are added, so a
+    /// view may name one of them by its place in `add`. Kept in the file, as the views are.
+    pub views: Vec<curva_document::SavedView>,
 }
 
 impl Made {
@@ -162,6 +165,13 @@ pub enum Edit {
     Purge(curva_document::PurgeWhat),
     /// Sets a wall's path, as WallSetPath does; the wall rebuilds from it.
     WallPath(u64, Vec<curva_kernel::Point>),
+    /// Writes onto objects just made the id of another object just made: each entry is the
+    /// object's place in `add`, the key, and the place of the object whose id is written. A
+    /// space's link to the outline it makes with it.
+    UserTextLink(Vec<(usize, String, usize)>),
+    /// Writes user text onto objects just made: each entry is the object's place in `add`, and
+    /// the pairs of key and value to write. A space's name, area and links to its room.
+    UserText(Vec<(usize, Vec<(String, String)>)>),
     /// Puts the objects just made on the layer at this path, made if there is none (for
     /// VisualARQ's Sections layer).
     LayerNew(String),
@@ -341,6 +351,11 @@ impl Context<'_> {
             return 0.0;
         };
         let default = match option.kind {
+            OptionKind::Distance {
+                default,
+                millimetres: true,
+                ..
+            } => default / self.doc.state().unit.millimetres(),
             OptionKind::Number(default)
             | OptionKind::Distance { default, .. }
             | OptionKind::SignedDistance { default }
@@ -359,8 +374,17 @@ impl Context<'_> {
                 .find(|(value, _)| value.eq_ignore_ascii_case(&by))
                 .map_or(default, |(_, start)| *start)
         });
+        let in_mm = matches!(
+            option.kind,
+            OptionKind::Distance {
+                millimetres: true,
+                ..
+            }
+        );
+        let unit = self.doc.state().unit.millimetres();
         self.doc
             .remembered(&self.memory_key(option))
+            .map(|kept| if in_mm { kept / unit } else { kept })
             .unwrap_or(starting)
     }
 

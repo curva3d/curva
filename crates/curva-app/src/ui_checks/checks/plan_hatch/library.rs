@@ -48,6 +48,7 @@ fn synthetic_drawing(denominator: f64) -> Result<(LayoutDrawing, u64), String> {
     doc.add_detail(
         sheet,
         Detail {
+            crop: None,
             frame,
             projection: "Top".to_owned(),
             target: [SAMPLE_TARGET_X, 500.0, 0.0],

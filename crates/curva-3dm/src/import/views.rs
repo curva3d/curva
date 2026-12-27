@@ -53,6 +53,8 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
         Some([forward, right, cross3(right, forward)])
     };
     Some(SavedView {
+        id: 0,
+        crop: None,
         name: v.name.clone(),
         kind: kind.to_owned(),
         target,
@@ -161,6 +163,7 @@ pub(super) fn detail_in(
     Ok((
         frame,
         curva_document::layouts::Detail {
+            crop: None,
             frame: 0,
             projection: projection.to_owned(),
             target,

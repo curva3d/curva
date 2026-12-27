@@ -26,6 +26,16 @@ pub struct State {
     /// it ([`crate::numbered_group_name`]). Files leave out an empty list.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub group_names: std::collections::BTreeMap<u64, String>,
+    /// The saved view each detail mark belongs to, by the mark's group. A name is not the link, so renaming a view
+    /// keeps it. Files leave out an empty list.
+    /// A group can have more than one view (an interior elevation mark has four). Files saved with one
+    /// view per group still load.
+    #[serde(
+        default,
+        skip_serializing_if = "std::collections::BTreeMap::is_empty",
+        deserialize_with = "views_from_one_or_many"
+    )]
+    pub group_views: std::collections::BTreeMap<u64, Vec<u64>>,
     /// The block definitions.
     pub blocks: Vec<crate::blocks::BlockDefinition>,
     /// The id the next block definition receives.
@@ -75,6 +85,9 @@ pub struct State {
     /// The levels (spec `levels.md`); files leave this out until there is one.
     #[serde(default, skip_serializing_if = "levels::Levels::is_unused")]
     pub levels: levels::Levels,
+    /// The section lines' records (spec `section-line.md`); files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub section_lines: Vec<crate::section_line::SectionLine>,
 }
 
 impl State {
@@ -317,6 +330,7 @@ impl State {
             unit,
             next_group,
             group_names,
+            group_views,
             blocks,
             next_block,
             block_edit,
@@ -333,6 +347,7 @@ impl State {
             linetypes,
             opo_types,
             levels,
+            section_lines,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -346,6 +361,7 @@ impl State {
             && *unit == other.unit
             && *next_group == other.next_group
             && *group_names == other.group_names
+            && *group_views == other.group_views
             && *blocks == other.blocks
             && *next_block == other.next_block
             && *block_edit == other.block_edit
@@ -354,6 +370,7 @@ impl State {
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
             && *clipping_planes == other.clipping_planes
+            && *section_lines == other.section_lines
             && *annotation_styles == other.annotation_styles
             && *current_annotation_style == other.current_annotation_style
             && *hatch_patterns == other.hatch_patterns
@@ -428,6 +445,7 @@ impl Default for State {
             unit: Unit::Millimetres,
             next_group: 0,
             group_names: std::collections::BTreeMap::new(),
+            group_views: std::collections::BTreeMap::new(),
             blocks: Vec::new(),
             next_block: 0,
             block_edit: None,
@@ -444,7 +462,57 @@ impl Default for State {
             linetypes: Vec::new(),
             opo_types: Vec::new(),
             levels: levels::Levels::default(),
+            section_lines: Vec::new(),
         }
+    }
+}
+
+/// Reads each group's views whether the file gives one view id or a list of them.
+fn views_from_one_or_many<'de, D>(
+    deserializer: D,
+) -> Result<std::collections::BTreeMap<u64, Vec<u64>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany {
+        One(u64),
+        Many(Vec<u64>),
+    }
+    let map: std::collections::BTreeMap<u64, OneOrMany> =
+        std::collections::BTreeMap::deserialize(deserializer)?;
+    Ok(map
+        .into_iter()
+        .map(|(group, views)| {
+            let views = match views {
+                OneOrMany::One(view) => vec![view],
+                OneOrMany::Many(views) => views,
+            };
+            (group, views)
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod group_view_format_tests {
+    use super::views_from_one_or_many;
+    use std::collections::BTreeMap;
+
+    #[derive(serde::Deserialize)]
+    struct Holder {
+        #[serde(deserialize_with = "views_from_one_or_many")]
+        group_views: BTreeMap<u64, Vec<u64>>,
+    }
+
+    /// A file saved with one view per group still loads: each group has that one view. A file with a
+    /// list loads as the list.
+    #[test]
+    fn one_view_per_group_and_lists_both_load() {
+        let old: Holder = serde_json::from_str(r#"{"group_views":{"3":7}}"#).unwrap();
+        assert_eq!(old.group_views.get(&3), Some(&vec![7]));
+        let new: Holder = serde_json::from_str(r#"{"group_views":{"3":[7,8]}}"#).unwrap();
+        assert_eq!(new.group_views.get(&3), Some(&vec![7, 8]));
     }
 }
 

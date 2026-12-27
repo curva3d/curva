@@ -274,6 +274,26 @@ impl Curva {
                 precise,
             } => self.select_in_boundary(&points, boundary, window, precise),
             ViewRequest::SaveView(name) => self.save_view_as(name),
+            ViewRequest::SaveCropped(name, low, high) => {
+                self.save_view_as(name.clone());
+                self.doc.set_view_crop(
+                    &name,
+                    Some(curva_document::ViewCrop {
+                        min: low,
+                        max: high,
+                    }),
+                );
+                // The mark finds its view by the view's id, so renaming the view keeps the link.
+                let id = self.doc.saved_view(&name).map(|v| v.id);
+                if let (Some(id), Some(group)) = (id, self.doc.state().group_named(&name)) {
+                    self.doc.set_group_view(group, id);
+                }
+                // Said here, as the view is not an undo step: one undo takes the mark and leaves this view.
+                let said = self
+                    .text
+                    .render(&Message::with("done.callout_view", vec![name.clone()]));
+                self.processor.note(said);
+            }
             ViewRequest::SaveCPlane(name) => self.save_cplane_as(name),
             ViewRequest::RestoreView(name) => self.restore_view(&name),
             ViewRequest::ZoomExtents => self.frame_model(false),
@@ -437,6 +457,17 @@ impl Curva {
         let aimed = self.aim_pointer(ui, hovered);
         let cursor = aimed.map(|(at, _)| at);
         self.paint_pointer_tags(ui, hovered, cursor);
+        // A command working in a viewport gets its right and up directions (not saved, not undo).
+        let frame = if self.processor.is_running() {
+            let pane = &self.panes[self.active];
+            pane.camera
+                .saved(String::new(), pane.view)
+                .axes
+                .map(|a| [a[1], a[2]])
+        } else {
+            None
+        };
+        self.doc.set_view_frame(frame);
         let mut previewed = self.processor.preview(&self.doc, cursor, &self.typed);
         previewed.extend(self.gumball_preview());
         // A wall corner being dragged shows the walls as they would be (spec §4, live preview).

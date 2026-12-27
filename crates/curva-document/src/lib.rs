@@ -10,8 +10,9 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
     ids.iter().copied().collect()
 }
 
-#[cfg(test)]
 mod bulk_tests;
+#[cfg(test)]
+pub mod callout;
 
 mod edges;
 pub use edges::{EdgePick, FacePick};
@@ -53,6 +54,8 @@ pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
 pub mod levels;
+pub mod measure;
+pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
@@ -62,9 +65,11 @@ pub mod primitive_sizes;
 mod purge;
 pub mod templates;
 pub use purge::{PurgeWhat, Purged};
+pub mod interior;
 pub mod progress;
 mod repairs;
 pub mod section;
+pub mod section_line;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
@@ -74,13 +79,16 @@ pub mod units;
 pub use shape::Shape;
 mod file_error;
 mod save_problem;
+pub mod spaces;
+pub mod template;
 mod unsaved;
 mod views;
-pub use views::{SavedCPlane, SavedView, views_for_viewports};
+pub mod view_crop;
+pub use views::{SavedCPlane, SavedView, ViewCrop, views_for_viewports};
 
 pub use history::{
-    ExtrudeOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe, RevolveOptions,
-    SweepOptions,
+    ExtrudeOptions, HatchOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe,
+    RevolveOptions, SweepOptions,
 };
 pub use network::network_families;
 pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
@@ -89,8 +97,12 @@ mod copying;
 mod groups;
 mod linetype;
 mod object;
+mod outline_join;
+pub mod room_spaces;
+pub mod rooms;
 mod snapshot;
 mod state;
+pub mod wall_faces;
 pub use groups::numbered_group_name;
 pub use layers::*;
 pub use linetype::*;
@@ -149,6 +161,11 @@ pub struct Document {
     saved: Option<Box<unsaved::Saved>>,
     /// The sheets chosen in the Layouts panel, for a command that works on several of them. Not saved.
     chosen_sheets: Vec<u64>,
+    /// The right and up directions of the viewport the command is working in, for callouts and the like. Not saved,
+    /// not undo, and not a change to the model.
+    view_frame: Option<[Point; 2]>,
+    /// The id the last saved view received, so no id is used twice this session. Not saved.
+    next_view_id: u64,
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
     path: Option<PathBuf>,
@@ -179,6 +196,10 @@ pub struct Document {
     remembered_text: std::collections::BTreeMap<String, String>,
     /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
     last_changed: Vec<u64>,
+    /// For each room space: the walls on its level as they were when its outline was last found,
+    /// so that the outline is found again only when they change. Not saved, so the first refresh
+    /// after opening finds every room again.
+    room_signatures: std::collections::BTreeMap<u64, u64>,
     /// The selection before it was last replaced, for `SelPrev`. Not saved.
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
@@ -517,6 +538,7 @@ impl Document {
     /// Removes objects by id.
     pub fn remove(&mut self, ids: &[u64]) {
         let ids = id_set(ids);
+        self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
         self.state
             .objects
             .retain(|object| !ids.contains(&object.id));
@@ -606,10 +628,12 @@ impl Document {
             .filter(|o| earlier.get(&o.id) != Some(&&o.shape))
             .map(|o| o.id)
             .collect();
+        let groups = callout::changed_groups(&before, &self.state);
         let step = self.step(before, self.selection.clone());
         self.undo.push(step);
         self.redo.clear();
         self.trim_undo();
+        self.sync_mark_crops_in(&groups);
     }
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
@@ -632,10 +656,12 @@ impl Document {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
+        let groups = callout::changed_groups(&now, &self.state);
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.redo.push(step);
         self.drop_missing_selection();
+        self.sync_mark_crops_in(&groups);
         true
     }
 
@@ -648,11 +674,13 @@ impl Document {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
+        let groups = callout::changed_groups(&now, &self.state);
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();
+        self.sync_mark_crops_in(&groups);
         true
     }
 
@@ -732,6 +760,7 @@ impl Document {
         let contents: FileContents = serde_json::from_value(file).map_err(|e| failed(&e))?;
         let mut doc = Self {
             chosen_sheets: Vec::new(),
+            view_frame: None,
             state: contents.state,
             views: contents.views,
             cplanes: contents.cplanes,
@@ -742,6 +771,8 @@ impl Document {
         };
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
+        // Views saved before ids were kept get theirs now, so details can refer to them.
+        doc.give_missing_view_ids();
         doc.refresh_opo();
         // A result whose inputs changed after its last remake (or was saved out of date) is remade here.
         doc.refresh_live();

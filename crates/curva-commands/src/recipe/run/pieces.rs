@@ -60,3 +60,25 @@ pub(super) fn add_derived(
     })
     .collect()
 }
+
+/// Puts runs of `added` in new groups, these many in each.
+pub(super) fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
+    let mut rest = added;
+    for &count in counts {
+        let (group, after) = rest.split_at(count.min(rest.len()));
+        // Rhino leaves one object on its own out of any group.
+        if group.len() > 1 {
+            doc.group(group);
+        }
+        rest = after;
+    }
+}
+
+/// The layer of each derived piece's output: its own, or that of its source.
+pub(super) fn layers_of(doc: &Document, made: &Made) -> Vec<Option<u64>> {
+    let output_layer = made.output_layer;
+    made.derived
+        .iter()
+        .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
+        .collect()
+}

@@ -297,3 +297,42 @@ fn copying_a_layout_copies_what_is_on_it_and_deleting_removes_it() {
     assert_eq!(doc.layouts().len(), 1);
     assert_eq!(count(&doc, sheet), 0);
 }
+
+#[test]
+fn a_detail_with_no_height_is_left_out_and_the_others_still_count() {
+    let mut doc = Document::default();
+    let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+    doc.set_space(Some(sheet));
+    let flat = doc.add(Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap());
+    let box_frame = doc.add(
+        Curve::polyline(
+            vec![
+                [0.0, 10.0, 0.0],
+                [400.0, 10.0, 0.0],
+                [400.0, 80.0, 0.0],
+                [0.0, 80.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap(),
+    );
+    for frame in [flat, box_frame] {
+        doc.add_detail(
+            sheet,
+            Detail {
+                crop: None,
+                frame,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 100.0,
+                scale: Some(0.02),
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+            },
+        );
+    }
+    assert_eq!(doc.details_left_out(sheet), 1);
+    assert_eq!(doc.details_on(sheet).len(), 2);
+}

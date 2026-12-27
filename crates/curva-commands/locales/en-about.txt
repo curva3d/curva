@@ -366,6 +366,7 @@ about.Print = Open the Print panel
 about.ExportPDF = Save sheets or views as a PDF
 about.Make2D = Flat drawings of the model, as views see it
 about.TitleBlock = A border and title block on the open sheet
+about.Callout = A dashed box on this view, with a new view cropped to it
 about.ScaleBar = A scale bar that follows its detail's scale
 about.SheetIndex = A table of every sheet that keeps itself current
 about.DuplicateLayout = A copy of the sheet's title block and notes, without views
@@ -421,6 +422,7 @@ about.WallFromCurves = A wall along each line you pick
 about.WallSetPath = Make a wall follow another line
 about.Door = A door in a wall, placed where you click
 about.Slab = A floor from its outline
+about.Space = A room or space: a label with its name, area and perimeter
 about.Window = A window in a wall, placed where you click
 about.Levels = Open the Levels panel
 

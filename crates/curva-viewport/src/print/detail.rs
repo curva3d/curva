@@ -130,8 +130,13 @@ fn cut_model<'a>(
         };
         // On a plan, the copy's curves that its plan also lists print once, from the plan (#987).
         let (lines, solids) = if on_plan {
+            // A plan that gives lines or cut outlines for an object stands for its 3D edges.
             let lines = plan::placed(state, object)
-                .map(|plan| plan.lines)
+                .map(|plan| {
+                    let mut lines = plan.lines;
+                    lines.extend(plan.cut_outlines);
+                    lines
+                })
                 .unwrap_or_default();
             (lines, plan::solid_plan(state, object))
         } else {
@@ -147,12 +152,16 @@ fn cut_model<'a>(
                         ),
                         None => (false, true),
                     };
+                    // On a plan, an object whose plan gives lines (a door's leaf and swing, a
+                    // window's lines) prints those, never its 3D edges. Its solid still hides.
+                    let drawn = drawn && lines.is_empty();
                     if !left_out {
                         bodies.extend(
                             cut_body(&body, cuts).map(|kept| (kept, (object, layer), drawn)),
                         );
                     }
                 }
+                // On a plan, an object's plan lines stand for its curves (see `drawn` above).
                 Shape::Curve(curve) if lines.contains(&curve) => {}
                 Shape::Curve(curve) => curves.extend(
                     clipped_curve(&curve, cuts, None)
@@ -617,7 +626,13 @@ pub fn plan_page(
     let shown: Vec<(&Object, Option<&Layer>)> = state
         .objects
         .iter()
-        .filter(|o| o.space.is_none())
+        .filter(|o| {
+            o.space.is_none()
+                && !state
+                    .clipping_planes
+                    .iter()
+                    .any(|plane| plane.frame == o.id)
+        })
         .filter_map(|entry| {
             let object: &Object = entry;
             prints(state, object, hidden_layers).map(|layer| (object, layer))
@@ -675,7 +690,13 @@ fn plan_marks(
     let shown: Vec<_> = state
         .objects
         .iter()
-        .filter(|o| o.space.is_none())
+        .filter(|o| {
+            o.space.is_none()
+                && !state
+                    .clipping_planes
+                    .iter()
+                    .any(|plane| plane.frame == o.id)
+        })
         .filter_map(|entry| {
             let object: &Object = entry;
             prints(state, object, &detail.hidden_layers).map(|layer| (object, layer))
@@ -767,6 +788,7 @@ mod tests {
         doc.add_detail(
             sheet,
             Detail {
+                crop: None,
                 frame,
                 projection: projection.to_owned(),
                 target: [0.0; 3],
@@ -790,11 +812,11 @@ mod tests {
 
     /// The objects the printed lines come from.
     fn line_sources(marks: &[Mark]) -> Vec<u64> {
-        marks
+        curva_document::drawing::with_strokes(marks)
             .iter()
             .filter_map(|mark| match mark {
                 Mark::Line { source, .. } => *source,
-                Mark::Fill { .. } => None,
+                Mark::Fill { .. } | Mark::Hatch { .. } => None,
                 Mark::Text { .. } => None,
             })
             .collect()

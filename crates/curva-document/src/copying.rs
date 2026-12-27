@@ -5,17 +5,30 @@ use super::*;
 impl Document {
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.mapped(change))
+        self.copy_with(
+            ids,
+            |shape| shape.mapped(change),
+            |point| change.point(point),
+        )
     }
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.translated(by))
+        self.copy_with(
+            ids,
+            |shape| shape.translated(by),
+            |point| [point[0] + by[0], point[1] + by[1], point[2] + by[2]],
+        )
     }
 
     /// Adds copies of objects, changed by `change`, and gives loft copies their memory (#loft
     /// memory). Returns the new ids.
-    fn copy_with(&mut self, ids: &[u64], change: impl Fn(&Shape) -> Shape) -> Vec<u64> {
+    fn copy_with(
+        &mut self,
+        ids: &[u64],
+        change: impl Fn(&Shape) -> Shape,
+        move_point: impl Fn(Point) -> Point,
+    ) -> Vec<u64> {
         let ids = id_set(ids);
         let copies: Vec<(u64, Shape, u64)> = self
             .state
@@ -31,6 +44,9 @@ impl Document {
             .collect();
         self.copy_memory(&originals, &new, &change);
         self.copy_details(&originals, &new);
+        self.remap_spaces(&originals, &new, &change, &move_point);
+        let made: Vec<(u64, u64)> = originals.iter().copied().zip(new.iter().copied()).collect();
+        self.copy_section_lines(&made);
         new
     }
 

@@ -86,6 +86,12 @@ pub struct Detail {
     /// file (#873). Files saved before this was kept have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<DetailLook>,
+    /// The crop of the view it was made from, in millimetres in its view plane: the part of the model
+    /// the detail shows. Copied when the detail is made from a view; a linked detail calls
+    /// [`Detail::take_view`] again when its view changes (the links are on the layouts branches). `None`
+    /// shows the whole frame, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<crate::views::ViewCrop>,
 }
 
 /// The way a detail looks, when not its standard view's. It is flat when the detail has a scale.
@@ -97,6 +103,19 @@ pub struct DetailLook {
     pub up: Point,
     /// A perspective's lens length in millimetres, as Rhino gives it; `None` for the standard lens.
     pub lens: Option<f64>,
+}
+
+impl Detail {
+    /// Takes a saved view's camera and crop into the detail: its target and distance, its look from its
+    /// axes and lens, and its crop. The detail keeps its own frame, scale, display and layers.
+    pub fn take_view(&mut self, view: &crate::SavedView) {
+        self.target = view.target;
+        self.distance = view.distance;
+        self.look = view
+            .axes
+            .and_then(|[direction, _, up]| DetailLook::new(direction, up, view.lens));
+        self.crop = view.crop;
+    }
 }
 
 impl DetailLook {
@@ -502,19 +521,40 @@ impl Document {
         layout
             .details
             .iter()
-            .filter_map(|detail| {
-                let frame = self.state.object(detail.frame)?;
-                let points = frame.curve()?.sample().ok()?;
-                let first = *points.first()?;
-                let (low, high) = points.iter().fold((first, first), |(lo, hi), p| {
-                    (
-                        std::array::from_fn(|k| lo[k].min(p[k])),
-                        std::array::from_fn(|k| hi[k].max(p[k])),
-                    )
-                });
-                Some((detail.clone(), [[low[0], low[1]], [high[0], high[1]]]))
-            })
+            .filter_map(|detail| Some((detail.clone(), self.frame_extent(detail.frame)?)))
             .collect()
+    }
+
+    /// The details of `layout` that cannot be drawn: their frame is gone, or has no width or no height.
+    /// They are left out of the print, and the rest of the sheet prints.
+    #[must_use]
+    pub fn details_left_out(&self, layout: u64) -> usize {
+        let Some(layout) = self.layout(layout) else {
+            return 0;
+        };
+        layout
+            .details
+            .iter()
+            .filter(|detail| match self.frame_extent(detail.frame) {
+                None => true,
+                Some([[x0, y0], [x1, y1]]) => x1 <= x0 || y1 <= y0,
+            })
+            .count()
+    }
+
+    /// The low and high corners of a frame object's outline, or `None` when the object is gone or has
+    /// no outline.
+    fn frame_extent(&self, frame: u64) -> Option<[[f64; 2]; 2]> {
+        let frame = self.state.object(frame)?;
+        let points = frame.curve()?.sample().ok()?;
+        let first = *points.first()?;
+        let (low, high) = points.iter().fold((first, first), |(lo, hi), p| {
+            (
+                std::array::from_fn(|k| lo[k].min(p[k])),
+                std::array::from_fn(|k| hi[k].max(p[k])),
+            )
+        });
+        Some([[low[0], low[1]], [high[0], high[1]]])
     }
 
     /// The detail framed by object `frame`, and the layout it is on.
@@ -630,6 +670,7 @@ mod flat_view_tests {
     #[test]
     fn a_detail_is_flat_by_its_scale_once_it_looks_its_own_way() {
         let detail = |projection: &str, scale: Option<f64>, look: Option<DetailLook>| Detail {
+            crop: None,
             frame: 0,
             projection: projection.to_owned(),
             target: [0.0; 3],
@@ -660,5 +701,36 @@ mod flat_view_tests {
             assert_eq!(flat_view_axes(key), Some((way, up)));
             assert_eq!(flat_view_looking(way), Some(key));
         }
+    }
+}
+
+#[cfg(test)]
+mod crop_file_tests {
+    use super::*;
+
+    #[test]
+    fn a_detail_saved_before_crops_opens_with_none_and_writes_none_back() {
+        let old = r#"{"frame":1,"projection":"Top","target":[0.0,0.0,0.0],"distance":0.0,"scale":0.02,"display":"Shaded","locked":false}"#;
+        let detail: Detail = serde_json::from_str(old).unwrap();
+        assert_eq!(detail.crop, None);
+        let text = serde_json::to_string(&detail).unwrap();
+        assert!(
+            !text.contains("crop"),
+            "a detail with no crop writes none: {text}"
+        );
+    }
+
+    #[test]
+    fn a_detail_with_a_crop_keeps_it_through_a_file() {
+        let mut detail: Detail = serde_json::from_str(
+            r#"{"frame":1,"projection":"Top","target":[0.0,0.0,0.0],"distance":0.0,"scale":0.02,"display":"Shaded","locked":false}"#,
+        )
+        .unwrap();
+        detail.crop = Some(crate::views::ViewCrop {
+            min: [-2000.0, -1350.0],
+            max: [2000.0, 1350.0],
+        });
+        let back: Detail = serde_json::from_str(&serde_json::to_string(&detail).unwrap()).unwrap();
+        assert_eq!(back.crop, detail.crop);
     }
 }

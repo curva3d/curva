@@ -5,9 +5,23 @@ use crate::Document;
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
 
+/// A rectangle in a view's own plane, in millimetres: `min` is its lower left and `max` its upper right, as
+/// across and up.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ViewCrop {
+    /// The lower left corner, across and up.
+    pub min: [f64; 2],
+    /// The upper right corner, across and up.
+    pub max: [f64; 2],
+}
+
 /// A viewport's camera, saved under a name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedView {
+    /// Identifies it for as long as the document lasts, so a detail can refer to it. Files saved
+    /// before ids were kept have none (0) and are given one on opening.
+    #[serde(default)]
+    pub id: u64,
     /// What the user called it.
     pub name: String,
     /// The standard view it was looking from, such as `Top`, which decides its plane.
@@ -45,6 +59,10 @@ pub struct SavedView {
     /// Whether the view is locked: orbiting, panning and zooming leave it as it is (spec §1.1).
     #[serde(default)]
     pub locked: bool,
+    /// The part of the view shown, in its own plane, in millimetres; `None` shows the whole view, as before
+    /// crops were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<ViewCrop>,
 }
 
 impl Document {
@@ -62,8 +80,44 @@ impl Document {
             .find(|view| view.name.eq_ignore_ascii_case(name))
     }
 
-    /// Saves a view, replacing one with the same name.
-    pub fn save_view(&mut self, view: SavedView) {
+    /// A view id no saved view has had this session, so a detail link never comes to point at another view.
+    fn new_view_id(&mut self) -> u64 {
+        let highest = self.views.iter().map(|v| v.id).max().unwrap_or(0);
+        self.next_view_id = self.next_view_id.max(highest) + 1;
+        self.next_view_id
+    }
+
+    /// Gives every saved view an id, as files saved before ids were kept have none.
+    pub fn give_missing_view_ids(&mut self) {
+        for index in 0..self.views.len() {
+            if self.views[index].id == 0 {
+                let id = self.new_view_id();
+                self.views[index].id = id;
+            }
+        }
+    }
+
+    /// The saved view with this id.
+    #[must_use]
+    pub fn view_by_id(&self, id: u64) -> Option<&SavedView> {
+        self.views.iter().find(|v| v.id == id)
+    }
+
+    /// Saves a view, replacing one with the same name. A view that is replaced keeps its id, so the details that
+    /// refer to it still find it.
+    pub fn save_view(&mut self, mut view: SavedView) {
+        // A view saved again under a name keeps the id it had, whatever id the new one carries, so the
+        // details that refer to it still find it. Any other view keeps its id only if no view holds it.
+        let held_id = self
+            .views
+            .iter()
+            .find(|held| held.name.eq_ignore_ascii_case(&view.name))
+            .map(|held| held.id);
+        view.id = match held_id {
+            Some(id) => id,
+            None if view.id != 0 && !self.views.iter().any(|held| held.id == view.id) => view.id,
+            None => self.new_view_id(),
+        };
         match self
             .views
             .iter_mut()
@@ -71,6 +125,32 @@ impl Document {
         {
             Some(held) => *held = view,
             None => self.views.push(view),
+        }
+    }
+
+    /// Sets or clears the crop of the saved view with this id. Returns false if there is no such view.
+    pub fn set_view_crop_by_id(&mut self, id: u64, crop: Option<ViewCrop>) -> bool {
+        match self.views.iter_mut().find(|held| held.id == id) {
+            Some(held) => {
+                held.crop = crop;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Sets or clears the crop of a saved view, ignoring case in its name. Returns false if there is no such view.
+    pub fn set_view_crop(&mut self, name: &str, crop: Option<ViewCrop>) -> bool {
+        match self
+            .views
+            .iter_mut()
+            .find(|held| held.name.eq_ignore_ascii_case(name))
+        {
+            Some(held) => {
+                held.crop = crop;
+                true
+            }
+            None => false,
         }
     }
 
@@ -189,6 +269,8 @@ mod tests {
 
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
+            id: 0,
+            crop: None,
             name: name.to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -296,6 +378,8 @@ mod opened_tests {
 
     fn view(name: &str, kind: &str) -> SavedView {
         SavedView {
+            id: 0,
+            crop: None,
             name: name.to_owned(),
             kind: kind.to_owned(),
             target: [0.0; 3],
@@ -332,5 +416,123 @@ mod opened_tests {
                 None
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod crop_set_tests {
+    use super::{SavedView, ViewCrop};
+    use crate::Document;
+
+    fn view(name: &str) -> SavedView {
+        SavedView {
+            id: 0,
+            crop: None,
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+        }
+    }
+
+    #[test]
+    fn a_crop_is_set_on_the_named_view_and_cleared_again() {
+        let mut doc = Document::default();
+        doc.save_view(view("Detail 1"));
+        let crop = ViewCrop {
+            min: [0.0, 0.0],
+            max: [500.0, 300.0],
+        };
+        assert!(doc.set_view_crop("detail 1", Some(crop.clone())));
+        assert_eq!(
+            doc.saved_view("Detail 1").and_then(|v| v.crop.clone()),
+            Some(crop)
+        );
+        assert!(doc.set_view_crop("Detail 1", None));
+        assert_eq!(
+            doc.saved_view("Detail 1").and_then(|v| v.crop.clone()),
+            None
+        );
+        assert!(!doc.set_view_crop("Missing", None));
+    }
+}
+
+impl Document {
+    /// Records the right and up directions of the viewport a command works in (`None` for none). Not saved, not an
+    /// undo step, and not a change to the model.
+    pub fn set_view_frame(&mut self, frame: Option<[curva_kernel::Point; 2]>) {
+        self.view_frame = frame;
+    }
+
+    /// The right and up directions of the viewport a command works in, if one is shown.
+    #[must_use]
+    pub fn view_frame(&self) -> Option<[curva_kernel::Point; 2]> {
+        self.view_frame
+    }
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use crate::Document;
+
+    #[test]
+    fn the_view_frame_is_not_a_change_to_the_model() {
+        let mut doc = Document::default();
+        let before = (doc.unsaved_changes(), doc.undo_mark());
+        doc.set_view_frame(Some([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]));
+        assert_eq!(doc.view_frame().map(|f| f[1]), Some([0.0, 0.0, 1.0]));
+        assert_eq!((doc.unsaved_changes(), doc.undo_mark()), before);
+        doc.set_view_frame(None);
+        assert_eq!(doc.view_frame(), None);
+    }
+}
+
+#[cfg(test)]
+mod save_again_tests {
+    use super::*;
+    use crate::Document;
+
+    fn named(name: &str, id: u64) -> SavedView {
+        SavedView {
+            id,
+            crop: None,
+            name: name.to_owned(),
+            kind: "Perspective".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: false,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+        }
+    }
+
+    /// A view saved again under its name keeps its first id, whatever id it arrives with; a new view
+    /// that carries an id another view holds gets a fresh one, so no two views share an id.
+    #[test]
+    fn saved_again_keeps_its_id_and_no_two_views_share_one() {
+        let mut doc = Document::default();
+        doc.save_view(named("Entrance", 0));
+        let first = doc.saved_view("Entrance").expect("the view").id;
+        doc.save_view(named("Entrance", 99));
+        assert_eq!(doc.saved_view("Entrance").expect("the view").id, first);
+        doc.save_view(named("Other", first));
+        let other = doc.saved_view("Other").expect("the view").id;
+        assert_ne!(other, first);
+        assert_eq!(doc.views().len(), 2);
     }
 }

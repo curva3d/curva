@@ -10,7 +10,12 @@ use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::{Curve, Point};
 
 use crate::Camera;
+use curva_document::ViewCrop;
 use curva_document::fields::FieldContext;
+
+/// The width, in millimetres, of a line with no print width of its own (ByLayer with no layer width, or
+/// Default): Rhino's thinnest common width, visible on paper. A width set to 0 stays a hairline.
+pub const DEFAULT_PRINT_WIDTH: f64 = 0.13;
 
 mod detail;
 pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_page};
@@ -217,7 +222,10 @@ fn style_of(
         } else {
             crate::CURVE_COLOUR
         }),
-        width: object.print_width.resolved(layer).unwrap_or(0.0),
+        width: object
+            .print_width
+            .resolved(layer)
+            .unwrap_or(DEFAULT_PRINT_WIDTH),
         dashes: state.object_pattern(object).to_vec(),
     }
 }
@@ -277,6 +285,20 @@ fn marks_of(
         }
     };
     for shape in shapes {
+        // A section line draws its marks from its record: short dashes, and not its whole length.
+        if let Shape::Curve(curve) = &shape
+            && let Some(settings) = curva_document::section_line::settings_of(state, object.id)
+            && let Ok(points) = curve.sample()
+        {
+            let drawing = curva_document::section_line::section_line_drawing(
+                &settings,
+                &points,
+                state,
+                object.space,
+            );
+            section_marks(&drawing, &line, placing, colour, object.id, marks);
+            continue;
+        }
         match &shape {
             Shape::Curve(_)
             | Shape::Body(_)
@@ -303,17 +325,32 @@ fn marks_of(
                 if let curva_document::annotation::Annotation::Text(text) = &shown {
                     text_marks(text, placing, Some(object.id), marks);
                 }
-                // Letters and arrowheads print filled; their outlines are not drawn again.
-                let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
-                for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
-                    if let Ok(points) = curve.sample() {
-                        line(&points, None, marks);
-                    }
-                }
-                fill_marks(&drawing.fills, placing, colour, object.id, marks);
+                section_marks(&drawing, &line, placing, colour, object.id, marks);
             }
         }
     }
+}
+
+/// Adds a run of points as a line mark.
+type LineFn<'a> = dyn Fn(&[Point], Option<&Curve>, &mut Vec<Mark>) + 'a;
+
+/// The marks of a drawn annotation or section line: its outlines as lines, and its filled parts
+/// as fills. Letters and arrowheads print filled, so their outlines are not drawn again.
+fn section_marks(
+    drawing: &curva_document::shape::AnnotationDrawing,
+    line: &LineFn<'_>,
+    placing: &Placing<'_>,
+    colour: Colour,
+    id: u64,
+    marks: &mut Vec<Mark>,
+) {
+    let filled: Vec<&Curve> = drawing.fills.iter().flatten().collect();
+    for curve in drawing.lines.iter().filter(|c| !filled.contains(c)) {
+        if let Ok(points) = curve.sample() {
+            line(&points, None, marks);
+        }
+    }
+    fill_marks(&drawing.fills, placing, colour, id, marks);
 }
 
 /// A text annotation's lines as invisible text where its outlines are, so a reader can search and
@@ -430,6 +467,22 @@ pub struct LayoutDrawing {
     pub unhatched: Vec<String>,
 }
 
+/// The objects a sheet prints as they are: its own, except a clipping plane's frame, which is a
+/// tool and never prints, even on a sheet.
+fn sheet_objects(state: &State, layout: u64) -> impl Iterator<Item = &Object> {
+    state
+        .objects
+        .iter()
+        .map(|object| &**object)
+        .filter(move |o| o.space == Some(layout))
+        .filter(move |o| {
+            !state
+                .clipping_planes
+                .iter()
+                .any(|plane| plane.frame == o.id)
+        })
+}
+
 /// The page a layout prints as, with the materials its plans name that have no hatch: its details'
 /// views of the model, then its own objects over them; `None` when there is no such layout.
 #[must_use]
@@ -440,6 +493,129 @@ pub fn layout_drawing(
     colour_mode: PrintColour,
 ) -> Option<LayoutDrawing> {
     layout_drawing_styled(doc, layout, fields, colour_mode, None)
+}
+
+/// A detail's clip on the sheet, in millimetres: its frame, cut to its crop where it has one. Drawing (the
+/// print and the screen) clips with this. `low` and `high` are the frame in sheet units, `to_mm` the sheet's
+/// unit and `model_mm` the model's, both in millimetres.
+#[must_use]
+pub fn detail_clip_mm(
+    detail: &curva_document::layouts::Detail,
+    [low, high]: [[f64; 2]; 2],
+    model_height: f64,
+    to_mm: f64,
+    model_mm: f64,
+) -> [[f64; 2]; 2] {
+    let frame = [
+        [low[0] * to_mm, low[1] * to_mm],
+        [high[0] * to_mm, high[1] * to_mm],
+    ];
+    let Some(crop) = detail.crop else {
+        return frame;
+    };
+    let camera = Camera::of_detail(detail, model_height);
+    let size = [(high[0] - low[0]) * to_mm, (high[1] - low[1]) * to_mm];
+    let corner = [low[0] * to_mm, high[1] * to_mm];
+    let project = |p: Point| {
+        camera
+            .project(p, size)
+            .map(|[x, y]| [corner[0] + x, corner[1] - y])
+    };
+    crop_on_sheet(&camera, crop, model_mm, &project).map_or(frame, |cut| intersect(frame, cut))
+}
+
+/// The model's origin: the zero of the model's coordinates. Every route (print, screen, picks) puts a crop's
+/// zero here, so the crop stays on the same part of the model when the camera's target moves.
+pub const MODEL_ORIGIN: Point = [0.0; 3];
+
+/// The model point a crop's place `c` in the view plane stands on. `c` is in millimetres at real size; it is
+/// divided by the model's unit to give model units along the camera's right and up. The plane runs through
+/// the model's origin at the depth the camera sees it, so the crop does not move when the target does.
+fn crop_point(camera: &Camera, c: [f64; 2], model_mm: f64) -> Point {
+    let (forward, right, up) = camera.axes();
+    let eye = camera.eye();
+    let dot = |a: Point, b: Point| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let rel: Point = std::array::from_fn(|i| MODEL_ORIGIN[i] - eye[i]);
+    let depth = dot(rel, forward);
+    let x = dot(rel, right) + c[0] / model_mm;
+    let y = dot(rel, up) + c[1] / model_mm;
+    std::array::from_fn(|i| eye[i] + forward[i] * depth + right[i] * x + up[i] * y)
+}
+
+/// The four corners of a crop, as points of the model.
+fn crop_corners(camera: &Camera, crop: ViewCrop, model_mm: f64) -> [Point; 4] {
+    [
+        crop_point(camera, crop.min, model_mm),
+        crop_point(camera, [crop.max[0], crop.min[1]], model_mm),
+        crop_point(camera, crop.max, model_mm),
+        crop_point(camera, [crop.min[0], crop.max[1]], model_mm),
+    ]
+}
+
+/// A crop's box in the pixels `project` gives its corners, as the smallest box that holds them. `None` when a
+/// corner has no place there.
+fn crop_on_sheet(
+    camera: &Camera,
+    crop: ViewCrop,
+    model_mm: f64,
+    project: &dyn Fn(Point) -> Option<[f64; 2]>,
+) -> Option<[[f64; 2]; 2]> {
+    let mut low = [f64::MAX; 2];
+    let mut high = [f64::MIN; 2];
+    for corner in crop_corners(camera, crop, model_mm) {
+        let [x, y] = project(corner)?;
+        low = [low[0].min(x), low[1].min(y)];
+        high = [high[0].max(x), high[1].max(y)];
+    }
+    Some([low, high])
+}
+
+/// A detail's crop as the pointer sees it: a click inside the crop's box on the screen is inside the crop.
+#[derive(Clone, Copy, Debug)]
+pub struct CropKeep {
+    pub crop: ViewCrop,
+    pub model_mm: f64,
+}
+
+impl CropKeep {
+    /// The crop's box in the pane's pixels, as `camera` shows it at `size`.
+    #[must_use]
+    pub fn screen_box(&self, camera: &Camera, size: [f64; 2]) -> Option<[[f64; 2]; 2]> {
+        crop_on_sheet(camera, self.crop, self.model_mm, &|p| {
+            camera.project(p, size)
+        })
+    }
+
+    /// Whether the pointer at `screen`, in the pane's pixels, is inside the crop.
+    #[must_use]
+    pub fn contains(&self, camera: &Camera, screen: [f64; 2], size: [f64; 2]) -> bool {
+        self.screen_box(camera, size).is_some_and(|[low, high]| {
+            (low[0]..=high[0]).contains(&screen[0]) && (low[1]..=high[1]).contains(&screen[1])
+        })
+    }
+
+    /// The window from `a` to `b` in the pane, cut to the crop: `None` when none of it is inside.
+    #[must_use]
+    pub fn clip_window(
+        &self,
+        camera: &Camera,
+        a: [f64; 2],
+        b: [f64; 2],
+        size: [f64; 2],
+    ) -> Option<([f64; 2], [f64; 2])> {
+        let [low, high] = self.screen_box(camera, size)?;
+        let lo = [a[0].min(b[0]).max(low[0]), a[1].min(b[1]).max(low[1])];
+        let hi = [a[0].max(b[0]).min(high[0]), a[1].max(b[1]).min(high[1])];
+        (lo[0] <= hi[0] && lo[1] <= hi[1]).then_some((lo, hi))
+    }
+}
+
+/// The rectangle both `a` and `b` cover: the crop clipped to the frame it sits in.
+fn intersect(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
+    [
+        [a[0][0].max(b[0][0]), a[0][1].max(b[0][1])],
+        [a[1][0].min(b[1][0]), a[1][1].min(b[1][1])],
+    ]
 }
 
 /// A sheet's page, as [`layout_drawing`], with each plan's cut lines drawn in the view's cut style
@@ -470,17 +646,16 @@ pub fn layout_drawing_styled(
             continue;
         }
         let corner = [low[0] * to_mm, high[1] * to_mm];
-        let project = move |p: Point| {
+        let project = |p: Point| {
             camera
                 .project(p, size)
                 .map(|[x, y]| [corner[0] + x, corner[1] - y])
         };
+        // A detail clips to its frame, and to its crop inside it: the same clip the screen uses.
+        let clip = detail_clip_mm(&detail, [low, high], model_height, to_mm, model_mm);
         let placing = Placing {
             project: &project,
-            frame: Some([
-                [low[0] * to_mm, low[1] * to_mm],
-                [high[0] * to_mm, high[1] * to_mm],
-            ]),
+            frame: Some(clip),
             cuts: &[],
         };
         unhatched.extend(detail::detail_marks(
@@ -500,7 +675,7 @@ pub fn layout_drawing_styled(
         frame: None,
         cuts: &[],
     };
-    for object in state.objects.iter().filter(|o| o.space == Some(layout)) {
+    for object in sheet_objects(state, layout) {
         if let Some(layer) = prints(state, object, &[]) {
             marks_of(
                 state,
@@ -546,7 +721,7 @@ mod tests {
             .iter()
             .filter_map(|m| match m {
                 Mark::Line { points, .. } => Some(points),
-                Mark::Fill { .. } => None,
+                Mark::Fill { .. } | Mark::Hatch { .. } => None,
                 Mark::Text { .. } => None,
             })
             .collect()
@@ -599,6 +774,7 @@ mod tests {
         doc.add_detail(
             sheet,
             curva_document::layouts::Detail {
+                crop: None,
                 frame,
                 projection: "Top".to_owned(),
                 target: [0.0; 3],
@@ -815,5 +991,146 @@ mod tests {
             cuts: &[],
         };
         assert!(inside.arc_of(Some(&arc), &points).is_some());
+    }
+}
+
+#[cfg(test)]
+mod width_tests {
+    use super::*;
+    use curva_document::PrintWidth;
+
+    /// The width a line prints at, with no layer width to follow.
+    fn width_of(doc: &Document, id: u64) -> f64 {
+        let object = doc.state().object(id).unwrap();
+        style_of(doc.state(), object, None, PrintColour::Display).width
+    }
+
+    #[test]
+    fn a_line_with_no_print_width_prints_at_the_default_and_a_hairline_stays_a_hairline() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap());
+        doc.set_print_width(&[id], PrintWidth::Default);
+        assert_eq!(width_of(&doc, id), DEFAULT_PRINT_WIDTH);
+        doc.set_print_width(&[id], PrintWidth::Millimetres(0.0));
+        assert_eq!(width_of(&doc, id), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod crop_tests {
+    use super::*;
+    use curva_document::layouts::Detail;
+
+    /// A top detail at 1:50 whose crop is 4000 by 2700 mm of model, in a model in millimetres.
+    fn cropped() -> Detail {
+        Detail {
+            frame: 0,
+            projection: "Top".to_owned(),
+            target: [0.0; 3],
+            distance: 0.0,
+            scale: Some(0.02),
+            display: "Shaded".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look: None,
+            crop: Some(ViewCrop {
+                min: [-2000.0, -1350.0],
+                max: [2000.0, 1350.0],
+            }),
+        }
+    }
+
+    #[test]
+    fn a_crop_of_4000_by_2700_mm_is_80_by_54_mm_on_paper_at_1_to_50() {
+        let detail = cropped();
+        let size = [200.0, 150.0];
+        let camera = Camera::of_detail(&detail, 150.0 / 0.02);
+        let project = |p: Point| camera.project(p, size);
+        let cut = crop_on_sheet(
+            &camera,
+            ViewCrop {
+                min: [-2000.0, -1350.0],
+                max: [2000.0, 1350.0],
+            },
+            1.0,
+            [0.0; 3],
+            &project,
+        )
+        .unwrap();
+        assert!((cut[1][0] - cut[0][0] - 80.0).abs() < 1e-6);
+        assert!((cut[1][1] - cut[0][1] - 54.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_click_inside_the_crop_is_kept_and_one_outside_is_not() {
+        let detail = cropped();
+        let size = [200.0, 150.0];
+        let camera = Camera::of_detail(&detail, 7.5);
+        let keep = CropKeep {
+            crop: detail.crop.unwrap(),
+            model_mm: 1.0,
+        };
+        let [low, high] = keep.screen_box(&camera, size).unwrap();
+        let middle = [(low[0] + high[0]) / 2.0, (low[1] + high[1]) / 2.0];
+        assert!(keep.contains(&camera, middle, size));
+        assert!(!keep.contains(&camera, [low[0] - 5.0, middle[1]], size));
+    }
+
+    #[test]
+    fn the_crop_stays_on_the_same_part_of_the_model_when_the_target_moves() {
+        let detail = cropped();
+        let moved = Detail {
+            target: [1000.0, 0.0, 0.0],
+            ..cropped()
+        };
+        let crop = detail.crop.unwrap();
+        let first = crop_corners(&Camera::of_detail(&detail, 7.5), crop, 1.0);
+        let second = crop_corners(&Camera::of_detail(&moved, 7.5), crop, 1.0);
+        for (a, b) in first.into_iter().zip(second) {
+            assert!(curva_kernel::gap(a, b) < 1e-6, "{a:?} moved to {b:?}");
+        }
+    }
+
+    #[test]
+    fn a_window_is_cut_to_the_crop() {
+        let detail = cropped();
+        let size = [200.0, 150.0];
+        let camera = Camera::of_detail(&detail, 7.5);
+        let keep = CropKeep {
+            crop: detail.crop.unwrap(),
+            model_mm: 1.0,
+        };
+        let [low, high] = keep.screen_box(&camera, size).unwrap();
+        let (a, b) = keep
+            .clip_window(
+                &camera,
+                [low[0] - 50.0, low[1] - 50.0],
+                [high[0] + 50.0, high[1] + 50.0],
+                size,
+            )
+            .unwrap();
+        assert!((a[0] - low[0]).abs() < 1e-9 && (b[1] - high[1]).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_crop_in_metres_gives_the_same_paper_size() {
+        let detail = cropped();
+        let size = [200.0, 150.0];
+        // In a model in metres a unit is 1000 mm, so the same 150 mm sheet is 7.5 model units tall; the crop
+        // stays in millimetres whatever the unit is.
+        let camera = Camera::of_detail(&detail, 7.5);
+        let project = |p: Point| camera.project(p, size);
+        let cut = crop_on_sheet(&camera, detail.crop.unwrap(), 1000.0, &project).unwrap();
+        assert!((cut[1][0] - cut[0][0] - 80.0).abs() < 1e-6);
+        assert!((cut[1][1] - cut[0][1] - 54.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_clip_is_the_crop_inside_the_frame() {
+        let frame = [[0.0, 0.0], [100.0, 100.0]];
+        assert_eq!(
+            intersect(frame, [[-10.0, 20.0], [50.0, 200.0]]),
+            [[0.0, 20.0], [50.0, 100.0]]
+        );
     }
 }

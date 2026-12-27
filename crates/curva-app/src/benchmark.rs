@@ -984,6 +984,7 @@ mod tests {
         doc.add_detail(
             sheet,
             curva_document::layouts::Detail {
+                crop: None,
                 frame,
                 projection: "Top".to_owned(),
                 target: [6000.0, 4000.0, 0.0],
@@ -1020,6 +1021,7 @@ mod tests {
             .map(|mark| match mark {
                 Mark::Line { source, .. }
                 | Mark::Fill { source, .. }
+                | Mark::Hatch { source, .. }
                 | Mark::Text { source, .. } => *source,
             })
             .collect();

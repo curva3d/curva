@@ -272,3 +272,155 @@ mod tests {
         assert_eq!(doc.state().objects.len(), 3);
     }
 }
+
+impl crate::Document {
+    /// Names a group, as a mark names the view it belongs to. Not an undo step of its own.
+    pub fn name_group(&mut self, group: u64, name: &str) {
+        self.state.group_names.insert(group, name.to_owned());
+    }
+}
+
+#[cfg(test)]
+mod name_group_tests {
+    use crate::Document;
+
+    #[test]
+    fn a_named_group_is_found_by_its_name() {
+        let mut doc = Document::default();
+        let id = doc.add(curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).expect("a line"));
+        let group = doc.group(&[id]);
+        doc.name_group(group, "Detail 3");
+        assert_eq!(doc.state().group_named("Detail 3"), Some(group));
+    }
+}
+
+impl crate::Document {
+    /// Records the one saved view a detail mark belongs to, by its id, replacing any others. Not an undo
+    /// step of its own.
+    pub fn set_group_view(&mut self, group: u64, view: u64) {
+        self.state.group_views.insert(group, vec![view]);
+    }
+
+    /// Adds a saved view to a group's mark, once. An interior elevation mark has four.
+    pub fn add_group_view(&mut self, group: u64, view: u64) {
+        let views = self.state.group_views.entry(group).or_default();
+        if !views.contains(&view) {
+            views.push(view);
+        }
+    }
+
+    /// The ids of the saved views a group's mark belongs to, in the order they were added.
+    #[must_use]
+    pub fn views_of_group(&self, group: u64) -> Vec<u64> {
+        self.state
+            .group_views
+            .get(&group)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The id of the first saved view a detail mark belongs to.
+    #[must_use]
+    pub fn view_of_group(&self, group: u64) -> Option<u64> {
+        self.state
+            .group_views
+            .get(&group)
+            .and_then(|views| views.first().copied())
+    }
+}
+
+#[cfg(test)]
+mod group_view_tests {
+    use crate::{Document, SavedView};
+
+    fn view(name: &str) -> SavedView {
+        SavedView {
+            id: 0,
+            crop: None,
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+        }
+    }
+
+    #[test]
+    fn a_mark_still_finds_its_view_after_the_view_is_renamed() {
+        let mut doc = Document::default();
+        doc.save_view(view("Detail 1"));
+        let id = doc.saved_view("Detail 1").expect("the view").id;
+        assert_ne!(id, 0, "a saved view has an id");
+        let line = doc.add(curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).expect("a line"));
+        let group = doc.group(&[line]);
+        doc.set_group_view(group, id);
+        assert!(doc.rename_view("Detail 1", "Kitchen"));
+        let found = doc.view_of_group(group).and_then(|v| doc.view_by_id(v));
+        assert_eq!(found.map(|v| v.name.as_str()), Some("Kitchen"));
+    }
+
+    #[test]
+    fn saving_a_view_again_keeps_its_id() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan"));
+        let first = doc.saved_view("Plan").expect("the view").id;
+        doc.save_view(view("Plan"));
+        assert_eq!(doc.saved_view("Plan").map(|v| v.id), Some(first));
+    }
+}
+
+#[cfg(test)]
+mod mark_undo_tests {
+    use crate::{Document, SavedView};
+
+    fn view(name: &str) -> SavedView {
+        SavedView {
+            id: 0,
+            crop: None,
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+        }
+    }
+
+    #[test]
+    fn one_undo_takes_the_mark_and_keeps_its_view_and_redo_links_it_again() {
+        let mut doc = Document::default();
+        doc.save_view(view("Detail 1"));
+        let view_id = doc.saved_view("Detail 1").expect("the view").id;
+        let before = doc.state().clone();
+        let line = doc.add(curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).expect("a line"));
+        let group = doc.group(&[line]);
+        doc.name_group(group, "Detail 1");
+        doc.set_group_view(group, view_id);
+        doc.record_change(before);
+        assert!(doc.undo());
+        assert_eq!(
+            doc.state().group_named("Detail 1"),
+            None,
+            "the mark is gone"
+        );
+        assert!(doc.saved_view("Detail 1").is_some(), "the view stays");
+        assert!(doc.redo());
+        assert_eq!(doc.state().group_named("Detail 1"), Some(group));
+        assert_eq!(doc.view_of_group(group), Some(view_id));
+    }
+}

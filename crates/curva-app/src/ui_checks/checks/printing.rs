@@ -67,6 +67,7 @@ fn add_print_sheets(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result
         c.doc.add_detail(
             sheet,
             Detail {
+                crop: None,
                 frame,
                 projection: "Top".to_owned(),
                 target: [500.0, 500.0, 0.0],
@@ -407,6 +408,7 @@ fn add_sheets_at(
         c.doc.add_detail(
             sheet,
             Detail {
+                crop: None,
                 frame,
                 projection: "Top".to_owned(),
                 target,
