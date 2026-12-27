@@ -3,8 +3,8 @@
 //! goes on the layer of the object it was drawn from. Part A of the sheet-as-lines plan: lines keep
 //! their width and dashes, fills keep their loops, and the sheet's text objects are carried as
 //! editable text, and dimensions and other annotations as their lines, arrowheads and value text, with
-//! the outlines from the page left out. A patterned hatch is one HATCH with its pattern's own lines;
-//! other hatches (solid, or with dots) stay as the page draws them.
+//! the outlines from the page left out. A hatch with a line pattern is one HATCH with its pattern's own
+//! lines, from the page or from the layout; solid fills and hatches with dots stay as the page draws them.
 
 use curva_document::annotation::{Annotation, DimensionParts, LINE_SPACING, Text, TextAlign};
 use curva_document::drawing::{Colour, Mark, Page, PageArc};
@@ -134,17 +134,48 @@ fn hatch_fill(
         .filter_map(|curve| curve.sample().ok())
         .map(|points| points.into_iter().map(|p| paper(p, mm)).collect())
         .collect();
-    if loops.is_empty() {
+    pattern_fill(
+        loops,
+        &pattern,
+        (hatch.scale, hatch.rotation),
+        paper(hatch.base, mm),
+        colour,
+        layer,
+    )
+}
+
+/// A hatch as one fill for the DXF HATCH: its loops in paper millimetres, and its pattern's line
+/// families in the pattern's own sizes. `scale` is paper millimetres per pattern millimetre, and
+/// `rotation` (radians) turns the pattern about `base`, as the page draws it: each family starts
+/// at `base + R(rotation) · origin · scale`. A HATCH turns and scales its pattern about the sheet's
+/// origin, so each family's base point is taken back into pattern millimetres from `base`.
+/// `None` where there is no line to draw.
+fn pattern_fill(
+    loops: Vec<Vec<[f64; 2]>>,
+    pattern: &curva_document::hatch::Pattern,
+    (scale, rotation): (f64, f64),
+    base: [f64; 2],
+    colour: [u8; 3],
+    layer: &str,
+) -> Option<SheetFill> {
+    if pattern.lines.is_empty() || loops.is_empty() || !(scale.is_finite() && scale > 0.0) {
         return None;
     }
+    // R(-rotation) · base, in pattern millimetres.
+    let (sin, cos) = (-rotation).sin_cos();
+    let back = [
+        (cos * base[0] - sin * base[1]) / scale,
+        (sin * base[0] + cos * base[1]) / scale,
+    ];
     let lines = pattern
         .lines
         .iter()
         .map(|line| SheetPatternLine {
             angle_deg: line.angle,
-            origin_mm: line.origin,
-            shift_mm: line.shift,
-            spacing_mm: line.spacing,
+            origin_mm: [line.origin[0] + back[0], line.origin[1] + back[1]],
+            // Each next line moves across by the spacing, and along by the shift on its own side.
+            shift_mm: line.shift * line.spacing.signum(),
+            spacing_mm: line.spacing.abs(),
             dashes_mm: line.dashes.clone(),
         })
         .collect();
@@ -152,9 +183,9 @@ fn hatch_fill(
         loops,
         colour,
         pattern: FillPattern::Hatch {
-            name: pattern.name,
-            scale: hatch.scale,
-            angle_deg: hatch.rotation.to_degrees(),
+            name: pattern.name.clone(),
+            scale,
+            angle_deg: rotation.to_degrees(),
             lines,
         },
         layer: layer.to_owned(),
@@ -263,17 +294,39 @@ pub(crate) fn sheet_of_page(page: &Page, layer_of: impl Fn(Option<u64>) -> Strin
         name: page.name.clone(),
         width_mm: page.size[0],
         height_mm: page.size[1],
-        // A hatch is written as its lines until the sheet formats hold hatches (#1603).
-        marks: curva_document::drawing::with_strokes(&page.marks)
+        marks: page
+            .marks
             .iter()
             .flat_map(|mark| sheet_marks(mark, &layer_of))
             .collect(),
     }
 }
 
-/// The sheet marks a page mark makes: an arc or circle the page carries whole is one ARC or CIRCLE,
-/// and any other mark is as it always was.
+/// The sheet marks a page mark makes: a hatch is one HATCH with its pattern's lines, an arc or
+/// circle the page carries whole is one ARC or CIRCLE, and any other mark is as it always was.
 fn sheet_marks(mark: &Mark, layer_of: &impl Fn(Option<u64>) -> String) -> Vec<SheetMark> {
+    if let Mark::Hatch {
+        rings,
+        pattern,
+        scale,
+        base,
+        colour,
+        source,
+        ..
+    } = mark
+    {
+        return pattern_fill(
+            rings.clone(),
+            pattern,
+            (*scale, 0.0),
+            *base,
+            rgb(*colour),
+            &layer_of(*source),
+        )
+        .map(SheetMark::Fill)
+        .into_iter()
+        .collect();
+    }
     if let Mark::Line {
         colour,
         width,
@@ -655,6 +708,63 @@ mod tests {
             hatch_fill(doc.state(), &hatch("Solid"), 1.0, "Hatch", [0, 0, 0]).is_none(),
             "a solid pattern stays with the page's fill"
         );
+    }
+
+    #[test]
+    fn a_page_hatch_is_one_fill_whose_lines_sit_where_the_page_draws_them_at_1_50_and_1_100() {
+        let pattern = curva_document::hatch::Pattern {
+            name: "Brick".to_owned(),
+            description: String::new(),
+            lines: vec![curva_document::hatch::PatternLine {
+                angle: 0.0,
+                origin: [0.0, 0.0],
+                shift: 0.0,
+                spacing: 3.0,
+                dashes: Vec::new(),
+            }],
+        };
+        let rings = vec![vec![[20.0, 20.0], [80.0, 20.0], [80.0, 60.0], [20.0, 60.0]]];
+        // The page's factor is paper millimetres per pattern millimetre: half as big at 1:100.
+        for (scale, name) in [(1.0, "1:50"), (0.5, "1:100")] {
+            let mark = Mark::Hatch {
+                rings: rings.clone(),
+                pattern: pattern.clone(),
+                scale,
+                base: [10.0, 20.0],
+                colour: [0.0; 3],
+                width: 0.1,
+                source: None,
+            };
+            let page = Page {
+                name: "Plan".to_owned(),
+                size: [297.0, 210.0],
+                marks: vec![mark],
+            };
+            let sheet = sheet_of_page(&page, |_| "Hatch".to_owned());
+            let [SheetMark::Fill(fill)] = sheet.marks.as_slice() else {
+                panic!("{name}: the hatch is one fill");
+            };
+            let FillPattern::Hatch {
+                scale: sheet_scale,
+                lines,
+                ..
+            } = &fill.pattern
+            else {
+                panic!("{name}: the fill keeps its pattern");
+            };
+            assert_eq!(*sheet_scale, scale, "{name}: the scale is the page's");
+            assert_eq!(fill.loops.len(), 1, "{name}: one region");
+            let line = &lines[0];
+            assert!(
+                (line.spacing_mm * sheet_scale - 3.0 * scale).abs() < 1e-9,
+                "{name}: 3 pattern millimetres between lines, scaled to paper"
+            );
+            assert!(
+                (line.origin_mm[0] * sheet_scale - 10.0).abs() < 1e-9
+                    && (line.origin_mm[1] * sheet_scale - 20.0).abs() < 1e-9,
+                "{name}: the first line starts at the page's base point"
+            );
+        }
     }
 
     #[test]
