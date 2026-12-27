@@ -496,6 +496,7 @@ mod tests {
             doc.add_detail(
                 sheet,
                 curva_document::layouts::Detail {
+                    crop: None,
                     frame,
                     projection: "Top".to_owned(),
                     target: [0.0; 3],

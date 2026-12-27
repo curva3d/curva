@@ -40,6 +40,7 @@ fn each_detail_still_follows_its_own_view_after_a_save_and_reopen() {
         doc.add_detail(
             sheet,
             Detail {
+                crop: None,
                 frame,
                 projection: "Top".to_owned(),
                 target: [0.0; 3],

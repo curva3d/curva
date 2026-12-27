@@ -102,6 +102,7 @@ fn section_view_record(name: String, cut: SectionCut) -> SavedView {
         0.0,
     ];
     SavedView {
+        crop: None,
         id: 0,
         name,
         kind: SECTION_KIND.to_owned(),

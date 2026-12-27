@@ -168,6 +168,7 @@ fn draw(mut doc: Document, saved: &SavedView) -> Option<egui::ColorImage> {
     doc.add_detail(
         layout,
         Detail {
+            crop: None,
             frame,
             projection: saved.kind.clone(),
             target: saved.target,

@@ -767,6 +767,7 @@ mod tests {
         doc.add_detail(
             sheet,
             Detail {
+                crop: None,
                 frame,
                 projection: projection.to_owned(),
                 target: [0.0; 3],

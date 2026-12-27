@@ -44,6 +44,7 @@ mod tests {
 
     fn save_top_view(doc: &mut Document, name: &str) -> u64 {
         doc.save_view(SavedView {
+            crop: None,
             id: 0,
             look: None,
             display: None,

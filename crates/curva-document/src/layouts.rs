@@ -89,6 +89,11 @@ pub struct Detail {
     /// file (#873). Files saved before this was kept have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<DetailLook>,
+    /// The crop of the view it was made from, in millimetres in its view plane: the part of the model
+    /// the detail shows. Copied when the detail is made from a view; a linked detail calls
+    /// [`Detail::take_view`] again when its view changes. `None` shows the whole frame, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<crate::views::ViewCrop>,
 }
 
 /// The way a detail looks, when not its standard view's. It is flat when the detail has a scale.
@@ -100,6 +105,19 @@ pub struct DetailLook {
     pub up: Point,
     /// A perspective's lens length in millimetres, as Rhino gives it; `None` for the standard lens.
     pub lens: Option<f64>,
+}
+
+impl Detail {
+    /// Takes a saved view's camera and crop into the detail: its target and distance, its look from its
+    /// axes and lens, and its crop. The detail keeps its own frame, scale, display and layers.
+    pub fn take_view(&mut self, view: &crate::SavedView) {
+        self.target = view.target;
+        self.distance = view.distance;
+        self.look = view
+            .axes
+            .and_then(|[direction, _, up]| DetailLook::new(direction, up, view.lens));
+        self.crop = view.crop;
+    }
 }
 
 impl DetailLook {
@@ -769,6 +787,7 @@ mod flat_view_tests {
     #[test]
     fn a_detail_is_flat_by_its_scale_once_it_looks_its_own_way() {
         let detail = |projection: &str, scale: Option<f64>, look: Option<DetailLook>| Detail {
+            crop: None,
             frame: 0,
             projection: projection.to_owned(),
             target: [0.0; 3],

@@ -216,6 +216,7 @@ impl Curva {
             self.doc.add_detail(
                 sheet,
                 curva_document::layouts::Detail {
+                    crop: None,
                     frame,
                     projection: view.to_owned(),
                     target: [0.0; 3],

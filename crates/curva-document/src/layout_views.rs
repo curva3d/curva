@@ -32,6 +32,7 @@ mod tests {
 
     fn view(doc: &mut Document, name: &str) -> u64 {
         doc.save_view(SavedView {
+            crop: None,
             id: 0,
             name: name.to_owned(),
             kind: "Top".to_owned(),
@@ -62,6 +63,7 @@ mod tests {
         doc.add_detail(
             sheet,
             Detail {
+                crop: None,
                 frame,
                 projection: "Top".to_owned(),
                 target: [0.0; 3],

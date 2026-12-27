@@ -105,6 +105,7 @@ impl Alignment {
 /// How much of an object is built (OPO's levels of detail).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Detail {
+    crop: None,
     /// Outlines only.
     Low,
     /// What plans and most views show.

@@ -307,6 +307,7 @@ fn clone_of(base: &SavedView, held: Option<&SavedView>, folder: &str, height: f6
         id: held.map_or(0, |view| view.id),
         name: at.name.clone(),
         folder: Some(folder.to_owned()),
+        crop: at.crop,
         target: [at.target[0], at.target[1], height],
         distance: at.distance,
         locked: held.is_some_and(|view| view.locked),

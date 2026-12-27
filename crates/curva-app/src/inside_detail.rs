@@ -266,6 +266,7 @@ impl Curva {
         }
         let per_height = self.detail_model_height(
             &curva_document::layouts::Detail {
+                crop: None,
                 scale: Some(1.0),
                 ..detail.clone()
             },

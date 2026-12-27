@@ -294,6 +294,7 @@ mod tests {
 
     fn view(name: &str, folder: Option<&str>) -> SavedView {
         SavedView {
+            crop: None,
             id: 0,
             look: None,
             display: None,
@@ -317,6 +318,7 @@ mod tests {
 
     fn detail(frame: u64) -> Detail {
         Detail {
+            crop: None,
             frame,
             projection: "Top".to_owned(),
             target: [0.0, 0.0, 0.0],
