@@ -1,7 +1,6 @@
 //! `New` and `Open` ask to save first when the model has unsaved changes, as Rhino 8 does
 //! (#996): Yes saves and goes on, No goes on without saving, Cancel keeps the model.
 
-use super::save::Save;
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step};
 use curva_document::Document;
@@ -22,7 +21,7 @@ pub(super) enum SaveFirst {
     #[default]
     NotAsked,
     Asked,
-    Saving,
+    Saving(super::save::Save),
     Passed,
 }
 
@@ -50,7 +49,7 @@ impl SaveFirst {
             }
             Self::Asked => match answer {
                 Some(Answer::Option(YES)) => {
-                    *self = Self::Saving;
+                    *self = Self::Saving(super::save::Save::default());
                     self.save(doc, None)
                 }
                 Some(Answer::Option(NO)) => {
@@ -62,13 +61,16 @@ impl SaveFirst {
                 }
                 _ => Gate::Wait(Box::new(unexpected())),
             },
-            Self::Saving => self.save(doc, answer),
+            Self::Saving(_) => self.save(doc, answer),
         }
     }
 
     /// `Save`, asking for a file for a model that has none; the command goes on once it is done.
     fn save(&mut self, doc: &mut Document, answer: Option<Answer>) -> Gate {
-        match Save.step(doc, answer) {
+        let Self::Saving(save) = self else {
+            return Gate::Wait(Box::new(unexpected()));
+        };
+        match save.step(doc, answer) {
             Step::Done(_) => {
                 *self = Self::Passed;
                 Gate::Go(None)

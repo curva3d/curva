@@ -11,6 +11,17 @@ pub(crate) fn coordinates(at: Point) -> [(char, String); 3] {
     [('x', 0), ('y', 1), ('z', 2)].map(|(letter, axis)| (letter, format!("{:.2}", at[axis])))
 }
 
+/// The drawing aids, by their names' keys, in the order they stand in.
+pub(crate) const AIDS: [&str; 7] = [
+    "ui.ortho",
+    "ui.planar",
+    "ui.snap.project",
+    "ui.grid_aid",
+    "ui.smart_track",
+    "ui.gumball",
+    "ui.filter",
+];
+
 impl Curva {
     /// The status panel's contents: where the pointer is, then the modelling aids.
     pub(crate) fn status_piece(&mut self, ui: &mut egui::Ui) {
@@ -37,6 +48,11 @@ impl Curva {
                 }
             }
             ui.label(ui_kit::quiet(self.doc.state().unit.symbol()));
+            // A held edit's plan is still updating: the marker shows after 0.3 s, not at once.
+            if crate::held_preview::updating(&self.held_previews, std::time::Instant::now()) {
+                let word = self.text.render(&Message::new("ui.plan.updating"));
+                ui.label(ui_kit::quiet(word));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 self.current_layer_choice(ui);
                 // The word "Layer" only where long coordinates leave room for it, so they never run
@@ -82,29 +98,35 @@ impl Curva {
         if ui.input(|input| input.key_pressed(egui::Key::F9)) {
             self.grid_snap = !self.grid_snap;
         }
-        let say = |key: &'static str| self.text.render(&Message::new(key));
-        let [ortho, planar, project, grid, track, gumball, filter] = [
-            "ui.ortho",
-            "ui.planar",
-            "ui.snap.project",
-            "ui.grid_aid",
-            "ui.smart_track",
-            "ui.gumball",
-            "ui.filter",
-        ]
-        .map(say);
+        let [ortho, planar, project, grid, track, gumball, filter] = AIDS.map(|key| {
+            let mut about = self.about(key);
+            about.keys = match key {
+                "ui.ortho" => "F8",
+                "ui.grid_aid" => "F9",
+                _ => "",
+            }
+            .to_owned();
+            about
+        });
+        let aid = |ui: &mut egui::Ui, on: &mut bool, about: ui_kit::Description| {
+            let chip = ui_kit::toggle(ui, on, about.name.as_str());
+            ui_kit::described(chip, || about);
+        };
         let filter_lit = self.pick_filter.in_force() || self.filter_row;
         let mut item = None;
         // On as many rows as the panel's width needs, so none is cut off in a narrow window
         // (owner, 5 December 2026); one row where there is room.
         ui_kit::chip_row(ui, |ui| {
-            ui_kit::toggle(ui, &mut self.ortho, ortho);
-            ui_kit::toggle(ui, &mut self.planar, planar);
-            ui_kit::toggle_when(ui, self.snaps.on, &mut self.snaps.project, project);
-            ui_kit::toggle(ui, &mut self.grid_snap, grid);
-            ui_kit::toggle(ui, &mut self.snaps.track, track);
-            ui_kit::toggle(ui, &mut self.gumball_on, gumball);
-            item = Some(ui_kit::list_item(ui, filter_lit, filter));
+            aid(ui, &mut self.ortho, ortho);
+            aid(ui, &mut self.planar, planar);
+            let snaps = &mut self.snaps;
+            let chip = ui_kit::toggle_when(ui, snaps.on, &mut snaps.project, project.name.as_str());
+            ui_kit::described(chip, || project);
+            aid(ui, &mut self.grid_snap, grid);
+            aid(ui, &mut self.snaps.track, track);
+            aid(ui, &mut self.gumball_on, gumball);
+            let shown = ui_kit::list_item(ui, filter_lit, filter.name.as_str());
+            item = Some(ui_kit::described(shown, || filter));
         });
         if let Some(item) = item {
             self.selection_filter_panel(ui, &item);

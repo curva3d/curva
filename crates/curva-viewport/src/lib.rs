@@ -24,6 +24,7 @@ mod palette;
 mod patterns;
 mod pick;
 mod pilot;
+pub mod plan_screen;
 pub mod print;
 #[cfg(test)]
 mod shared_device;

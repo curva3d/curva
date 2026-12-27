@@ -158,6 +158,13 @@ impl Place {
         self.pieces[self.active.min(self.pieces.len() - 1)]
     }
 
+    /// Takes `piece` out, the tab showing staying the one showing if it can.
+    fn take_out(&mut self, piece: Piece) {
+        let showing = self.showing();
+        self.pieces.retain(|p| *p != piece);
+        self.active = self.pieces.iter().position(|p| *p == showing).unwrap_or(0);
+    }
+
     fn new(pieces: Vec<Piece>, dock: Dock, align: Align, size: [f32; 2]) -> Self {
         Self {
             pieces,
@@ -462,9 +469,7 @@ impl Layout {
         }
         let mut layout = self.clone();
         if let Some(from) = layout.places.iter_mut().find(|p| p.pieces.contains(&piece)) {
-            let showing = from.showing();
-            from.pieces.retain(|p| *p != piece);
-            from.active = from.pieces.iter().position(|p| *p == showing).unwrap_or(0);
+            from.take_out(piece);
         }
         layout.places.push(Place::new(
             vec![piece],
@@ -568,6 +573,29 @@ impl Layout {
             layout.closed.extend(place.pieces);
         }
         layout
+    }
+
+    /// The arrangement with `piece` alone closed, leaving the others of its panel.
+    #[must_use]
+    pub fn without(&self, piece: Piece) -> Self {
+        let mut layout = self.clone();
+        let Some(index) = layout.places.iter().position(|p| p.pieces.contains(&piece)) else {
+            return layout;
+        };
+        let place = &mut layout.places[index];
+        place.take_out(piece);
+        if place.pieces.is_empty() {
+            layout.places.remove(index);
+        }
+        layout.closed.push(piece);
+        layout
+    }
+
+    /// Whether `piece` can be seen: open, in a panel not hidden, and the tab showing there.
+    pub fn is_in_view(&self, piece: Piece) -> bool {
+        self.places
+            .iter()
+            .any(|p| p.showing() == piece && !p.hidden)
     }
 
     /// The arrangement with a closed `piece` brought back: to its standard place if it has one,
@@ -741,6 +769,28 @@ mod tests {
 
     fn window(width: f32, height: f32) -> Rect {
         Rect::from_min_size(Pos2::ZERO, vec2(width, height))
+    }
+
+    #[test]
+    fn closing_one_piece_leaves_the_others_of_its_panel() {
+        let window = Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 1000.0));
+        let layout = Layout::default();
+        let layers = layout.panel_of(Piece::Layers).unwrap();
+        let both = layout.with_active(layers, 0);
+        assert!(both.is_in_view(Piece::Layers));
+        assert!(!both.is_in_view(Piece::Properties), "a tab behind another");
+        let one = both.without(Piece::Layers);
+        assert!(!one.is_shown(Piece::Layers));
+        assert!(one.is_in_view(Piece::Properties));
+        // The assistant's panel goes with it, and comes back whole.
+        let closed = layout.without(Piece::Agent);
+        assert_eq!(closed.panel_of(Piece::Agent), None);
+        assert!(
+            closed
+                .restored(Piece::Agent, window)
+                .is_in_view(Piece::Agent)
+        );
+        assert_eq!(closed.without(Piece::Agent), closed, "closing it twice");
     }
 
     #[test]

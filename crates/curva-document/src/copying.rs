@@ -34,16 +34,6 @@ impl Document {
         new
     }
 
-    /// Which document this is, for paste: the same number for as long as the document lives in
-    /// memory (not saved).
-    #[must_use]
-    pub fn identity(&self) -> u64 {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        *self
-            .identity
-            .get_or_init(|| NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
-    }
-
     /// Gives each copy what its original has that the copy does not get from its shape: name,
     /// colour, line type, print width and user text. A door or window copied with its wall is
     /// hosted by the copy of that wall; one copied alone stays in the wall it was in.

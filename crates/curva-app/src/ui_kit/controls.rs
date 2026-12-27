@@ -3,8 +3,8 @@
 //! and sliders are themed by [`super::apply`] and used as they are.
 
 use super::{
-    CHIP_GAP, CHIP_RADIUS, CONTROL_PAD, CONTROL_RADIUS, LINE, MARK, PILL_INSET, PILL_PAD, ROW,
-    SEGMENT_INSET, SEGMENT_RADIUS, colours,
+    CHIP_GAP, CHIP_RADIUS, CONTROL_PAD, CONTROL_RADIUS, LINE, MARK, PILL_PAD, ROW, SEGMENT_INSET,
+    SEGMENT_RADIUS, colours,
 };
 use eframe::egui;
 
@@ -165,63 +165,6 @@ pub(crate) fn pill_segments(widths: &[f32], centre: f32) -> Vec<(f32, f32)> {
         .collect()
 }
 
-/// Choices side by side in one pill centred in `rect`, the chosen one marked, in bold
-/// (the owner's choice E, 21 November 2026, #481). Returns the one clicked.
-pub(crate) fn pill(
-    ui: &mut egui::Ui,
-    rect: egui::Rect,
-    names: &[String],
-    chosen: usize,
-) -> Option<usize> {
-    let font = super::bold_font();
-    let galleys: Vec<_> = names
-        .iter()
-        .map(|name| super::galley(ui, name.clone(), font.clone()))
-        .collect();
-    let widths: Vec<f32> = galleys.iter().map(|g| g.size().x).collect();
-    let segments = pill_segments(&widths, rect.center().x);
-    let height = galleys.first().map_or(16.0, |g| g.size().y) + 2.0 * PILL_PAD.y;
-    let row = |(left, right): (f32, f32)| {
-        egui::Rect::from_min_max(
-            egui::pos2(left, rect.center().y - height / 2.0),
-            egui::pos2(right, rect.center().y + height / 2.0),
-        )
-    };
-    let (Some(first), Some(last)) = (segments.first(), segments.last()) else {
-        return None;
-    };
-    let painter = ui.painter().clone();
-    painter.rect_filled(
-        row((first.0, last.1)).expand(PILL_INSET),
-        height / 2.0 + PILL_INSET,
-        colours::window(),
-    );
-    let mut clicked = None;
-    for (index, (segment, galley)) in segments.iter().zip(galleys).enumerate() {
-        let cell = row(*segment);
-        let hit = ui.interact(
-            cell,
-            ui.scope_id().with(("pill", index)),
-            egui::Sense::click(),
-        );
-        if index == chosen {
-            painter.rect_filled(cell, height / 2.0, colours::chosen_fill());
-        } else if hit.hovered() {
-            painter.rect_filled(cell, height / 2.0, colours::hover());
-        }
-        let colour = if index == chosen {
-            colours::text()
-        } else {
-            colours::quiet()
-        };
-        painter.galley(cell.center() - galley.size() / 2.0, galley, colour);
-        if hit.clicked() {
-            clicked = Some(index);
-        }
-    }
-    clicked
-}
-
 /// A dropdown showing `selected`, its list made by `add`, as wide as the stock one.
 pub(crate) fn dropdown<R>(
     ui: &mut egui::Ui,
@@ -316,7 +259,7 @@ pub(crate) fn opener(ui: &mut egui::Ui, prefix: &str, name: &str) -> egui::Respo
 /// the pointer and the name on hover. Draws the name instead where there is no icon yet.
 pub(crate) fn icon_button(ui: &mut egui::Ui, name: &str, size: f32, hint: &str) -> egui::Response {
     if !crate::icons::has(name) {
-        return ui.button(name).on_hover_text(hint);
+        return super::described(ui.button(name), || hint.to_owned().into());
     }
     let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::click());
     if response.hovered() {
@@ -326,7 +269,7 @@ pub(crate) fn icon_button(ui: &mut egui::Ui, name: &str, size: f32, hint: &str) 
     crate::icons::paint(ui.painter(), rect.shrink(size * 0.15), name);
     // Named for screen readers by what it does, as its tooltip says.
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, hint));
-    response.on_hover_text(hint)
+    super::described(response, || hint.to_owned().into())
 }
 
 /// A small control drawn as a mark, such as a panel's hide or close: a clickable area at `rect`
@@ -337,7 +280,7 @@ pub(crate) fn mark_button(
     ui: &egui::Ui,
     rect: egui::Rect,
     id: impl std::hash::Hash + std::fmt::Debug,
-    hint: String,
+    about: super::Description,
     near: bool,
     mark: impl FnOnce(&egui::Painter, egui::Pos2, egui::Stroke),
 ) -> egui::Response {
@@ -347,7 +290,7 @@ pub(crate) fn mark_button(
     if shown <= 0.0 {
         return response;
     }
-    let response = response.on_hover_text(hint);
+    let response = super::described(response, || about);
     let stroke = colours::mark(MARK, response.hovered());
     let stroke = egui::Stroke::new(stroke.width, stroke.color.gamma_multiply(shown));
     mark(ui.painter(), rect.center(), stroke);

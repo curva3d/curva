@@ -25,7 +25,11 @@ impl Curva {
         if !std::mem::take(&mut self.settings_ui.shortcut_drawn) {
             self.settings_ui.capturing = None;
         }
-        if !self.typed.is_empty() || self.naming_layer || self.settings_ui.capturing.is_some() {
+        if !self.typed.is_empty()
+            || self.naming_layer
+            || self.searching(ctx)
+            || self.settings_ui.capturing.is_some()
+        {
             return;
         }
         let keys = &self.settings.keys;

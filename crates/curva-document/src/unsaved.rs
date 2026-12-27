@@ -16,6 +16,9 @@ impl Document {
     /// Sets or forgets the file the document saves to, as when a recovered copy is opened on
     /// behalf of the file it was made from.
     pub fn set_path(&mut self, path: Option<std::path::PathBuf>) {
+        // The file as it is now is the one to compare against: a change made after this point,
+        // by another window or program, is then noticed before a save overwrites it.
+        self.disk = path.as_deref().and_then(crate::disk::Stamp::of_file);
         self.path = path;
     }
 
