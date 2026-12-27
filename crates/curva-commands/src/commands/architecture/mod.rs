@@ -1,6 +1,7 @@
 //! Architecture commands: walls, doors and other OPO objects (the architecture stream's folder,
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
+pub(crate) mod curtain_from_surface;
 pub(crate) mod curtain_wall;
 pub(crate) mod door;
 pub(crate) mod levels;
