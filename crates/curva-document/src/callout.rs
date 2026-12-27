@@ -574,10 +574,9 @@ mod mark_case_tests {
         let reopened: crate::state::State = serde_json::from_str(&text).expect("read back");
         assert_eq!(reopened.group_views.get(&g1), Some(&vec![one]));
         assert_eq!(reopened.group_views.get(&g2), Some(&vec![two]));
-        let crop_two = reopened
-            .views
-            .iter()
-            .find(|v| v.id == two)
+        // The saved views are kept on the document, not in the state, so their crops are read here.
+        let crop_two = doc
+            .view_by_id(two)
             .and_then(|v| v.crop)
             .expect("view two's crop");
         assert!(close(crop_two.min, [1000.0, 1000.0]) && close(crop_two.max, [1600.0, 1400.0]));
