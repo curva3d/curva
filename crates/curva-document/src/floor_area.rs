@@ -6,7 +6,6 @@ use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 
 /// What an area is measured to: the outer face of the walls, their centre line or their inner face.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Measure {
     Outer,
