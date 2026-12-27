@@ -253,36 +253,190 @@ fn rebuild_group(
     new_door: Option<(Host, DoorSize)>,
     moved: &[(u64, Vec<Point>)],
 ) -> Result<Vec<Rebuilt>, WallError> {
-    let (runs, doors, hosted, starts) = group_inputs(doc, walls, unit, new_door, moved)?;
-    let built = build_runs(&runs, &doors, Detail::Medium)?;
-    let to_model = scaled(1.0 / unit, 0.0);
-    let mut out = Vec::new();
-    for (id, range) in starts {
-        let mut shapes = Vec::new();
-        for (body, wall) in built.solids.iter().zip(&built.solid_walls) {
-            if range.contains(wall) {
-                shapes.push(Shape::Body(body.transformed(to_model).map_err(fail)?));
-            }
+    let (mut runs, doors, hosted, _starts) = group_inputs(doc, walls, unit, new_door, moved)?;
+    // The walls are joined about a local origin near their middle, so that a group far from the
+    // model's origin (survey coordinates) is joined as one; the result is moved back by the same
+    // offset.
+    let origin = local_origin(&runs);
+    for (path, _, _) in &mut runs {
+        for p in path.iter_mut() {
+            *p = [p[0] - origin[0], p[1] - origin[1], p[2]];
         }
-        // A wall's plan is its layers' hatches (medium detail, #987): each layer's outlines, in
-        // the model's frame, with the material's definition.
-        let hatches = wall_hatches(&built, &range, to_model)?;
-        out.push(Rebuilt {
-            object: id,
-            key: format!("wall {id}"),
-            shapes: Some(shapes),
-            placement: Some(PLACED_AS_IS),
-            opo_type: None,
-            plan: Some(PlanData {
-                hatches,
-                ..PlanData::default()
-            }),
-        });
     }
-    for ((door, placement), placed) in hosted.into_iter().zip(&doors).zip(&built.placed) {
-        out.push(door_copy(door, placement.swing_flipped, placed, unit)?);
+    let pieces = build_pieces(&runs, &doors)?;
+    let to_model = offset(scaled(1.0 / unit, 0.0), origin.map(|c| c / unit));
+    let mut out = Vec::new();
+    for piece in &pieces {
+        for (k, &run) in piece.runs.iter().enumerate() {
+            let range = piece.solids[k].clone();
+            let mut shapes = Vec::new();
+            for (body, wall) in piece.built.solids.iter().zip(&piece.built.solid_walls) {
+                if range.contains(wall) {
+                    shapes.push(Shape::Body(body.transformed(to_model).map_err(fail)?));
+                }
+            }
+            // A wall's plan is its layers' hatches (medium detail, #987): each layer's outlines,
+            // in the model's frame, with the material's definition.
+            let hatches = wall_hatches(&piece.built, &range, to_model)?;
+            out.push(Rebuilt {
+                object: walls[run],
+                key: format!("wall {}", walls[run]),
+                shapes: Some(shapes),
+                placement: Some(PLACED_AS_IS),
+                opo_type: None,
+                plan: Some(PlanData {
+                    hatches,
+                    ..PlanData::default()
+                }),
+            });
+        }
+        for (j, &door) in piece.doors.iter().enumerate() {
+            out.push(door_copy(
+                hosted[door],
+                doors[door].swing_flipped,
+                &piece.built.placed[j],
+                unit,
+            )?);
+        }
     }
     Ok(out)
+}
+
+/// One build of some of a group's walls, with the doors in them.
+struct Piece {
+    /// The group's runs this build holds, in its order.
+    runs: Vec<usize>,
+    /// The group's doors this build holds, in its order.
+    doors: Vec<usize>,
+    /// Each run's solids in the build: the range of their indices.
+    solids: Vec<std::ops::Range<usize>>,
+    built: Built,
+}
+
+/// Builds a group's walls: all joined as one, as they are; when that fails, the walls whose
+/// interiors cross are built plain, each on its own, and the rest joined; when even that fails,
+/// every wall is built plain. A plain wall has no cleaned corners.
+fn build_pieces(runs: &[Run], doors: &[DoorPlacement]) -> Result<Vec<Piece>, WallError> {
+    let all: Vec<usize> = (0..runs.len()).collect();
+    if let Ok(piece) = build_piece(runs, doors, &all) {
+        return Ok(vec![piece]);
+    }
+    let crossing = crossing_runs(runs);
+    let (cross, rest): (Vec<usize>, Vec<usize>) = all.iter().partition(|&&i| crossing[i]);
+    let mut pieces = Vec::new();
+    match (!rest.is_empty()).then(|| build_piece(runs, doors, &rest)) {
+        Some(Ok(piece)) => pieces.push(piece),
+        Some(Err(_)) => {
+            for &i in &rest {
+                pieces.push(build_piece(runs, doors, &[i])?);
+            }
+        }
+        None => {}
+    }
+    for &i in &cross {
+        pieces.push(build_piece(runs, doors, &[i])?);
+    }
+    Ok(pieces)
+}
+
+/// Builds the walls `idx` of `runs` joined as one, with the doors in them, as the builder does.
+/// A build that panics in the joins is an error, not a crash.
+fn build_piece(runs: &[Run], doors: &[DoorPlacement], idx: &[usize]) -> Result<Piece, WallError> {
+    // Where each run's pieces start, counted over all runs, as doors count them.
+    let mut first = Vec::with_capacity(runs.len());
+    let mut count = 0;
+    for (path, _, _) in runs {
+        first.push(count);
+        count += path.len().saturating_sub(1);
+    }
+    let mut local_runs = Vec::new();
+    let mut local_first = Vec::new();
+    let mut count = 0;
+    for &i in idx {
+        local_runs.push(runs[i].clone());
+        local_first.push((i, count));
+        count += runs[i].0.len().saturating_sub(1);
+    }
+    let mut local_doors = Vec::new();
+    let mut door_ids = Vec::new();
+    for (g, door) in doors.iter().enumerate() {
+        let Some(&(i, start)) = local_first.iter().find(|(i, _)| {
+            let pieces = runs[*i].0.len().saturating_sub(1);
+            (first[*i]..first[*i] + pieces).contains(&door.wall)
+        }) else {
+            continue;
+        };
+        local_doors.push(DoorPlacement {
+            wall: start + (door.wall - first[i]),
+            at: door.at,
+            hinge_flipped: door.hinge_flipped,
+            swing_flipped: door.swing_flipped,
+            size: door.size.clone(),
+        });
+        door_ids.push(g);
+    }
+    let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        build_runs(&local_runs, &local_doors, Detail::Medium)
+    }))
+    .map_err(|_| WallError("the wall joins could not be worked out".to_owned()))??;
+    // Each run's solids are the pieces of its path at least a millimetre long, in order.
+    let mut solids = Vec::with_capacity(local_runs.len());
+    let mut at = 0;
+    for (path, _, _) in &local_runs {
+        let n = path
+            .windows(2)
+            .filter(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]) >= 1.0)
+            .count();
+        solids.push(at..at + n);
+        at += n;
+    }
+    // A wall the joins leave out altogether is a failure, not a wall that is not there.
+    for range in &solids {
+        if !range.is_empty() && !built.solid_walls.iter().any(|w| range.contains(w)) {
+            return Err(WallError("a wall came out of the joins empty".to_owned()));
+        }
+    }
+    Ok(Piece {
+        runs: idx.to_vec(),
+        doors: door_ids,
+        solids,
+        built,
+    })
+}
+
+/// For each run, whether one of its straight pieces properly crosses a piece of another run.
+fn crossing_runs(runs: &[Run]) -> Vec<bool> {
+    let mut crossing = vec![false; runs.len()];
+    let segments: Vec<Vec<[[f64; 2]; 2]>> = runs
+        .iter()
+        .map(|(path, _, _)| {
+            path.windows(2)
+                .map(|w| [[w[0][0], w[0][1]], [w[1][0], w[1][1]]])
+                .collect()
+        })
+        .collect();
+    for i in 0..runs.len() {
+        for j in i + 1..runs.len() {
+            let hit = segments[i]
+                .iter()
+                .any(|a| segments[j].iter().any(|b| proper_crossing(a, b)));
+            if hit {
+                crossing[i] = true;
+                crossing[j] = true;
+            }
+        }
+    }
+    crossing
+}
+
+/// Whether two segments cross at a point inside both.
+fn proper_crossing(a: &[[f64; 2]; 2], b: &[[f64; 2]; 2]) -> bool {
+    let side = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
+        (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    };
+    let (d1, d2) = (side(a[0], a[1], b[0]), side(a[0], a[1], b[1]));
+    let (d3, d4) = (side(b[0], b[1], a[0]), side(b[0], b[1], a[1]));
+    d1 * d2 < 0.0 && d3 * d4 < 0.0
 }
 
 /// A door's copy in the frame the document places it in. That frame mirrors a door opening the
@@ -385,6 +539,33 @@ fn mapped(curves: &[Curve], m: [[f64; 4]; 4]) -> Result<Vec<Curve>, WallError> {
 }
 
 /// Millimetres to the model's unit by `k`, after moving `across` millimetres along y.
+/// The walls' middle, in millimetres, about which a group is joined: the middle of its bounds in
+/// plan, at height zero so that levels keep their heights.
+fn local_origin(runs: &[Run]) -> [f64; 3] {
+    let mut lo = [f64::INFINITY; 2];
+    let mut hi = [f64::NEG_INFINITY; 2];
+    for (path, _, _) in runs {
+        for p in path {
+            for k in 0..2 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+    }
+    if lo[0] > hi[0] {
+        return [0.0; 3];
+    }
+    [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, 0.0]
+}
+
+/// A transform moved by `by` after it: a point goes through `m`, then `by`.
+fn offset(mut m: [[f64; 4]; 4], by: [f64; 3]) -> [[f64; 4]; 4] {
+    for k in 0..3 {
+        m[3][k] += by[k];
+    }
+    m
+}
+
 fn scaled(k: f64, across: f64) -> [[f64; 4]; 4] {
     [
         [k, 0.0, 0.0, 0.0],
