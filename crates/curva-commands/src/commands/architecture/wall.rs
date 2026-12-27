@@ -836,4 +836,25 @@ fn a_typed_height_in_metres_stays_when_the_style_changes() {
         2.8,
     );
 }
+
+    /// The Height prompt of a wall after its Style is `style` is chosen.
+    fn height_prompt_after_style(doc: &mut Document, style: &str) -> String {
+        let mut processor = crate::Processor::default();
+        processor.submit(doc, "wall");
+        processor.submit(doc, "style");
+        processor.submit(doc, style);
+        processor.submit(doc, "height");
+        processor.question().unwrap_or_default()
+    }
+
+    #[test]
+    fn a_walls_style_gives_no_height_so_the_remembered_one_shows() {
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Millimetres, false);
+        brick_style(&mut doc);
+        doc.remember("wall.height", 2500.0);
+        // The style holds layers, not a height: the remembered height shows with it and without.
+        assert!(height_prompt_after_style(&mut doc, "Brick").contains("2500"));
+        assert!(height_prompt_after_style(&mut doc, "None").contains("2500"));
+    }
 }

@@ -411,4 +411,71 @@ mod tests {
         assert_eq!(doc.opo_object(door).unwrap().values["nominal_width"], 1.2);
         assert_eq!(doc.opo_object(door).unwrap().values["nominal_height"], 2.1);
     }
+
+    /// The prompt for `option` of a door after its Style is `style` is chosen: the number and unit
+    /// it shows.
+    fn number_after_style(doc: &mut Document, style: &str, option: &str) -> (f64, String) {
+        let mut processor = crate::Processor::default();
+        processor.submit(doc, "door");
+        processor.submit(doc, "style");
+        processor.submit(doc, style);
+        processor.submit(doc, option);
+        shown(&processor.question().unwrap_or_default())
+    }
+
+    #[test]
+    fn a_chosen_styles_size_is_the_prompts_value_in_either_unit() {
+        for unit in [curva_document::Unit::Millimetres, curva_document::Unit::Metres] {
+            let mut doc = with_wall();
+            doc.set_unit(unit, false);
+            doc.add_object_style(door_style("Standard", Some((900.0, 2100.0))));
+            // 900 and 2100 millimetres, shown in the model's unit.
+            let (scale, suffix) = match unit {
+                curva_document::Unit::Metres => (0.001, "m"),
+                _ => (1.0, "mm"),
+            };
+            let (width, width_unit) = number_after_style(&mut doc, "Standard", "width");
+            let (height, _) = number_after_style(&mut doc, "Standard", "height");
+            assert_eq!(width_unit, suffix, "{unit:?}");
+            assert!((width - 900.0 * scale).abs() < 1e-9, "{unit:?}: {width}");
+            assert!((height - 2100.0 * scale).abs() < 1e-9, "{unit:?}: {height}");
+        }
+    }
+
+    #[test]
+    fn a_width_typed_in_the_run_wins_over_the_style() {
+        let mut doc = with_wall();
+        doc.set_unit(curva_document::Unit::Millimetres, false);
+        doc.add_object_style(door_style("Standard", Some((900.0, 2100.0))));
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "door");
+        processor.submit(&mut doc, "style");
+        processor.submit(&mut doc, "Standard");
+        processor.submit(&mut doc, "width");
+        processor.submit(&mut doc, "1200");
+        processor.submit(&mut doc, "width");
+        let (number, unit) = shown(&processor.question().unwrap_or_default());
+        assert_eq!((number, unit.as_str()), (1200.0, "mm"));
+        // The height is not typed, so the style's still shows.
+        assert_eq!(
+            number_after_style(&mut doc, "Standard", "height"),
+            (2100.0, "mm".to_owned())
+        );
+    }
+
+    #[test]
+    fn choosing_none_brings_back_the_remembered_width() {
+        let mut doc = with_wall();
+        doc.set_unit(curva_document::Unit::Millimetres, false);
+        doc.add_object_style(door_style("Standard", Some((900.0, 2100.0))));
+        run(&mut doc, &["door", "width", "1100", "2000,300"]);
+        assert_eq!(
+            number_after_style(&mut doc, "Standard", "width"),
+            (900.0, "mm".to_owned())
+        );
+        assert_eq!(
+            number_after_style(&mut doc, "None", "width"),
+            (1100.0, "mm".to_owned())
+        );
+    }
 }
