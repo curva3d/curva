@@ -96,9 +96,7 @@ fn sheet_annotations(
                     .collect(),
                 // A patterned hatch is one HATCH; where it is not, the page's own lines stay.
                 Annotation::Hatch(hatch) => {
-                    vec![SheetMark::Fill(hatch_fill(
-                        state, hatch, mm, &layer, look.1,
-                    )?)]
+                    vec![SheetMark::Fill(hatch_fill(state, hatch, mm, &layer, look)?)]
                 }
                 _ => {
                     let parts = annotation_parts(annotation, state, Some(layout))?;
@@ -119,7 +117,7 @@ fn hatch_fill(
     hatch: &curva_document::annotation::Hatch,
     mm: f64,
     layer: &str,
-    colour: [u8; 3],
+    look: (f64, [u8; 3]),
 ) -> Option<SheetFill> {
     let pattern = state
         .patterns()
@@ -139,7 +137,8 @@ fn hatch_fill(
         &pattern,
         (hatch.scale, hatch.rotation),
         paper(hatch.base, mm),
-        colour,
+        look.1,
+        look.0,
         layer,
     )
 }
@@ -156,6 +155,7 @@ fn pattern_fill(
     (scale, rotation): (f64, f64),
     base: [f64; 2],
     colour: [u8; 3],
+    width_mm: f64,
     layer: &str,
 ) -> Option<SheetFill> {
     if pattern.lines.is_empty() || loops.is_empty() || !(scale.is_finite() && scale > 0.0) {
@@ -187,6 +187,7 @@ fn pattern_fill(
             scale,
             angle_deg: rotation.to_degrees(),
             lines,
+            width_mm,
         },
         layer: layer.to_owned(),
     })
@@ -311,6 +312,7 @@ fn sheet_marks(mark: &Mark, layer_of: &impl Fn(Option<u64>) -> String) -> Vec<Sh
         scale,
         base,
         colour,
+        width,
         source,
         ..
     } = mark
@@ -321,6 +323,7 @@ fn sheet_marks(mark: &Mark, layer_of: &impl Fn(Option<u64>) -> String) -> Vec<Sh
             (*scale, 0.0),
             *base,
             rgb(*colour),
+            *width,
             &layer_of(*source),
         )
         .map(SheetMark::Fill)
@@ -689,8 +692,14 @@ mod tests {
             x: [1.0, 0.0, 0.0],
             y: [0.0, 1.0, 0.0],
         };
-        let fill = hatch_fill(doc.state(), &hatch("ANSI31"), 1.0, "Hatch", [0, 0, 0])
-            .expect("a patterned hatch is one fill");
+        let fill = hatch_fill(
+            doc.state(),
+            &hatch("ANSI31"),
+            1.0,
+            "Hatch",
+            (0.1, [0, 0, 0]),
+        )
+        .expect("a patterned hatch is one fill");
         let FillPattern::Hatch {
             name, scale, lines, ..
         } = fill.pattern
@@ -705,7 +714,7 @@ mod tests {
         );
         assert_eq!(fill.loops.len(), 1, "one loop for the region");
         assert!(
-            hatch_fill(doc.state(), &hatch("Solid"), 1.0, "Hatch", [0, 0, 0]).is_none(),
+            hatch_fill(doc.state(), &hatch("Solid"), 1.0, "Hatch", (0.1, [0, 0, 0])).is_none(),
             "a solid pattern stays with the page's fill"
         );
     }
@@ -747,12 +756,14 @@ mod tests {
             let FillPattern::Hatch {
                 scale: sheet_scale,
                 lines,
+                width_mm,
                 ..
             } = &fill.pattern
             else {
                 panic!("{name}: the fill keeps its pattern");
             };
             assert_eq!(*sheet_scale, scale, "{name}: the scale is the page's");
+            assert_eq!(*width_mm, 0.1, "{name}: the page's hatch weight is kept");
             assert_eq!(fill.loops.len(), 1, "{name}: one region");
             let line = &lines[0];
             assert!(

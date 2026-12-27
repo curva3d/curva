@@ -134,6 +134,8 @@ pub enum FillPattern {
         angle_deg: f64,
         /// The pattern's line families.
         lines: Vec<SheetPatternLine>,
+        /// The width of the hatch's lines in millimetres; zero is a hairline.
+        width_mm: f64,
     },
 }
 
@@ -379,6 +381,7 @@ fn fill_entity(
         scale,
         angle_deg,
         lines,
+        width_mm,
     } = &fill.pattern
     {
         // The pattern is written as its own line families, so any program draws it the same way
@@ -395,6 +398,7 @@ fn fill_entity(
         let mut hatch = CadHatch::with_pattern(pattern);
         hatch.pattern_scale = *scale;
         hatch.pattern_angle = angle_deg.to_radians();
+        hatch.common.line_weight = crate::units::line_weight(*width_mm);
         hatch
     } else {
         CadHatch::solid()
@@ -501,6 +505,7 @@ mod tests {
                         scale: 2.0,
                         angle_deg: 30.0,
                         lines: Vec::new(),
+                        width_mm: 0.25,
                     },
                     layer: "Hatch".to_owned(),
                 }),
@@ -563,6 +568,7 @@ mod tests {
                         spacing_mm: 3.0,
                         dashes_mm: vec![4.0, -1.0],
                     }],
+                    width_mm: 0.25,
                 },
                 layer: "Hatch".to_owned(),
             })],
@@ -614,6 +620,11 @@ mod tests {
                 "{format:?}: 3 mm between lines, in pattern units"
             );
             assert_eq!(line.dash_lengths, vec![4.0, -1.0], "{format:?}: dashes");
+            assert_eq!(
+                hatch.common.line_weight,
+                crate::units::line_weight(0.25),
+                "{format:?}: the hatch keeps its line weight"
+            );
         }
     }
 
