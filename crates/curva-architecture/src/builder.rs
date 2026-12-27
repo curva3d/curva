@@ -10,7 +10,7 @@
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
 use super::builder_steps::{keep_first_copies, sort_stale, walls_before};
-use crate::curtain_walls::{self, CURTAIN_TYPE};
+use crate::curtain_walls;
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins;
