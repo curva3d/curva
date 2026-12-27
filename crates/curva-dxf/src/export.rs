@@ -331,32 +331,7 @@ impl Writer<'_> {
             Shape::Annotation(Annotation::Text(text)) => {
                 let words = resolve(&text.content, state, object.space, &self.fields);
                 let mut made = annotation::text_out(text, &words);
-                let symbol = curva_document::height_marks::with_symbol(
-                    Default::default(),
-                    &Annotation::Text(text.clone()),
-                    &object.user_text,
-                );
-                // A finished floor's triangle is a solid hatch; its outline is not written again.
-                let filled: Vec<&Curve> = symbol.fills.iter().flatten().collect();
-                made.extend(
-                    symbol
-                        .lines
-                        .iter()
-                        .filter(|c| !filled.contains(c))
-                        .flat_map(entities_for),
-                );
-                for contour in &symbol.fills {
-                    let hatch = curva_document::annotation::Hatch {
-                        loops: contour.clone(),
-                        pattern: "Solid".to_owned(),
-                        scale: 1.0,
-                        rotation: 0.0,
-                        base: [0.0, 0.0, 0.0],
-                        x: [1.0, 0.0, 0.0],
-                        y: [0.0, 1.0, 0.0],
-                    };
-                    made.extend(annotation::hatch_out(&hatch, state));
-                }
+                made.extend(annotation::symbol_out(text, &object.user_text, state));
                 (made, "texts")
             }
             Shape::Annotation(Annotation::Hatch(hatch)) => (

@@ -182,6 +182,38 @@ fn units_per_millimetre(unit: Unit) -> f64 {
     1.0 / unit.millimetres()
 }
 
+/// The symbol of a height mark on a text, as DXF entities: its outline as polylines, and a finished
+/// floor's triangle as a solid hatch in the text's plane, whose outline is not written again.
+pub(crate) fn symbol_out(
+    text: &Text,
+    user_text: &std::collections::BTreeMap<String, String>,
+    state: &State,
+) -> Vec<EntityType> {
+    let annotation = curva_document::annotation::Annotation::Text(text.clone());
+    let symbol =
+        curva_document::height_marks::with_symbol(Default::default(), &annotation, user_text);
+    let filled: Vec<&Curve> = symbol.fills.iter().flatten().collect();
+    let mut out: Vec<EntityType> = symbol
+        .lines
+        .iter()
+        .filter(|c| !filled.contains(c))
+        .flat_map(crate::export::entities_for)
+        .collect();
+    for contour in &symbol.fills {
+        let hatch = Hatch {
+            loops: contour.clone(),
+            pattern: "Solid".to_owned(),
+            scale: 1.0,
+            rotation: 0.0,
+            base: [0.0, 0.0, 0.0],
+            x: text.x,
+            y: text.y,
+        };
+        out.extend(hatch_out(&hatch, state));
+    }
+    out
+}
+
 /// A hatch as a HATCH entity, with its pattern's lines as AutoCAD draws them: turned by the
 /// hatch's rotation and sized by its scale, in model units.
 pub(crate) fn hatch_out(hatch: &Hatch, state: &State) -> Option<EntityType> {
