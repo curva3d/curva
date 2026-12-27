@@ -73,6 +73,15 @@ impl Viewpoint {
             _ => None,
         }
     }
+
+    /// The cut height of a plan, in model units, if this is a plan.
+    #[must_use]
+    pub fn cut(&self) -> Option<f64> {
+        match self {
+            Self::Plan { cut, .. } => Some(f64::from_bits(*cut)),
+            _ => None,
+        }
+    }
 }
 
 /// The objects of one viewpoint, in a grid of cells `cell` wide in the picture plane. The cell is
