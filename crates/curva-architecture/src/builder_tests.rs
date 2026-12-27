@@ -247,10 +247,11 @@ fn an_old_door_opens_unchanged_and_stays_the_old_object_when_its_width_changes()
             .is_none(),
         "a saved old door keeps no version"
     );
-    // Its width changes: it stays the old object, so no version is written, and it grows.
+    // Its width changes: it stays the old object, so no version is written, and it grows. The
+    // library keeps nominal widths in metres, so 1200 mm is written as 1.2 (not 1200).
     doc.edit_opo(door, |o| {
         o.values
-            .insert("nominal_width".into(), serde_json::json!(1200.0));
+            .insert("nominal_width".into(), serde_json::json!(1.2));
     });
     assert!(
         doc.opo_object(door)
