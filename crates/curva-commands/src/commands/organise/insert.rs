@@ -258,9 +258,15 @@ mod tests {
         };
         // The block's x axis, scaled by 2, now points along +y; its origin stays at the insertion point.
         let x_axis = instance.placement[0];
-        assert!(x_axis[0].abs() < 1e-9 && (x_axis[1] - 2.0).abs() < 1e-9, "{x_axis:?}");
+        assert!(
+            x_axis[0].abs() < 1e-9 && (x_axis[1] - 2.0).abs() < 1e-9,
+            "{x_axis:?}"
+        );
         let origin = instance.placement[3];
-        assert!((origin[0] - 5.0).abs() < 1e-9 && origin[1].abs() < 1e-9, "{origin:?}");
+        assert!(
+            (origin[0] - 5.0).abs() < 1e-9 && origin[1].abs() < 1e-9,
+            "{origin:?}"
+        );
     }
 
     #[test]
