@@ -1001,4 +1001,47 @@ mod tests {
         let back = railings(&doc);
         assert_eq!(back[0].on_slab.as_ref().map(|o| o.slab), Some(slab));
     }
+
+    #[test]
+    fn a_lost_railing_is_put_on_new_sides_by_reside_and_the_old_one_goes() {
+        let mut doc = Document::default();
+        let slab = slab_on(&mut doc, &RECT);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "railing");
+        processor.submit(&mut doc, "onobject");
+        doc.select(&[slab]);
+        processor.submit(&mut doc, "");
+        processor.submit(&mut doc, "0,1500");
+        processor.submit(&mut doc, "");
+        let triangle = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [2000.0, 3000.0, 0.0]];
+        doc.edit_opo(slab, |o| {
+            o.inputs
+                .insert(curva_document::opo::BOUNDARY.to_owned(), triangle.to_vec());
+        });
+        let lost = railings(&doc);
+        assert!(lost[0].on_slab.as_ref().is_some_and(|s| s.lost));
+        let old = doc
+            .state()
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .find(|&id| {
+                doc.opo_object(id)
+                    .is_some_and(|o| o.opo_type == RAILING_TYPE)
+            })
+            .expect("the railing");
+        doc.select(&[old]);
+        processor.submit(&mut doc, "railing");
+        processor.submit(&mut doc, "reside");
+        processor.submit(&mut doc, "2000,0");
+        processor.submit(&mut doc, "");
+        let now = railings(&doc);
+        assert_eq!(now.len(), 1, "the old railing is replaced");
+        assert!(
+            now[0]
+                .on_slab
+                .as_ref()
+                .is_some_and(|s| !s.lost && s.slab == slab)
+        );
+    }
 }
