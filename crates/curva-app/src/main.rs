@@ -298,13 +298,12 @@ impl Curva {
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
         let (settings, command_bar) = settings_and_bar(benchmark);
-        let print_panel = panels::print::PrintPanel::from_choices(&settings.print);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
             file_dialogs: FileDialogs::default(),
             file_templates: file_templates::FileTemplates::default(),
-            print_panel,
+            print_panel: panels::print::PrintPanel::from_choices(&settings.print),
             sheets: Sheets::default(),
             pane_areas: [None; VIEW_SLOTS],
             section_fills: SectionFills::default(),

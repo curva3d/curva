@@ -340,7 +340,7 @@ pub(crate) const DISPLAY_CORNER: egui::Vec2 = egui::vec2(GAP, GAP + COMMAND_TABS
 pub(crate) const FLOATING_STANDARD: egui::Vec2 = egui::vec2(560.0, 460.0);
 /// The sizes Settings and Print open at: names or sheets at the left, the page beside them.
 pub(crate) const SETTINGS_SIZE: egui::Vec2 = egui::vec2(660.0, 520.0);
-pub(crate) const PRINT_SIZE: egui::Vec2 = egui::vec2(720.0, 404.0);
+pub(crate) const PRINT_SIZE: egui::Vec2 = egui::vec2(720.0, 428.0);
 /// How wide the column of sheets is in Print, and the narrowest panel that has it at the left.
 pub(crate) const PRINT_SIDE: f32 = 300.0;
 pub(crate) const PRINT_SIDES_APART: f32 = 18.0;

@@ -579,12 +579,10 @@ fn output_choices(
             }
         });
     });
-    ui_kit::setting(ui, &say("ui.print.scale_lines"), None, |ui| {
-        let mut scaled = !panel.keep_widths;
-        if ui_kit::toggle(ui, &mut scaled, "").changed() {
-            panel.keep_widths = !scaled;
-        }
-    });
+    let mut scaled = !panel.keep_widths;
+    if ui_kit::setting_switch(ui, &mut scaled, &say("ui.print.scale_lines"), None) {
+        panel.keep_widths = !scaled;
+    }
 }
 
 impl PrintPanel {
