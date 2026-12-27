@@ -85,6 +85,7 @@ layers win over normal layers. Layers that look the same when cut merge without 
 | Table | `vaTable`, `vaTables`, `vaTableStyles`, `vaTableExport` | Schedules with sorting, grouping, totals and filters. Edit some values in the panel. Export to CSV or XML. | 5 |
 | Annotation | `vaAnnotation`, `vaAnnotationStyles` | 2D symbols from blocks or Grasshopper. | 5 |
 | Guide | `vaGuide`, `vaGuideGrid`, `vaGuideStyles` | Named grid lines. Objects placed on a guide move with it. | 5 |
+| GuideGrid | `vaGuideGrid` | Grid of guides from a base point and an angle; rows and columns as a count and one spacing, or as a list of gaps, in the document unit. Letters skip I and O (SkipIO on by default, differs from VisualARQ on purpose). One undo step. | 5 |
 | Opening elevation | `vaOpeningElevation`, `vaOpeningElevationStyles` | Drawings of each door and window type for a schedule. | 5 |
 
 ## Selecting

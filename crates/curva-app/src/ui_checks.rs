@@ -15,6 +15,7 @@
 //! the clipboard check pastes Curva's own copy, and says so.
 
 mod checks;
+mod held;
 
 use crate::*;
 use curva_viewport::Handle;
@@ -43,6 +44,11 @@ pub(crate) fn note_spot(ctx: &egui::Context, what: (&'static str, &'static str),
     if recording() {
         ctx.data_mut(|data| data.insert_temp(spot_id(what), rect));
     }
+}
+
+/// Where something noted with [`note_spot`] was last drawn.
+fn spot_rect(ctx: &egui::Context, what: (&'static str, &'static str)) -> Option<egui::Rect> {
+    ctx.data(|data| data.get_temp(spot_id(what)))
 }
 
 fn spot_id(what: (&'static str, &'static str)) -> egui::Id {
@@ -144,6 +150,14 @@ pub(crate) enum Step {
     RightClick(Spot),
     /// Drags from one spot to another with a button held.
     Drag(Spot, Spot, egui::PointerButton),
+    /// Presses a button on a spot and keeps it down, with these modifiers held, until a
+    /// [`Step::Release`]. Steps between them see the button held.
+    Press(Spot, egui::PointerButton, egui::Modifiers),
+    /// Moves the held pointer to a spot in steps, the button still down.
+    Move(Spot),
+    /// Releases the held button on the spot it is at, with these modifiers for that frame. The
+    /// modifiers go off after the release.
+    Release(egui::PointerButton, egui::Modifiers),
     /// Moves the pointer onto a spot and rests it there, so it is aimed and drawn.
     Hover(Spot),
     /// Waits this many frames.
@@ -167,6 +181,8 @@ pub(crate) struct UiChecks {
     spent: u32,
     /// Input still to deliver, each with the frames left before it goes.
     timed: Vec<(u32, egui::Event)>,
+    /// Where the pointer is while a button is held by [`Step::Press`], if one is.
+    held: Option<egui::Pos2>,
     /// The Layouts title row and the window's scale, as last logged.
     last_row: Option<egui::Rect>,
     last_scale: Option<(f32, egui::Rect)>,
@@ -193,6 +209,7 @@ impl UiChecks {
             wait: 0,
             spent: 0,
             timed: Vec::new(),
+            held: None,
             last_row: None,
             last_scale: None,
             count: 0,
@@ -335,16 +352,38 @@ impl UiChecks {
 }
 
 fn pointer_button(pos: egui::Pos2, button: egui::PointerButton, pressed: bool) -> egui::Event {
+    pointer_button_with(pos, button, pressed, egui::Modifiers::NONE)
+}
+
+/// A button press or release with `modifiers` held, as the keyboard would hold them.
+fn pointer_button_with(
+    pos: egui::Pos2,
+    button: egui::PointerButton,
+    pressed: bool,
+    modifiers: egui::Modifiers,
+) -> egui::Event {
     egui::Event::PointerButton {
         pos,
         button,
         pressed,
-        modifiers: egui::Modifiers::NONE,
+        modifiers,
     }
+}
+
+/// Set when a check ends with a failure, so the process ends with an error and a run by hand or
+/// in CI is not taken for a pass.
+static ANY_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// Whether a check that ended this run had a failure.
+pub(crate) fn any_failed() -> bool {
+    ANY_FAILED.load(Ordering::Relaxed)
 }
 
 /// Ends the run with its summary line; the window is closed next.
 fn finish(run: &mut UiChecks) {
+    if run.failed > 0 {
+        ANY_FAILED.store(true, Ordering::Relaxed);
+    }
     run.record(&format!(
         "DONE {}: {} passed, {} failed",
         run.name, run.passed, run.failed
@@ -523,6 +562,11 @@ impl Curva {
             Step::RightClick(spot) => self.right_click_step(&ctx, run, spot),
             Step::Click(spot, same_frame) => self.click_step(&ctx, run, spot, same_frame),
             Step::Drag(from, to, button) => self.drag_step(&ctx, run, from, to, button),
+            Step::Press(spot, button, modifiers) => {
+                self.press_step(&ctx, run, spot, button, modifiers)
+            }
+            Step::Move(spot) => self.move_step(&ctx, run, spot),
+            Step::Release(button, modifiers) => self.release_step(run, button, modifiers),
             Step::Hover(spot) => self.hover_step(&ctx, run, spot),
             Step::Wait(frames) => {
                 run.wait = frames;

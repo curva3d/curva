@@ -79,11 +79,11 @@ pub(crate) fn merge_glow(ui: &egui::Ui, rect: egui::Rect) {
 }
 
 /// Lights the edge of the panel at `rect` that the pointer is about to resize, pulsing.
-pub(crate) fn resize_glow_now(ui: &egui::Ui, rect: egui::Rect) {
+pub(crate) fn resize_glow_now(ui: &egui::Ui, rect: egui::Rect, radius: u8) {
     if let Some(pointer) = ui.ctx().pointer_latest_pos() {
         let time = ui.input(|input| input.time);
-        let radius = f32::from(super::PANEL_RADIUS);
-        ui.painter().add(resize_glow(rect, radius, pointer, time));
+        ui.painter()
+            .add(resize_glow(rect, f32::from(radius), pointer, time));
     }
     ui.ctx().request_repaint();
 }

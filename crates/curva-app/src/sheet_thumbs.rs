@@ -3,23 +3,22 @@
 //! changed. They are kept in memory, not in the file. Until a picture is ready the row shows the sheet's outline at its
 //! real proportions, so the panel never waits for one. A picture is not started while the model is still moving.
 
+use crate::ui_kit::STILL;
 use curva_document::layouts::Layout;
-use eframe::egui;
 use curva_document::{Document, Object};
 use curva_viewport::print::PrintColour;
+use eframe::egui;
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// The picture's resolution, in dots per inch: small, for a row of the panel.
 const THUMB_DPI: f64 = 20.0;
 /// Models with more sheets than this show no pictures unless the user turns them on.
 const DEFAULT_LIMIT: usize = 50;
-/// How long the model must stay unchanged before a picture is started.
-const STILL: Duration = Duration::from_millis(500);
 
 /// The pictures of the sheets, and the one being drawn.
 #[derive(Default)]
@@ -266,6 +265,7 @@ mod tests {
     use super::*;
     use curva_document::annotation::{Annotation, Text, TextAlign};
     use curva_document::layouts::PAPER_SIZES;
+    use std::time::Duration;
 
     fn text() -> Annotation {
         Annotation::Text(Text {
@@ -315,10 +315,8 @@ mod tests {
         let now = Instant::now();
         thumbs.refresh(&doc, now);
         drawn(&mut thumbs);
-        let layer = doc.state().layers.first().map(|l| l.id);
-        let Some(layer) = layer else {
-            return;
-        };
+        // The current layer cannot be hidden, so the test hides another one.
+        let layer = doc.add_layer("Hidden".to_owned());
         doc.set_layer_visible(layer, false);
         thumbs.refresh(&doc, now);
         assert_eq!(thumbs.stale.len(), 2);
