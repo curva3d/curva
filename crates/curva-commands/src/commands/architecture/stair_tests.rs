@@ -390,3 +390,33 @@ fn a_second_stair_keeps_the_steps_typed_for_the_first() {
         "the second kept 12 steps: {limit}"
     );
 }
+
+#[test]
+fn a_spiral_takes_its_centre_and_edge_and_makes_a_spiral_stair() {
+    let mut doc = Document::default();
+    let processor = run(&mut doc, &["stair", "spiral", "0,0", "800,0", ""]);
+    assert!(!processor.is_running());
+    let made = stairs(&doc);
+    assert_eq!(made.len(), 1, "one spiral stair");
+    assert_eq!(made[0].opo_type, "stair-spiral");
+    assert_eq!(made[0].values["outer_diameter"], 1.6);
+    assert_eq!(made[0].values["rise_value"], 3.0);
+    assert_eq!(made[0].values["direction"], "ccw");
+}
+
+#[test]
+fn turn_right_turns_the_spiral_clockwise() {
+    let mut doc = Document::default();
+    run(
+        &mut doc,
+        &["stair", "spiral", "turn", "right", "0,0", "800,0", ""],
+    );
+    assert_eq!(stairs(&doc)[0].values["direction"], "cw");
+}
+
+#[test]
+fn a_spiral_with_one_point_makes_no_stair() {
+    let mut doc = Document::default();
+    run(&mut doc, &["stair", "spiral", "0,0", ""]);
+    assert!(stairs(&doc).is_empty());
+}

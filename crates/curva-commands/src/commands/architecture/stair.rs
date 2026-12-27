@@ -25,6 +25,14 @@ const STYLE: &str = "Style";
 const STEPS: &str = "Steps";
 const NUMBERS: &str = "Numbers";
 const FIRST_NUMBER: &str = "FirstNumber";
+/// The mode that makes a spiral stair from its centre and an edge pick.
+const SPIRAL_MODE: &str = "Spiral";
+/// The whole diameter of a spiral stair, typed; otherwise twice the edge pick's distance.
+const OUTER: &str = "Outer";
+/// Which way a spiral turns: `Left` is counter-clockwise, as OPO's own.
+const TURN: &str = "Turn";
+/// The turns a spiral stair offers.
+const TURNS: [&str; 2] = ["Left", "Right"];
 /// The landing of a straight stair: after this many risers; under 2 means no landing.
 const LANDING_AFTER: &str = "LandingAfter";
 /// The depth of the slab at the top floor and under the lower floor, for a stair of structure waist.
@@ -71,6 +79,9 @@ impl Recipe for Stair {
         OptionDef::toggle(NUMBERS, false),
         OptionDef::whole(FIRST_NUMBER, 1, 0, 999),
         OptionDef::whole(LANDING_AFTER, 0, 0, 40),
+        OptionDef::mode(SPIRAL_MODE),
+        OptionDef::distance(OUTER, 0.0, true),
+        OptionDef::name(TURN, "Left"),
         OptionDef::distance(TOP_SLAB, 0.0, true),
         OptionDef::distance(BOTTOM_SLAB, 0.0, true),
         OptionDef::toggle(LINK, true),
@@ -86,12 +97,25 @@ impl Recipe for Stair {
             ALIGNMENT => &ALIGNMENTS,
             STYLE if walkline => &["Default"],
             STYLE => &STYLES,
+            TURN => &TURNS,
             _ => return None,
         };
         Some(names.iter().map(|&name| name.to_owned()).collect())
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(SPIRAL_MODE) {
+            let mut steps = point_run(
+                cx,
+                "prompt.stair.spiral.centre",
+                "prompt.stair.spiral.edge",
+                2,
+            );
+            if let Some(last) = steps.last_mut() {
+                *last = last.clone().offering(&[OUTER, TURN]);
+            }
+            return steps;
+        }
         let mut steps = point_run(cx, "prompt.stair.start", "prompt.stair.next", 2);
         let offered: &[&'static str] = if run_points(cx).is_empty() {
             &[
@@ -134,6 +158,9 @@ impl Recipe for Stair {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.mode == Some(SPIRAL_MODE) {
+            return spiral(cx);
+        }
         let points = run_points(cx);
         if points.len() < 2
             || (points[0][0] - points[1][0]).hypot(points[0][1] - points[1][1]) < 1e-9
@@ -216,6 +243,64 @@ impl Recipe for Stair {
             ..Made::default()
         })
     }
+}
+
+/// A spiral stair from its centre and an edge pick: the edge gives the start direction and the
+/// radius, unless a diameter is typed. The turn is `Left` for counter-clockwise, as OPO's own. The
+/// preview is the stair itself, made by the engine.
+fn spiral(cx: &Context<'_>) -> Result<Made, Message> {
+    let points = run_points(cx);
+    let unit = cx.doc.state().unit.millimetres();
+    let level = cx.doc.state().levels.current();
+    let floor = level.map_or(0.0, |l| l.elevation);
+    let too_few =
+        points.len() < 2 || (points[0][0] - points[1][0]).hypot(points[0][1] - points[1][1]) < 1e-9;
+    if too_few {
+        if cx.previewing {
+            return Ok(Made::default());
+        }
+        return Err(Message::new("error.stair.spiral.two_points"));
+    }
+    if points.len() > 2 {
+        if cx.previewing {
+            return Ok(Made::default());
+        }
+        return Err(Message::new("error.stair.spiral.points"));
+    }
+    let set = settings(cx, unit);
+    let typed = cx.typed(OUTER).then(|| cx.number(OUTER) * unit);
+    let outer = stairs::spiral_diameter(points[0], points[1], typed, unit);
+    let counter_clockwise = cx.name(TURN).eq_ignore_ascii_case("left");
+    let path: Vec<[f64; 3]> = points.iter().map(|p| [p[0], p[1], floor]).collect();
+    let mut stair = OpoObject::new(stairs::SPIRAL).with_input(PATH, path.clone());
+    stair.values = stairs::spiral_values(set.rise, outer, None, counter_clockwise);
+    if set.elevation.abs() > 1e-9 {
+        stair
+            .values
+            .insert("base_offset".to_owned(), (set.elevation * unit / MM).into());
+    }
+    let values = if cx.previewing {
+        stairs::without_railings(&stair.values)
+    } else {
+        stair.values.clone()
+    };
+    let built = stairs::solids(stairs::SPIRAL, &path, &values, unit)
+        .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+    if cx.previewing {
+        return Ok(Made {
+            add: built.into_iter().map(Shape::Body).collect(),
+            ..Made::default()
+        });
+    }
+    stair.level = level.map(|level| OnLevel {
+        id: level.id,
+        reaches_above: false,
+    });
+    Ok(Made {
+        add: vec![Shape::Opo(stair)],
+        message: Some(Message::new("done.stair")),
+        ..Made::default()
+    })
 }
 
 /// What the options ask for, in the model's unit unless it says millimetres.

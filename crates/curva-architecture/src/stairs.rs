@@ -30,15 +30,18 @@ pub const STRAIGHT: &str = "stair-straight";
 pub const L_SHAPED: &str = "stair-l-shaped";
 /// The type key of the stair along a walkline of any number of segments.
 pub const WALKLINE: &str = "stair-walkline";
+/// The type key of the spiral stair round a centre column (OPO library 0.4.0). Its path is the
+/// centre and a point that gives its radius and the direction its first tread starts in.
+pub const SPIRAL: &str = "stair-spiral";
 
 /// Whether `opo_type` is one of the stairs.
 #[must_use]
 pub fn is_stair(opo_type: &str) -> bool {
-    matches!(opo_type, STRAIGHT | L_SHAPED | WALKLINE)
+    matches!(opo_type, STRAIGHT | L_SHAPED | WALKLINE | SPIRAL)
 }
 
 /// The OPO library's stairs and the railing they nest (CC0-1.0; see `assets/README.md`).
-const OBJECTS: [(&str, &[u8]); 4] = [
+const OBJECTS: [(&str, &[u8]); 5] = [
     (
         "railing-guard",
         include_bytes!("../assets/stairs/library/objects/railing-guard/object.ifcx"),
@@ -54,6 +57,10 @@ const OBJECTS: [(&str, &[u8]); 4] = [
     (
         WALKLINE,
         include_bytes!("../assets/stairs/library/objects/stair-walkline/object.ifcx"),
+    ),
+    (
+        SPIRAL,
+        include_bytes!("../assets/stairs/library/objects/stair-spiral/object.ifcx"),
     ),
 ];
 
@@ -82,7 +89,10 @@ fn stairs() -> Result<&'static Stairs, WallError> {
         }
         let library = Library::new(&root);
         let mut objects = Vec::new();
-        for (name, _) in OBJECTS.iter().filter(|(name, _)| is_stair(name)) {
+        for (name, _) in OBJECTS
+            .iter()
+            .filter(|(name, _)| is_stair(name) || *name == SPIRAL)
+        {
             let folder = root.join("library").join("objects").join(name);
             let mut attempt = 0;
             let object = loop {
@@ -241,6 +251,13 @@ fn evaluate(
             .collect();
         inputs.insert("walkline".to_owned(), Value::Array(points));
     }
+    if opo_type == SPIRAL {
+        // The spiral's turn starts in the direction from its centre (the path's first point) to the
+        // second point, in metres. Its radius is the outer diameter in its values, not this point.
+        let [a, b] = [path[0], path[1]];
+        let start = [(b[0] - a[0]) * unit / MM, (b[1] - a[1]) * unit / MM];
+        inputs.insert("turn_points".to_owned(), json!([start]));
+    }
     let mut own = own_values(opo_type, values);
     if opo_type == STRAIGHT && !own.contains_key("going") {
         // Typed going: none, so the run is the path, shared between the treads. OPO would
@@ -325,7 +342,15 @@ pub(crate) fn frame_of(
         .unwrap_or(0.0)
         * MM
         / unit;
-    Ok((origin, if opo_type == WALKLINE { 0.0 } else { angle }))
+    // A walkline and a spiral are placed along the axes; the spiral's direction is its turn points.
+    Ok((
+        origin,
+        if opo_type == WALKLINE || opo_type == SPIRAL {
+            0.0
+        } else {
+            angle
+        },
+    ))
 }
 
 /// The solids of a stair, in the model's unit, where they stand: the first point of `path` is its
@@ -642,4 +667,35 @@ mod unit_tests {
         .expect("the risers of a millimetre stair");
         assert_eq!(metres, millimetres);
     }
+}
+
+/// The settings of a spiral stair, in OPO's names (lengths in metres): its rise, its outer diameter
+/// and its turn, counter-clockwise or clockwise. `outer_mm` is the whole diameter, so the radius is
+/// half of it.
+#[must_use]
+pub fn spiral_values(
+    rise_mm: f64,
+    outer_mm: f64,
+    column_mm: Option<f64>,
+    counter_clockwise: bool,
+) -> Values {
+    let mut values = Map::new();
+    values.insert("rise_mode".to_owned(), json!("value"));
+    values.insert("rise_value".to_owned(), json!(rise_mm / MM));
+    values.insert("outer_diameter".to_owned(), json!(outer_mm / MM));
+    if let Some(column) = column_mm {
+        values.insert("column_diameter".to_owned(), json!(column / MM));
+    }
+    values.insert(
+        "direction".to_owned(),
+        json!(if counter_clockwise { "ccw" } else { "cw" }),
+    );
+    values
+}
+
+/// The outer diameter of a spiral stair set by its centre and its edge pick, in millimetres: the
+/// typed diameter when one is given, otherwise twice the distance from the centre to the edge.
+#[must_use]
+pub fn spiral_diameter(centre: Point, edge: Point, typed_mm: Option<f64>, unit: f64) -> f64 {
+    typed_mm.unwrap_or_else(|| 2.0 * (edge[0] - centre[0]).hypot(edge[1] - centre[1]) * unit)
 }

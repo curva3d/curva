@@ -54,6 +54,12 @@ pub(crate) fn move_point(
     };
     let mut next = moved(before, from, to);
     let path = next.inputs.get(PATH).cloned().unwrap_or_default();
+    if next.opo_type == stairs::SPIRAL {
+        // A spiral keeps its kind; only its radius follows the drag.
+        follow_radius(&mut next, doc.state().unit.millimetres());
+        doc.edit_opo(id, |stair| *stair = next);
+        return Ok(true);
+    }
     let kind = stairs::kind_for(&path);
     if kind != next.opo_type {
         let unit = doc.state().unit.millimetres();
@@ -66,12 +72,30 @@ pub(crate) fn move_point(
     Ok(true)
 }
 
+/// A spiral's outer diameter is the drawn distance from its centre to its second point, so it
+/// follows the drag. Nothing changes for another kind of stair.
+fn follow_radius(stair: &mut OpoObject, unit: f64) {
+    let Some(path) = stair.inputs.get(PATH) else {
+        return;
+    };
+    if let [centre, edge] = path.as_slice() {
+        let radius = (edge[0] - centre[0]).hypot(edge[1] - centre[1]);
+        stair.values.insert(
+            "outer_diameter".to_owned(),
+            (2.0 * radius * unit / 1000.0).into(),
+        );
+    }
+}
+
 /// What the drag shows while it lasts: the path as a line, and the stair when the new path is one
 /// it can have.
 pub(crate) fn preview(doc: &Document, id: u64, from: Point, to: Point) -> (Vec<Curve>, Vec<Body>) {
-    let Some(stair) = doc.opo_object(id).map(|stair| moved(stair, from, to)) else {
+    let Some(mut stair) = doc.opo_object(id).map(|stair| moved(stair, from, to)) else {
         return (Vec::new(), Vec::new());
     };
+    if stair.opo_type == stairs::SPIRAL {
+        follow_radius(&mut stair, doc.state().unit.millimetres());
+    }
     let Some(path) = stair.inputs.get(PATH) else {
         return (Vec::new(), Vec::new());
     };

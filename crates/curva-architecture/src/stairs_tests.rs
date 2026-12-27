@@ -230,3 +230,50 @@ fn a_tread_number_falls_inside_its_own_tread() {
         }
     }
 }
+
+#[test]
+fn the_built_in_spiral_stair_loads_and_makes_a_solid_with_its_defaults() {
+    // The OPO library's stair-spiral 0.4.0, built in, with no values given: OPO's own defaults.
+    // The engine is called here with no values given, to check OPO's own defaults.
+    let (library, object) = stair_type(SPIRAL).expect("the spiral is built in");
+    let evaluated = object
+        .evaluate(library, &Map::new(), &Map::new(), None)
+        .expect("the spiral evaluates with its defaults");
+    let mut report = Report::default();
+    let mut solids = Vec::new();
+    for part in evaluated.model(Detail::Medium.lod()).expect("a model") {
+        if let Some(body) = convert::body(&part.body, &mut report).expect("a body") {
+            solids.push(body);
+        }
+    }
+    assert!(!solids.is_empty(), "the spiral makes at least one solid");
+    assert!(solids.iter().all(|b| b.volume().unwrap_or(0.0) > 0.0));
+    let (lo, hi) = bounds(&solids);
+    // Default outer diameter 1.6 m: the footprint is about that wide in x and y.
+    assert!(
+        hi[0] - lo[0] > 1000.0 && hi[1] - lo[1] > 1000.0,
+        "{lo:?} {hi:?}"
+    );
+}
+
+#[test]
+fn a_spiral_stair_from_its_centre_and_radius_stands_round_that_centre() {
+    // The centre at the origin and a point 800 mm out, in millimetres: an outer diameter of 1.6 m,
+    // a rise of 3 m, and the first tread starting along +x. A full turn over the treads is round the centre.
+    let mut values = Map::new();
+    values.insert("rise_mode".to_owned(), json!("value"));
+    values.insert("rise_value".to_owned(), json!(3.0));
+    values.insert("outer_diameter".to_owned(), json!(1.6));
+    let path = [[0.0, 0.0, 0.0], [800.0, 0.0, 0.0]];
+    let made = solids(SPIRAL, &path, &values, 1.0).expect("the spiral makes solids");
+    assert!(!made.is_empty(), "the spiral makes at least one solid");
+    let (lo, hi) = bounds(&made);
+    assert!(
+        hi[0] - lo[0] > 1000.0 && hi[1] - lo[1] > 1000.0,
+        "{lo:?} {hi:?}"
+    );
+    assert!(
+        (lo[0] + hi[0]).abs() < 100.0 && (lo[1] + hi[1]).abs() < 100.0,
+        "{lo:?} {hi:?}"
+    );
+}
