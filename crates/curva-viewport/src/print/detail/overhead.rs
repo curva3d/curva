@@ -12,7 +12,7 @@ use curva_document::style::Above;
 const OVERHEAD_DASHES: [f64; 2] = [3.0, 2.0];
 
 /// The OPO types that show overhead: slabs, beams and roofs.
-const OVERHEAD_TYPES: [&str; 2] = ["IfcSlab", "IfcBeam"];
+const OVERHEAD_TYPES: [&str; 3] = ["IfcSlab", "IfcBeam", "IfcRoof"];
 
 /// Whether an OPO type shows overhead: a slab, a beam or a roof.
 #[must_use]
@@ -165,6 +165,7 @@ mod tests {
     fn only_slabs_beams_and_roofs_show_overhead() {
         assert!(overhead_type("IfcSlab") && overhead_type("IfcBeam"));
         assert!(overhead_type("roof-pitched"));
+        assert!(overhead_type("IfcRoof"), "the Roof command's type");
         assert!(!overhead_type("IfcWall") && !overhead_type("IfcColumn"));
         assert!(!overhead_type("door-single-swing"));
     }
