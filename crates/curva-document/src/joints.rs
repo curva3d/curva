@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 pub enum Joint {
     Mitre,
     Butt,
+}
 
 /// A joint the user made at one end of a beam: the partner beam's id, the kind, and for a butt
 /// whether this beam is the one stopped square against the other.
