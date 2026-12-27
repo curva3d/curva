@@ -770,6 +770,7 @@ fn linear_dimensions_come_back_measuring_the_same() {
         y: [0.0, 1.0, 0.0],
         style: 0,
         text: text.map(str::to_owned),
+        text_offset: None,
     };
     let dims = [
         dim(DimensionKind::Horizontal, [60.0, 30.0, 0.0], None),
@@ -928,6 +929,7 @@ fn dimensions_go_out_as_rhino_keeps_them() {
             y,
             style: 0,
             text: None,
+            text_offset: None,
         }),
         Annotation::Radial(radial(false, None)),
         Annotation::Radial(radial(true, None)),
@@ -1631,6 +1633,7 @@ fn annotation_styles_go_out_and_come_back_with_their_looks() {
         y: [0.0, 1.0, 0.0],
         style: 40,
         text: None,
+        text_offset: None,
     };
     let note = |height: f64, align| Text {
         content: "Kitchen".to_owned(),

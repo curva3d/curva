@@ -38,6 +38,11 @@ pub struct Dimension {
     /// Typed text in place of the value; `<>` in it stands for the value, as in Rhino.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// Where the value's text is moved to, from where it is measured: along the plane's X and Y,
+    /// so it follows the dimension when the dimension moves. Missing means it sits where it is
+    /// measured; more than twice its height away, a leader joins it to the dimension line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_offset: Option<[f64; 2]>,
 }
 
 impl Dimension {
@@ -142,9 +147,20 @@ impl Dimension {
         if dot(up, self.y) < -1e-9 || (dot(up, self.y).abs() < 1e-9 && dot(up, self.x) > 0.0) {
             up = up.map(|v| -v);
         }
+        // Moved text: its origin shifts in the plane, and a leader joins it to the dimension line
+        // once it is more than twice its height away.
+        let base = plus(middle, up, style.text_gap() * scale);
+        let origin = match self.text_offset {
+            Some([u, v]) => std::array::from_fn(|i| base[i] + self.x[i] * u + self.y[i] * v),
+            None => base,
+        };
+        let away: Point = std::array::from_fn(|i| origin[i] - middle[i]);
+        if self.text_offset.is_some() && dot(away, away).sqrt() > 2.0 * height {
+            lines.push((middle, origin));
+        }
         let text = Text {
             content: shown,
-            origin: plus(middle, up, style.text_gap() * scale),
+            origin,
             x: reads,
             y: up,
             height,

@@ -432,6 +432,7 @@ mod annotation_grip_tests {
             y: [0.0, 1.0, 0.0],
             style,
             text: None,
+            text_offset: None,
         }));
         (doc, id)
     }

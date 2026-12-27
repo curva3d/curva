@@ -158,6 +158,7 @@ pub(crate) fn reworded(annotation: &Annotation, words: &str) -> Option<Annotatio
                 curva_document::annotation::Dimension {
                     text: typed,
                     ..dimension.clone()
+                    text_offset: None,
                 },
             ))
         }
@@ -193,6 +194,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: 0,
             text: text.map(str::to_owned),
+            text_offset: None,
         })
     }
 

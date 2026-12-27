@@ -70,6 +70,7 @@ impl LinearDimension {
             y,
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         })
     }
 
