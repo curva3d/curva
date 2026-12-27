@@ -341,6 +341,7 @@ impl Document {
             remembered: self.remembered.clone(),
             remembered_text: self.remembered_text.clone(),
             undo_limits: self.undo_limits,
+            export_defaults: self.export_defaults,
             ..Document::default()
         }
     }
@@ -350,6 +351,8 @@ impl Document {
         other.formats = Arc::clone(&self.formats);
         // The history setting belongs to the session, not to the file (#loft memory).
         other.recording_history = self.recording_history;
+        // The export choices from the settings are the session's too, so a model opened or made keeps them.
+        other.export_defaults = self.export_defaults;
         other.just_opened = true;
         other.arrivals = self.arrivals + 1;
         *self = other;
@@ -528,5 +531,17 @@ mod choice_tests {
             0,
             "a damaged entry falls back"
         );
+    }
+
+    #[test]
+    fn a_model_opened_or_made_keeps_the_settings_export_choices() {
+        let mut session = Document::default();
+        session.set_export_defaults(ExportChoices {
+            dwg_version: 4,
+            drawn_live: true,
+        });
+        session.replace_with(Document::default());
+        assert_eq!(session.export_choices().dwg_version, 4);
+        assert!(session.export_choices().drawn_live);
     }
 }
