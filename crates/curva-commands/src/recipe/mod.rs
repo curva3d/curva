@@ -24,6 +24,8 @@ mod length_tests;
 #[cfg(test)]
 mod mesh_faces_tests;
 mod options;
+#[cfg(test)]
+mod pick_tests;
 mod run;
 #[cfg(test)]
 mod settings_tests;
@@ -501,6 +503,18 @@ pub trait Recipe: Default + 'static {
     /// A message saying why the command cannot go on.
     fn check(&self, _cx: &Context<'_>) -> Result<(), Message> {
         Ok(())
+    }
+
+    /// The number a pick gives to the option it fills (see [`OptionKind::Pick`]): `picked` is the
+    /// object's id and the part picked on its mesh. `None` (the default) when the pick gives none,
+    /// and the pick is asked again.
+    fn value_of_pick(
+        &self,
+        _cx: &Context<'_>,
+        _option: &'static str,
+        _picked: (u64, curva_document::MeshPart),
+    ) -> Option<f64> {
+        None
     }
 
     /// The names a name option may take, such as the document's hatch patterns; `None` (the

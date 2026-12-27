@@ -41,7 +41,7 @@ impl Recipe for Fair {
             return Ok(Made::default());
         };
         if tolerance <= 0.0 {
-            return Err(Message::new("error.bad_distance"));
+            return Err(Message::new("error.fair.tolerance"));
         }
         let mut made = Made::default();
         for (id, curve) in curves_of(cx.doc, objects(cx, 0)) {

@@ -184,7 +184,10 @@ mod tests {
     #[test]
     fn shaded_darkens_edges_and_leaves_curves_their_own_colour() {
         let table = LineTable::from_style(&ViewStyle::shaded());
-        assert_eq!(table.of(LineKind::Edge).colour, Some(Colour::EDGE.to_f32()));
+        assert_eq!(
+            table.of(LineKind::Edge).colour,
+            Some(Colour::SOFT_EDGE.to_f32())
+        );
         assert_eq!(table.of(LineKind::Curve).colour, None);
         assert_eq!(
             table.of(LineKind::MeshWire).colour,
