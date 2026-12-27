@@ -8,10 +8,17 @@
 //! objects that changed are placed again.
 
 use crate::*;
+use curva_commands::DisplayMode;
 use curva_document::State;
+use curva_document::clipping::ClipView;
+use curva_document::drawing::Mark;
+use curva_document::fields::FieldContext;
 use curva_document::style::ViewStyle;
+use curva_viewport::page_axes::PageDirection;
 use curva_viewport::page_hatch::MODEL_VIEW_DENOMINATOR;
-use curva_viewport::print::{CutStyle, PlanKeeper, PrintColour, plan_keeper, plan_page};
+use curva_viewport::print::{
+    CutStyle, PlanKeeper, PrintColour, ViewCut, plan_keeper, plan_page, view_page,
+};
 use curva_viewport::{MeshVertex, StandardView, Vertex, plan_screen};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -47,6 +54,11 @@ impl PlanPages {
         self.slots[pane].page(state, identity, &[], cut, style)
     }
 
+    /// Sets what viewport `pane`'s page is built for; a change of direction drops its page.
+    pub(crate) fn set_view(&mut self, pane: usize, view: PageView) {
+        self.slots[pane].set_view(view);
+    }
+
     /// Forgets viewport `pane`'s page and its keeper, when it no longer shows a plan.
     pub(crate) fn forget(&mut self, pane: usize) {
         self.slots[pane] = PageCache::default();
@@ -78,6 +90,16 @@ pub(crate) struct PageCache {
     built: Option<Built>,
     pending: Option<Receiver<Built>>,
     keeper: Option<PlanKeeper>,
+    /// What the pages are built for; a change of direction drops the page.
+    view: PageView,
+}
+
+/// What a page is built for besides the model: its direction, and the cutting planes of its pane, which
+/// cut its elevation as a section's own cut (a pane's planes are its view's cut).
+#[derive(Clone, Default)]
+pub(crate) struct PageView {
+    view: PageView,
+    cuts: Vec<curva_document::clipping::PlaneCut>,
 }
 
 /// A page with the inputs it was built from. Objects are kept as the same `Arc`s, so an object that
@@ -104,22 +126,27 @@ impl Built {
         hidden: Vec<u64>,
         cut: f64,
         style: ViewStyle,
+        view: PageView,
         keeper: Option<PlanKeeper>,
     ) -> Self {
         let mut keeper = keeper.unwrap_or_else(|| plan_keeper(&state));
         let unit_mm = state.unit.millimetres();
         let project = |point: Point| Some([point[0] * unit_mm, point[1] * unit_mm]);
-        let marks = plan_page(
-            &mut keeper,
-            &state,
-            cut,
-            &hidden,
-            &project,
-            None,
-            MODEL_VIEW_DENOMINATOR,
-            PrintColour::Display,
-            Some(CutStyle::of_view(&style)),
-        );
+        let marks = if view.direction == PageDirection::Top {
+            plan_page(
+                &mut keeper,
+                &state,
+                cut,
+                &hidden,
+                &project,
+                None,
+                MODEL_VIEW_DENOMINATOR,
+                PrintColour::Display,
+                Some(CutStyle::of_view(&style)),
+            )
+        } else {
+            elevation_marks(&view, &state, &hidden, &style)
+        };
         // The page is in millimetres on paper; the screen draws model units, so this undoes `project`.
         let to_screen = |page: [f64; 2]| plan_screen::page_to_screen(page, unit_mm);
         let lines = plan_screen::page_vertices(&marks, &to_screen);
@@ -195,6 +222,19 @@ fn same_objects(built: &State, now: &State) -> bool {
 }
 
 impl PageCache {
+    /// Sets what the pages are built for. A change of direction drops the page,
+    /// with its keeper and any build still running.
+    fn set_view(&mut self, view: PageView) {
+        if self.view.direction != view.direction {
+            *self = Self {
+                view,
+                ..Self::default()
+            };
+        } else {
+            self.view.cuts = view.cuts;
+        }
+    }
+
     fn page(
         &mut self,
         state: &State,
@@ -221,6 +261,7 @@ impl PageCache {
                 hidden.to_vec(),
                 cut,
                 style.clone(),
+                self.view.clone(),
                 self.keeper.take(),
             );
             self.keeper = built.keeper.take();
@@ -240,6 +281,7 @@ impl PageCache {
                 hidden.to_vec(),
                 cut,
                 style.clone(),
+                self.view.clone(),
                 self.keeper.take(),
             ));
         }
@@ -276,6 +318,29 @@ impl PageCache {
     }
 }
 
+/// The marks of a page that looks along `direction` from one of the standard views other than above: the
+/// model on that view's axes, with its hidden lines, and no cutting planes yet (a pane's own planes come
+/// with the pane's drawing). A section has no standard view, so its page is empty for now.
+fn elevation_marks(page: &PageView, state: &State, hidden: &[u64], style: &ViewStyle) -> Vec<Mark> {
+    let Some(standard) = page.direction.standard_view() else {
+        return Vec::new();
+    };
+    let camera = standard.camera();
+    let view = ViewCut {
+        camera: &camera,
+        cuts: &page.cuts,
+        hidden_layers: hidden,
+        hidden_lines: true,
+    };
+    view_page(
+        state,
+        &view,
+        PrintColour::Display,
+        Some(CutStyle::of_view(style)),
+        &FieldContext::default(),
+    )
+}
+
 /// Builds a page on its own thread, so the frames keep drawing the old page meanwhile.
 fn spawn(
     state: State,
@@ -283,30 +348,57 @@ fn spawn(
     hidden: Vec<u64>,
     cut: f64,
     style: ViewStyle,
+    view: PageView,
     keeper: Option<PlanKeeper>,
 ) -> Receiver<Built> {
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         // If the pane has gone, nobody waits for the page, so it is dropped.
-        let _ = sender.send(Built::build(state, identity, hidden, cut, style, keeper));
+        let _ = sender.send(Built::build(
+            state, identity, hidden, cut, style, view, keeper,
+        ));
     });
     receiver
+}
+
+/// The page direction a viewport draws from its standard view, or `None` for a view a page does not draw:
+/// a plan is drawn from above in any display, and an elevation only in Technical, the drawing display, so an
+/// ordinary front view, even in wireframe where curves are modelled, stays the 3D model.
+fn page_direction(view: StandardView, display: DisplayMode) -> Option<PageDirection> {
+    let direction = match view {
+        StandardView::Top => PageDirection::Top,
+        StandardView::Front => PageDirection::Front,
+        StandardView::Back => PageDirection::Back,
+        StandardView::Left => PageDirection::Left,
+        StandardView::Right => PageDirection::Right,
+        _ => return None,
+    };
+    // One rule for every drawing pane: a plan or an elevation is a page only in Technical, the drawing display.
+    (display == DisplayMode::Technical).then_some(direction)
 }
 
 /// A viewport's page as drawn: its lines, then its faces.
 type PageDrawing = (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>);
 
 impl Curva {
-    /// The lines and faces viewport `pane` draws from its plan's page, or `None` when the setting is
-    /// off, the pane is not a top view, or it shows a sheet.
+    /// The lines and faces viewport `pane` draws from its page, or `None` when the setting is off, the
+    /// pane is not in Technical (the drawing display), or it shows a sheet.
     pub(crate) fn plan_page_drawing(&self, pane: usize) -> Option<PageDrawing> {
         let mut pages = self.plan_pages.borrow_mut();
-        if !self.settings.plan_pages
-            || self.shows_sheet(pane)
-            || self.panes[pane].view != StandardView::Top
-        {
-            pages.forget(pane);
-            return None;
+        match page_direction(self.panes[pane].view, self.panes[pane].display) {
+            Some(direction) if self.settings.plan_pages && !self.shows_sheet(pane) => {
+                pages.set_view(
+                    pane,
+                    PageView {
+                        direction,
+                        cuts: self.doc.planes_cutting(ClipView::Viewport(pane)),
+                    },
+                );
+            }
+            _ => {
+                pages.forget(pane);
+                return None;
+            }
         }
         let state = self.doc.state();
         // The cut is the level's elevation plus the plan height of the pane's style, or of the
@@ -328,6 +420,7 @@ mod tests {
     use curva_document::Document;
     use curva_kernel::Curve;
 
+    #[test]
     fn sample() -> Document {
         let mut doc = Document::default();
         doc.add_level("Ground", 0.0);
@@ -341,6 +434,7 @@ mod tests {
             Vec::new(),
             1200.0,
             style.clone(),
+            PageView::default(),
             None,
         )
     }
@@ -481,6 +575,7 @@ mod tests {
                 Vec::new(),
                 1300.0,
                 style.clone(),
+                PageView::default(),
                 None,
             ),
             Built::build(
@@ -489,6 +584,7 @@ mod tests {
                 Vec::new(),
                 1200.0,
                 style.clone(),
+                PageView::default(),
                 None,
             ),
         ];
@@ -516,6 +612,7 @@ mod tests {
             Vec::new(),
             1200.0,
             style.clone(),
+            PageView::default(),
             None,
         );
         let expected = finished.pages().0;
@@ -565,9 +662,18 @@ mod tests {
             Vec::new(),
             500.0,
             style.clone(),
+            PageView::default(),
             keeper.take(),
         );
-        let scratch = Built::build(state.clone(), identity, Vec::new(), 500.0, style, None);
+        let scratch = Built::build(
+            state.clone(),
+            identity,
+            Vec::new(),
+            500.0,
+            style,
+            PageView::default(),
+            None,
+        );
         assert!(
             built.lines == scratch.lines,
             "the lines differ from a page built from scratch"
@@ -619,6 +725,104 @@ mod tests {
     }
 
     #[test]
+    fn a_changed_direction_drops_the_page() {
+        let doc = sample();
+        let style = ViewStyle::default();
+        let mut cache = PageCache::default();
+        cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+        assert!(cache.built.is_some());
+        cache.set_view(PageView {
+            direction: PageDirection::Front,
+            cuts: Vec::new(),
+        });
+        assert!(cache.built.is_none());
+    }
+
+    #[test]
+    fn only_a_technical_pane_is_a_page_and_a_front_one_is_too() {
+        assert_eq!(
+            page_direction(StandardView::Front, DisplayMode::Shaded),
+            None
+        );
+        assert_eq!(
+            page_direction(StandardView::Front, DisplayMode::Ghosted),
+            None
+        );
+        for display in [DisplayMode::Wireframe, DisplayMode::Hidden] {
+            assert_eq!(page_direction(StandardView::Front, display), None);
+        }
+        assert_eq!(
+            page_direction(StandardView::Front, DisplayMode::Technical),
+            Some(PageDirection::Front)
+        );
+        assert_eq!(
+            page_direction(StandardView::Top, DisplayMode::Shaded),
+            None
+        );
+        assert_eq!(
+            page_direction(StandardView::Top, DisplayMode::Wireframe),
+            None
+        );
+        assert_eq!(
+            page_direction(StandardView::Top, DisplayMode::Technical),
+            Some(PageDirection::Top)
+        assert_eq!(
+            page_direction(StandardView::Perspective, DisplayMode::Hidden),
+            None
+        );
+    }
+
+    /// The number of faces a front elevation page of the block has, cut by `cuts`.
+    fn elevation_faces(doc: &Document, cuts: Vec<curva_document::clipping::PlaneCut>) -> usize {
+        let view = PageView {
+            direction: PageDirection::Front,
+            cuts,
+        };
+        let style = ViewStyle::default();
+        Built::build(
+            doc.state().clone(),
+            doc.identity(),
+            Vec::new(),
+            1200.0,
+            style,
+            view,
+            None,
+        )
+        .pages()
+        .1
+        .len()
+    }
+
+    #[test]
+    fn an_elevation_page_cuts_its_block_by_its_panes_planes() {
+        use curva_document::clipping::{ClipView, ClippingPlane, SectionFill};
+        let mut doc = sample();
+        doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [1000.0, 1000.0, 1000.0]).unwrap());
+        let plain = elevation_faces(&doc, Vec::new());
+        let plane = doc.add(
+            Curve::polyline(
+                vec![
+                    [500.0, -100.0, -100.0],
+                    [500.0, 1100.0, -100.0],
+                    [500.0, 1100.0, 1100.0],
+                    [500.0, -100.0, 1100.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.add_clipping_plane(ClippingPlane {
+            frame: plane,
+            flipped: false,
+            views: vec![ClipView::Viewport(0)],
+            section: SectionFill::Solid([0.0; 3]),
+            hatch: None,
+        });
+        let cuts = doc.planes_cutting(ClipView::Viewport(0));
+        assert!(elevation_faces(&doc, cuts) > plain);
+    }
+
+    #[test]
     fn a_pane_that_stops_showing_a_plan_forgets_its_page() {
         let doc = sample();
         let style = ViewStyle::default();
@@ -627,5 +831,144 @@ mod tests {
         pages.forget(0);
         let (again, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style);
         assert!(!Arc::ptr_eq(&first, &again));
+    }
+
+    /// The lines and fills of a page, each as its points, width and dashes; a fill's points are all its
+    /// contours' points together. The sheet's own frame is left out.
+    fn page_items(
+        marks: &[curva_document::drawing::Mark],
+        frame: u64,
+    ) -> Vec<(Vec<[f64; 2]>, f64, Vec<f64>)> {
+        use curva_document::drawing::Mark;
+        marks
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Line {
+                    points,
+                    width,
+                    dashes,
+                    source,
+                    ..
+                } if *source != Some(frame) => Some((points.clone(), *width, dashes.clone())),
+                Mark::Fill { contours, .. } => {
+                    Some((contours.concat(), 0.0, Vec::new()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A wall corner, a door, a window and a slab, cut by a level plane: its printed plan on a sheet, at
+    /// 1:50 and 1:100 with the detail off the sheet's origin, is the screen's plan page of the same cut, each
+    /// point within 0.01 mm where the detail's camera puts it. Every screen item is found on paper with the
+    /// same width and dashes, and the counts agree. Written, not run.
+    #[test]
+    fn a_printed_plan_matches_the_screen_page_at_its_scale() {
+        use curva_architecture::builder::rebuild;
+        use curva_architecture::doors::DOOR_TYPE;
+        use curva_architecture::walls::{WALL_TYPE, WallSettings};
+        use curva_architecture::windows::WINDOW_TYPE;
+        use curva_document::clipping::{ClipView, ClippingPlane, SectionFill};
+        use curva_document::layouts::Detail;
+        use curva_document::opo::{Host, OpoObject, PATH};
+        use curva_document::{Document, Unit};
+        use curva_kernel::{Body, Curve};
+        use curva_viewport::Camera;
+        use curva_viewport::print::{PrintColour, layout_drawing, plan_keeper, plan_page};
+
+        for denominator in [50.0, 100.0] {
+            let mut doc = Document::default();
+            doc.set_unit(Unit::Millimetres, false);
+            doc.set_opo_builder(Some(rebuild));
+            // Two walls meeting at a corner, a door in the first and a window in the second.
+            let mut wall = OpoObject::new(WALL_TYPE)
+                .with_input(PATH, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0]]);
+            wall.values = WallSettings::default().values();
+            let wall = doc.add_opo(wall);
+            let door = OpoObject::new(DOOR_TYPE).hosted(Host {
+                wall,
+                ..Host::new(0, 2000.0)
+            });
+            doc.add_opo(door);
+            let window = OpoObject::new(WINDOW_TYPE).hosted(Host {
+                wall,
+                ..Host::new(0, 2500.0)
+            });
+            doc.add_opo(window);
+            // A slab above the cut, as a block.
+            doc.add_body(Body::cuboid([-200.0, -200.0, 2900.0], [4400.0, 3400.0, 200.0]).unwrap());
+            doc.refresh_history();
+
+            // The sheet: a detail framed 20–180 mm, at the scale, with the level plane at 1000 mm.
+            let paper = curva_document::layouts::paper_size("A4").unwrap();
+            let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+            doc.set_space(Some(sheet));
+            let frame_corners = vec![[20.0, 20.0, 0.0], [180.0, 20.0, 0.0], [180.0, 180.0, 0.0], [20.0, 180.0, 0.0]];
+            let frame = doc.add(Curve::polyline(frame_corners, true).unwrap());
+            doc.add_detail(
+                sheet,
+                Detail {
+                    frame,
+                    projection: "Top".to_owned(),
+                    target: [2000.0, 1500.0, 0.0],
+                    distance: 8000.0,
+                    scale: Some(1.0 / denominator),
+                    display: "Wireframe".to_owned(),
+                    locked: false,
+                    hidden_layers: Vec::new(),
+                    look: None,
+                },
+            );
+            let level = doc.add(
+                Curve::polyline(
+                    vec![[-1000.0, -1000.0, 1000.0], [6000.0, -1000.0, 1000.0], [6000.0, 5000.0, 1000.0], [-1000.0, 5000.0, 1000.0]],
+                    true,
+                )
+                .unwrap(),
+            );
+            doc.add_clipping_plane(ClippingPlane {
+                frame: level,
+                flipped: false,
+                views: vec![ClipView::Detail(frame)],
+                section: SectionFill::Solid([0.0; 3]),
+                hatch: None,
+            });
+            doc.set_space(None);
+
+            let printed = layout_drawing(&doc, sheet, &FieldContext::default(), PrintColour::Display)
+                .unwrap()
+                .page
+                .marks;
+            let printed = page_items(&printed, frame);
+
+            // The screen's page of the same cut, in millimetres of the model (1 unit = 1 mm).
+            let state = doc.state();
+            let project = |p: curva_kernel::Point| Some([p[0], p[1]]);
+            let mut keeper = plan_keeper(state);
+            let screen = plan_page(&mut keeper, state, 1000.0, &[], &project, None, denominator, PrintColour::Display, None);
+            let screen = page_items(&screen, frame);
+
+            // Where the detail's camera puts a model point on the sheet, as printing does.
+            let (detail, [low, high]) = doc.details_on(sheet).remove(0);
+            let model_height = (high[1] - low[1]) * 1.0 * denominator;
+            let camera = Camera::of_detail(&detail, model_height);
+            let size = [(high[0] - low[0]), (high[1] - low[1])];
+            let corner = [low[0], high[1]];
+            let on_paper = |q: [f64; 2]| {
+                let p = [q[0], q[1], 0.0];
+                camera.project(p, size).map(|[x, y]| [corner[0] + x, corner[1] - y]).unwrap()
+            };
+            assert_eq!(printed.len(), screen.len(), "1:{denominator}: item count");
+            for (points, width, dashes) in &screen {
+                let expected: Vec<[f64; 2]> = points.iter().map(|&q| on_paper(q)).collect();
+                let found = printed.iter().any(|(got, w, d)| {
+                    w == width
+                        && d == dashes
+                        && got.len() == expected.len()
+                        && got.iter().zip(&expected).all(|(g, e)| (g[0] - e[0]).abs() < 0.01 && (g[1] - e[1]).abs() < 0.01)
+                });
+                assert!(found, "1:{denominator}: no printed item at {expected:?}");
+            }
+        }
     }
 }

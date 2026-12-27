@@ -76,3 +76,5 @@ What was built differently from the pictures, and why. Added to as each step is 
 | 8c | Settings in the new look | Also keeps the slider for any other text size, and the grid's colours | Settings the app already has are not taken away |
 | 10 | A Sheet tab on a sheet | In Freeform it takes the place of Polygon | The row has no room for one more |
 | 11 | Recent files by name | Each also shows its folder's name | Two files are often called the same |
+| 4 | Architecture groups: Walls and openings, Floors and roofs, Structure, Going up, Styles | Walls and openings, Floors and roofs, Levels and stairs so far; Structure and Styles come with their first command. Views also has Sections and the sheets | A group with nothing in it says nothing, and Levels alone is not going up |
+| 4 | The specialization is chosen again at each start | It is kept with the settings | An architect picks it once |

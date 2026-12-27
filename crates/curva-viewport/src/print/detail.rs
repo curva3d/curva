@@ -59,9 +59,17 @@ impl Plane {
     }
 }
 
+/// What a view prints of the model: the camera it is seen through, the planes that cut it, the
+/// layers it leaves out, and whether it draws hidden lines (a wireframe does not).
+pub struct ViewCut<'a> {
+    pub camera: &'a Camera,
+    pub cuts: &'a [PlaneCut],
+    pub hidden_layers: &'a [u64],
+    pub hidden_lines: bool,
+}
+
 /// Appends the marks a detail prints: its model seen through `camera` and cut by the planes
 /// that cut the detail, drawn as the screen draws it.
-#[allow(clippy::too_many_arguments)]
 pub(super) fn detail_marks(
     doc: &Document,
     detail: &Detail,
@@ -72,22 +80,48 @@ pub(super) fn detail_marks(
     cut_style: Option<CutStyle>,
     marks: &mut Vec<Mark>,
 ) -> Vec<String> {
-    let state = doc.state();
     let cuts = doc.planes_cutting(ClipView::Detail(detail.frame));
-    let (cut, others) = cut_model(state, detail, &cuts);
+    let view = ViewCut {
+        camera,
+        cuts: &cuts,
+        hidden_layers: &detail.hidden_layers,
+        hidden_lines: detail.display != "Wireframe",
+    };
+    view_marks(
+        doc.state(),
+        &view,
+        placing,
+        fields,
+        colour_mode,
+        cut_style,
+        marks,
+    )
+}
+
+/// Appends the marks of a view of the model, as `view` sees it: its solids cut by its planes, the
+/// fills and hatches of those cuts, its hidden or edge lines, and the objects that print as they are.
+pub(super) fn view_marks(
+    state: &State,
+    view: &ViewCut<'_>,
+    placing: &Placing<'_>,
+    fields: &FieldContext,
+    colour_mode: PrintColour,
+    cut_style: Option<CutStyle>,
+    marks: &mut Vec<Mark>,
+) -> Vec<String> {
+    let camera = view.camera;
+    let (cut, others) = cut_model(state, view.hidden_layers, view.cuts);
     let picture = Picture { camera, placing };
     let unhatched = fill_marks(
         state,
-        detail,
-        &cuts,
+        view.hidden_layers,
+        view.cuts,
         &picture,
         colour_mode,
         cut_style,
         marks,
     );
-    let drawn = (detail.display != "Wireframe")
-        .then(|| hidden(camera, &cut))
-        .flatten();
+    let drawn = view.hidden_lines.then(|| hidden(camera, &cut)).flatten();
     match drawn {
         Some(lines) => hidden_marks(state, camera, &cut, &lines, placing, colour_mode, marks),
         None => edge_marks(state, &cut, placing, colour_mode, marks),
@@ -95,7 +129,7 @@ pub(super) fn detail_marks(
     let placing = Placing {
         project: placing.project,
         frame: placing.frame,
-        cuts: &cuts,
+        cuts: view.cuts,
     };
     for (object, layer) in others {
         marks_of(state, object, layer, &placing, fields, colour_mode, marks);
@@ -103,12 +137,51 @@ pub(super) fn detail_marks(
     unhatched
 }
 
+/// The page of a view of the model, as a plan's page is: the model seen on the view's own plane, its
+/// right and up in model units, with the model's origin projected onto that plane at the page's
+/// origin. The pane pans and zooms over it, so a zoom does not rebuild it.
+#[must_use]
+pub fn view_page(
+    state: &State,
+    view: &ViewCut<'_>,
+    colour_mode: PrintColour,
+    cut_style: Option<CutStyle>,
+    fields: &FieldContext,
+) -> Vec<Mark> {
+    let (_forward, right, up) = view.camera.axes();
+    let unit_mm = state.unit.millimetres();
+    // The page's origin is the model's origin, projected onto the view's plane, so a point's page
+    // position is its right and up components from the origin.
+    let project = move |p: Point| {
+        Some([
+            (p[0] * right[0] + p[1] * right[1] + p[2] * right[2]) * unit_mm,
+            (p[0] * up[0] + p[1] * up[1] + p[2] * up[2]) * unit_mm,
+        ])
+    };
+    let placing = Placing {
+        project: &project,
+        frame: None,
+        cuts: view.cuts,
+    };
+    let mut marks = Vec::new();
+    view_marks(
+        state,
+        view,
+        &placing,
+        fields,
+        colour_mode,
+        cut_style,
+        &mut marks,
+    );
+    marks
+}
+
 /// Splits a detail's printed objects into the solids and curves that its planes leave, and the
 /// others, which print as they are. On a plan, a copy's solids are cut as its plan says (#987): a
 /// part the plan leaves out is not kept, and a solid it does not draw still hides what is behind.
 fn cut_model<'a>(
     state: &'a State,
-    detail: &Detail,
+    hidden_layers: &[u64],
     cuts: &[PlaneCut],
 ) -> (Cut<'a>, Vec<Source<'a>>) {
     let on_plan = plan::is_plan(cuts);
@@ -121,7 +194,7 @@ fn cut_model<'a>(
         .filter(|o| o.space.is_none() && !is_plane(o.id))
     {
         let object: &Object = entry;
-        let Some(layer) = prints(state, object, &detail.hidden_layers) else {
+        let Some(layer) = prints(state, object, hidden_layers) else {
             continue;
         };
         let Some(shapes) = solid_shapes(state, object) else {
@@ -325,7 +398,7 @@ struct Picture<'a, 'b> {
 /// and on a plan the plan's own marks.
 fn fill_marks(
     state: &State,
-    detail: &Detail,
+    hidden_layers: &[u64],
     cuts: &[PlaneCut],
     picture: &Picture<'_, '_>,
     colour_mode: PrintColour,
@@ -334,7 +407,7 @@ fn fill_marks(
 ) -> Vec<String> {
     let (camera, placing) = (picture.camera, picture.placing);
     for section in sections(state, cuts, |object| {
-        prints(state, object, &detail.hidden_layers).is_some()
+        prints(state, object, hidden_layers).is_some()
     }) {
         let contours: Vec<Vec<[f64; 2]>> = section
             .loops
@@ -819,6 +892,7 @@ mod tests {
             .filter_map(|mark| match mark {
                 Mark::Line { source, .. } => *source,
                 Mark::Fill { .. } => None,
+                Mark::Text { .. } => None,
             })
             .collect()
     }
@@ -1014,6 +1088,43 @@ mod tests {
     }
 
     #[test]
+    fn a_view_page_puts_the_models_right_and_up_on_the_views_own_axes() {
+        let mut doc = Document::default();
+        doc.add_body(Body::cuboid([0.0; 3], [1000.0, 500.0, 300.0]).unwrap());
+        let mut camera = crate::StandardView::Front.camera();
+        camera.parallel = true;
+        let view = ViewCut {
+            camera: &camera,
+            cuts: &[],
+            hidden_layers: &[],
+            hidden_lines: false,
+        };
+        let marks = view_page(
+            doc.state(),
+            &view,
+            PrintColour::Display,
+            None,
+            &FieldContext::default(),
+        );
+        let points: Vec<[f64; 2]> = marks
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Line { points, .. } => Some(points.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        assert!(!points.is_empty());
+        let width = points.iter().map(|p| p[0]).fold(f64::MIN, f64::max)
+            - points.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
+        let height = points.iter().map(|p| p[1]).fold(f64::MIN, f64::max)
+            - points.iter().map(|p| p[1]).fold(f64::MAX, f64::min);
+        // The front's right and up are the model's X and Z, so the page is the block's 1000 by 300.
+        assert!((width - 1000.0).abs() < 1.0, "width {width}");
+        assert!((height - 300.0).abs() < 1.0, "height {height}");
+    }
+
+    #[test]
     fn a_perspective_shaded_detail_puts_its_edges_where_the_camera_sees_them() {
         let mut doc = Document::default();
         let block = doc.add_body(Body::cuboid([0.0; 3], [1000.0, 1000.0, 1000.0]).unwrap());
@@ -1109,6 +1220,78 @@ mod tests {
                 (50.0..=150.0).contains(&point[0]) && (50.0..=150.0).contains(&point[1]),
                 "{point:?} is outside the detail's frame"
             );
+        }
+    }
+
+    /// The lines of a page in order: their points, widths and dashes, without the sheet's own frame.
+    fn lines_of(marks: &[Mark], frame: u64) -> Vec<(Vec<[f64; 2]>, f64, Vec<f64>)> {
+        marks
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Line {
+                    points,
+                    width,
+                    dashes,
+                    source,
+                    ..
+                } if *source != Some(frame) => Some((points.clone(), *width, dashes.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The printed elevation of a detail is the same page the screen draws, scaled by the detail's scale
+    /// and placed where the detail sits on the sheet: each line has the same width and dashes, and its
+    /// points differ from the screen's by the scale on X and by the scale flipped on Y (paper Y goes down),
+    /// to within 0.01 mm. Written, not run.
+    #[test]
+    fn a_detail_prints_its_elevation_page_at_its_scale_wherever_it_sits() {
+        for scale in [0.02, 0.01] {
+            let mut doc = Document::default();
+            // An L of two blocks: a wall with a corner and a slab under it.
+            doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [1000.0, 200.0, 2700.0]).unwrap());
+            doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [1000.0, 2000.0, 200.0]).unwrap());
+            let (sheet, frame) = sheet_with_detail(&mut doc, "Front", Some(scale), "Hidden");
+            let printed = lines_of(&printed(&doc, sheet), frame);
+            let (detail, [low, high]) = doc.details_on(sheet).remove(0);
+            let to_mm = doc.layout(sheet).unwrap().unit.millimetres();
+            let model_mm = doc.state().unit.millimetres();
+            let model_height = (high[1] - low[1]) * to_mm / scale / model_mm;
+            let camera = Camera::of_detail(&detail, model_height);
+            let view = ViewCut {
+                camera: &camera,
+                cuts: &[],
+                hidden_layers: &[],
+                hidden_lines: true,
+            };
+            let screen = lines_of(
+                &view_page(
+                    doc.state(),
+                    &view,
+                    PrintColour::Display,
+                    None,
+                    &FieldContext::default(),
+                ),
+                frame,
+            );
+            assert!(!printed.is_empty());
+            assert_eq!(printed.len(), screen.len(), "scale {scale}: line count");
+            let (print_origin, screen_origin) = (printed[0].0[0], screen[0].0[0]);
+            for (print, page) in printed.iter().zip(&screen) {
+                assert_eq!(print.1, page.1, "scale {scale}: widths");
+                assert_eq!(print.2, page.2, "scale {scale}: dashes");
+                assert_eq!(print.0.len(), page.0.len(), "scale {scale}: points");
+                for (p, q) in print.0.iter().zip(&page.0) {
+                    let expect = [
+                        print_origin[0] + scale * (q[0] - screen_origin[0]),
+                        print_origin[1] - scale * (q[1] - screen_origin[1]),
+                    ];
+                    assert!(
+                        (p[0] - expect[0]).abs() < 0.01 && (p[1] - expect[1]).abs() < 0.01,
+                        "scale {scale}: {p:?} is not {expect:?}"
+                    );
+                }
+            }
         }
     }
 }
