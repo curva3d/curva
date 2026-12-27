@@ -92,6 +92,7 @@ mod sketchup_import;
 mod slab_edit;
 mod stair_edit;
 mod stair_side_grips;
+mod stair_landing;
 mod stair_sides;
 mod status_bar;
 mod style_panel;
