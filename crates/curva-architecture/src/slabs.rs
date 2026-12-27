@@ -287,6 +287,16 @@ mod tests {
         assert!(differs(plumb, square), "{plumb:?} {square:?}");
         assert!(differs(square, level), "{square:?} {level:?}");
         assert!(differs(plumb, level), "{plumb:?} {level:?}");
+        // Plumb and square have the same volume, by the formula: plan area x thickness / cos(slope).
+        let formula = 6000.0 * 4000.0 * 290.0 / 20f64.to_radians().cos();
+        assert!(
+            (plumb.0 - formula).abs() / formula < 1e-6,
+            "{plumb:?} {formula}"
+        );
+        assert!(
+            (square.0 - formula).abs() / formula < 1e-6,
+            "{square:?} {formula}"
+        );
         // Level cuts the edge flat at the ground: its lowest point is the outline's own height.
         assert!(level.1.abs() < 1e-6, "{level:?}");
     }
