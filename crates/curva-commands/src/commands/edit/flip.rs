@@ -2,6 +2,7 @@
 
 use crate::commands::{bodies_of, curves_of, flip_option, objects_or_selection, option_on, yes_no};
 use crate::{Answer, Command, Kind, Message, Request, Step};
+use curva_architecture::walls::WALL_TYPE;
 use curva_document::{Document, OpeningSide};
 
 /// The running command.
@@ -32,6 +33,13 @@ impl Command for Flip {
             return ask_flip(doc);
         };
         let mut flipped = 0;
+        // A wall runs the other way: its doors and windows keep their places in the building.
+        for id in chosen.iter().copied() {
+            if doc.opo_object(id).is_some_and(|o| o.opo_type == WALL_TYPE) {
+                curva_architecture::wall_flip::flip_wall(doc, id);
+                flipped += 1;
+            }
+        }
         for (id, curve) in curves_of(doc, &chosen) {
             doc.replace(id, curve.reversed());
             flipped += 1;
@@ -159,5 +167,26 @@ mod tests {
             (a.hinge_flipped, a.swing_flipped),
             (b.hinge_flipped, b.swing_flipped)
         );
+    }
+
+    #[test]
+    fn a_wall_runs_the_other_way_and_its_door_keeps_its_place() {
+        use curva_document::opo::{Host, OpoObject, PATH};
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]),
+        );
+        let door = doc.add_opo(OpoObject::new("door-single-swing").hosted(Host::new(wall, 1000.0)));
+        doc.select(&[wall]);
+        run(&mut doc, &["flip"]);
+        let path = doc
+            .opo_object(wall)
+            .unwrap()
+            .inputs
+            .get(PATH)
+            .unwrap()
+            .clone();
+        assert_eq!(path[0], [4000.0, 0.0, 0.0]);
+        assert_eq!(doc.opo_object(door).unwrap().host.unwrap().distance, 3000.0);
     }
 }
