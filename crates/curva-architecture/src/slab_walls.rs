@@ -51,6 +51,24 @@ pub fn thickness_of(doc: &Document, wall: u64) -> f64 {
     metres * 1000.0 / doc.state().unit.millimetres()
 }
 
+/// The key a slab's follow record is kept under in its values, so the file keeps it with them.
+pub const FOLLOWS: &str = "follows_walls";
+
+/// The record a slab keeps, when it follows walls. None for a slab drawn by hand, and for a slab
+/// from a file made before the record existed.
+#[must_use]
+pub fn record_of(values: &serde_json::Map<String, serde_json::Value>) -> Option<FollowsWalls> {
+    values
+        .get(FOLLOWS)
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+}
+
+/// The record as a slab's values keep it.
+#[must_use]
+pub fn record_value(record: &FollowsWalls) -> serde_json::Value {
+    serde_json::to_value(record).unwrap_or(serde_json::Value::Null)
+}
+
 /// The closed outline the walls make, at `edge`, in the model's units, at the height of their base.
 /// The walls' plan outlines come from `rooms::level_walls` and `floor_area::wall_outlines`: mitred
 /// at any angle, with the location line respected. Only the picked walls' segments are united.
@@ -115,6 +133,19 @@ pub fn walls_outline(doc: &Document, walls: &[u64], edge: Edge) -> Result<Vec<Ve
 mod tests {
     use super::*;
     use curva_document::floor_area::{measured_outline, offset_loop, square_metres};
+
+    #[test]
+    fn a_slab_from_before_the_record_has_none_and_a_record_round_trips_through_the_values() {
+        let mut values = serde_json::Map::new();
+        assert_eq!(record_of(&values), None, "an old slab follows no walls");
+        let record = FollowsWalls {
+            walls: vec![3, 4, 5],
+            measure: Measure::Inner,
+            offset: 0.25,
+        };
+        values.insert(FOLLOWS.to_owned(), record_value(&record));
+        assert_eq!(record_of(&values), Some(record));
+    }
 
     /// A square 8000 by 6000 with its corners at the origin, counter-clockwise.
     fn rectangle() -> Vec<Point> {

@@ -8,10 +8,11 @@ use super::wall::OFFSET;
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
-use curva_architecture::slab_walls::{Edge, walls_outline};
+use curva_architecture::slab_walls::{Edge, FOLLOWS, record_value, walls_outline};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Shape;
+use curva_document::follows_walls::FollowsWalls;
 use curva_document::levels::OnLevel;
 use curva_document::opo::OpoObject;
 use curva_kernel::{Curve, Point};
@@ -155,6 +156,12 @@ impl Recipe for Slab {
         }
         let unit = cx.doc.state().unit.millimetres();
         let values = settings(cx, unit);
+        // A slab made from walls keeps the record of the walls it follows.
+        let follows = (cx.mode == Some(FROM_WALLS)).then(|| FollowsWalls {
+            walls: walls_picked(cx),
+            measure: edge_of(cx).measure(),
+            offset: 0.0,
+        });
         for floor in &floors {
             let solids = slabs::solids(&floor.outline, &floor.holes, &values, unit)
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
@@ -167,6 +174,9 @@ impl Recipe for Slab {
                 slab = slab.with_input(&slabs::hole(n), hole.clone());
             }
             slab.values.clone_from(&values);
+            if let Some(record) = &follows {
+                slab.values.insert(FOLLOWS.to_owned(), record_value(record));
+            }
             slab.level = level.map(|level| OnLevel {
                 id: level.id,
                 reaches_above: false,
@@ -184,29 +194,39 @@ impl Recipe for Slab {
 /// The `Edge` option's names: the outer face, the centre line and the inner face.
 const EDGES: [&str; 3] = ["OuterFace", "Center", "Inner"];
 
-/// The floors of the walls picked, or of every wall on the current level when none is picked, each
-/// outline at the edge the `Edge` option names.
-fn from_walls(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
+/// The walls a FromWalls slab is made from: those picked, or else every wall on the current level,
+/// or on no level when there is none.
+fn walls_picked(cx: &Context<'_>) -> Vec<u64> {
     let picked = objects(cx, 0);
-    let walls: Vec<u64> = if !picked.is_empty() {
-        picked.to_vec()
-    } else if let Some(level) = cx.doc.state().levels.current() {
-        cx.doc.state().levels.walls_on_level(level.id)
-    } else {
-        cx.doc
-            .state()
-            .objects
-            .iter()
-            .filter(|o| matches!(&o.shape, Shape::Opo(x) if x.opo_type == WALL_TYPE))
-            .map(|o| o.id)
-            .collect()
-    };
-    let edge = match cx.name(EDGE).as_str() {
+    if !picked.is_empty() {
+        return picked.to_vec();
+    }
+    if let Some(level) = cx.doc.state().levels.current() {
+        return cx.doc.state().levels.walls_on_level(level.id);
+    }
+    cx.doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| matches!(&o.shape, Shape::Opo(x) if x.opo_type == WALL_TYPE))
+        .map(|o| o.id)
+        .collect()
+}
+
+/// The edge the `Edge` option names; the outer face when it names none.
+fn edge_of(cx: &Context<'_>) -> Edge {
+    match cx.name(EDGE).as_str() {
         "Center" => Edge::Center,
         "Inner" => Edge::Inner,
         _ => Edge::OuterFace,
-    };
-    let loops = walls_outline(cx.doc, &walls, edge)
+    }
+}
+
+/// The floors of the walls picked, or of every wall on the current level when none is picked, each
+/// outline at the edge the `Edge` option names.
+fn from_walls(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
+    let walls = walls_picked(cx);
+    let loops = walls_outline(cx.doc, &walls, edge_of(cx))
         .map_err(|e| Message::with("error.geometry", vec![e]))?;
     Ok(loops
         .into_iter()
