@@ -69,8 +69,10 @@ impl Recipe for Contour {
                 planes += 1;
             }
         }
-        let mut made = Made::default();
-        made.output_layer = Some(cx.doc.current_layer());
+        let mut made = Made {
+            output_layer: Some(cx.doc.current_layer()),
+            ..Made::default()
+        };
         if cx.toggle(GROUP) {
             // One group for each plane, across the objects, as Rhino.
             sections.sort_by_key(|(plane, _)| *plane);

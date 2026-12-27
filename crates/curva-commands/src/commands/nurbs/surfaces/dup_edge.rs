@@ -21,8 +21,10 @@ impl Recipe for DupEdge {
         let Some(Value::Edges(edges)) = cx.values.first() else {
             return Ok(Made::default());
         };
-        let mut made = Made::default();
-        made.output_layer = Some(cx.doc.current_layer());
+        let mut made = Made {
+            output_layer: Some(cx.doc.current_layer()),
+            ..Made::default()
+        };
         for (id, edge) in edges {
             let Some((_, body)) = bodies_of(cx.doc, &[*id]).into_iter().next() else {
                 continue;

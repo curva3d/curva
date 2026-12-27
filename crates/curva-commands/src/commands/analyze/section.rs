@@ -32,8 +32,10 @@ impl Recipe for Section {
         };
         let normal =
             unit(cross(sub(b, a), up(cx))).ok_or_else(|| Message::new("error.reference_point"))?;
-        let mut made = Made::default();
-        made.output_layer = Some(cx.doc.current_layer());
+        let mut made = Made {
+            output_layer: Some(cx.doc.current_layer()),
+            ..Made::default()
+        };
         for (id, body) in bodies_of(cx.doc, objects(cx, 0)) {
             let cut = body.section(a, normal).map_err(|e| failed(&e))?;
             made.derived.extend(added_curves(cut, id));

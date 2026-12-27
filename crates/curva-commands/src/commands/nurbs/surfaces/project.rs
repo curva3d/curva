@@ -29,8 +29,10 @@ impl Recipe for Project {
             .into_iter()
             .map(|(_, c)| c)
             .collect();
-        let mut made = Made::default();
-        made.output_layer = Some(cx.doc.current_layer());
+        let mut made = Made {
+            output_layer: Some(cx.doc.current_layer()),
+            ..Made::default()
+        };
         let down = up(cx).map(|v| -v);
         for (id, body) in bodies_of(cx.doc, objects(cx, 1)) {
             made.derived.extend(added_curves(

@@ -37,7 +37,6 @@ impl Recipe for Diameter {
 
 #[cfg(test)]
 mod tests {
-    use crate::commands::run;
     use curva_document::Document;
     use curva_kernel::Curve;
 
@@ -45,7 +44,10 @@ mod tests {
     fn a_circle_of_radius_one_has_a_diameter_of_two() {
         let mut doc = Document::default();
         doc.add(Curve::circle([0.0; 3], 1.0).unwrap());
-        let processor = run(&mut doc, &["diameter", "1,0"]);
+        // The command asks for a click on the curve, not a typed point.
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "diameter");
+        processor.click(&mut doc, [1.0, 0.0, 0.0]);
         let expected = doc.length_text(2.0);
         assert!(
             processor.log().iter().any(|line| line.contains(&expected)),

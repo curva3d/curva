@@ -19,8 +19,10 @@ impl Recipe for DupBorder {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
-        let mut made = Made::default();
-        made.output_layer = Some(cx.doc.current_layer());
+        let mut made = Made {
+            output_layer: Some(cx.doc.current_layer()),
+            ..Made::default()
+        };
         for (id, body) in bodies_of(cx.doc, objects(cx, 0)) {
             let edges = body.naked_edges().map_err(|e| failed(&e))?;
             let curves = edges
