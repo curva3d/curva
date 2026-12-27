@@ -363,10 +363,48 @@ mod tests {
         (doc, ids[0], ids[1])
     }
 
+    /// Runs a command with its options typed and its picks clicked, as a person makes them: a pick
+    /// is a wall or line on screen, so it is clicked, not typed.
+    fn pick(doc: &mut Document, command: &str, options: &[&str], picks: &[Point]) {
+        let mut processor = crate::Processor::default();
+        processor.submit(doc, command);
+        for option in options {
+            processor.submit(doc, option);
+        }
+        for &at in picks {
+            processor.click(doc, at);
+        }
+    }
+
+    /// The preview of a trim or extend after its first pick, before the wall is cut: the command
+    /// shows it, and the model is unchanged until the second pick.
+    #[test]
+    fn trim_and_extend_show_a_preview_and_change_nothing_until_the_second_pick() {
+        for command in ["walltrim", "wallextendto"] {
+            let (mut doc, across, _) = crossing();
+            let before = path_of(&doc, across);
+            let mut processor = crate::Processor::default();
+            processor.submit(&mut doc, command);
+            processor.click(&mut doc, [500.0, 0.0, 0.0]);
+            let shown = processor.preview(&doc, Some([2000.0, 500.0, 0.0]), "");
+            assert!(!shown.is_empty(), "{command} shows no preview");
+            assert_eq!(
+                path_of(&doc, across),
+                before,
+                "{command} changed the wall early"
+            );
+        }
+    }
+
     #[test]
     fn walls_that_cross_keep_the_side_each_was_picked_on() {
         let (mut doc, across, up) = crossing();
-        run(&mut doc, &["fillet", "Radius=0", "3000,0", "2000,500"]);
+        pick(
+            &mut doc,
+            "fillet",
+            &["Radius=0"],
+            &[[3000.0, 0.0, 0.0], [2000.0, 500.0, 0.0]],
+        );
         let kept = path_of(&doc, across);
         assert!(near(kept[0], 2000.0, 0.0) && near(kept[1], 4000.0, 0.0));
         let kept = path_of(&doc, up);
@@ -376,7 +414,12 @@ mod tests {
     #[test]
     fn the_other_side_of_a_crossing_is_kept_when_picked_there() {
         let (mut doc, across, _) = crossing();
-        run(&mut doc, &["fillet", "Radius=0", "1000,0", "2000,500"]);
+        pick(
+            &mut doc,
+            "fillet",
+            &["Radius=0"],
+            &[[1000.0, 0.0, 0.0], [2000.0, 500.0, 0.0]],
+        );
         let kept = path_of(&doc, across);
         assert!(near(kept[0], 0.0, 0.0) && near(kept[1], 2000.0, 0.0));
     }
@@ -388,14 +431,24 @@ mod tests {
         run(&mut doc, &["wall", "0,1000", "4000,1000", ""]);
         let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
         let before = (path_of(&doc, ids[0]), path_of(&doc, ids[1]));
-        run(&mut doc, &["fillet", "Radius=0", "3000,0", "3000,1000"]);
+        pick(
+            &mut doc,
+            "fillet",
+            &["Radius=0"],
+            &[[3000.0, 0.0, 0.0], [3000.0, 1000.0, 0.0]],
+        );
         assert_eq!((path_of(&doc, ids[0]), path_of(&doc, ids[1])), before);
     }
 
     #[test]
     fn walls_meet_in_a_sharp_corner_at_any_radius() {
         let (mut sharp, across, up) = crossing();
-        run(&mut sharp, &["fillet", "Radius=0", "3000,0", "2000,500"]);
+        pick(
+            &mut sharp,
+            "fillet",
+            &["Radius=0"],
+            &[[3000.0, 0.0, 0.0], [2000.0, 500.0, 0.0]],
+        );
         let (mut rounded, across_r, up_r) = crossing();
         run(
             &mut rounded,
@@ -409,7 +462,12 @@ mod tests {
     fn one_undo_takes_the_corner_back() {
         let (mut doc, across, _) = crossing();
         let before = path_of(&doc, across);
-        run(&mut doc, &["fillet", "Radius=0", "3000,0", "2000,500"]);
+        pick(
+            &mut doc,
+            "fillet",
+            &["Radius=0"],
+            &[[3000.0, 0.0, 0.0], [2000.0, 500.0, 0.0]],
+        );
         doc.undo();
         assert_eq!(path_of(&doc, across), before);
     }
@@ -427,7 +485,12 @@ mod tests {
             .opo_object(door)
             .and_then(|o| o.host.as_ref())
             .map(|h| h.distance);
-        run(&mut doc, &["walltrim", "500,0", "1000,500"]);
+        pick(
+            &mut doc,
+            "walltrim",
+            &[],
+            &[[500.0, 0.0, 0.0], [1000.0, 500.0, 0.0]],
+        );
         let path = path_of(&doc, wall);
         assert!(near(path[0], 1000.0, 0.0), "{path:?}");
         let after = doc
@@ -453,7 +516,12 @@ mod tests {
                 .map(|h| h.distance)
         };
         let before = (path_of(&doc, ids[0]), distance(&doc));
-        run(&mut doc, &["walltrim", "200,0", "1000,500"]);
+        pick(
+            &mut doc,
+            "walltrim",
+            &[],
+            &[[200.0, 0.0, 0.0], [1000.0, 500.0, 0.0]],
+        );
         assert_eq!((path_of(&doc, ids[0]), distance(&doc)), before);
     }
 
@@ -463,7 +531,12 @@ mod tests {
         run(&mut doc, &["wall", "0,0", "4000,0", ""]);
         run(&mut doc, &["wall", "6000,-1000", "6000,1000", ""]);
         let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
-        run(&mut doc, &["wallextendto", "3500,0", "6000,500"]);
+        pick(
+            &mut doc,
+            "wallextendto",
+            &[],
+            &[[3500.0, 0.0, 0.0], [6000.0, 500.0, 0.0]],
+        );
         let path = path_of(&doc, ids[0]);
         assert!(near(path[1], 6000.0, 0.0), "{path:?}");
         assert!(near(path[0], 0.0, 0.0));
@@ -475,7 +548,12 @@ mod tests {
         run(&mut doc, &["wall", "0,0", "4000,0", ""]);
         let wall = doc.state().objects[0].id;
         doc.add(curva_kernel::Curve::line([1000.0, -1000.0, 0.0], [1000.0, 1000.0, 0.0]).unwrap());
-        run(&mut doc, &["walltrim", "500,0", "1000,500"]);
+        pick(
+            &mut doc,
+            "walltrim",
+            &[],
+            &[[500.0, 0.0, 0.0], [1000.0, 500.0, 0.0]],
+        );
         let path = path_of(&doc, wall);
         assert!(near(path[0], 1000.0, 0.0), "{path:?}");
     }
@@ -486,7 +564,12 @@ mod tests {
         run(&mut doc, &["wall", "0,0", "4000,0", ""]);
         let wall = doc.state().objects[0].id;
         doc.add(curva_kernel::Curve::line([6000.0, -1000.0, 0.0], [6000.0, 1000.0, 0.0]).unwrap());
-        run(&mut doc, &["wallextendto", "3500,0", "6000,500"]);
+        pick(
+            &mut doc,
+            "wallextendto",
+            &[],
+            &[[3500.0, 0.0, 0.0], [6000.0, 500.0, 0.0]],
+        );
         let path = path_of(&doc, wall);
         assert!(near(path[1], 6000.0, 0.0), "{path:?}");
     }
