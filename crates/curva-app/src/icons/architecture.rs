@@ -12,6 +12,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
+        "curtainwall" => curtain_wall(pen),
         "levels" => levels(pen),
         "space" => space(pen),
         _ => return false,
@@ -33,6 +34,14 @@ fn wall(pen: &Pen<'_>) {
         true,
     );
     pen.line_in((2.0, 2.0), (7.0, 7.0), pen.stroke());
+}
+
+/// A curtain wall in plan: the glass as a thin band, its mullions across it.
+fn curtain_wall(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 9.0), (22.0, 9.0), (22.0, 15.0), (2.0, 15.0)], true);
+    for x in [7.0, 12.0, 17.0] {
+        pen.line_in((x, 9.0), (x, 15.0), pen.stroke());
+    }
 }
 
 /// A door in plan: the wall on each side of the opening, the leaf open square to it

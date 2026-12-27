@@ -401,7 +401,7 @@ impl Curva {
             match self.doc.picked_parts_reshaped(|p| change.moved_point(p)) {
                 Ok(made) => {
                     for (id, shape) in made {
-                        self.doc.replace_shape(id, shape);
+                        self.doc.replace_moved_shape(id, shape);
                     }
                     let grips = self.doc.grip_selection();
                     self.doc.move_room_points(&grips, |p| change.moved_point(p));

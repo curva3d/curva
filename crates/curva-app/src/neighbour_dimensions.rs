@@ -662,8 +662,9 @@ impl Curva {
             Typing::Cancel => set_typed(&ctx, None),
             Typing::Apply => {
                 set_typed(&ctx, None);
-                if let Some(mm) = typed_value(&text) {
-                    self.apply_neighbour(typed.object, typed.slot, mm);
+                match typed_value(&text) {
+                    Some(mm) => self.apply_neighbour(typed.object, typed.slot, mm),
+                    None => self.refuse_typed_length(),
                 }
             }
         }
