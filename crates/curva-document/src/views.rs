@@ -338,6 +338,18 @@ mod tests {
     }
 
     #[test]
+    fn a_view_takes_a_scale_and_it_can_be_taken_away_or_changed() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", 10.0));
+        let id = doc.saved_view("Plan").unwrap().id;
+        assert!(doc.set_view_scale(id, Some(50.0)));
+        assert_eq!(doc.view_by_id(id).unwrap().scale, Some(50.0));
+        assert!(doc.set_view_scale(id, None));
+        assert_eq!(doc.view_by_id(id).unwrap().scale, None);
+        assert!(!doc.set_view_scale(9_999, Some(10.0)));
+    }
+
+    #[test]
     fn a_name_is_saved_once_and_found_whatever_its_case() {
         let mut doc = Document::default();
         doc.save_view(view("Entrance", 10.0));
