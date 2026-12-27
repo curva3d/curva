@@ -2141,3 +2141,5 @@ ui.member.load_bearing = Load bearing
 ui.member.mirror = Mirror
 ui.member.width = Width (m)
 ui.member.depth = Depth (m)
+ui.member.profile = Profile
+ui.member.justification = Justification

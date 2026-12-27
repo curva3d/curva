@@ -154,6 +154,7 @@ impl Curva {
         self.member_section_row(ui, opo);
         self.member_orientation_rows(ui, id, opo);
         self.member_size_rows(ui, id, opo);
+        self.member_shape_rows(ui, id, opo);
         if opo.opo_type == WALL_TYPE || opo.opo_type == SLAB_TYPE {
             self.wall_level(ui, id, opo);
         }
@@ -189,6 +190,79 @@ impl Curva {
         }
         if opo.opo_type == COLUMN_TYPE || opo.opo_type == BEAM_TYPE {
             self.member_quantities(ui, opo);
+        }
+    }
+
+    /// A column's or beam's profile and justification, as the Column and Beam commands take them.
+    /// Each change is one undo step.
+    fn member_shape_rows(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type != COLUMN_TYPE && opo.opo_type != BEAM_TYPE {
+            return;
+        }
+        let kind = opo
+            .values
+            .get("profile_kind")
+            .and_then(Value::as_str)
+            .unwrap_or("rectangle");
+        let current = curva_commands::member_settings::profile_name(kind).unwrap_or("Rectangle");
+        let mut profile = current.to_owned();
+        let label = self.text.render(&Message::new("ui.member.profile"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            let names = curva_commands::member_settings::profile_names();
+            ui_kit::dropdown(ui, ("member-profile", id), profile.clone(), |ui| {
+                for name in &names {
+                    ui_kit::pick(ui, &mut profile, name.clone(), name);
+                }
+            });
+        });
+        if profile != current {
+            if let Some(stored) = curva_commands::member_settings::profile_kind(&profile) {
+                self.doc.edit_opo(id, |o| {
+                    o.values
+                        .insert("profile_kind".to_owned(), Value::String(stored.to_owned()));
+                });
+            }
+        }
+        let horizontal = opo
+            .values
+            .get("justification_h")
+            .and_then(Value::as_str)
+            .unwrap_or("centre");
+        let vertical = opo
+            .values
+            .get("justification_v")
+            .and_then(Value::as_str)
+            .unwrap_or("centre");
+        let current = curva_commands::member_settings::justification_name(horizontal, vertical)
+            .unwrap_or("Centre");
+        let mut justification = current.to_owned();
+        let label = self.text.render(&Message::new("ui.member.justification"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            let names = curva_commands::member_settings::justification_names();
+            ui_kit::dropdown(
+                ui,
+                ("member-justification", id),
+                justification.clone(),
+                |ui| {
+                    for name in &names {
+                        ui_kit::pick(ui, &mut justification, name.clone(), name);
+                    }
+                },
+            );
+        });
+        if justification != current {
+            if let Some((h, v)) =
+                curva_commands::member_settings::justification_pair(&justification)
+            {
+                self.doc.edit_opo(id, |o| {
+                    o.values
+                        .insert("justification_h".to_owned(), Value::String(h.to_owned()));
+                    o.values
+                        .insert("justification_v".to_owned(), Value::String(v.to_owned()));
+                });
+            }
         }
     }
 

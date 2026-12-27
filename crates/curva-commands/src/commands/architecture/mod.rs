@@ -2,12 +2,12 @@
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
 pub(crate) mod beam_curves;
+pub(crate) mod beam_path;
+pub(crate) mod beam_point;
+pub(crate) mod beam_split;
+pub(crate) mod column_extend;
 pub(crate) mod door;
 pub(crate) mod levels;
-pub(crate) mod column_extend;
-pub(crate) mod beam_path;
-pub(crate) mod beam_split;
-pub(crate) mod beam_point;
 pub(crate) mod member;
 pub(crate) mod slab;
 pub(crate) mod wall;
@@ -16,12 +16,12 @@ pub(crate) mod wall_shapes;
 pub(crate) mod window;
 
 pub(crate) use beam_curves::BeamFromCurves;
+pub(crate) use beam_path::BeamSetPath;
+pub(crate) use beam_point::BeamSetPoint;
+pub(crate) use beam_split::BeamSplit;
+pub(crate) use column_extend::{ColumnExtend, ColumnUnextend};
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
-pub(crate) use column_extend::{ColumnExtend, ColumnUnextend};
-pub(crate) use beam_path::BeamSetPath;
-pub(crate) use beam_split::BeamSplit;
-pub(crate) use beam_point::BeamSetPoint;
 pub(crate) use member::{Beam, Column};
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;

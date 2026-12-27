@@ -149,6 +149,48 @@ pub(super) fn choices(option: &str) -> Option<Vec<String>> {
     }
 }
 
+/// The profile names, as the command lists them.
+pub(crate) fn profile_names() -> Vec<String> {
+    PROFILES.iter().map(|(n, _)| (*n).to_owned()).collect()
+}
+
+/// The justification names, as the command lists them.
+pub(crate) fn justification_names() -> Vec<String> {
+    JUSTIFICATIONS
+        .iter()
+        .map(|(n, _)| (*n).to_owned())
+        .collect()
+}
+
+/// The profile kind OPO stores for a profile name.
+pub(crate) fn profile_kind(name: &str) -> Option<&'static str> {
+    PROFILES
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case(name))
+        .map(|(_, kind)| *kind)
+}
+
+/// The profile name for a stored profile kind.
+pub(crate) fn profile_name(kind: &str) -> Option<&'static str> {
+    PROFILES.iter().find(|(_, k)| *k == kind).map(|(n, _)| *n)
+}
+
+/// The (horizontal, vertical) justification OPO stores for a justification name.
+pub(crate) fn justification_pair(name: &str) -> Option<(&'static str, &'static str)> {
+    JUSTIFICATIONS
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case(name))
+        .map(|(_, pair)| *pair)
+}
+
+/// The justification name for a stored (horizontal, vertical) pair.
+pub(crate) fn justification_name(h: &str, v: &str) -> Option<&'static str> {
+    JUSTIFICATIONS
+        .iter()
+        .find(|(_, (ph, pv))| *ph == h && *pv == v)
+        .map(|(n, _)| *n)
+}
+
 /// The points the clicks have given so far.
 fn clicks(cx: &Context<'_>) -> Vec<Point> {
     cx.values.iter().filter_map(|v| v.point()).collect()
@@ -456,6 +498,20 @@ mod tests {
         let beam = members(&doc, "IfcBeam").remove(0);
         assert_eq!(beam.inputs[PATH][0][0], 1000.0);
         assert_eq!(beam.inputs[PATH][1][0], 4000.0);
+    }
+
+    #[test]
+    fn every_profile_and_justification_name_is_stored_and_read_back() {
+        for name in super::profile_names() {
+            let kind = super::profile_kind(&name).expect("a kind");
+            assert_eq!(super::profile_name(kind), Some(name.as_str()));
+        }
+        for name in super::justification_names() {
+            let (h, v) = super::justification_pair(&name).expect("a pair");
+            assert_eq!(super::justification_name(h, v), Some(name.as_str()));
+        }
+        assert_eq!(super::profile_kind("IBeam"), Some("i_section"));
+        assert_eq!(super::justification_pair("Top left"), Some(("left", "top")));
     }
 
     #[test]
