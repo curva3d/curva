@@ -29,7 +29,72 @@ display) and five High (#912 to #916, features), each an issue labelled `audit`;
 ones are in the report's table with the stream that owns each. The `audit` issues are not
 `agent-ready` until the owner says so.
 
-**Curva moved to the internal drive on 6 December 2026** (the owner's decision): repository `C:\curva`, worktrees `C:\curva-wt\<name>`, one build folder per stream `C:\curva-target\<stream>`. The USB drive `E:` froze every git command twice that day; it keeps only `E:\curva-samples` (read only) and old scratch. Details: direction 6 in [`status/orchestrator.md`](status/orchestrator.md).
+**Curva moved to the internal drive on 6 December 2026** (the owner's decision): repository `C:\curva`, worktrees `C:\curva-wt\<name>`, one build folder per stream `C:\curva-target\<stream>`. The USB drive `E:` froze every git command twice that day; it keeps only `E:\curva-samples` (read only) and old scratch. Details: direction 6 in [`status/orchestrator.md`](status/orchestrator.md). *(18 December 2026: the new setup works on `E:\curva` again, worktrees `E:\curva-wt\<name>`; the build folders stay on `C:\curva-target\<stream>`.)*
+
+**The new setup, 18 December 2026 (orchestrator):** the repository is back on `E:\curva`, with
+worktrees `E:\curva-wt\<name>` (the owner's new Claude project). The 14 December wind-down is
+lifted: streams resume their next issues, shown in the table in
+[`status/orchestrator.md`](status/orchestrator.md). **Backlog at 18 December:** 76 open issues —
+19 in **0.1.9**, 3 in **M4** (#990 IFC 4.3 export, #987 plan symbols and hatches, #916 history
+model), 45 in **Backlog**, and 9 with no milestone yet (listed in `status/orchestrator.md` for a
+tidy-up). **Eight pull requests are finished and green** and wait for the merge queue: status pages
+#1322, #1321, #1319, #1294; code #1320 (`Pipe` `Multiple`), #1290 (print cuts meshes' lines in
+clipped details), #1316 (ApplyMesh test), #1092 (wall-joint tests). Nothing merged since
+15 December (#1318). #1315 and #1314 are test splits, not weakenings, and may merge; #1129 waits on
+the owner's answer.
+
+**The backlog at 19 December 2026 (scheduled orchestrator):** still **nothing merged since
+15 December** (#1318); no pull request has merged in three days. **Thirteen pull requests are
+finished and green and wait to be queued by hand**: status pages #1294, #1324, #1325, #1327, #1328
+(rerun its cancelled macOS check first) and #1323; code #1290, #1316, #1092, #1320, #1326 (after
+#1320, shared files), #1314 and #1315 (test splits, not weakenings). Superseded: close #1319,
+#1321, #1322. The full queue order is at the top of
+[`status/orchestrator.md`](status/orchestrator.md), which is committed locally on branch
+`status-orchestrator-19dec` and not yet pushed (cron runs cannot write to GitHub). **Still waiting
+on the owner:** #1129 (recommendation: yes). **Architecture has no open issue left** — #916
+(recommendation: move to architecture) — and the missing labels and milestones listed there.
+
+**The backlog at 20 December 2026 (scheduled orchestrator):** `main` is still `b26927e1`
+(15 December, #1318) — **no pull request has merged in five days**. **Sixteen pull requests are
+finished and green and wait to be queued by hand**: status pages #1333 (this page), #1332,
+#1327, #1325, #1324, #1294; code #1290, #1331 (after #1290), #1329, #1316, #1092, #1320, #1326,
+#1330 (the last three in that order — shared files), #1314 and #1315 (test splits, not
+weakenings). The superseded status pages #1319, #1321, #1322, #1328 and #1323 are closed. The
+queue order is at the top of [`status/orchestrator.md`](status/orchestrator.md). **Waiting on the
+owner's decisions:** how to unblock the merge queue (recommended: open an interactive session, or
+let the scheduled runs queue), #1129 (recommendation: yes), #916 to architecture (recommended),
+and Rhino 8 for the scheduled sessions. Backlog: 75 open issues — 19 in 0.1.9, 2 in M4 (after
+#990 closed), 45 in Backlog, 0 with no milestone (labels fixed on 20 December).
+
+**The backlog at 21 December 2026 (scheduled orchestrator):** **0.1.9 was published on 20 December
+at 06:00 UTC** (tag `v0.1.9`, notes `docs/releases/v0.1.9.md`) after the owner's interactive
+session merged fifteen pull requests on 19–20 December (#1129, #1290, #1294, #1316, #1334–#1345
+among them); `main` is `43c8de37` (#1336). Overnight the streams opened or finished **sixteen
+pull requests, all green and ready to queue**: status pages #1324, #1325, #1327, #1332, #1351;
+code #1335, #1092, #1315, #1348, #1320, #1326, #1330, #1352, #1314, #1090, #1331 (order at the
+top of [`status/orchestrator.md`](status/orchestrator.md)). **Cron still cannot queue them**, so
+the owner's interactive session is needed again. **Waiting on the owner:** the queue; #1346
+(opo-rs 4025b64: six acceptance-plan volumes, recommendation yes; and an OPO point: two walls
+folding back at 180° get empty bodies, so `Wall` previews nothing); #916 to architecture;
+Rhino 8 tools for scheduled sessions. `C:` had fallen to 9 GB free and was cleared to 60 GB.
+New issues #1349 and #1350 were given milestone 0.1.9.
+
+**0.2.0 was published on 21 December 2026 at 12:15 UTC** (tag `v0.2.0`, notes
+[`docs/releases/v0.2.0.md`](docs/releases/v0.2.0.md)): the Paper display style, a sphere's whole
+bounding box from a `.3dm` round trip, views keeping their lens, solidcore back on its released
+pin, and the `ExtrudeMesh` helper. Its 17 open items stay in milestone **0.1.9**.
+
+**The backlog at 22 December 2026 (scheduled orchestrator):** `main` is `2d4eb4b8` (0.2.0).
+**Twenty-five pull requests are finished and green and wait for the merge queue**: status pages
+#1377, #1324, #1327, #1325, #1351; docs #1335, #1356, #1358, #1357; code #1092, #1376, #1375,
+#1090, #1314, #1315 (merge main first), #1363 → #1360, #1331 → #1373, #1320 → #1326 → #1330 →
+#1352 → #1348 → #1374 (shared lists, one at a time). Cron still cannot queue them, so the owner's
+interactive session is needed. Overnight the streams finished #1374 (Column and Beam), #1376
+(healing edge curves in the worker) and #1375 (perspective cut fill); testing confirmed all 18
+`--ui-checks` pass on 0.2.0. **Waiting on the owner:** the queue; #916 to architecture; Rhino 8
+tools for scheduled sessions; #1312 spec; the CLA workflow setting (#1083/#905). **Machine:**
+`C:` had fallen to 26 GB free and was cleared to 161 GB. #1371 and #1372 labelled; #1347 closed
+as superseded.
 
 **Where things stand (orchestrator, 6 December 2026):** every open issue has a stream label and a
 milestone. **0.1.5** (the owner's first-impression items, 26 open) comes first. **M4** (2) is
@@ -41,6 +106,11 @@ GitHub's merge queue: merging adds a pull request to the queue, which checks it 
 everything ahead of it before it reaches `main`.
 
 **Releases renumbered on 22 November 2026 at the owner's request:** the 0.4 series is now 0.1 and the four before it 0.0.1–0.0.4 (table in [`docs/releases/README.md`](docs/releases/README.md)); the next release after them was **0.1.6**.
+
+**0.1.9 was published on 20 December 2026 at 14:00 Singapore time** (tag `v0.1.9`; notes:
+[`docs/releases/v0.1.9.md`](docs/releases/v0.1.9.md)): windows and slabs, levels, the IFC export
+of walls, doors, windows and slabs, plan print of walls, doors, windows and hatches, and many
+more commands as Rhino 8 has them. Its remaining open issues stay in milestone **0.1.9**.
 
 **0.1.8 was published on 13 December 2026 at 21:17 Singapore time** (tag `v0.1.8` on `49981ae`;
 notes: [`docs/releases/v0.1.8.md`](docs/releases/v0.1.8.md)): the first walls and doors, and many more
