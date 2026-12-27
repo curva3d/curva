@@ -46,7 +46,8 @@ pub(crate) fn member_of(
         Some(profile) => Quantities {
             length_m,
             area_m2: profile.area_mm2() / 1.0e6,
-            volume_m3: own_member_volume_m3(profile, path, unit_mm),
+            volume_m3: curva_document::quantities::members::built_volume_m3(doc, id, unit_mm)
+                .unwrap_or_else(|| own_member_volume_m3(profile, path, unit_mm)),
         },
         None => {
             let area_m2 = section_area_mm2(&section) / 1.0e6;

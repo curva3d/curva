@@ -27,6 +27,24 @@ pub fn member_volume_m3(
     Some(profile_area_m2(values)? * length_m)
 }
 
+/// A member's volume in cubic metres from its built solid: the solid the viewport and the IFC
+/// write, so an extended or cut end counts as it is drawn. `millimetres` is the model's unit in
+/// millimetres. `None` when the member has no built solid yet.
+#[must_use]
+pub fn built_volume_m3(doc: &crate::Document, id: u64, millimetres: f64) -> Option<f64> {
+    let opo = doc.opo_object(id)?;
+    let copy = doc.state().blocks.iter().find(|d| Some(d.id) == opo.built)?;
+    let model: f64 = copy
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            crate::Shape::Body(body) => body.volume().ok(),
+            _ => None,
+        })
+        .sum();
+    Some(model * (millimetres / 1000.0).powi(3))
+}
+
 /// A member's volume in cubic metres when its profile is one the designer drew: the profile's area
 /// in square millimetres, times its path's length. `millimetres` is the model's unit in millimetres.
 #[must_use]

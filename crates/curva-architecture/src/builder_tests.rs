@@ -1436,3 +1436,54 @@ fn two_own_profile_beams_mitred_at_a_right_angle_reach_the_outer_corner_and_keep
     assert!((solid_m3 - 0.24).abs() < 1e-3, "solid: {solid_m3}");
     assert!((solid_m3 - schedule_m3).abs() < 1e-3, "schedule {schedule_m3} against solid {solid_m3}");
 }
+
+#[test]
+fn an_own_profile_beam_with_an_extended_end_or_a_slanted_cut_has_its_solid_volume_as_its_quantity() {
+    // A 200 x 200 mm beam, 6 m on its axis: 0.04 m² × 6 m = 0.24 m³ with plain ends.
+    // Extended by 0.5 m at its end, its solid is 0.04 × 6.5 = 0.26 m³.
+    // Cut by a plane at 45° through its end's centre, the part beyond the plane is a wedge of
+    // 200 × 100² / 2 = 1 000 000 mm³ = 0.001 m³, so the solid is 0.239 m³.
+    let cases = [
+        ("an extended end", vec![("end_extension", serde_json::json!(0.5))], 0.26),
+        (
+            "a slanted cut",
+            vec![
+                ("end_cut", serde_json::json!("plane")),
+                ("end_cut_nx", serde_json::json!(0.7071067811865476)),
+                ("end_cut_ny", serde_json::json!(0.0)),
+                ("end_cut_nz", serde_json::json!(0.7071067811865476)),
+            ],
+            0.239,
+        ),
+    ];
+    for (name, values, solid_expected) in cases {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Millimetres, false);
+        doc.set_opo_builder(Some(rebuild));
+        let square = curva_document::ProfileCurve::from_points(
+            &[[0.0, 0.0], [200.0, 0.0], [200.0, 200.0], [0.0, 200.0]],
+            true,
+        )
+        .expect("a square profile");
+        let profile = doc
+            .add_own_profile("Beam 200", square, Vec::new(), [100.0, 100.0])
+            .expect("a new profile");
+        let mut beam = OpoObject::new(crate::members::BEAM_TYPE)
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+        beam.own_profile = Some(profile);
+        for (key, value) in values {
+            beam = beam.with_value(key, value);
+        }
+        let beam = doc.add_opo(beam);
+        doc.refresh_history();
+        let quantity = curva_document::quantities::members::built_volume_m3(&doc, beam, 1.0)
+            .expect("a built beam");
+        assert!((quantity - solid_expected).abs() < 1e-3, "{name}: the quantity {quantity}");
+        let formula = curva_document::quantities::members::own_member_volume_m3(
+            doc.own_profile(profile).expect("the profile"),
+            &[[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]],
+            1.0,
+        );
+        assert!((formula - 0.24).abs() < 1e-9, "the formula still reads plain ends: {formula}");
+    }
+}

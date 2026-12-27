@@ -143,7 +143,7 @@ impl Curva {
             self.wall_level(ui, id, opo);
         }
         if member_profile::is_member(opo) {
-            self.member_volume_row(ui, opo);
+            self.member_volume_row(ui, id, opo);
         }
         let declared = declared(opo);
         let drawn = self.library_rows(ui, id, opo, &declared);
@@ -360,7 +360,7 @@ impl Curva {
 
     /// A column's or beam's volume, when it stands on a profile the designer drew: its profile's
     /// area times its path's length, read-only. Nothing for a library profile.
-    fn member_volume_row(&mut self, ui: &mut egui::Ui, opo: &OpoObject) {
+    fn member_volume_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         let Some(profile) = opo.own_profile.and_then(|id| self.doc.own_profile(id)) else {
             return;
         };
@@ -369,7 +369,8 @@ impl Curva {
         };
         let millimetres = self.doc.state().unit.millimetres();
         // The volume in cubic metres, shown in metres whatever the model's unit.
-        let volume = own_member_volume_m3(profile, path, millimetres);
+        let volume = curva_document::quantities::members::built_volume_m3(&self.doc, id, millimetres)
+            .unwrap_or_else(|| own_member_volume_m3(profile, path, millimetres));
         let shown = format_volume(volume, Unit::Metres);
         let line = self
             .text
