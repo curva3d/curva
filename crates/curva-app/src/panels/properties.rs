@@ -66,6 +66,16 @@ impl Curva {
         ui_kit::section(ui, say("ui.detail"));
         let mut changed = detail.clone();
         let mut resized: Option<[f64; 2]> = None;
+        // Level marks are for sections and elevations only; shown unless the frame says hide.
+        let level_marks_apply = matches!(detail.projection.as_str(), "Front" | "Right");
+        let was_shown = !self.doc.state().objects.iter().any(|o| {
+            o.id == frame
+                && o.user_text
+                    .get(curva_document::layouts::LEVEL_MARKS_KEY)
+                    .map(String::as_str)
+                    == Some("hide")
+        });
+        let mut level_marks_shown = was_shown;
         egui::Grid::new("detail properties").show(ui, |ui| {
             ui.label(say("ui.detail.projection"));
             ui_kit::dropdown(ui, "detail projection", changed.projection.clone(), |ui| {
@@ -135,7 +145,18 @@ impl Curva {
             ui.label(say("ui.detail.locked"));
             ui_kit::tick(ui, &mut changed.locked);
             ui.end_row();
+            if level_marks_apply {
+                ui.label(say("ui.detail.level_marks"));
+                ui_kit::tick(ui, &mut level_marks_shown);
+                ui.end_row();
+            }
         });
+        if level_marks_shown != was_shown {
+            let value = if level_marks_shown { "" } else { "hide" };
+            self.undoable(|doc| {
+                doc.set_user_text(&[frame], curva_document::layouts::LEVEL_MARKS_KEY, value)
+            });
+        }
         self.commit_detail(frame, &detail, changed, resized);
     }
 

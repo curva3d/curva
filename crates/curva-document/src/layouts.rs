@@ -58,6 +58,10 @@ impl PaperUnit {
     }
 }
 
+/// The user text on a detail's frame that hides a section's or elevation's level marks and ground
+/// line when it is `hide`. Shown when absent, so older files look as before.
+pub const LEVEL_MARKS_KEY: &str = "curva.va.detail.levelmarks";
+
 /// A detail view: a window on a layout that shows the model live (spec `layouts.md` §2). Its
 /// frame is an ordinary rectangle on the sheet, so it moves, resizes, sits on a layer and is
 /// picked like any curve; this holds what it shows.
