@@ -119,6 +119,7 @@ impl Mark {
                     width: *width,
                     dashes: Vec::new(),
                     source: *source,
+                    arc: None,
                 })
                 .collect(),
             other => vec![other.clone()],

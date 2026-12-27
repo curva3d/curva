@@ -808,29 +808,6 @@ mod tests {
                 )
             };
             let _ = kinds;
-            let per_source = |marks: &[curva_document::drawing::Mark]| {
-                let mut map: std::collections::BTreeMap<u64, (usize, f64)> = Default::default();
-                for mark in curva_document::drawing::with_strokes(marks) {
-                    if let curva_document::drawing::Mark::Line {
-                        points,
-                        source: Some(s),
-                        ..
-                    } = mark
-                    {
-                        if s == frame {
-                            continue;
-                        }
-                        let len: f64 = points
-                            .windows(2)
-                            .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
-                            .sum();
-                        let e = map.entry(s).or_default();
-                        e.0 += 1;
-                        e.1 += len;
-                    }
-                }
-                map
-            };
             let printed_raw = printed.clone();
             let printed_kinds = kinds(&printed);
             let printed = page_items(&printed, frame);
@@ -884,8 +861,6 @@ mod tests {
                 }
                 out
             };
-            let on =
-                |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).abs() < 0.01 && (p[1] - q[1]).abs() < 0.01;
             // A screen segment is on paper when its middle lies on a printed segment of its weight.
             let on_segment = |m: [f64; 2], p: [f64; 2], q: [f64; 2]| {
                 let (dx, dy) = (q[0] - p[0], q[1] - p[1]);

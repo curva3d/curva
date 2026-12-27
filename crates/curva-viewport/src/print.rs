@@ -430,6 +430,22 @@ pub struct LayoutDrawing {
     pub unhatched: Vec<String>,
 }
 
+/// The objects a sheet prints as they are: its own, except a clipping plane's frame, which is a
+/// tool and never prints, even on a sheet.
+fn sheet_objects(state: &State, layout: u64) -> impl Iterator<Item = &Object> {
+    state
+        .objects
+        .iter()
+        .map(|object| &**object)
+        .filter(move |o| o.space == Some(layout))
+        .filter(move |o| {
+            !state
+                .clipping_planes
+                .iter()
+                .any(|plane| plane.frame == o.id)
+        })
+}
+
 /// The page a layout prints as, with the materials its plans name that have no hatch: its details'
 /// views of the model, then its own objects over them; `None` when there is no such layout.
 #[must_use]
@@ -500,18 +516,7 @@ pub fn layout_drawing_styled(
         frame: None,
         cuts: &[],
     };
-    // A clipping plane's frame is a tool, not a drawing: it never prints, even on a sheet.
-    for object in state
-        .objects
-        .iter()
-        .filter(|o| o.space == Some(layout))
-        .filter(|o| {
-            !state
-                .clipping_planes
-                .iter()
-                .any(|plane| plane.frame == o.id)
-        })
-    {
+    for object in sheet_objects(state, layout) {
         if let Some(layer) = prints(state, object, &[]) {
             marks_of(
                 state,
