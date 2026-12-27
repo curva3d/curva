@@ -133,10 +133,7 @@ impl Recipe for Scale {
             .filter(|factor| factor.is_finite() && *factor >= SMALLEST_FACTOR)
             .collect();
         let Some(&first) = factors.first() else {
-            return Ok(Made {
-                guides,
-                ..Made::default()
-            });
+            return Err(Message::new("error.scale.nothing"));
         };
         let copy = cx.toggle(COPY);
         // Picked control points and parts resize as usual: each is a point, its own middle.
@@ -157,7 +154,14 @@ impl Recipe for Scale {
             changed_or_parts(cx, ids, change, false, |_, _| None)?
         };
         made.guides.append(&mut guides);
-        made.message = Some(Message::with("done.scale", vec![ids.len().to_string()]));
+        made.message = Some(if copy {
+            Message::with(
+                "done.scale_copies",
+                vec![(ids.len() * factors.len()).to_string()],
+            )
+        } else {
+            Message::with("done.scale", vec![ids.len().to_string()])
+        });
         Ok(made)
     }
 }
