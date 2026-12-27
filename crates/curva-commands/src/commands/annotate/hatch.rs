@@ -186,6 +186,11 @@ impl Hatch {
                 ..Request::new("prompt.hatch.inside", Kind::Point)
             },
         };
+        self.ask_with(request)
+    }
+
+    /// Asks `request`, with the options of the command and their current values.
+    fn ask_with(&self, request: Request) -> Step {
         Step::Ask(Request {
             options: vec![PATTERN, SCALE, ROTATION, BOUNDARY, BASE_POINT],
             option_labels: vec![
@@ -344,26 +349,14 @@ impl Command for Hatch {
                 self.resume()
             }
             Some(Answer::Path(name)) if self.asking == Asking::Pattern => {
-                let found = doc
-                    .state()
-                    .patterns()
-                    .into_iter()
-                    .find(|p| p.name.eq_ignore_ascii_case(name.trim()));
-                match found {
-                    Some(pattern) => {
-                        self.pattern = pattern.name;
-                        self.resume()
-                    }
-                    None => Step::Ask(Request {
-                        options: vec![PATTERN, SCALE, ROTATION, BOUNDARY],
-                        ..Request::new("prompt.hatch.no_pattern", Kind::Path)
-                    }),
-                }
+                self.pattern_named(doc, &name)
             }
             Some(Answer::Number(scale)) if self.asking == Asking::Scale => {
-                if scale > 0.0 {
-                    self.scale = scale;
+                if scale <= 0.0 {
+                    // A scale of zero or less would draw nothing: say so, and ask again.
+                    return self.ask_with(Request::new("prompt.hatch.scale_refused", Kind::Number));
                 }
+                self.scale = scale;
                 self.resume()
             }
             Some(Answer::Number(degrees)) if self.asking == Asking::Rotation => {
@@ -384,6 +377,25 @@ impl Command for Hatch {
 }
 
 impl Hatch {
+    /// Takes the pattern of the name typed, or asks again when there is none.
+    fn pattern_named(&mut self, doc: &Document, name: &str) -> Step {
+        let found = doc
+            .state()
+            .patterns()
+            .into_iter()
+            .find(|p| p.name.eq_ignore_ascii_case(name.trim()));
+        match found {
+            Some(pattern) => {
+                self.pattern = pattern.name;
+                self.resume()
+            }
+            None => Step::Ask(Request {
+                options: vec![PATTERN, SCALE, ROTATION, BOUNDARY],
+                ..Request::new("prompt.hatch.no_pattern", Kind::Path)
+            }),
+        }
+    }
+
     /// The hatches for the regions the picked points lie in, once Enter ends the picks.
     fn made_from_picks(&self, doc: &mut Document) -> Step {
         let Some((x, y, _)) = self
@@ -552,6 +564,25 @@ mod tests {
             .bounds()
             .unwrap();
         assert!((low[0] - 10.0).abs() < 1e-6 && (high[0] - 20.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_scale_of_zero_or_less_is_refused_and_asked_again() {
+        let mut doc = Document::default();
+        for typed in ["0", "-1"] {
+            let processor = run(&mut doc, &["Hatch", "Pattern", "ANSI31", "Scale", typed]);
+            assert_eq!(
+                processor.current_request().map(|r| r.prompt.key),
+                Some("prompt.hatch.scale_refused"),
+                "a scale of {typed} is refused"
+            );
+        }
+        // 0.5 is accepted: the command goes on to ask for the curves.
+        let processor = run(&mut doc, &["Hatch", "Pattern", "ANSI31", "Scale", "0.5"]);
+        assert_eq!(
+            processor.current_request().map(|r| r.prompt.key),
+            Some("prompt.hatch.curves")
+        );
     }
 
     #[test]

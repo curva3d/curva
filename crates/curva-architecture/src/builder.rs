@@ -9,14 +9,14 @@
 //!
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
-use super::builder_steps::{keep_first_copies, sort_stale, walls_before};
-use crate::curtain_walls;
+use super::builder_steps::keep_first_copies;
+use crate::curtain_walls::{self, CURTAIN_TYPE};
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
-use crate::joins;
+use crate::joins::{self, Bounds};
 use crate::member_cuts;
 use crate::members;
-use crate::slabs;
+use crate::slabs::{self, SLAB_TYPE};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Host, PATH, Rebuilt, fitted_distance, host_frame};
@@ -92,6 +92,40 @@ fn new_failures_log(before: &[u64], failed: &[(Vec<u64>, String)]) -> Option<Str
 }
 
 /// What the objects out of date, and the walls and doors they change, now look like. A wall that
+/// Where the walls stood before, so the walls they met there let go of their corners: their built
+/// copies as built, where they stood (a moved wall's placement has moved already).
+fn where_walls_stood(doc: &Document, walls: &BTreeSet<u64>) -> Vec<Bounds> {
+    walls
+        .iter()
+        .filter_map(|&wall| {
+            let built = doc.opo_object(wall)?.built?;
+            let copy = doc.definitions().iter().find(|d| d.id == built)?;
+            copy.objects
+                .iter()
+                .filter_map(|o| o.shape.bounds())
+                .reduce(|(lo, hi), (a, b)| {
+                    (
+                        std::array::from_fn(|k| lo[k].min(a[k])),
+                        std::array::from_fn(|k| hi[k].max(b[k])),
+                    )
+                })
+        })
+        .collect()
+}
+
+/// Slabs, furniture and curtain walls, each by its own builder.
+fn rebuild_members(
+    doc: &Document,
+    (floors, furniture, curtains): (&[u64], &[u64], &[u64]),
+    unit: f64,
+    out: &mut Vec<Rebuilt>,
+    failed: &mut Vec<(Vec<u64>, String)>,
+) {
+    slabs::rebuild_each(doc, floors, unit, out, failed);
+    crate::furniture::rebuild_each(doc, furniture, unit, out, failed);
+    curtain_walls::rebuild_each(doc, curtains, unit, out, failed);
+}
+
 /// cannot be built, or one of a type the builder does not know, keeps its copy.
 #[must_use]
 pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
@@ -105,8 +139,38 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         return Vec::new();
     }
     UNJOINED_NOW.with(|now| now.borrow_mut().clear());
-    let (walls, floors, column_beams, curtains) = sort_stale(doc, stale, corner_beams);
-    let was = walls_before(doc, &walls);
+    let mut walls = BTreeSet::new();
+    let mut column_beams = Vec::new();
+    let (mut floors, mut furniture, mut curtains) = (Vec::new(), Vec::new(), Vec::new());
+    for &id in stale {
+        let Some(object) = doc.opo_object(id) else {
+            continue;
+        };
+        match object.host {
+            // A door changes its wall's opening, and the wall its door's lining.
+            Some(host) => {
+                walls.insert(host.wall);
+            }
+            None if object.opo_type == WALL_TYPE => {
+                walls.insert(id);
+            }
+            None if object.opo_type == SLAB_TYPE => floors.push(id),
+            None if crate::furniture::is_furniture(&object.opo_type) => furniture.push(id),
+            None if object.opo_type == CURTAIN_TYPE => curtains.push(id),
+            None if object.opo_type == members::COLUMN_TYPE
+                || object.opo_type == members::BEAM_TYPE =>
+            {
+                column_beams.push(id);
+            }
+            None => {}
+        }
+    }
+    for id in corner_beams {
+        if !column_beams.contains(&id) {
+            column_beams.push(id);
+        }
+    }
+    let was = where_walls_stood(doc, &walls);
     let unit = doc.state().unit.millimetres();
     let all = joins::walls(doc);
     let mut failed: Vec<(Vec<u64>, String)> = Vec::new();
@@ -123,8 +187,13 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .flatten()
         .collect();
     report_unjoined();
-    slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
-    curtain_walls::rebuild_each(doc, &curtains, unit, &mut out, &mut failed);
+    rebuild_members(
+        doc,
+        (&floors, &furniture, &curtains),
+        unit,
+        &mut out,
+        &mut failed,
+    );
     members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
     report(&failed);
     keep_first_copies(doc, &mut out);

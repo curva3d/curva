@@ -64,7 +64,7 @@ pub(crate) const PANELS: &[Panel] = &[
         name: "ui.tab.layers",
         icon: icons::layers,
         start: Start::Placed,
-        scroll: Some(Scroll::Both),
+        scroll: Some(Scroll::Down),
         draw: |app, ui| app.layers_panel(ui),
     },
     Panel {

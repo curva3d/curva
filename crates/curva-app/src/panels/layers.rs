@@ -1,6 +1,7 @@
 //! The Layers panel, and the linetype and print width choosers it shares with Properties.
 
 use crate::*;
+use std::sync::Arc;
 
 /// The layers as the panel lists them (spec `sublayers.md` §2): each top-level layer followed
 /// by its sublayers, depth first, those under a collapsed layer left out; with each its depth
@@ -63,17 +64,27 @@ impl Curva {
             other => state.linetype_name(other),
         };
         let label = shown.map_or_else(|| self.text.render(&Message::new("ui.width.varies")), named);
-        ui_kit::dropdown_sized(ui, id, label, width, |ui| {
+        let mut list = |ui: &mut egui::Ui| {
             let choices = by_layer
                 .then_some(Linetype::ByLayer)
                 .into_iter()
                 .chain(state.linetypes_offered());
             for choice in choices {
-                if ui_kit::choice(ui, shown == Some(choice), named(choice)).clicked() {
+                let lit = shown == Some(choice);
+                // A pattern's millimetres on paper, at a size to tell them apart by.
+                let pattern = state.linetype_pattern(choice);
+                let dashes: Vec<f64> = pattern.iter().map(|mm| mm * 2.0).collect();
+                let name = named(choice);
+                if ui_kit::line_choice(ui, lit, &name, ui_kit::MARK, &dashes).clicked() {
                     chosen = Some(choice);
                 }
             }
-        });
+        };
+        if by_layer {
+            ui_kit::dropdown_sized(ui, id, label, width, &mut list);
+        } else {
+            ui_kit::dropdown_quiet(ui, id, label, width, &mut list);
+        }
         chosen
     }
 
@@ -98,52 +109,76 @@ impl Curva {
                 .render(&Message::with("ui.width.mm", vec![format!("{mm:.2}")])),
         };
         let mut chosen = None;
-        ui_kit::dropdown_sized(
-            ui,
-            id,
-            shown.map_or_else(|| text("ui.width.varies"), named),
-            width,
-            |ui| {
-                let mut choices = Vec::new();
-                if by_layer {
-                    choices.push(PrintWidth::ByLayer);
+        let label = shown.map_or_else(|| text("ui.width.varies"), named);
+        let mut list = |ui: &mut egui::Ui| {
+            let mut choices = Vec::new();
+            if by_layer {
+                choices.push(PrintWidth::ByLayer);
+            }
+            choices.push(PrintWidth::Default);
+            choices.extend(PrintWidth::COMMON.map(PrintWidth::Millimetres));
+            for choice in choices {
+                let mm = match choice {
+                    PrintWidth::Millimetres(mm) => Some(mm),
+                    _ => None,
+                };
+                let (lit, thick) = (shown == Some(choice), ui_kit::sample_thickness(mm));
+                if ui_kit::line_choice(ui, lit, &named(choice), thick, &[]).clicked() {
+                    chosen = Some(choice);
                 }
-                choices.push(PrintWidth::Default);
-                choices.extend(PrintWidth::COMMON.map(PrintWidth::Millimetres));
-                for choice in choices {
-                    if ui_kit::choice(ui, shown == Some(choice), named(choice)).clicked() {
-                        chosen = Some(choice);
-                    }
+            }
+            ui.horizontal(|ui| {
+                ui.label(text("ui.width.custom"));
+                let mut mm = match shown {
+                    Some(PrintWidth::Millimetres(mm)) => mm,
+                    _ => 0.25,
+                };
+                let field = ui.add(
+                    egui::DragValue::new(&mut mm)
+                        .range(0.01..=PrintWidth::MOST)
+                        .speed(0.01)
+                        .fixed_decimals(2)
+                        .suffix(" mm"),
+                );
+                if field.changed() {
+                    chosen = Some(PrintWidth::Millimetres(mm));
                 }
-                ui.horizontal(|ui| {
-                    ui.label(text("ui.width.custom"));
-                    let mut mm = match shown {
-                        Some(PrintWidth::Millimetres(mm)) => mm,
-                        _ => 0.25,
-                    };
-                    let field = ui.add(
-                        egui::DragValue::new(&mut mm)
-                            .range(0.01..=PrintWidth::MOST)
-                            .speed(0.01)
-                            .fixed_decimals(2)
-                            .suffix(" mm"),
-                    );
-                    if field.changed() {
-                        chosen = Some(PrintWidth::Millimetres(mm));
-                    }
-                });
-            },
-        );
+            });
+        };
+        if by_layer {
+            ui_kit::dropdown_sized(ui, id, label, width, &mut list);
+        } else {
+            ui_kit::dropdown_quiet(ui, id, label, width, &mut list);
+        }
         chosen
+    }
+
+    /// The layers as the table reads them. Copied only when the layers have changed since the last
+    /// frame, so a large model does not copy its layers every frame.
+    fn layer_state_cache(&self, ui: &mut egui::Ui) -> Arc<curva_document::State> {
+        let key = ui
+            .scope_id()
+            .with_salt(egui::IdSalt::new("layer table state"));
+        let cached: Option<Arc<curva_document::State>> = ui.data(|d| d.get_temp(key));
+        if let Some(state) = cached
+            && state.layers == self.doc.layers()
+        {
+            return state;
+        }
+        let state = Arc::new(curva_document::State {
+            layers: self.doc.layers().to_vec(),
+            ..curva_document::State::default()
+        });
+        ui.data_mut(|d| d.insert_temp(key, state.clone()));
+        state
     }
 
     /// The Layers panel: Rhino's toolbar and search on top, then the table of layers.
     pub(crate) fn layers_panel(&mut self, ui: &mut egui::Ui) {
-        let layers = self.doc.layers().to_vec();
         let current = self.doc.current_layer();
         self.layer_toolbar(ui);
-        // The panel scrolls both ways (`panel_area`), so wide columns can be reached.
-        self.layer_table(ui, &layers, current);
+        let state = self.layer_state_cache(ui);
+        self.layer_table(ui, &state, current);
     }
 }
 
