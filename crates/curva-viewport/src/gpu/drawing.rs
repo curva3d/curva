@@ -39,6 +39,8 @@ pub struct Drawing {
     pub objects: Arc<Vec<u64>>,
     /// The selected objects, drawn in the selection colour through the selection table.
     pub selection: Arc<Vec<u64>>,
+    /// The objects this view hides by its own layers, drawn through the selection table.
+    pub hidden: Arc<Vec<u64>>,
     /// The live preview.
     pub overlay: Arc<Vec<Vertex>>,
     /// The live preview's surfaces and solids, ghosted ([`crate::ghost_faces`]).

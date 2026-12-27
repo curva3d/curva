@@ -61,6 +61,7 @@ impl Curva {
             mesh_wires: Arc::clone(&self.drawing.mesh_wires),
             objects: Arc::clone(&self.drawing.objects),
             selection: Arc::clone(&self.drawing.selection),
+            hidden: Arc::default(),
             overlay: Arc::clone(&frame.overlay),
             preview_faces: Arc::clone(&frame.preview_faces),
             matrix: camera.matrix(size[0] / size[1]),
