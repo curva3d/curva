@@ -495,4 +495,38 @@ mod tests {
         assert!(doc.sheets_using_view(plan).is_empty());
         assert!(doc.link_detail_to_view(40, None));
     }
+
+    #[test]
+    fn a_change_to_a_view_shows_on_every_sheet_that_has_it() {
+        let mut doc = Document::default();
+        let first = doc.add_layout("Sheet 1".to_owned(), paper_size("A3").unwrap(), true);
+        let second = doc.add_layout("Sheet 2".to_owned(), paper_size("A3").unwrap(), true);
+        doc.add_detail(first, detail(40));
+        doc.add_detail(second, detail(41));
+        doc.save_view(view("Plan", None));
+        let plan = doc.saved_view("Plan").unwrap().id;
+        assert!(doc.link_detail_to_view(40, Some(plan)));
+        assert!(doc.link_detail_to_view(41, Some(plan)));
+        assert_eq!(doc.sheets_using_view(plan), vec![first, second]);
+        // An orbit turns the view's direction; the other sheet's detail follows it.
+        let look = crate::layouts::DetailLook {
+            direction: [0.0, 1.0, 0.0],
+            up: [0.0, 0.0, 1.0],
+            lens: None,
+        };
+        let followers = doc.change_linked_view(40, |v| {
+            v.kind = "Perspective".to_owned();
+            v.look = Some(look);
+        });
+        assert_eq!(followers, Ok(1));
+        // Each detail draws from the view it resolves to; its frame, scale and pan stay its own.
+        for frame in [40, 41] {
+            let (_, held) = doc.detail_of(frame).unwrap();
+            let drawn = doc.detail_as_drawn(held);
+            assert_eq!(drawn.projection, "Perspective", "frame {frame}");
+            assert_eq!(drawn.look, Some(look), "frame {frame}");
+            assert_eq!(drawn.scale, Some(0.02), "frame {frame}");
+            assert_eq!(drawn.target, [0.0, 0.0, 0.0], "frame {frame}");
+        }
+    }
 }
