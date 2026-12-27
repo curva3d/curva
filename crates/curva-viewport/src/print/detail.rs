@@ -20,6 +20,10 @@ use curva_kernel::{Body, Curve, Point};
 /// An object and its layer, which the lines it prints come from.
 type Source<'a> = (&'a Object, Option<&'a Layer>);
 
+mod overhead;
+
+pub use overhead::plan_overhead;
+
 /// The solids and curves a detail shows, cut by its planes, each with the object it comes from
 /// (in the order `hidden_lines` takes its inputs: solids first). A solid that does not print still
 /// hides what is behind it.
@@ -98,6 +102,19 @@ pub(super) fn detail_marks(
         frame: placing.frame,
         cuts: &cuts,
     };
+    if let (true, Some(style)) = (plan::is_plan(&cuts), cut_style) {
+        let cut = cuts.first().map_or(0.0, |cut| cut.origin[2]);
+        marks.extend(plan_overhead(
+            state,
+            &detail.hidden_layers,
+            style.above,
+            style.above_colour,
+            super::paper_weights::LAYER_MM,
+            cut,
+            placing.project,
+            colour_mode,
+        ));
+    }
     for (object, layer) in others {
         marks_of(state, object, layer, &placing, fields, colour_mode, marks);
     }
@@ -464,6 +481,10 @@ pub struct CutStyle {
     pub width: f64,
     /// The cut lines' colour, as the screen draws it.
     pub colour: [f32; 3],
+    /// What lies above the cut: not drawn, dashed or solid (the view's `Above` setting).
+    pub above: curva_document::style::Above,
+    /// The colour of what lies above the cut, as the screen draws it.
+    pub above_colour: [f32; 3],
 }
 
 impl CutStyle {
@@ -475,6 +496,8 @@ impl CutStyle {
         Self {
             width: f64::from(style.drawings.cut.width),
             colour: [f32::from(red), f32::from(green), f32::from(blue)].map(|part| part / 255.0),
+            above: style.drawings.above,
+            above_colour: style.drawings.above_colour.to_f32(),
         }
     }
 
@@ -701,6 +724,18 @@ pub fn plan_page(
         };
         let style = style_of(state, object, layer, colour_mode);
         plan_marks_of(&look, object, &style, &plan, &mut marks);
+    }
+    if let Some(style) = cut_style {
+        marks.extend(plan_overhead(
+            state,
+            hidden_layers,
+            style.above,
+            style.above_colour,
+            super::paper_weights::LAYER_MM,
+            cut,
+            project,
+            colour_mode,
+        ));
     }
     marks
 }
