@@ -39,6 +39,26 @@ pub struct Text {
     pub style: u64,
 }
 
+/// The average width of a letter, as a share of the capital height. A typical sans-serif letter is
+/// about six tenths of its capital height across.
+const LETTER_WIDTH: f64 = 0.6;
+
+/// The width of `text` at capital height `height`, in the same units, estimated as the longest
+/// line's characters times the average letter width. Every place that needs a text's width before
+/// its real glyphs are laid out uses this one estimate, so it can be replaced in this one place.
+///
+/// Hand-worked example: 20 characters at 2.5 mm is 20 * 0.6 * 2.5 = 30 mm; 4 characters ("3000")
+/// is 4 * 0.6 * 2.5 = 6 mm.
+#[must_use]
+pub fn text_width_estimate(text: &str, height: f64) -> f64 {
+    let longest = text
+        .lines()
+        .map(|line| line.chars().count())
+        .max()
+        .unwrap_or(0);
+    f64::from(u32::try_from(longest).unwrap_or(u32::MAX)) * LETTER_WIDTH * height
+}
+
 /// The gap between lines of text, as a share of the capital height.
 pub const LINE_SPACING: f64 = 1.6;
 

@@ -145,15 +145,27 @@ impl Dimension {
         let height = style.text_height * scale;
         let middle: Point = std::array::from_fn(|i| (a[i] + b[i]) / 2.0);
         let (reads, up) = self.reading(toward, normal, side);
+        // Text wider than the space between the extension lines sits past the end at `b`, with a
+        // leader from the end, unless it was moved by hand.
+        let gap = style.text_gap() * scale;
+        let width = text_width_estimate(&shown, height);
+        let span = dot(sub(b, a), sub(b, a)).sqrt();
+        let outside = self.text_offset.is_none() && width > span;
+        let base = if outside {
+            plus(plus(b, toward, width / 2.0 + gap), up, gap)
+        } else {
+            plus(middle, up, gap)
+        };
         // Moved text: its origin shifts in the plane, and a leader joins it to the dimension line
         // once it is more than twice its height away.
-        let base = plus(middle, up, style.text_gap() * scale);
         let origin = match self.text_offset {
             Some([u, v]) => std::array::from_fn(|i| base[i] + self.x[i] * u + self.y[i] * v),
             None => base,
         };
         let away: Point = std::array::from_fn(|i| origin[i] - base[i]);
-        if self.text_offset.is_some() && dot(away, away).sqrt() > 2.0 * height {
+        if outside {
+            lines.push((b, origin));
+        } else if self.text_offset.is_some() && dot(away, away).sqrt() > 2.0 * height {
             lines.push((middle, origin));
         }
         let text = Text {
@@ -238,5 +250,50 @@ impl Dimension {
             y: direction(self.y),
             ..self.clone()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A dimension of 10 mm, its dimension line 5 mm below the points, in a millimetre model at ISO
+    /// 2.5 (text height 2.5, so the space between extension lines is 10 mm and the text gap 0.75).
+    fn ten_mm() -> Dimension {
+        Dimension {
+            kind: DimensionKind::Aligned,
+            first: [0.0, 0.0, 0.0],
+            second: [10.0, 0.0, 0.0],
+            line: [0.0, -5.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: 0,
+            text: None,
+            text_offset: None,
+        }
+    }
+
+    #[test]
+    fn a_short_value_stays_between_the_extension_lines() {
+        // "3000": 4 characters * 0.6 * 2.5 = 6 mm, under the 10 mm between the extension lines.
+        let style = standard_styles(false).remove(1);
+        let parts = ten_mm().parts(&style, 1.0, "3000".to_owned());
+        // Two extension lines and the dimension line: no leader.
+        assert_eq!(parts.lines.len(), 3);
+        // Centred on the dimension line's middle, x = 5.
+        assert!((parts.text.origin[0] - 5.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_long_value_goes_outside_with_a_leader() {
+        // 20 characters * 0.6 * 2.5 = 30 mm, over the 10 mm between the extension lines.
+        let style = standard_styles(false).remove(1);
+        let parts = ten_mm().parts(&style, 1.0, "12345678901234567890".to_owned());
+        // Two extension lines, the dimension line and the leader from its end.
+        assert_eq!(parts.lines.len(), 4);
+        // Its centre is 30 / 2 + 0.75 = 15.75 mm past the end at x = 10, so at x = 25.75.
+        assert!((parts.text.origin[0] - 25.75).abs() < 1e-9);
+        let (from, to) = parts.lines[3];
+        assert!((from[0] - 10.0).abs() < 1e-9 && (to[0] - parts.text.origin[0]).abs() < 1e-9);
     }
 }
