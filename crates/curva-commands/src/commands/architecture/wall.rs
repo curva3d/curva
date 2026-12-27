@@ -188,6 +188,8 @@ impl Recipe for Wall {
 /// unless an alignment has been typed; a typed alignment wins.
 fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> Vec<Run> {
     let mut values = wall_type_values(&cx.name(TYPE)).unwrap_or_default();
+    // A style with layers of its own keeps them: a typed Thickness applies only to a plain wall.
+    let styled = values.contains_key("layers");
     let mut alignment = Alignment::named(&cx.name(ALIGNMENT)).unwrap_or_default();
     if !cx.typed(ALIGNMENT) {
         let line = values
@@ -204,7 +206,7 @@ fn with_type(cx: &Context<'_>, flip: bool, unit: f64, runs: Vec<Vec<Point>>) -> 
         flip,
     };
     values.extend(settings.values());
-    if cx.typed(THICKNESS) {
+    if cx.typed(THICKNESS) && !styled {
         values.insert(
             "layers".into(),
             plain_layers(cx.number(THICKNESS) * unit / 1000.0),
@@ -242,6 +244,11 @@ fn plain_layers(metres: f64) -> serde_json::Value {
 pub(super) fn with_above(cx: &Context<'_>, offered: &[&'static str]) -> Vec<&'static str> {
     let levels = &cx.doc.state().levels;
     let mut offered = offered.to_vec();
+    if !cx.name(TYPE).is_empty() && wall_type_values(&cx.name(TYPE)).is_some_and(|v| v.contains_key("layers")) {
+        offered.retain(|o| *o != THICKNESS);
+    } else if !offered.contains(&THICKNESS) {
+        offered.push(THICKNESS);
+    }
     if levels
         .current()
         .is_some_and(|l| levels.above(l.id).is_some())
