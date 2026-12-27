@@ -6,6 +6,7 @@
 //! is built where it stands; OPO works with the path in metres, so only the unit changes.
 
 use crate::convert::{self, MM, Report};
+use crate::railing_gaps::{Gap, Gate, HingeEnd, Swing};
 use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, Rebuilt};
@@ -339,11 +340,8 @@ pub fn runs_without_gaps(path: &[Point], gaps: &[(f64, f64)]) -> Vec<Vec<Point>>
 
 /// The gaps a railing keeps in its values, `[from, to]` pairs in OPO's metres, as distances in the
 /// model's unit (millimetres per unit `unit`).
-fn gaps_of(values: &Values, unit: f64) -> Vec<(f64, f64)> {
+fn gaps_of(values: &Values, unit: f64) -> Vec<Gap> {
     crate::railing_gaps::gaps_from_values(values, unit)
-        .into_iter()
-        .map(|gap| (gap.from, gap.to))
-        .collect()
 }
 
 /// The lines of the top rail in plan: two per segment of the path, each `half` either side of it,
@@ -419,6 +417,85 @@ fn plan_of(path: &[Point], values: &Values, unit: f64) -> PlanData {
     }
 }
 
+/// The clearance a gate's leaf keeps from the railing either side of its gap, in millimetres.
+const GATE_CLEARANCE_MM: f64 = 1.0;
+
+/// The gap's leaf in the model: the path between the gap's ends, a millimetre clear of each, so it
+/// stands in the gap without touching the railing either side. `None` when the gap is too short.
+fn gate_closed_leaf(path: &[Point], gap: &Gap, unit: f64) -> Option<Vec<Point>> {
+    let clear = GATE_CLEARANCE_MM / unit;
+    let total = cumulative(path).last().copied().unwrap_or(0.0);
+    let (a, b) = (gap.from + clear, gap.to - clear);
+    if b <= a {
+        return None;
+    }
+    runs_without_gaps(path, &[(0.0, a), (b, total)]).into_iter().next()
+}
+
+/// A gate's open leaf in plan, seen from above: its hinge, and the arc its far end swings through
+/// from closed (first point) to a quarter turn to the swing side (last point). The swing is seen
+/// from the path's direction of travel, from start to end, whichever end the hinge is on.
+fn gate_open(path: &[Point], gap: &Gap, gate: Gate, unit: f64) -> Option<([f64; 2], Vec<[f64; 2]>)> {
+    let clear = GATE_CLEARANCE_MM / unit;
+    let cum = cumulative(path);
+    let (hinge_d, far_d, travel) = match gate.hinge {
+        HingeEnd::Start => (gap.from + clear, gap.to - clear, 1.0),
+        HingeEnd::End => (gap.to - clear, gap.from + clear, -1.0),
+    };
+    let hinge_p = point_at(path, &cum, hinge_d);
+    let far_p = point_at(path, &cum, far_d);
+    let hinge = [hinge_p[0], hinge_p[1]];
+    let far = [far_p[0], far_p[1]];
+    let width = ((far[0] - hinge[0]).powi(2) + (far[1] - hinge[1]).powi(2)).sqrt();
+    if width <= 0.0 {
+        return None;
+    }
+    let along = [(far[0] - hinge[0]) / width, (far[1] - hinge[1]) / width];
+    let side = match gate.swing {
+        Swing::Left => 1.0,
+        Swing::Right => -1.0,
+    };
+    // Turns the leaf's own direction `along` to the swing side of the path's travel.
+    let turn = side * travel;
+    const STEPS: usize = 16;
+    let arc = (0..=STEPS)
+        .map(|i| {
+            let angle = std::f64::consts::FRAC_PI_2 * i as f64 / STEPS as f64;
+            gate_leaf_end(along, hinge, width, angle, turn)
+        })
+        .collect();
+    Some((hinge, arc))
+}
+
+/// The plan of a gate's open leaf: its line from the hinge, and its quarter arc, as the doors
+/// draw their swing.
+fn gate_plan(path: &[Point], gap: &Gap, gate: Gate, unit: f64) -> Vec<PlanCurve> {
+    let Some((hinge, arc)) = gate_open(path, gap, gate, unit) else {
+        return Vec::new();
+    };
+    let mut curves = Vec::new();
+    if let Some(&open) = arc.last() {
+        if let Ok(curve) = Curve::line([hinge[0], hinge[1], 0.0], [open[0], open[1], 0.0]) {
+            curves.push(swing_curve(curve));
+        }
+    }
+    let points: Vec<Point> = arc.iter().map(|p| [p[0], p[1], 0.0]).collect();
+    if let Ok(curve) = Curve::polyline(points, false) {
+        curves.push(swing_curve(curve));
+    }
+    curves
+}
+
+fn swing_curve(curve: Curve) -> PlanCurve {
+    PlanCurve {
+        curve,
+        role: PlanRole::Swing,
+        category: "railing gate".to_owned(),
+        level: Level::Medium,
+        hatch: None,
+    }
+}
+
 /// A railing object's copy, as the document keeps it.
 fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError> {
     let path = object
@@ -429,7 +506,9 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
     // The railing is built in its pieces: the path with its gaps cut out, each piece with its posts.
     let mut shapes = Vec::new();
     let mut plan = PlanData::default();
-    for run in runs_without_gaps(path, &gaps_of(&object.values, unit)) {
+    let gaps = gaps_of(&object.values, unit);
+    let cuts: Vec<(f64, f64)> = gaps.iter().map(|gap| (gap.from, gap.to)).collect();
+    for run in runs_without_gaps(path, &cuts) {
         shapes.extend(
             solids(&run, &object.values, unit)?
                 .into_iter()
@@ -437,6 +516,18 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         );
         plan.curves
             .extend(plan_of(&run, &object.values, unit).curves);
+    }
+    // A gate's leaf: closed in the solids, open in plan as its line and quarter arc.
+    for gap in &gaps {
+        let Some(gate) = gap.gate else { continue };
+        if let Some(leaf) = gate_closed_leaf(path, gap, unit) {
+            shapes.extend(
+                solids(&leaf, &object.values, unit)?
+                    .into_iter()
+                    .map(Shape::Body),
+            );
+        }
+        plan.curves.extend(gate_plan(path, gap, gate, unit));
     }
     Ok(Rebuilt {
         object: id,
@@ -738,5 +829,75 @@ mod gate_tests {
         let quarter = std::f64::consts::FRAC_PI_2;
         let left = gate_leaf([1.0, 0.0], [1.0, 0.0], 1.0, quarter, 1.0);
         assert!(left[0].abs() < 1e-9 && (left[1] - 1.0).abs() < 1e-9, "{left:?}");
+    }
+}
+
+#[cfg(test)]
+mod gate_build_tests {
+    use super::*;
+
+    fn near(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-6
+    }
+
+    fn straight(length: f64) -> Vec<Point> {
+        vec![[0.0, 0.0, 0.0], [length, 0.0, 0.0]]
+    }
+
+    fn gate(hinge: HingeEnd, swing: Swing) -> Gate {
+        Gate { hinge, swing }
+    }
+
+    #[test]
+    fn the_closed_leaf_stands_a_millimetre_clear_of_each_end_of_its_gap() {
+        // A 3000 mm run, a gap from 1000 to 2000 mm: the leaf runs from 1001 to 1999 mm.
+        let gap = Gap { from: 1000.0, to: 2000.0, gate: None };
+        let leaf = gate_closed_leaf(&straight(3000.0), &gap, 1.0).expect("a leaf");
+        assert!(near(leaf[0][0], 1001.0), "start {:?}", leaf[0]);
+        assert!(near(leaf[leaf.len() - 1][0], 1999.0));
+    }
+
+    #[test]
+    fn a_hinged_start_gate_opens_a_quarter_turn_to_the_left_in_millimetres() {
+        // Hinge at 1001 mm, leaf 998 mm long, swinging left (+y for travel along +x): it ends at (1001, 998).
+        let gap = Gap { from: 1000.0, to: 2000.0, gate: None };
+        let (hinge, arc) = gate_open(&straight(3000.0), &gap, gate(HingeEnd::Start, Swing::Left), 1.0)
+            .expect("an open leaf");
+        assert!(near(hinge[0], 1001.0) && near(hinge[1], 0.0));
+        let closed = arc[0];
+        let open = arc[arc.len() - 1];
+        assert!(near(closed[0], 1999.0) && near(closed[1], 0.0), "closed end {closed:?}");
+        assert!(near(open[0], 1001.0) && near(open[1], 998.0), "open end {open:?}");
+    }
+
+    #[test]
+    fn a_hinged_end_gate_swinging_right_opens_towards_minus_y_in_millimetres() {
+        // Hinge at 1999 mm; travel is along +x, so right is -y: the open end is (1999, -998).
+        let gap = Gap { from: 1000.0, to: 2000.0, gate: None };
+        let (hinge, arc) = gate_open(&straight(3000.0), &gap, gate(HingeEnd::End, Swing::Right), 1.0)
+            .expect("an open leaf");
+        assert!(near(hinge[0], 1999.0));
+        let open = arc[arc.len() - 1];
+        assert!(near(open[0], 1999.0) && near(open[1], -998.0), "open end {open:?}");
+    }
+
+    #[test]
+    fn the_same_gate_in_a_metre_model_has_its_leaf_one_millimetre_clear() {
+        // A 3 m run in a metre model (1000 mm a unit): the gap from 1 to 2 m; the clearance is 0.001 units.
+        let gap = Gap { from: 1.0, to: 2.0, gate: None };
+        let leaf = gate_closed_leaf(&straight(3.0), &gap, 1000.0).expect("a leaf");
+        assert!(near(leaf[0][0], 1.001), "start {:?}", leaf[0]);
+        assert!(near(leaf[leaf.len() - 1][0], 1.999));
+        let (_, arc) = gate_open(&straight(3.0), &gap, gate(HingeEnd::Start, Swing::Left), 1000.0)
+            .expect("an open leaf");
+        let open = arc[arc.len() - 1];
+        assert!(near(open[0], 1.001) && near(open[1], 0.998), "open end {open:?}");
+    }
+
+    #[test]
+    fn a_gap_too_short_for_a_leaf_gets_none() {
+        // A 0.5 mm gap cannot hold a leaf 1 mm clear of each end.
+        let gap = Gap { from: 500.0, to: 500.5, gate: None };
+        assert!(gate_closed_leaf(&straight(3000.0), &gap, 1.0).is_none());
     }
 }
