@@ -12,6 +12,14 @@ impl Document {
             from.to_string()
         };
         self.set_user_text(&[id], FROM_KEY, &value);
+        self.settle_table();
+    }
+
+    /// Brings the tables up to date after a setting of one of them changes, unless a batch holds them.
+    fn settle_table(&mut self) {
+        if !self.schedules_held {
+            self.refresh_schedules();
+        }
     }
 
     /// Hides a column of a table, or shows it again: a hidden column leaves the table's list, and
@@ -36,6 +44,7 @@ impl Document {
         let (list, hidden) = hidden_list(&list, &hidden, key, hide);
         self.set_user_text(&[id], FIELDS_KEY, &list);
         self.set_user_text(&[id], HIDDEN_KEY, &hidden);
+        self.settle_table();
     }
 
     /// Sets how many rows a table shows on its sheet, from its first row; zero for all of them.
