@@ -70,7 +70,7 @@ impl Document {
             .iter()
             .filter_map(|object| match &object.shape {
                 Shape::Opo(opo)
-                    if opo.level.is_some_and(|l| l.id == level)
+                    if self.storey_of(opo) == Some(level)
                         && (kinds.is_empty() || kinds.contains(&opo.opo_type.as_str())) =>
                 {
                     Some(object.id)
@@ -112,6 +112,15 @@ impl Document {
             elevation,
             ids,
             left_behind,
+        })
+    }
+
+    /// The level an OPO object is on: its own, or for a door or window, its wall's, since a door
+    /// is made with no level of its own and stands on its wall.
+    fn storey_of(&self, opo: &crate::opo::OpoObject) -> Option<u64> {
+        opo.level.map(|l| l.id).or_else(|| {
+            let wall = self.opo_object(opo.host.as_ref()?.wall)?;
+            wall.level.map(|l| l.id)
         })
     }
 
@@ -286,6 +295,32 @@ mod storey_tests {
             .expect("a plan");
         assert!(plan.ids.is_empty(), "the door goes only with its wall");
         assert_eq!(plan.left_behind, 1, "and is counted as left behind");
+    }
+
+    #[test]
+    fn a_door_goes_up_with_its_wall_though_it_has_no_level_of_its_own() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        let wall = doc.add_opo(
+            OpoObject::new("IfcWall").with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]),
+        );
+        assert!(doc.put_on_level(wall, Some(ground)));
+        let door = doc.add_opo(OpoObject::new("door-single-swing"));
+        let host: crate::opo::Host =
+            serde_json::from_value(serde_json::json!({ "wall": wall, "distance": 1000.0 }))
+                .expect("a host");
+        doc.edit_opo(door, |o| o.host = Some(host));
+        let made = doc.copy_storey(ground, Some(3000.0), &[]).expect("a new storey");
+        assert_eq!(made.copied, 2, "the wall and its door");
+        let copy_of_door = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id).map(|opo| (o.id, opo)))
+            .find(|(_, opo)| opo.opo_type == "door-single-swing" && opo.host.as_ref().is_some_and(|h| h.wall != wall))
+            .expect("the door copy");
+        let host_copy = copy_of_door.1.host.as_ref().expect("a host").wall;
+        assert_eq!(doc.opo_object(host_copy).expect("the wall copy").level.map(|l| l.id), Some(made.level));
     }
 
     #[test]
