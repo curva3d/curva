@@ -167,7 +167,9 @@ pub fn layer_takeoff(
             let material = layer
                 .get("material")
                 .and_then(Value::as_str)
-                .unwrap_or_default()
+                .or_else(|| layer.get("name").and_then(Value::as_str))
+                .filter(|name| !name.is_empty())
+                .unwrap_or(NOT_SET)
                 .to_owned();
             let total = totals.entry(material).or_insert((0.0, 0.0));
             total.0 += area;
@@ -182,6 +184,9 @@ pub fn layer_takeoff(
 
 /// The walls and slabs whose materials a take-off lists.
 const MATERIAL_TYPES: [&str; 2] = ["IfcWall", "IfcSlab"];
+
+/// The material of a layer that has neither a material nor a name: one row for all of them.
+const NOT_SET: &str = "Not set";
 
 /// One take-off row's cells, in the fields' order: the material, its area and its volume.
 fn material_cells(fields: &[&Field], material: String, area: f64, volume: f64) -> Vec<String> {
