@@ -33,12 +33,16 @@ fn done(result: Result<curva_document::formats::Done, String>) -> Step {
         Ok(done) => Step::Done(Some(Message::with(done.key, done.args))),
         // A refusal the exporter keys by its message key, shown from the text file.
         Err(error) if error == NO_MESHES => Step::Failed(Message::new(NO_MESHES)),
+        Err(error) if error == STEP_NONE => Step::Failed(Message::new(STEP_NONE)),
         Err(error) => Step::Failed(super::open::file_failed(error)),
     }
 }
 
 /// The message key a mesh export refuses with when there is nothing to mesh.
 pub const NO_MESHES: &str = "error.mesh_none";
+
+/// The message key a STEP export is refused with when there is no surface or solid to write.
+const STEP_NONE: &str = "error.step_none";
 
 /// `Import`: a `.3dm`, `.curva`, `.dxf` or `.dwg` file's contents added to the model, its layers
 /// merged by name.

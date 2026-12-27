@@ -100,6 +100,9 @@ pub fn is_step(path: &Path) -> bool {
 ///
 /// # Errors
 /// When nothing could be written, or the file cannot be saved.
+/// The message key a STEP export is refused with when there is no surface or solid to write.
+pub const NO_SOLIDS: &str = "error.step_none";
+
 pub fn write_step_file(
     doc: &Document,
     only: Option<&[u64]>,
@@ -131,7 +134,7 @@ pub fn write_step_file(
         }
     }
     if parts.is_empty() {
-        return Err("there are no surfaces or solids to write".to_owned());
+        return Err(NO_SOLIDS.to_owned());
     }
     let name = path.file_name().and_then(|n| n.to_str());
     let file = write_step(&parts, schema, doc.state().unit.millimetres(), name)
