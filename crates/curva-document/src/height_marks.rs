@@ -53,7 +53,10 @@ mod tests {
     fn relative_marks_subtract_the_ground_and_absolute_ones_do_not() {
         assert_eq!(relative_to(1.0, 4.0, false), 3.0);
         assert_eq!(relative_to(1.0, 4.0, true), 4.0);
-        assert_eq!(words(relative_to(1.0, 0.55, false), 2), format!("{MINUS}0.45"));
+        assert_eq!(
+            words(relative_to(1.0, 0.55, false), 2),
+            format!("{MINUS}0.45")
+        );
     }
 
     #[test]
@@ -175,8 +178,15 @@ pub fn read(
     text: &std::collections::BTreeMap<String, String>,
 ) -> Option<(curva_kernel::Point, MarkOptions)> {
     text.get(HEIGHT_KEY)?;
-    let mut parts = text.get(HEIGHT_POINT_KEY)?.split_whitespace().map(str::parse::<f64>);
-    let point = [parts.next()?.ok()?, parts.next()?.ok()?, parts.next()?.ok()?];
+    let mut parts = text
+        .get(HEIGHT_POINT_KEY)?
+        .split_whitespace()
+        .map(str::parse::<f64>);
+    let point = [
+        parts.next()?.ok()?,
+        parts.next()?.ok()?,
+        parts.next()?.ok()?,
+    ];
     let options = MarkOptions {
         plan: text.contains_key(HEIGHT_PLAN_KEY),
         absolute: text.contains_key(HEIGHT_ABSOLUTE_KEY),
@@ -198,7 +208,8 @@ fn inside_plan(poly: &[curva_kernel::Point], p: [f64; 2]) -> bool {
     };
     for i in 0..poly.len() {
         let (a, b) = (poly[i], poly[j]);
-        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
+        if (a[1] > p[1]) != (b[1] > p[1])
+            && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
         {
             inside = !inside;
         }
@@ -316,8 +327,6 @@ impl crate::Document {
         let [x, y] = self.work_plane();
         let (dx, dy) = number_offset(height);
         Some(crate::annotation::Text {
-            heading_rows: 0,
-            total_rows: 0,
             content,
             origin: in_plane(point, [x, y], dx, dy),
             x,
@@ -372,8 +381,8 @@ impl crate::Document {
 mod mark_tests {
     use super::{HEIGHT_GONE_KEY, MarkOptions, read, user_text};
     use crate::Document;
-    use crate::annotation::{Annotation, Text};
     use crate::Shape;
+    use crate::annotation::{Annotation, Text};
 
     fn options(plan: bool) -> MarkOptions {
         MarkOptions {
@@ -399,12 +408,14 @@ mod mark_tests {
         );
         // A plan mark at 3450 mm reads the first floor below it: +3.00 above ground.
         assert_eq!(
-            doc.height_words([0.0, 0.0, 3450.0], options(true)).as_deref(),
+            doc.height_words([0.0, 0.0, 3450.0], options(true))
+                .as_deref(),
             Some("+3.00")
         );
         // Below the first floor, the plan mark reads the ground floor: ±0.00.
         assert_eq!(
-            doc.height_words([0.0, 0.0, 1000.0], options(true)).as_deref(),
+            doc.height_words([0.0, 0.0, 1000.0], options(true))
+                .as_deref(),
             Some("±0.00")
         );
     }
@@ -421,8 +432,6 @@ mod mark_tests {
     fn a_mark_whose_source_is_gone_keeps_its_last_number_and_says_so() {
         let mut doc = Document::default();
         let text = Text {
-            heading_rows: 0,
-            total_rows: 0,
             content: "+3.45".to_owned(),
             origin: [0.0, 0.0, 3450.0],
             x: [1.0, 0.0, 0.0],
@@ -436,7 +445,12 @@ mod mark_tests {
         // A plan mark with no slab and no level under it: no floor, so it is gone.
         doc.add_user_text(id, &user_text([0.0, 0.0, 1000.0], options(true)));
         doc.refresh_height_marks();
-        let object = doc.state().objects.iter().find(|o| o.id == id).expect("the mark");
+        let object = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .expect("the mark");
         assert!(object.user_text.contains_key(HEIGHT_GONE_KEY));
         match &object.shape {
             Shape::Annotation(Annotation::Text(t)) => assert_eq!(t.content, "+3.45"),
@@ -471,7 +485,8 @@ mod basement_tests {
             Some("±0.00")
         );
         assert_eq!(
-            doc.height_words([0.0, 0.0, -2700.0], section(None)).as_deref(),
+            doc.height_words([0.0, 0.0, -2700.0], section(None))
+                .as_deref(),
             Some(format!("{MINUS}2.70").as_str())
         );
     }
@@ -487,7 +502,8 @@ mod basement_tests {
             Some("±0.00")
         );
         assert_eq!(
-            doc.height_words([0.0, 0.0, 0.0], section(Some(basement))).as_deref(),
+            doc.height_words([0.0, 0.0, 0.0], section(Some(basement)))
+                .as_deref(),
             Some("+2.70")
         );
     }
@@ -516,7 +532,10 @@ pub fn symbol_size(height: f64) -> f64 {
 /// half its size, and above its base by a gap, so the number is clear of the triangle.
 #[must_use]
 pub fn number_offset(height: f64) -> (f64, f64) {
-    (-symbol_size(height) / 2.0, symbol_size(height) + height * GAP_SHARE)
+    (
+        -symbol_size(height) / 2.0,
+        symbol_size(height) + height * GAP_SHARE,
+    )
 }
 
 /// The point `u` along the plane's first axis and `v` along its second, from `point`.
@@ -564,7 +583,7 @@ pub fn with_symbol(
 }
 
 #[cfg(test)]
-mod symbol_tests {
+mod symbol_drawing_tests {
     use super::{MarkOptions, model_length, user_text, with_symbol};
     use crate::Document;
     use crate::annotation::Annotation;
