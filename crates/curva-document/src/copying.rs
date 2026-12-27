@@ -224,19 +224,24 @@ mod layer_paste_tests {
     use crate::opo::OpoObject;
 
     #[test]
-    fn a_pasted_object_takes_the_layer_of_its_name_in_the_other_document_and_it_is_made_when_missing() {
+    fn a_pasted_object_takes_the_layer_of_its_name_in_the_other_document_and_it_is_made_when_missing()
+     {
         let mut source = Document::default();
         let walls = source.add_layer("Walls".into());
         let id = source.add_opo(OpoObject::new("IfcColumn"));
         let mut object = (**source.state().object(id).expect("the column")).clone();
         object.layer = walls;
-        let from: Vec<crate::layers::Layer> = source.state().layer(walls).cloned().into_iter().collect();
+        let from: Vec<crate::layers::Layer> =
+            source.state().layer(walls).cloned().into_iter().collect();
 
         let mut target = Document::default();
         let mut copied = vec![(object, None)];
         target.adopt_layers_for_paste(&from, &mut copied);
         let layer = copied[0].0.layer;
-        assert_eq!(target.state().layer(layer).map(|l| l.name.as_str()), Some("Walls"));
+        assert_eq!(
+            target.state().layer(layer).map(|l| l.name.as_str()),
+            Some("Walls")
+        );
 
         // A second paste finds the layer it made by name, instead of making another.
         let mut again = copied.clone();
@@ -264,8 +269,8 @@ mod copy_style_tests {
         let profile = doc
             .add_own_profile("Beam", square, Vec::new(), [100.0, 100.0])
             .expect("a name");
-        let mut beam = OpoObject::new("IfcBeam")
-            .with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+        let mut beam =
+            OpoObject::new("IfcBeam").with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
         beam.own_profile = Some(profile);
         let id = doc.add_shape_on(Shape::Opo(beam), Some(structure));
 
@@ -275,7 +280,11 @@ mod copy_style_tests {
         let Shape::Opo(opo) = &object.shape else {
             panic!("the copy is a member");
         };
-        assert_eq!(opo.own_profile, Some(profile), "the copy keeps its own profile");
+        assert_eq!(
+            opo.own_profile,
+            Some(profile),
+            "the copy keeps its own profile"
+        );
     }
 }
 
@@ -291,20 +300,39 @@ mod joint_copy_tests {
         let a = doc.add_opo(
             OpoObject::new("IfcBeam").with_input(PATH, vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]]),
         );
-        let b = doc.add_opo(OpoObject::new("IfcBeam").with_input(
-            PATH,
-            vec![[1000.0, 0.0, 0.0], [1000.0, -1000.0, 0.0]],
-        ));
+        let b = doc.add_opo(
+            OpoObject::new("IfcBeam")
+                .with_input(PATH, vec![[1000.0, 0.0, 0.0], [1000.0, -1000.0, 0.0]]),
+        );
         doc.edit_opo(a, |o| {
-            set_joint(&mut o.values, 1, JointRecord { with: b, kind: Joint::Mitre, butted: false });
+            set_joint(
+                &mut o.values,
+                1,
+                JointRecord {
+                    with: b,
+                    kind: Joint::Mitre,
+                    butted: false,
+                },
+            );
         });
         doc.edit_opo(b, |o| {
-            set_joint(&mut o.values, 0, JointRecord { with: a, kind: Joint::Mitre, butted: false });
+            set_joint(
+                &mut o.values,
+                0,
+                JointRecord {
+                    with: a,
+                    kind: Joint::Mitre,
+                    butted: false,
+                },
+            );
         });
         let copies = doc.copy(&[a, b], [0.0, 5000.0, 0.0]);
         let (copy_a, copy_b) = (copies[0], copies[1]);
         let joint = joints_of(&doc.opo_object(copy_a).expect("a copy").values)[1].expect("a joint");
-        assert_eq!(joint.with, copy_b, "the copy points at the copy of its partner");
+        assert_eq!(
+            joint.with, copy_b,
+            "the copy points at the copy of its partner"
+        );
 
         let alone = doc.copy(&[a], [0.0, 9000.0, 0.0])[0];
         assert!(joints_of(&doc.opo_object(alone).expect("a copy").values)[1].is_none());

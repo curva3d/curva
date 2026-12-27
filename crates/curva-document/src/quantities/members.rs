@@ -33,7 +33,11 @@ pub fn member_volume_m3(
 #[must_use]
 pub fn built_volume_m3(doc: &crate::Document, id: u64, millimetres: f64) -> Option<f64> {
     let opo = doc.opo_object(id)?;
-    let copy = doc.state().blocks.iter().find(|d| Some(d.id) == opo.built)?;
+    let copy = doc
+        .state()
+        .blocks
+        .iter()
+        .find(|d| Some(d.id) == opo.built)?;
     let model: f64 = copy
         .objects
         .iter()
@@ -156,7 +160,7 @@ mod member_tests {
 #[cfg(test)]
 mod own_profile_quantity_tests {
     use super::own_member_volume_m3;
-    use curva_document::OwnProfile;
+    use crate::OwnProfile;
 
     /// The L of the worked example: 27 500 mm² (300 × 50 + 250 × 50), over a 3 000 mm column,
     /// is 0.0825 m³ in a millimetre model and the same in a metre model (where the path is 3 m).
@@ -164,7 +168,7 @@ mod own_profile_quantity_tests {
         OwnProfile {
             id: 1,
             name: "L".to_owned(),
-            outline: curva_document::ProfileCurve::from_points(
+            outline: crate::ProfileCurve::from_points(
                 &[
                     [0.0, 0.0],
                     [300.0, 0.0],

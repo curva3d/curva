@@ -6,6 +6,7 @@ use crate::members::{BEAM_TYPE, PATH};
 pub use curva_document::joints::{Joint, JointRecord, clear_joint, joints_of, set_joint};
 use curva_kernel::Point;
 
+#[cfg(test)]
 const CUT_NAMES: [&str; 2] = ["start_cut", "end_cut"];
 use serde_json::{Map, Value, json};
 
@@ -467,8 +468,11 @@ mod cut_tests {
 /// an angle from square, in degrees, leaning in the vertical plane through the beam.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EndCut {
+    /// Square to the beam's axis.
     Square,
+    /// Vertical: its plane holds the vertical axis.
     Vertical,
+    /// At this angle in degrees from square.
     Angle(f64),
 }
 
@@ -486,9 +490,11 @@ pub fn end_cut_normal(path: &[Point; 2], end: usize, cut: EndCut) -> Option<Poin
                 return None;
             }
             let t = degrees.to_radians();
-            axis.map(|x| x * t.cos())
-                .zip([0.0, 0.0, t.sin()])
-                .map(|(a, b)| a + b)
+            [
+                axis[0] * t.cos(),
+                axis[1] * t.cos(),
+                axis[2] * t.cos() + t.sin(),
+            ]
         }
     };
     let len = length(normal);

@@ -162,8 +162,9 @@ impl<'de> Deserialize<'de> for ProfileCurve {
         Ok(match Stored::deserialize(deserializer)? {
             Stored::Curve(curve) => Self(curve),
             // Older records kept the corners of a closed outline, so they are closed polylines.
-            Stored::Points(points) => Self::from_points(&points, true)
-                .map_err(serde::de::Error::custom)?,
+            Stored::Points(points) => {
+                Self::from_points(&points, true).map_err(serde::de::Error::custom)?
+            }
         })
     }
 }

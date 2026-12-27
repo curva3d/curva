@@ -4,12 +4,13 @@
 
 use serde_json::{Map, Value, json};
 
-
 /// The kind of joint between two beams' ends: a mitre, both ends cut to the corner, or a butt, one
 /// beam stopped square against the other, which runs through.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Joint {
+    /// The two ends cut to the corner.
     Mitre,
+    /// One beam stopped square against the other, which runs through.
     Butt,
 }
 
@@ -17,8 +18,11 @@ pub enum Joint {
 /// whether this beam is the one stopped square against the other.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct JointRecord {
+    /// The partner beam's id.
     pub with: u64,
+    /// The kind of joint.
     pub kind: Joint,
+    /// Whether this beam is the one stopped square against the other.
     pub butted: bool,
 }
 
@@ -83,7 +87,10 @@ impl crate::Document {
     /// the joint comes back.
     pub(crate) fn forget_joints(&mut self, gone: &std::collections::BTreeSet<u64>) {
         for object in &mut self.state.objects {
-            let crate::Shape::Opo(opo) = &mut object.shape else {
+            if !matches!(object.shape, crate::Shape::Opo(_)) {
+                continue;
+            }
+            let crate::Shape::Opo(opo) = &mut std::sync::Arc::make_mut(object).shape else {
                 continue;
             };
             for end in 0..2 {
@@ -112,10 +119,21 @@ mod forget_tests {
                 .with_input(PATH, vec![[1000.0, 0.0, 0.0], [1000.0, -1000.0, 0.0]]),
         );
         doc.edit_opo(a, |o| {
-            set_joint(&mut o.values, 1, JointRecord { with: b, kind: Joint::Mitre, butted: false });
+            set_joint(
+                &mut o.values,
+                1,
+                JointRecord {
+                    with: b,
+                    kind: Joint::Mitre,
+                    butted: false,
+                },
+            );
         });
         doc.remove(&[b]);
         let left = doc.opo_object(a).expect("a is still there");
-        assert!(joints_of(&left.values)[1].is_none(), "no joint names the removed beam");
+        assert!(
+            joints_of(&left.values)[1].is_none(),
+            "no joint names the removed beam"
+        );
     }
 }

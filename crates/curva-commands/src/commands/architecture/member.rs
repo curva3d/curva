@@ -115,7 +115,7 @@ fn section(cx: &Context<'_>, unit: f64, default: &str) -> Section {
 }
 
 /// The document's own profile that the Profile option names, if it names one.
-fn own_profile(cx: &Context<'_>) -> Option<&curva_document::OwnProfile> {
+fn own_profile<'a>(cx: &Context<'a>) -> Option<&'a curva_document::OwnProfile> {
     let typed = cx.name(PROFILE);
     cx.doc
         .own_profiles()

@@ -11,6 +11,7 @@ pub(crate) mod layouts;
 pub(crate) mod levels;
 pub(crate) mod list;
 pub(crate) mod measure;
+#[allow(dead_code)] // The profile picker is not shown in a panel yet; its tests use it.
 pub(crate) mod member_profile;
 pub(crate) mod mesh;
 pub(crate) mod new_sheet;

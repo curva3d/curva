@@ -349,14 +349,16 @@ impl Document {
                 .iter()
                 .filter(|l| (l.elevation - target).abs() <= tolerance)
                 .min_by(|a, b| {
-                    (a.elevation - target).abs().total_cmp(&(b.elevation - target).abs())
+                    (a.elevation - target)
+                        .abs()
+                        .total_cmp(&(b.elevation - target).abs())
                 })
                 .map(|l| l.id);
             self.put_on_level(copy, storey);
             // A column copy that reaches the level above reaches the one above its new storey.
-            let reaches = self
-                .opo_object(copy)
-                .is_some_and(|o| o.opo_type == COLUMN_TYPE && o.level.is_some_and(|l| l.reaches_above));
+            let reaches = self.opo_object(copy).is_some_and(|o| {
+                o.opo_type == COLUMN_TYPE && o.level.is_some_and(|l| l.reaches_above)
+            });
             if let Some(on) = storey.filter(|_| reaches) {
                 self.top_on_level_above(copy, on);
             }
@@ -471,7 +473,11 @@ mod tests {
         // The roof rises by 400: the top follows it.
         assert!(doc.set_level_elevation(roof, 6400.0));
         assert_eq!(path(&doc)[1][2], 6400.0, "the top follows the roof");
-        assert_eq!(path(&doc)[0][2], 3500.0, "the foot stays on the first floor");
+        assert_eq!(
+            path(&doc)[0][2],
+            3500.0,
+            "the foot stays on the first floor"
+        );
     }
 
     #[test]
@@ -630,9 +636,9 @@ mod shift_with_storey_tests {
 #[cfg(test)]
 mod copy_level_tests {
     use super::{COLUMN_TYPE, OnLevel};
-    use crate::opo::{OpoObject, PATH};
-    use crate::Unit;
     use crate::Document;
+    use crate::Unit;
+    use crate::opo::{OpoObject, PATH};
 
     /// A wall on the ground floor, 5000 long, with its path at the ground's height.
     fn ground_wall(doc: &mut Document, ground: u64, length: f64) -> u64 {
@@ -676,8 +682,8 @@ mod copy_level_tests {
 
     /// A column on the ground floor, from its floor to the first floor, reaching it.
     fn ground_column(doc: &mut Document, ground: u64, top: f64) -> u64 {
-        let mut column = OpoObject::new(COLUMN_TYPE)
-            .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, top]]);
+        let mut column =
+            OpoObject::new(COLUMN_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, top]]);
         column.level = Some(OnLevel {
             id: ground,
             reaches_above: true,
@@ -695,8 +701,14 @@ mod copy_level_tests {
         let copy = doc.copy(&[column], [0.0, 0.0, 3000.0])[0];
         let on = doc.opo_object(copy).unwrap();
         assert_eq!(on.level.map(|l| l.id), Some(first));
-        assert_eq!(on.inputs[PATH][0][2], 3000.0, "the foot is on the first floor");
-        assert_eq!(on.inputs[PATH][1][2], 6500.0, "the top is on the roof, not 6000 above");
+        assert_eq!(
+            on.inputs[PATH][0][2], 3000.0,
+            "the foot is on the first floor"
+        );
+        assert_eq!(
+            on.inputs[PATH][1][2], 6500.0,
+            "the top is on the roof, not 6000 above"
+        );
     }
 
     #[test]
@@ -730,7 +742,10 @@ mod copy_level_tests {
         });
         let id = doc.add_opo(column);
         let copy = doc.copy(&[id], [0.0, 0.0, 3.28])[0];
-        assert_eq!(doc.opo_object(copy).unwrap().level.map(|l| l.id), Some(first));
+        assert_eq!(
+            doc.opo_object(copy).unwrap().level.map(|l| l.id),
+            Some(first)
+        );
     }
 
     #[test]
@@ -740,17 +755,27 @@ mod copy_level_tests {
         let mut doc = Document::default();
         let ground = doc.add_level("Ground floor", 0.0).unwrap();
         let _first = doc.add_level("First floor", 3000.0).unwrap();
-        let mut column = OpoObject::new("IfcColumn")
-            .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
+        let mut column =
+            OpoObject::new("IfcColumn").with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
         column.level = Some(OnLevel {
             id: ground,
             reaches_above: true,
         });
         let column = doc.add_opo(column);
-        assert_eq!(doc.level_move_blocked(ground, 3500.0), Some(format!("column {column}")));
+        assert_eq!(
+            doc.level_move_blocked(ground, 3500.0),
+            Some(format!("column {column}"))
+        );
         assert!(!doc.set_level_elevation(ground, 3500.0));
-        assert_eq!(doc.state().levels.get(ground).map(|l| l.elevation), Some(0.0));
-        assert_eq!(doc.level_move_blocked(ground, 2000.0), None, "a lower move is fine");
+        assert_eq!(
+            doc.state().levels.get(ground).map(|l| l.elevation),
+            Some(0.0)
+        );
+        assert_eq!(
+            doc.level_move_blocked(ground, 2000.0),
+            None,
+            "a lower move is fine"
+        );
     }
 
     #[test]
@@ -758,8 +783,8 @@ mod copy_level_tests {
         let mut doc = Document::default();
         let ground = doc.add_level("Ground floor", 0.0).unwrap();
         let first = doc.add_level("First floor", 3000.0).unwrap();
-        let mut beam = OpoObject::new("IfcBeam")
-            .with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+        let mut beam =
+            OpoObject::new("IfcBeam").with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
         beam.level = Some(OnLevel {
             id: ground,
             reaches_above: false,
@@ -768,7 +793,10 @@ mod copy_level_tests {
         let copy = doc.copy(&[id], [0.0, 0.0, 3000.0])[0];
         let on = doc.opo_object(copy).unwrap();
         assert_eq!(on.level.map(|l| l.id), Some(first));
-        assert_eq!(on.inputs[PATH][0][2], 3000.0, "both ends move up to the first floor");
+        assert_eq!(
+            on.inputs[PATH][0][2], 3000.0,
+            "both ends move up to the first floor"
+        );
         assert_eq!(on.inputs[PATH][1][2], 3000.0);
     }
 
@@ -777,14 +805,14 @@ mod copy_level_tests {
         let mut doc = Document::default();
         let ground = doc.add_level("Ground floor", 0.0).unwrap();
         let first = doc.add_level("First floor", 3000.0).unwrap();
-        let mut column = OpoObject::new("IfcColumn")
-            .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
+        let mut column =
+            OpoObject::new("IfcColumn").with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
         column.level = Some(OnLevel {
             id: ground,
             reaches_above: false,
         });
-        let mut beam = OpoObject::new("IfcBeam")
-            .with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 600.0]]);
+        let mut beam =
+            OpoObject::new("IfcBeam").with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 600.0]]);
         beam.level = Some(OnLevel {
             id: ground,
             reaches_above: false,
@@ -794,11 +822,20 @@ mod copy_level_tests {
         let copies = doc.copy(&[column, beam], [0.0, 0.0, 3000.0]);
         let on_column = doc.opo_object(copies[0]).unwrap();
         assert_eq!(on_column.level.map(|l| l.id), Some(first));
-        assert_eq!(on_column.inputs[PATH][0][2], 3000.0, "the foot is on the first floor");
-        assert_eq!(on_column.inputs[PATH][1][2], 6000.0, "the top keeps its 3 m height");
+        assert_eq!(
+            on_column.inputs[PATH][0][2], 3000.0,
+            "the foot is on the first floor"
+        );
+        assert_eq!(
+            on_column.inputs[PATH][1][2], 6000.0,
+            "the top keeps its 3 m height"
+        );
         let on_beam = doc.opo_object(copies[1]).unwrap();
         assert_eq!(on_beam.inputs[PATH][0][2], 3000.0);
-        assert_eq!(on_beam.inputs[PATH][1][2], 3600.0, "the beam keeps its 600 mm rise");
+        assert_eq!(
+            on_beam.inputs[PATH][1][2], 3600.0,
+            "the beam keeps its 600 mm rise"
+        );
     }
 }
 
@@ -821,8 +858,8 @@ mod copy_tests {
         let profile = doc
             .add_own_profile("Column 230", square, Vec::new(), [115.0, 115.0])
             .expect("a new profile");
-        let mut column = OpoObject::new(COLUMN_TYPE)
-            .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
+        let mut column =
+            OpoObject::new(COLUMN_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
         column.own_profile = Some(profile);
         column.level = Some(OnLevel {
             id: ground,
@@ -830,8 +867,14 @@ mod copy_tests {
         });
         let id = doc.add_opo(column);
         let copies = doc.copy(&[id], [1000.0, 0.0, 3000.0]);
-        let copy = doc.opo_object(copies[0]).expect("the copy is an OPO object");
-        assert_eq!(copy.level.map(|l| l.id), Some(first), "the copy joins the storey it was copied to");
+        let copy = doc
+            .opo_object(copies[0])
+            .expect("the copy is an OPO object");
+        assert_eq!(
+            copy.level.map(|l| l.id),
+            Some(first),
+            "the copy joins the storey it was copied to"
+        );
         assert_eq!(copy.own_profile, Some(profile), "it keeps its own profile");
         assert_eq!(copy.opo_type, COLUMN_TYPE);
     }

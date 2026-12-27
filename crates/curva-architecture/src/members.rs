@@ -9,7 +9,7 @@
 use crate::convert::{self, MM, Report};
 use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
-use curva_kernel::{Body, Point};
+use curva_kernel::{Body, Curve, Point};
 use geo::{Area, BooleanOps, Coord, LineString, MultiPolygon, Polygon};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};

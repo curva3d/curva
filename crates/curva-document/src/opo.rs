@@ -837,7 +837,9 @@ mod path_move_tests {
 /// Which end of a column is lengthened: its top, the end of its path, or its bottom, the start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ColumnEnd {
+    /// The column's top end.
     Top,
+    /// The column's bottom end.
     Bottom,
 }
 
@@ -856,7 +858,9 @@ impl Document {
     /// 0. Returns false, and changes nothing, for an object that is not a column or a length that is
     /// negative or not a number.
     pub fn extend_column(&mut self, id: u64, end: ColumnEnd, metres: f64) -> bool {
-        let is_column = self.opo_object(id).is_some_and(|o| o.opo_type == COLUMN_TYPE);
+        let is_column = self
+            .opo_object(id)
+            .is_some_and(|o| o.opo_type == COLUMN_TYPE);
         if !is_column || !metres.is_finite() || metres < 0.0 {
             return false;
         }
@@ -864,7 +868,8 @@ impl Document {
             if metres == 0.0 {
                 opo.values.remove(end.key());
             } else {
-                opo.values.insert(end.key().into(), serde_json::json!(metres));
+                opo.values
+                    .insert(end.key().into(), serde_json::json!(metres));
             }
         });
         true
@@ -909,8 +914,8 @@ mod column_extend_tests {
     use super::*;
 
     fn column_and_beam(doc: &mut Document) -> (u64, u64) {
-        let column = OpoObject::new(COLUMN_TYPE)
-            .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
+        let column =
+            OpoObject::new(COLUMN_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
         let beam = OpoObject::new("IfcBeam")
             .with_input(PATH, vec![[0.0, 0.0, 3000.0], [4000.0, 0.0, 3000.0]]);
         (doc.add_opo(column), doc.add_opo(beam))
@@ -923,10 +928,22 @@ mod column_extend_tests {
         assert!(doc.extend_column(column, ColumnEnd::Top, 0.5));
         assert!(doc.extend_column(column, ColumnEnd::Bottom, 0.2));
         let values = &doc.opo_object(column).expect("the column").values;
-        assert_eq!(values.get("end_extension").and_then(|v| v.as_f64()), Some(0.5));
-        assert_eq!(values.get("start_extension").and_then(|v| v.as_f64()), Some(0.2));
-        assert!(!doc.extend_column(beam, ColumnEnd::Top, 0.5), "a beam is not a column");
-        assert!(!doc.extend_column(column, ColumnEnd::Top, -1.0), "a negative length is refused");
+        assert_eq!(
+            values.get("end_extension").and_then(|v| v.as_f64()),
+            Some(0.5)
+        );
+        assert_eq!(
+            values.get("start_extension").and_then(|v| v.as_f64()),
+            Some(0.2)
+        );
+        assert!(
+            !doc.extend_column(beam, ColumnEnd::Top, 0.5),
+            "a beam is not a column"
+        );
+        assert!(
+            !doc.extend_column(column, ColumnEnd::Top, -1.0),
+            "a negative length is refused"
+        );
     }
 
     #[test]
@@ -935,7 +952,12 @@ mod column_extend_tests {
         let (column, _) = column_and_beam(&mut doc);
         assert!(doc.extend_column(column, ColumnEnd::Top, 0.5));
         assert!(doc.extend_column(column, ColumnEnd::Top, 0.0));
-        assert!(!doc.opo_object(column).expect("the column").values.contains_key("end_extension"));
+        assert!(
+            !doc.opo_object(column)
+                .expect("the column")
+                .values
+                .contains_key("end_extension")
+        );
     }
 
     #[test]
@@ -950,8 +972,14 @@ mod column_extend_tests {
         assert!(doc.opo_object(beam).is_some());
         assert!(doc.undo(), "one undo brings the extensions back");
         let values = &doc.opo_object(column).expect("the column").values;
-        assert_eq!(values.get("end_extension").and_then(|v| v.as_f64()), Some(0.5));
-        assert_eq!(values.get("start_extension").and_then(|v| v.as_f64()), Some(0.2));
+        assert_eq!(
+            values.get("end_extension").and_then(|v| v.as_f64()),
+            Some(0.5)
+        );
+        assert_eq!(
+            values.get("start_extension").and_then(|v| v.as_f64()),
+            Some(0.2)
+        );
     }
 }
 
@@ -966,7 +994,9 @@ pub fn with_column_extension(opo: &OpoObject, end: ColumnEnd, metres: f64) -> Op
     if metres == 0.0 {
         changed.values.remove(end.key());
     } else {
-        changed.values.insert(end.key().into(), serde_json::json!(metres));
+        changed
+            .values
+            .insert(end.key().into(), serde_json::json!(metres));
     }
     Some(changed)
 }

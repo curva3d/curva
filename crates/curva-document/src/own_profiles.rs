@@ -371,7 +371,10 @@ mod tests {
         assert_eq!(doc.delete_own_profile(id), Ok(true));
         assert!(doc.own_profile(id).is_none());
         assert!(doc.undo());
-        assert!(doc.own_profile(id).is_some(), "undo brings the unused profile back");
+        assert!(
+            doc.own_profile(id).is_some(),
+            "undo brings the unused profile back"
+        );
     }
 
     #[test]
@@ -412,10 +415,9 @@ mod tests {
     fn a_circle_is_kept_as_a_circle_and_is_round() {
         // A circle of radius 100 mm, so the area is pi x 100 x 100 = 31 415.9 mm2 and a column of
         // it 3 000 mm long is pi x 100^2 x 3000 = 94 247 780 mm3.
-        let circle = ProfileCurve::new(
-            curva_kernel::Curve::circle([0.0, 0.0, 0.0], 100.0).unwrap(),
-        )
-        .unwrap();
+        let circle =
+            ProfileCurve::new(curva_kernel::Curve::circle([0.0, 0.0, 0.0], 100.0).unwrap())
+                .unwrap();
         assert!(matches!(circle.curve(), curva_kernel::Curve::Circle { .. }));
         assert!(circle.closed().unwrap());
         let expected = std::f64::consts::PI * 100.0 * 100.0;
@@ -439,7 +441,11 @@ mod adopt_tests {
         OwnProfile {
             id,
             name: name.to_owned(),
-            outline: vec![[0.0, 0.0], [side, 0.0], [side, side], [0.0, side]],
+            outline: crate::ProfileCurve::from_points(
+                &[[0.0, 0.0], [side, 0.0], [side, side], [0.0, side]],
+                true,
+            )
+            .expect("a square"),
             holes: Vec::new(),
             base: [side / 2.0, side / 2.0],
         }
@@ -500,7 +506,7 @@ mod file_text_tests {
         let kept = vec![OwnProfile {
             id: 3,
             name: "Panel".to_owned(),
-            outline: square,
+            outline: crate::ProfileCurve::from_points(&square, true).expect("a square"),
             holes: Vec::new(),
             base: [150.0, 150.0],
         }];
@@ -523,7 +529,8 @@ pub fn mirrored_outline(points: &[[f64; 2]]) -> Vec<[f64; 2]> {
 
 /// Whether two loops have the same corners, in any order.
 fn same_loop(a: &[[f64; 2]], b: &[[f64; 2]]) -> bool {
-    let near = |p: &[f64; 2], q: &[f64; 2]| (p[0] - q[0]).abs() < 1e-6 && (p[1] - q[1]).abs() < 1e-6;
+    let near =
+        |p: &[f64; 2], q: &[f64; 2]| (p[0] - q[0]).abs() < 1e-6 && (p[1] - q[1]).abs() < 1e-6;
     a.len() == b.len() && a.iter().all(|p| b.iter().any(|q| near(p, q)))
 }
 
@@ -547,7 +554,10 @@ impl Document {
         let is_mirror = |p: &OwnProfile| {
             same_loop(&outline, &p.outline.ring())
                 && p.holes.len() == holes.len()
-                && p.holes.iter().zip(&holes).all(|(h, m)| same_loop(m, &h.ring()))
+                && p.holes
+                    .iter()
+                    .zip(&holes)
+                    .all(|(h, m)| same_loop(m, &h.ring()))
         };
         if let Some(existing) = self.own_profiles().iter().find(|p| is_mirror(p)) {
             return Some(existing.id);
@@ -571,10 +581,24 @@ mod mirror_tests {
     #[test]
     fn an_l_outline_mirrors_to_its_corners_by_hand_and_mirrors_back() {
         // The L of 300 × 50 and 50 × 300 mm, corners in order. Reversed, with x negated:
-        let l = [[0.0, 0.0], [300.0, 0.0], [300.0, 50.0], [50.0, 50.0], [50.0, 300.0], [0.0, 300.0]];
+        let l = [
+            [0.0, 0.0],
+            [300.0, 0.0],
+            [300.0, 50.0],
+            [50.0, 50.0],
+            [50.0, 300.0],
+            [0.0, 300.0],
+        ];
         assert_eq!(
             mirrored_outline(&l),
-            vec![[0.0, 300.0], [-50.0, 300.0], [-50.0, 50.0], [-300.0, 50.0], [-300.0, 0.0], [0.0, 0.0]]
+            vec![
+                [0.0, 300.0],
+                [-50.0, 300.0],
+                [-50.0, 50.0],
+                [-300.0, 50.0],
+                [-300.0, 0.0],
+                [0.0, 0.0]
+            ]
         );
         assert_eq!(mirrored_outline(&mirrored_outline(&l)), l.to_vec());
     }
@@ -582,21 +606,31 @@ mod mirror_tests {
 
 #[cfg(test)]
 mod mirror_transform_tests {
+    use crate::Document;
     use crate::opo::{OpoObject, PATH};
     use crate::profile_curve::ProfileCurve;
-    use crate::Document;
     use curva_kernel::Similarity;
 
     #[test]
     fn mirroring_a_member_gives_it_the_mirrored_profile_and_its_roll_back_on_a_second_mirror() {
         let mut doc = Document::default();
         let l = ProfileCurve::from_points(
-            &[[0.0, 0.0], [300.0, 0.0], [300.0, 50.0], [50.0, 50.0], [50.0, 300.0], [0.0, 300.0]],
+            &[
+                [0.0, 0.0],
+                [300.0, 0.0],
+                [300.0, 50.0],
+                [50.0, 50.0],
+                [50.0, 300.0],
+                [0.0, 300.0],
+            ],
             true,
         )
         .expect("an L");
-        let original = doc.add_own_profile("L", l, Vec::new(), [25.0, 25.0]).expect("a name");
-        let mut column = OpoObject::new("IfcColumn").with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
+        let original = doc
+            .add_own_profile("L", l, Vec::new(), [25.0, 25.0])
+            .expect("a name");
+        let mut column =
+            OpoObject::new("IfcColumn").with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
         column.own_profile = Some(original);
         column.values.insert("roll".into(), serde_json::json!(30.0));
         let id = doc.add_opo(column);
@@ -606,38 +640,61 @@ mod mirror_transform_tests {
         let once = doc.opo_object(id).expect("the column").clone();
         let mirrored = once.own_profile.expect("a profile");
         assert_ne!(mirrored, original, "the L is not its own mirror image");
-        assert_eq!(doc.own_profile(mirrored).map(|p| p.name.as_str()), Some("L mirrored"));
-        assert_eq!(once.values.get("roll").and_then(|v| v.as_f64()), Some(-30.0));
+        assert_eq!(
+            doc.own_profile(mirrored).map(|p| p.name.as_str()),
+            Some("L mirrored")
+        );
+        assert_eq!(
+            once.values.get("roll").and_then(|v| v.as_f64()),
+            Some(-30.0)
+        );
         // The original profile is unchanged, so members that share it do not move.
         assert!(doc.own_profile(original).is_some());
 
         doc.transform(&[id], &mirror);
         let twice = doc.opo_object(id).expect("the column").clone();
-        assert_eq!(twice.own_profile, Some(original), "a second mirror gives the original back");
-        assert_eq!(twice.values.get("roll").and_then(|v| v.as_f64()), Some(30.0));
+        assert_eq!(
+            twice.own_profile,
+            Some(original),
+            "a second mirror gives the original back"
+        );
+        assert_eq!(
+            twice.values.get("roll").and_then(|v| v.as_f64()),
+            Some(30.0)
+        );
     }
 }
 
 #[cfg(test)]
 mod mirror_sloped_tests {
+    use crate::Document;
     use crate::opo::{OpoObject, PATH};
     use crate::profile_curve::ProfileCurve;
-    use crate::Document;
     use curva_kernel::Similarity;
 
     #[test]
     fn a_sloped_l_beam_mirrors_its_path_profile_justification_and_roll_by_hand() {
         let mut doc = Document::default();
         let l = ProfileCurve::from_points(
-            &[[0.0, 0.0], [300.0, 0.0], [300.0, 50.0], [50.0, 50.0], [50.0, 300.0], [0.0, 300.0]],
+            &[
+                [0.0, 0.0],
+                [300.0, 0.0],
+                [300.0, 50.0],
+                [50.0, 50.0],
+                [50.0, 300.0],
+                [0.0, 300.0],
+            ],
             true,
         )
         .expect("an L");
-        let original = doc.add_own_profile("L", l, Vec::new(), [0.0, 0.0]).expect("a name");
+        let original = doc
+            .add_own_profile("L", l, Vec::new(), [0.0, 0.0])
+            .expect("a name");
         let mut beam = OpoObject::new("IfcBeam")
             .with_input(PATH, vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 3000.0]]);
         beam.own_profile = Some(original);
-        beam.values.insert("justification_h".into(), serde_json::json!("left"));
+        beam.values
+            .insert("justification_h".into(), serde_json::json!("left"));
         beam.values.insert("roll".into(), serde_json::json!(20.0));
         let id = doc.add_opo(beam);
 
@@ -653,10 +710,23 @@ mod mirror_sloped_tests {
         // The L's outline, by hand: x negated, order reversed (see mirror_tests).
         let profile = mirrored.own_profile.expect("a profile");
         assert_ne!(profile, original);
-        let ring = doc.own_profile(profile).expect("the mirrored profile").outline.ring();
+        let ring = doc
+            .own_profile(profile)
+            .expect("the mirrored profile")
+            .outline
+            .ring();
         assert!(ring.contains(&[-50.0, 300.0]) && ring.contains(&[-300.0, 0.0]));
         // Left becomes right; the roll turns the other way.
-        assert_eq!(mirrored.values.get("justification_h").and_then(|v| v.as_str()), Some("right"));
-        assert_eq!(mirrored.values.get("roll").and_then(|v| v.as_f64()), Some(-20.0));
+        assert_eq!(
+            mirrored
+                .values
+                .get("justification_h")
+                .and_then(|v| v.as_str()),
+            Some("right")
+        );
+        assert_eq!(
+            mirrored.values.get("roll").and_then(|v| v.as_f64()),
+            Some(-20.0)
+        );
     }
 }

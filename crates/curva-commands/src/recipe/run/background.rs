@@ -15,6 +15,7 @@ impl<R: Recipe> RecipeCommand<R> {
         let (mode, plane, cursor) = (self.mode, self.plane, self.cursor);
         let set_aside = self.set_aside.clone().unwrap_or_default();
         let flipped = self.flipped.clone();
+        let names = self.names.clone();
         let settings = self.settings.clone();
         let remembered = self.points_to_remember(doc);
         let chose = Arc::clone(&self.chose);
@@ -25,7 +26,17 @@ impl<R: Recipe> RecipeCommand<R> {
             let stopping = || stop.stopping();
             let result = work(
                 &context_of::<R>(
-                    &on_copy, &values, &settings, mode, plane, cursor, &set_aside, &flipped,
+                    &on_copy,
+                    &values,
+                    &settings,
+                    mode,
+                    plane,
+                    cursor,
+                    crate::recipe::Carried {
+                        set_aside: &set_aside,
+                        flipped: &flipped,
+                        names: &names,
+                    },
                 ),
                 &stopping,
             );

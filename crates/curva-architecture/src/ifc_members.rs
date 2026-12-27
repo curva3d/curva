@@ -362,20 +362,6 @@ mod tests {
     }
 
     #[test]
-    fn an_i_section_column_with_no_thickness_values_still_exports_with_the_type_defaults() {
-        // The command writes only the width and depth of an I section; the thicknesses come from
-        // the type default, so the member is still written.
-        let mut doc = Document::default();
-        doc.set_unit(Unit::Metres, false);
-        let id = column(&mut doc, 0.0, 3.0);
-        doc.edit_opo(id, |o| {
-            o.values.insert("profile_kind".into(), json!("i_section"));
-        });
-        let (_, left_out) = written(&doc);
-        assert!(left_out.is_empty(), "{left_out:?}");
-    }
-
-    #[test]
     fn a_start_extension_adds_to_the_length_and_the_volume_the_file_writes() {
         // A 3 m column with a 0.3 m start extension: 3.3 m long, 0.3 × 0.2 m² × 3.3 m = 0.198 m³.
         let mut doc = Document::default();

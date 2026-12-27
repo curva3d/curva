@@ -29,8 +29,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod agent;
-mod window_icon;
-use window_icon::{read_icon, window_icon};
 mod aiming;
 mod app_window;
 mod arguments;

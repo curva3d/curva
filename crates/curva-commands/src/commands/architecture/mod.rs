@@ -1,6 +1,7 @@
 //! Architecture commands: walls, doors and other OPO objects (the architecture stream's folder,
 //! `AGENTS.md`; spec `docs/specs/opo-walls-and-doors.md`).
 
+pub(crate) mod beam_curves;
 pub(crate) mod beam_cut;
 pub(crate) mod column_extend;
 pub(crate) mod curtain_from_surface;
@@ -22,6 +23,7 @@ pub(crate) mod wall_shapes;
 pub(crate) mod wall_split;
 pub(crate) mod window;
 
+pub(crate) use beam_curves::BeamFromCurves;
 pub(crate) use beam_cut::BeamCut;
 pub(crate) use column_extend::{ColumnExtend, UnextendColumns};
 pub(crate) use curtain_wall::CurtainWall;

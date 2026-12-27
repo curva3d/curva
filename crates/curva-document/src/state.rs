@@ -374,6 +374,8 @@ impl State {
             levels,
             layer_states,
             section_lines,
+            own_profiles,
+            next_own_profile,
         } = self;
         objects.len() == other.objects.len()
             && objects
@@ -406,6 +408,8 @@ impl State {
             && *opo_types == other.opo_types
             && *levels == other.levels
             && *layer_states == other.layer_states
+            && *own_profiles == other.own_profiles
+            && *next_own_profile == other.next_own_profile
     }
 }
 

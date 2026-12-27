@@ -76,10 +76,10 @@ impl Recipe for JoinBeams {
         };
         // The nearest pair of ends is the joint; they must meet within the joint tolerance.
         let mut nearest = (0, 0, f64::INFINITY);
-        for ea in 0..2 {
-            for eb in 0..2 {
+        for (ea, end_a) in pa.iter().enumerate() {
+            for (eb, end_b) in pb.iter().enumerate() {
                 let gap = (0..3)
-                    .map(|axis| (pa[ea][axis] - pb[eb][axis]).powi(2))
+                    .map(|axis| (end_a[axis] - end_b[axis]).powi(2))
                     .sum::<f64>()
                     .sqrt();
                 if gap < nearest.2 {

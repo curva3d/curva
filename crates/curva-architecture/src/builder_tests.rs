@@ -1470,9 +1470,15 @@ fn an_own_profile_beam_with_an_extended_end_or_a_slanted_cut_has_its_solid_volum
             "a slanted cut",
             vec![
                 ("end_cut", serde_json::json!("plane")),
-                ("end_cut_nx", serde_json::json!(0.7071067811865476)),
+                (
+                    "end_cut_nx",
+                    serde_json::json!(std::f64::consts::FRAC_1_SQRT_2),
+                ),
                 ("end_cut_ny", serde_json::json!(0.0)),
-                ("end_cut_nz", serde_json::json!(0.7071067811865476)),
+                (
+                    "end_cut_nz",
+                    serde_json::json!(std::f64::consts::FRAC_1_SQRT_2),
+                ),
             ],
             0.239,
         ),

@@ -9,7 +9,9 @@ use curva_kernel::{Body, Combine, KernelError, Point};
 /// taken off and the gross volume is shown, so a wrong number is never shown silently.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NetVolume {
+    /// The net volume, in cubic metres.
     pub m3: f64,
+    /// Whether a boolean failed, so the gross volume is shown instead.
     pub failed: bool,
 }
 
@@ -21,7 +23,12 @@ pub fn net_volume_m3(wall: &[Body], columns: &[Body], millimetres: f64) -> NetVo
     let scale = (millimetres / 1000.0).powi(3);
     let gross = match sum_volumes(wall) {
         Ok(gross) => gross,
-        Err(_) => return NetVolume { m3: 0.0, failed: true },
+        Err(_) => {
+            return NetVolume {
+                m3: 0.0,
+                failed: true,
+            };
+        }
     };
     let shared = match shared_volume(wall, columns) {
         Ok(shared) => shared,
@@ -128,7 +135,6 @@ fn boxes_overlap((a_lo, a_hi): (Point, Point), (b_lo, b_hi): (Point, Point)) -> 
     (0..3).all(|k| a_lo[k] <= b_hi[k] && b_lo[k] <= a_hi[k])
 }
 
-
 /// A wall's length in metres, and its gross and net areas in square metres.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WallFigures {
@@ -166,7 +172,6 @@ pub fn wall_figures(
         net_m2: (gross_m2 - openings_m2).max(0.0),
     }
 }
-
 
 #[cfg(test)]
 mod figure_tests {

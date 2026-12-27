@@ -289,6 +289,7 @@ impl crate::Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Document;
 
     #[test]
     fn a_cover_extension_scales_with_the_model_when_the_unit_changes() {
@@ -307,7 +308,10 @@ mod tests {
             .opo_object(column)
             .and_then(|o| o.cover)
             .map(|c| c.extension);
-        assert!(extension.is_some_and(|e| (e - 0.05).abs() < 1e-9), "{extension:?}");
+        assert!(
+            extension.is_some_and(|e| (e - 0.05).abs() < 1e-9),
+            "{extension:?}"
+        );
     }
 
     const FRACTIONS: LengthDisplay = LengthDisplay {
