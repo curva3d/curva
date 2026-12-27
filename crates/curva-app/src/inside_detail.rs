@@ -43,6 +43,44 @@ impl Curva {
         self.sheets.open.as_ref().map(|open| open.layout)
     }
 
+    /// The crop of the detail being worked in, if it has one: the model is kept to it, so what is
+    /// outside it is not snapped to or picked. The model's origin is the camera's origin here.
+    pub(crate) fn crop_keep(&self) -> Option<curva_viewport::print::CropKeep> {
+        let frame = self.inside_detail()?;
+        let layout = self.open_layout()?;
+        let crop = self
+            .doc
+            .details_on(layout)
+            .into_iter()
+            .find(|(d, _)| d.frame == frame)?
+            .0
+            .crop?;
+        Some(curva_viewport::print::CropKeep {
+            crop,
+            origin: [0.0; 3],
+            model_mm: self.doc.state().unit.millimetres(),
+        })
+    }
+
+    /// The picked objects whose centre is inside the crop of the detail being worked in. An object that
+    /// is partly inside is found by its centre only, a limit to confirm in the app.
+    pub(crate) fn cropped_by_centre(
+        &self,
+        camera: &curva_viewport::Camera,
+        ids: Vec<u64>,
+    ) -> Vec<u64> {
+        let Some(keep) = self.crop_keep() else {
+            return ids;
+        };
+        ids.into_iter()
+            .filter(|id| {
+                self.outlines
+                    .centre_of(&[*id])
+                    .is_none_or(|c| keep.keeps(camera, c))
+            })
+            .collect()
+    }
+
     /// How much model a detail shows from its bottom to its top: by its scale if it has one.
     pub(crate) fn detail_model_height(
         &self,

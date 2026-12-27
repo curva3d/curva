@@ -571,6 +571,30 @@ fn crop_on_sheet(
     Some([low, high])
 }
 
+/// A detail's crop as the pointer sees it: model points are kept only where their place in the view plane is
+/// inside the crop. `origin` is the model origin in the camera's coordinates, `model_mm` the model's unit.
+#[derive(Clone, Copy, Debug)]
+pub struct CropKeep {
+    pub crop: curva_document::ViewCrop,
+    pub origin: Point,
+    pub model_mm: f64,
+}
+
+impl CropKeep {
+    /// Whether the model point `p` is inside the crop as `camera` sees it.
+    #[must_use]
+    pub fn keeps(&self, camera: &Camera, p: Point) -> bool {
+        let (_, right, up) = camera.axes();
+        let rel: Point = std::array::from_fn(|i| p[i] - self.origin[i]);
+        let dot = |a: Point, b: Point| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let plane = [
+            dot(rel, right) * self.model_mm,
+            dot(rel, up) * self.model_mm,
+        ];
+        curva_document::view_crop::keeps_point(self.crop, plane)
+    }
+}
+
 /// The rectangle both `a` and `b` cover: the crop clipped to the frame it sits in.
 fn intersect(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
     [
@@ -1024,6 +1048,21 @@ mod crop_tests {
         .unwrap();
         assert!((cut[1][0] - cut[0][0] - 80.0).abs() < 1e-6);
         assert!((cut[1][1] - cut[0][1] - 54.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_point_outside_the_crop_is_not_kept() {
+        let detail = cropped();
+        let camera = Camera::of_detail(&detail, 7.5);
+        let keep = CropKeep {
+            crop: detail.crop.unwrap(),
+            origin: [0.0; 3],
+            model_mm: 1.0,
+        };
+        assert!(keep.keeps(&camera, [0.0, 0.0, 0.0]));
+        assert!(keep.keeps(&camera, [1999.0, 1349.0, 0.0]));
+        assert!(!keep.keeps(&camera, [2001.0, 0.0, 0.0]));
+        assert!(!keep.keeps(&camera, [0.0, -1351.0, 0.0]));
     }
 
     #[test]
