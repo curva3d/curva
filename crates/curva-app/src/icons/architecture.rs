@@ -7,7 +7,8 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "wall" => wall(pen),
         "door" => door(pen),
-        "slab" | "ramp" => slab(pen),
+        "slab" => slab(pen),
+        "ramp" => ramp(pen),
         "window" => window(pen),
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
@@ -96,6 +97,13 @@ fn levels(pen: &Pen<'_>) {
 }
 
 /// A floor seen from above and to one side: its top and the edge of its thickness.
+fn ramp(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 18.0), (20.0, 9.0), (20.0, 12.0), (2.0, 21.0)], true);
+    pen.line_in((5.0, 5.0), (5.0, 14.0), pen.stroke());
+    pen.line_in((5.0, 5.0), (3.0, 7.0), pen.stroke());
+    pen.line_in((5.0, 5.0), (7.0, 7.0), pen.stroke());
+}
+
 fn slab(pen: &Pen<'_>) {
     pen.path(&[(2.0, 9.0), (10.0, 5.0), (20.0, 10.0), (12.0, 15.0)], true);
     pen.path(

@@ -16,6 +16,8 @@ const THICKNESS: &str = "Thickness";
 const RISE: &str = "Rise";
 const SLOPE: &str = "Slope";
 const START: &str = "prompt.ramp.start";
+/// The steepest slope a ramp may have, in percent.
+const MAX_PERCENT: f64 = 12.0;
 const NEXT: &str = "prompt.ramp.next";
 
 /// The recipe.
@@ -37,7 +39,7 @@ impl Recipe for Ramp {
         OptionDef::size(WIDTH, 1200.0, false),
         OptionDef::size(THICKNESS, 150.0, false),
         OptionDef::size(RISE, 3000.0, false),
-        OptionDef::number(SLOPE, 0.06),
+        OptionDef::number(SLOPE, 6.0),
         OptionDef::undo(),
     ];
 
@@ -71,6 +73,26 @@ impl Recipe for Ramp {
         steps
     }
 
+    fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        if !cx.typed(SLOPE) {
+            return Ok(());
+        }
+        let percent = cx.number(SLOPE);
+        if !(percent > 0.0) {
+            return Err(Message::new("error.ramp.slope.zero"));
+        }
+        if percent > MAX_PERCENT {
+            let unit = cx.doc.state().unit.millimetres();
+            let rise = cx.number(RISE) * unit;
+            let shortest = rise / (MAX_PERCENT / 100.0);
+            return Err(Message::with(
+                "error.ramp.slope",
+                vec![format!("{rise:.0}"), format!("{shortest:.0}")],
+            ));
+        }
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut path = path_of(cx.values);
         if path.len() < 2 {
@@ -90,7 +112,7 @@ impl Recipe for Ramp {
         let width = cx.number(WIDTH);
         let thickness = cx.number(THICKNESS);
         let rise = if cx.typed(SLOPE) {
-            cx.number(SLOPE) * ramp_object::run(&path, width)
+            cx.number(SLOPE) / 100.0 * ramp_object::run(&path, width)
         } else {
             cx.number(RISE)
         };
