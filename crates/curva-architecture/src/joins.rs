@@ -291,6 +291,10 @@ fn fate(
 /// first one it meets.
 ///
 /// Meeting and following both use the join tolerance (`TOUCHING`, turned into the model's unit).
+///
+/// Decision, not a change: a moved wall's middle vertices (the bends of a polyline, not its ends)
+/// are left as they are. They are shifted by `by` with the rest of the path and are never re-set
+/// to corners, so a joined wall meeting one keeps its place (see `fate`).
 pub fn following_walls(doc: &Document, moved: &[u64], by: Point) -> Followers {
     let tol = TOUCHING / doc.state().unit.millimetres();
     let all = walls(doc);
