@@ -229,38 +229,11 @@ impl Export {
         let path = path.to_path_buf();
         if let Some(export) = doc.formats().of(&path).and_then(|f| f.export) {
             let chosen = self.chosen.as_deref();
-            if !self.selected {
-                return done(export(doc, chosen, &path, &path.display().to_string()));
-            }
-            // Rhino, DXF and DWG files keep hidden objects as hidden: the selection is written whole.
+            // Rhino, DXF and DWG files keep hidden objects as hidden: the model or selection is written whole.
             if keeps_hidden(&path) {
                 return done(export(doc, chosen, &path, &path.display().to_string()));
             }
-            // The other formats leave hidden objects out, say how many, and write nothing when no
-            // visible object is left.
-            let (visible, hidden) = visible_and_hidden(doc, chosen.unwrap_or(&[]));
-            let shown = visible.len();
-            if shown == 0 {
-                return Step::Failed(Message::new("error.export_nothing"));
-            }
-            // Only the visible objects are written, so the done line says what the file holds.
-            let written = export(
-                doc,
-                Some(visible.as_slice()),
-                &path,
-                &path.display().to_string(),
-            );
-            if written.is_ok() && hidden > 0 {
-                return Step::Done(Some(Message::with(
-                    "done.export_left_out",
-                    vec![
-                        shown.to_string(),
-                        path.display().to_string(),
-                        hidden.to_string(),
-                    ],
-                )));
-            }
-            return done(written);
+            return without_hidden(doc, chosen, &path, export);
         }
         if doc.formats().of(&path).is_some_and(|f| f.drawing.is_some()) {
             // A drawing: the open layout, as it prints, or every layout from the model.
@@ -363,15 +336,58 @@ fn keeps_hidden(path: &Path) -> bool {
     })
 }
 
-/// The chosen objects that are visible, and how many are hidden and so left out of the file.
-fn visible_and_hidden(doc: &Document, chosen: &[u64]) -> (Vec<u64>, usize) {
+/// Writes a file in a format that cannot keep hidden objects. The chosen objects, or the model's
+/// when none are chosen, are written without the hidden ones, and the done line says how many were
+/// left out. Nothing is written when every object is hidden.
+fn without_hidden(
+    doc: &Document,
+    chosen: Option<&[u64]>,
+    path: &Path,
+    export: curva_document::formats::Exporter,
+) -> Step {
+    let (visible, hidden) = visible_and_hidden(doc, chosen);
+    let shown = path.display().to_string();
+    if hidden == 0 {
+        return done(export(doc, chosen, path, &shown));
+    }
+    if visible.is_empty() {
+        return Step::Failed(Message::new("error.export_nothing"));
+    }
+    match export(doc, Some(visible.as_slice()), path, &shown) {
+        Ok(written) => {
+            // The exporter's own summary (what else was left out, such as layers) stays in the line.
+            let summary = written.args.get(1).cloned().unwrap_or_default();
+            Step::Done(Some(Message::with(
+                "done.export_left_out",
+                vec![
+                    visible.len().to_string(),
+                    shown,
+                    hidden.to_string(),
+                    summary,
+                ],
+            )))
+        }
+        Err(error) => done(Err(error)),
+    }
+}
+
+/// The chosen objects (the model's objects when none are chosen) that are visible, and how many
+/// are hidden and so left out of the file.
+fn visible_and_hidden(doc: &Document, chosen: Option<&[u64]>) -> (Vec<u64>, usize) {
     let mut visible = Vec::new();
     let mut hidden = 0;
-    for id in chosen {
-        match doc.state().objects.iter().find(|o| o.id == *id) {
-            Some(object) if object.hidden => hidden += 1,
-            Some(_) => visible.push(*id),
-            None => {}
+    for object in &doc.state().objects {
+        let wanted = match chosen {
+            Some(ids) => ids.contains(&object.id),
+            None => object.space.is_none(),
+        };
+        if !wanted {
+            continue;
+        }
+        if object.hidden {
+            hidden += 1;
+        } else {
+            visible.push(object.id);
         }
     }
     (visible, hidden)
@@ -510,7 +526,7 @@ mod tests {
         assert_eq!(
             processor.log().last().map(String::as_str),
             Some(&*format!(
-                "Wrote 1 objects to {}; 1 hidden object(s) were left out.",
+                "Wrote 1 objects to {}; 1 hidden object(s) were left out. (1 meshes)",
                 file.display()
             ))
         );
@@ -520,6 +536,24 @@ mod tests {
             1,
             "OBJ holds the visible box only"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_whole_model_obj_says_how_many_hidden_objects_it_left_out() {
+        let dir = folder("exportwholeleft");
+        let file = dir.join("model.obj");
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["box", "0,0", "3,3", "2", "box", "10,0", "13,3", "2"],
+        );
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        doc.hide(&ids[1..]);
+        let processor = run(&mut doc, &["export", file.to_str().unwrap()]);
+        assert!(file.exists());
+        let last = processor.log().last().cloned().unwrap_or_default();
+        assert!(last.contains("1 hidden object(s) were left out"), "{last}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
