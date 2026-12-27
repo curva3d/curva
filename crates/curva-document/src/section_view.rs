@@ -4,9 +4,10 @@
 //! moves, turns, changes depth or flips, and keeps its last cut when the line is deleted.
 
 use crate::Document;
-use crate::cutting::cut_outlines;
+use crate::clipping::{PlaneCut, SectionFill};
+use crate::cutting::clipped_body;
 use crate::views::SavedView;
-use curva_kernel::{Curve, Point};
+use curva_kernel::{Body, Curve, Point};
 use serde::{Deserialize, Serialize};
 
 /// The kind a section view has on the Views panel.
@@ -46,6 +47,16 @@ pub struct SectionCut {
 }
 
 impl SectionCut {
+    /// A point on the plane of the cut at `offset` from the origin line, towards the side kept.
+    #[must_use]
+    pub fn offset_origin(&self, offset: f64) -> Point {
+        [
+            self.origin[0] + self.keep[0] * offset,
+            self.origin[1] + self.keep[1] * offset,
+            0.0,
+        ]
+    }
+
     /// A point of plan on the page of this cut: across the cut (x, along its direction from its origin)
     /// and up (y, the height). The cut is square to the page, so its heights are the model heights.
     #[must_use]
@@ -283,34 +294,71 @@ mod tests {
 }
 
 impl Document {
-    /// The outlines a section view draws of its cut: the outline of each solid its plane cuts, on the
-    /// page (see [`SectionCut::page_of`]). Only solids that reach the cut's depth ahead of it are
-    /// taken, whole. Not yet drawn: what stands behind the cut, as a projection up to the depth.
+    /// The outlines a section view draws of its cut, on the page. Each stretch is cut at its own
+    /// offset, over its own run along the cut, and only the material it keeps is drawn: between the
+    /// cut and the view's depth ahead of it. The step of a jog is square to the cut and is not cut,
+    /// so the stretches join with no line at the jog. Cut faces are outlines only, in the object's
+    /// colour; the material behind the cut (its visible lines) and the hatch are not drawn yet.
     #[must_use]
     pub fn section_view_outlines(&self, cut: &SectionCut) -> Vec<Curve> {
-        let ahead =
-            |p: Point| (p[0] - cut.origin[0]) * cut.keep[0] + (p[1] - cut.origin[1]) * cut.keep[1];
         let mut out = Vec::new();
         for object in &self.state().objects {
-            let Some(body) = object.shape.body() else {
+            let Some(body) = object.shape.body().filter(|b| b.is_solid()) else {
                 continue;
             };
-            let Some((low, high)) = object.shape.bounds() else {
-                continue;
-            };
-            if ahead(high) < 0.0 || ahead(low).min(ahead(high)) > cut.depth {
-                continue;
-            }
-            for outline in cut_outlines(body, cut.origin, cut.keep, &[]) {
-                let Ok(points) = outline.sample() else {
+            for stretch in &cut.stretches {
+                let Some(clipped) = clip_stretch(body, cut, stretch) else {
                     continue;
                 };
-                let page: Vec<Point> = points.iter().map(|p| cut.page_of(*p)).collect();
-                if let Ok(line) = Curve::polyline(page, false) {
-                    out.push(line);
+                let plane = cut.offset_origin(stretch.offset);
+                for outline in clipped.section(plane, cut.keep).unwrap_or_default() {
+                    let Ok(points) = outline.sample() else {
+                        continue;
+                    };
+                    let page: Vec<Point> = points.iter().map(|p| cut.page_of(*p)).collect();
+                    if let Ok(line) = Curve::polyline(page, false) {
+                        out.push(line);
+                    }
                 }
             }
         }
         out
     }
+}
+
+/// The half of space a clipping plane keeps: the side `keep` points to, of the plane through `at`.
+fn half_space(at: Point, keep: Point) -> PlaneCut {
+    PlaneCut {
+        frame: 0,
+        origin: at,
+        keep,
+        section: SectionFill::None,
+    }
+}
+
+/// The part of `body` that one stretch of `cut` shows: between the stretch's two ends along the
+/// cut, and between its offset plane and the depth ahead of it. None when nothing is left.
+fn clip_stretch(body: &Body, cut: &SectionCut, stretch: &Stretch) -> Option<Body> {
+    let along_at = |d: f64| -> Point {
+        let o = cut.offset_origin(stretch.offset);
+        [o[0] + cut.along[0] * d, o[1] + cut.along[1] * d, 0.0]
+    };
+    let neg = |p: Point| [-p[0], -p[1], -p[2]];
+    let far = cut.offset_origin(stretch.offset);
+    let far = [
+        far[0] + cut.keep[0] * cut.depth,
+        far[1] + cut.keep[1] * cut.depth,
+        0.0,
+    ];
+    let planes = [
+        half_space(along_at(stretch.from), cut.along),
+        half_space(along_at(stretch.to), neg(cut.along)),
+        half_space(cut.offset_origin(stretch.offset), cut.keep),
+        half_space(far, neg(cut.keep)),
+    ];
+    let mut kept = body.clone();
+    for plane in &planes {
+        kept = clipped_body(&kept, plane).ok().flatten()?;
+    }
+    Some(kept)
 }
