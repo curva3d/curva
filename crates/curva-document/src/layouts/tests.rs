@@ -290,6 +290,56 @@ fn a_copied_layout_keeps_its_details_on_the_copied_frames() {
     assert!(doc.details_on(sheet).is_empty());
 }
 
+fn group_of(doc: &Document, id: u64) -> Option<u64> {
+    doc.state()
+        .objects
+        .iter()
+        .find(|o| o.id == id)
+        .and_then(|o| o.group)
+}
+
+fn groups_on(doc: &Document, space: u64) -> Vec<Option<u64>> {
+    doc.state()
+        .objects
+        .iter()
+        .filter(|o| o.space == Some(space))
+        .map(|o| o.group)
+        .collect()
+}
+
+#[test]
+fn a_copied_group_becomes_its_own_group_among_the_copies_and_not_the_originals() {
+    let mut doc = Document::default();
+    let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A4").unwrap(), false);
+    doc.set_space(Some(sheet));
+    let a = doc.add(line());
+    let b = doc.add(line());
+    let loose = doc.add(line());
+    doc.group(&[a, b]);
+    doc.set_space(None);
+    let original = group_of(&doc, a).unwrap();
+    assert_eq!(group_of(&doc, b), Some(original));
+    let copy = doc.copy_layout(sheet, "Copy".to_owned()).unwrap();
+    // The copies of a and b, then of the ungrouped line, in the order they were drawn.
+    let copied = groups_on(&doc, copy);
+    assert_eq!(copied.len(), 3);
+    let (copy_a, copy_b) = (copied[0].unwrap(), copied[1].unwrap());
+    assert_ne!(copy_a, original);
+    assert_eq!(copy_a, copy_b);
+    assert_eq!(copied[2], None);
+    // The original's group still holds exactly a and b, and the loose line is still outside it.
+    assert_eq!(group_of(&doc, a), Some(original));
+    assert_eq!(group_of(&doc, b), Some(original));
+    assert_eq!(group_of(&doc, loose), None);
+    let members = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.group == Some(original))
+        .count();
+    assert_eq!(members, 2);
+}
+
 fn line() -> Curve {
     Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap()
 }

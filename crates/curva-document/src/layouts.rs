@@ -489,13 +489,26 @@ impl Document {
             .map(|o| Object::clone(o))
             .collect();
         let mut renamed = std::collections::BTreeMap::new();
+        // Each group the copied objects were in becomes one new group among its copies, so the
+        // copies never join the original's group.
+        let mut new_groups = std::collections::BTreeMap::new();
         for mut object in on_it {
             renamed.insert(object.id, self.state.next_id);
             object.id = self.state.next_id;
             self.state.next_id += 1;
             object.space = Some(copy);
+            if let Some(old) = object.group {
+                let group = *new_groups.entry(old).or_insert_with(|| {
+                    let group = self.state.next_group;
+                    self.state.next_group += 1;
+                    group
+                });
+                object.group = Some(group);
+            }
             self.state.objects.push(std::sync::Arc::new(object));
         }
+        let made: Vec<u64> = new_groups.values().copied().collect();
+        self.state.settle_group_names(&made);
         // The copy's details follow the copies of their frames.
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == copy) {
             layout
