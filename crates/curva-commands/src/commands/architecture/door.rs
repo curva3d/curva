@@ -14,6 +14,7 @@ use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
 use curva_architecture::doors::{DOOR_TYPE, DoorSize};
+use curva_architecture::windows::WINDOW_TYPE;
 use curva_architecture::kinds;
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
@@ -395,6 +396,45 @@ pub(super) fn curve_outline(
         rectangle,
         round,
     })
+}
+
+/// Refuses an opening (a door or a window of `opo_type`, `size`, placed at `host`) that would sit
+/// in the place of another door or window in the same wall: the two would share solid. Openings
+/// that only touch are allowed. Each width is its own, or the type's fit width when it has none.
+pub(super) fn check_opening(
+    cx: &Context<'_>,
+    host: &Host,
+    opo_type: &str,
+    size: &DoorSize,
+) -> Result<(), Message> {
+    const TOUCH: f64 = 1.0e-6;
+    let unit = cx.doc.state().unit.millimetres();
+    let half = |opo_type: &str, size: &DoorSize| {
+        let fit = if opo_type == WINDOW_TYPE {
+            curva_architecture::windows::FIT_WIDTH_MM
+        } else {
+            curva_architecture::doors::FIT_WIDTH_MM
+        };
+        size.width.unwrap_or(fit) / unit / 2.0
+    };
+    let (lo, hi) = (
+        host.distance - half(opo_type, size),
+        host.distance + half(opo_type, size),
+    );
+    for id in cx.doc.hosted_by(host.wall) {
+        let Some(object) = cx.doc.opo_object(id) else {
+            continue;
+        };
+        let Some(other) = object.host else {
+            continue;
+        };
+        let other_half = half(&object.opo_type, &DoorSize::of(&object.opo_type, &object.values));
+        let (other_lo, other_hi) = (other.distance - other_half, other.distance + other_half);
+        if lo < other_hi - TOUCH && other_lo < hi - TOUCH {
+            return Err(Message::new("error.opening.occupied"));
+        }
+    }
+    Ok(())
 }
 
 /// Where the answer, or the pointer, puts the door: the wall nearest, how far along it, and
