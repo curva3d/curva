@@ -156,6 +156,8 @@ fn cut_model<'a>(
                         );
                     }
                 }
+                // On a plan, an object's plan lines stand for its curves (see `drawn` above).
+                Shape::Curve(_) if !lines.is_empty() => {}
                 Shape::Curve(curve) if lines.contains(&curve) => {}
                 Shape::Curve(curve) => curves.extend(
                     clipped_curve(&curve, cuts, None)

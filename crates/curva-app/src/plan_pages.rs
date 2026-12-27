@@ -873,18 +873,41 @@ mod tests {
                 screen.len(),
                 "1:{denominator}: item count, printed {printed_kinds:?} screen {screen_kinds:?}"
             );
-            for (points, width, dashes) in &screen {
-                let expected: Vec<[f64; 2]> = points.clone();
-                let found = printed.iter().any(|(got, w, d)| {
-                    w == width
-                        && d == dashes
-                        && got.len() == expected.len()
-                        && got
-                            .iter()
-                            .zip(&expected)
-                            .all(|(g, e)| (g[0] - e[0]).abs() < 0.01 && (g[1] - e[1]).abs() < 0.01)
-                });
-                assert!(found, "1:{denominator}: no printed item at {expected:?}");
+            // The same picture, drawn as segments: a run may be split at other points, or drawn
+            // from its other end, so each screen segment must lie on a printed one.
+            let segments = |items: &[(Vec<[f64; 2]>, f64, Vec<f64>)]| {
+                let mut out = Vec::new();
+                for (points, width, dashes) in items {
+                    for pair in points.windows(2) {
+                        out.push((pair[0], pair[1], *width, dashes.clone()));
+                    }
+                }
+                out
+            };
+            let on =
+                |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).abs() < 0.01 && (p[1] - q[1]).abs() < 0.01;
+            // A screen segment is on paper when its middle lies on a printed segment of its weight.
+            let on_segment = |m: [f64; 2], p: [f64; 2], q: [f64; 2]| {
+                let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+                let len2 = dx * dx + dy * dy;
+                let t = if len2 > 0.0 {
+                    (((m[0] - p[0]) * dx + (m[1] - p[1]) * dy) / len2).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let c = [p[0] + t * dx, p[1] + t * dy];
+                (c[0] - m[0]).abs() < 0.01 && (c[1] - m[1]).abs() < 0.01
+            };
+            let printed_segments = segments(&printed);
+            for (a, b, width, dashes) in segments(&screen) {
+                let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+                let found = printed_segments
+                    .iter()
+                    .any(|(p, q, w, d)| *w == width && *d == dashes && on_segment(mid, *p, *q));
+                assert!(
+                    found,
+                    "1:{denominator}: no printed segment at {a:?} to {b:?}"
+                );
             }
         }
     }
