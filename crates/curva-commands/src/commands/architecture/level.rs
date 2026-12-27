@@ -49,36 +49,43 @@ fn objects_on_level(doc: &Document, id: u64) -> usize {
         .count()
 }
 
+impl Level {
+    /// The mode, from the first answer: the name of a new level, or one of the typed words.
+    fn first_step(&mut self, answer: Option<Answer>) -> Step {
+        let Some(Answer::Path(typed)) = answer else {
+            return Step::Ask(Request::new("prompt.level.name", Kind::Path));
+        };
+        let typed = typed.trim().to_owned();
+        let mode = match typed.to_lowercase().as_str() {
+            "delete" => Mode::Delete,
+            "rename" => Mode::Rename,
+            "set current" => Mode::Current,
+            _ => Mode::Add,
+        };
+        self.mode = Some(mode);
+        if mode == Mode::Add {
+            if typed.is_empty() {
+                return Step::Failed(Message::new("error.level.name"));
+            }
+            self.first = Some(typed);
+            // Enter alone takes the offered elevation: a storey above the top level.
+            let mut elevation = Request::new("prompt.level.elevation", Kind::Number);
+            elevation.allow_empty = true;
+            return Step::Ask(elevation);
+        }
+        let prompt = match mode {
+            Mode::Delete => "prompt.level.delete",
+            Mode::Rename => "prompt.level.rename.from",
+            _ => "prompt.level.current",
+        };
+        Step::Ask(Request::new(prompt, Kind::Path))
+    }
+}
+
 impl Command for Level {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         let Some(mode) = self.mode else {
-            let Some(Answer::Path(typed)) = answer else {
-                return Step::Ask(Request::new("prompt.level.name", Kind::Path));
-            };
-            let typed = typed.trim().to_owned();
-            let mode = match typed.to_lowercase().as_str() {
-                "delete" => Mode::Delete,
-                "rename" => Mode::Rename,
-                "set current" => Mode::Current,
-                _ => Mode::Add,
-            };
-            self.mode = Some(mode);
-            if mode == Mode::Add {
-                if typed.is_empty() {
-                    return Step::Failed(Message::new("error.level.name"));
-                }
-                self.first = Some(typed);
-                // Enter alone takes the offered elevation: a storey above the top level.
-                let mut elevation = Request::new("prompt.level.elevation", Kind::Number);
-                elevation.allow_empty = true;
-                return Step::Ask(elevation);
-            }
-            let prompt = match mode {
-                Mode::Delete => "prompt.level.delete",
-                Mode::Rename => "prompt.level.rename.from",
-                _ => "prompt.level.current",
-            };
-            return Step::Ask(Request::new(prompt, Kind::Path));
+            return self.first_step(answer);
         };
         match (mode, self.first.clone(), answer) {
             (Mode::Add, Some(name), answer) => {
