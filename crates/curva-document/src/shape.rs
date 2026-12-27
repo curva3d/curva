@@ -337,8 +337,15 @@ pub fn annotation_parts(
             return None;
         }
         Annotation::Dimension(d) => {
+            // A dimension through a detail reads as the same dimension drawn in the model: the model's
+            // unit setting and the style's decimals, not the paper's own unit.
             let shown = match crate::annotation::through_detail(state, d, space) {
-                Some(model) => crate::units::format_length(model, state.unit, state.length_display),
+                Some(model) => match state.unit {
+                    crate::Unit::Feet | crate::Unit::Inches => {
+                        crate::units::format_length(model, state.unit, state.length_display)
+                    }
+                    _ => format!("{model:.*}", style.linear_resolution()),
+                },
                 None => length(d.value()),
             };
             d.parts(&style, scale, typed(&d.text, shown))
