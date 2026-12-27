@@ -61,6 +61,8 @@ fn kind_label(schedule: &str) -> &'static str {
         "walls" => "Wall",
         "rooms" => "Room",
         "roofs" => "Roof",
+        "columns" => "Column",
+        "beams" => "Beam",
         _ => "Slab",
     }
 }
@@ -90,6 +92,7 @@ fn object_row(
                     "walls" => wall_cell(opo, field.key),
                     "slabs" => slab_cell(opo, field.key),
                     "roofs" => roof_cell(opo, field.key),
+                    "columns" | "beams" => member_cell(opo, field.key),
                     _ => opening_cell(doc, opo, field.key),
                 })
             }

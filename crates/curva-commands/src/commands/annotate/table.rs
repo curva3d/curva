@@ -43,7 +43,11 @@ const NUMBER: &str = "Number";
 const KIND: &str = "Kind";
 /// The kinds a table can be, as the choice offers them.
 const MATERIALS: &str = "Materials";
-const KIND_WORDS: [&str; 7] = [DOORS, WINDOWS, WALLS, SLABS, ROOMS, ROOFS, MATERIALS];
+const COLUMNS: &str = "Columns";
+const BEAMS: &str = "Beams";
+/// The OPO type a beam is kept as, as the beam command makes it.
+const BEAM_TYPE: &str = "IfcBeam";
+const KIND_WORDS: [&str; 9] = [DOORS, WINDOWS, WALLS, SLABS, ROOMS, ROOFS, MATERIALS, COLUMNS, BEAMS];
 const DOORS: &str = "Doors";
 const WINDOWS: &str = "Windows";
 const WALLS: &str = "Walls";
@@ -94,6 +98,16 @@ fn kind_of(name: &str) -> Kind {
             schedule: "slabs",
             label: SLABS,
             type_key: slabs::SLAB_TYPE,
+        },
+        COLUMNS => Kind {
+            schedule: "columns",
+            label: "Column",
+            type_key: curva_document::opo::COLUMN_TYPE,
+        },
+        BEAMS => Kind {
+            schedule: "beams",
+            label: "Beam",
+            type_key: BEAM_TYPE,
         },
         _ => Kind {
             schedule: "doors",
@@ -213,7 +227,11 @@ impl Recipe for Table {
         };
         let [x, y] = cx.plane();
         let height = usual_height(cx.doc);
-        let kind = kind_of(&cx.name(KIND));
+        let name = cx.name(KIND);
+        if !KIND_WORDS.iter().any(|word| *word == name) {
+            return Err(Message::with("error.table.kind", vec![name]));
+        }
+        let kind = kind_of(&name);
         let (heading, totals, group) = (cx.toggle(HEADING), cx.toggle(TOTALS), cx.toggle(GROUP));
         let level = cx.name(LEVEL);
         let list = schedule::default_fields(kind.schedule);

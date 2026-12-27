@@ -1,6 +1,6 @@
 //! The columns a schedule can show, for each kind of table: their keys, headings and alignment, the
 //! default columns of each, and how a table keeps its kind and columns. Doors, windows, walls and
-//! slabs only; styles, members, roofs and spaces are not here.
+//! slabs, roofs, rooms, materials, columns and beams.
 
 use crate::annotation::TextAlign;
 
@@ -302,6 +302,66 @@ pub const ROOF_FIELDS: [Field; 7] = [
 
 pub const ROOF_DEFAULT: &str = "number,name,level,form,slope,plan_area,sloped_area";
 
+/// The columns a column or beam schedule can show, in their usual order. Length and volume come
+/// from the member's path and its section; a volume is blank where the section gives none.
+pub const MEMBER_FIELDS: [Field; 7] = [
+    Field {
+        key: "number",
+        title: "Number",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "level",
+        title: "Level",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "profile",
+        title: "Profile (mm)",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "material",
+        title: "Material",
+        align: TextAlign::Left,
+    },
+    Field {
+        key: "length",
+        title: "Length [m]",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "volume",
+        title: "Volume [m³]",
+        align: TextAlign::Right,
+    },
+    Field {
+        key: "count",
+        title: "Count",
+        align: TextAlign::Right,
+    },
+];
+
+pub const MEMBER_DEFAULT: &str = "number,level,profile,material,length,volume,count";
+
+/// Whether a name is one of the schedules. A name that is not gives no columns and no sums; the
+/// table command refuses it before any row is made.
+#[must_use]
+pub fn is_known(schedule: &str) -> bool {
+    matches!(
+        schedule,
+        "doors"
+            | "windows"
+            | "walls"
+            | "materials"
+            | "slabs"
+            | "rooms"
+            | "roofs"
+            | "columns"
+            | "beams"
+    )
+}
+
 /// The columns a schedule of this name can show; none for a name that is not a schedule.
 #[must_use]
 pub fn fields_of(schedule: &str) -> &'static [Field] {
@@ -312,6 +372,7 @@ pub fn fields_of(schedule: &str) -> &'static [Field] {
         "slabs" => &SLAB_FIELDS,
         "rooms" => &ROOM_FIELDS,
         "roofs" => &ROOF_FIELDS,
+        "columns" | "beams" => &MEMBER_FIELDS,
         _ => &[],
     }
 }
@@ -325,6 +386,7 @@ pub fn default_fields(schedule: &str) -> &'static str {
         "slabs" => SLAB_DEFAULT,
         "rooms" => ROOM_DEFAULT,
         "roofs" => ROOF_DEFAULT,
+        "columns" | "beams" => MEMBER_DEFAULT,
         _ => OPENING_DEFAULT,
     }
 }

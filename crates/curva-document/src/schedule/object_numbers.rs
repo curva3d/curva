@@ -10,6 +10,8 @@ pub fn prefix_of(schedule: &str) -> &'static str {
         "windows" => "W",
         "walls" => "WL",
         "slabs" => "S",
+        "columns" => "C",
+        "beams" => "B",
         _ => "D",
     }
 }

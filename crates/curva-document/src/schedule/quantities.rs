@@ -169,8 +169,55 @@ pub(super) fn object_sum(
     match schedule {
         "walls" => wall_sum(doc, id, opo, per_unit, key),
         "slabs" => slab_sum(opo, key),
-        "roofs" => None,
-        _ => opening_sum(opo, key),
+        "columns" | "beams" => member_sum(opo, per_unit, key),
+        "doors" | "windows" => opening_sum(opo, key),
+        // A roof gives no sum here, and a name that is no schedule gives none either: it must not
+        // fall through to the openings' cells (see schedule_fields::is_known).
+        _ => None,
+    }
+}
+
+/// A member's raw summed value: its length in metres along its path, or its volume in cubic
+/// metres from its section. None for a member with no path, or whose section gives no volume.
+fn member_sum(opo: &OpoObject, per_unit: f64, key: &str) -> Option<f64> {
+    let path = opo.inputs.get(PATH)?;
+    match key {
+        "length" => Some(crate::quantities::members::path_length_units(path) * per_unit / 1000.0),
+        "volume" => crate::quantities::members::member_volume_m3(&opo.values, path, per_unit),
+        _ => None,
+    }
+}
+
+/// One cell of a member's row that does not sum: its profile, with its size in millimetres, and
+/// its material. Blank for a value the member does not have.
+pub(super) fn member_cell(opo: &OpoObject, key: &str) -> String {
+    match key {
+        "profile" => {
+            let kind = opo
+                .values
+                .get("profile_kind")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let size = |name: &str| {
+                opo.values
+                    .get(name)
+                    .and_then(|v| v.as_f64())
+                    .map(|metres| format!("{:.0}", metres * 1000.0))
+            };
+            let text = match (size("width"), size("depth")) {
+                (Some(w), Some(d)) => format!("{kind} {w} × {d}"),
+                (Some(w), None) => format!("{kind} {w}"),
+                _ => kind.to_owned(),
+            };
+            text.trim().to_owned()
+        }
+        "material" => opo
+            .values
+            .get("material")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned(),
+        _ => String::new(),
     }
 }
 
@@ -555,5 +602,63 @@ mod roof_row_tests {
         // 11 m2 over the cosine of a fall of 0.75 per metre (36.87 degrees, cosine 0.8): 13.75 m2.
         assert_eq!(roof_cell(&roof, "sloped_area"), "13.75");
         assert_eq!(roof_cell(&roof, "slope"), "");
+    }
+}
+
+#[cfg(test)]
+mod member_sum_tests {
+    use super::*;
+    use crate::opo::{COLUMN_TYPE, OpoObject, PATH};
+
+    fn column(height_m: f64, width_m: f64) -> OpoObject {
+        let mut column = OpoObject::new(COLUMN_TYPE)
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, height_m * 1000.0]]);
+        column.values.insert("profile_kind".into(), serde_json::json!("rectangle"));
+        column.values.insert("width".into(), serde_json::json!(width_m));
+        column.values.insert("depth".into(), serde_json::json!(width_m));
+        column.values.insert("material".into(), serde_json::json!("Concrete"));
+        column
+    }
+
+    #[test]
+    fn a_column_sums_its_length_in_metres_and_its_volume_in_cubic_metres() {
+        // A millimetre model: the path is 3000 units, so 3 m. 0.3 × 0.3 m² over 3 m is 0.27 m³.
+        let doc = Document::default();
+        let column = column(3.0, 0.3);
+        let length = object_sum(&doc, 1, &column, "columns", "length", 1.0).expect("a length");
+        assert!((length - 3.0).abs() < 1e-9, "got {length}");
+        let volume = object_sum(&doc, 1, &column, "columns", "volume", 1.0).expect("a volume");
+        assert!((volume - 0.27).abs() < 1e-9, "got {volume}");
+    }
+
+    #[test]
+    fn a_name_that_is_no_schedule_gives_no_sum_and_is_not_a_schedule() {
+        let doc = Document::default();
+        let column = column(3.0, 0.3);
+        assert_eq!(object_sum(&doc, 1, &column, "bogus", "length", 1.0), None);
+        assert!(!crate::schedule_fields::is_known("bogus"));
+        assert!(crate::schedule_fields::is_known("beams"));
+    }
+
+    #[test]
+    fn a_column_row_shows_its_profile_in_millimetres_and_its_material() {
+        let column = column(3.0, 0.3);
+        assert_eq!(member_cell(&column, "profile"), "rectangle 300 × 300");
+        assert_eq!(member_cell(&column, "material"), "Concrete");
+    }
+
+    #[test]
+    fn a_column_table_shows_its_default_columns_in_order() {
+        let keys: Vec<&str> = crate::schedule_fields::chosen(
+            "columns",
+            crate::schedule_fields::default_fields("columns"),
+        )
+        .iter()
+        .map(|field| field.key)
+        .collect();
+        assert_eq!(
+            keys,
+            ["number", "level", "profile", "material", "length", "volume", "count"]
+        );
     }
 }
