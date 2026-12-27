@@ -12,6 +12,7 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
 
 #[cfg(test)]
 mod bulk_tests;
+pub mod rect_edit;
 pub mod shafts;
 
 mod edges;

@@ -459,6 +459,10 @@ impl Curva {
             self.panes[pane].gestures.drop_press();
             return;
         }
+        // Dragging a rectangle's corner, side or middle moves it, keeping it a rectangle.
+        if self.rect_grip_gesture(ui, pane, response, size) {
+            return;
+        }
         // Dragging a wall corner, or clicking a door arrow, edits it in place (spec §4).
         if self.wall_edit_gesture(ui, pane, response, size) {
             return;

@@ -15,6 +15,7 @@ use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
 use curva_document::Shape;
 use curva_document::opo::OpoObject;
+use curva_document::rect_edit;
 use curva_kernel::Point;
 use serde_json::json;
 
@@ -39,6 +40,8 @@ pub(crate) type SizeSetter = fn(&mut Document, u64, f64, usize) -> bool;
 pub(crate) enum Setter {
     Fixed(SizeSetter),
     Segment(usize),
+    /// A side of a rectangular outline, by its place (0 to 3); it keeps the rectangle.
+    RectSide(usize),
 }
 
 impl Setter {
@@ -46,6 +49,7 @@ impl Setter {
     pub(crate) fn apply(self, doc: &mut Document, id: u64, mm: f64, near: usize) -> bool {
         match self {
             Setter::Fixed(set) => set(doc, id, mm, near),
+            Setter::RectSide(side) => rect_side_length(doc, id, side, mm),
             Setter::Segment(index) => set_segment(doc, id, index, mm, near),
         }
     }
@@ -354,6 +358,25 @@ fn plain_polyline(doc: &Document, id: u64) -> Option<(Vec<Point>, bool)> {
 
 /// A polyline's segments, each a size row, in order. Every segment has one, however many there are.
 fn polyline_segments(doc: &Document, points: &[Point], closed: bool) -> Vec<SizeLine> {
+    if let Some(corners) = rect_edit::rectangle(points).filter(|_| closed) {
+        return (0..4)
+            .map(|i| {
+                let (from, to) = (corners[i], corners[(i + 1) % 4]);
+                let length = (0..3)
+                    .map(|k| (to[k] - from[k]).powi(2))
+                    .sum::<f64>()
+                    .sqrt();
+                SizeLine {
+                    name: format!("Side {}", i + 1),
+                    from,
+                    to,
+                    prefer: egui::vec2(0.0, 1.0),
+                    mm: mm_of(doc, length),
+                    set: Setter::RectSide(i),
+                }
+            })
+            .collect();
+    }
     let n = points.len();
     let count = if closed { n } else { n - 1 };
     (0..count)
@@ -373,6 +396,31 @@ fn polyline_segments(doc: &Document, points: &[Point], closed: bool) -> Vec<Size
             }
         })
         .collect()
+}
+
+/// Sets a rectangular outline's side to `mm`, keeping its first corner: the side's far end and the opposite corner
+/// move along it, so the outline stays a rectangle. False when the outline is not one, or the change is refused.
+fn rect_side_length(doc: &mut Document, id: u64, side: usize, mm: f64) -> bool {
+    let Some((points, true)) = plain_polyline(doc, id) else {
+        return false;
+    };
+    let Some(corners) = rect_edit::rectangle(&points) else {
+        return false;
+    };
+    let Some(moved) = rect_edit::set_side_length(corners, side, mm * model_per_mm(doc)) else {
+        return false;
+    };
+    let mut out = moved.to_vec();
+    if points.len() == 5 {
+        out.push(moved[0]);
+    }
+    match curva_kernel::Curve::polyline(out, true) {
+        Ok(curve) => {
+            doc.replace_shape(id, Shape::Curve(curve));
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 /// A polyline with more segments than this shows only the one nearest the pointer.
