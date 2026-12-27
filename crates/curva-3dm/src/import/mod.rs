@@ -127,6 +127,7 @@ pub fn open(model: &Model) -> (Document, Report) {
     let mut report = Report::default();
     let mut state = State {
         section_sheet_numbers: Default::default(),
+        mark_labels: Default::default(),
         layers: Vec::new(),
         next_layer: 0,
         ..State::default()

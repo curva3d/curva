@@ -3,7 +3,6 @@
 //! check positions, not pictures.
 
 use crate::Linetype;
-use crate::annotation::{Annotation, Text, TextAlign};
 use curva_kernel::{Curve, Point};
 
 /// The smallest detail number from 1 that no existing callout uses.
@@ -171,8 +170,8 @@ mod plane_tests {
 }
 
 /// Draws a detail mark on the view whose right and up are `frame`: one rounded closed curve around the box `low` to
-/// `high` (in the view's plane), dashed, with the detail's number beside its top left. The three are one group named
-/// for the detail. Returns the group.
+/// `high` (in the view's plane), dashed. Its number is the group name, and its text is drawn from the view (see
+/// `mark_labels`). The three are one group named for the detail. Returns the group.
 pub fn draw_mark(
     doc: &mut crate::Document,
     frame: [Point; 2],
@@ -192,17 +191,7 @@ pub fn draw_mark(
         doc.set_linetype(&[id], Linetype::Dashed);
         ids.push(id);
     }
-    let style = doc.current_annotation_style();
-    ids.push(doc.add_annotation(Annotation::Text(Text {
-        content: number.to_string(),
-        origin: from_plane([low[0], high[1] + NUMBER_HEIGHT * 0.5], right, up),
-        x: right,
-        y: up,
-        height: NUMBER_HEIGHT,
-        font: None,
-        align: TextAlign::Left,
-        style,
-    })));
+    // The reference and the sheet number are drawn from the view, not stored (see `mark_labels`).
     let group = doc.group(&ids);
     doc.name_group(group, &format!("Detail {number}"));
     group

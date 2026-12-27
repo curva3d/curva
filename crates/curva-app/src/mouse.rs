@@ -474,6 +474,11 @@ impl Curva {
             self.panes[pane].gestures.drop_press();
             return;
         }
+        // Double-clicking a section line or a mark opens its view.
+        if self.mark_double_click(pane, response, size) {
+            self.panes[pane].gestures.drop_press();
+            return;
+        }
         // Dragging a wall corner, or clicking a door arrow, edits it in place (spec §4).
         if self.wall_edit_gesture(ui, pane, response, size) {
             return;

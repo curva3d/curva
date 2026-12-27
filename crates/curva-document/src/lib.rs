@@ -12,6 +12,7 @@ use ids::id_set;
 mod bulk_tests;
 #[cfg(test)]
 pub mod callout;
+pub mod mark_labels;
 
 mod edges;
 pub use edges::{EdgePick, FacePick};

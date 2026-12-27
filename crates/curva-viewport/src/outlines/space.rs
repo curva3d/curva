@@ -56,11 +56,15 @@ impl Outlines {
                                     context_same && !block_has_fields(state, instance.definition, 0)
                                 }
                                 Shape::Annotation(_) => context_same,
-                                // A section line's marks carry its sheet number, which the context
-                                // (the layouts) holds, so they are drawn again when it changes.
+                                // A section line's marks and a mark's text carry sheet numbers and view
+                                // names, which the context holds, so they are drawn again when it changes.
                                 Shape::Curve(_) => {
                                     context_same
-                                        || !state.section_lines.iter().any(|line| line.object == object.id)
+                                        || (!state.mark_labels.contains_key(&object.id)
+                                            && !state
+                                                .section_lines
+                                                .iter()
+                                                .any(|line| line.object == object.id))
                                 }
                                 _ => true,
                             } =>

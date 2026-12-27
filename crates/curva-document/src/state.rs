@@ -40,6 +40,10 @@ pub struct State {
     /// views, and not saved: the document keeps it current after each change.
     #[serde(skip)]
     pub section_sheet_numbers: std::collections::BTreeMap<u64, String>,
+    /// The marks drawn from the sheets and views (callout and interior marks): what each owner curve draws
+    /// as text, worked out from the views and their sheets. Not saved; kept current like the numbers above.
+    #[serde(skip)]
+    pub mark_labels: std::collections::BTreeMap<u64, Vec<crate::annotation::Text>>,
     /// The block definitions.
     pub blocks: Vec<crate::blocks::BlockDefinition>,
     /// The id the next block definition receives.
@@ -404,6 +408,8 @@ impl State {
             next_group,
             group_names,
             group_views,
+            section_sheet_numbers,
+            mark_labels,
             blocks,
             next_block,
             block_edit,
@@ -445,6 +451,8 @@ impl State {
             && *next_group == other.next_group
             && *group_names == other.group_names
             && *group_views == other.group_views
+            && *section_sheet_numbers == other.section_sheet_numbers
+            && *mark_labels == other.mark_labels
             && *blocks == other.blocks
             && *next_block == other.next_block
             && *block_edit == other.block_edit
@@ -540,6 +548,7 @@ impl Default for State {
             group_names: std::collections::BTreeMap::new(),
             group_views: std::collections::BTreeMap::new(),
             section_sheet_numbers: std::collections::BTreeMap::new(),
+            mark_labels: std::collections::BTreeMap::new(),
             blocks: Vec::new(),
             next_block: 0,
             block_edit: None,

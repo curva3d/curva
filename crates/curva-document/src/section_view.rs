@@ -341,6 +341,7 @@ impl Document {
             }
         }
         self.state.section_sheet_numbers = numbers;
+        self.refresh_mark_labels();
     }
 
     /// Before lines go: each section view of a removed line keeps the cut it has now. Its viewpoint stays,

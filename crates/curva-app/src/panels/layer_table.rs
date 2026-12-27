@@ -169,6 +169,7 @@ impl Curva {
         // copying the whole model every frame: that took most of a frame on large files.
         let state = curva_document::State {
             section_sheet_numbers: Default::default(),
+            mark_labels: Default::default(),
             layers: layers.to_vec(),
             ..curva_document::State::default()
         };

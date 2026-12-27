@@ -212,6 +212,8 @@ fn same_context(held: &State, now: &State) -> bool {
         && held.layouts == now.layouts
         && held.hatch_patterns == now.hatch_patterns
         && held.annotation_styles == now.annotation_styles
+        && held.section_sheet_numbers == now.section_sheet_numbers
+        && held.mark_labels == now.mark_labels
 }
 
 /// Whether a block, or a block placed in it, holds a shape drawn again each time ([`has_fields`]).
@@ -666,9 +668,14 @@ impl Look {
     }
 }
 
-/// A curve's own piece, plus, for a section line, the marks its record draws over it.
+/// A curve's own piece, plus, for a section line, the marks its record draws over it, and, for a callout or
+/// interior mark, the text its views and sheets give it.
 fn curve_pieces(state: &State, object: &Object, curve: &Curve) -> Vec<(Curve, Option<usize>)> {
     let mut pieces = vec![(curve.clone(), None)];
+    if let Some(labels) = state.mark_labels.get(&object.id) {
+        let lines = curva_document::mark_labels::label_lines(labels, state, object.space);
+        pieces.extend(lines.into_iter().map(|c| (c, None)));
+    }
     // A section line's marks are drawn from its record, over its line.
     if let Some(settings) = curva_document::section_line::settings_of(state, object.id)
         && let Ok(points) = curve.sample()
