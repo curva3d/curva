@@ -71,7 +71,8 @@ fn source_of(mark: &Mark) -> Option<u64> {
 
 /// The annotations on layout `layout` as sheet marks, in millimetres: a text as editable text, one
 /// line per row; any other annotation as the lines, arrowheads and value text it is drawn with, the
-/// value shown as the page shows it. An annotation with no parts (a hatch, a dot) stays on the page.
+/// value shown as the page shows it. A dot has no marks: dots show on the screen only, so the sheet
+/// leaves them out, as the print does. A hatch has no parts and is left out too.
 fn sheet_annotations(
     state: &State,
     layout: u64,
