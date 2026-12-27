@@ -167,6 +167,8 @@ pub enum Edit {
     LayerNew(String),
     /// Sets this user text on the objects just made.
     UserTextNew(String, String),
+    /// Writes user text onto objects just made, by their place in `add`: a tag's link to its object.
+    UserText(Vec<(usize, Vec<(String, String)>)>),
 }
 
 /// A new object made from an existing one, such as an offset.
