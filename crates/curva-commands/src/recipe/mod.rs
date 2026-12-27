@@ -110,6 +110,9 @@ pub struct Made {
     pub edits: Vec<Edit>,
     /// A change of view to ask the interface for when done, as Plan asks.
     pub view: Option<crate::ViewRequest>,
+    /// Saved views to keep, made with the objects: they are saved after the objects are added, so a
+    /// view may name one of them by its place in `add`. Kept in the file, as the views are.
+    pub views: Vec<curva_document::SavedView>,
 }
 
 impl Made {
