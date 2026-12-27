@@ -56,6 +56,7 @@ pub mod levels;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+pub mod parameters;
 mod organise;
 pub mod plan;
 pub mod primitive_sizes;
