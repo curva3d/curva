@@ -82,9 +82,13 @@ impl Curva {
                 None => Message::new("error.print_no_format"),
             },
         };
+        let done = is_done(&report);
         let line = self.text.render(&report);
         self.processor.note(line);
-        self.note_dots_left_out();
+        // Only after a print that went out: after a failure the dots note would be a second, unrelated message.
+        if done {
+            self.note_dots_left_out();
+        }
     }
 
     /// Says how many sheets a print left out, when any.
@@ -604,5 +608,23 @@ mod replaced_file_tests {
             failure_key("being used by another process (os error 5)"),
             "error.print_file_open"
         );
+    }
+}
+
+/// Whether a print's report says it went out (a `done.` message), not that it failed.
+fn is_done(report: &Message) -> bool {
+    report.key.starts_with("done.")
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::is_done;
+    use crate::Message;
+
+    #[test]
+    fn only_a_print_that_went_out_is_reported_as_done() {
+        assert!(is_done(&Message::new("done.print_handed")));
+        assert!(!is_done(&Message::new("error.print_file_open")));
+        assert!(!is_done(&Message::new("error.print_no_format")));
     }
 }
