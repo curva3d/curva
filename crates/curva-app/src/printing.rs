@@ -80,8 +80,16 @@ impl Curva {
             let line = self.text.render(&report);
             self.processor.note(line);
         }
-        // Said after the print, and never stops it: the fields on the sheets that show ####.
-        let empty = empty_fields(&self.doc, &job.layouts, &fields, &self.text);
+        self.note_empty_print_fields(job, &fields);
+    }
+
+    /// Said after the print, and never stops it: the fields on the sheets that show ####.
+    fn note_empty_print_fields(
+        &mut self,
+        job: &PrintJob,
+        fields: &curva_document::fields::FieldContext,
+    ) {
+        let empty = empty_fields(&self.doc, &job.layouts, fields, &self.text);
         if !empty.is_empty() {
             let shown = self
                 .text
