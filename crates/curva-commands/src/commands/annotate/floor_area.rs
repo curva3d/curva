@@ -4,7 +4,9 @@
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
+use crate::commands::annotate::text::usual_height;
 use curva_document::Shape;
+use curva_document::annotation::{Annotation, Text, TextAlign};
 use curva_document::floor_area::{Measure, all_footprints, free_ends, gap_message, measure_outline, wall_outlines};
 use curva_document::rooms::level_walls;
 use curva_kernel::Curve;
@@ -55,6 +57,27 @@ impl Recipe for FloorArea {
         for building in buildings {
             let outline = measure_outline(&outlines, &building.outline, measure)
                 .map_err(|e| Message::with("error.floorarea.gap", vec![e]))?;
+            let n = outline.len().max(1) as f64;
+            let centre = [
+                outline.iter().map(|p| p[0]).sum::<f64>() / n,
+                outline.iter().map(|p| p[1]).sum::<f64>() / n,
+                0.0,
+            ];
+            let square_metres = curva_document::floor_area::square_metres(&outline, cx.doc.state().unit.millimetres());
+            let [x, y] = cx.plane();
+            made.add.push(Shape::Annotation(Annotation::Text(Text {
+                content: format!("{square_metres:.2} m²"),
+                origin: centre,
+                x,
+                y,
+                height: usual_height(cx.doc),
+                font: None,
+                align: TextAlign::Centre,
+                style: cx.doc.current_annotation_style(),
+                columns: Vec::new(),
+                heading_rows: 0,
+                total_rows: 0,
+            })));
             if let Ok(curve) = Curve::polyline(outline, true) {
                 made.add.push(Shape::Curve(curve));
             }
