@@ -6,10 +6,12 @@
 //! factor ends the copies (measured in Rhino 8, 14 December).
 
 use super::stretch::{
-    Options, moved_rigidly, put, request, stretch_point, stretched_curve, stretched_shape,
+    Options, moved_rigidly, opo_stretched, put, request, stretch_placement, stretch_point,
+    stretch_report, stretched_curve, stretched_shape,
 };
 use crate::commands::{ask_objects, geometry_failed, objects_or_selection, unexpected};
 use crate::{Answer, Command, Kind, Live, Message, Request, Step};
+use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point, cross};
 
@@ -82,20 +84,31 @@ impl ScaleNu {
             moved_rigidly(doc, &ids, |p| stretch_point(p, origin, &pairs))
         } else {
             let mut made = Vec::new();
-            for object in doc.state().objects.iter().filter(|o| ids.contains(&o.id)) {
+            for object in doc
+                .state()
+                .objects
+                .iter()
+                .filter(|o| ids.contains(&o.id) && !matches!(o.shape, Shape::Opo(_)))
+            {
                 match stretched_shape(&object.shape, origin, &axes, &self.factors) {
                     Ok(shape) => made.push((object.id, shape)),
                     Err(error) => return geometry_failed(&error),
                 }
             }
+            // Walls stretch with their paths, and their doors and windows with them, as in
+            // Scale 1D and 2D.
+            made.extend(opo_stretched(
+                doc,
+                &ids,
+                origin,
+                &along(&axes, &self.factors),
+            ));
             made
         };
+        let report = stretch_report(&ids, &made);
         put(doc, made, options.copy);
         if !options.copy {
-            return Step::Done(Some(Message::with(
-                "done.scale",
-                vec![ids.len().to_string()],
-            )));
+            return Step::Done(Some(report));
         }
         self.placed += 1;
         self.factors.clear();
@@ -169,13 +182,30 @@ impl Command for ScaleNu {
                 .collect();
             return shapes.iter().flat_map(Shape::outlines).collect();
         }
+        let placement = stretch_placement(origin, &along(&axes, &factors));
         doc.state()
             .objects
             .iter()
             .filter(|o| ids.contains(&o.id))
             .take(crate::commands::MOST_PREVIEW_OBJECTS)
-            .flat_map(|o| o.shape.outlines())
-            .filter_map(|curve| stretched_curve(&curve, origin, &axes, &factors).ok())
+            .flat_map(|o| -> Vec<Curve> {
+                match &o.shape {
+                    // A wall has no outline of its own in the document, so its stretched path
+                    // stands for it in the preview.
+                    Shape::Opo(opo) if opo.host.is_none() => opo
+                        .stretched(&placement)
+                        .inputs
+                        .get(PATH)
+                        .and_then(|path| Curve::polyline(path.clone(), false).ok())
+                        .into_iter()
+                        .collect(),
+                    shape => shape
+                        .outlines()
+                        .iter()
+                        .filter_map(|curve| stretched_curve(curve, origin, &axes, &factors).ok())
+                        .collect(),
+                }
+            })
             .collect()
     }
 }
@@ -312,6 +342,22 @@ mod tests {
         run(&mut doc, &["scalenu", "0,0", "rigid", "2", "3", "1"]);
         let points = doc.state().objects[0].curve().unwrap().sample().unwrap();
         assert_eq!(points, [[2.5, 3.0, 0.0], [3.5, 3.0, 0.0]]);
+    }
+
+    #[test]
+    fn a_wall_stretches_with_its_path_as_scale_1d_does() {
+        use curva_document::Shape;
+        use curva_document::opo::PATH;
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "3000", "0,0", "6000,0", ""]);
+        let wall = doc.state().objects[0].id;
+        doc.select(&[wall]);
+        run(&mut doc, &["scalenu", "0,0,0", "2", "1", "1"]);
+        let Shape::Opo(opo) = &doc.state().objects[0].shape else {
+            panic!("the wall stays a wall");
+        };
+        let path = opo.inputs.get(PATH).expect("a wall has a path");
+        assert_eq!(path.last().map(|p| p[0]), Some(12000.0), "{path:?}");
     }
 
     #[test]

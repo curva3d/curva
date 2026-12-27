@@ -9,7 +9,7 @@
 
 use crate::commands::edit::support::{bounds_of, middle};
 use crate::{Kind, Message, Request};
-use curva_document::blocks::{PLACED_AS_IS, followed_by, stretched_by};
+use curva_document::blocks::{PLACED_AS_IS, Placement, followed_by, stretched_by};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, KernelError, Point, dot, sub};
@@ -98,9 +98,7 @@ pub(crate) fn opo_stretched(
     origin: Point,
     along: &[(Point, f64)],
 ) -> Vec<(u64, Shape)> {
-    let m = along.iter().fold(PLACED_AS_IS, |m, (axis, factor)| {
-        followed_by(&m, &stretched_by(origin, *axis, *factor))
-    });
+    let m = stretch_placement(origin, along);
     let mut made = Vec::new();
     for (id, opo) in doc.state().objects.iter().filter_map(|o| match &o.shape {
         Shape::Opo(opo) if ids.contains(&o.id) && opo.host.is_none() => Some((o.id, opo)),
@@ -129,6 +127,14 @@ pub(crate) fn opo_stretched(
         made.push((id, Shape::Opo(stretched)));
     }
     made
+}
+
+/// The stretch by `along`, about `origin`, as one placement: what a wall's points and its shape
+/// take under it.
+pub(crate) fn stretch_placement(origin: Point, along: &[(Point, f64)]) -> Placement {
+    along.iter().fold(PLACED_AS_IS, |m, (axis, factor)| {
+        followed_by(&m, &stretched_by(origin, *axis, *factor))
+    })
 }
 
 /// The length of a path through its points, in three dimensions.

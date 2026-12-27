@@ -10,6 +10,14 @@ pub(super) fn shown_shapes(made: &Made, doc: &Document) -> Vec<Shape> {
     let mut shown = Vec::new();
     for shape in made.shapes() {
         match shape {
+            // A wall not built yet has no lines of its own in its definition, so its path shows.
+            Shape::Opo(opo) if shape.as_instance().is_none() => {
+                if let Some(path) = opo.inputs.get(curva_document::opo::PATH)
+                    && let Ok(line) = curva_kernel::Curve::polyline(path.clone(), false)
+                {
+                    shown.push(Shape::Curve(line));
+                }
+            }
             Shape::Instance(_) | Shape::Opo(_) => shown.extend(
                 (shape.as_instance().iter())
                     .flat_map(|instance| doc.instance_shapes(instance))
