@@ -60,7 +60,7 @@ impl Recipe for ExtrudeCrv {
         if let Some(base) = base {
             steps.push(
                 StepDef::along("prompt.extrudecrv.distance", base, up(cx))
-                    .remembered("Distance", 10.0),
+                    .remembered_length("Distance", 10.0),
             );
         }
         steps

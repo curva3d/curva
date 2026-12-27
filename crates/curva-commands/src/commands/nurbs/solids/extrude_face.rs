@@ -16,7 +16,9 @@ impl Recipe for ExtrudeFace {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::faces("prompt.extrudeface.face").one()];
         if !cx.values.is_empty() {
-            steps.push(StepDef::number("prompt.extrudecrv.distance").remembered("Distance", 1.0));
+            steps.push(
+                StepDef::number("prompt.extrudecrv.distance").remembered_length("Distance", 1.0),
+            );
         }
         steps
     }

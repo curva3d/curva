@@ -44,7 +44,7 @@ impl Recipe for ExtrudeSrf {
         if let Some(base) = base {
             steps.push(
                 StepDef::along("prompt.extrudecrv.distance", base, Self::up(cx))
-                    .remembered("Distance", 10.0),
+                    .remembered_length("Distance", 10.0),
             );
         }
         steps

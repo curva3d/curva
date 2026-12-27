@@ -79,7 +79,7 @@ impl Recipe for Pipe {
         if cx.values.is_empty() {
             return steps;
         }
-        steps.push(StepDef::number("prompt.pipe.radius").remembered("Radius", 1.0));
+        steps.push(StepDef::number("prompt.pipe.radius").remembered_length("Radius", 1.0));
         if cx.toggle(THICK) && cx.values.len() >= 2 {
             steps.push(
                 StepDef::number("prompt.pipe.inner")

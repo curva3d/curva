@@ -26,7 +26,7 @@ impl<const CHAMFER: bool> Recipe for BlendEdges<CHAMFER> {
         };
         let mut steps = vec![StepDef::edges(edges)];
         if !cx.values.is_empty() {
-            steps.push(StepDef::number(size).remembered("Size", 1.0));
+            steps.push(StepDef::number(size).remembered_length("Size", 1.0));
         }
         steps
     }
