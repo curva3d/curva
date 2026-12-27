@@ -5,6 +5,7 @@ pub(crate) mod align_text;
 pub(crate) mod arc_length;
 pub(crate) mod dim_join;
 pub(crate) mod dim_split;
+pub(crate) mod dim_walls;
 pub(crate) mod dimension;
 pub(crate) mod dot;
 pub(crate) mod find_text;
@@ -38,6 +39,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("DimArea", [], true, true, measure::DimArea),
     listed!("DimVolume", [], true, true, measure::DimVolume),
     recipe!("DimArcLength", [], true, arc_length::DimArcLength),
+    recipe!("DimWalls", [], true, dim_walls::DimWalls),
     listed!("Leader", [], true, true, leader::Leader),
     listed!("Dot", [], true, true, dot::Dot),
     listed!("TextHome", [], true, false, text_home::TextHome),

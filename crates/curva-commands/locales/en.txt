@@ -2228,3 +2228,7 @@ error.dim_chain.pick_two = Pick exactly two dimensions
 error.dim_chain.pick_one = Pick exactly one dimension
 done.dim_join = Joined the two dimensions into one.
 done.dim_split = Split the dimension into two.
+prompt.dimwalls.walls = Pick walls, or press Enter for every wall on the current level
+prompt.dimwalls.side = Side: North, East, South, West or All
+error.dimwalls.walls = No walls to dimension on that side.
+done.dimwalls = Made {0} dimensions.
