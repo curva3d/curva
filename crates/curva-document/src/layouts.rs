@@ -709,6 +709,7 @@ pub enum NameProblem {
     Used,
 }
 
+mod arrange;
 #[cfg(test)]
 mod sheet_links;
 mod tests;
