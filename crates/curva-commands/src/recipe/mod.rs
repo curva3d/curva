@@ -160,6 +160,13 @@ pub enum Edit {
     Purge(curva_document::PurgeWhat),
     /// Sets a wall's path, as WallSetPath does; the wall rebuilds from it.
     WallPath(u64, Vec<curva_kernel::Point>),
+    /// Writes onto objects just made the id of another object just made: each entry is the
+    /// object's place in `add`, the key, and the place of the object whose id is written. A
+    /// space's link to the outline it makes with it.
+    UserTextLink(Vec<(usize, String, usize)>),
+    /// Writes user text onto objects just made: each entry is the object's place in `add`, and
+    /// the pairs of key and value to write. A space's name, area and links to its room.
+    UserText(Vec<(usize, Vec<(String, String)>)>),
     /// Puts the objects just made on the layer at this path, made if there is none (for
     /// VisualARQ's Sections layer).
     LayerNew(String),

@@ -549,6 +549,20 @@ impl<R: Recipe> RecipeCommand<R> {
                         o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
                     });
                 }
+                Edit::UserText(texts) => {
+                    for (index, pairs) in texts {
+                        if let Some(&id) = added.get(index) {
+                            doc.add_user_text(id, &pairs);
+                        }
+                    }
+                }
+                Edit::UserTextLink(links) => {
+                    for (index, key, target) in links {
+                        if let (Some(&id), Some(&to)) = (added.get(index), added.get(target)) {
+                            doc.add_user_text(id, &[(key, to.to_string())]);
+                        }
+                    }
+                }
                 Edit::LayerNew(path) => {
                     let layer = doc.layer_at_path(&path);
                     doc.move_to_layer(&added, layer);

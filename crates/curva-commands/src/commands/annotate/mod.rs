@@ -13,6 +13,7 @@ pub(crate) mod measure;
 pub(crate) mod opening_elevation;
 pub(crate) mod ordinate;
 pub(crate) mod radial;
+pub(crate) mod space;
 pub(crate) mod styles;
 pub(crate) mod text;
 
@@ -20,6 +21,7 @@ pub(crate) mod text;
 /// place in it.
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Text", [], true, true, text::Text),
+    recipe!("Space", [], true, space::Space),
     listed!("Dim", [], true, true, dimension::Dim),
     listed!("DimAligned", [], true, true, dimension::DimAligned),
     listed!("DimRotated", [], true, true, dimension::DimRotated),
