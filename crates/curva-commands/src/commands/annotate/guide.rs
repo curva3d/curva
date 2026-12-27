@@ -1,6 +1,8 @@
 //! `Guide`, a labelled reference line (spec `visualarq-documentation.md` §2). Two clicks make a
 //! line on the layer Guides, and its label is kept with it as user text under
 //! `.curva.va.guide.label`. Labels count on from the last guide in the model: 1, 2, 3, or A, B, C.
+//! Each guide also keeps its bottom and top elevation (`.curva.va.guide.bottom` and `.top`), which
+//! start 1 m below the lowest level and 4 m above the highest.
 //! Several guides can be drawn in one run; Enter ends it. `Grid` makes evenly spaced rows and
 //! columns between two corners, numbered on one label and lettered on another (LabelU for the
 //! columns, LabelV for the rows). `FromCurves` makes a guide from each picked flat curve, keeping its
@@ -24,6 +26,12 @@ const SKIP_IO: &str = "SkipIO";
 const GUIDES: &str = "Guides";
 /// The user-text key a guide keeps its label under.
 pub(crate) const LABEL_KEY: &str = ".curva.va.guide.label";
+/// A guide's bottom and top elevation, in document units, as text (the arrows change them).
+pub(crate) const BOTTOM_KEY: &str = ".curva.va.guide.bottom";
+pub(crate) const TOP_KEY: &str = ".curva.va.guide.top";
+/// How far below the lowest level and above the highest a new guide starts, in millimetres.
+const BELOW_LOWEST: f64 = 1000.0;
+const ABOVE_HIGHEST: f64 = 4000.0;
 /// The most rows or columns a grid makes.
 const GRID_MAX: u64 = 100;
 /// How far a curve may lie off one plane and still be a flat guide, in millimetres.
@@ -113,6 +121,19 @@ fn guides_layer(doc: &mut Document) -> u64 {
     }
 }
 
+/// The bottom and top elevation a new guide starts with, in document units: 1 m below the lowest
+/// level and 4 m above the highest, as the help gives. Without levels, from 0 m to 4 m.
+fn elevations(doc: &Document) -> (f64, f64) {
+    let per_unit = doc.state().unit.millimetres();
+    let levels = doc.state().levels.list();
+    let lowest = levels.iter().map(|l| l.elevation).reduce(f64::min).unwrap_or(0.0);
+    let highest = levels.iter().map(|l| l.elevation).reduce(f64::max).unwrap_or(0.0);
+    (
+        lowest - BELOW_LOWEST / per_unit,
+        highest + ABOVE_HIGHEST / per_unit,
+    )
+}
+
 /// The curve an object is, if it is one.
 fn curve_of(doc: &Document, id: u64) -> Option<Curve> {
     doc.state()
@@ -160,6 +181,9 @@ impl Guide {
         let layer = guides_layer(doc);
         let id = doc.add_shape_on(Shape::Curve(curve), Some(layer));
         doc.set_user_text(&[id], LABEL_KEY, label);
+        let (bottom, top) = elevations(doc);
+        doc.set_user_text(&[id], BOTTOM_KEY, &bottom.to_string());
+        doc.set_user_text(&[id], TOP_KEY, &top.to_string());
         self.added += 1;
     }
 
@@ -462,6 +486,21 @@ mod tests {
         );
         let layer = doc.state().layer_named("Guides").expect("the Guides layer");
         assert_eq!(object.layer, layer);
+    }
+
+    #[test]
+    fn a_new_guide_starts_from_1_m_below_to_4_m_above_the_levels() {
+        let mut doc = Document::default();
+        doc.add_level("Ground floor", 0.0).expect("a level");
+        doc.add_level("First floor", 3000.0).expect("a level");
+        run(&mut doc, &["Guide", "0,0", "10,0", ""]);
+        let object = doc.state().objects.last().expect("a guide");
+        let per_unit = doc.state().unit.millimetres();
+        let top: f64 = object.user_text[TOP_KEY].parse().unwrap();
+        let bottom: f64 = object.user_text[BOTTOM_KEY].parse().unwrap();
+        // Levels are in document units; the offsets are 4 m and 1 m in those units.
+        assert!((top - (3000.0 + 4000.0 / per_unit)).abs() < 1e-6, "top {top}");
+        assert!((bottom - (0.0 - 1000.0 / per_unit)).abs() < 1e-6, "bottom {bottom}");
     }
 
     #[test]
