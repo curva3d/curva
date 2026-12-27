@@ -9,6 +9,10 @@ use std::collections::BTreeSet;
 /// [`Curve::control_points`].
 pub type Grip = (u64, usize);
 
+/// The first place of a detail frame's side grips: four of them, after its four corners, the
+/// `k`th at the middle of the side from corner `k` to corner `k + 1`. Picking one moves that side.
+pub const FRAME_SIDE: usize = 4;
+
 /// The points an object shows with PointsOn: a curve's control points, a mesh's points, a SubD's
 /// cage points (#563); none for other objects.
 fn points_of(shape: &crate::Shape) -> Vec<Point> {
@@ -60,11 +64,35 @@ impl Document {
             .iter()
             .filter(|o| !o.hidden && self.showing_points.contains(&o.id))
             .flat_map(|o| {
-                points_of(&o.shape)
+                let mut shown: Vec<(Grip, Point)> = points_of(&o.shape)
                     .into_iter()
                     .enumerate()
-                    .map(move |(index, at)| ((o.id, index), at))
+                    .map(|(index, at)| ((o.id, index), at))
+                    .collect();
+                if self.detail_of(o.id).is_some() && shown.len() == FRAME_SIDE {
+                    for side in 0..FRAME_SIDE {
+                        let (a, b) = (shown[side].1, shown[(side + 1) % FRAME_SIDE].1);
+                        let middle = std::array::from_fn(|k| (a[k] + b[k]) / 2.0);
+                        shown.push(((o.id, FRAME_SIDE + side), middle));
+                    }
+                }
+                shown
             })
+            .collect()
+    }
+
+    /// Whether a grip is the middle of a detail frame's side, not one of its corners.
+    #[must_use]
+    pub fn is_side_grip(&self, grip: Grip) -> bool {
+        grip.1 >= FRAME_SIDE && grip.1 < 2 * FRAME_SIDE && self.detail_of(grip.0).is_some()
+    }
+
+    /// The grips without the sides of detail frames, which reshape, smooth and remove no point.
+    fn corner_grips(&self, grips: &[Grip]) -> Vec<Grip> {
+        grips
+            .iter()
+            .copied()
+            .filter(|grip| !self.is_side_grip(*grip))
             .collect()
     }
 
@@ -89,7 +117,9 @@ impl Document {
             .collect();
     }
 
-    /// The curves as they would be with each picked control point passed through `change`.
+    /// The curves as they would be with each picked control point passed through `change`. A
+    /// detail frame's picked side moves its two corners across the side, so the frame stays a
+    /// rectangle.
     pub fn grips_changed(
         &self,
         grips: &[Grip],
@@ -113,6 +143,26 @@ impl Document {
                         }
                     }
                 }
+                if frame && before.len() == FRAME_SIDE {
+                    for side in 0..FRAME_SIDE {
+                        if grips.contains(&(id, FRAME_SIDE + side)) {
+                            let a = side;
+                            let b = (side + 1) % FRAME_SIDE;
+                            let middle: Point =
+                                std::array::from_fn(|k| (before[a][k] + before[b][k]) / 2.0);
+                            let moved = change(middle);
+                            // Across the side only: x for a vertical side, y for a horizontal one.
+                            let axis = if (before[a][0] - before[b][0]).abs() < 1e-9 {
+                                0
+                            } else {
+                                1
+                            };
+                            let shift = moved[axis] - middle[axis];
+                            points[a][axis] = before[a][axis] + shift;
+                            points[b][axis] = before[b][axis] + shift;
+                        }
+                    }
+                }
                 Ok((id, curve.with_control_points(points)?))
             })
             .collect()
@@ -130,7 +180,7 @@ impl Document {
             .into_iter()
             .map(|(id, curve)| (id, crate::Shape::Curve(curve)))
             .collect();
-        for (id, indices) in Self::by_owner(grips) {
+        for (id, indices) in Self::by_owner(&self.corner_grips(grips)) {
             let Some(object) = self.state.object(id) else {
                 continue;
             };
@@ -191,7 +241,7 @@ impl Document {
         factor: f64,
         axes: [bool; 3],
     ) -> Result<Vec<(u64, Curve)>, KernelError> {
-        Self::by_owner(grips)
+        Self::by_owner(&self.corner_grips(grips))
             .into_iter()
             .filter_map(|(id, indices)| self.curve(id).map(|curve| (id, curve, indices)))
             .map(|(id, curve, indices)| Ok((id, curve.smoothed_along(&indices, factor, axes)?)))
@@ -200,7 +250,7 @@ impl Document {
 
     /// The curves as they would be without the picked control points.
     pub fn grips_removed(&self, grips: &[Grip]) -> Result<Vec<(u64, Curve)>, KernelError> {
-        Self::by_owner(grips)
+        Self::by_owner(&self.corner_grips(grips))
             .into_iter()
             .filter_map(|(id, indices)| self.curve(id).map(|curve| (id, curve, indices)))
             .map(|(id, mut curve, mut indices)| {
