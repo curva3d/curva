@@ -5,6 +5,10 @@
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
+use std::time::{Duration, Instant};
+
+/// How long a job runs before the interface shows it, so a quick command never flickers.
+pub const SHOWN_AFTER: Duration = Duration::from_millis(500);
 
 /// One long job. Cloning it gives another handle to the same job; it ends when the last handle
 /// is dropped.
@@ -15,6 +19,8 @@ pub struct Job {
 
 #[derive(Debug)]
 struct JobState {
+    /// When it started, for [`shown`].
+    started: Instant,
     /// The job's name as the interface says it: its translation key and arguments.
     name: (&'static str, Vec<String>),
     /// The step it is on, the same way; `None` before the first.
@@ -61,6 +67,7 @@ impl Job {
     #[must_use]
     pub fn start(key: &'static str, args: Vec<String>) -> Self {
         let state = Arc::new(JobState {
+            started: Instant::now(),
             name: (key, args),
             step: Mutex::new(None),
             done: AtomicUsize::new(0),
@@ -145,6 +152,22 @@ pub fn running() -> Vec<JobView> {
     )
 }
 
+/// The running jobs the interface shows: those that have run for [`SHOWN_AFTER`], oldest first.
+#[must_use]
+pub fn shown() -> Vec<JobView> {
+    RUNNING.lock().map_or_else(
+        |_| Vec::new(),
+        |running| {
+            running
+                .iter()
+                .filter_map(Weak::upgrade)
+                .filter(|state| state.started.elapsed() >= SHOWN_AFTER)
+                .map(|state| view_of(&state))
+                .collect()
+        },
+    )
+}
+
 /// Asks every running job to stop, as Escape does.
 pub fn stop_all() {
     if let Ok(running) = RUNNING.lock() {
@@ -189,5 +212,19 @@ mod tests {
         assert!(!job.stopping());
         job.stop();
         assert!(job.stopping());
+    }
+
+    #[test]
+    fn a_job_is_shown_only_after_half_a_second() {
+        let job = Job::start("job.test_shown", Vec::new());
+        let shown = |jobs: Vec<JobView>| jobs.into_iter().any(|j| j.name.0 == "job.test_shown");
+        assert!(!shown(shown_jobs()), "not shown at once");
+        std::thread::sleep(SHOWN_AFTER + Duration::from_millis(50));
+        assert!(shown(shown_jobs()), "shown once it has run for a while");
+        drop(job);
+    }
+
+    fn shown_jobs() -> Vec<JobView> {
+        super::shown()
     }
 }

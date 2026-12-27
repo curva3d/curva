@@ -53,7 +53,8 @@ pub(crate) const PANELS: &[Panel] = &[
         name: "ui.piece.operations",
         icon: icons::command_tabs,
         start: Start::Placed,
-        scroll: Some(Scroll::Down),
+        // It is as tall as its buttons; what does not fit is behind the dots.
+        scroll: None,
         draw: |app, ui| app.command_tabs(ui),
     },
     Panel {
