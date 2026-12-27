@@ -41,6 +41,7 @@ const STATES: &[&str] = &[
     "19-detail-selected",
     "18-mesh-preview",
     "27-door-slide",
+    "28-rotate-grip",
 ];
 
 /// Where the pictures go and how far along they are.
@@ -236,6 +237,7 @@ impl Curva {
             "25-layers" => self.picture_layers(),
             "24-properties-command" => self.processor.submit(&mut self.doc, "Fillet"),
             "27-door-slide" => self.picture_door_slide(),
+            "28-rotate-grip" => self.picture_rotate_grip(),
             _ => {}
         }
     }
@@ -292,6 +294,16 @@ impl Curva {
             ids.extend(objects.iter().take(12).map(|o| o.id));
         }
         self.doc.select(&ids);
+    }
+
+    /// A column of its own, selected, with the gumball on, so the rotate handle shows beside it.
+    fn picture_rotate_grip(&mut self) {
+        self.layout = layout::Layout::default();
+        let column = curva_document::opo::OpoObject::new("structure-column");
+        let id = self.doc.add_opo(column);
+        self.doc.refresh_history();
+        self.doc.select(&[id]);
+        self.processor.submit(&mut self.doc, "ZoomSelected");
     }
 
     /// A door of its own in a wall, selected, so its slide grip shows.
