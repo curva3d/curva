@@ -593,7 +593,7 @@ fn row(number: &str, name: &str) -> (String, String) {
 }
 
 #[test]
-fn a_reorder_renumbers_the_sheets_and_the_cover_index_follows() {
+fn a_reorder_keeps_the_numbers_and_the_cover_index_follows() {
     let (mut doc, ids) = six_sheets();
     let (cover, plan_1, plan_2, plan_3, section, elevation) =
         (ids[0], ids[1], ids[2], ids[3], ids[4], ids[5]);
@@ -601,7 +601,7 @@ fn a_reorder_renumbers_the_sheets_and_the_cover_index_follows() {
         index_rows(&doc, cover)[..2],
         [row("A-101", "Cover"), row("A-102", "Plan 1")]
     );
-    // The elevation moves up past the section: the numbers stay with the places.
+    // The elevation moves up past the section: the numbers stay with the sheets they were issued to.
     assert!(doc.step_layout(elevation, false));
     assert_eq!(
         order(&doc),
@@ -609,11 +609,13 @@ fn a_reorder_renumbers_the_sheets_and_the_cover_index_follows() {
     );
     assert_eq!(
         numbers_in_order(&doc),
-        vec!["A-101", "A-102", "A-103", "A-104", "A-105", "A-106"]
+        vec!["A-101", "A-102", "A-103", "A-104", "A-106", "A-105"],
+        "a move does not renumber"
     );
-    assert_eq!(index_rows(&doc, cover)[4], row("A-105", "Elevation"));
-    assert_eq!(index_rows(&doc, cover)[5], row("A-106", "Section"));
-    // The section moves to second place: every sheet from it on takes the next number.
+    assert!(!doc.numbers_follow_order());
+    assert_eq!(index_rows(&doc, cover)[4], row("A-106", "Elevation"));
+    assert_eq!(index_rows(&doc, cover)[5], row("A-105", "Section"));
+    // The section moves to second place: its number stays, and the index shows the new order.
     doc.move_layout(section, 1);
     assert_eq!(
         order(&doc),
@@ -623,12 +625,37 @@ fn a_reorder_renumbers_the_sheets_and_the_cover_index_follows() {
         index_rows(&doc, cover),
         vec![
             row("A-101", "Cover"),
-            row("A-102", "Section"),
-            row("A-103", "Plan 1"),
-            row("A-104", "Plan 2"),
-            row("A-105", "Plan 3"),
+            row("A-105", "Section"),
+            row("A-102", "Plan 1"),
+            row("A-103", "Plan 2"),
+            row("A-104", "Plan 3"),
             row("A-106", "Elevation"),
         ]
+    );
+}
+
+#[test]
+fn renumbering_after_a_move_gives_the_numbers_in_the_new_order() {
+    let (mut doc, ids) = six_sheets();
+    let (cover, plan_1, plan_2, plan_3, section, elevation) =
+        (ids[0], ids[1], ids[2], ids[3], ids[4], ids[5]);
+    doc.move_layout(section, 1);
+    assert!(!doc.numbers_follow_order());
+    // The renumber action: the same numbering NumberSheets runs, in the panel's order.
+    assert_eq!(doc.number_in_panel_order("A-", 101), 6);
+    assert!(doc.numbers_follow_order());
+    assert_eq!(
+        order(&doc),
+        vec![cover, section, plan_1, plan_2, plan_3, elevation]
+    );
+    assert_eq!(
+        numbers_in_order(&doc),
+        vec!["A-101", "A-102", "A-103", "A-104", "A-105", "A-106"]
+    );
+    assert_eq!(
+        index_rows(&doc, cover)[1],
+        row("A-102", "Section"),
+        "the index follows the renumbered sheets"
     );
 }
 

@@ -67,6 +67,8 @@ enum Asked {
     Renamed,
     /// A layout moved one place up (false) or down (true) among its folder's sheets.
     Move(u64, bool),
+    /// The sheets numbered again in the panel's order, as the NumberSheets command does.
+    Renumber,
     /// Into a folder or none, before another layout or last.
     Place(u64, Option<String>, Option<u64>),
     Resize(u64, [f64; 2], PaperUnit),
@@ -427,6 +429,9 @@ impl Curva {
                     asked = Some(Asked::Move(id, down));
                 }
             }
+            if !self.doc.numbers_follow_order() && ui.button(say("ui.layouts.renumber")).clicked() {
+                asked = Some(Asked::Renumber);
+            }
             ui.separator();
             ui.menu_button(say("ui.layouts.paper"), |ui| {
                 asked = paper_choices(ui, layout).or(asked.take());
@@ -502,9 +507,17 @@ impl Curva {
                 self.print_panel.choose(layouts_of(&self.doc, &row));
                 self.open_piece(crate::layout::Piece::Print);
             }
-            Asked::Move(id, down) => self.undoable(|doc| {
-                doc.step_layout(id, down);
-            }),
+            Asked::Move(id, down) => {
+                let mut moved = false;
+                self.undoable(|doc| moved = doc.step_layout(id, down));
+                if moved && !self.doc.numbers_follow_order() {
+                    self.say_note("done.moved_renumber", Vec::new());
+                }
+            }
+            Asked::Renumber => {
+                self.stop_command();
+                self.processor.submit(&mut self.doc, "NumberSheets");
+            }
             Asked::Rename(row) => self.rename_row(row),
             Asked::Renamed => self.renamed_row(),
             Asked::Place(id, folder, before) => {

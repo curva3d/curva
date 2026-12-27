@@ -343,9 +343,7 @@ impl Document {
         let Some(to) = self.layout_neighbour(id, down) else {
             return false;
         };
-        let series = self.number_series();
         self.state.layouts.swap(from, to);
-        self.renumber_after_reorder(series);
         true
     }
 
@@ -400,12 +398,16 @@ impl Document {
         in_series.then(|| (prefix.to_owned(), start))
     }
 
-    /// After a sheet moved, renumbers the sheets in their new order when they were numbered as a
-    /// series before the move (`series` from `number_series`). Other numbers are left as they are.
-    fn renumber_after_reorder(&mut self, series: Option<(String, u64)>) {
-        if let Some((prefix, first)) = series {
-            self.number_in_panel_order(&prefix, first);
-        }
+    /// Whether the sheets' numbers follow the panel's order: one series from the first sheet on,
+    /// or no sheet numbered at all. False after a move that left the numbers out of order, which
+    /// the user sets right with the renumber action.
+    #[must_use]
+    pub fn numbers_follow_order(&self) -> bool {
+        self.state
+            .layouts
+            .iter()
+            .all(|layout| layout.number().is_none())
+            || self.number_series().is_some()
     }
 
     /// Adds a layout of `paper`, landscape or portrait, at the end; returns its id.
@@ -521,11 +523,9 @@ impl Document {
     /// Moves a layout to `to` in the order.
     pub fn move_layout(&mut self, id: u64, to: usize) {
         if let Some(from) = self.state.layouts.iter().position(|l| l.id == id) {
-            let series = self.number_series();
             let layout = self.state.layouts.remove(from);
             let to = to.min(self.state.layouts.len());
             self.state.layouts.insert(to, layout);
-            self.renumber_after_reorder(series);
         }
     }
 
