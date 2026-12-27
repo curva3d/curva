@@ -4,7 +4,7 @@
 
 use crate::*;
 use curva_architecture::doors::is_opening;
-use curva_architecture::library_inputs::{self, Group, Input};
+use curva_architecture::library_inputs::{self, Group};
 use curva_architecture::library_versions::{self, VERSION_KEY};
 use curva_architecture::settings::{Parameter, current_parameters, parameters};
 use curva_architecture::slabs::SLAB_TYPE;
@@ -236,6 +236,39 @@ impl Chosen {
     }
 }
 
+/// The library inputs doors or windows share, in their groups, each with the object's other
+/// settings of the same group after them, so no group shows twice. None for a type with no
+/// library inputs.
+fn library_groups<'a>(
+    chosen: &Chosen,
+    settings: &'a [(Parameter, Defaults)],
+) -> Vec<(Group, Vec<&'a (Parameter, Defaults)>)> {
+    let names: Vec<&str> = settings.iter().map(|(p, _)| p.name.as_str()).collect();
+    let inputs = library_inputs::shown(&chosen.objects[0].opo_type, &names);
+    let is_input = |name: &str| inputs.iter().any(|input| input.name == name);
+    let groups = [
+        Group::Shape,
+        Group::Frame,
+        Group::Glass,
+        Group::Drawing,
+        Group::More,
+    ];
+    let with_rows = groups.into_iter().map(|group| {
+        let of_library = inputs.iter().filter(|input| input.group == group);
+        let mut rows: Vec<&(Parameter, Defaults)> = of_library
+            .filter_map(|input| settings.iter().find(|(p, _)| p.name == input.name))
+            .collect();
+        if !rows.is_empty() {
+            let title = group_title(group);
+            let others = settings.iter();
+            rows.extend(others.filter(|(p, _)| p.group == title && !is_input(&p.name)));
+            rows.retain(|(p, _)| !chosen.any(|o| beyond_the_panels(o, p)));
+        }
+        (group, rows)
+    });
+    with_rows.filter(|(_, rows)| !rows.is_empty()).collect()
+}
+
 impl Curva {
     /// The settings the objects `ids` share, in OPO's groups, `part` of them, with the hinge and
     /// swing of doors after the ones that shape them; nothing unless all of them are OPO's.
@@ -248,10 +281,17 @@ impl Curva {
             self.wall_level(ui, &chosen);
         }
         let settings = chosen.parameters();
-        let library = self.library_rows(ui, &chosen, &settings, shapes);
+        let library = library_groups(&chosen, &settings);
+        let grouped = |name: &str| {
+            let mut rows = library.iter().flat_map(|(_, rows)| rows);
+            rows.any(|(p, _)| p.name == name)
+        };
+        if shapes {
+            self.library_groups(ui, &chosen, &library, false);
+        }
         let mut group = String::new();
-        for (parameter, defaults) in settings {
-            if library.contains(&parameter.name.as_str()) || describes(&parameter.group) == shapes {
+        for (parameter, defaults) in &settings {
+            if grouped(&parameter.name) || describes(&parameter.group) == shapes {
                 continue;
             }
             let levels = &self.doc.state().levels;
@@ -262,10 +302,13 @@ impl Curva {
                 group.clone_from(&parameter.group);
                 ui_kit::field_group(ui, &group);
             }
-            if chosen.any(|o| beyond_the_panels(o, &parameter)) {
+            if chosen.any(|o| beyond_the_panels(o, parameter)) {
                 continue;
             }
-            self.opo_setting(ui, &chosen, &parameter, &defaults);
+            self.opo_setting(ui, &chosen, parameter, defaults);
+        }
+        if shapes {
+            self.library_groups(ui, &chosen, &library, true);
         }
         if shapes && chosen.all(|o| is_opening(&o.opo_type) && o.host.is_some()) {
             let of = if chosen.all(|o| o.opo_type == WINDOW_TYPE) {
@@ -283,39 +326,25 @@ impl Curva {
         }
     }
 
-    /// The library inputs doors or windows share, in their groups: Shape is open, the others are
-    /// folded behind More with how many rows they hold. Drawn only when `drawn`. Returns their
-    /// names, so the settings list leaves them out; none for a type with no library inputs.
-    fn library_rows(
+    /// The library groups of doors or windows, `folded` ones or the open one. A folded one shows
+    /// only its name and how many rows it holds until it is clicked.
+    fn library_groups(
         &mut self,
         ui: &mut egui::Ui,
         chosen: &Chosen,
-        settings: &[(Parameter, Defaults)],
-        drawn: bool,
-    ) -> Vec<&'static str> {
-        let names: Vec<&str> = settings.iter().map(|(p, _)| p.name.as_str()).collect();
-        let rows = library_inputs::shown(&chosen.objects[0].opo_type, &names);
-        let groups = [
-            Group::Shape,
-            Group::Frame,
-            Group::Glass,
-            Group::Drawing,
-            Group::More,
-        ];
-        for group in groups.into_iter().filter(|_| drawn) {
-            let members: Vec<&Input> = rows.iter().filter(|row| row.group == group).collect();
-            if members.is_empty() {
-                continue;
-            }
-            let title = group_title(group);
-            if group.folded() {
+        groups: &[(Group, Vec<&(Parameter, Defaults)>)],
+        folded: bool,
+    ) {
+        for (group, rows) in groups.iter().filter(|(g, _)| g.folded() == folded) {
+            let title = group_title(*group);
+            if folded {
                 // Kept for the type, so it stays open from one door to the next.
                 let key = egui::Id::unique(("library-group", &chosen.objects[0].opo_type, title));
                 let open = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
                 let words = self.text.render(&if open {
                     Message::new("ui.style.less")
                 } else {
-                    Message::with("ui.style.more", vec![members.len().to_string()])
+                    Message::with("ui.style.more", vec![rows.len().to_string()])
                 });
                 if ui_kit::field_group_with_more(ui, title, &words) {
                     ui.data_mut(|d| d.insert_temp(key, !open));
@@ -326,15 +355,10 @@ impl Curva {
             } else {
                 ui_kit::field_group(ui, title);
             }
-            for row in members {
-                if let Some((parameter, defaults)) =
-                    settings.iter().find(|(p, _)| p.name == row.name)
-                {
-                    self.opo_setting(ui, chosen, parameter, defaults);
-                }
+            for (parameter, defaults) in rows {
+                self.opo_setting(ui, chosen, parameter, defaults);
             }
         }
-        rows.into_iter().map(|row| row.name).collect()
     }
 
     /// The level walls or slabs are on, and whether walls reach the one above; nothing in a model
@@ -608,7 +632,7 @@ fn text_of(value: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{plain, set_by_level};
+    use super::{Chosen, Group, Parameter, library_groups, plain, set_by_level};
     use curva_document::Document;
     use curva_document::levels::OnLevel;
     use curva_document::opo::OpoObject;
@@ -638,6 +662,31 @@ mod tests {
             reaches_above: false,
         });
         assert!(!set_by_level(levels, &wall, "unconnected_height"));
+    }
+
+    #[test]
+    fn a_door_shows_each_library_group_once_with_every_setting_of_it() {
+        let door = OpoObject::new(curva_architecture::doors::DOOR_TYPE);
+        let chosen = Chosen {
+            ids: vec![1],
+            objects: vec![door],
+        };
+        let settings = chosen.parameters();
+        let groups = library_groups(&chosen, &settings);
+        let (_, frame) = groups.iter().find(|(g, _)| *g == Group::Frame).unwrap();
+        assert!(frame.iter().any(|(p, _)| p.name == "frame_type"));
+        let left_out = |p: &Parameter| !frame.iter().any(|(q, _)| q.name == p.name);
+        assert!(
+            !settings
+                .iter()
+                .any(|(p, _)| p.group == "Frame" && left_out(p))
+        );
+        // A wall has no library inputs, so its settings stay in one list.
+        let wall = Chosen {
+            ids: vec![2],
+            objects: vec![OpoObject::new("IfcWall")],
+        };
+        assert!(library_groups(&wall, &wall.parameters()).is_empty());
     }
 
     #[test]
