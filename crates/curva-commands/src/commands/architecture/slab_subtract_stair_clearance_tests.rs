@@ -16,6 +16,7 @@ fn the_slab_gets_a_hole_where_the_stair_needs_head_room() {
             "6000,2000,3000",
             "-500,2000,3000",
             "",
+            "",
         ],
     );
     let slab = doc.state().objects.last().expect("the slab").id;
