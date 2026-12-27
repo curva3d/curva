@@ -213,7 +213,12 @@ mod label_tests {
     fn facts(number: Option<usize>) -> LabelFacts<'static> {
         LabelFacts {
             name: "Kitchen",
-            outline: &[[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0], [0.0, 3000.0, 0.0]],
+            outline: &[
+                [0.0, 0.0, 0.0],
+                [4000.0, 0.0, 0.0],
+                [4000.0, 3000.0, 0.0],
+                [0.0, 3000.0, 0.0],
+            ],
             extra: 0.0,
             height: None,
             level: "",
@@ -224,14 +229,21 @@ mod label_tests {
 
     #[test]
     fn a_label_shows_the_walking_number_and_keeps_the_field_when_there_is_none() {
-        assert_eq!(label_words("%<number>% %<name>%", &facts(Some(3))), "3 Kitchen");
-        assert_eq!(label_words("%<number>% %<name>%", &facts(None)), "%<number>% Kitchen");
+        assert_eq!(
+            label_words("%<number>% %<name>%", &facts(Some(3))),
+            "3 Kitchen"
+        );
+        assert_eq!(
+            label_words("%<number>% %<name>%", &facts(None)),
+            "%<number>% Kitchen"
+        );
     }
 }
 
 /// The note of a space under its minimums, read from its user text: the minimum area is in the
 /// model's unit squared and the minimum height in the model's unit, and a space with a minimum
-/// set that it is under gets a note. The areas and heights compare in metres.
+/// set that it is under gets a note. The space's height is in millimetres, as its label keeps it.
+/// The areas and heights compare in metres.
 #[must_use]
 pub fn note_of(
     user_text: &std::collections::BTreeMap<String, String>,
@@ -244,7 +256,7 @@ pub fn note_of(
     let square = crate::spaces::square_metres(crate::spaces::area(points) + extra, per_unit);
     minimum_note(
         square,
-        height.map(|h| crate::spaces::metres(h, per_unit)),
+        height.map(|h| h / 1000.0),
         minimum(crate::spaces::MIN_AREA_KEY).map(|a| crate::spaces::square_metres(a, per_unit)),
         minimum(crate::spaces::MIN_HEIGHT_KEY).map(|h| crate::spaces::metres(h, per_unit)),
     )
@@ -295,7 +307,7 @@ mod minimum_tests {
         let mut text = BTreeMap::new();
         text.insert(MIN_AREA_KEY.to_owned(), "16".to_owned());
         text.insert(MIN_HEIGHT_KEY.to_owned(), "2.5".to_owned());
-        let note = note_of(&text, &room(1000.0), 0.0, Some(2.4), 1000.0).expect("a note");
+        let note = note_of(&text, &room(1000.0), 0.0, Some(2400.0), 1000.0).expect("a note");
         assert_eq!(
             note,
             "Under minimum area: 12.00 m² of 16.00 m²; Under minimum height: 2.40 m of 2.50 m"
@@ -306,7 +318,14 @@ mod minimum_tests {
     fn no_minimum_set_leaves_the_label_as_it_is() {
         let text = BTreeMap::new();
         assert_eq!(
-            content_with_note("Kitchen".to_owned(), &text, &room(1.0), 0.0, Some(2400.0), 1.0),
+            content_with_note(
+                "Kitchen".to_owned(),
+                &text,
+                &room(1.0),
+                0.0,
+                Some(2400.0),
+                1.0
+            ),
             "Kitchen"
         );
     }
@@ -338,7 +357,12 @@ mod inside_tests {
 
     #[test]
     fn a_point_inside_a_room_is_inside_it_and_one_outside_is_not() {
-        let room = [[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0], [0.0, 3000.0, 0.0]];
+        let room = [
+            [0.0, 0.0, 0.0],
+            [4000.0, 0.0, 0.0],
+            [4000.0, 3000.0, 0.0],
+            [0.0, 3000.0, 0.0],
+        ];
         assert!(inside_outline([2000.0, 1500.0, 0.0], &room));
         assert!(!inside_outline([5000.0, 1500.0, 0.0], &room));
     }
