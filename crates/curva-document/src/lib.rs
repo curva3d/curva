@@ -74,6 +74,7 @@ pub mod section_line;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
+mod sheet_paste;
 mod sheet_stamp;
 pub mod style;
 pub mod tie;
@@ -644,6 +645,7 @@ impl Document {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
+        self.keep_print_marks(&now);
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.redo.push(step);
@@ -660,6 +662,7 @@ impl Document {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
+        self.keep_print_marks(&now);
         let selection = std::mem::replace(&mut self.selection, selection);
         let step = self.step(now, selection);
         self.undo.push(step);

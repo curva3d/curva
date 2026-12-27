@@ -131,7 +131,7 @@ impl Document {
     }
 
     /// Makes the revision tables on sheet `to` list `to` rather than `from`, which a copy of `from` keeps listing.
-    fn point_revision_tables(&mut self, from: u64, to: u64) {
+    pub(crate) fn point_revision_tables(&mut self, from: u64, to: u64) {
         for object in &mut self.state.objects {
             if object.space != Some(to) {
                 continue;

@@ -46,6 +46,19 @@ impl Document {
         }
     }
 
+    /// Keeps each sheet's print mark from `now`, the state an undo or redo steps back from. Printing is not part of
+    /// undo: a print is not taken back, so the sheet keeps the stamp its last print recorded even when the change
+    /// before it is undone. The stamp then says whether what is on the sheet is what was printed.
+    pub(crate) fn keep_print_marks(&mut self, now: &crate::State) {
+        for sheet in &mut self.state.layouts {
+            sheet.printed_stamp = now
+                .layouts
+                .iter()
+                .find(|l| l.id == sheet.id)
+                .and_then(|l| l.printed_stamp);
+        }
+    }
+
     /// Whether the sheet has changed since it was last printed: it never was, or its stamp is not
     /// the one its last print recorded. `false` when there is no such sheet.
     #[must_use]
