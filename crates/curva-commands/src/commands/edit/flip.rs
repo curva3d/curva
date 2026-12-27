@@ -13,6 +13,15 @@ impl Command for Flip {
         let Some(chosen) = objects_or_selection(doc, answer) else {
             return ask_objects("prompt.flip.objects");
         };
+        // Walls and doors are flipped by the wall flip (pull request #1485), which is not on this
+        // branch yet: say so, and flip nothing here, rather than pass them over silently.
+        let architecture = chosen.iter().any(|id| {
+            doc.opo_object(*id)
+                .is_some_and(|opo| opo.opo_type.starts_with("IfcWall") || opo.host.is_some())
+        });
+        if architecture {
+            return Step::Failed(Message::new("error.flip_architecture"));
+        }
         let mut flipped = 0;
         for (id, curve) in curves_of(doc, &chosen) {
             doc.replace(id, curve.reversed());
