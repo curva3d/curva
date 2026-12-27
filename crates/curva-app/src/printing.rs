@@ -194,6 +194,16 @@ pub(crate) fn clear_old_print_files() {
     clear_old_print_files_in(&std::env::temp_dir());
 }
 
+/// Whether a file was last written more than a day ago.
+fn is_older_than_a_day(entry: &std::fs::DirEntry) -> bool {
+    entry
+        .metadata()
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|age| age > std::time::Duration::from_secs(24 * 60 * 60))
+}
+
 /// As [`clear_old_print_files`], in `folder`.
 fn clear_old_print_files_in(folder: &std::path::Path) {
     let Ok(entries) = std::fs::read_dir(folder) else {
@@ -203,6 +213,12 @@ fn clear_old_print_files_in(folder: &std::path::Path) {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if name.starts_with("curva-print-") && name.ends_with(".pdf") {
+            let _ = std::fs::remove_file(entry.path());
+        } else if name.starts_with("curva-print-")
+            && name.ends_with(".part")
+            && is_older_than_a_day(&entry)
+        {
+            // A print cut short by a crash or a forced close, left a day or more ago.
             let _ = std::fs::remove_file(entry.path());
         }
     }
@@ -478,6 +494,27 @@ mod write_tests {
         clear_old_print_files_in(&dir);
         assert!(!old.exists());
         assert!(keep.exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_print_cut_short_long_ago_is_cleared_and_a_fresh_one_is_kept() {
+        let dir = folder("partials");
+        let old = dir.join("curva-print-7.pdf.part");
+        let fresh = dir.join("curva-print-8.pdf.part");
+        std::fs::write(&old, "x").unwrap();
+        std::fs::write(&fresh, "y").unwrap();
+        let two_days_ago =
+            std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 24 * 60 * 60);
+        std::fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(two_days_ago)
+            .unwrap();
+        clear_old_print_files_in(&dir);
+        assert!(!old.exists(), "the old partial is cleared");
+        assert!(fresh.exists(), "a fresh partial may still be in use");
         std::fs::remove_dir_all(&dir).ok();
     }
 }
