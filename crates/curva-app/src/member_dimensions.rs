@@ -61,7 +61,6 @@ impl Curva {
                 .object_angle_drag
                 .as_ref()
                 .is_some_and(|d| d.pane == pane && d.object == object && d.index == index);
-        let object = object;
         if !dragging && self.doc.opo_object(object).is_some_and(is_member) {
             self.paint_member_dimension(ui, pane, object, value, centre);
         }
