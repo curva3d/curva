@@ -507,60 +507,70 @@ impl Curva {
             ui.label(format!("{label}: {text}"));
         }
         for (key, value) in rows {
-            let parameter = declared_here.iter().find(|p| p.name == key);
-            let label = parameter.map_or_else(|| key.clone(), |p| p.label.clone());
-            let kind = parameter.map(|p| p.kind.clone());
+            // Only the settings the objects declare are rows; an internal key is not one.
+            let Some(parameter) = declared_here.iter().find(|p| p.name == key) else {
+                continue;
+            };
+            let label = parameter.label.clone();
+            let kind = Some(parameter.kind.clone());
             let shown = match &value {
                 curva_document::multi_edit::Shared::Same(v) => v.clone(),
                 curva_document::multi_edit::Shared::Varies => serde_json::Value::Null,
             };
-            let varies = self.text.render(&Message::new("ui.width.varies"));
-            ui.horizontal(|ui| {
-                ui.label(&label);
-                match kind.as_deref() {
-                    Some(kind @ ("length" | "number" | "angle")) => {
-                        let measure = Measure::of(kind, self.doc.state().unit);
-                        let key_id = ui.make_persistent_id(("multi-number", &key));
-                        if let Some(number) = measure.edit(
-                            ui,
-                            key_id,
-                            shown.as_f64().unwrap_or(0.0),
-                            &(-1e9..=1e9),
-                            0.01,
-                        ) {
-                            self.doc
-                                .set_many_value(ids, &key, &serde_json::json!(number));
-                        }
+            self.multi_row(ui, ids, &key, &label, kind.as_deref(), &shown);
+        }
+    }
+
+    /// One shared row of several objects: a number edited with its unit, or text converted by
+    /// the setting's kind. Changes are made for the whole selection, as one undo step each.
+    fn multi_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        ids: &[u64],
+        key: &str,
+        label: &str,
+        kind: Option<&str>,
+        shown: &serde_json::Value,
+    ) {
+        let unit = self.doc.state().unit;
+        let varies = self.text.render(&Message::new("ui.width.varies"));
+        ui.horizontal(|ui| {
+            ui.label(label);
+            match kind {
+                Some(kind @ ("length" | "number" | "angle")) => {
+                    let measure = Measure::of(kind, unit);
+                    let key_id = ui.make_persistent_id(("multi-number", key));
+                    let kept = shown.as_f64().unwrap_or(0.0);
+                    if let Some(number) = measure.edit(ui, key_id, kept, &(-1e9..=1e9), 0.01) {
+                        self.doc
+                            .set_many_value(ids, key, &serde_json::json!(number));
                     }
-                    _ => {
-                        let mut text = match &shown {
-                            serde_json::Value::Null => String::new(),
-                            other => other
-                                .as_str()
-                                .map_or_else(|| other.to_string(), str::to_owned),
-                        };
-                        let before = text.clone();
-                        if kind.is_none() {
-                            ui.label(self.text.render(&Message::new("ui.multi.no_kind")));
-                        }
-                        let response = ui
-                            .add(egui::TextEdit::singleline(&mut text).hint_text(varies.as_str()));
-                        if response.lost_focus() && text != before && !text.trim().is_empty() {
-                            // The typed text is converted by the setting's kind; a key with no
-                            // known kind, or text that does not fit it, changes nothing.
-                            if let Some(k) = kind.as_deref()
-                                && let Ok(value) = curva_document::multi_edit::stored_value(
-                                    k,
-                                    text.trim(),
-                                    self.doc.state().unit,
-                                )
-                            {
-                                self.doc.set_many_value(ids, &key, &value);
-                            }
+                }
+                _ => {
+                    let mut text = match shown {
+                        serde_json::Value::Null => String::new(),
+                        other => other
+                            .as_str()
+                            .map_or_else(|| other.to_string(), str::to_owned),
+                    };
+                    let before = text.clone();
+                    if kind.is_none() {
+                        ui.label(self.text.render(&Message::new("ui.multi.no_kind")));
+                    }
+                    let response =
+                        ui.add(egui::TextEdit::singleline(&mut text).hint_text(varies.as_str()));
+                    if response.lost_focus() && text != before && !text.trim().is_empty() {
+                        // The typed text is converted by the setting's kind; a key with no
+                        // known kind, or text that does not fit it, changes nothing.
+                        if let Some(k) = kind
+                            && let Ok(value) =
+                                curva_document::multi_edit::stored_value(k, text.trim(), unit)
+                        {
+                            self.doc.set_many_value(ids, key, &value);
                         }
                     }
                 }
-            });
-        }
+            }
+        });
     }
 }
