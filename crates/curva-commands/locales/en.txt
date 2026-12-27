@@ -2685,3 +2685,7 @@ error.dim_chain.pick_two = Pick exactly two dimensions
 error.dim_chain.pick_one = Pick exactly one dimension
 done.dim_join = Joined the two dimensions into one.
 done.dim_split = Split the dimension into two.
+prompt.copystorey.height = New storey height, or Enter for above the top one:
+done.copystorey = {0} objects copied to the new storey. {1} plain objects between the two heights stay where they are.
+error.copystorey.nolevel = There is no current level to copy.
+error.copystorey.sameheight = The new storey would be at this storey's height. Choose another height.

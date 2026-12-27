@@ -540,3 +540,4 @@ about.ui.open_views.previous = The open view before this one
 about.ui.open_views.next = The open view after this one
 about.ui.divider = Drag to share the room; double-click for halves
 about.NorthArrow = An arrow to the project's north, turned by its detail
+about.CopyStorey = Copies the current storey, with what is on it, to a new level at a height you give, or above the top one.

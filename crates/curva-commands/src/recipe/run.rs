@@ -538,6 +538,14 @@ impl<R: Recipe> RecipeCommand<R> {
                         doc.set_layer_section_style(layer, style.clone());
                     }
                 }
+                Edit::CopyStorey {
+                    level,
+                    elevation,
+                    kinds,
+                } => {
+                    let names: Vec<&str> = kinds.iter().map(String::as_str).collect();
+                    doc.make_storey(level, elevation, &names);
+                }
                 Edit::Purge(what) => {
                     doc.purge_with(what);
                 }

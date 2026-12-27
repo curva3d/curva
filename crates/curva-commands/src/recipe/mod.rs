@@ -141,6 +141,13 @@ impl Made {
 pub enum Edit {
     /// Sets a value under this key on these OPO objects, in one undo step.
     SetValues(Vec<u64>, String, serde_json::Value),
+    /// Copies the storey at `level`: a new level at `elevation` (above the top one when `None`),
+    /// with the OPO objects of these kinds (all when empty) copied onto it.
+    CopyStorey {
+        level: u64,
+        elevation: Option<f64>,
+        kinds: Vec<String>,
+    },
     /// Locks these objects.
     Lock(Vec<u64>),
     /// Unlocks every locked object.
