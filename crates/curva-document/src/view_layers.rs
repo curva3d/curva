@@ -73,7 +73,14 @@ impl Document {
         }
         hidden.sort_unstable();
         hidden.dedup();
+        if self.views[index].hidden_layers.clone().unwrap_or_default() == hidden {
+            return true;
+        }
+        // One undo step for the change, which takes back the views as they were (`record_views_change`).
+        let before_views = self.views.clone();
+        let before_state = self.state().clone();
         self.views[index].hidden_layers = Some(hidden);
+        self.record_views_change(before_state, before_views);
         true
     }
 }
@@ -134,6 +141,33 @@ mod tests {
         let walls = doc.add_layer("Walls".to_owned());
         assert!(!doc.set_layer_in_view("Nowhere", walls, false));
         assert_eq!(doc.layer_in_view("Nowhere", walls), None);
+    }
+
+    #[test]
+    fn a_change_to_a_views_layers_is_one_undo_step_and_redo_brings_it_back() {
+        let mut doc = Document::default();
+        let walls = doc.add_layer("Walls".to_owned());
+        view(&mut doc, "Plan");
+        assert!(doc.set_layer_in_view("Plan", walls, false));
+        assert!(doc.undo());
+        assert_eq!(doc.layer_in_view("Plan", walls), Some(ViewLayer::On));
+        assert!(doc.redo());
+        assert_eq!(doc.layer_in_view("Plan", walls), Some(ViewLayer::Off));
+    }
+
+    #[test]
+    fn a_copied_view_keeps_its_layers_and_changing_the_copy_leaves_the_original_alone() {
+        let mut doc = Document::default();
+        let walls = doc.add_layer("Walls".to_owned());
+        view(&mut doc, "Plan");
+        assert!(doc.set_layer_in_view("Plan", walls, false));
+        let mut copy = doc.saved_view("Plan").unwrap().clone();
+        copy.name = "Plan copy".to_owned();
+        doc.save_view(copy);
+        assert_eq!(doc.layer_in_view("Plan copy", walls), Some(ViewLayer::Off));
+        assert!(doc.set_layer_in_view("Plan copy", walls, true));
+        assert_eq!(doc.layer_in_view("Plan copy", walls), Some(ViewLayer::On));
+        assert_eq!(doc.layer_in_view("Plan", walls), Some(ViewLayer::Off));
     }
 
     #[test]

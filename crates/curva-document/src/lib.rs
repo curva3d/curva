@@ -132,6 +132,8 @@ struct Step {
     state: State,
     selection: BTreeSet<u64>,
     bytes: usize,
+    /// The saved views then, so a change to a view's own layers (`view_layers`) is undone too.
+    views: Vec<SavedView>,
 }
 
 /// An open model.
@@ -468,11 +470,27 @@ impl Document {
 
     /// `before` as an undo step, weighed against the state now.
     fn step(&self, before: State, selection: BTreeSet<u64>) -> Step {
+        self.step_with(before, selection, self.views.clone())
+    }
+
+    /// A step back to `before`, with the saved views `views` as they were then.
+    fn step_with(&self, before: State, selection: BTreeSet<u64>, views: Vec<SavedView>) -> Step {
         Step {
             bytes: weigh(&before, &self.state),
             state: before,
             selection,
+            views,
         }
+    }
+
+    /// Pushes one undo step back to `before` and the saved views `views`, as a change to a
+    /// view's layers makes (`view_layers`), clearing what could be redone.
+    pub(crate) fn record_views_change(&mut self, before: State, views: Vec<SavedView>) {
+        let selection = self.selection.clone();
+        let step = self.step_with(before, selection, views);
+        self.undo.push(step);
+        self.redo.clear();
+        self.trim_undo();
     }
 
     /// Makes everything undoable since `mark` a single undo step back to `before`, so that a
@@ -625,14 +643,18 @@ impl Document {
     /// Steps back one change. Returns false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
         let Some(Step {
-            state, selection, ..
+            state,
+            selection,
+            views,
+            ..
         }) = self.undo.pop()
         else {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let step = self.step(now, selection);
+        let views = std::mem::replace(&mut self.views, views);
+        let step = self.step_with(now, selection, views);
         self.redo.push(step);
         self.drop_missing_selection();
         true
@@ -641,14 +663,18 @@ impl Document {
     /// Repeats one undone change. Returns false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
         let Some(Step {
-            state, selection, ..
+            state,
+            selection,
+            views,
+            ..
         }) = self.redo.pop()
         else {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let step = self.step(now, selection);
+        let views = std::mem::replace(&mut self.views, views);
+        let step = self.step_with(now, selection, views);
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();
