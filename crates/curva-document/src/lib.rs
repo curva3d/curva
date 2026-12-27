@@ -550,7 +550,7 @@ impl Document {
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
-                object.shape = object.shape.mapped(change);
+                object.shape = keep_storey_height(&object.shape, object.shape.mapped(change));
                 object.recipe = None;
             }
         }
@@ -1117,5 +1117,22 @@ mod tests {
         doc.save(&file).unwrap();
         assert_eq!(Document::open(&file).unwrap().state().unit, Unit::Metres);
         let _ = std::fs::remove_dir_all(&folder);
+    }
+}
+
+/// A wall that reaches the storey above keeps its height, which its storeys give: a change moves
+/// its path only. Any other shape is as `mapped` left it.
+pub(crate) fn keep_storey_height(before: &Shape, mapped: Shape) -> Shape {
+    match (before, mapped) {
+        (Shape::Opo(old), Shape::Opo(mut new))
+            if old.level.is_some_and(|level| level.reaches_above) =>
+        {
+            if let Some(height) = old.values.get("unconnected_height") {
+                new.values
+                    .insert("unconnected_height".to_owned(), height.clone());
+            }
+            Shape::Opo(new)
+        }
+        (_, mapped) => mapped,
     }
 }
