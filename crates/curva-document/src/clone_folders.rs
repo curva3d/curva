@@ -509,4 +509,32 @@ mod tests {
         assert!(doc.view_by_id(copy).is_none());
         assert!(doc.gone_copies("Copies").is_empty());
     }
+
+    #[test]
+    fn a_new_level_brings_a_view_that_one_undo_takes_back_and_a_removed_level_keeps_its_view() {
+        let (mut doc, from, [ground, first]) = two_levels();
+        let second = doc.add_level("Level 2", 6000.0).unwrap();
+        doc.add_clone_folder("Plans", from, &[ground, first, second])
+            .unwrap();
+        assert_eq!(names(&doc, "Plans").len(), 3);
+
+        // Adding a fourth level makes its view.
+        let before = doc.state().clone();
+        let roof = doc.add_level("Roof", 9000.0).unwrap();
+        doc.record_change(before);
+        assert!(doc.saved_view("Plans, Roof").is_some());
+        assert_eq!(names(&doc, "Plans").len(), 4);
+
+        // One undo takes the level and its view back.
+        assert!(doc.undo());
+        assert!(doc.saved_view("Plans, Roof").is_none());
+        assert_eq!(names(&doc, "Plans").len(), 3);
+        assert!(doc.state().levels.get(roof).is_none());
+
+        // Removing a level keeps its view, and the view stays in the folder's list.
+        let kept = doc.clone_folder("Plans").unwrap().views[&first];
+        assert!(doc.remove_level(first));
+        assert!(doc.view_by_id(kept).is_some());
+        assert!(names(&doc, "Plans").contains(&"Plans, Level 1".to_owned()));
+    }
 }
