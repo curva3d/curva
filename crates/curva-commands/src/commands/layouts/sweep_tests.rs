@@ -27,10 +27,23 @@ const SHEET_COMMANDS: &[(&str, &[&str], &[&str])] = &[
         &["Layout", "", "0"],
         &["Revision", "", "Doors moved", "AB"],
     ),
+    (
+        "Detail",
+        &["Circle", "0,0", "50", "Layout", "", "0"],
+        &["Detail", "20,20", "220,170"],
+    ),
+    (
+        "ScaleBar",
+        &[
+            "Circle", "0,0", "50", "Layout", "", "0", "Detail", "20,20", "220,170",
+        ],
+        &["ScaleBar", "Length", "5", "Divisions", "5", "240,20"],
+    ),
 ];
 
 #[test]
-fn each_sheet_command_is_one_undo_step_that_brings_the_document_back() {
+fn each_sheet_command_is_one_undo_step
+_that_brings_the_document_back() {
     for (name, setup, command) in SHEET_COMMANDS {
         let mut doc = Document::default();
         run(&mut doc, setup);
