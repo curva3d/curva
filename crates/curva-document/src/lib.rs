@@ -71,6 +71,8 @@ pub mod style;
 pub mod tie;
 pub mod units;
 pub use shape::Shape;
+mod picture;
+pub use picture::{PictureData, PictureFormat, PictureRef};
 mod file_error;
 mod save_problem;
 mod unsaved;
