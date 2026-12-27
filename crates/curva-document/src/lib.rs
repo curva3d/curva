@@ -544,6 +544,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.carry_face_ties(&ids, &|p| std::array::from_fn(|i| p[i] + by[i]));
     }
 
     /// Turns, mirrors or resizes objects.
@@ -556,6 +557,7 @@ impl Document {
                 object.recipe = None;
             }
         }
+        self.carry_face_ties(&ids, &|p| change.point(p));
     }
 
     /// The selected ids, in order.

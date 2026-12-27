@@ -3,7 +3,7 @@
 
 use super::face::{FacePose, face_of_tie};
 use super::*;
-use crate::annotation::{Annotation, LevelMark};
+use crate::annotation::{Annotation, LevelMark, SlopeMark, SlopeUnit};
 
 /// A 4 by 3 by 2 box at the origin, and a level mark tied to its face `face` at `at`.
 fn tied_level(doc: &mut Document, face: usize, at: Point) -> (u64, u64) {
@@ -70,4 +70,52 @@ fn a_face_tie_follows_its_face_and_keeps_its_pose() {
     // The face moved 7 mm up with the solid, and so did its kept centre.
     let moved = [before.centre[0], before.centre[1], before.centre[2] + 7.0];
     assert!(curva_kernel::gap(pose.centre, moved) < 1e-6, "{pose:?}");
+}
+
+/// A 4 by 3 by 2 box at the origin, and a slope mark tied to its face `face` at `at`.
+fn tied_slope(doc: &mut Document, face: usize, at: Point) -> (u64, u64) {
+    let solid = doc.add_body(curva_kernel::Body::cuboid([0.0; 3], [4.0, 3.0, 2.0]).unwrap());
+    let slope = doc.add_annotation(Annotation::Slope(SlopeMark {
+        point: at,
+        down: [0.0, 0.0, -1.0],
+        unit: SlopeUnit::Ratio,
+        style: doc.current_annotation_style(),
+    }));
+    let tie = doc.face_tie(solid, face, at).unwrap();
+    doc.set_ties(slope, vec![Some(tie)]);
+    (solid, slope)
+}
+
+/// The slope mark keeps its tie to `face` of `solid`, and sits on that face.
+fn assert_still_on_face(doc: &Document, solid: u64, slope: u64, face: usize) {
+    let tie = doc.ties_of(slope)[0].expect("the mark keeps its tie");
+    assert_eq!(tie.part, Some(face), "the face keeps its number");
+    let Shape::Body(body) = &doc.state().object(solid).unwrap().shape else {
+        panic!("not a solid");
+    };
+    assert_eq!(face_of_tie(body, &tie), Some(face));
+    let Shape::Annotation(Annotation::Slope(mark)) = &doc.state().object(slope).unwrap().shape
+    else {
+        panic!("not a slope mark");
+    };
+    let on = body.face_closest_point(face, mark.point).unwrap();
+    assert!(
+        curva_kernel::gap(on, mark.point) < 1e-6,
+        "the mark is off its face: {:?}",
+        mark.point
+    );
+}
+
+#[test]
+fn a_face_tie_keeps_its_face_through_a_move_and_a_turn() {
+    let mut doc = Document::default();
+    let (solid, slope) = tied_slope(&mut doc, 2, [2.0, 1.5, 1.0]);
+    doc.translate(&[solid], [10.0, 0.0, 0.0]);
+    doc.refresh_history();
+    assert_still_on_face(&doc, solid, slope, 2);
+    let quarter_turn =
+        curva_kernel::Similarity::rotation([0.0; 3], [0.0, 0.0, 1.0], std::f64::consts::FRAC_PI_2);
+    doc.transform(&[solid], &quarter_turn);
+    doc.refresh_history();
+    assert_still_on_face(&doc, solid, slope, 2);
 }

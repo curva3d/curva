@@ -2,11 +2,13 @@
 //! so a rebuild that renumbers the faces still finds the tied one, and a tie whose face is gone
 //! is untied (with the notice `refresh_ties` gives).
 
-use super::{Place, Tie};
+use super::{Place, Tie, tied_points, with_tied_points};
 use crate::Document;
+use crate::Object;
 use crate::Shape;
 use curva_kernel::{Body, Point};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 /// A face's centre and outward direction, kept with a tie to it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -53,27 +55,49 @@ fn cosine(a: Point, b: Point) -> f64 {
     if norms > 0.0 { dot / norms.sqrt() } else { 0.0 }
 }
 
+/// How far a face's centre may be from the kept one: a fraction of the solid's size.
+fn reach_of(body: &Body) -> f64 {
+    let size = body
+        .bounds()
+        .map_or(0.0, |(low, high)| curva_kernel::gap(low, high));
+    CENTRE_REACH * size
+}
+
+/// How a face's pose matches the one a tie kept, as `(distance, cosine)`, when its centre is
+/// within `reach` of the kept centre (both measured from the solid's centroid) and its direction
+/// within 45 degrees of the kept direction; `None` otherwise.
+fn likeness(pose: &FacePose, centroid: Point, want: FacePose, reach: f64) -> Option<(f64, f64)> {
+    let distance = curva_kernel::gap(
+        offset(pose.centre, centroid),
+        offset(want.centre, want.origin),
+    );
+    let alike = cosine(pose.direction, want.direction);
+    (distance <= reach && alike >= DIRECTION_COSINE).then_some((distance, alike))
+}
+
+/// Whether face `face` of `body` still has the pose a tie kept.
+fn kept_face(body: &Body, face: usize, want: FacePose) -> bool {
+    let (Ok(centroid), Some(pose)) = (body.centroid(), face_pose(body, face)) else {
+        return false;
+    };
+    likeness(&pose, centroid, want, reach_of(body)).is_some()
+}
+
 /// The face of `body` that a tie with `want` is on now: among the faces whose centre is within
 /// reach of `want`'s and whose direction is within 45 degrees of it, the one with the nearest
 /// centre, then the closest direction. `None` when no face is that near and that alike.
 fn matching_face(body: &Body, want: FacePose) -> Option<usize> {
     let centroid = body.centroid().ok()?;
-    let wanted = offset(want.centre, want.origin);
-    let size = body
-        .bounds()
-        .map_or(0.0, |(low, high)| curva_kernel::gap(low, high));
-    let reach = CENTRE_REACH * size;
+    let reach = reach_of(body);
     let count = body.face_count().ok()?;
     let mut best: Option<(usize, f64, f64)> = None;
     for face in 0..count {
         let Some(pose) = face_pose(body, face) else {
             continue;
         };
-        let distance = curva_kernel::gap(offset(pose.centre, centroid), wanted);
-        let alike = cosine(pose.direction, want.direction);
-        if distance > reach || alike < DIRECTION_COSINE {
+        let Some((distance, alike)) = likeness(&pose, centroid, want, reach) else {
             continue;
-        }
+        };
         if best.is_none_or(|(_, d, c)| (distance, -alike) < (d, -c)) {
             best = Some((face, distance, alike));
         }
@@ -81,14 +105,34 @@ fn matching_face(body: &Body, want: FacePose) -> Option<usize> {
     best.map(|(face, _, _)| face)
 }
 
-/// The face of `body` a tie is on now: the face its kept pose matches, or, for a tie made before
-/// poses were kept, the face its number names. `None` when there is no such face.
+/// The face of `body` a tie is on now. A tie whose face number still has its kept pose keeps
+/// that number (a move or a turn keeps the numbers, and the pose was carried through it); when
+/// the number has a different face, as after a rebuild, the face is found by its pose. A tie
+/// made before poses were kept uses the face's number. `None` when there is no such face.
 #[must_use]
 pub fn face_of_tie(body: &Body, tie: &Tie) -> Option<usize> {
-    match tie.face {
-        Some(want) => matching_face(body, want),
-        None => tie.part,
+    match (tie.face, tie.part) {
+        (Some(want), Some(part)) if kept_face(body, part, want) => Some(part),
+        (Some(want), _) => matching_face(body, want),
+        (None, part) => part,
     }
+}
+
+/// `pose` taken through `map`, which moves a point: the centre and origin move, and the direction
+/// is what `map` makes of a unit step from the origin.
+fn carried_pose(pose: FacePose, map: &dyn Fn(Point) -> Point) -> FacePose {
+    let origin = map(pose.origin);
+    let stepped = map(std::array::from_fn(|i| pose.origin[i] + pose.direction[i]));
+    FacePose {
+        centre: map(pose.centre),
+        direction: std::array::from_fn(|i| stepped[i] - origin[i]),
+        origin,
+    }
+}
+
+/// Whether `tie` is a face tie to a solid that is among the `moved` objects.
+fn carries(tie: &Tie, moved: &BTreeSet<u64>) -> bool {
+    tie.place == Place::Face && moved.contains(&tie.object)
 }
 
 impl Document {
@@ -126,4 +170,48 @@ impl Document {
             _ => tie,
         }
     }
+
+    /// Carries the face ties to the solids in `moved` through a move or turn, which `map` makes
+    /// of a point. The tie keeps its face's number and its pose moves with the solid. A tied point
+    /// that is not itself moved is moved here, so the tie holds and the point stays on the face.
+    pub(crate) fn carry_face_ties(&mut self, moved: &BTreeSet<u64>, map: &dyn Fn(Point) -> Point) {
+        for object in &mut self.state.objects {
+            if !object.ties.iter().flatten().any(|tie| carries(tie, moved)) {
+                continue;
+            }
+            let owner_moved = moved.contains(&object.id);
+            let object = std::sync::Arc::make_mut(object);
+            if !owner_moved {
+                move_tied_points(object, moved, map);
+            }
+            for tie in object.ties.iter_mut().flatten() {
+                if carries(tie, moved) {
+                    tie.at = map(tie.at);
+                    tie.face = tie.face.map(|pose| carried_pose(pose, map));
+                }
+            }
+        }
+    }
+}
+
+/// Moves the points of `object` that are tied to a moved solid, through `map`.
+fn move_tied_points(object: &mut Object, moved: &BTreeSet<u64>, map: &dyn Fn(Point) -> Point) {
+    let slots: Vec<usize> = object
+        .ties
+        .iter()
+        .enumerate()
+        .filter(|(_, tie)| tie.as_ref().is_some_and(|tie| carries(tie, moved)))
+        .map(|(slot, _)| slot)
+        .collect();
+    let Shape::Annotation(annotation) = &object.shape else {
+        return;
+    };
+    let mut points = tied_points(annotation);
+    for slot in slots {
+        if let Some(point) = points.get_mut(slot) {
+            *point = map(*point);
+        }
+    }
+    let changed = with_tied_points(annotation, &points);
+    object.shape = Shape::Annotation(changed);
 }
