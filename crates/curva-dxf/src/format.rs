@@ -125,8 +125,21 @@ fn export(
     std::fs::rename(&partial, path).map_err(|e| e.to_string())?;
     Ok(Done {
         key: "done.export_cad",
-        args: vec![shown.to_owned(), report.summary()],
+        args: vec![
+            shown.to_owned(),
+            format!("{}, in {}", report.summary(), unit_word(doc.state().unit)),
+        ],
     })
+}
+
+/// The unit a drawing is written in, as its done line names it.
+fn unit_word(unit: crate::Unit) -> &'static str {
+    match unit {
+        crate::Unit::Millimetres => "millimetres",
+        crate::Unit::Metres => "metres",
+        crate::Unit::Feet => "feet",
+        crate::Unit::Inches => "inches",
+    }
 }
 
 /// What `open` or `import` reports: the summary, and when records were left out, a sentence
