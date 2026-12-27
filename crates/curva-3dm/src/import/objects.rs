@@ -844,6 +844,9 @@ fn opo_in(
         made.shape =
             Shape::Opo(kept.object_in(instance.definition, &instance.placement, wall, scale));
         made.user_text.remove(FILE_KEY);
+        if let Shape::Opo(opo) = &mut made.shape {
+            follows_in(&mut opo.values, numbers);
+        }
         if let Some(definition) = (state.blocks.iter_mut()).find(|d| d.id == instance.definition) {
             definition.opo = Some(kept.key);
         }
@@ -929,4 +932,35 @@ fn remap_levels(state: &mut State, came: &BTreeMap<Uuid, u64>, map: &BTreeMap<u6
         }
     }
     left_off
+}
+
+/// A follower's record as the file kept it: its walls by their file ids, mapped to the walls they came
+/// in as. A wall that did not come in drops the record, so nothing follows another object's wall.
+fn follows_in(
+    values: &mut serde_json::Map<String, serde_json::Value>,
+    numbers: &BTreeMap<Uuid, u64>,
+) {
+    const FOLLOWS: &str = "follows_walls";
+    let walls: Option<Vec<u64>> = values
+        .get(FOLLOWS)
+        .and_then(|record| record.get("walls"))
+        .and_then(serde_json::Value::as_array)
+        .and_then(|list| {
+            list.iter()
+                .map(|v| {
+                    v.as_str()
+                        .and_then(|text| numbers.get(&Uuid::parse(text)).copied())
+                })
+                .collect()
+        });
+    match walls {
+        Some(ids) if !ids.is_empty() => {
+            if let Some(record) = values.get_mut(FOLLOWS) {
+                record["walls"] = serde_json::json!(ids);
+            }
+        }
+        _ => {
+            values.remove(FOLLOWS);
+        }
+    }
 }
