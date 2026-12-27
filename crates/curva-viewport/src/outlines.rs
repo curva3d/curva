@@ -130,6 +130,9 @@ pub struct Outlines {
     pub objects: Vec<(u64, std::sync::Arc<[Point]>)>,
     /// The fixed places that can be snapped to.
     pub(crate) sites: Vec<snap::Site>,
+    /// The location lines of architecture objects: searched for Near, Perpendicular and
+    /// Intersection, but never drawn here.
+    pub(crate) place_lines: Vec<[Point; 2]>,
     /// Where those that are tied landed, by the number each site holds (#296).
     pub(crate) ties: Vec<curva_document::tie::Tie>,
     /// The colour of each object, in the same order.
@@ -295,6 +298,7 @@ impl Outlines {
         self.faces.extend(other.faces.iter().cloned());
         self.objects.extend(other.objects.iter().cloned());
         snap::ties::append(&mut self.sites, &mut self.ties, (&other.sites, &other.ties));
+        self.place_lines.extend_from_slice(&other.place_lines);
         self.colours.extend_from_slice(&other.colours);
         self.locked.extend_from_slice(&other.locked);
         self.widths.extend_from_slice(&other.widths);
@@ -386,17 +390,36 @@ impl Outlines {
             outlines.push_pieces(object.id, pieces, look, kind, &seam, on_faces);
         }
         outlines.untie_unless_own(object);
-        if matches!(object.shape, Shape::Opo(_)) {
-            outlines.push_places(state, object.id);
-        }
+        outlines.push_places(state, object, cache);
         outlines
     }
 
     /// The named places of an architecture object (a wall's ends and middle, an opening's jambs and
     /// centre, a slab's corners and holes): snap places only, nothing is drawn for them.
-    fn push_places(&mut self, state: &State, id: u64) {
-        let places = curva_document::snap_places::snap_places(state, id, state.unit.millimetres());
-        for (kind, at) in places.points {
+    fn push_places(&mut self, state: &State, object: &Object, cache: &mut MeshCache) {
+        let Shape::Opo(opo) = &object.shape else {
+            return;
+        };
+        let unit = state.unit.millimetres();
+        // Read again only when the object or the unit changed; otherwise the places it had are used.
+        let held = cache
+            .places
+            .get(&object.id)
+            .filter(|(held, held_unit, _)| held == opo && *held_unit == unit)
+            .map(|(_, _, places)| places.clone());
+        let places = match held {
+            Some(places) => places,
+            None => {
+                let fresh = std::sync::Arc::new(curva_document::snap_places::snap_places(
+                    state, object.id, unit,
+                ));
+                cache
+                    .places
+                    .insert(object.id, (opo.clone(), unit, fresh.clone()));
+                fresh
+            }
+        };
+        for &(kind, at) in &places.points {
             let kind = match kind {
                 curva_document::snap_places::PlaceKind::End => snap::SnapKind::End,
                 curva_document::snap_places::PlaceKind::Mid => snap::SnapKind::Mid,
@@ -404,6 +427,7 @@ impl Outlines {
             };
             self.sites.push(snap::site(kind, at));
         }
+        self.place_lines.extend(places.lines.iter().copied());
     }
 
     /// Drops the ties of an object whose pieces are not its own to tie: only an object's own

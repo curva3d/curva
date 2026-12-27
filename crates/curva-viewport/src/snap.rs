@@ -185,6 +185,18 @@ pub(crate) struct Site {
     tie: u32,
 }
 
+/// The order kinds win in at equal distance: an end, a meeting point, a middle, a centre, and
+/// then the rest.
+fn kind_rank(kind: SnapKind) -> u8 {
+    match kind {
+        SnapKind::End => 0,
+        SnapKind::Intersection => 1,
+        SnapKind::Mid => 2,
+        SnapKind::Center => 3,
+        _ => 4,
+    }
+}
+
 fn along(a: Point, b: Point, t: f64) -> Point {
     [
         a[0] + (b[0] - a[0]) * t,
@@ -432,6 +444,11 @@ impl Outlines {
             })
             .collect();
         collect_near(&mut found, view, (cursor, reach), usize::MAX, drawing);
+        // Architecture objects' location lines count as drawn lines for Near, Perpendicular and
+        // Intersection, though nothing is drawn for them here.
+        for line in &self.place_lines {
+            collect_near(&mut found, view, (cursor, reach), usize::MAX, line);
+        }
         found
     }
 
@@ -494,11 +511,13 @@ impl Outlines {
         } else {
             Vec::new()
         };
-        // A place wins a tie, as when all were sorted together with places first.
+        // At equal distance the kind decides: an end, then a meeting point, then a middle, a centre,
+        // and the rest.
         if let Some(nearer) = nearest_outwards(&segments, set, from, &gap, &seen)
-            && best
-                .as_ref()
-                .is_none_or(|(distance, _)| nearer.0 < *distance)
+            && best.as_ref().is_none_or(|(distance, hit)| {
+                nearer.0 < *distance
+                    || (nearer.0 == *distance && kind_rank(nearer.1.kind) < kind_rank(hit.kind))
+            })
         {
             best = Some(nearer);
         }
@@ -1874,6 +1893,60 @@ mod block_snaps {
         assert!(
             hit.is_some_and(|h| h.point == [5000.0, 0.0, 0.0]),
             "wall path end missed: {hit:?}"
+        );
+    }
+
+    /// Two walls' location lines cross at 2500, 0: Intersection snaps to the crossing.
+    #[test]
+    fn two_location_lines_meet_at_an_intersection() {
+        let mut doc = Document::default();
+        doc.add_opo(curva_document::opo::OpoObject::new("IfcWall").with_input(
+            curva_document::opo::PATH,
+            vec![[0.0; 3], [5000.0, 0.0, 0.0]],
+        ));
+        doc.add_opo(curva_document::opo::OpoObject::new("IfcWall").with_input(
+            curva_document::opo::PATH,
+            vec![[2500.0, -2500.0, 0.0], [2500.0, 2500.0, 0.0]],
+        ));
+        let shapes = Outlines::of(doc.state());
+        let mut camera = Camera::default();
+        camera.frame([-500.0, -3000.0, 0.0], [5500.0, 3000.0, 0.0]);
+        let at = camera.project([2500.0, 0.0, 0.0], SIZE).unwrap();
+        let set = SnapSet {
+            intersection: true,
+            ..only_end()
+        };
+        let hit = shapes.snap(&camera, [at[0] + 4.0, at[1] - 3.0], SIZE, &set, None);
+        assert!(
+            hit.is_some_and(|h| h.kind == SnapKind::Intersection
+                && (h.point[0] - 2500.0).abs() < 1e-3
+                && h.point[1].abs() < 1e-3),
+            "location lines should meet: {hit:?}"
+        );
+    }
+
+    /// A wall's location line gives Near: the point on it under the cursor.
+    #[test]
+    fn near_finds_the_point_on_a_location_line() {
+        let mut doc = Document::default();
+        doc.add_opo(curva_document::opo::OpoObject::new("IfcWall").with_input(
+            curva_document::opo::PATH,
+            vec![[0.0; 3], [5000.0, 0.0, 0.0]],
+        ));
+        let shapes = Outlines::of(doc.state());
+        let mut camera = Camera::default();
+        camera.frame([-500.0, -3000.0, 0.0], [5500.0, 3000.0, 0.0]);
+        let at = camera.project([1000.0, 0.0, 0.0], SIZE).unwrap();
+        let set = SnapSet {
+            near: true,
+            end: false,
+            mid: false,
+            ..only_end()
+        };
+        let hit = shapes.snap(&camera, [at[0] + 4.0, at[1] - 3.0], SIZE, &set, None);
+        assert!(
+            hit.is_some_and(|h| h.kind == SnapKind::Near && (h.point[0] - 1000.0).abs() < 1.0),
+            "near should find the line: {hit:?}"
         );
     }
 

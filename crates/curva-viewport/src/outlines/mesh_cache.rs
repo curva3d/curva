@@ -31,6 +31,16 @@ pub struct MeshCache {
     >,
     /// What text fields read besides the model: the file and the time. The interface sets it.
     pub fields: curva_document::fields::FieldContext,
+    /// Each architecture object's snap places, with the object and the unit they were worked out
+    /// for, so an object that has not changed is not read again.
+    pub(crate) places: std::collections::HashMap<
+        u64,
+        (
+            curva_document::opo::OpoObject,
+            f64,
+            std::sync::Arc<curva_document::snap_places::SnapPlaces>,
+        ),
+    >,
     /// Annotation's filled letters, with the annotation they were made for.
     pub(crate) annotations:
         std::collections::HashMap<u64, (Vec<Vec<Curve>>, std::sync::Arc<curva_kernel::BodyMesh>)>,
