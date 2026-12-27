@@ -185,11 +185,17 @@ impl Recipe for Array {
             .take(most)
             .map(Change::Move)
             .collect();
-        let mut made = changed(cx, ids, &changes, true, |_, _| None);
-        made.message = Some(Message::with(
-            "done.array",
-            vec![made.derived.len().to_string()],
-        ));
+        // Hidden objects and those on locked layers never move; the line says how many were left.
+        let (kept, left) = super::support::movable(cx.doc, ids);
+        let mut made = changed(cx, &kept, &changes, true, |_, _| None);
+        made.message = Some(if left > 0 {
+            Message::with(
+                "done.array_left",
+                vec![made.derived.len().to_string(), left.to_string()],
+            )
+        } else {
+            Message::with("done.array", vec![made.derived.len().to_string()])
+        });
         Ok(made)
     }
 }
@@ -243,6 +249,27 @@ mod tests {
             .collect();
         assert_ne!(hosts[0], hosts[1]);
         assert!(hosts.contains(&wall));
+    }
+
+    /// An object on a locked layer never moves: it is not copied, and the line says it was left.
+    #[test]
+    fn a_locked_object_is_left_out_and_the_line_says_so() {
+        let mut doc = Document::default();
+        let base = doc.current_layer();
+        let locked = doc.add_layer("Locked".to_owned());
+        doc.set_current_layer(locked);
+        let id = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.set_current_layer(base);
+        doc.set_layer_locked(locked, true);
+        doc.select(&[id]);
+        let processor = run(&mut doc, &["array", "2", "1", "1", "10"]);
+        let last = processor.log().len() - 1;
+        assert!(
+            processor.log()[last].contains("left out"),
+            "{:?}",
+            processor.log()
+        );
+        assert_eq!(doc.state().objects.len(), 1);
     }
 
     #[test]

@@ -128,3 +128,25 @@ pub(crate) fn along_axis(p: Point, start: Point, end: Point) -> (f64, Point, Poi
     let foot = plus(start, e, s);
     ((s / length).clamp(0.0, 1.0), foot, sub(p, foot))
 }
+
+/// Splits the objects `ids` into those a transform may move and the number it must leave alone:
+/// hidden objects, and objects on a locked layer, never move. The number is named in the line
+/// the command prints, so nothing is left out in silence.
+pub(crate) fn movable(doc: &Document, ids: &[u64]) -> (Vec<u64>, usize) {
+    let mut kept = Vec::new();
+    let mut left = 0;
+    for id in ids {
+        let fixed = doc
+            .state()
+            .objects
+            .iter()
+            .find(|object| object.id == *id)
+            .is_some_and(|object| object.hidden || doc.state().layer_locked(object.layer));
+        if fixed {
+            left += 1;
+        } else {
+            kept.push(*id);
+        }
+    }
+    (kept, left)
+}

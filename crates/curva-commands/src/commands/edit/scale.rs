@@ -161,6 +161,9 @@ impl Recipe for Scale {
         };
         let copy = cx.toggle(COPY);
         // Picked control points and parts resize as usual: each is a point, its own middle.
+        // Hidden objects and those on locked layers never move; they count as left as they are.
+        let (movable_ids, locked_left) = super::support::movable(cx.doc, ids);
+        let ids: &[u64] = &movable_ids;
         let is_wall = |id: u64| {
             cx.doc
                 .opo_object(id)
@@ -174,10 +177,11 @@ impl Recipe for Scale {
                 .and_then(|object| object.host)
                 .is_some_and(|host| walls.contains(&host.wall))
         };
-        let left = ids
-            .iter()
-            .filter(|id| is_fixed_architecture(cx.doc, **id) && !hosted_by_chosen(**id))
-            .count();
+        let left = locked_left
+            + ids
+                .iter()
+                .filter(|id| is_fixed_architecture(cx.doc, **id) && !hosted_by_chosen(**id))
+                .count();
         let mut kept: Vec<u64> = ids
             .iter()
             .copied()
