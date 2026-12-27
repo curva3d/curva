@@ -28,7 +28,13 @@ pub(super) fn preview_failure(error: WallError) -> Message {
         Some(Fault::NotAWall) => Message::new("error.wall.not_a_wall"),
         Some(Fault::CornersFailed) => Message::new("error.wall.corners_failed"),
         Some(Fault::CornersLeftEmpty) => Message::new("error.wall.corners_empty"),
-        None => Message::with("error.geometry", vec![error.to_string()]),
+        // The words of a kernel failure are for the log; the person gets a plain sentence.
+        Some(Fault::Geometry) | None => {
+            curva_document::log_file::log_line(&format!(
+                "A door or window preview failed: {error}"
+            ));
+            Message::new("error.geometry_plain")
+        }
     }
 }
 

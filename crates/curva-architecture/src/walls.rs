@@ -229,6 +229,8 @@ pub enum Fault {
     CornersFailed,
     /// A wall that the corners leave with nothing to draw.
     CornersLeftEmpty,
+    /// The geometry kernel failed: its words are for the log, and the person gets a plain sentence.
+    Geometry,
 }
 
 impl WallError {
@@ -266,7 +268,7 @@ impl std::fmt::Display for WallError {
 impl std::error::Error for WallError {}
 
 pub(crate) fn failed(e: impl std::fmt::Display) -> WallError {
-    WallError::raw(e.to_string())
+    WallError::of(Fault::Geometry, e.to_string())
 }
 
 /// A built-in OPO object, loaded from its own library. The OPO engine reads objects only from a
