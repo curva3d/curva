@@ -15,7 +15,7 @@ pub mod ifc_format;
 mod ifc_slabs;
 mod ifc_storeys;
 mod joins;
-pub use joins::{Followers, following_walls};
+pub use joins::{Followers, Mover, corner_drag, corner_rule, following_walls};
 pub mod kinds;
 pub mod levels;
 pub mod library_inputs;

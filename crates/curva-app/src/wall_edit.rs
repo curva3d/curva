@@ -6,7 +6,7 @@
 use crate::*;
 use curva_architecture::builder;
 use curva_architecture::doors::is_opening;
-use curva_architecture::walls::{WALL_TYPE, move_corner};
+use curva_architecture::walls::WALL_TYPE;
 use curva_commands::DisplayMode;
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
@@ -52,31 +52,21 @@ pub(crate) fn corners(doc: &Document, wall: u64) -> Vec<Point> {
         .unwrap_or_default()
 }
 
-/// Moves the corner `from` to `to` in every wall that has it, as one undo step. The walls joined
-/// there follow, since each one's path ends at the new point. Returns how many walls moved.
-pub(crate) fn move_corner_in_doc(doc: &mut Document, from: Point, to: Point) -> usize {
+/// Drags the end of `wall` at `from` to `to`, as one undo step. The walls joined there follow by
+/// the corner rule, the same one the preview shows. Returns how many walls changed.
+pub(crate) fn move_corner_in_doc(doc: &mut Document, wall: u64, from: Point, to: Point) -> usize {
     let mark = doc.undo_mark();
     let before = doc.state().clone();
-    let mut moved = 0;
-    for wall in walls(doc) {
-        let Some(path) = doc
-            .opo_object(wall)
-            .and_then(|o| o.inputs.get(PATH))
-            .cloned()
-        else {
-            continue;
-        };
-        let mut runs = vec![path];
-        if move_corner(&mut runs, from, to) > 0 {
-            let path = runs.remove(0);
-            doc.edit_opo(wall, |o| {
-                o.inputs.insert(PATH.to_owned(), path);
-            });
-            moved += 1;
-        }
+    let followers = curva_architecture::corner_drag(doc, wall, from, to);
+    let mut changed = 0;
+    for (id, path) in followers.walls.into_iter().chain(followers.ends) {
+        doc.edit_opo(id, |o| {
+            o.inputs.insert(PATH.to_owned(), path);
+        });
+        changed += 1;
     }
     doc.squash_undo(mark, before);
-    moved
+    changed
 }
 
 /// Flips one side of a door, as one undo step. Returns false when the object is not a door in a
@@ -128,24 +118,20 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
     if let Some(owner) = drag.owner {
         return slab_edit::preview(doc, owner, drag.from, drag.to);
     }
+    let Some(wall) = drag.wall_in(doc) else {
+        return (Vec::new(), Vec::new());
+    };
+    // The same walls and paths the release will change: the dragged wall and the walls it meets.
+    let followers = curva_architecture::corner_drag(doc, wall, drag.from, drag.to);
     let mut lines = Vec::new();
-    let group = joined_walls(doc, drag.from);
     let mut moved_paths: Vec<(u64, Vec<Point>)> = Vec::new();
-    for &wall in &group {
-        let Some(path) = doc
-            .opo_object(wall)
-            .and_then(|object| object.inputs.get(PATH).cloned())
-        else {
-            continue;
-        };
-        let mut moved = vec![path];
-        move_corner(&mut moved, drag.from, drag.to);
-        let path = moved.remove(0);
+    for (id, path) in followers.walls.into_iter().chain(followers.ends) {
         if let Ok(line) = Curve::polyline(path.clone(), false) {
             lines.push(line);
         }
-        moved_paths.push((wall, path));
+        moved_paths.push((id, path));
     }
+    let group: Vec<u64> = moved_paths.iter().map(|(id, _)| *id).collect();
     // The walls and their doors, built as the release will build them.
     let bodies = builder::preview_moved(doc, &group, &moved_paths);
     (lines, bodies)
@@ -173,6 +159,8 @@ pub(crate) fn doors_off_walls(doc: &Document, walls: &[u64]) -> usize {
 pub(crate) struct CornerDrag {
     /// The slab whose corner it is; `None` for a corner of walls.
     pub(crate) owner: Option<u64>,
+    /// The wall whose end is dragged, when it was grabbed; see [`CornerDrag::wall_in`].
+    pub(crate) wall: Option<u64>,
     /// Where the corner was when the drag began.
     pub(crate) from: Point,
     /// Where the corner is now.
@@ -184,9 +172,19 @@ impl CornerDrag {
     pub(crate) fn start(from: Point) -> Self {
         Self {
             owner: None,
+            wall: None,
             from,
             to: from,
         }
+    }
+
+    /// The wall this drag moves: the one grabbed, else the first wall with an end at the corner.
+    fn wall_in(&self, doc: &Document) -> Option<u64> {
+        self.wall.or_else(|| {
+            walls(doc)
+                .into_iter()
+                .find(|wall| corners(doc, *wall).contains(&self.from))
+        })
     }
 
     /// Moves the dragged corner to `to`.
@@ -198,7 +196,9 @@ impl CornerDrag {
     pub(crate) fn commit(self, doc: &mut Document) -> usize {
         match self.owner {
             Some(owner) => usize::from(slab_edit::move_corner(doc, owner, self.from, self.to)),
-            None => move_corner_in_doc(doc, self.from, self.to),
+            None => self
+                .wall_in(doc)
+                .map_or(0, |wall| move_corner_in_doc(doc, wall, self.from, self.to)),
         }
     }
 
@@ -213,6 +213,14 @@ const ARROW_OFFSET: f64 = 300.0;
 impl Curva {
     /// The corners of the selected walls and slabs as screen points in the pane, each with the
     /// slab it belongs to, if it is a slab's.
+    /// The selected wall whose end is at `corner`: the one a drag of that corner moves.
+    fn dragged_wall(&self, corner: Point) -> Option<u64> {
+        let selected: HashSet<u64> = self.doc.selection().into_iter().collect();
+        walls(&self.doc)
+            .into_iter()
+            .find(|wall| selected.contains(wall) && corners(&self.doc, *wall).contains(&corner))
+    }
+
     fn selected_corners(&self, pane: usize, size: [f64; 2]) -> Vec<(Grip, [f64; 2])> {
         let camera = self.panes[pane].camera;
         // Nothing selected is the usual case, and then no wall need be looked for.
@@ -429,6 +437,11 @@ impl Curva {
         {
             self.corner_drag = Some(CornerDrag {
                 owner,
+                wall: if owner.is_none() {
+                    self.dragged_wall(corner)
+                } else {
+                    None
+                },
                 ..CornerDrag::start(corner)
             });
             return true;
@@ -494,17 +507,30 @@ mod tests {
     }
 
     #[test]
-    fn a_corner_drag_moves_both_joined_walls_as_one_undo_step() {
+    fn a_corner_drag_moves_the_wall_and_the_one_it_meets_as_one_undo_step() {
         let (mut doc, a, b) = two_walls();
         let mark = doc.undo_mark();
         let mut drag = CornerDrag::start([5000.0, 0.0, 0.0]);
-        drag.drag_to([5500.0, 0.0, 0.0]);
-        assert_eq!(drag.commit(&mut doc), 2, "both walls at the corner");
-        assert_eq!(path(&doc, a), vec![[0.0, 0.0, 0.0], [5500.0, 0.0, 0.0]]);
+        drag.drag_to([5500.0, 500.0, 0.0]);
         assert_eq!(
-            path(&doc, b),
-            vec![[5500.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]]
+            drag.commit(&mut doc),
+            2,
+            "the dragged wall and the wall it meets"
         );
+        // b's line is x = 5000, so a's new line meets it at y = 500 * 5000 / 5500, and both walls
+        // keep their direction.
+        let meet = 500.0 * 5000.0 / 5500.0;
+        let a_end = path(&doc, a)[1];
+        assert!(
+            a_end[0] == 5000.0 && (a_end[1] - meet).abs() < 1e-6,
+            "{a_end:?}"
+        );
+        let b_start = path(&doc, b)[0];
+        assert!(
+            b_start[0] == 5000.0 && (b_start[1] - meet).abs() < 1e-6,
+            "{b_start:?}"
+        );
+        assert_eq!(path(&doc, b)[1], [5000.0, 4000.0, 0.0]);
         assert_eq!(doc.undo_mark(), mark + 1, "one undo step for the drag");
         assert!(doc.undo());
         assert_eq!(path(&doc, a), vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
@@ -523,12 +549,10 @@ mod tests {
         let (curves, bodies) = drag_preview(&doc, Some(&drag));
         assert!(!curves.is_empty(), "the walls' lines are previewed");
         assert!(!bodies.is_empty(), "and their solids, ghosted");
-        assert!(
-            curves.iter().any(|c| c
-                .control_points()
-                .unwrap_or_default()
-                .contains(&[5500.0, 0.0, 0.0])),
-            "the moved corner is in the preview"
+        assert_eq!(
+            curves.len(),
+            2,
+            "the dragged wall and the wall it meets are previewed"
         );
         assert!(
             *doc.state() == before,
@@ -807,6 +831,7 @@ mod undo_tests {
         );
         let drag = CornerDrag {
             owner: None,
+            wall: None,
             from: [0.0, 0.0, 0.0],
             to: [0.0, 1000.0, 0.0],
         };

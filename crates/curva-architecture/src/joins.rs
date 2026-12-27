@@ -116,15 +116,24 @@ fn length_of(path: &[Point]) -> f64 {
         .sum()
 }
 
-/// What moving some walls does to the walls joined to them.
+/// A wall that moves: its path before, and as it stands once moved.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mover {
+    pub id: u64,
+    pub old: Vec<Point>,
+    pub new: Vec<Point>,
+}
+
+/// What a move or a corner drag does to the walls joined to the moved ones.
 #[derive(Debug, Default, PartialEq)]
 pub struct Followers {
     /// Joined walls that follow, with their new paths.
     pub walls: Vec<(u64, Vec<Point>)>,
-    /// Joined walls that stay where they are, and are counted: locked, parallel to the moved wall
-    /// or with no meeting point within reason, or one that would collapse.
+    /// Joined walls that stay where they are, and are counted: locked, met mid-wall by a line that
+    /// cannot be followed, with no meeting point within reason, or one that would collapse.
     pub apart: Vec<u64>,
-    /// Moved walls whose end takes a corner with a following wall, with their new paths.
+    /// The moved walls with their final paths: each end that takes a corner with a following wall
+    /// is set there. Every moved wall is listed, whether or not its ends changed.
     pub ends: Vec<(u64, Vec<Point>)>,
 }
 
@@ -151,13 +160,13 @@ fn distance_to_segment(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
 }
 
 /// Where the line through `o` and `e` crosses the line through `a` and `b`, in plan. None when
-/// they are parallel.
+/// they are parallel, to within a millionth of the lines' lengths' product.
 fn crossing(o: [f64; 2], e: [f64; 2], a: [f64; 2], b: [f64; 2]) -> Option<[f64; 2]> {
     let d1 = [e[0] - o[0], e[1] - o[1]];
     let d2 = [b[0] - a[0], b[1] - a[1]];
     let cross = d1[0] * d2[1] - d1[1] * d2[0];
     let scale = plan_distance(o, e) * plan_distance(a, b);
-    if scale <= 0.0 || cross.abs() <= 1e-9 * scale {
+    if scale <= 0.0 || cross.abs() <= 1e-6 * scale {
         return None;
     }
     let w = [a[0] - o[0], a[1] - o[1]];
@@ -174,35 +183,43 @@ fn met(p: Point, old: &[(u64, Vec<Point>)]) -> Option<(u64, usize)> {
     })
 }
 
+/// The end of a moved wall's old path that `p` is at, when segment `seg` starts or ends there.
+fn end_of(old: &[Point], seg: usize, p: Point) -> Option<usize> {
+    if seg == 0 && plan_distance(plan(old[0]), plan(p)) <= FOLLOW_TOL {
+        return Some(0);
+    }
+    if seg + 2 == old.len() && plan_distance(plan(old[seg + 1]), plan(p)) <= FOLLOW_TOL {
+        return Some(old.len() - 1);
+    }
+    None
+}
+
 /// `p` moved by `by`.
 fn shifted(p: Point, by: Point) -> Point {
     std::array::from_fn(|k| p[k] + by[k])
 }
 
-/// The walls the `moved` ones drag along when they are moved by `by`, and the walls left apart.
+/// The one corner rule, used by a move and by a corner drag, so the two cannot drift apart. The
+/// moved walls are given with their paths before and after; the other walls are given with their
+/// paths and whether they are locked.
 ///
-/// The rule is the corner rule: a joined wall keeps its direction. Its end that meets a moved
-/// wall is set where its own line crosses the moved wall's new line, lengthened or shortened
-/// along its own line. A moved wall whose own end meets such a wall takes the same corner on its
-/// line, so the two keep their angle. A wall standing on the middle of a moved wall (a T) keeps
-/// its direction and ends on the moved wall's new line.
+/// A joined end of a neighbour is set where the neighbour's own line, through its adjacent point
+/// and its end, crosses the moved wall's new line: the neighbour is lengthened or shortened along
+/// its own line, so it keeps its direction. When the two lines are nearly parallel, the neighbour's
+/// end follows the moved wall's corner point. A moved wall's own end that meets such a neighbour
+/// is set on its new line at the same corner, so the join holds. A neighbour met mid-wall (a T)
+/// keeps its direction and ends on the moved wall's new line.
 ///
-/// Walls left apart are counted, and stay where they are: locked ones; ones whose line is
-/// parallel to the moved wall's, or whose corner lies further than twice their length from their
-/// old end; ones that would collapse; and ones whose corner with another follower differs. A wall
-/// that is moved itself is never a follower. A wall met by two moved walls is taken with the
-/// first one it meets.
-pub fn following_walls(doc: &Document, moved: &[u64], by: Point) -> Followers {
-    let all = walls(doc);
-    let old: Vec<(u64, Vec<Point>)> = all
-        .iter()
-        .filter(|(id, _)| moved.contains(id))
-        .cloned()
-        .collect();
+/// A neighbour stays where it is, and is counted, when it is locked, when the corner lies further
+/// than twice its length from its old end, when it would collapse, when it is met mid-wall by a
+/// line that cannot be followed, or when its corner clashes with another's at the same moved end.
+/// A neighbour met at two moved walls is taken with the first one it meets.
+pub fn corner_rule(movers: &[Mover], neighbours: &[(u64, Vec<Point>, bool)]) -> Followers {
+    let old: Vec<(u64, Vec<Point>)> = movers.iter().map(|m| (m.id, m.old.clone())).collect();
     let mut out = Followers::default();
-    // Corners of moved walls' ends: (moved wall, end index, point).
+    // Corners of the moved walls' ends: (moved wall, end index, point).
     let mut corners: Vec<(u64, usize, Point)> = Vec::new();
-    for (id, path) in all.iter().filter(|(id, _)| !moved.contains(id)) {
+    for (id, path, locked) in neighbours {
         let last = path.len() - 1;
         let touching: Vec<usize> = [0, last]
             .into_iter()
@@ -211,10 +228,9 @@ pub fn following_walls(doc: &Document, moved: &[u64], by: Point) -> Followers {
         if touching.is_empty() {
             continue;
         }
-        let locked = doc.state().object(*id).is_some_and(|o| o.locked);
         let mut new = path.clone();
-        let mut ends = Vec::new();
-        let mut stays = locked;
+        let mut taken: Vec<(u64, usize, Point)> = Vec::new();
+        let mut stays = *locked;
         for i in touching {
             if stays {
                 break;
@@ -222,69 +238,108 @@ pub fn following_walls(doc: &Document, moved: &[u64], by: Point) -> Followers {
             let Some((m, seg)) = met(path[i], &old) else {
                 continue;
             };
-            let mpath: Vec<Point> = old
-                .iter()
-                .find(|(mid, _)| *mid == m)
-                .map(|(_, p)| p.clone())
-                .unwrap_or_default();
-            let a = shifted(mpath[seg], by);
-            let b = shifted(mpath[seg + 1], by);
+            let Some(mover) = movers.iter().find(|x| x.id == m) else {
+                continue;
+            };
+            let a = mover.new[seg];
+            let b = mover.new[seg + 1];
+            let contact = end_of(&mover.old, seg, path[i]);
             let adj = if i == 0 { path[1] } else { path[last - 1] };
-            let Some(q) = crossing(plan(adj), plan(path[i]), plan(a), plan(b)) else {
-                stays = true;
-                break;
+            let corner: Point = match crossing(plan(adj), plan(path[i]), plan(a), plan(b)) {
+                Some(q) => {
+                    if plan_distance(q, plan(path[i])) > 2.0 * length_of(path) {
+                        stays = true;
+                        break;
+                    }
+                    [q[0], q[1], a[2]]
+                }
+                None => match contact {
+                    Some(e) => mover.new[e],
+                    None => {
+                        stays = true;
+                        break;
+                    }
+                },
             };
-            if plan_distance(q, plan(path[i])) > 2.0 * length_of(path) {
-                stays = true;
-                break;
-            }
-            let corner: Point = [q[0], q[1], a[2]];
             new[i] = corner;
-            // The moved wall's own end, when the contact is at its end.
-            let end = if seg == 0 && plan_distance(plan(mpath[0]), plan(path[i])) <= FOLLOW_TOL {
-                Some(0)
-            } else if seg + 2 == mpath.len()
-                && plan_distance(plan(mpath[seg + 1]), plan(path[i])) <= FOLLOW_TOL
-            {
-                Some(mpath.len() - 1)
-            } else {
-                None
-            };
-            if let Some(end) = end {
-                let clash = corners.iter().any(|(cm, ce, cq)| {
-                    *cm == m && *ce == end && plan_distance(plan(*cq), q) > FOLLOW_TOL
-                }) || ends.iter().any(|(em, ee, eq): &(u64, usize, Point)| {
-                    *em == m && *ee == end && plan_distance(plan(*eq), q) > FOLLOW_TOL
+            if let Some(e) = contact {
+                let clash = corners.iter().chain(taken.iter()).any(|(cm, ce, cq)| {
+                    *cm == m && *ce == e && plan_distance(plan(*cq), plan(corner)) > FOLLOW_TOL
                 });
                 if clash {
                     stays = true;
                     break;
                 }
-                ends.push((m, end, corner));
+                taken.push((m, e, corner));
             }
         }
         if stays || length_of(&new) <= FOLLOW_TOL {
             out.apart.push(*id);
         } else {
             out.walls.push((*id, new));
-            corners.extend(ends);
+            corners.extend(taken);
         }
     }
-    for (m, path) in &old {
-        let mut shifted_path: Vec<Point> = path.iter().map(|p| shifted(*p, by)).collect();
-        let mut taken = false;
+    for mover in movers {
+        let mut path = mover.new.clone();
         for (cm, end, q) in &corners {
-            if cm == m {
-                let index = if *end == 0 { 0 } else { shifted_path.len() - 1 };
-                shifted_path[index] = *q;
-                taken = true;
+            if *cm == mover.id {
+                let index = if *end == 0 { 0 } else { path.len() - 1 };
+                path[index] = *q;
             }
         }
-        if taken {
-            out.ends.push((*m, shifted_path));
-        }
+        out.ends.push((mover.id, path));
     }
     out
+}
+
+/// The walls other than `skip`, with their paths and whether they are locked.
+fn neighbours_of(doc: &Document, skip: &[u64]) -> Vec<(u64, Vec<Point>, bool)> {
+    walls(doc)
+        .into_iter()
+        .filter(|(id, _)| !skip.contains(id))
+        .map(|(id, path)| {
+            let locked = doc.state().object(id).is_some_and(|o| o.locked);
+            (id, path, locked)
+        })
+        .collect()
+}
+
+/// The effect of moving the walls `moved` by `by`, with the corner rule applied to the walls
+/// joined to them.
+pub fn following_walls(doc: &Document, moved: &[u64], by: Point) -> Followers {
+    let movers: Vec<Mover> = walls(doc)
+        .into_iter()
+        .filter(|(id, _)| moved.contains(id))
+        .map(|(id, old)| Mover {
+            id,
+            new: old.iter().map(|p| shifted(*p, by)).collect(),
+            old,
+        })
+        .collect();
+    let skip: Vec<u64> = movers.iter().map(|m| m.id).collect();
+    corner_rule(&movers, &neighbours_of(doc, &skip))
+}
+
+/// The effect of dragging the end of `wall` that is at `from` to `to`: the wall then runs from its
+/// far end to `to`, and the corner rule applies to the walls joined to it. Empty when `wall` has
+/// no end at `from`.
+pub fn corner_drag(doc: &Document, wall: u64, from: Point, to: Point) -> Followers {
+    let Some((_, old)) = walls(doc).into_iter().find(|(id, _)| *id == wall) else {
+        return Followers::default();
+    };
+    let last = old.len() - 1;
+    let index = if plan_distance(plan(old[0]), plan(from)) <= FOLLOW_TOL {
+        0
+    } else if plan_distance(plan(old[last]), plan(from)) <= FOLLOW_TOL {
+        last
+    } else {
+        return Followers::default();
+    };
+    let mut new = old.clone();
+    new[index] = to;
+    let movers = [Mover { id: wall, old, new }];
+    corner_rule(&movers, &neighbours_of(doc, &[wall]))
 }
 
 #[cfg(test)]
@@ -337,10 +392,8 @@ mod tests {
         let stem = wall_object(&mut doc, vec![[2000.0, 0.0, 0.0], [2000.0, -3000.0, 0.0]]);
         let f = following_walls(&doc, &[through], [0.0, 1000.0, 0.0]);
         assert!(f.apart.is_empty());
-        assert!(
-            f.ends.is_empty(),
-            "a T is met mid-wall, so the moved wall keeps its ends"
-        );
+        // Met mid-wall, so the moved wall keeps its ends: it is only translated.
+        assert_near(&f.ends[0].1, &[[0.0, 1000.0, 0.0], [5000.0, 1000.0, 0.0]]);
         assert_eq!(f.walls.len(), 1);
         assert_eq!(f.walls[0].0, stem);
         // The stem keeps its direction: it still runs straight down from the moved wall.
@@ -358,7 +411,7 @@ mod tests {
         let short = wall_object(&mut doc, vec![[5000.0, 0.0, 0.0], [5000.0, 1000.0, 0.0]]);
         let f = following_walls(&doc, &[a], [0.0, 1000.0, 0.0]);
         assert!(f.walls.is_empty());
-        assert!(f.ends.is_empty());
+        assert_near(&f.ends[0].1, &[[0.0, 1000.0, 0.0], [5000.0, 1000.0, 0.0]]);
         assert_eq!(f.apart, vec![short]);
         assert_eq!(path_of(&doc, short)[0], [5000.0, 0.0, 0.0]);
     }
@@ -428,13 +481,57 @@ mod tests {
     }
 
     #[test]
-    fn a_neighbour_parallel_to_the_moved_wall_stays_apart_and_is_counted() {
+    fn a_neighbour_parallel_to_the_moved_wall_follows_the_corner_point() {
         let mut doc = Document::default();
         let a = wall_object(&mut doc, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
         let same_line = wall_object(&mut doc, vec![[5000.0, 0.0, 0.0], [9000.0, 0.0, 0.0]]);
         let f = following_walls(&doc, &[a], [0.0, 1000.0, 0.0]);
+        assert!(f.apart.is_empty());
+        // Their lines do not cross, so the neighbour's end goes to the moved wall's corner.
+        assert_near(&f.walls[0].1, &[[5000.0, 1000.0, 0.0], [9000.0, 0.0, 0.0]]);
+        assert_eq!(f.walls[0].0, same_line);
+    }
+
+    #[test]
+    fn dragging_a_corner_meets_the_neighbour_where_their_lines_cross() {
+        let mut doc = Document::default();
+        let a = wall_object(&mut doc, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
+        let b = wall_object(&mut doc, vec![[5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]]);
+        let f = corner_drag(&doc, a, [5000.0, 0.0, 0.0], [5500.0, 500.0, 0.0]);
+        // The dragged wall runs from (0, 0) to (5500, 500); b's line is x = 5000, so they meet at
+        // y = 500 * 5000 / 5500.
+        let meet = 500.0 * 5000.0 / 5500.0;
+        assert!(f.apart.is_empty());
+        assert_near(&f.ends[0].1, &[[0.0, 0.0, 0.0], [5000.0, meet, 0.0]]);
+        assert_eq!(f.walls[0].0, b);
+        assert_near(&f.walls[0].1, &[[5000.0, meet, 0.0], [5000.0, 4000.0, 0.0]]);
+    }
+
+    #[test]
+    fn dragging_a_corner_along_a_neighbours_line_follows_the_corner_point() {
+        let mut doc = Document::default();
+        let a = wall_object(&mut doc, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
+        let b = wall_object(&mut doc, vec![[5000.0, 0.0, 0.0], [9000.0, 0.0, 0.0]]);
+        let f = corner_drag(&doc, a, [5000.0, 0.0, 0.0], [6000.0, 0.0, 0.0]);
+        assert!(f.apart.is_empty());
+        assert_near(&f.ends[0].1, &[[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+        assert_eq!(f.walls[0].0, b);
+        assert_near(&f.walls[0].1, &[[6000.0, 0.0, 0.0], [9000.0, 0.0, 0.0]]);
+    }
+
+    #[test]
+    fn a_locked_neighbour_of_a_dragged_corner_stays_and_the_wall_still_moves() {
+        let mut doc = Document::default();
+        let a = wall_object(&mut doc, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]);
+        let b = wall_object(&mut doc, vec![[5000.0, 0.0, 0.0], [5000.0, 4000.0, 0.0]]);
+        doc.lock(&[b]);
+        let f = corner_drag(&doc, a, [5000.0, 0.0, 0.0], [5500.0, 500.0, 0.0]);
         assert!(f.walls.is_empty());
-        assert_eq!(f.apart, vec![same_line]);
+        assert_eq!(f.apart, vec![b]);
+        assert_eq!(
+            f.ends,
+            vec![(a, vec![[0.0, 0.0, 0.0], [5500.0, 500.0, 0.0]])]
+        );
     }
 
     #[test]
@@ -445,10 +542,8 @@ mod tests {
         doc.lock(&[b]);
         let f = following_walls(&doc, &[a], [0.0, 1000.0, 0.0]);
         assert!(f.walls.is_empty());
-        assert!(
-            f.ends.is_empty(),
-            "the moved wall keeps its end on a locked wall's line"
-        );
+        // Its end cannot take a corner with a locked wall, so it stays where it was moved to.
+        assert_near(&f.ends[0].1, &[[0.0, 1000.0, 0.0], [5000.0, 1000.0, 0.0]]);
         assert_eq!(f.apart, vec![b]);
         assert_eq!(path_of(&doc, b)[0], [5000.0, 0.0, 0.0]);
     }
