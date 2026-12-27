@@ -19,6 +19,9 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "unextendcolumns" => column_extend(pen, false),
         "beamcut" => beam_cut(pen),
         "joinbeams" => join_beams(pen),
+        "beamfromcurves" => wall_from_curves(pen),
+        "profilefromcurve" => profile_from_curve(pen),
+        "renumbermarks" => renumber_marks(pen),
         _ => return false,
     }
     true
@@ -151,4 +154,34 @@ fn join_beams(pen: &Pen<'_>) {
         &[(2.0, 9.0), (14.0, 9.0), (14.0, 2.0), (18.0, 2.0), (18.0, 13.0), (2.0, 13.0)],
         true,
     );
+}
+
+/// An I-section in plan, its outline closed: the profile a member is made from.
+fn profile_from_curve(pen: &Pen<'_>) {
+    pen.path(
+        &[
+            (3.0, 3.0),
+            (19.0, 3.0),
+            (19.0, 7.0),
+            (13.0, 7.0),
+            (13.0, 17.0),
+            (19.0, 17.0),
+            (19.0, 21.0),
+            (3.0, 21.0),
+            (3.0, 17.0),
+            (9.0, 17.0),
+            (9.0, 7.0),
+            (3.0, 7.0),
+        ],
+        true,
+    );
+}
+
+/// A tag with its hole: the member's mark, numbered again.
+fn renumber_marks(pen: &Pen<'_>) {
+    pen.path(
+        &[(2.0, 8.0), (13.0, 8.0), (20.0, 12.0), (13.0, 16.0), (2.0, 16.0)],
+        true,
+    );
+    pen.dot(6.0, 12.0);
 }
