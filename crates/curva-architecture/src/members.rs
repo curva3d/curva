@@ -36,6 +36,13 @@ pub const PROFILES: [(&str, &str); 5] = [
 
 /// The OPO library's beam (class template `IfcBeam`, CC0-1.0).
 const BEAM_OBJECT: &[u8] = include_bytes!("../assets/IfcBeam/object.ifcx");
+
+/// The I-section thicknesses of the IfcBeam type, in metres: the solid is built with them (the
+/// type's defaults in its asset), and the IFC export falls back to them. The test below checks the
+/// asset still holds these values.
+pub const I_WEB_M: f64 = 0.008;
+/// See [`I_WEB_M`].
+pub const I_FLANGE_M: f64 = 0.012;
 /// The OPO library's column (class template `IfcColumn`, CC0-1.0).
 const COLUMN_OBJECT: &[u8] = include_bytes!("../assets/IfcColumn/object.ifcx");
 
@@ -375,6 +382,29 @@ fn column_plan(
 
 #[cfg(test)]
 mod tests {
+    /// The `default` of the parameter called `name` anywhere in the asset's JSON.
+    fn asset_default(value: &Value, name: &str) -> Option<f64> {
+        match value {
+            Value::Object(map) => {
+                if map.get("name").and_then(Value::as_str) == Some(name)
+                    && let Some(default) = map.get("default").and_then(Value::as_f64)
+                {
+                    return Some(default);
+                }
+                map.values().find_map(|v| asset_default(v, name))
+            }
+            Value::Array(items) => items.iter().find_map(|v| asset_default(v, name)),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn the_i_section_thicknesses_the_ifc_falls_back_to_are_the_beam_types_defaults() {
+        let asset: Value = serde_json::from_slice(super::BEAM_OBJECT).expect("the asset is JSON");
+        assert_eq!(asset_default(&asset, "web_thickness"), Some(super::I_WEB_M));
+        assert_eq!(asset_default(&asset, "flange_thickness"), Some(super::I_FLANGE_M));
+    }
+
 
     /// A column edited after it was placed is rebuilt at its true height, in a millimetre model and in a
     /// metre model. Its path is stored in the model's unit: 3 m is 3000 in mm and 3 in metres, and

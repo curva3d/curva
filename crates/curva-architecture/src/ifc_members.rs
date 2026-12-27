@@ -1,7 +1,7 @@
 //! Columns and beams for the IFC export: each one's section, ends, type, material, load-bearing
 //! flag and quantities, read the way the members are built.
 
-use crate::members::{BEAM_TYPE, COLUMN_TYPE, Kind};
+use crate::members::{BEAM_TYPE, COLUMN_TYPE, I_FLANGE_M, I_WEB_M, Kind};
 use curva_document::opo::{OpoObject, PATH};
 use curva_document::quantities::members::own_member_volume_m3;
 use curva_document::quantities::members::path_length_units;
@@ -152,8 +152,8 @@ fn section_of(values: &Map<String, Value>) -> Result<Option<Section>, String> {
             width: need("width")?,
             depth: need("depth")?,
             // The command never writes the thicknesses; they fall back to the IfcBeam type defaults.
-            web: need_or("web_thickness", 0.008)?,
-            flange: need_or("flange_thickness", 0.012)?,
+            web: need_or("web_thickness", I_WEB_M)?,
+            flange: need_or("flange_thickness", I_FLANGE_M)?,
         },
         _ => return Ok(None),
     };
