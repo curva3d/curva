@@ -9,6 +9,7 @@ pub(crate) mod pan;
 pub(crate) mod perspective;
 pub(crate) mod right;
 pub(crate) mod set_display_mode;
+pub(crate) mod set_level_view;
 mod styles;
 mod support;
 pub(crate) mod top;
@@ -80,4 +81,11 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         set_display_mode::SetDisplayMode
     ),
     listed!("Styles", [], false, false, styles::Styles),
+    listed!(
+        "SetLevelView",
+        [],
+        false,
+        false,
+        set_level_view::SetLevelView
+    ),
 ];

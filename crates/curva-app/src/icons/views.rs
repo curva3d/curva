@@ -139,6 +139,11 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
                 pen.ink.gamma_multiply(0.6),
             );
         }
+        "setlevelview" => {
+            pen.line_in((3.0, 15.0), (19.0, 15.0), pen.stroke());
+            pen.line_in((3.0, 9.0), (19.0, 9.0), thin(1.0));
+            pen.arrow((11.0, 2.0), (11.0, 7.0));
+        }
         "plan" => {
             pen.rect(4.0, 4.0, 14.0, 14.0);
             pen.line_in((4.0, 11.0), (18.0, 11.0), thin(1.0));
