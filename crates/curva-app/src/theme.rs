@@ -532,7 +532,10 @@ mod tests {
         let kept = folder.join("settings.damaged.json");
         let _ = std::fs::remove_file(&kept);
 
-        assert_eq!(Settings::load_reporting(&file), (Settings::default(), false));
+        assert_eq!(
+            Settings::load_reporting(&file),
+            (Settings::default(), false)
+        );
         std::fs::write(&file, "{ not json").unwrap();
         let (settings, damaged) = Settings::load_reporting(&file);
         assert!(damaged);

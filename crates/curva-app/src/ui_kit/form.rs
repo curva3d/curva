@@ -120,7 +120,7 @@ pub(crate) fn swatch_item(
     painter.rect_stroke(
         swatch,
         round,
-        egui::Stroke::new(super::LINE, colours::edge()),
+        colours::strong_line(super::LINE),
         egui::StrokeKind::Inside,
     );
     let text = text.into();

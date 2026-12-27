@@ -264,7 +264,7 @@ pub(crate) const OPTION_ROW: f32 = OPTION_HEIGHT + CHIP_GAP;
 /// How wide the command line is in the standard arrangement, and the least it goes down to
 /// beside the bars at its ends.
 pub(crate) const COMMAND_WIDTH: f32 = 560.0;
-pub(crate) const COMMAND_LEAST: f32 = 360.0;
+pub(crate) const COMMAND_LEAST: f32 = 330.0;
 /// Narrower than this between the two, it takes a row of its own over them.
 pub(crate) const COMMAND_SQUEEZED: f32 = 260.0;
 /// The least room for typing before a command's options go on a row of their own.
@@ -545,6 +545,8 @@ pub(crate) const HANDLES_MIN: f32 = 80.0;
 
 /// The height of a sheet's picture in a row of the Layouts panel, in points.
 pub(crate) const PICTURE_HEIGHT: f32 = 34.0;
+/// The height of a row that holds a sheet's picture.
+pub(crate) const PICTURE_ROW: f32 = 40.0;
 /// The narrowest a sheet's picture is in a row, whatever the sheet's proportions.
 pub(crate) const PICTURE_NARROWEST: f32 = 14.0;
 /// The widest a sheet's picture is in a row, whatever the sheet's proportions.

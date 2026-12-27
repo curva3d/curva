@@ -229,13 +229,12 @@ pub fn door_preview(
 ) -> Result<Vec<Shape>, WallError> {
     let unit = doc.state().unit.millimetres();
     let path = wall_path(doc, wall)?;
-    let frame =
-        host_frame(&path, &door).ok_or_else(|| {
-            WallError(
-                "the door doesn't fit there. Pick a point on a wall with enough room for it."
-                    .to_owned(),
-            )
-        })?;
+    let frame = host_frame(&path, &door).ok_or_else(|| {
+        WallError(
+            "the door doesn't fit there. Pick a point on a wall with enough room for it."
+                .to_owned(),
+        )
+    })?;
     // The walls it meets too, so the corners show joined as they will be.
     let group = joins::groups(
         &joins::walls(doc),
@@ -272,9 +271,7 @@ fn wall_path(doc: &Document, id: u64) -> Result<Vec<Point>, WallError> {
         .and_then(|o| o.inputs.get(PATH))
         .filter(|path| path.len() >= 2)
         .cloned()
-        .ok_or_else(|| {
-            WallError("that is not a wall with a path. Pick a wall instead.".to_owned())
-        })
+        .ok_or_else(|| WallError("that is not a wall with a path. Pick a wall instead.".to_owned()))
 }
 
 /// Walls that meet and the doors in them, built together so OPO joins them; with `new_door` too,

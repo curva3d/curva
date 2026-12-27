@@ -608,7 +608,12 @@ impl Curva {
             f32::from(u8::from(dragged)),
             ui_kit::QUICK_TIME,
         );
-        let (frame, pad) = frame_of(place, self.settings.glass, lifted);
+        // Over another panel it is solid, or that one's words would show through its own.
+        let over = |(other, at): &(layout::PanelId, egui::Rect)| {
+            *other != panel && at.shrink(layout::GAP).intersects(rect)
+        };
+        let glass = self.settings.glass && !self.frames.drawn_panels.iter().any(over);
+        let (frame, pad) = frame_of(place, glass, lifted);
         egui::Area::new(egui::Id::NULL.with(("panel", panel)))
             .fixed_pos(rect.min)
             .order(egui::Order::Middle)

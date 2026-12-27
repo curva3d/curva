@@ -316,9 +316,8 @@ fn opening_place(piece: Piece, window: Rect) -> (Pos2, Vec2) {
         _ => FLOATING_STANDARD,
     };
     // Its place is kept from below the top bar, where the panels are laid out.
-    let below = GAP + TOP_BAR_HEIGHT;
     let spare = window.size() - size;
-    let corner = pos2(spare.x / 2.0, spare.y * DIALOG_ABOVE - below);
+    let corner = pos2(spare.x / 2.0, spare.y * DIALOG_ABOVE - GAP - TOP_BAR_HEIGHT);
     (corner.max(Pos2::ZERO), size)
 }
 
@@ -1372,8 +1371,8 @@ mod tests {
         );
         assert_eq!(rect(&far).min, before.min);
         assert_eq!(rect(&far).max, screen.shrink(GAP).max);
-        // Docked on the right, only its inner edge moves.
         let docked = Layout::default();
+        // Docked on the right, only its inner edge moves.
         let before = rect(&docked);
         let pulled = docked.resized_from(
             Piece::Properties,

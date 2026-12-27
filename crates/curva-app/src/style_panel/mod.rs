@@ -162,6 +162,7 @@ impl Curva {
             self.read_library();
         }
         let mut action = None;
+        ui.add_space(ui_kit::ITEM_GAP);
         ui_kit::scroll(ui, ui_kit::Scroll::Down, |ui| {
             action = ui_kit::scroll_list(ui, ui_kit::STYLE_LIST_HEIGHT, |ui| self.style_list(ui));
             if let Some(chosen) = self.style_buttons(ui) {
