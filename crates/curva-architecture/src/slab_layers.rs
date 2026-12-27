@@ -5,6 +5,11 @@
 //! values, keyed by the id, so inserting, reordering or removing layers in the style cannot move a
 //! thickness onto another layer. Changing the style drops the slab's overrides. Thicknesses are in
 //! metres, as OPO's layers are.
+//!
+//! Not yet true on this branch. The ids are the built-in layers' positions (`id_at`), so they follow
+//! position, not the layer, and a reordered template moves a thickness. Nothing calls `on_style_change`,
+//! because this branch has no style store and no style-change event. The reorder test uses explicit ids
+//! and does not cover the built path. Both wait for a style store that gives each layer a stable id.
 
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
