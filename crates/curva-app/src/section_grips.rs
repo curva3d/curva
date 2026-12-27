@@ -109,9 +109,9 @@ impl Curva {
         ) else {
             return;
         };
-        let painter = ui.painter_at(rect);
-        painter.line_segment([from, at], egui::Stroke::new(1.0, theme::ACCENT));
-        painter.circle_stroke(from, 6.0, egui::Stroke::new(1.0, theme::ACCENT));
+        let painter = crate::ui_kit::clipped_painter(ui, rect);
+        painter.line_segment([from, at], crate::ui_kit::line_stroke(theme::HANDLE));
+        painter.circle_stroke(from, 6.0, crate::ui_kit::line_stroke(theme::HANDLE));
         let area = egui::Rect::from_center_size(from, egui::Vec2::splat(16.0));
         self.flip_click(ui, id, area);
         let spot = GripSpot {
@@ -121,7 +121,7 @@ impl Curva {
             key: SectionGrip::Depth,
             drawn: at,
             per_metre: up - at,
-            colour: theme::ACCENT,
+            colour: theme::HANDLE,
             signed: false,
             handle: false,
             label: true,

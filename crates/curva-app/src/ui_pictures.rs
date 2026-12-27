@@ -229,6 +229,7 @@ impl Curva {
         let points = vec![[-6000.0, -6000.0, 0.0], [6000.0, -6000.0, 0.0]];
         if let Some(id) = self.doc.add_section_line(points, 4000.0, "A") {
             self.doc.select(&[id]);
+            self.processor.submit(&mut self.doc, "ZoomSelected");
         }
     }
 
