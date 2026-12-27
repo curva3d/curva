@@ -330,7 +330,14 @@ impl Writer<'_> {
             Shape::Curve(curve) => (entities_for(curve), "curves"),
             Shape::Annotation(Annotation::Text(text)) => {
                 let words = resolve(&text.content, state, object.space, &self.fields);
-                (annotation::text_out(text, &words), "texts")
+                let mut made = annotation::text_out(text, &words);
+                let symbol = curva_document::height_marks::with_symbol(
+                    Default::default(),
+                    &Annotation::Text(text.clone()),
+                    &object.user_text,
+                );
+                made.extend(symbol.lines.iter().flat_map(entities_for));
+                (made, "texts")
             }
             Shape::Annotation(Annotation::Hatch(hatch)) => (
                 annotation::hatch_out(hatch, state).into_iter().collect(),

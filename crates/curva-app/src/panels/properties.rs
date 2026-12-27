@@ -500,6 +500,21 @@ impl Curva {
             }
         }
         self.made_from_property(ui, id);
+        self.height_mark_properties(ui, id);
+    }
+
+    /// The line of a height mark whose source is gone: it keeps its last number.
+    fn height_mark_properties(&mut self, ui: &mut egui::Ui, id: u64) {
+        let gone = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .is_some_and(|o| o.user_text.contains_key(curva_document::height_marks::HEIGHT_GONE_KEY));
+        if gone {
+            ui.label(self.text.render(&Message::new("ui.heightmark.gone")));
+        }
     }
 
     /// The row "Made from" for an object that remembers how it was made: a button for each curve
