@@ -271,3 +271,45 @@ fn a_door_written_without_its_wall_comes_back_in_no_wall() {
     assert!(back.opo_type(WALL).is_none());
     assert!(back.opo_type(DOOR).is_some());
 }
+
+/// A wall on level 2 with its door, in a model in millimetres or in metres.
+fn wall_on_level_two(unit: Unit) -> (Document, u64, u64, u64) {
+    let scale = if unit == Unit::Metres { 0.001 } else { 1.0 };
+    let mut doc = Document::default();
+    doc.set_unit(unit, false);
+    doc.set_opo_builder(Some(build));
+    for (key, bytes) in [(WALL, &b"wall type"[..]), (DOOR, &b"door type"[..])] {
+        doc.add_opo_type(OpoType {
+            key: key.to_owned(),
+            bytes: Arc::from(bytes),
+        });
+    }
+    doc.add_level("Ground floor", 0.0).unwrap();
+    let level_two = doc.add_level("Level 2", 3000.0 * scale).unwrap();
+    let path = vec![[0.0; 3], [5000.0 * scale, 0.0, 0.0]];
+    let wall = doc.add_opo(OpoObject::new(WALL).with_input(PATH, path));
+    assert!(doc.put_on_level(wall, Some(level_two)));
+    let door = doc.add_opo(OpoObject::new(DOOR).hosted(Host::new(wall, 2000.0 * scale)));
+    doc.refresh_history();
+    (doc, wall, level_two, door)
+}
+
+#[test]
+fn a_wall_and_its_door_on_level_two_come_back_on_it_in_millimetres_and_metres() {
+    for unit in [Unit::Millimetres, Unit::Metres] {
+        let (doc, _wall, level_two, _door) = wall_on_level_two(unit);
+        let back = through_a_file(&doc, None, |_| {});
+        let (walls, doors) = walls_and_doors(&back);
+        assert_eq!((walls.len(), doors.len()), (1, 1), "{unit:?}");
+        let on = walls[0].1.level.expect("the wall keeps its level");
+        assert_eq!(on.id, level_two, "{unit:?}: the same level id");
+        let level = back
+            .state()
+            .levels
+            .get(on.id)
+            .expect("the level comes back");
+        assert_eq!(level.name, "Level 2", "{unit:?}");
+        let host = doors[0].1.host.unwrap();
+        assert_eq!(host.wall, walls[0].0, "{unit:?}: the door is in its wall");
+    }
+}

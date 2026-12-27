@@ -53,7 +53,7 @@ fn title_tab(
             .on_hover_cursor(egui::CursorIcon::Grab);
         // A tab shown as its icon says its name on hover.
         let response = if iconic {
-            response.on_hover_text(galley.text())
+            ui_kit::whole_text(response, galley.text().to_owned())
         } else {
             response
         };
@@ -86,10 +86,6 @@ fn title_tab(
     }
     event
 }
-
-/// Room kept at each end of a title row for the hide and close buttons, so the tabs stay centred
-/// and never run under them.
-const BUTTONS_ROOM: f32 = 48.0;
 
 /// The row a panel of `rect` has for its title: its name or tabs, and its buttons.
 pub(crate) fn title_row_in(rect: egui::Rect) -> egui::Rect {
@@ -170,8 +166,8 @@ impl Curva {
         } else {
             title_row_in(rect)
         };
-        // The command tabs alone show their groups here instead of a title (option E), so the
-        // grip that moves the panel starts after the groups, leaving them their clicks.
+        // The command bar has no title, so the grip that moves it is the empty part between its
+        // groups and Transform, leaving them their clicks.
         let tabs_alone = place.is_command_tabs_alone();
         let galleys: Vec<_> = place
             .pieces
@@ -186,13 +182,8 @@ impl Curva {
             })
             .collect();
         let grip = if tabs_alone {
-            egui::Rect::from_min_max(
-                egui::pos2(
-                    (row.min.x + self.bar.groups_width + 12.0).min(row.max.x),
-                    row.min.y,
-                ),
-                row.max,
-            )
+            let grip = self.command_bar.grip.unwrap_or(row.x_range());
+            egui::Rect::from_x_y_ranges(grip, rect.y_range())
         } else {
             row
         };
@@ -202,7 +193,7 @@ impl Curva {
         let spacing = 18.0;
         let names: Vec<f32> = galleys.iter().map(|g| g.size().x).collect();
         let showing = place.active.min(place.pieces.len().saturating_sub(1));
-        let room = row.width() - 2.0 * BUTTONS_ROOM;
+        let room = row.width() - 2.0 * ui_kit::TITLE_BUTTONS_ROOM;
         let iconic = iconic_tabs(&names, showing, TITLE_ROW, spacing, room);
         let widths: Vec<f32> = names
             .iter()
@@ -261,8 +252,10 @@ impl Curva {
         let mut event = None;
         let edge = self.layout.edge_of(place.id(), rect, self.window_rect);
         let (hide_at, close_at) = title_button_centres(row);
-        let close = egui::Rect::from_center_size(close_at, egui::vec2(16.0, TITLE_ROW));
-        let hide = egui::Rect::from_center_size(hide_at, egui::vec2(16.0, TITLE_ROW));
+        let close =
+            egui::Rect::from_center_size(close_at, egui::vec2(ui_kit::TITLE_BUTTON, TITLE_ROW));
+        let hide =
+            egui::Rect::from_center_size(hide_at, egui::vec2(ui_kit::TITLE_BUTTON, TITLE_ROW));
         let towards = match edge {
             layout::Edge::Top => egui::vec2(0.0, -1.0),
             layout::Edge::Bottom => egui::vec2(0.0, 1.0),
@@ -274,14 +267,14 @@ impl Curva {
             .ctx()
             .pointer_hover_pos()
             .is_some_and(|at| rect.contains(at));
-        let hint = self.text.render(&Message::new("ui.panel.hide"));
+        let hint = self.about("ui.panel.hide");
         let hidden = ui_kit::mark_button(ui, hide, "hide", hint, near, |painter, at, stroke| {
             ui_kit::chevron(painter, at, towards, stroke);
         });
         if hidden.clicked() {
             event = Some(PanelEvent::Hide);
         }
-        let hint = self.text.render(&Message::new("ui.panel.close"));
+        let hint = self.about("ui.panel.close");
         let closed = ui_kit::mark_button(ui, close, "close", hint, near, ui_kit::cross);
         if ui
             .ctx()

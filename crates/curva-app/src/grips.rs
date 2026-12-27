@@ -3,20 +3,12 @@
 use crate::*;
 use curva_document::MeshPart;
 use curva_viewport::PartShape;
+use theme::{CONTROL_POLYGON, GRIP_COLOUR, GRIP_PICKED};
 
 pub(crate) const POINT_MARKER_SIZE: f32 = 6.0;
 
 /// Size of a control point's square on screen.
 pub(crate) const GRIP_SIZE: f32 = 7.0;
-
-/// A control point that is not picked.
-pub(crate) const GRIP_COLOUR: egui::Color32 = egui::Color32::from_rgb(235, 235, 245);
-
-/// A picked control point, in the accent like selected objects.
-pub(crate) const GRIP_PICKED: egui::Color32 = theme::ACCENT;
-
-/// The lines between a smooth curve's control points.
-pub(crate) const CONTROL_POLYGON: egui::Color32 = egui::Color32::from_rgb(150, 150, 165);
 
 impl Curva {
     /// Point objects and point previews, which have no lines to draw.
@@ -67,7 +59,7 @@ impl Curva {
         }
         let painter = ui.painter_at(rect);
         let camera = &self.panes[pane].camera;
-        let tint = egui::Color32::from_rgba_unmultiplied(255, 220, 60, 90);
+        let tint = theme::PART_TINT;
         let mut mesh = egui::Mesh::default();
         for pick in picked {
             for triangle in self.outlines.face_triangles(pick) {
@@ -102,7 +94,7 @@ impl Curva {
             let s = camera.project(p, size)?;
             Some(rect.min + egui::vec2(s[0] as f32, s[1] as f32))
         };
-        let tint = egui::Color32::from_rgba_unmultiplied(255, 220, 60, 90);
+        let tint = theme::PART_TINT;
         let stroke = egui::Stroke::new(3.0, GRIP_PICKED);
         let mut tinted = egui::Mesh::default();
         for shape in shapes {
@@ -300,7 +292,7 @@ impl Curva {
                 painter.rect_stroke(
                     square,
                     0.0,
-                    egui::Stroke::new(1.0, egui::Color32::BLACK),
+                    egui::Stroke::new(1.0, theme::GRIP_EDGE),
                     egui::StrokeKind::Inside,
                 );
             }
@@ -322,7 +314,7 @@ impl Curva {
             painter.rect_stroke(
                 square,
                 0.0,
-                egui::Stroke::new(1.0, egui::Color32::BLACK),
+                egui::Stroke::new(1.0, theme::GRIP_EDGE),
                 egui::StrokeKind::Inside,
             );
         }

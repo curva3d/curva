@@ -41,7 +41,7 @@ pub(super) fn transforms_1(pen: &Pen<'_>, key: &str) -> bool {
         "rotate3d" => {
             pen.arc((4.5, 6.0, 13.0, 9.0), 30.0, 280.0);
             pen.arrow_head((16.4, 7.2), (13.0, 6.2), pen.stroke());
-            pen.line_in((4.0, 19.0), (18.0, 3.0), pen.accent());
+            pen.line_in((4.0, 19.0), (18.0, 3.0), pen.stroke());
         }
         "scale" => {
             pen.rect(4.0, 12.0, 6.0, 6.0);
@@ -50,15 +50,15 @@ pub(super) fn transforms_1(pen: &Pen<'_>, key: &str) -> bool {
         }
         "scale1d" | "scale2d" | "scalenu" => {
             pen.rect(4.0, 7.0, 9.0, 9.0);
-            pen.line_in((13.0, 11.5), (19.0, 11.5), pen.accent());
-            pen.arrow_head((19.0, 11.5), (13.0, 11.5), pen.accent());
+            pen.line_in((13.0, 11.5), (19.0, 11.5), pen.stroke());
+            pen.arrow_head((19.0, 11.5), (13.0, 11.5), pen.stroke());
             if key != "scale1d" {
-                pen.line_in((8.5, 7.0), (8.5, 2.0), pen.accent());
-                pen.arrow_head((8.5, 2.0), (8.5, 7.0), pen.accent());
+                pen.line_in((8.5, 7.0), (8.5, 2.0), pen.stroke());
+                pen.arrow_head((8.5, 2.0), (8.5, 7.0), pen.stroke());
             }
             if key == "scalenu" {
-                pen.line_in((4.0, 16.0), (1.5, 19.5), pen.accent());
-                pen.arrow_head((1.5, 19.5), (4.0, 16.0), pen.accent());
+                pen.line_in((4.0, 16.0), (1.5, 19.5), pen.stroke());
+                pen.arrow_head((1.5, 19.5), (4.0, 16.0), pen.stroke());
             }
         }
         "mirror" => {
@@ -83,7 +83,7 @@ pub(super) fn transforms_2(pen: &Pen<'_>, key: &str) -> bool {
                     if row == 0 && col == 0 {
                         pen.filled(
                             &[(x, y), (x + 4.0, y), (x + 4.0, y + 4.0), (x, y + 4.0)],
-                            theme::ACCENT,
+                            pen.ink,
                         );
                     } else {
                         pen.rect(x, y, 4.0, 4.0);
@@ -129,7 +129,7 @@ pub(super) fn transforms_2(pen: &Pen<'_>, key: &str) -> bool {
                 if i == 0 {
                     pen.filled(
                         &[(x, 9.0), (x + 3.5, 9.0), (x + 3.5, 12.5), (x, 12.5)],
-                        theme::ACCENT,
+                        pen.ink,
                     );
                 } else {
                     pen.rect(x, 9.0, 3.5, 3.5);
@@ -137,7 +137,7 @@ pub(super) fn transforms_2(pen: &Pen<'_>, key: &str) -> bool {
             }
         }
         "align" => {
-            pen.line_in((3.0, 19.0), (19.0, 19.0), pen.accent());
+            pen.line_in((3.0, 19.0), (19.0, 19.0), pen.stroke());
             pen.rect(4.0, 11.0, 5.0, 8.0);
             pen.rect(12.0, 6.0, 6.0, 13.0);
         }
@@ -154,7 +154,7 @@ pub(super) fn transforms_3(pen: &Pen<'_>, key: &str) -> bool {
             for x in [3.0, 9.5, 16.0] {
                 pen.rect(x, 7.0, 3.0, 8.0);
             }
-            pen.line_in((3.0, 18.0), (19.0, 18.0), pen.accent());
+            pen.line_in((3.0, 18.0), (19.0, 18.0), pen.stroke());
         }
         "shear" => {
             pen.dashed_in(
@@ -166,7 +166,7 @@ pub(super) fn transforms_3(pen: &Pen<'_>, key: &str) -> bool {
         "twist" => {
             pen.cubic((6.0, 19.0), (6.0, 11.0), (16.0, 11.0), (16.0, 3.0));
             pen.cubic((16.0, 19.0), (16.0, 11.0), (6.0, 11.0), (6.0, 3.0));
-            pen.line_in((11.0, 2.0), (11.0, 20.0), pen.accent());
+            pen.line_in((11.0, 2.0), (11.0, 20.0), pen.stroke());
         }
         "bend" => {
             pen.arc((3.0, 5.0, 16.0, 28.0), 180.0, 90.0);
@@ -175,19 +175,19 @@ pub(super) fn transforms_3(pen: &Pen<'_>, key: &str) -> bool {
         }
         "taper" => {
             pen.path(&[(4.0, 19.0), (18.0, 19.0), (14.0, 3.0), (8.0, 3.0)], true);
-            pen.line_in((11.0, 2.0), (11.0, 20.0), pen.accent());
+            pen.line_in((11.0, 2.0), (11.0, 20.0), pen.stroke());
         }
         "flow" => {
             pen.line((3.0, 18.0), (12.0, 18.0));
             pen.rect(5.0, 14.0, 4.0, 3.0);
-            pen.quad_in((10.0, 12.0), (14.0, 2.0), (20.0, 6.0), pen.accent());
+            pen.quad_in((10.0, 12.0), (14.0, 2.0), (20.0, 6.0), pen.stroke());
             pen.arrow((9.0, 13.0), (13.0, 8.0));
         }
         "cageedit" => {
             pen.cube(4.0, 6.0, 11.0);
             pen.dot(4.0, 6.0);
             pen.dot(15.0, 17.0);
-            pen.line_in((15.0, 17.0), (20.0, 20.0), pen.accent());
+            pen.line_in((15.0, 17.0), (20.0, 20.0), pen.stroke());
         }
         _ => return false,
     }

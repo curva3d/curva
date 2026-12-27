@@ -10,11 +10,13 @@ use curva_kernel::{Curve, Point, cross, dot, gap, sub, unit};
 const FLIP: &str = "FlipDirection";
 const VERTICAL: &str = "Vertical";
 const THREE_POINT: &str = "3Point";
+const CENTER: &str = "Center";
 
 /// `ClippingPlane`, as in Rhino 8 (#773): a rectangle that cuts away what is behind it in the
 /// model's viewports. By default two opposite corners on the construction plane; `Vertical`
 /// stands it on a section line drawn in plan, a height tall (Enter: as tall as it is long);
 /// `3Point` lays it along an edge, out to a width (Enter: as wide as it is long).
+/// `Center` takes the centre first, then a corner, the rectangle growing both ways from it.
 /// `FlipDirection` keeps the other side.
 #[derive(Default)]
 pub struct ClippingPlane {
@@ -54,6 +56,8 @@ impl ClippingPlane {
                 allow_empty: true,
                 ..Request::new("prompt.clippingplane.height", Kind::Number)
             },
+            (Some(CENTER), 0) => Request::new("prompt.clippingplane.center", Kind::Point),
+            (Some(CENTER), _) => after("prompt.clippingplane.other_corner", true),
             (Some(THREE_POINT), 0) => Request::new("prompt.clippingplane.first", Kind::Point),
             (Some(THREE_POINT), 1) => after("prompt.clippingplane.second", false),
             (Some(THREE_POINT), _) => Request {
@@ -65,7 +69,7 @@ impl ClippingPlane {
         };
         let mut options = vec![FLIP];
         if self.mode.is_none() && self.points.is_empty() {
-            options.extend([THREE_POINT, VERTICAL]);
+            options.extend([THREE_POINT, VERTICAL, CENTER]);
         }
         let mut labels = vec![format!(
             "{FLIP}={}",
@@ -114,6 +118,28 @@ impl ClippingPlane {
         self.made(doc, vec![at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)])
     }
 
+    /// `Center`: the rectangle centred on `centre`, with `corner` as one of its corners.
+    fn by_centre(&self, doc: &mut Document, centre: Point, corner: Point) -> Step {
+        let (origin, [x, y]) = doc.work_frame();
+        let along =
+            |p: Point, axis: Point| (0..3).map(|i| (p[i] - origin[i]) * axis[i]).sum::<f64>();
+        let (cu, cv) = (along(centre, x), along(centre, y));
+        let (du, dv) = (along(corner, x) - cu, along(corner, y) - cv);
+        if du.abs() < 1e-9 || dv.abs() < 1e-9 {
+            return Step::Failed(Message::new("error.clippingplane_corners"));
+        }
+        let at = |u: f64, v: f64| std::array::from_fn(|i| origin[i] + x[i] * u + y[i] * v);
+        self.made(
+            doc,
+            vec![
+                at(cu - du, cv - dv),
+                at(cu + du, cv - dv),
+                at(cu + du, cv + dv),
+                at(cu - du, cv + dv),
+            ],
+        )
+    }
+
     /// `Vertical`: standing on the edge from `a` to `b`, `height` up the construction plane's Z.
     fn vertical(&self, doc: &mut Document, a: Point, b: Point, height: Option<f64>) -> Step {
         let (_, [x, y]) = doc.work_frame();
@@ -154,11 +180,12 @@ impl Command for ClippingPlane {
                 self.flipped = !self.flipped;
                 self.ask()
             }
-            (None, [], Some(Answer::Option(mode @ (VERTICAL | THREE_POINT)))) => {
+            (None, [], Some(Answer::Option(mode @ (VERTICAL | THREE_POINT | CENTER)))) => {
                 self.mode = Some(mode);
                 self.ask()
             }
             (None, [a], Some(Answer::Point(b))) => self.by_corners(doc, *a, b),
+            (Some(CENTER), [c], Some(Answer::Point(p))) => self.by_centre(doc, *c, p),
             (Some(VERTICAL), [a, b], Some(Answer::Point(_) | Answer::Empty))
                 if self.height.is_some() =>
             {
@@ -263,6 +290,44 @@ mod tests {
         run(&mut doc, &["ClippingPlane", "0,0", "10,5"]);
         assert_eq!(doc.planes_cutting(ClipView::Detail(42)).len(), 1);
         assert_eq!(doc.planes_cutting(ClipView::Viewport(1)).len(), 2);
+    }
+
+    #[test]
+    fn center_takes_the_centre_then_a_corner_and_grows_both_ways() {
+        // Centre (5,5), corner (10,8) on the construction plane: corners (0,2) to (10,8).
+        let mut doc = Document::default();
+        run(&mut doc, &["ClippingPlane", "Center", "5,5", "10,8"]);
+        let cuts = doc.planes_cutting(ClipView::Viewport(1));
+        assert_eq!(cuts.len(), 1);
+        assert_eq!(cuts[0].origin, [5.0, 5.0, 0.0]);
+        let frame = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == cuts[0].frame)
+            .expect("frame");
+        let corners = match &frame.shape {
+            curva_document::Shape::Curve(curva_kernel::Curve::Polyline { points, .. }) => {
+                points.clone()
+            }
+            _ => panic!("the frame is a polyline"),
+        };
+        let (lo, hi) = corners
+            .iter()
+            .fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), p| {
+                (
+                    [lo[0].min(p[0]), lo[1].min(p[1])],
+                    [hi[0].max(p[0]), hi[1].max(p[1])],
+                )
+            });
+        assert!(
+            (lo[0] - 0.0).abs() < 1e-9 && (hi[0] - 10.0).abs() < 1e-9,
+            "x {lo:?} {hi:?}"
+        );
+        assert!(
+            (lo[1] - 2.0).abs() < 1e-9 && (hi[1] - 8.0).abs() < 1e-9,
+            "y {lo:?} {hi:?}"
+        );
     }
 
     #[test]

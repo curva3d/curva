@@ -20,7 +20,7 @@ pub(super) fn solids_1(pen: &Pen<'_>, key: &str) -> bool {
                 pen.path_in(
                     &pen.arc_points((8.0, 3.0, 6.0, 3.0), 0.0, 360.0),
                     true,
-                    pen.accent(),
+                    pen.stroke(),
                 );
             }
         }
@@ -50,7 +50,7 @@ pub(super) fn solids_1(pen: &Pen<'_>, key: &str) -> bool {
         "booleansplit" => {
             pen.arc((3.0, 6.0, 11.0, 11.0), 70.0, 250.0);
             pen.dashed(&pen.arc_points((8.0, 5.0, 11.0, 11.0), 0.0, 360.0), 1.1);
-            pen.line_in((11.0, 2.0), (11.0, 20.0), pen.accent());
+            pen.line_in((11.0, 2.0), (11.0, 20.0), pen.stroke());
         }
         "pyramid" => {
             pen.path(&[(3.0, 16.0), (13.0, 19.0), (19.0, 14.0)], false);
@@ -61,12 +61,12 @@ pub(super) fn solids_1(pen: &Pen<'_>, key: &str) -> bool {
         }
         "wirecut" => {
             pen.cube(4.0, 5.0, 11.0);
-            pen.quad_in((2.0, 4.0), (12.0, 12.0), (20.0, 20.0), pen.accent());
+            pen.quad_in((2.0, 4.0), (12.0, 12.0), (20.0, 20.0), pen.stroke());
         }
         "moveface" | "pushpull" => {
             pen.cube(4.0, 8.0, 10.0);
             let top = [(4.0, 8.0), (10.0, 4.0), (20.0, 4.0), (14.0, 8.0)];
-            pen.filled(&top, pen.accent().color.gamma_multiply(0.5));
+            pen.filled(&top, pen.stroke().color.gamma_multiply(0.5));
             pen.arrow((12.0, 7.0), (12.0, 1.0));
         }
         _ => return false,
@@ -84,7 +84,7 @@ pub(super) fn solids_2(pen: &Pen<'_>, key: &str) -> bool {
             pen.arc((4.0, 14.0, 14.0, 5.0), 0.0, 180.0);
             pen.filled(
                 &pen.arc_points((4.0, 3.0, 14.0, 5.0), 0.0, 360.0),
-                pen.accent().color.gamma_multiply(0.6),
+                pen.stroke().color.gamma_multiply(0.6),
             );
         }
         "extrudeface" => {
@@ -92,7 +92,7 @@ pub(super) fn solids_2(pen: &Pen<'_>, key: &str) -> bool {
             pen.path_in(
                 &[(4.0, 8.0), (10.0, 4.0), (20.0, 4.0), (14.0, 8.0)],
                 true,
-                pen.accent(),
+                pen.stroke(),
             );
             pen.arrow((12.0, 6.0), (12.0, 1.0));
         }
@@ -100,19 +100,19 @@ pub(super) fn solids_2(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((3.0, 19.0), (19.0, 19.0));
             pen.line((3.0, 3.0), (3.0, 19.0));
             if key == "filletsrf" {
-                pen.arc_in((3.0, 9.0, 20.0, 20.0), 180.0, 90.0, pen.accent());
+                pen.arc_in((3.0, 9.0, 20.0, 20.0), 180.0, 90.0, pen.stroke());
             } else {
-                pen.line_in((3.0, 11.0), (11.0, 19.0), pen.accent());
+                pen.line_in((3.0, 11.0), (11.0, 19.0), pen.stroke());
             }
         }
         "editboolean" | "breakboolean" => {
             pen.ellipse((2.0, 5.0, 12.0, 12.0));
             pen.ellipse((8.0, 5.0, 12.0, 12.0));
             if key == "editboolean" {
-                pen.dashed_in(&[(8.0, 6.0), (8.0, 16.0)], pen.accent());
+                pen.dashed_in(&[(8.0, 6.0), (8.0, 16.0)], pen.stroke());
                 pen.dot(14.0, 11.0);
             } else {
-                pen.line_in((3.0, 19.0), (19.0, 3.0), pen.accent());
+                pen.line_in((3.0, 19.0), (19.0, 3.0), pen.stroke());
             }
         }
         _ => return false,

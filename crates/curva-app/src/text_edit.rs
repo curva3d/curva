@@ -70,14 +70,14 @@ impl Curva {
         let mut keep = false;
         let mut cancel = false;
         egui::Area::new(egui::Id::NULL.with("text editor"))
-            .fixed_pos(editing.at + egui::vec2(12.0, 12.0))
+            .fixed_pos(editing.at + ui_kit::BESIDE_POINTER)
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 ui_kit::lit_panel_frame().show(ui, |ui| {
                     let edit = ui.add(
                         egui::TextEdit::multiline(&mut editing.words)
                             .desired_rows(3)
-                            .desired_width(260.0),
+                            .desired_width(ui_kit::TEXT_BOX),
                     );
                     if !editing.focused {
                         edit.request_focus();

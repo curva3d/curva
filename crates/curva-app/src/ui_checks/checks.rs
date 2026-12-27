@@ -17,14 +17,17 @@ mod architecture;
 mod clipboard;
 mod closing;
 mod dimensions;
+mod layout_names;
 mod layouts;
 mod levels;
 mod panels;
+mod plan_hatch;
 mod previews;
 mod printing;
 mod slabs;
 mod snapping;
 mod solids;
+mod top_row;
 mod typing;
 mod walls;
 mod windows;
@@ -36,11 +39,13 @@ use dimensions::*;
 use layouts::*;
 use levels::*;
 use panels::*;
+use plan_hatch::*;
 use previews::*;
 use printing::*;
 use slabs::*;
 use snapping::*;
 use solids::*;
+use top_row::*;
 use typing::*;
 use walls::*;
 use windows::*;
@@ -52,14 +57,23 @@ const VIEW: usize = crate::PERSPECTIVE;
 pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
     Ok(match options.check.as_str() {
         "" | "layouts" => layouts(options),
+        "layout-names" => layout_names::layout_names(),
         "typing" => typing(),
+        "top-row" => top_row(),
+        "specialization" => specialization(),
+        "command-bar" => command_bar_check(),
+        "descriptions" => descriptions_check(),
+        "typeahead" => typeahead(),
+        "typeahead-paused" => typeahead_paused(),
         "options" => options_check(),
         "escape" => escape(),
         "previews" => previews(),
         "snapping" => snapping(),
         "fillet-edge" => fillet_edge(),
+        "start-box" => start_box(),
         "clipboard" => clipboard(),
         "closing" => closing(),
+        "closing-changed" => closing_changed(),
         "architecture" => architecture(),
         "slabs" => slabs(),
         "levels" => levels(),
@@ -67,8 +81,13 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "dimensions" => dimensions(),
         "panels" => panels(),
         "print" => print_check(),
+        "plan-hatch" => plan_hatch_check(),
         "plan-print" => plan_print_check(),
+        "plan-view" => plan_view_check(),
         "paper-plan-print" => paper_plan_print_check(),
+        "joint-l" => joint_l_check(),
+        "joint-t" => joint_t_check(),
+        "joint-butt" => joint_butt_check(),
         "gumball" => gumball_check(),
         "wall-probe" => wall_probe(),
         "wall-click-probe" => wall_click_probe(),
@@ -78,7 +97,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "box-keyboard" => box_keyboard(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, print, plan-print and gumball"
+                "no check called {other:?}; the checks are layouts, typing, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"
             ));
         }
     })

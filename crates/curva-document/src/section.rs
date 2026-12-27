@@ -52,7 +52,7 @@ impl State {
     /// [`Document::section_style`] says.
     #[must_use]
     pub fn section_style(&self, object: u64, frame: u64) -> Option<SectionStyle> {
-        let object = self.objects.iter().find(|o| o.id == object)?;
+        let object = self.object(object)?;
         if let Some(own) = &object.section {
             return Some(own.clone());
         }

@@ -92,7 +92,7 @@ impl Document {
         };
         live.inputs_print = self.inputs_print(&live).unwrap_or(0);
         live.result_print = self.shape_of(result).map_or(0, |s| print_of(&[s]));
-        if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == result) {
+        if let Some(object) = self.state.object_mut(result) {
             std::sync::Arc::make_mut(object).live = Some(live);
         }
     }
@@ -146,7 +146,7 @@ impl Document {
     pub fn break_live(&mut self, result: u64) {
         let inputs = self.inputs_of(result);
         self.remove(&inputs);
-        if let Some(object) = self.state.objects.iter_mut().find(|o| o.id == result) {
+        if let Some(object) = self.state.object_mut(result) {
             std::sync::Arc::make_mut(object).live = None;
         }
     }
@@ -212,7 +212,7 @@ impl Document {
                 continue;
             };
             let remade = combine(live.how, &first, &second);
-            let object = self.state.objects.iter_mut().find(|o| o.id == result);
+            let object = self.state.object_mut(result);
             let Some(object) = object else { continue };
             match remade {
                 Some(body) => {

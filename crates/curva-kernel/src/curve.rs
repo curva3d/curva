@@ -296,6 +296,51 @@ impl Curve {
         })
     }
 
+    /// Checks a curve that was read from a file (audit F-04): every rule the constructors apply
+    /// when a curve is made, so a damaged or hand-edited file is refused with a message instead of
+    /// crashing Curva later. A curve made by the constructors always passes.
+    pub fn check(&self) -> Result<(), KernelError> {
+        let bad = |why: &str| Err(KernelError(format!("not a valid curve: {why}")));
+        match self {
+            Self::Point { at } if is_finite_point(*at) => Ok(()),
+            Self::Point { .. } => bad("the point must be finite"),
+            Self::Line { start, end } => Self::line(*start, *end).map(drop),
+            Self::Polyline { points, closed } => Self::polyline(points.clone(), *closed).map(drop),
+            Self::Circle {
+                centre,
+                radius,
+                x,
+                y,
+            } => Self::circle_on(*centre, *radius, *x, *y).map(drop),
+            Self::Arc {
+                centre,
+                radius,
+                x,
+                y,
+                sweep,
+            } => {
+                let finite = [centre, x, y].iter().all(|p| is_finite_point(**p));
+                let turns = *sweep > 0.0 && *sweep <= std::f64::consts::TAU;
+                if finite && radius.is_finite() && *radius > 0.0 && turns {
+                    Ok(())
+                } else {
+                    bad("an arc needs a positive radius and a sweep of up to a full turn")
+                }
+            }
+            Self::Nurbs {
+                degree,
+                knots,
+                points,
+                weights,
+            } => Self::nurbs(*degree, knots.clone(), points.clone(), weights.clone()).map(drop),
+            Self::Compound { segments } if segments.is_empty() => bad("no parts"),
+            Self::Compound { segments } => segments.iter().try_for_each(Self::check),
+            Self::Interpolated { points, closed } => {
+                Self::interpolated(points.clone(), *closed).map(drop)
+            }
+        }
+    }
+
     /// The same shape as an exact NURBS curve: lines, polylines, circles, arcs and compound
     /// curves as Rhino 8's ToNURBS makes them (#550); a point is refused.
     pub fn to_nurbs(&self) -> Result<Self, KernelError> {
@@ -648,4 +693,37 @@ pub(crate) fn spline_ends(
         m[i] = std::array::from_fn(|k| (right[i][k] - upper[i] * m[i + 1][k]) / diagonal[i]);
     }
     (m[0], m[n])
+}
+
+#[cfg(test)]
+mod check_tests {
+    use super::*;
+
+    /// Damaged curves as a file might hold them (audit F-04). Each must be refused by `check`,
+    /// which the file reader runs, so none of them reaches the code that crashed.
+    #[test]
+    fn damaged_curves_read_from_a_file_are_refused() {
+        let damaged = [
+            r#"{"Polyline":{"points":[],"closed":true}}"#,
+            r#"{"Polyline":{"points":[[0.0,0.0,0.0]],"closed":false}}"#,
+            r#"{"Compound":{"segments":[]}}"#,
+            r#"{"Nurbs":{"degree":3,"knots":[0.0],"points":[[0.0,0.0,0.0]],"weights":[]}}"#,
+            r#"{"Line":{"start":[0.0,0.0,0.0],"end":[0.0,0.0,0.0]}}"#,
+            r#"{"Circle":{"centre":[0.0,0.0,0.0],"radius":-1.0,"x":[1.0,0.0,0.0],"y":[0.0,1.0,0.0]}}"#,
+            r#"{"Arc":{"centre":[0.0,0.0,0.0],"radius":1.0,"x":[1.0,0.0,0.0],"y":[0.0,1.0,0.0],"sweep":0.0}}"#,
+        ];
+        for text in damaged {
+            let curve: Curve = serde_json::from_str(text).unwrap();
+            assert!(curve.check().is_err(), "accepted {text}");
+        }
+    }
+
+    #[test]
+    fn curves_the_constructors_make_pass_the_check() {
+        let first = Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap();
+        let second = Curve::line([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]).unwrap();
+        let both = Curve::compound(vec![first, second]).unwrap();
+        assert!(both.check().is_ok());
+        assert!(Curve::circle([0.0; 3], 2.0).unwrap().check().is_ok());
+    }
 }
