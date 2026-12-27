@@ -12,7 +12,8 @@ struct Repeats;
 
 impl Recipe for Repeats {
     const NAME: &'static str = "repeatstest";
-    const OPTIONS: &'static [OptionDef] = &[OptionDef::distance(WIDTH, 900.0, false)];
+    const OPTIONS: &'static [OptionDef] =
+        &[OptionDef::distance(WIDTH, 900.0, false), OptionDef::undo()];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps: Vec<StepDef> = (0..cx.values.len())
@@ -59,6 +60,21 @@ fn a_typed_width_applies_only_to_the_objects_placed_after_it() {
     command.step(&mut doc, Some(Answer::Option(WIDTH)));
     command.step(&mut doc, Some(Answer::Number(1200.0)));
     command.step(&mut doc, Some(Answer::Point([1.0, 0.0, 0.0])));
+    let done = command.step(&mut doc, Some(Answer::Empty));
+    assert_eq!(widths_of(&done), "900,1200");
+}
+
+#[test]
+fn an_undone_placement_drops_its_copy_and_the_settings_stay() {
+    let mut doc = Document::default();
+    let mut command = RecipeCommand::<Repeats>::default();
+    command.step(&mut doc, None);
+    command.step(&mut doc, Some(Answer::Point([0.0; 3])));
+    command.step(&mut doc, Some(Answer::Option(WIDTH)));
+    command.step(&mut doc, Some(Answer::Number(1200.0)));
+    command.step(&mut doc, Some(Answer::Point([1.0, 0.0, 0.0])));
+    command.step(&mut doc, Some(Answer::Option("Undo")));
+    command.step(&mut doc, Some(Answer::Point([2.0, 0.0, 0.0])));
     let done = command.step(&mut doc, Some(Answer::Empty));
     assert_eq!(widths_of(&done), "900,1200");
 }
