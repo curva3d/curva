@@ -21,13 +21,15 @@ pub fn join_chain(a: &Dimension, b: &Dimension) -> Option<Dimension> {
     if !same_plane(a, b) || !same_point(a.second, b.first) {
         return None;
     }
-    Some(Dimension {
+    let joined = Dimension {
         first: a.first,
         second: b.second,
         text: None,
         text_offset: None,
         ..a.clone()
-    })
+    };
+    // Only when they run on one line does the joined value equal the sum; a bend does not add up.
+    ((joined.value() - (a.value() + b.value())).abs() < SAME).then_some(joined)
 }
 
 /// The two dimensions a dimension makes when split at `at`, a point on the line between its
@@ -36,12 +38,16 @@ pub fn join_chain(a: &Dimension, b: &Dimension) -> Option<Dimension> {
 pub fn split_chain(d: &Dimension, at: [f64; 3]) -> Option<(Dimension, Dimension)> {
     let along = d.direction();
     let span: [f64; 3] = std::array::from_fn(|i| d.second[i] - d.first[i]);
-    let length: f64 = (0..3).map(|i| span[i] * along[i]).sum();
-    let reach: f64 = (0..3).map(|i| (at[i] - d.first[i]) * along[i]).sum();
-    if length.abs() < SAME || reach <= SAME || reach >= length - SAME {
+    // A dimension clicked from right to left has a negative length along its direction.
+    let signed: f64 = (0..3).map(|i| span[i] * along[i]).sum();
+    let sign = if signed < 0.0 { -1.0 } else { 1.0 };
+    let length = signed.abs();
+    let reach_signed: f64 = (0..3).map(|i| (at[i] - d.first[i]) * along[i]).sum();
+    let reach = reach_signed * sign;
+    if length < SAME || reach <= SAME || reach >= length - SAME {
         return None;
     }
-    let cut: [f64; 3] = std::array::from_fn(|i| d.first[i] + along[i] * reach);
+    let cut: [f64; 3] = std::array::from_fn(|i| d.first[i] + along[i] * reach_signed);
     let part = |first, second| Dimension {
         first,
         second,
@@ -191,6 +197,28 @@ mod tests {
     fn a_point_outside_does_not_split() {
         assert!(split_chain(&span(0.0, 3500.0), [4000.0, 0.0, 0.0]).is_none());
         assert!(split_chain(&span(0.0, 3500.0), [0.0, 0.0, 0.0]).is_none());
+    }
+
+    #[test]
+    fn a_dimension_clicked_from_right_to_left_splits_too() {
+        let d = span(3500.0, 0.0);
+        let (left, right) = split_chain(&d, [2000.0, 0.0, 0.0]).expect("inside");
+        assert!((value(&left) - 1500.0).abs() < 1e-9);
+        assert!((value(&right) - 2000.0).abs() < 1e-9);
+        assert_eq!(left.first, d.first);
+        assert_eq!(right.second, d.second);
+    }
+
+    #[test]
+    fn a_bent_pair_does_not_join() {
+        let mut a = span(0.0, 2000.0);
+        a.kind = DimensionKind::Aligned;
+        a.second = [2000.0, 1000.0, 0.0];
+        let mut b = span(2000.0, 3500.0);
+        b.kind = DimensionKind::Aligned;
+        b.first = a.second;
+        b.second = [3500.0, 1000.0, 0.0];
+        assert!(join_chain(&a, &b).is_none(), "the bend makes the sum wrong");
     }
 
     #[test]
