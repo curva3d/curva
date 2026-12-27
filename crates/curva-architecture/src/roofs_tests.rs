@@ -272,7 +272,7 @@ mod edge_slope_tests {
 #[cfg(test)]
 mod edge_rule_tests {
     use super::{edge_slope, gable_ends, values};
-    use crate::roofs::{dot, plan_lines, ridge_edges, solids, sub};
+    use crate::roofs::{DEFAULT_SLOPE, dot, plan_lines, ridge_edges, solids, sub};
     use curva_kernel::Point;
     use serde_json::json;
 
@@ -286,6 +286,41 @@ mod edge_rule_tests {
     /// Points at height 0 from plan pairs, in the order given.
     fn plan(points: &[[f64; 2]]) -> Vec<Point> {
         points.iter().map(|p| [p[0], p[1], 0.0]).collect()
+    }
+
+    fn highest(solids: &[curva_kernel::Body]) -> f64 {
+        solids
+            .iter()
+            .flat_map(|body| body.mesh().expect("meshes").positions)
+            .map(|p| p[2])
+            .fold(f64::NEG_INFINITY, f64::max)
+    }
+
+    #[test]
+    fn a_hip_roof_on_10_by_6_m_rises_to_a_ridge_about_1_92_m_above_its_eaves() {
+        // Millimetres, as the roof is drawn: a 10 m by 6 m box at the default slope of 32.66
+        // degrees. Its half width of 3 m at that slope gives a ridge 1.93 m above the eaves.
+        let rect = plan(&[[0.0, 0.0], [10000.0, 0.0], [10000.0, 6000.0], [0.0, 6000.0]]);
+        let rect: Vec<Point> = rect.iter().map(|p| [p[0], p[1], 0.0]).collect();
+        let solids = solids(&rect, &[], &values("hip", DEFAULT_SLOPE), 1.0).expect("builds");
+        let rise = highest(&solids);
+        assert!(
+            (rise - 1928.0).abs() < 60.0,
+            "the ridge rises {:.0} mm, expected about 1928 mm (1.93 m)",
+            rise
+        );
+    }
+
+    #[test]
+    fn a_gable_roof_on_10_by_6_m_rises_the_same_height_as_its_hip() {
+        let rect = plan(&[[0.0, 0.0], [10000.0, 0.0], [10000.0, 6000.0], [0.0, 6000.0]]);
+        let solids = solids(&rect, &[], &values("gable", DEFAULT_SLOPE), 1.0).expect("builds");
+        let rise = highest(&solids);
+        assert!(
+            (rise - 1928.0).abs() < 60.0,
+            "the gable ridge rises {:.0} mm, expected about 1928 mm",
+            rise
+        );
     }
 
     #[test]
