@@ -125,3 +125,18 @@ impl<R: Recipe> Command for RecipeCommand<R> {
             .collect()
     }
 }
+
+impl<R: Recipe> RecipeCommand<R> {
+    /// What a number option's value is measured in, written after it in the prompt: a length is in
+    /// the model's unit, as the wall's Height is, and any other number has none.
+    pub(super) fn value_suffix(doc: &Document, name: &str) -> &'static str {
+        let length = R::OPTIONS
+            .iter()
+            .any(|o| o.name == name && o.kind.is_length());
+        if length {
+            Measure::length(doc.state().unit).suffix()
+        } else {
+            ""
+        }
+    }
+}
