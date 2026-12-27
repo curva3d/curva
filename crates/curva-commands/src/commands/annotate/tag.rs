@@ -12,6 +12,7 @@ use curva_document::tags::{LINE_KEY, TagField};
 
 const FIELD: &str = "Field";
 const TYPE: &str = "Type";
+const NUMBER: &str = "Number";
 
 /// The recipe.
 #[derive(Default)]
@@ -64,6 +65,7 @@ fn tag_fields(names: &str) -> Vec<TagField> {
         .filter(|name| !name.is_empty())
         .map(|name| match name {
             TYPE => TagField::Type,
+            NUMBER => TagField::Number,
             value => TagField::Parameter(value.to_owned()),
         })
         .collect();

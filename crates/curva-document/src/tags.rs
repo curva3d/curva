@@ -23,7 +23,9 @@ const ROOM_KEY: &str = ".curva.va.space.room";
 const ROOM_NAME_KEY: &str = ".curva.va.space.name";
 const ROOM_OUTLINE_KEY: &str = ".curva.va.space.outline";
 const ROOM_HEIGHT_KEY: &str = ".curva.va.space.height";
-const ROOM_NUMBER_KEY: &str = ".curva.va.number";
+const ROOM_NUMBER_KEY: &str = NUMBER_KEY;
+/// The user text key an object's number is kept under: the same key the tables and rooms read.
+pub const NUMBER_KEY: &str = ".curva.va.number";
 /// How far apart a tag's lines are, as a multiple of the text height.
 const LINE_GAP: f64 = 1.3;
 
@@ -37,6 +39,8 @@ pub enum TagField {
     Type,
     /// One of its OPO values, by name; nothing when it has no such value.
     Parameter(String),
+    /// Its number, the one the tables read too; nothing when it has none yet.
+    Number,
 }
 
 impl TagField {
@@ -46,6 +50,7 @@ impl TagField {
         let (field, parameter) = match self {
             TagField::Type => ("type", String::new()),
             TagField::Parameter(name) => ("parameter", name.clone()),
+            TagField::Number => ("number", String::new()),
         };
         vec![
             (SOURCE_KEY.to_owned(), source.to_string()),
@@ -61,6 +66,7 @@ impl TagField {
             Some("parameter") => {
                 TagField::Parameter(user_text.get(PARAMETER_KEY).cloned().unwrap_or_default())
             }
+            Some("number") => TagField::Number,
             _ => TagField::Type,
         };
         Some((source, field))
@@ -116,6 +122,7 @@ impl Document {
                 opo.values.get(name).map(value_words).unwrap_or_default()
             }
             (Shape::Curve(_), TagField::Type) => "Curve".to_owned(),
+            (_, TagField::Number) => object.user_text.get(NUMBER_KEY).cloned().unwrap_or_default(),
             (_, TagField::Type) => "Object".to_owned(),
             _ => String::new(),
         }
@@ -370,5 +377,32 @@ mod room_tag_tests {
         );
         let area = TagField::Parameter("Area".to_owned());
         assert_eq!(doc.tag_words(room, &area), "12.00 m²");
+    }
+}
+
+#[cfg(test)]
+mod number_tests {
+    use super::{NUMBER_KEY, TagField};
+    use crate::Document;
+    use crate::opo::OpoObject;
+
+    #[test]
+    fn a_number_tag_shows_the_number_the_tables_read_and_follows_a_change_to_it() {
+        let mut doc = Document::default();
+        let door = doc.add_opo(OpoObject::new("door-single-swing"));
+        assert_eq!(doc.tag_words(door, &TagField::Number), "", "no number until one is given");
+        doc.set_user_text(&[door], NUMBER_KEY, "D01");
+        assert_eq!(doc.tag_words(door, &TagField::Number), "D01");
+        doc.set_user_text(&[door], NUMBER_KEY, "D07");
+        assert_eq!(doc.tag_words(door, &TagField::Number), "D07", "a change to the number shows");
+    }
+
+    #[test]
+    fn a_type_tag_follows_a_change_of_the_object_type() {
+        let mut doc = Document::default();
+        let door = doc.add_opo(OpoObject::new("door-single-swing"));
+        assert_eq!(doc.tag_words(door, &TagField::Type), "door-single-swing");
+        doc.edit_opo(door, |object| object.opo_type = "door-double-swing".to_owned());
+        assert_eq!(doc.tag_words(door, &TagField::Type), "door-double-swing");
     }
 }
