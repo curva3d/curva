@@ -414,6 +414,7 @@ about.Styles = Open the panel of view styles
 about.Wall = Walls drawn like a polyline, joined at corners
 about.ColumnExtend = Extend a column at its top or bottom by a length
 about.UnextendColumns = Take the extensions off every column
+about.BeamCut = Cut a beam's end square, vertical or at an angle
 about.WallRectangle = Four joined walls from two corners
 about.WallFromCurves = A wall along each line you pick
 about.WallSetPath = Make a wall follow another line
