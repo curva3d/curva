@@ -84,6 +84,11 @@ impl Recipe for Door {
         }
     }
 
+    /// Each click places a door, which keeps the options it was placed with.
+    fn closes_object(&self, answer: &Value) -> bool {
+        matches!(answer, Value::Point(_) | Value::Number(_))
+    }
+
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let values = cx.values;
         // One step for each door placed so far; an Enter after a door ends the command, and each
@@ -124,16 +129,20 @@ impl Recipe for Door {
             });
         }
         let mut add = Vec::new();
-        for answer in cx
+        for (index, answer) in cx
             .values
             .iter()
-            .filter(|v| matches!(v, Value::Point(_) | Value::Number(_)))
+            .enumerate()
+            .filter(|(_, v)| matches!(v, Value::Point(_) | Value::Number(_)))
         {
-            let Some(host) = host(cx, &size, Some(answer)) else {
+            // The door is made with the options it was placed with, not the latest ones.
+            let placed = cx.placed(index);
+            let sized = size(&placed);
+            let Some(host) = host(&placed, &sized, Some(answer)) else {
                 return Err(Message::new("error.door.no_wall"));
             };
-            let mut door = OpoObject::new(kind_type(cx)).hosted(host);
-            door.values = size.values();
+            let mut door = OpoObject::new(kind_type(&placed)).hosted(host);
+            door.values = sized.values();
             add.push(Shape::Opo(door));
         }
         if add.is_empty() {
@@ -409,5 +418,30 @@ mod tests {
             .get("cut_depth")
             .and_then(|v| v.as_f64());
         assert!(cut.is_some_and(|m| (m - 0.1).abs() < 1e-9), "{cut:?}");
+    }
+    #[test]
+    fn a_width_typed_after_a_door_is_not_given_to_it() {
+        let mut doc = with_wall();
+        run(
+            &mut doc,
+            &["door", "2000,300", "width", "1200", "3000,300", ""],
+        );
+        let doors: Vec<_> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|opo| opo.opo_type == DOOR_TYPE)
+            .collect();
+        assert_eq!(doors.len(), 2);
+        assert!(
+            doors[0].values.get("nominal_width").is_none(),
+            "the first keeps the type's width"
+        );
+        let second = doors[1]
+            .values
+            .get("nominal_width")
+            .and_then(|v| v.as_f64());
+        assert!(second.is_some_and(|w| (w - 1.2).abs() < 1e-9), "{second:?}");
     }
 }
