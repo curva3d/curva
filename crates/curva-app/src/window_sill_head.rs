@@ -176,6 +176,7 @@ impl Curva {
                 signed: false,
                 handle: true,
                 label: true,
+                unit: curva_document::Unit::Millimetres,
             };
             let clamp = |mm: f64| clamp_for(grip, mm, span);
             if let Some(now) = grip_drag::run_grip(

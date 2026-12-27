@@ -72,7 +72,8 @@ impl Curva {
             return;
         };
         // The line keeps its depth in the model's unit; the grip works in millimetres.
-        let unit_mm = self.doc.state().unit.millimetres();
+        let unit = self.doc.state().unit;
+        let unit_mm = unit.millimetres();
         let depth_mm = line.depth * unit_mm;
         let Some((mid, normal)) =
             line_points(&self.doc, id).and_then(|pts| look_side(&pts, line.flip))
@@ -124,6 +125,7 @@ impl Curva {
             signed: false,
             handle: false,
             label: true,
+            unit,
         };
         self.depth_drag(ui, &painter, &spot, (id, depth_mm, unit_mm));
     }

@@ -59,6 +59,9 @@ pub(crate) struct GripSpot<K> {
     pub(crate) handle: bool,
     /// Whether its value is written beside it while it is dragged.
     pub(crate) label: bool,
+    /// The unit the value is shown and typed in. Millimetres for most grips; a section line's
+    /// depth uses the model's unit.
+    pub(crate) unit: curva_document::Unit,
 }
 
 /// The movement in millimetres a drag makes: the pointer's movement along `per_metre`, the screen
@@ -100,17 +103,29 @@ pub(crate) fn typed_so_far(ui: &egui::Ui, current: &str, signed: bool) -> String
     })
 }
 
-/// The value's label, drawn beside a grip while it is dragged: its value in millimetres.
+/// The value's label, drawn beside a grip while it is dragged: its value in `unit`.
 pub(crate) fn value_label(
     painter: &egui::Painter,
     at: egui::Pos2,
     now: f64,
     colour: egui::Color32,
+    unit: curva_document::Unit,
 ) {
+    // Millimetres show whole; other units show three places.
+    let decimals = if unit == curva_document::Unit::Millimetres {
+        0
+    } else {
+        3
+    };
     painter.text(
         at + egui::vec2(10.0, -10.0),
         egui::Align2::LEFT_BOTTOM,
-        format!("{now:.0} mm"),
+        format!(
+            "{:.*} {}",
+            decimals,
+            now / unit.millimetres(),
+            unit.symbol()
+        ),
         crate::ui_kit::dimension_font(),
         colour,
     );
@@ -173,8 +188,9 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
         let typed = typed_so_far(ui, &current.typed, spot.signed);
         if typed != current.typed {
             current.typed = typed;
-            if let Some(mm) = typed_mm(&current.typed) {
-                current.now = clamp(mm);
+            // A typed value is in the grip's unit, as the label shows it.
+            if let Some(typed) = typed_mm(&current.typed) {
+                current.now = clamp(typed * spot.unit.millimetres());
             }
         }
         *slot = Some(current);
@@ -194,7 +210,7 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
     if spot.label
         && let Some(drag) = slot.as_ref().filter(|d| d.is(pane, object, grip))
     {
-        value_label(painter, spot.drawn, drag.now, spot.colour);
+        value_label(painter, spot.drawn, drag.now, spot.colour, spot.unit);
     }
     committed
 }
