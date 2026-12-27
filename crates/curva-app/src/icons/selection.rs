@@ -11,6 +11,14 @@ pub(super) fn selection_1(pen: &Pen<'_>, key: &str) -> bool {
             selection_1_mark(pen, key);
         }
         "clash" => clash(pen),
+        "clashnext" => {
+            clash(pen);
+            pen.arrow((4.0, 21.0), (19.0, 21.0));
+        }
+        "clashprevious" => {
+            clash(pen);
+            pen.arrow((19.0, 21.0), (4.0, 21.0));
+        }
         _ => return false,
     }
     true
