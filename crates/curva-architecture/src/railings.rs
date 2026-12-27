@@ -451,14 +451,18 @@ fn plan_of(path: &[Point], values: &Values, unit: f64) -> PlanData {
 
 /// The material of a railing's posts in the library's railing type.
 const POST_MATERIAL: &str = "steel";
+/// The material keys the post fill is looked up under, in order: steel, then stainless steel, the
+/// built-in hatch files' steel with a fill.
+const POST_MATERIALS: [&str; 2] = ["steel", "stainless_steel"];
 
 /// The fill of a railing's posts in plan, from the plan style.
 fn post_fill() -> HatchDef {
-    // The posts are the library's steel, so their fill is the plan style's hatch for steel. The
-    // built-in hatch files do not define steel yet, so until they do the post has no fill.
-    crate::hatch_defs::materials()
-        .get(POST_MATERIAL)
-        .cloned()
+    // The posts are the library's steel. The built-in hatch files define no plain steel, but they
+    // do define stainless steel, a steel with its own dark solid fill, so that is the fill used.
+    let table = crate::hatch_defs::materials();
+    POST_MATERIALS
+        .iter()
+        .find_map(|key| table.get(*key).cloned())
         .unwrap_or_else(|| HatchDef {
             material: POST_MATERIAL.to_owned(),
             spec: None,
@@ -963,7 +967,7 @@ mod post_fill_tests {
         assert_eq!(plan.hatches.len(), 3);
         for hatch in &plan.hatches {
             assert_eq!(hatch.loops.len(), 1);
-            assert_eq!(hatch.hatch.material, "steel");
+            assert!(hatch.hatch.spec.is_some(), "the posts have a fill");
         }
     }
 }
