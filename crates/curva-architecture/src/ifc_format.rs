@@ -49,11 +49,13 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
         }
     }
     let left: u32 = found.left_out.values().sum();
+    let simplified: u32 = found.simplified.values().sum();
     let summary = format!(
-        "{} objects in, {} left out, {} in no storey",
+        "{} objects in, {} left out, {} in no storey, {} solids drawn with a named simplification",
         found.imported.len(),
         left,
-        found.without_storey
+        found.without_storey,
+        simplified
     );
     Ok(Done {
         key: "done.import",

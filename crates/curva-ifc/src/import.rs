@@ -37,6 +37,8 @@ pub struct Prism {
     pub holes: Vec<Outline>,
     pub direction: Point,
     pub depth: f64,
+    /// A simplification made to draw it, such as rounded corners drawn square; `None` when it is exact.
+    pub simplified: Option<String>,
 }
 
 impl Prism {
@@ -72,6 +74,9 @@ pub struct Products {
     pub imported: Vec<Imported>,
     /// What was left out, by class (or item type) and the reason.
     pub left_out: BTreeMap<(String, String), u32>,
+    /// Solids drawn with a named simplification, by class and the simplification (such as rounded
+    /// corners drawn square).
+    pub simplified: BTreeMap<(String, String), u32>,
     /// Imported products that lie in no storey.
     pub without_storey: u32,
     /// The move applied to bring a far-off model near the origin, in millimetres.
@@ -155,6 +160,11 @@ pub fn products(file: &File) -> Result<Products, String> {
         }
         for prism in &mut item.prisms {
             move_prism(prism, shift, to_mm);
+            if let Some(note) = &prism.simplified {
+                *out.simplified
+                    .entry((item.class.clone(), note.clone()))
+                    .or_insert(0) += 1;
+            }
         }
         out.imported.push(item);
     }
@@ -206,8 +216,12 @@ fn prism_of(
     }
     let unit = direction.map(|c| c / length);
     let world = sub(local.apply(unit), local.apply([0.0; 3]));
+    let simplified = match profile {
+        Profile::Polygon { simplified, .. } => simplified.clone(),
+        Profile::Circle { .. } => None,
+    };
     let (outer, holes) = match profile {
-        Profile::Polygon { outline, holes } => (
+        Profile::Polygon { outline, holes, .. } => (
             Outline::Polygon(
                 outline
                     .iter()
@@ -237,6 +251,7 @@ fn prism_of(
         holes,
         direction: world,
         depth,
+        simplified,
     })
 }
 
@@ -397,6 +412,33 @@ ENDSEC;\nEND-ISO-10303-21;\n";
             (prism.volume() - expected).abs() < 1e-3,
             "{}",
             prism.volume()
+        );
+    }
+
+    #[test]
+    fn a_beam_with_rounded_corners_is_drawn_square_and_the_report_counts_it() {
+        let text = FILE.replace(
+            "#4=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,2000.,230.);",
+            "#4=IFCISHAPEPROFILEDEF(.AREA.,$,$,200.,300.,10.,15.,12.);",
+        );
+        let file = read(&text).expect("a file");
+        let found = products(&file).expect("products");
+        let prism = &found.imported[0].prisms[0];
+        assert_eq!(
+            prism.simplified.as_deref(),
+            Some("rounded corners drawn square")
+        );
+        assert!(
+            (prism.volume() - 8700.0 * 2700.0).abs() < 1e-3,
+            "{}",
+            prism.volume()
+        );
+        assert_eq!(
+            found.simplified.get(&(
+                "IFCWALL".to_owned(),
+                "rounded corners drawn square".to_owned()
+            )),
+            Some(&1)
         );
     }
 

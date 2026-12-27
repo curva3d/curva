@@ -28,10 +28,12 @@ pub enum Item {
 /// A profile in its own plane, in model units, about its origin.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Profile {
-    /// A closed outline with any holes in it, corners in order and not repeating the first.
+    /// A closed outline with any holes in it, corners in order and not repeating the first. `simplified`
+    /// names a simplification made to draw it (rounded corners drawn square), if any.
     Polygon {
         outline: Vec<[f64; 2]>,
         holes: Vec<Vec<[f64; 2]>>,
+        simplified: Option<String>,
     },
     /// A circle of `radius`, with a round hole of radius `inner` in it when it is a ring.
     Circle { radius: f64, inner: Option<f64> },
@@ -153,21 +155,23 @@ fn read_profile(lookup: &Lookup, id: u32) -> Result<Profile, String> {
             Ok(Profile::Polygon {
                 outline: rectangle(x / 2.0, y / 2.0),
                 holes: Vec::new(),
+                simplified: None,
             })
         }
         "IFCRECTANGLEHOLLOWPROFILEDEF" => {
             centred(entity)?;
-            plain_corners(entity, 6)?;
+            let simplified = rounded_note(entity, 6);
             let (x, y) = (dimension(entity, 3)?, dimension(entity, 4)?);
             let t = dimension(entity, 5)?;
             Ok(Profile::Polygon {
                 outline: rectangle(x / 2.0, y / 2.0),
                 holes: vec![rectangle(x / 2.0 - t, y / 2.0 - t)],
+                simplified,
             })
         }
         "IFCISHAPEPROFILEDEF" => {
             centred(entity)?;
-            plain_corners(entity, 7)?;
+            let simplified = rounded_note(entity, 7);
             let width = dimension(entity, 3)?;
             let depth = dimension(entity, 4)?;
             let web = dimension(entity, 5)?;
@@ -175,6 +179,7 @@ fn read_profile(lookup: &Lookup, id: u32) -> Result<Profile, String> {
             Ok(Profile::Polygon {
                 outline: i_outline(width / 2.0, depth / 2.0, web / 2.0, flange),
                 holes: Vec::new(),
+                simplified,
             })
         }
         "IFCCIRCLEPROFILEDEF" => {
@@ -196,6 +201,7 @@ fn read_profile(lookup: &Lookup, id: u32) -> Result<Profile, String> {
         "IFCARBITRARYCLOSEDPROFILEDEF" => Ok(Profile::Polygon {
             outline: polyline(lookup, reference(entity, 2)?)?,
             holes: Vec::new(),
+            simplified: None,
         }),
         "IFCARBITRARYPROFILEDEFWITHVOIDS" => {
             let outline = polyline(lookup, reference(entity, 2)?)?;
@@ -209,7 +215,11 @@ fn read_profile(lookup: &Lookup, id: u32) -> Result<Profile, String> {
                     _ => Err("a void is not a reference".to_owned()),
                 })
                 .collect::<Result<Vec<_>, String>>()?;
-            Ok(Profile::Polygon { outline, holes })
+            Ok(Profile::Polygon {
+                outline,
+                holes,
+                simplified: None,
+            })
         }
         other => Err(format!("a profile of {other} is not read yet")),
     }
@@ -226,21 +236,15 @@ fn centred(entity: &Entity) -> Result<(), String> {
     }
 }
 
-/// Corners with no rounding: the arguments from `from` on must be empty or zero.
-fn plain_corners(entity: &Entity, from: usize) -> Result<(), String> {
+/// The note to keep when a profile's corners are rounded (an argument from `from` on is not zero):
+/// the corners are drawn square, and the report says so.
+fn rounded_note(entity: &Entity, from: usize) -> Option<String> {
     let rounded = (from..entity.args.len()).any(|at| match entity.args.get(at) {
         Some(Value::Real(r)) => *r != 0.0,
         Some(Value::Int(r)) => *r != 0,
         _ => false,
     });
-    if rounded {
-        Err(format!(
-            "a {} with rounded corners is not read yet",
-            entity.kind
-        ))
-    } else {
-        Ok(())
-    }
+    rounded.then(|| "rounded corners drawn square".to_owned())
 }
 
 fn dimension(entity: &Entity, at: usize) -> Result<f64, String> {
@@ -407,7 +411,7 @@ ENDSEC;\nEND-ISO-10303-21;\n";
         let Ok(Item::Extrusion {
             depth,
             direction,
-            profile: Profile::Polygon { outline, holes },
+            profile: Profile::Polygon { outline, holes, .. },
             ..
         }) = &items[0].1
         else {
