@@ -137,7 +137,7 @@ fn new_model(state: &State) -> Model {
             Unit::Inches => 8,
             Unit::Feet => 9,
         },
-        tolerance: state.unit.tolerance(),
+        tolerance: state.tolerance.unwrap_or_else(|| state.unit.tolerance()),
         angle_tolerance: 1f64.to_radians(),
         document_text: state
             .document_text
@@ -569,4 +569,28 @@ pub fn definition_fingerprint(model: &Model, def: &crate::model::Block) -> u64 {
             .filter_map(|id| model.objects.iter().find(|o| o.attributes.id == *id))
             .map(|member| &member.geometry),
     )
+}
+
+#[cfg(test)]
+mod tolerance_tests {
+    use super::*;
+
+    #[test]
+    fn a_set_tolerance_goes_to_the_file_and_back() {
+        let state = State {
+            tolerance: Some(0.5),
+            ..State::default()
+        };
+        let (model, _) = export(&state, None);
+        assert_eq!(model.tolerance, 0.5);
+        let (doc, _) = crate::import::open(&model);
+        assert_eq!(doc.tolerance(), 0.5);
+    }
+
+    #[test]
+    fn without_one_the_units_tolerance_is_written() {
+        let state = State::default();
+        let (model, _) = export(&state, None);
+        assert_eq!(model.tolerance, state.unit.tolerance());
+    }
 }

@@ -137,6 +137,11 @@ pub fn open(model: &Model) -> (Document, Report) {
         9 => Unit::Feet,
         _ => Unit::Millimetres,
     };
+    // The file's own tolerance comes in with its unit when that is one Curva keeps (mm, m, in, ft);
+    // another unit's tolerance is left to the unit's value, as its lengths are read as millimetres.
+    if matches!(model.unit, 2 | 4 | 8 | 9) && model.tolerance > 0.0 {
+        state.tolerance = Some(model.tolerance);
+    }
     let repairs = bring_in(model, &mut state, &mut report);
     if state.layers.is_empty() {
         state.layers = State::default().layers;
