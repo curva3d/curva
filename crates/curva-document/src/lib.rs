@@ -531,7 +531,7 @@ impl Document {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = object.shape.translated(by);
-                object.recipe = None;
+                object.recipe = kept_after(object.recipe.take(), &|body: &Body| body.translated(by));
             }
         }
     }
@@ -543,7 +543,7 @@ impl Document {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = object.shape.mapped(change);
-                object.recipe = None;
+                object.recipe = kept_after(object.recipe.take(), &|body: &Body| body.mapped(change));
             }
         }
     }
@@ -1087,4 +1087,12 @@ mod tests {
         assert_eq!(Document::open(&file).unwrap().state().unit, Unit::Metres);
         let _ = std::fs::remove_dir_all(&folder);
     }
+}
+
+/// What an object keeps after a move, turn or mirror of it: a solids record with its solids
+/// mapped the same way (`map`); any other record is forgotten, as before.
+fn kept_after(recipe: Option<history::Recipe>, map: &dyn Fn(&Body) -> Body) -> Option<history::Recipe> {
+    recipe
+        .filter(history::Recipe::is_solids)
+        .map(|recipe| recipe.with_solids_mapped(map))
 }

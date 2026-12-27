@@ -223,6 +223,26 @@ impl Recipe {
         self.is_loft() || self.is_solids()
     }
 
+    /// The same solids record with each kept solid mapped by `f`: how a move, turn or mirror of
+    /// the object moves what it keeps (see [`SOLIDS`]).
+    pub(crate) fn with_solids_mapped(&self, f: &dyn Fn(&Body) -> Body) -> Self {
+        let inputs = self
+            .inputs
+            .iter()
+            .map(|input| match input {
+                LoftInput::Solid { role, body } => LoftInput::Solid {
+                    role: *role,
+                    body: f(body),
+                },
+                other => other.clone(),
+            })
+            .collect();
+        Self {
+            inputs,
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn new<T: Serialize>(maker: &str, options: &T, inputs: Vec<LoftInput>) -> Self {
         Self {
             maker: maker.to_string(),
@@ -518,7 +538,13 @@ impl Document {
                             .and_then(|o| change(&o.shape).curve().cloned())
                             .map_or_else(|| input.clone(), LoftInput::Copied),
                     },
-                    LoftInput::Solid { .. } => input.clone(),
+                    LoftInput::Solid { role, body } => change(&Shape::Body(body.clone()))
+                        .body()
+                        .cloned()
+                        .map_or_else(
+                            || input.clone(),
+                            |body| LoftInput::Solid { role: *role, body },
+                        ),
                     LoftInput::Copied(curve) => change(&Shape::Curve(curve.clone()))
                         .curve()
                         .cloned()
@@ -1549,10 +1575,17 @@ mod network_tests {
 mod solid_memory_tests {
     use super::{LoftInput, Recipe, SolidRole};
     use crate::{Document, Shape};
-    use curva_kernel::Body;
+    use curva_kernel::{Body, Similarity};
 
     fn cube(x: f64) -> Body {
         Body::cuboid([x, 0.0, 0.0], [2.0, 2.0, 2.0]).unwrap()
+    }
+
+    fn with_a_solid_at(body: Body) -> Recipe {
+        Recipe::solids(vec![LoftInput::Solid {
+            role: SolidRole::Cut,
+            body,
+        }])
     }
 
     fn with_a_cut() -> Recipe {
@@ -1563,12 +1596,34 @@ mod solid_memory_tests {
     }
 
     #[test]
-    fn a_copied_object_keeps_its_solids_unchanged() {
+    fn a_copy_carries_its_solids_with_it() {
         let mut doc = Document::default();
         let original = doc.add_shape_with_memory(Shape::Body(cube(0.0)), None, Some(with_a_cut()));
         let copy = doc.copy(&[original], [10.0, 0.0, 0.0])[0];
-        assert_eq!(doc.recipe_of(copy), Some(with_a_cut()));
         assert_eq!(doc.recipe_of(original), Some(with_a_cut()));
+        assert_eq!(doc.recipe_of(copy), Some(with_a_solid_at(cube(1.0).translated([10.0, 0.0, 0.0]))));
+    }
+
+    #[test]
+    fn a_moved_object_moves_its_solids_and_keeps_its_record() {
+        let mut doc = Document::default();
+        let id = doc.add_shape_with_memory(Shape::Body(cube(0.0)), None, Some(with_a_cut()));
+        doc.translate(&[id], [5.0, 0.0, 0.0]);
+        assert_eq!(doc.recipe_of(id), Some(with_a_solid_at(cube(1.0).translated([5.0, 0.0, 0.0]))));
+    }
+
+    #[test]
+    fn a_mirrored_object_mirrors_its_solids() {
+        let mut doc = Document::default();
+        let id = doc.add_shape_with_memory(Shape::Body(cube(0.0)), None, Some(with_a_cut()));
+        // The plane x = 0: the solid, from x 1 to 3, goes to x -3 to -1.
+        doc.transform(&[id], &Similarity::mirror([0.0; 3], [1.0, 0.0, 0.0]));
+        let kept = doc.recipe_of(id).expect("the record is kept");
+        let LoftInput::Solid { body, .. } = &kept.inputs()[0] else {
+            panic!("a solid");
+        };
+        let (lo, hi) = body.bounds().unwrap();
+        assert!((lo[0] + 3.0).abs() < 1e-9 && (hi[0] + 1.0).abs() < 1e-9, "{lo:?} {hi:?}");
     }
 
     #[test]
