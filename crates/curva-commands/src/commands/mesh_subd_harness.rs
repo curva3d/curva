@@ -130,22 +130,29 @@ fn fixtures() -> Vec<(&'static str, Mesh)> {
     // Hard inputs for a release run (HARNESS_HARD=1): two shells that touch along a face, and a
     // box of about 100,000 faces. Slow in a debug build, so they are not in the normal runs.
     if std::env::var_os("HARNESS_HARD").is_some() {
-        let (base, quads) = cube_parts();
-        let n = base.len() as u32;
-        let mut vertices = base.clone();
-        vertices.extend(base.iter().map(|p| [p[0] + 10.0, p[1], p[2]]));
-        let mut faces = quads_as_faces(&quads);
-        faces.extend(
-            quads_as_faces(&quads)
-                .into_iter()
-                .map(|f| f.into_iter().map(|i| i + n).collect()),
-        );
-        out.push(("two shells touching", raw(vertices, faces)));
-        out.push((
-            "100k faces",
-            Mesh::mesh_box(&Frame::world(), [10.0; 3], [129, 129, 129]),
-        ));
+        out.extend(hard_fixtures());
     }
+    out
+}
+
+/// The 100k-face hard inputs, only when `HARNESS_HARD` is set.
+fn hard_fixtures() -> Vec<(&'static str, Mesh)> {
+    let mut out = Vec::new();
+    let (base, quads) = cube_parts();
+    let n = base.len() as u32;
+    let mut vertices = base.clone();
+    vertices.extend(base.iter().map(|p| [p[0] + 10.0, p[1], p[2]]));
+    let mut faces = quads_as_faces(&quads);
+    faces.extend(
+        quads_as_faces(&quads)
+            .into_iter()
+            .map(|f| f.into_iter().map(|i| i + n).collect()),
+    );
+    out.push(("two shells touching", raw(vertices, faces)));
+    out.push((
+        "100k faces",
+        Mesh::mesh_box(&Frame::world(), [10.0; 3], [129, 129, 129]),
+    ));
     out
 }
 
