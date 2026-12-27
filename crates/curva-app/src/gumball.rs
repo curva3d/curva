@@ -404,7 +404,12 @@ impl Curva {
                         self.doc.replace_shape(id, shape);
                     }
                     let grips = self.doc.grip_selection();
-                    self.doc.move_room_points(&grips, |p| change.moved_point(p));
+                    let room_point = self.doc.grips_room_point(&grips);
+                    let moved = self.doc.move_room_points(&grips, |p| change.moved_point(p));
+                    if room_point && moved == 0 {
+                        let words = self.text.render(&Message::new("error.space.room"));
+                        self.processor.note(words);
+                    }
                     self.doc.refresh_history();
                     self.doc.record_change(before);
                 }

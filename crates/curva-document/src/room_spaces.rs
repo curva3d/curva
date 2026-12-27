@@ -277,6 +277,20 @@ impl Document {
         self.refresh_history();
     }
 
+    /// Whether a grip is a room space's point, which a drag moves only into a closed room.
+    #[must_use]
+    pub fn grips_room_point(&self, grips: &[(u64, usize)]) -> bool {
+        grips.iter().any(|&(label, index)| {
+            index == 1
+                && self
+                    .state
+                    .objects
+                    .iter()
+                    .find(|o| o.id == label)
+                    .is_some_and(|o| room_point_of(o).is_some())
+        })
+    }
+
     /// Scales the points of the room spaces with the model, when its unit changes with scaling.
     pub(crate) fn scale_rooms(&mut self, factor: f64) {
         for index in 0..self.state.objects.len() {
