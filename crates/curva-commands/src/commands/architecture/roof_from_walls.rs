@@ -9,6 +9,7 @@ use super::slab::Floor;
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, StepDef};
+use curva_architecture::levels;
 use curva_architecture::slab_walls::{FOLLOWS, outline_for_record, record_value};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
@@ -60,10 +61,17 @@ fn walls_picked(cx: &Context<'_>) -> Vec<u64> {
 
 /// A wall's top, in metres above its base: the height its object keeps.
 fn wall_top(doc: &Document, id: u64) -> Option<f64> {
-    doc.opo_object(id)?
-        .values
-        .get("unconnected_height")?
-        .as_f64()
+    let object = doc.opo_object(id)?;
+    let unit = doc.state().unit.millimetres();
+    let base = object.inputs.get(PATH)?.first()?[2] * unit;
+    let values = levels::values_on_level(
+        &doc.state().levels,
+        unit,
+        object.level.clone(),
+        &object.values,
+        base,
+    );
+    values.get("unconnected_height")?.as_f64()
 }
 
 /// Where the walls stop meeting, from their centre lines: the wall after which the next one does not
@@ -134,4 +142,28 @@ pub(super) fn heights_message(walls: &FromWalls) -> Option<Message> {
 pub(super) fn attach(roof: &mut OpoObject, walls: &FromWalls) {
     roof.values
         .insert(FOLLOWS.to_owned(), record_value(&walls.record));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curva_document::levels::OnLevel;
+    use serde_json::json;
+
+    #[test]
+    fn a_wall_reaching_the_level_above_tops_out_at_that_level_whatever_its_own_height() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).unwrap();
+        doc.add_level("Upper", 3000.0).unwrap();
+        let mut wall =
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [8000.0, 0.0, 0.0]]);
+        wall.values.insert("unconnected_height".into(), json!(5.0));
+        wall.level = Some(OnLevel {
+            id: ground,
+            reaches_above: true,
+        });
+        let id = doc.add_opo(wall);
+        let top = wall_top(&doc, id).expect("a top");
+        assert!((top - 3.0).abs() < 1e-9, "{top}");
+    }
 }
