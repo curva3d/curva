@@ -97,7 +97,7 @@ tread is measured on the middle of the steps.
 | Start tread | **done** | 250 mm, as tried in VisualARQ 3.2. `ANewStairStartsWithFifteenSteps` |
 | First step number | **done** | Starts at 1; zero and negative numbers work. `the_first_step_number_is_one_unless_it_is_set_and_can_be_zero_or_negative`, `StairExtrasTests` |
 | Free height when cutting a slab | **done** | No starting value, as tried in VisualARQ 3.2. `TheFreeHeightHasToBeTyped` |
-| Free height and slab thickness for the clearance contour | **missing** | Starting values: to try in VisualARQ |
+| Free height and slab thickness for the clearance contour | **partly** | Both are typed: `ClearanceHeight` and `SlabThickness`. The contour starts at 2100 mm. Starting values: to try in VisualARQ |
 
 ## The insert dialog
 
@@ -131,8 +131,8 @@ tread is measured on the middle of the steps.
 | Riser, shown: height divided by steps | **done** | `ThePanelChangesThemAndShowsWhatFollows` |
 | Pass slope rule, on or off for this stair | **done** | Tried: VisualARQ 3.2 has the switch in the style only, and so do we. Ours also asks Yes or No whether to go on, when a stair that is drawn breaks the rule; a script goes on. `StairCommand`, not tested by hand `the_panel_hears_about_steps_that_are_not_comfortable` |
 | First step number in plan; starts at 1 | **done** | `the_first_step_number_is_one_unless_it_is_set_and_can_be_zero_or_negative` |
-| Slab thickness at the top, to meet the floor there | **missing** | Not in description |
-| Slab thickness at the bottom, to meet the floor there | **missing** | Not in description |
+| Slab thickness at the top, to meet the floor there | **done** | `TopSlab`, written as the walkline's `top_thickness` in metres. 0 keeps the waist. `a_stair_takes_its_slab_depths_at_the_top_and_bottom_floors` |
+| Slab thickness at the bottom, to meet the floor there | **done** | `BottomSlab`, written as the walkline's `bottom_thickness` in metres. 0 keeps the waist. The same test |
 | Landing thickness | **waits on OPO** | Ours is thicker than the slab by a riser and the slope: 384 mm for a 150 mm slab. Library issue 138, point 1. The help names no such setting |
 | Isocurve density | **done** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
 | Show isocurves, on or off | **done** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object | Not in description |
@@ -151,7 +151,7 @@ VisualARQ lets you set these only after the stair is drawn, and only in its own 
 | VisualARQ | Status | Curva Lite |
 |---|---|---|
 | A flight can be steps or a flat landing | **waits on OPO** | OPO makes no landing in a straight line: library issue 138, point 3 |
-| A landing can be flat or made of steps | **missing** | OPO has it for the first four turns: `corner_1` to `corner_4`. `docs/behaviour/34` |
+| A landing can be flat or made of steps | **waits on OPO** | Steps are winder soffits, opo-rs issue 205; no option until it lands. Flat is what we make. | OPO has it for the first four turns: `corner_1` to `corner_4`. `docs/behaviour/34` |
 | A landing with a straight or a curved inner edge | **waits on OPO** | Library issue 150. The description has curved landings under Later |
 | A landing with a straight or a curved outer edge | **waits on OPO** | The same |
 

@@ -90,6 +90,7 @@ mod shortcuts;
 mod size_dimensions;
 mod sketchup_import;
 mod slab_edit;
+mod stair_edit;
 mod status_bar;
 mod style_panel;
 mod styles;

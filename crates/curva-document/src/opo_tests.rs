@@ -543,3 +543,23 @@ fn a_pasted_copy_keeps_its_name() {
     let pasted = doc.paste(source, &clip);
     assert_eq!(doc.state().object(pasted[0]).unwrap().name, "Party wall");
 }
+
+#[test]
+fn a_change_to_several_openings_is_one_undo_step() {
+    let mut doc = Document::default();
+    let first = doc.add_opo(OpoObject::new("door-single-swing"));
+    let second = doc.add_opo(OpoObject::new("door-single-swing"));
+    let before = doc.state().clone();
+    doc.edit_opos(&[first, second], |o| {
+        o.values
+            .insert("nominal_width".to_owned(), serde_json::json!(0.8));
+    });
+    for id in [first, second] {
+        assert_eq!(
+            doc.opo_object(id).unwrap().values["nominal_width"],
+            serde_json::json!(0.8)
+        );
+    }
+    assert!(doc.undo());
+    assert_eq!(doc.state(), &before);
+}
