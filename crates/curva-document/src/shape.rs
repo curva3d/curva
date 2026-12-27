@@ -247,12 +247,12 @@ pub fn annotation_curves(annotation: &crate::annotation::Annotation) -> Vec<Curv
                 .collect()
         }
         crate::annotation::Annotation::Level(l) => {
-            let style = &crate::annotation::standard_styles(false)[1];
-            marks_extent(l.parts(style, 1.0, String::new()))
+            let style = crate::annotation::standard_styles(false).remove(1);
+            marks_extent(l.parts(&style, 1.0, String::new()))
         }
         crate::annotation::Annotation::Slope(s) => {
-            let style = &crate::annotation::standard_styles(false)[1];
-            marks_extent(s.parts(style, 1.0, String::new()))
+            let style = crate::annotation::standard_styles(false).remove(1);
+            marks_extent(s.parts(&style, 1.0, String::new()))
         }
         crate::annotation::Annotation::Leader(l) => Curve::polyline(l.points.clone(), false)
             .into_iter()
