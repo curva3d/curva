@@ -579,6 +579,25 @@ fn plan_of(
     })
 }
 
+/// The stair turned end for end, in place: its points run the other way, so the last becomes the
+/// first. The footprint, base height, width and rise stay; the left and right widths swap with the
+/// sides. Flipping twice gives back the same stair.
+#[must_use]
+pub fn flipped(object: &OpoObject) -> OpoObject {
+    let mut turned = object.clone();
+    if let Some(path) = turned.inputs.get_mut(PATH) {
+        path.reverse();
+    }
+    if let (Some(left), Some(right)) = (
+        turned.values.get("left_width").cloned(),
+        turned.values.get("right_width").cloned(),
+    ) {
+        turned.values.insert("left_width".to_owned(), right);
+        turned.values.insert("right_width".to_owned(), left);
+    }
+    turned
+}
+
 #[cfg(test)]
 #[path = "stairs_tests.rs"]
 mod tests;
@@ -614,5 +633,47 @@ mod unit_tests {
         )
         .expect("the risers of a millimetre stair");
         assert_eq!(metres, millimetres);
+    }
+}
+
+#[cfg(test)]
+mod flip_tests {
+    use super::*;
+
+    fn stair(path: Vec<Point>) -> OpoObject {
+        let mut object = OpoObject::new(STRAIGHT).with_input(PATH, path);
+        object.values.insert("left_width".to_owned(), json!(600.0));
+        object.values.insert("right_width".to_owned(), json!(400.0));
+        object.values.insert("rise_value".to_owned(), json!(0.18));
+        object
+    }
+
+    /// A straight stair flips end for end: its points run the other way, its widths swap, and the
+    /// rise stays. Flipping again gives back the same stair.
+    #[test]
+    fn a_stair_flips_end_for_end_and_twice_gives_back_the_same_stair() {
+        let metres = stair(vec![[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]]);
+        let once = flipped(&metres);
+        assert_eq!(
+            once.inputs.get(PATH),
+            Some(&vec![[3.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+        );
+        assert_eq!(once.values.get("left_width"), Some(&json!(400.0)));
+        assert_eq!(once.values.get("rise_value"), Some(&json!(0.18)));
+        let twice = flipped(&once);
+        assert_eq!(twice.inputs, metres.inputs);
+        assert_eq!(twice.values, metres.values);
+    }
+
+    /// The same flip in a millimetre model: the points are in millimetres and nothing else changes.
+    #[test]
+    fn a_stair_flips_the_same_in_a_millimetre_model() {
+        let mm = stair(vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]]);
+        let once = flipped(&mm);
+        assert_eq!(
+            once.inputs.get(PATH),
+            Some(&vec![[3000.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+        );
+        assert_eq!(flipped(&once).values, mm.values);
     }
 }
