@@ -107,10 +107,15 @@ fn levels_in(model: &Model, state: &mut State) {
         .retain(|key, _| !key.starts_with(crate::own_record::PIECE_KEY));
 }
 
-/// The custom parameter definitions from their own user text entry, when the file has one. The entry
-/// is not shown as document text.
+/// The custom parameter definitions from their own user text entry, when the file has one. A file
+/// without the entry leaves the model's definitions as they are, as an import into an open model
+/// goes through here too. The entry is not shown as document text.
 fn parameters_in(model: &Model, state: &mut State) {
-    state.custom_parameters = crate::own_record::parameters_from_text(&model.document_text);
+    let has_entry =
+        (model.document_text.iter()).any(|(key, _)| key == crate::own_record::PARAMETERS_KEY);
+    if has_entry {
+        state.custom_parameters = crate::own_record::parameters_from_text(&model.document_text);
+    }
     state
         .document_text
         .remove(crate::own_record::PARAMETERS_KEY);
