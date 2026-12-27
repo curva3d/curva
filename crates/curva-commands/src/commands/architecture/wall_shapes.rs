@@ -152,7 +152,14 @@ impl Recipe for WallFromCurves {
                 Err(Message::new("error.wallfromcurves.straight"))
             };
         }
+        let total = objects(cx, 0).len();
         let mut made = walls_made(cx, runs)?;
+        if used.len() < total && !cx.previewing {
+            made.message = Some(Message::with(
+                "done.wallfromcurves.skipped",
+                vec![(total - used.len()).to_string(), total.to_string()],
+            ));
+        }
         if cx.toggle(DELETE_INPUT) && !cx.previewing {
             made.remove = used;
         }
