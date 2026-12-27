@@ -55,7 +55,7 @@ pub fn label_words(template: &str, facts: &LabelFacts) -> String {
             "level" => Some(facts.level.to_owned()),
             "volume" => facts
                 .height
-                .map(|h| format!("{:.2} m3", square * metres(h, facts.per_unit))),
+                .map(|h| format!("{:.2} m³", square * metres(h, facts.per_unit))),
             _ => None,
         }
     })
@@ -126,10 +126,10 @@ pub fn metres(length_units: f64, millimetres_per_unit: f64) -> f64 {
     length_units * (millimetres_per_unit / 1000.0)
 }
 
-/// An area in square metres, to two places, with its unit: `24.00 m2`.
+/// An area in square metres, to two places, with its unit: `24.00 m²`.
 #[must_use]
 pub fn m2_text(square_metres: f64) -> String {
-    format!("{square_metres:.2} m2")
+    format!("{square_metres:.2} m²")
 }
 
 /// A length in metres, to two places, with its unit: `3.00 m`.
@@ -380,14 +380,14 @@ mod tests {
             ],
         );
         doc.refresh_history();
-        assert!(words_of(&doc, label).contains("24.00 m2"));
+        assert!(words_of(&doc, label).contains("24.00 m²"));
         doc.replace_shape(
             outline,
             Shape::Curve(Curve::polyline(square(3000.0, 4000.0), true).unwrap()),
         );
         doc.refresh_history();
         let content = words_of(&doc, label);
-        assert!(content.starts_with("Kitchen\n12.00 m2"), "{content}");
+        assert!(content.starts_with("Kitchen\n12.00 m²"), "{content}");
     }
 
     fn words_of(doc: &Document, id: u64) -> String {

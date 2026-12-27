@@ -32,7 +32,7 @@ mod tests {
     fn known(name: &str) -> Option<String> {
         match name {
             "name" => Some("Kitchen".to_owned()),
-            "area" => Some("12.00 m2".to_owned()),
+            "area" => Some("12.00 m²".to_owned()),
             _ => None,
         }
     }
@@ -41,7 +41,7 @@ mod tests {
     fn known_names_are_replaced_and_the_rest_of_the_text_kept() {
         assert_eq!(
             fill("%<name>%\n%<area>% and more", known),
-            "Kitchen\n12.00 m2 and more"
+            "Kitchen\n12.00 m² and more"
         );
     }
 
@@ -54,6 +54,6 @@ mod tests {
     fn an_open_token_and_plain_text_are_kept() {
         assert_eq!(fill("no tokens", known), "no tokens");
         assert_eq!(fill("%<name> open", known), "%<name> open");
-        assert_eq!(fill("x %<name>% y %<area>%", known), "x Kitchen y 12.00 m2");
+        assert_eq!(fill("x %<name>% y %<area>%", known), "x Kitchen y 12.00 m²");
     }
 }

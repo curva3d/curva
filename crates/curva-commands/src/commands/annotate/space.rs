@@ -381,7 +381,7 @@ mod tests {
             })
             .expect("a label");
         assert!(label.starts_with("Space\n"), "{label}");
-        assert!(label.contains("24.00 m2"), "{label}");
+        assert!(label.contains("24.00 m²"), "{label}");
         assert!(label.contains("20.00 m"), "{label}");
     }
 
@@ -635,7 +635,7 @@ mod tests {
         );
         doc.refresh_history();
         let content = content_of(&doc, label);
-        assert!(content.ends_with("m2 / %<number>%"), "{content}");
+        assert!(content.ends_with("m² / %<number>%"), "{content}");
     }
 
     #[test]
