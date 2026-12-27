@@ -29,6 +29,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod agent;
+mod outline_edit;
 mod aiming;
 mod arguments;
 mod assistant;
