@@ -7,7 +7,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         "wall" => wall(pen),
         "door" => door(pen),
-        "slab" => slab(pen),
+        "slab" | "ramp" => slab(pen),
         "window" => window(pen),
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
