@@ -57,7 +57,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Scale2D | Select objects; base point; factor or two reference points, in the construction plane (with `Copy`, a copy for each factor until Enter: measured in Rhino 8) | `Copy` `Rigid` | none | partly |
 | ScaleNU | Select objects; origin; X, Y, Z factors in turn (Enter is 1) | `Copy` `Rigid` `WorldCoordinates` | `Copy` | partly |
 | Mirror | Select objects; start of mirror plane; end of mirror plane (`3Point`: three points of the plane) | `3Point` `Copy` `XAxis` `YAxis` `ZAxis` `Object` | `3Point` `Copy` `XAxis` `YAxis` `ZAxis` | partly |
-| Array | Select objects; numbers in X, Y, Z; unit cell corners; height or Enter for the width | `Mode` `Number` `XNumber` `YNumber` `ZNumber` `Preview` `Spacing` `XSpacing` `YSpacing` `ZSpacing` | `Mode` | partly |
+| Array | Select objects; numbers in X, Y, Z; unit cell corners; height or Enter for the width | `Mode` `Number` `XNumber` `YNumber` `ZNumber` `Preview` `Spacing` `XSpacing` `YSpacing` `ZSpacing` | `Mode` (Fill); the X, Y and Z numbers and spacings are asked as prompts, not options; the copies show while they are typed, up to 200 (Preview, not confirmed in Rhino) | partly (Number and Spacing not built) |
 | ArrayPolar | Select objects; centre; number of items; angle to fill (on Rhino's Array page) | `Axis` `UseLastAxis` `Preview` `StepAngle` `Rotate` `ZOffset` | `StepAngle` `Rotate` `ZOffset` | partly |
 | ArrayCrv | Select objects; path curve; number of items or spacing | `Basepoint` `Distance` `Roadlike` `NoRotation` (Orientation: Freeform, Roadlike, No rotation) | none | partly (not confirmed in Rhino: Basepoint, spacing and Roadlike rules follow the plain meaning; without a Basepoint the copies start from the path's start, not the bounding box centre) |
 | Orient | Select objects; two reference points; two target points | `Copy` `Scale` | `Copy` `Scale` (No, 1D or 3D; Copy repeats until Enter) | partly |
@@ -214,9 +214,9 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Sphere | Center; radius | `2Point` `3Point` `Tangent` `AroundCurve` `4Point` `FitPoints` `Diameter` | `2Point` `3Point` `4Point` `Diameter` `AroundCurve` (help: "Creates a sphere from its center point on a curve, and a point on the base circle perpendicular to the curve."; radius from the base point, not confirmed in Rhino) `FitPoints` (help: "Creates a sphere by fitting to selected point objects, curve and surface control points, and mesh vertices."; Curva fits picked points only) | partly |
 | Cylinder | Base center; radius; end of cylinder | `DirectionConstraint` `Solid` `2Point` `3Point` `Tangent` `FitPoints` `Diameter` `BothSides` | `DirectionConstraint` `2Point` `3Point` `Diameter` `Solid` `BothSides` | partly |
 | Cone | Base center; radius; end of cone | `DirectionConstraint` `Solid` `2Point` `3Point` `Tangent` `FitPoints` `Diameter` | `DirectionConstraint` `2Point` `3Point` `Diameter` `Solid` | partly |
-| TruncatedCone | Base center; radius; end; top radius | `DirectionConstraint` `Solid` `2Point` `3Point` `Tangent` `FitPoints` | `Solid` | partly |
+| TruncatedCone | Base center; radius; end; top radius | `DirectionConstraint` `Solid` `2Point` `3Point` `Tangent` `FitPoints` | `DirectionConstraint` `2Point` `3Point` `Solid` | partly |
 | Torus | Center; radius; second radius | `Vertical` `2Point` `3Point` `Tangent` `AroundCurve` `Diameter` `FixInnerRadius` | `2Point` `3Point` `Diameter` (at the first radius; Rhino also has its own at the second) `AroundCurve` ("Draws the base circle perpendicular to the picked point on a curve. The center line of the torus will be tangent to the curve.") | partly |
-| Tube | Base center; outer radius; inner radius; end of tube | `DirectionConstraint` `Diameter` `WallThickness` `BothSides` `Cap` | `Diameter` `WallThickness` `BothSides` | partly |
+| Tube | Base center; outer radius; inner radius; end of tube | `DirectionConstraint` `Diameter` `WallThickness` `BothSides` (`Cap`: not in the Rhino 8 help page, not confirmed in Rhino) | `DirectionConstraint` (AroundCurve; Vertical is the default height) `Diameter` `WallThickness` `BothSides` | partly |
 | Polygon | Center; corner or the middle of a side (`Mode`). `Edge`: start and end of a side, polygon to its left (`Flip`: right), corners from the end. `Star`: center, corner, second radius (Enter: the regular star's; picked: its distance only). Measured 5 December 2026 (#931) | `NumSides` `Mode` `Edge` `Star` `Flip` `Vertical` `AroundCurve` | `NumSides` `Mode` `Edge` `Star` `Flip` `Vertical` (help: "Draws a polygon perpendicular to the construction plane."; through the centre and the corner' direction; steps not confirmed in Rhino) `AroundCurve` (help: "Draws a polygon perpendicular to a curve."; centre picked on the curve, then the radius) | partly |
 | Helix | Start of axis; end of axis; radius | `Vertical` `AroundCurve` `Turns` `Pitch` `ReverseTwist` `Diameter` | `Turns` `ReverseTwist` `Diameter` | partly |
 | Spiral | Start of axis; end; first radius; second radius | `Flat` `Vertical` `AroundCurve` `Turns` `Pitch` `ReverseTwist` `Diameter` | `Turns` `Flat` `ReverseTwist` `Diameter` | partly |
@@ -238,11 +238,11 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | Points | Points until Enter | `MarkPoints` | none | partly |
 | Lines | A chain of points until Enter, a separate line between each and the next | `BothSides` | none | partly |
 | Slot | Center of first end; center of second end; width | `Vertical` | none | partly |
-| Ellipsoid | Center; end of first axis; end of second; end of third | `Corner` `Diameter` `FromFoci` `AroundCurve` | none | partly |
+| Ellipsoid | Center; end of first axis; end of second; end of third | `Corner` `Diameter` `FromFoci` `AroundCurve` | `Diameter` (help: "Creates an ellipsoid by defining the length of each axis.") | partly |
 | BooleanSplit | Objects to split; cutting objects | `DeleteInput` | `DeleteInput` | done |
 | DupEdge | Select edges | none | none | done |
 | Parabola | Focus (or vertex); direction; end | `Vertex` `Marks` `FocusMarks` `HalfParabola` | `Vertex` | partly |
-| Paraboloid | Focus (or vertex); direction; end | `Vertex` `MarkFocus` `Solid` | `Vertex` | partly |
+| Paraboloid | Focus (or vertex); direction; end | `Vertex` `MarkFocus` `Solid` (help: "The Solid option fills the base with a surface to form a closed solid."; Curva defaults to solid, the Rhino default is not confirmed) | `Vertex` `MarkFocus` `Solid` | partly |
 | Align | Select objects; alignment option; alignment point (Enter: auto align) | `Bottom` `Concentric` `HorizCenter` `Left` `Right` `Top` `VertCenter` (measured in Rhino 8) | `Bottom` `Concentric` `HorizCenter` `Left` `Right` `Top` `VertCenter` | done |
 | ChangeDegree | Select curves; new degree | `Deformable` | `Degree` `Deformable` | partly |
 | AreaCentroid | Select surfaces or closed curves | none | none | partly |
@@ -272,7 +272,8 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | ExtrudeCrvAlongCrv | Curves; path | `Solid` `DeleteInput` `SubCurve` | `Solid` | partly |
 | ExtrudeCrvToPoint | Curves; point | `Solid` `DeleteInput` | `Solid` | partly |
 | RailRevolve | Profile; rail; axis | `ScaleHeight` | none | partly |
-| Pyramid | Centre; corner; height | `NumSides` `Circumscribed` `Star` `Edge` `Vertical` | `NumSides` `Circumscribed` `Star` | partly |
+| Pyramid | Centre; corner; height | `DirectionConstraint` (`None` `Vertical` `AroundCurve` `Solid`); `Edge` is not on the Rhino 8 help page, not confirmed in Rhino | `DirectionConstraint` (AroundCurve; Vertical is the default height) `NumSides` `Circumscribed` `Star` | partly |
+| TruncatedPyramid | Base center; corner; height; top radius | not on the Rhino 8 help page read; taken as TruncatedCone and Pyramid (`DirectionConstraint` `NumSides` `Circumscribed` `Solid`), not confirmed in Rhino | `DirectionConstraint` (AroundCurve) `NumSides` `Circumscribed` `Solid` | not confirmed in Rhino |
 | ExtractSrf | Faces | `Copy` | `Copy` | done |
 | MergeAllFaces | Polysurfaces | none | none | done |
 | Wirecut | Cutting curve; objects; depth | `KeepAll` `Direction` `BothSides` `DeleteInput` | `KeepAll` | partly |
@@ -375,7 +376,7 @@ its options here.
 | DuplicateLayout | Not in Rhino. Curva's: a copy of the layout with its title block and annotation, and none of the views on it | none | none; the copy's name takes the next number, as CopyLayout's does | added; not yet run in the app |
 | UseAsTemplate | Not in Rhino. Curva's: marks the open sheet as a template, or unmarks it; a template is left out of printing all sheets and of the sheet index | none | none | added; not yet run in the app |
 | NewLayoutFromTemplate | Not in Rhino. Curva's: a new sheet from a template, by its name, or from an ISO or ANSI paper size; it joins the open sheet's folder and takes the next number of that folder's series | Path | none | added; not yet run in the app |
-| Layouts | Opens the Layouts panel: New Layout, Duplicate Layout, Delete, Move Up, Move Down (or drag), Properties, Print, Import, Search; right-click Set Current, Rename, New Detail | none | none (the panel has New, Open, Copy, Delete, Move Up/Down, drag, rename, size and orientation; Print, Import, Search and New Detail come later) | partly |
+| Layouts | Opens the Layouts panel: New Layout, Duplicate Layout, Delete, Move Up, Move Down (or drag), Properties, Print, Import, Search; right-click Set Current, Rename, New Detail | none | none (the panel has New, Open, Copy, Delete, Move Up/Down, drag, rename, size and orientation, Copy sheet, Paste sheet, Use as template, New from template, Renumber and Pictures; Print, Import, Search and New Detail come later) | partly |
 | Detail | Manages details on a layout; the prompt order is not on the page. Add draws the rectangle; Scale asks the length on the layout, then in the model | `Add` `Center` `Projection` `Enable` `FromDetail` `FirstAngle` `ThirdAngle` `Scale` `Lock` `Unlock` `EnablePage` | `Add` (two corners) `Projection` (Top, Front, Right, Perspective) `Scale` `Size` (typed width, then height; the scale stays) `Lock` `Unlock`; `Enable` by double-clicking | partly |
 
 ### Clipping planes
@@ -444,6 +445,7 @@ options; its settings are in the Properties panel, listed here as its options.
 | Leader | The arrow's point; the next points; Enter ends; the text in a dialog | `Style` `Height` `Mask` `Frame` `Font` `TextAlignment` (Left, Center, Right, Auto) `VerticalAlignment` `Bold` `Italic` `Underline` `TextField` `Arrowhead` `ArrowSize` `CurveType` (None, Polyline, Spline) `TextOrientation` (Horizontal, Aligned) `Landing` | `Landing` as a command option and in Properties; the text typed at the command line (`\n` for a new line), with fields; the current annotation style; Auto alignment; polyline only | partly |
 | Dot | The text; the location. Always in front, the same size on screen, its colour from the layer or object; double-click to edit | `Font` `Height` `DisplayText` `SecondaryText` | `Height` (points on screen); text typed at the command line (`\n` for a new line); text, secondary text and height in Properties. Not yet: fonts, double-click to edit, showing in detail views | partly |
 | Guide | Two points for one guide, several in a run until Enter; or `Grid` (two corners, then rows and columns); or `FromCurves` (pick curves, Enter ends) | Not a Rhino 8 command: Rhino has no labelled reference line | `Label` (the next guide's label, counted on from the last guide in the model; numbers and letters); `Grid` (rows and columns, with `LabelU` for the columns' first label and `LabelV` for the rows'); `FromCurves` (each flat picked curve becomes a guide keeping its shape; the others are left out and counted); links to objects wait for the object memory spec | partly |
+| GuideGrid | Base point, then an angle, rows and columns: a count and a spacing, or `gaps` and a list of gaps | Not a Rhino 8 command: Rhino has no labelled reference line grid | `Angle` (typed in degrees, Enter for none); `gaps`; letters skip I and O by default (`SkipIO`); one undo step | partly |
 | ConvertDots | Dots to convert | `DeleteInput` `Output` (Point, Text) `TextHeight` `HorizontalAlign` `VerticalAlign` | none | missing |
 
 ### Hatches

@@ -40,7 +40,7 @@ Surfaces and Solids; Mesh and SubD beside them. The rest are shared by every kin
 | **Edit** | From Modify: Trim, Split, Join, Explode; Move, Copy, Rotate, Scale, Mirror, Array, ArrayLinear, Align, Distribute; Shear, Twist, Bend, Taper, Flow, CageEdit |
 | **Organise** | From Modify: Group, Ungroup, Block, Insert, BlockManager, BlockEdit, ExplodeBlock; ChangeLayer, MatchProperties, Linetype, PrintWidth, SetUserText, GetUserText, Purge; Lock, Unlock, LockSwap, BringToFront, SendToBack |
 | **Annotate** *(new)* | Text, Dim, DimAligned, DimRotated, DimRadius, DimDiameter, DimAngle, DimOrdinate, Leader, Dot, Hatch, DimCurveLength, DimArea, DimVolume |
-| **Layouts** *(new)* | Layout, Detail, TitleBlock, ScaleBar, SheetIndex, Revision, CopyLayout, Make2D, Print, ExportPDF |
+| **Layouts** *(new)* | Layout, Detail, TitleBlock, ScaleBar, SheetIndex, Revision, CopyLayout, DuplicateLayout, UseAsTemplate, NewLayoutFromTemplate, NorthArrow, NumberSheets, Make2D, Print, ExportPDF |
 | **Analyze** | As today |
 | **Select** | As today |
 
