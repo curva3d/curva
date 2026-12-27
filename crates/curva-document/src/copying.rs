@@ -195,3 +195,37 @@ mod layer_paste_tests {
         assert_eq!(again[0].0.layer, layer);
     }
 }
+
+#[cfg(test)]
+mod copy_style_tests {
+    use super::*;
+    use crate::opo::{OpoObject, PATH};
+    use crate::profile_curve::ProfileCurve;
+
+    #[test]
+    fn a_copied_member_keeps_its_layer_and_its_own_profile() {
+        let mut doc = Document::default();
+        doc.set_unit(crate::Unit::Millimetres, false);
+        let structure = doc.add_layer("Structure".into());
+        let square = ProfileCurve::from_points(
+            &[[0.0, 0.0], [200.0, 0.0], [200.0, 200.0], [0.0, 200.0]],
+            true,
+        )
+        .expect("a square");
+        let profile = doc
+            .add_own_profile("Beam", square, Vec::new(), [100.0, 100.0])
+            .expect("a name");
+        let mut beam = OpoObject::new("IfcBeam")
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+        beam.own_profile = Some(profile);
+        let id = doc.add_shape_on(Shape::Opo(beam), Some(structure));
+
+        let copy = doc.copy(&[id], [0.0, 1000.0, 0.0])[0];
+        let object = doc.state().object(copy).expect("the copy");
+        assert_eq!(object.layer, structure, "the copy stays on its layer");
+        let Shape::Opo(opo) = &object.shape else {
+            panic!("the copy is a member");
+        };
+        assert_eq!(opo.own_profile, Some(profile), "the copy keeps its own profile");
+    }
+}
