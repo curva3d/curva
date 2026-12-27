@@ -423,6 +423,9 @@ about.Door = A door in a wall, placed where you click
 about.Slab = A floor from its outline
 about.Window = A window in a wall, placed where you click
 about.Levels = Open the Levels panel
+about.BeamFromCurves = A beam along each line you pick
+about.ProfileFromCurve = A profile from closed curves, for columns and beams
+about.RenumberMarks = Number every column and beam by its size and length
 
 # The controls, by their name's key.
 about.ui.search = Find a command by any part of its name
