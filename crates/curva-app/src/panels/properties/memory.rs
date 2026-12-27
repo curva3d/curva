@@ -68,8 +68,38 @@ impl Curva {
             let heading = ["ui.properties.used_by", "ui.properties.used_by_hint"];
             chosen = self.linked_rows(ui, heading, &used_by).or(chosen);
         }
+        self.live_boolean(ui, id);
         if let Some(chosen) = chosen {
             self.doc.select(&[chosen]);
+        }
+    }
+
+    /// For a boolean that follows its solids: whether they no longer combine, and the buttons that
+    /// show them to edit and that leave a plain solid.
+    fn live_boolean(&mut self, ui: &mut egui::Ui, id: u64) {
+        let mut objects = self.doc.state().objects.iter();
+        let object = objects.find(|object| object.id == id);
+        let Some(stale) = object.and_then(|o| o.live.as_ref()).map(|live| live.stale) else {
+            return;
+        };
+        if stale {
+            let note = Message::new("ui.properties.made_from_stale");
+            ui.label(self.text.render(&note));
+        }
+        let commands = [
+            ("ui.properties.edit_inputs", "EditBoolean"),
+            ("ui.properties.break_link", "BreakBoolean"),
+        ];
+        // A row of its own, apart from the buttons at the panel's foot.
+        ui.push_id("live boolean", |ui| self.command_buttons(ui, commands));
+    }
+
+    /// Says, once for each live result that could not be remade from its inputs, that its last
+    /// good shape is kept.
+    pub(crate) fn report_remake_failures(&mut self) {
+        for id in self.doc.take_remake_failures() {
+            let line = Message::with("error.remake_failed", vec![id.to_string()]);
+            self.processor.note(self.text.render(&line));
         }
     }
 
