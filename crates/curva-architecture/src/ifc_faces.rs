@@ -72,12 +72,13 @@ fn bridge(outer: &[Point], holes: &[Vec<Point>]) -> Vec<Point> {
             .max_by(|a, b| a.1[0].total_cmp(&b.1[0]))
             .map(|(i, p)| (i, *p))
             .unwrap_or((0, hole[0]));
-        let o_at = ring
+        let mut order: Vec<usize> = (0..ring.len()).collect();
+        order.sort_by(|&i, &j| dist2(ring[i], h_pt).total_cmp(&dist2(ring[j], h_pt)));
+        let o_at = order
             .iter()
-            .enumerate()
-            .min_by(|a, b| dist2(*a.1, h_pt).total_cmp(&dist2(*b.1, h_pt)))
-            .map(|(i, _)| i)
-            .unwrap_or(0);
+            .copied()
+            .find(|&i| clear_bridge(&ring, i, h_pt, &hole))
+            .unwrap_or(order[0]);
         let mut joined = Vec::with_capacity(ring.len() + hole.len() + 2);
         joined.extend_from_slice(&ring[..=o_at]);
         for k in 0..=hole.len() {
@@ -88,6 +89,33 @@ fn bridge(outer: &[Point], holes: &[Vec<Point>]) -> Vec<Point> {
         ring = joined;
     }
     ring
+}
+
+/// Whether the bridge from `from` to `ring[to]` crosses no edge of the outer loop or the hole, seen
+/// flat on the face (the axis the face's normal is most along is dropped).
+fn clear_bridge(ring: &[Point], to: usize, from: Point, hole: &[Point]) -> bool {
+    let n = newell(ring).map(f64::abs);
+    let drop = (0..3).max_by(|&i, &j| n[i].total_cmp(&n[j])).unwrap_or(2);
+    let flat = |p: Point| -> [f64; 2] {
+        let keep: Vec<usize> = (0..3).filter(|&k| k != drop).collect();
+        [p[keep[0]], p[keep[1]]]
+    };
+    let (a, b) = (flat(from), flat(ring[to]));
+    let hits = |loop_: &[Point]| {
+        (0..loop_.len()).any(|i| {
+            let (c, d) = (flat(loop_[i]), flat(loop_[(i + 1) % loop_.len()]));
+            crosses(a, b, c, d)
+        })
+    };
+    !hits(ring) && !hits(hole)
+}
+
+/// Whether segment `ab` and segment `cd` cross at a point interior to both.
+fn crosses(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
+    let side = |p: [f64; 2], q: [f64; 2], r: [f64; 2]| {
+        (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    };
+    side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0
 }
 
 fn max_x(points: &[Point]) -> f64 {
