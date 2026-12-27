@@ -2254,5 +2254,6 @@ ui.space.area.to_usable = Use the usable area
 
 ui.slab_walls_gap = The walls of a slab no longer close, so it keeps its last outline.
 ui.followers_gap = The walls of a slab or roof no longer close, so it keeps its last outline.
+ui.roof.openings_gone = {0} roof openings no longer lie on the roof, so they are left out.
 ui.slab.follows_walls = Follows walls
 ui.slab.stop_following = Turn off
