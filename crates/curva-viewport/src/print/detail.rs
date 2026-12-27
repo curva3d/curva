@@ -12,6 +12,9 @@ use curva_document::cutting::{clipped_body, clipped_curve, sections};
 use curva_document::drawing::Mark;
 use curva_document::fields::FieldContext;
 use curva_document::layouts::Detail;
+use curva_document::shafts::{
+    SHAFT_DIAGONALS_KEY, SHAFT_KEY, diagonals_shown, parse_span, plan_shows, shaft_diagonals,
+};
 use curva_document::shape_store::{ShapeKeeper, Viewpoint};
 use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::hidden::{DrawnLine, Options, View, hidden_lines};
@@ -635,6 +638,7 @@ pub fn plan_page(
         let style = style_of(state, object, layer, colour_mode);
         plan_marks_of(&look, object, &style, &plan, &mut marks);
     }
+    shaft_marks(state, cut, &placing, colour_mode, &mut marks);
     marks
 }
 
@@ -688,6 +692,58 @@ fn plan_marks(
         plan_marks_of(&look, object, &style, &plan, marks);
     }
     unhatched
+}
+
+/// The shafts' plan lines on a plan cut at `cut` (model unit): for each shaft whose span the plan's
+/// level lies in, its outline and, while its switch is on, its diagonals, at the thinnest paper
+/// weight. A shaft is a plain curve, so this is its own pass after the objects.
+fn shaft_marks(
+    state: &State,
+    cut: f64,
+    placing: &Placing<'_>,
+    colour_mode: PrintColour,
+    marks: &mut Vec<Mark>,
+) {
+    let level = cut * state.unit.millimetres() / 1000.0;
+    for object in &state.objects {
+        let Some((base, top)) = object
+            .user_text
+            .get(SHAFT_KEY)
+            .and_then(|text| parse_span(text))
+        else {
+            continue;
+        };
+        if !plan_shows(base, top, level) {
+            continue;
+        }
+        let Shape::Curve(curve) = &object.shape else {
+            continue;
+        };
+        let Ok(mut corners) = curve.control_points() else {
+            continue;
+        };
+        if corners.len() > 1 && corners.first() == corners.last() {
+            corners.pop();
+        }
+        let style = Style {
+            width: super::paper_weights::HATCH_MM,
+            ..style_of(state, object, None, colour_mode)
+        };
+        let mut outline = corners.clone();
+        if let Some(&first) = corners.first() {
+            outline.push(first);
+        }
+        push_lines(placing.line(&outline), object.id, &style, marks);
+        let switch = object
+            .user_text
+            .get(SHAFT_DIAGONALS_KEY)
+            .map(String::as_str);
+        if diagonals_shown(switch) {
+            for [a, b] in shaft_diagonals(&corners) {
+                push_lines(placing.line(&[a, b]), object.id, &style, marks);
+            }
+        }
+    }
 }
 
 /// Adds each run of points as a line in the style of its object.
