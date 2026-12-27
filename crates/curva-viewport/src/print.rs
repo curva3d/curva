@@ -495,13 +495,9 @@ pub fn layout_drawing(
     layout_drawing_styled(doc, layout, fields, colour_mode, None)
 }
 
-/// A sheet's page, as [`layout_drawing`], with each plan's cut lines drawn in the view's cut style
-/// when a view is given. The same view gives the same cut lines on the screen and on paper (live-plans
-/// spec §1).
 /// A detail's clip on the sheet, in millimetres: its frame, cut to its crop where it has one. Drawing (the
-/// print and the screen) clips with this. `low` and `high` are the frame in sheet units, `to_mm` is the sheet's
-/// unit and `model_mm` the model's, both in millimetres. `origin` is where the model's origin stands in the
-/// camera's coordinates: `[0; 3]` when the model is not measured from a point, else the negative of that point.
+/// print and the screen) clips with this. `low` and `high` are the frame in sheet units, `to_mm` the sheet's
+/// unit and `model_mm` the model's, both in millimetres.
 #[must_use]
 pub fn detail_clip_mm(
     detail: &curva_document::layouts::Detail,
@@ -509,7 +505,6 @@ pub fn detail_clip_mm(
     model_height: f64,
     to_mm: f64,
     model_mm: f64,
-    origin: Point,
 ) -> [[f64; 2]; 2] {
     let frame = [
         [low[0] * to_mm, low[1] * to_mm],
@@ -526,72 +521,92 @@ pub fn detail_clip_mm(
             .project(p, size)
             .map(|[x, y]| [corner[0] + x, corner[1] - y])
     };
-    crop_on_sheet(&camera, crop, model_mm, origin, &project)
-        .map_or(frame, |cut| intersect(frame, cut))
+    crop_on_sheet(&camera, crop, model_mm, &project).map_or(frame, |cut| intersect(frame, cut))
 }
 
-/// A detail's crop on the sheet, in millimetres: the rectangle its crop covers, as the camera sees it. The
-/// crop is in the view plane at real size, so it is divided by the model's unit to get model units. The
-/// plane's zero is the model's origin seen in it, so panning the view does not move the crop. `None` when a
-/// corner has no place on the sheet.
+/// The model's origin: the zero of the model's coordinates. Every route (print, screen, picks) puts a crop's
+/// zero here, so the crop stays on the same part of the model when the camera's target moves.
+pub const MODEL_ORIGIN: Point = [0.0; 3];
+
+/// The model point a crop's place `c` in the view plane stands on. `c` is in millimetres at real size; it is
+/// divided by the model's unit to give model units along the camera's right and up. The plane runs through
+/// the model's origin at the depth the camera sees it, so the crop does not move when the target does.
+fn crop_point(camera: &Camera, c: [f64; 2], model_mm: f64) -> Point {
+    let (forward, right, up) = camera.axes();
+    let eye = camera.eye();
+    let dot = |a: Point, b: Point| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let rel: Point = std::array::from_fn(|i| MODEL_ORIGIN[i] - eye[i]);
+    let depth = dot(rel, forward);
+    let x = dot(rel, right) + c[0] / model_mm;
+    let y = dot(rel, up) + c[1] / model_mm;
+    std::array::from_fn(|i| eye[i] + forward[i] * depth + right[i] * x + up[i] * y)
+}
+
+/// The four corners of a crop, as points of the model.
+fn crop_corners(camera: &Camera, crop: ViewCrop, model_mm: f64) -> [Point; 4] {
+    [
+        crop_point(camera, crop.min, model_mm),
+        crop_point(camera, [crop.max[0], crop.min[1]], model_mm),
+        crop_point(camera, crop.max, model_mm),
+        crop_point(camera, [crop.min[0], crop.max[1]], model_mm),
+    ]
+}
+
+/// A crop's box in the pixels `project` gives its corners, as the smallest box that holds them. `None` when a
+/// corner has no place there.
 fn crop_on_sheet(
     camera: &Camera,
     crop: ViewCrop,
     model_mm: f64,
-    origin: Point,
     project: &dyn Fn(Point) -> Option<[f64; 2]>,
 ) -> Option<[[f64; 2]; 2]> {
-    let (forward, right, up) = camera.axes();
-    let eye = camera.eye();
-    let relative: Point = std::array::from_fn(|i| origin[i] - eye[i]);
-    let dot = |a: Point, b: Point| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    let (across, along, depth) = (
-        dot(relative, right),
-        dot(relative, up),
-        dot(relative, forward),
-    );
-    let on_sheet = |c: [f64; 2]| {
-        let (x, y) = (across + c[0] / model_mm, along + c[1] / model_mm);
-        let at: Point =
-            std::array::from_fn(|i| eye[i] + forward[i] * depth + right[i] * x + up[i] * y);
-        project(at)
-    };
-    let corners = [
-        on_sheet(crop.min)?,
-        on_sheet([crop.max[0], crop.min[1]])?,
-        on_sheet(crop.max)?,
-        on_sheet([crop.min[0], crop.max[1]])?,
-    ];
-    let low = corners
-        .iter()
-        .fold([f64::MAX; 2], |m, c| [m[0].min(c[0]), m[1].min(c[1])]);
-    let high = corners
-        .iter()
-        .fold([f64::MIN; 2], |m, c| [m[0].max(c[0]), m[1].max(c[1])]);
+    let mut low = [f64::MAX; 2];
+    let mut high = [f64::MIN; 2];
+    for corner in crop_corners(camera, crop, model_mm) {
+        let [x, y] = project(corner)?;
+        low = [low[0].min(x), low[1].min(y)];
+        high = [high[0].max(x), high[1].max(y)];
+    }
     Some([low, high])
 }
 
-/// A detail's crop as the pointer sees it: model points are kept only where their place in the view plane is
-/// inside the crop. `origin` is the model origin in the camera's coordinates, `model_mm` the model's unit.
+/// A detail's crop as the pointer sees it: a click inside the crop's box on the screen is inside the crop.
 #[derive(Clone, Copy, Debug)]
 pub struct CropKeep {
-    pub crop: curva_document::ViewCrop,
-    pub origin: Point,
+    pub crop: ViewCrop,
     pub model_mm: f64,
 }
 
 impl CropKeep {
-    /// Whether the model point `p` is inside the crop as `camera` sees it.
+    /// The crop's box in the pane's pixels, as `camera` shows it at `size`.
     #[must_use]
-    pub fn keeps(&self, camera: &Camera, p: Point) -> bool {
-        let (_, right, up) = camera.axes();
-        let rel: Point = std::array::from_fn(|i| p[i] - self.origin[i]);
-        let dot = |a: Point, b: Point| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-        let plane = [
-            dot(rel, right) * self.model_mm,
-            dot(rel, up) * self.model_mm,
-        ];
-        curva_document::view_crop::keeps_point(self.crop, plane)
+    pub fn screen_box(&self, camera: &Camera, size: [f64; 2]) -> Option<[[f64; 2]; 2]> {
+        crop_on_sheet(camera, self.crop, self.model_mm, &|p| {
+            camera.project(p, size)
+        })
+    }
+
+    /// Whether the pointer at `screen`, in the pane's pixels, is inside the crop.
+    #[must_use]
+    pub fn contains(&self, camera: &Camera, screen: [f64; 2], size: [f64; 2]) -> bool {
+        self.screen_box(camera, size).is_some_and(|[low, high]| {
+            (low[0]..=high[0]).contains(&screen[0]) && (low[1]..=high[1]).contains(&screen[1])
+        })
+    }
+
+    /// The window from `a` to `b` in the pane, cut to the crop: `None` when none of it is inside.
+    #[must_use]
+    pub fn clip_window(
+        &self,
+        camera: &Camera,
+        a: [f64; 2],
+        b: [f64; 2],
+        size: [f64; 2],
+    ) -> Option<([f64; 2], [f64; 2])> {
+        let [low, high] = self.screen_box(camera, size)?;
+        let lo = [a[0].min(b[0]).max(low[0]), a[1].min(b[1]).max(low[1])];
+        let hi = [a[0].max(b[0]).min(high[0]), a[1].max(b[1]).min(high[1])];
+        (lo[0] <= hi[0] && lo[1] <= hi[1]).then_some((lo, hi))
     }
 }
 
@@ -603,6 +618,9 @@ fn intersect(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
     ]
 }
 
+/// A sheet's page, as [`layout_drawing`], with each plan's cut lines drawn in the view's cut style
+/// when a view is given. The same view gives the same cut lines on the screen and on paper (live-plans
+/// spec §1).
 #[must_use]
 pub fn layout_drawing_styled(
     doc: &Document,
@@ -634,14 +652,7 @@ pub fn layout_drawing_styled(
                 .map(|[x, y]| [corner[0] + x, corner[1] - y])
         };
         // A detail clips to its frame, and to its crop inside it: the same clip the screen uses.
-        let clip = detail_clip_mm(
-            &detail,
-            [low, high],
-            model_height,
-            to_mm,
-            model_mm,
-            [0.0; 3],
-        );
+        let clip = detail_clip_mm(&detail, [low, high], model_height, to_mm, model_mm);
         let placing = Placing {
             project: &project,
             frame: Some(clip),
@@ -1051,18 +1062,54 @@ mod crop_tests {
     }
 
     #[test]
-    fn a_point_outside_the_crop_is_not_kept() {
+    fn a_click_inside_the_crop_is_kept_and_one_outside_is_not() {
         let detail = cropped();
+        let size = [200.0, 150.0];
         let camera = Camera::of_detail(&detail, 7.5);
         let keep = CropKeep {
             crop: detail.crop.unwrap(),
-            origin: [0.0; 3],
             model_mm: 1.0,
         };
-        assert!(keep.keeps(&camera, [0.0, 0.0, 0.0]));
-        assert!(keep.keeps(&camera, [1999.0, 1349.0, 0.0]));
-        assert!(!keep.keeps(&camera, [2001.0, 0.0, 0.0]));
-        assert!(!keep.keeps(&camera, [0.0, -1351.0, 0.0]));
+        let [low, high] = keep.screen_box(&camera, size).unwrap();
+        let middle = [(low[0] + high[0]) / 2.0, (low[1] + high[1]) / 2.0];
+        assert!(keep.contains(&camera, middle, size));
+        assert!(!keep.contains(&camera, [low[0] - 5.0, middle[1]], size));
+    }
+
+    #[test]
+    fn the_crop_stays_on_the_same_part_of_the_model_when_the_target_moves() {
+        let detail = cropped();
+        let moved = Detail {
+            target: [1000.0, 0.0, 0.0],
+            ..cropped()
+        };
+        let crop = detail.crop.unwrap();
+        let first = crop_corners(&Camera::of_detail(&detail, 7.5), crop, 1.0);
+        let second = crop_corners(&Camera::of_detail(&moved, 7.5), crop, 1.0);
+        for (a, b) in first.into_iter().zip(second) {
+            assert!(curva_kernel::gap(a, b) < 1e-6, "{a:?} moved to {b:?}");
+        }
+    }
+
+    #[test]
+    fn a_window_is_cut_to_the_crop() {
+        let detail = cropped();
+        let size = [200.0, 150.0];
+        let camera = Camera::of_detail(&detail, 7.5);
+        let keep = CropKeep {
+            crop: detail.crop.unwrap(),
+            model_mm: 1.0,
+        };
+        let [low, high] = keep.screen_box(&camera, size).unwrap();
+        let (a, b) = keep
+            .clip_window(
+                &camera,
+                [low[0] - 50.0, low[1] - 50.0],
+                [high[0] + 50.0, high[1] + 50.0],
+                size,
+            )
+            .unwrap();
+        assert!((a[0] - low[0]).abs() < 1e-9 && (b[1] - high[1]).abs() < 1e-9);
     }
 
     #[test]
@@ -1073,7 +1120,7 @@ mod crop_tests {
         // stays in millimetres whatever the unit is.
         let camera = Camera::of_detail(&detail, 7.5);
         let project = |p: Point| camera.project(p, size);
-        let cut = crop_on_sheet(&camera, detail.crop.unwrap(), 1000.0, [0.0; 3], &project).unwrap();
+        let cut = crop_on_sheet(&camera, detail.crop.unwrap(), 1000.0, &project).unwrap();
         assert!((cut[1][0] - cut[0][0] - 80.0).abs() < 1e-6);
         assert!((cut[1][1] - cut[0][1] - 54.0).abs() < 1e-6);
     }
