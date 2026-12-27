@@ -33,8 +33,12 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
     let file =
         curva_ifc::read::read(&text).map_err(|e| format!("line {}: {}", e.line, e.message))?;
     let found = curva_ifc::import::products(&file)?;
+    // The file's geometry is in millimetres; the model takes its own unit.
+    let model_mm = doc.state().unit.millimetres();
+    let per_mm = 1.0 / model_mm;
+    let to_model = curva_kernel::Similarity::scaling([0.0; 3], per_mm);
     let mut simplified = found.simplified.clone();
-    let made = crate::ifc_objects::build(doc, &found.imported, &mut simplified);
+    let made = crate::ifc_objects::build(doc, &found.imported, &mut simplified, per_mm);
     let as_objects: std::collections::BTreeSet<usize> = made.iter().map(|(i, _)| *i).collect();
     for (i, id) in made {
         label(doc, id, &found.imported[i]);
@@ -48,6 +52,11 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
         let mut ids = Vec::new();
         for prism in &item.prisms {
             let (body, cut_short) = prism_body(prism)?;
+            let body = if model_mm == 1.0 {
+                body
+            } else {
+                body.mapped(&to_model)
+            };
             if cut_short {
                 uncut += 1;
             }
@@ -55,6 +64,11 @@ fn import(doc: &mut Document, path: &Path, shown: &str) -> Result<Done, String> 
         }
         if !item.faces.is_empty() {
             let mesh = crate::ifc_faces::mesh_of(&item.faces)?;
+            let mesh = if model_mm == 1.0 {
+                mesh
+            } else {
+                mesh.mapped(&to_model)
+            };
             ids.push(doc.add_shape_on(Shape::Mesh(mesh), Some(layer)));
         }
         for id in ids {

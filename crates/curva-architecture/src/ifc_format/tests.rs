@@ -372,6 +372,76 @@ fn walls_read(name: &str, text: &str) -> Vec<(f64, bool, [usize; 3])> {
         .collect()
 }
 
+/// The volumes, in cubic model units, of the walls read from `text` into a model in `unit`.
+fn wall_volumes_in(name: &str, unit: Unit, text: &str) -> Vec<f64> {
+    let path =
+        std::env::temp_dir().join(format!("curva-ifc-unit-{name}-{}.ifc", std::process::id()));
+    std::fs::write(&path, text).expect("written");
+    let mut doc = Document::default();
+    doc.set_unit(unit, false);
+    doc.set_opo_builder(Some(crate::builder::rebuild));
+    let done = import(&mut doc, &path, "wall.ifc");
+    let _ = std::fs::remove_file(&path);
+    assert!(done.is_ok(), "{done:?}");
+    // A plain wall becomes an OPO wall, built at the next refresh into its block's parts.
+    doc.refresh_history();
+    // Walls kept as solids are bodies in the model; plain walls are built into their blocks.
+    let solids = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| o.user_text.get("IFC class").map(String::as_str) == Some("IFCWALL"))
+        .map(|o| &o.shape);
+    let built = doc
+        .state()
+        .blocks
+        .iter()
+        .flat_map(|d| d.objects.iter())
+        .map(|o| &o.shape);
+    solids
+        .chain(built)
+        .filter_map(|shape| match shape {
+            Shape::Body(b) => Some(b.volume().expect("a volume")),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_wall_with_a_hole_through_it_comes_in_at_its_size_in_metres() {
+    // A solid with a cut (not a Curva wall) is the other path: its body is scaled to the model.
+    let extra = opening_entities(30, -200.0, -100.0, 400.0, 2900.0);
+    let text = wall_file("#6", &extra);
+    let mm = wall_volumes_in("hole_mm", Unit::Millimetres, &text);
+    let m = wall_volumes_in("hole_m", Unit::Metres, &text);
+    // The two pieces are one body in the model: a 0.4 m hole in a 2 m wall, so 0.9936 m3.
+    assert_eq!(mm.len(), 1, "{mm:?}");
+    assert_eq!(m.len(), 1, "{m:?}");
+    let expected = (WALL_VOLUME - 400.0 * 230.0 * 2700.0) / 1.0e9;
+    assert!(
+        (m[0] - expected).abs() / expected < 1e-9,
+        "{m:?} vs {expected}"
+    );
+}
+
+#[test]
+fn a_wall_of_known_size_comes_in_at_that_size_in_mm_metres_and_feet() {
+    // The file declares millimetres: the wall is 2000 x 230 x 2700 mm.
+    let text = wall_file("#6", "");
+    let mm = wall_volumes_in("mm", Unit::Millimetres, &text);
+    assert_eq!(mm.len(), 1);
+    assert!(
+        (mm[0] - WALL_VOLUME).abs() / WALL_VOLUME < 1e-9,
+        "mm: {mm:?}"
+    );
+    let m = wall_volumes_in("m", Unit::Metres, &text);
+    let expected = 2.0 * 0.23 * 2.7;
+    assert!((m[0] - expected).abs() / expected < 1e-9, "m: {m:?}");
+    let ft = wall_volumes_in("ft", Unit::Feet, &text);
+    let expected = (2000.0 / 304.8) * (230.0 / 304.8) * (2700.0 / 304.8);
+    assert!((ft[0] - expected).abs() / expected < 1e-9, "ft: {ft:?}");
+}
+
 const WALL_VOLUME: f64 = 2000.0 * 230.0 * 2700.0;
 
 #[test]
