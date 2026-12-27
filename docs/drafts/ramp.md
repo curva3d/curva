@@ -19,3 +19,9 @@ Curva Lite's VisualARQ notes have no ramp section; the only mention is the build
 than the drawing can show is asked for in pieces, so the rule holds per flight, not per ramp. (2) The slope is
 stored as a ratio, not a percentage, so 6 percent and 0.06 are the same value. (3) Thickness 150 is the slab
 thickness's default, not a new setting.
+
+## Storage: two ways, compared
+
+- **Made-from record (`Recipe`, `history.rs`).** Makers are a fixed list (MIRROR, MESH_OF, LOFT). Inputs are curves only, and the record has no level, so a ramp would need a new maker and a new level field.
+- **OPO-style object without a library type.** It carries its type name, values, a path input, a level and a built copy, and the builder already dispatches on type (`builder.rs`). Its Properties rows come from a parameter list defined in code, as `settings::parameters` does for the library types.
+- **Choice: the OPO-style object.** It gives the level, the plan and the Properties rows with no change to the record format, and it moves to an OPO ramp later by changing only its type name.
