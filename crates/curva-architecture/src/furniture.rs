@@ -19,6 +19,29 @@ use serde_json::{Map, Value};
 pub const BASE_POINT: &str = "base";
 /// The input that holds the point a piece turns to, in the model's unit.
 pub const TURN_POINT: &str = "turn";
+/// The setting that a piece is mirrored about its own middle, across its width. A flip toggles it.
+pub const MIRRORED: &str = "mirrored";
+/// Mirrors a piece built at the origin across the plane through its middle (x = 0), before it turns.
+const MIRROR_X: [[f64; 4]; 4] = [
+    [-1.0, 0.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0, 0.0],
+    [0.0, 0.0, 0.0, 1.0],
+];
+
+/// The piece mirrored about its own middle, in place: its base and turn points stay, so its insertion
+/// centre stays. Flipping twice gives back the same piece.
+#[must_use]
+pub fn flipped(object: &OpoObject) -> OpoObject {
+    let mut turned = object.clone();
+    let now = turned
+        .values
+        .get(MIRRORED)
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    turned.values.insert(MIRRORED.to_owned(), Value::Bool(!now));
+    turned
+}
 
 /// The library objects built into Curva, by their OPO ids, with their files (`assets/README.md`).
 /// From `opo-format/library` at 4e640e6, CC0-1.0.
@@ -190,9 +213,21 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         [0.0, 0.0, 1.0, 0.0],
         [base[0], base[1], base[2], 1.0],
     ];
+    let mirror = object
+        .values
+        .get(MIRRORED)
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let bodies = solids_of(&object.opo_type, &object.values, unit)?
         .into_iter()
-        .map(|body| body.transformed(place).map_err(failed))
+        .map(|body| {
+            if mirror {
+                body.transformed(MIRROR_X)
+            } else {
+                Ok(body)
+            }
+        })
+        .map(|body| body.map_err(failed)?.transformed(place).map_err(failed))
         .collect::<Result<Vec<_>, _>>()?;
     let plan = plan_of(&bodies, base[2], unit);
     let shapes = bodies.into_iter().map(Shape::Body).collect();
@@ -308,5 +343,41 @@ mod tests {
         );
         doc.refresh_history();
         assert!(doc.opo_object(id).and_then(|o| o.built).is_some());
+    }
+}
+
+#[cfg(test)]
+mod flip_tests {
+    use super::*;
+
+    fn piece(base: Point, turn: Point) -> OpoObject {
+        OpoObject::new("furniture-chair")
+            .with_input(BASE_POINT, vec![base])
+            .with_input(TURN_POINT, vec![turn])
+    }
+
+    /// A piece mirrors in place: its base and turn stay, so its insertion centre stays; the mirror
+    /// is a stored setting. Flipping again gives back the same piece.
+    #[test]
+    fn a_piece_mirrors_in_place_and_twice_gives_back_the_same_piece() {
+        let metres = piece([2.0, 3.0, 0.0], [3.0, 3.0, 0.0]);
+        let once = flipped(&metres);
+        assert_eq!(once.inputs.get(BASE_POINT), metres.inputs.get(BASE_POINT));
+        assert_eq!(once.inputs.get(TURN_POINT), metres.inputs.get(TURN_POINT));
+        assert_eq!(once.values.get(MIRRORED), Some(&Value::Bool(true)));
+        let twice = flipped(&once);
+        assert_eq!(twice.values, metres.values);
+    }
+
+    /// The same flip in a millimetre model: the base and turn are in millimetres and stay put.
+    #[test]
+    fn a_piece_mirrors_the_same_in_a_millimetre_model() {
+        let mm = piece([2000.0, 3000.0, 0.0], [3000.0, 3000.0, 0.0]);
+        let once = flipped(&mm);
+        assert_eq!(
+            once.inputs.get(BASE_POINT),
+            Some(&vec![[2000.0, 3000.0, 0.0]])
+        );
+        assert_eq!(flipped(&once).values, mm.values);
     }
 }
