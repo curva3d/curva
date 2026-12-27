@@ -74,8 +74,27 @@ pub(super) fn check_opening(
     size: &DoorSize,
     made: &[Shape],
 ) -> Result<(), Message> {
+    let mut object = OpoObject::new(opo_type).hosted(*host);
+    object.values = size.values();
+    check_object(cx, &object, made)
+}
+
+/// The same check for an object already made in a wall, such as a niche: its span is read from its
+/// values. An object that is not hosted has no fault.
+///
+/// # Errors
+///
+/// As [`check_opening`].
+pub(super) fn check_object(
+    cx: &Context<'_>,
+    object: &OpoObject,
+    made: &[Shape],
+) -> Result<(), Message> {
+    let Some(host) = object.host else {
+        return Ok(());
+    };
     let unit = cx.doc.state().unit.millimetres();
-    let span = span_of(opo_type, &size.values());
+    let span = span_of(&object.opo_type, &object.values);
     if wall_length(cx.doc, host.wall).is_some_and(|length| span.width / unit > length + TOLERANCE) {
         return Err(Message::new("error.opening.too_wide"));
     }
@@ -96,7 +115,7 @@ pub(super) fn check_opening(
         .into_iter()
         .filter_map(|id| cx.doc.opo_object(id));
     let placed = made.iter().filter_map(|shape| match shape {
-        Shape::Opo(object) => Some(object),
+        Shape::Opo(other) => Some(other),
         _ => None,
     });
     if standing.chain(placed).any(clashes) {

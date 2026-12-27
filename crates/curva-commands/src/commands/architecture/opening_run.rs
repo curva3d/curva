@@ -50,17 +50,22 @@ pub(super) fn run_curves(
     run
 }
 
+/// The curves left out, each as its id and the reason it cannot be an opening, joined in order.
+pub(super) fn reasons_text(skipped: &[(u64, &'static str)]) -> String {
+    let words = Translations::english();
+    skipped
+        .iter()
+        .map(|&(id, key)| format!("{id}: {}", words.render(&Message::new(key))))
+        .collect::<Vec<String>>()
+        .join("; ")
+}
+
 /// The message for a run: the openings it made, and the curves it left out with their reasons, or the
 /// error `error` (given the reasons) when it made none. `done` takes the count and the rest of the
 /// report.
 pub(super) fn finish(run: Run, done: &'static str, error: &'static str) -> Result<Made, Message> {
     let words = Translations::english();
-    let reasons = run
-        .skipped
-        .iter()
-        .map(|&(id, key)| format!("{id}: {}", words.render(&Message::new(key))))
-        .collect::<Vec<String>>()
-        .join("; ");
+    let reasons = reasons_text(&run.skipped);
     if run.made.is_empty() {
         return Err(Message::with(error, vec![reasons]));
     }

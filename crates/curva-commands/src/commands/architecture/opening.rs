@@ -2,9 +2,11 @@
 //! or window in it, placed as `Window` places one: `Width`, `Height` and `Sill`, and `Horizontal`
 //! for where the point sits across it.
 
+use super::opening_check::check_object;
+use super::opening_run::reasons_text;
 use super::window::host;
 use crate::Message;
-use crate::commands::arguments::objects;
+use crate::commands::arguments::{objects, refuse_locked};
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
 use curva_architecture::doors::DoorSize;
 use curva_architecture::kinds::{self, OPENING_NICHE};
@@ -115,9 +117,9 @@ fn aligned(host: Host, alignment: &str, width: f64) -> Host {
     }
 }
 
-/// The points of the picked curve `id` without its repeated end, or the reason it cannot make an
-/// opening, as a skip line.
-fn ring_of(cx: &Context<'_>, id: u64) -> Result<Vec<Point>, String> {
+/// The points of the picked curve `id` without its repeated end, or the key of the reason it cannot
+/// make an opening.
+fn ring_of(cx: &Context<'_>, id: u64) -> Result<Vec<Point>, &'static str> {
     let curve = cx
         .doc
         .state()
@@ -125,92 +127,99 @@ fn ring_of(cx: &Context<'_>, id: u64) -> Result<Vec<Point>, String> {
         .iter()
         .find(|o| o.id == id)
         .and_then(|o| o.shape.curve())
-        .ok_or_else(|| format!("{id}: not a curve"))?;
+        .ok_or("error.curve.not_curve")?;
     let ring = match (curve.control_points(), curve.is_closed()) {
         (Ok(points), Ok(true)) => without_repeat(points),
-        _ => return Err(format!("{id}: open or not a polyline")),
+        _ => return Err("error.curve.not_polyline"),
     };
     if ring.len() < 3 {
-        return Err(format!("{id}: fewer than three points"));
+        return Err("error.curve.few_points");
     }
     Ok(ring)
 }
 
-/// The holes made from the picked closed curves, one run's worth.
+/// The holes made from the picked closed curves. An upright one standing on a wall is a niche in it;
+/// any other is a hole in the slab it lies in. A curve that is neither is left out with its reason,
+/// and the others still go in: of two that overlap, the first wins.
 fn curve_holes(cx: &Context<'_>) -> Result<Made, Message> {
-    // The slabs changed so far in this run, each with the holes it now has.
-    let mut changed: BTreeMap<u64, OpoObject> = BTreeMap::new();
-    let mut niches: Vec<Shape> = Vec::new();
     let unit = cx.doc.state().unit.millimetres();
-    let mut made = 0usize;
-    let mut skipped: Vec<String> = Vec::new();
+    let mut run = Holes::default();
     for &id in objects(cx, 0) {
-        let ring = match ring_of(cx, id) {
-            Ok(ring) => ring,
-            Err(reason) => {
-                skipped.push(reason);
-                continue;
-            }
-        };
-        // An upright curve on a wall is a niche in it, at its own place and size.
-        match wall_niche(cx, &ring, unit) {
-            Ok(Some(niche)) => {
-                if let Some(wall) = niche.host.map(|host| host.wall) {
-                    crate::commands::arguments::refuse_locked(cx, &[wall])?;
-                }
-                niches.push(Shape::Opo(niche));
-                made += 1;
-                continue;
-            }
-            Ok(None) => {}
-            Err(reason) => {
-                skipped.push(format!("{id}: {reason}"));
-                continue;
-            }
+        match run.make(cx, id, unit) {
+            Ok(()) => run.count += 1,
+            Err(key) => run.skipped.push((id, key)),
         }
-        let Some(slab) = host_of(cx, &ring, &changed) else {
-            skipped.push(format!("{id}: lies in no slab"));
-            continue;
-        };
-        let mut next = changed
+    }
+    if run.count == 0 && run.skipped.is_empty() {
+        return Ok(Made::default());
+    }
+    let message = Message::with(
+        "done.openingfromcurves",
+        vec![
+            run.count.to_string(),
+            run.skipped.len().to_string(),
+            reasons_text(&run.skipped),
+        ],
+    );
+    Ok(Made {
+        add: run.niches,
+        replace: run
+            .changed
+            .into_iter()
+            .map(|(slab, opo)| (slab, Shape::Opo(opo)))
+            .collect(),
+        message: Some(message),
+        ..Made::default()
+    })
+}
+
+/// What a run of openings from curves has made so far, and the curves it has left out.
+#[derive(Default)]
+struct Holes {
+    /// The slabs changed so far in this run, each with the holes it now has.
+    changed: BTreeMap<u64, OpoObject>,
+    /// The niches made so far in this run.
+    niches: Vec<Shape>,
+    /// How many curves made an opening.
+    count: usize,
+    /// The curves left out, with the key of each reason.
+    skipped: Vec<(u64, &'static str)>,
+}
+
+impl Holes {
+    /// Makes the opening of curve `id`: a niche when it is upright on a wall, else a hole in its slab.
+    fn make(&mut self, cx: &Context<'_>, id: u64, unit: f64) -> Result<(), &'static str> {
+        let ring = ring_of(cx, id)?;
+        if let Some(niche) = wall_niche(cx, &ring, unit)? {
+            let wall = niche.host.ok_or("error.curve.no_wall")?.wall;
+            refuse_locked(cx, &[wall]).map_err(|refusal| refusal.key)?;
+            check_object(cx, &niche, &self.niches).map_err(|refusal| refusal.key)?;
+            self.niches.push(Shape::Opo(niche));
+            return Ok(());
+        }
+        self.hole(cx, ring)
+    }
+
+    /// Makes a hole of `ring` in the slab it lies in, counting the holes made before in this run.
+    fn hole(&mut self, cx: &Context<'_>, ring: Vec<Point>) -> Result<(), &'static str> {
+        let slab = host_of(cx, &ring, &self.changed).ok_or("error.opening.no_slab")?;
+        refuse_locked(cx, &[slab]).map_err(|refusal| refusal.key)?;
+        let mut next = self
+            .changed
             .get(&slab)
             .cloned()
             .or_else(|| cx.doc.opo_object(slab).cloned())
             .unwrap_or_else(|| OpoObject::new(SLAB_TYPE));
         let outline = next.inputs.get(BOUNDARY).cloned().unwrap_or_default();
-        if let Err(reason) = fits(&outline, &ring) {
-            skipped.push(format!("{id}: {reason}"));
-            continue;
-        }
+        fits(&outline, &ring)?;
         let holes = existing_holes(&next);
         if holes.iter().any(|hole| overlaps(hole, &ring)) {
-            skipped.push(format!("{id}: overlaps another hole"));
-            continue;
+            return Err("error.opening.hole_overlap");
         }
         next.inputs.insert(slabs::hole(holes.len()), ring);
-        changed.insert(slab, next);
-        made += 1;
+        self.changed.insert(slab, next);
+        Ok(())
     }
-    if made == 0 && skipped.is_empty() {
-        return Ok(Made::default());
-    }
-    let replace = changed
-        .into_iter()
-        .map(|(slab, opo)| (slab, Shape::Opo(opo)))
-        .collect();
-    Ok(Made {
-        add: niches,
-        replace,
-        message: Some(Message::with(
-            "done.openingfromcurves",
-            vec![
-                made.to_string(),
-                skipped.len().to_string(),
-                skipped.join("; "),
-            ],
-        )),
-        ..Made::default()
-    })
 }
 
 /// The wall's base offset above its path, in millimetres (the wall stores it in metres).
@@ -246,7 +255,7 @@ fn wall_niche(
     };
     let sill = (outline.low - outline.floor) * unit;
     let stored =
-        kinds::stored_sill(sill, base_mm(cx, host.wall)).map_err(|_| "below its wall's base")?;
+        kinds::stored_sill(sill, base_mm(cx, host.wall)).map_err(|_| "error.curve.below_base")?;
     let mut niche = OpoObject::new(OPENING_NICHE).hosted(host);
     niche.values = kinds::niche_values(width, height, stored);
     Ok(Some(niche))
@@ -286,10 +295,10 @@ fn existing_holes(object: &OpoObject) -> Vec<Vec<Point>> {
 /// Whether a ring can be a hole in this outline: all its points inside, and no edge crossing it.
 fn fits(outline: &[Point], ring: &[Point]) -> Result<(), &'static str> {
     if outline.len() < 3 {
-        return Err("the slab has no outline");
+        return Err("error.opening.slab_outline");
     }
     if ring.iter().any(|&p| !inside(outline, xy(p))) || crosses(outline, ring) {
-        return Err("crosses the slab edge");
+        return Err("error.opening.slab_edge");
     }
     Ok(())
 }
@@ -663,5 +672,33 @@ mod from_curves_table_tests {
                 case.command
             );
         }
+    }
+
+    #[test]
+    fn of_two_overlapping_upright_curves_the_first_makes_the_niche() {
+        let mut doc = wall_doc(false);
+        let first = upright(&mut doc, 1000.0, 2000.0, 0.0, 2100.0);
+        let second = upright(&mut doc, 1500.0, 2500.0, 0.0, 2100.0);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "opening");
+        processor.submit(&mut doc, "fromcurves");
+        doc.select(&[first, second]);
+        processor.submit(&mut doc, "");
+        let niches = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|o| o.opo_type == "opening-niche")
+            .count();
+        assert_eq!(niches, 1, "one niche: the first curve's");
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|line| line.contains("already in that place")),
+            "{:?}",
+            processor.log()
+        );
     }
 }
