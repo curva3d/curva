@@ -319,3 +319,57 @@ mod cut_away_tests {
         assert!((area(&left) - 20.0).abs() < 1e-9);
     }
 }
+
+#[cfg(test)]
+mod trim_tests {
+    use super::*;
+
+    fn length(runs: &[Vec<[f64; 2]>]) -> f64 {
+        runs.iter()
+            .map(|r| {
+                let (a, b) = (r[0], r[r.len() - 1]);
+                ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt()
+            })
+            .sum()
+    }
+
+    fn perimeter(loops: &[Loop]) -> f64 {
+        loops
+            .iter()
+            .map(|l| {
+                (0..l.len())
+                    .map(|i| {
+                        let (a, b) = (l[i], l[(i + 1) % l.len()]);
+                        ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt()
+                    })
+                    .sum::<f64>()
+            })
+            .sum()
+    }
+
+    #[test]
+    fn a_hatch_line_stops_at_a_column_and_resumes_past_it_in_millimetres() {
+        // A hatch line 10 mm long across the wall at height 1 mm; the column is 4 to 6 mm along it.
+        // Two pieces are left, 4 mm each: 8 mm in all, none of it inside the column.
+        let column: Face = vec![vec![[4.0, 0.0], [6.0, 0.0], [6.0, 2.0], [4.0, 2.0]]];
+        let run = vec![vec![[0.0, 1.0], [10.0, 1.0]]];
+        let clipped = clip_runs(run, &[column]);
+        assert_eq!(clipped.len(), 2);
+        assert!((length(&clipped) - 8.0).abs() < 1e-9, "10 minus the column's 2 is 8");
+        for piece in &clipped {
+            let mid = (piece[0][0] + piece[1][0]) / 2.0;
+            assert!(!(4.0..=6.0).contains(&mid), "no piece inside the column");
+        }
+    }
+
+    #[test]
+    fn a_wall_outline_stops_at_the_column_as_its_trimmed_face_does_in_millimetres() {
+        // The wall's outline is 24 mm (10 + 2 + 10 + 2) before the column. After the column takes
+        // its middle, the two 4 by 2 pieces have 12 mm each: 24 mm in all, the column's own edge
+        // included, which the column draws itself.
+        let wall: Face = vec![vec![[0.0, 0.0], [10.0, 0.0], [10.0, 2.0], [0.0, 2.0]]];
+        let column: Face = vec![vec![[4.0, 0.0], [6.0, 0.0], [6.0, 2.0], [4.0, 2.0]]];
+        let left = cut_away(std::slice::from_ref(&wall), &[column]);
+        assert!((perimeter(&left) - 24.0).abs() < 1e-9, "got {}", perimeter(&left));
+    }
+}
