@@ -468,6 +468,7 @@ fn detail_object_in(
                 group: None,
                 live: None,
                 input_of: None,
+                picture: None,
                 colour: None,
                 linetype: Linetype::ByLayer,
                 user_text: BTreeMap::new(),
@@ -566,6 +567,7 @@ fn object_from(
             .copied(),
         live: None,
         input_of: None,
+        picture: None,
         colour: (a.color_source == model::Source::Object)
             .then(|| a.color.map(|c| f32::from(c) / 255.0)),
         linetype: if a.linetype_source == model::Source::Object {

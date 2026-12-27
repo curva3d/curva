@@ -35,6 +35,8 @@ pub struct Object {
     pub live: Option<crate::live::LiveBoolean>,
     /// For an input kept by a live boolean: the result it belongs to.
     pub input_of: Option<u64>,
+    /// The picture a flat surface shows, if any (`picture.rs`); `None` leaves it an ordinary surface.
+    pub picture: Option<crate::picture::PictureRef>,
     /// Its own colour, red, green and blue from 0 to 1; `None` takes its layer's.
     pub colour: Option<[f32; 3]>,
     /// How its lines are drawn: continuous, dashed and so on, or as its layer says.
@@ -67,6 +69,7 @@ impl Object {
             group: None,
             live: None,
             input_of: None,
+            picture: None,
             colour: None,
             linetype: Linetype::ByLayer,
             user_text: std::collections::BTreeMap::new(),
@@ -121,6 +124,8 @@ struct StoredObject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     input_of: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    picture: Option<crate::picture::PictureRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     colour: Option<[f32; 3]>,
     #[serde(default, skip_serializing_if = "Linetype::is_by_layer")]
     linetype: Linetype,
@@ -174,6 +179,7 @@ impl TryFrom<StoredObject> for Object {
             group: stored.group,
             live: stored.live,
             input_of: stored.input_of,
+            picture: stored.picture,
             colour: stored.colour,
             linetype: stored.linetype,
             user_text: stored.user_text,
@@ -204,6 +210,7 @@ impl From<Object> for StoredObject {
             group: object.group,
             live: object.live,
             input_of: object.input_of,
+            picture: object.picture,
             colour: object.colour,
             linetype: object.linetype,
             user_text: object.user_text,

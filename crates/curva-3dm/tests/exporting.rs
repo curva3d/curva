@@ -18,6 +18,7 @@ fn object(id: u64, shape: Shape, layer: u64) -> Object {
         group: None,
         live: None,
         input_of: None,
+        picture: None,
         colour: None,
         linetype: Linetype::ByLayer,
         user_text: Default::default(),

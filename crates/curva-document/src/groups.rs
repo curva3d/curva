@@ -129,6 +129,7 @@ impl Document {
                 recipe: None,
                 live: None,
                 input_of: None,
+                picture: None,
                 ties: object.ties.iter().map(|_| None).collect(),
                 ..(**object).clone()
             })

@@ -58,9 +58,59 @@ impl PictureRef {
     }
 }
 
+/// The size from which a file warns that its pictures are large, in bytes of image data.
+pub const PICTURE_WARN_BYTES: usize = 20 * 1024 * 1024;
+
+impl crate::Document {
+    /// The image data with `id`.
+    #[must_use]
+    pub fn picture_data(&self, id: u64) -> Option<&PictureData> {
+        self.state()
+            .pictures
+            .iter()
+            .find(|picture| picture.id == id)
+    }
+
+    /// Keeps `bytes` as a picture of `width_px` by `height_px` pixels and returns its id, or `None`
+    /// when the bytes are not a PNG or a JPEG. The size comes from the caller, which reads it.
+    pub fn add_picture(&mut self, bytes: Vec<u8>, width_px: u32, height_px: u32) -> Option<u64> {
+        let format = PictureFormat::of(&bytes)?;
+        let id = self
+            .state()
+            .pictures
+            .iter()
+            .map(|picture| picture.id)
+            .max()
+            .map_or(1, |largest| largest + 1);
+        self.state.pictures.push(PictureData {
+            id,
+            format,
+            bytes: std::sync::Arc::new(bytes),
+            width_px,
+            height_px,
+        });
+        Some(id)
+    }
+
+    /// Whether the pictures' image data, added up, is over [`PICTURE_WARN_BYTES`].
+    #[must_use]
+    pub fn pictures_over_limit(&self) -> bool {
+        let total: usize = self
+            .state()
+            .pictures
+            .iter()
+            .map(|picture| picture.bytes.len())
+            .sum();
+        total > PICTURE_WARN_BYTES
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{PictureFormat, PictureRef};
+    use super::{PICTURE_WARN_BYTES, PictureFormat, PictureRef};
+    use crate::Document;
+
+    const PNG: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
     #[test]
     fn a_png_and_a_jpeg_are_found_from_their_first_bytes() {
@@ -82,5 +132,51 @@ mod tests {
     fn transparency_is_kept_between_zero_and_a_hundred() {
         assert_eq!(PictureRef::new(3, 40).transparency, 40);
         assert_eq!(PictureRef::new(3, 250).transparency, 100);
+    }
+
+    #[test]
+    fn a_picture_is_kept_once_under_its_id_and_its_bytes_are_unchanged() {
+        let mut doc = Document::default();
+        let mut bytes = PNG.to_vec();
+        bytes.extend_from_slice(&[1, 2, 3]);
+        let id = doc.add_picture(bytes.clone(), 640, 480).unwrap();
+        let data = doc.picture_data(id).unwrap();
+        assert_eq!(data.bytes.as_slice(), bytes.as_slice());
+        assert_eq!((data.width_px, data.height_px), (640, 480));
+        assert_eq!(data.format, PictureFormat::Png);
+    }
+
+    #[test]
+    fn something_that_is_not_an_image_is_refused_and_second_pictures_get_new_ids() {
+        let mut doc = Document::default();
+        assert_eq!(doc.add_picture(b"GIF89a".to_vec(), 1, 1), None);
+        let first = doc.add_picture(PNG.to_vec(), 1, 1).unwrap();
+        let second = doc.add_picture(PNG.to_vec(), 1, 1).unwrap();
+        assert_ne!(first, second);
+    }
+
+    #[test]
+    fn pictures_over_twenty_megabytes_warn() {
+        let mut doc = Document::default();
+        let mut big = PNG.to_vec();
+        big.resize(PICTURE_WARN_BYTES + 1, 0);
+        doc.add_picture(big, 1, 1).unwrap();
+        assert!(doc.pictures_over_limit());
+    }
+
+    #[test]
+    fn pictures_survive_a_save_and_an_open() {
+        let folder = std::env::temp_dir().join("curva-picture-test");
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("picture.curva");
+        let mut doc = Document::default();
+        let id = doc.add_picture(PNG.to_vec(), 2, 3).unwrap();
+        doc.save(&path).unwrap();
+        let opened = Document::open(&path).unwrap();
+        let _ = std::fs::remove_dir_all(&folder);
+        assert_eq!(
+            opened.picture_data(id).map(|p| p.bytes.as_slice()),
+            Some(&PNG[..])
+        );
     }
 }

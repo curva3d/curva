@@ -38,6 +38,10 @@ pub struct State {
     /// The paper sheets, in their order (spec `layouts.md`); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layouts: Vec<layouts::Layout>,
+    /// The pictures' image data, each kept once under its id (`picture.rs`); files leave out an
+    /// empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<crate::picture::PictureData>,
     /// The id the next layout receives.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub next_layout: u64,
