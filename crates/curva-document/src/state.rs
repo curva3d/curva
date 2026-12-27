@@ -26,10 +26,16 @@ pub struct State {
     /// it ([`crate::numbered_group_name`]). Files leave out an empty list.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub group_names: std::collections::BTreeMap<u64, String>,
-    /// The saved view each mark belongs to, by the mark's group. A name is not the link, so renaming a view
+    /// The saved view each detail mark belongs to, by the mark's group. A name is not the link, so renaming a view
     /// keeps it. Files leave out an empty list.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub group_views: std::collections::BTreeMap<u64, u64>,
+    /// A group can have more than one view (an interior elevation mark has four). Files saved with one
+    /// view per group still load.
+    #[serde(
+        default,
+        skip_serializing_if = "std::collections::BTreeMap::is_empty",
+        deserialize_with = "views_from_one_or_many"
+    )]
+    pub group_views: std::collections::BTreeMap<u64, Vec<u64>>,
     /// The block definitions.
     pub blocks: Vec<crate::blocks::BlockDefinition>,
     /// The id the next block definition receives.
@@ -575,4 +581,31 @@ mod index_tests {
         }
         assert!(doc.state().object(9999).is_none());
     }
+}
+
+/// Reads a group's views as one id (files saved before a group could have more) or as a list.
+fn views_from_one_or_many<'de, D>(
+    deserializer: D,
+) -> Result<std::collections::BTreeMap<u64, Vec<u64>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany {
+        One(u64),
+        Many(Vec<u64>),
+    }
+    let map: std::collections::BTreeMap<u64, OneOrMany> =
+        std::collections::BTreeMap::deserialize(deserializer)?;
+    Ok(map
+        .into_iter()
+        .map(|(group, views)| {
+            let views = match views {
+                OneOrMany::One(view) => vec![view],
+                OneOrMany::Many(views) => views,
+            };
+            (group, views)
+        })
+        .collect())
 }
