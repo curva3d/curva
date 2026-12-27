@@ -865,6 +865,12 @@ mod tests {
             );
             let screen_kinds = kinds(&screen);
             let screen_raw = screen.clone();
+            let screen_raw = screen.clone();
+            eprintln!(
+                "PRINTED {:?}\nSCREEN {:?}",
+                per_source(&printed_raw),
+                per_source(&screen_raw)
+            );
             let screen = page_items(&screen, frame);
 
             assert_eq!(

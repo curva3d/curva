@@ -617,7 +617,13 @@ pub fn plan_page(
     let shown: Vec<(&Object, Option<&Layer>)> = state
         .objects
         .iter()
-        .filter(|o| o.space.is_none())
+        .filter(|o| {
+            o.space.is_none()
+                && !state
+                    .clipping_planes
+                    .iter()
+                    .any(|plane| plane.frame == o.id)
+        })
         .filter_map(|entry| {
             let object: &Object = entry;
             prints(state, object, hidden_layers).map(|layer| (object, layer))
@@ -675,7 +681,13 @@ fn plan_marks(
     let shown: Vec<_> = state
         .objects
         .iter()
-        .filter(|o| o.space.is_none())
+        .filter(|o| {
+            o.space.is_none()
+                && !state
+                    .clipping_planes
+                    .iter()
+                    .any(|plane| plane.frame == o.id)
+        })
         .filter_map(|entry| {
             let object: &Object = entry;
             prints(state, object, &detail.hidden_layers).map(|layer| (object, layer))

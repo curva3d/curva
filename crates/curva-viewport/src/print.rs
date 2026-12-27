@@ -500,7 +500,18 @@ pub fn layout_drawing_styled(
         frame: None,
         cuts: &[],
     };
-    for object in state.objects.iter().filter(|o| o.space == Some(layout)) {
+    // A clipping plane's frame is a tool, not a drawing: it never prints, even on a sheet.
+    for object in state
+        .objects
+        .iter()
+        .filter(|o| o.space == Some(layout))
+        .filter(|o| {
+            !state
+                .clipping_planes
+                .iter()
+                .any(|plane| plane.frame == o.id)
+        })
+    {
         if let Some(layer) = prints(state, object, &[]) {
             marks_of(
                 state,
