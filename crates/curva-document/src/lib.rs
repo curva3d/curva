@@ -49,6 +49,7 @@ pub mod formats;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
+pub mod floor_area;
 pub mod levels;
 pub mod log_file;
 pub mod meshing;
