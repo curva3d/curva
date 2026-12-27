@@ -152,6 +152,7 @@ fn door_at(id: u32, x: f64) -> Imported {
             operation: None,
         }),
         layers: None,
+        predefined: None,
     }
 }
 
