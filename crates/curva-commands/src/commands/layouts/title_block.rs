@@ -312,15 +312,34 @@ fn add_placed(doc: &mut Document, placed: Placed) {
     doc.group(&ids);
 }
 
-/// Places the office's own block as `layout`'s title block, its base point at the lower right corner inside the
-/// margins, grouped. False when the block is not in the model, and nothing is placed.
+/// The extent of the block `name` in its own units, from what it draws at its base point; None when it is not in
+/// the model or draws nothing with a size.
+pub(crate) fn block_extent(doc: &Document, name: &str) -> Option<(Point, Point)> {
+    let definition = doc.definition_named(name)?.id;
+    let shapes = doc.instance_shapes(&Instance {
+        definition,
+        placement: moved_by([0.0, 0.0, 0.0]),
+    });
+    let mut boxes = shapes.iter().filter_map(|(shape, _)| shape.bounds());
+    let first = boxes.next()?;
+    Some(boxes.fold(first, |(lo, hi), (l, h)| {
+        (
+            std::array::from_fn(|i| lo[i].min(l[i])),
+            std::array::from_fn(|i| hi[i].max(h[i])),
+        )
+    }))
+}
+
+/// Places the office's own block as `layout`'s title block, its real extent's lower right corner at the lower right
+/// corner inside the margins, grouped. False when the block is not in the model, and nothing is placed.
 pub(crate) fn add_default_block(doc: &mut Document, layout: u64, name: &str) -> bool {
-    if doc.definition_named(name).is_none() {
+    let Some((lo, hi)) = block_extent(doc, name) else {
         return false;
-    }
+    };
     let [w, _] = doc.layout(layout).map_or([0.0, 0.0], |l| l.size);
     let [_, right, bottom, _] = doc.sheet_margins(layout);
-    let Some(ids) = place_block(doc, name, [w - right, bottom]) else {
+    let at = [w - right - hi[0], bottom - lo[1]];
+    let Some(ids) = place_block(doc, name, at) else {
         return false;
     };
     doc.group(&ids);

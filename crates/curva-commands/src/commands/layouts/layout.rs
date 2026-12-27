@@ -79,6 +79,22 @@ impl Default for Layout {
     }
 }
 
+/// The height in millimetres a new sheet's title block takes at its bottom: the office block's real height when
+/// one is set and in the model, else the built-in block's (36 mm, 31.75 mm on an inch sheet).
+fn block_height_mm(doc: &Document, paper: PaperSize) -> f64 {
+    if let Some((lo, hi)) = doc
+        .default_title_block()
+        .and_then(|name| super::title_block::block_extent(doc, name))
+    {
+        return (hi[1] - lo[1]) * paper.unit.millimetres();
+    }
+    if paper.unit == PaperUnit::Inches {
+        36.0 * 6.25 * 25.4 / 180.0
+    } else {
+        36.0
+    }
+}
+
 /// `count` details (up to four) on the open sheet `layout`, in a grid within its margins.
 fn add_details(doc: &mut Document, layout: u64, count: usize, reserve_mm: f64) {
     let Some(sheet) = doc.layout(layout) else {
@@ -166,13 +182,9 @@ impl Layout {
         let number = doc.next_sheet_number();
         doc.set_layout_text(id, NUMBER, &number);
         doc.set_space(Some(id));
-        // The built-in block stands 36 mm tall (31.75 mm on an inch sheet); the details keep clear of it.
+        // The details keep clear of the title block's real height.
         let reserve = if self.title_block {
-            if paper.unit == PaperUnit::Inches {
-                36.0 * 6.25 * 25.4 / 180.0
-            } else {
-                36.0
-            }
+            block_height_mm(doc, paper)
         } else {
             0.0
         };
