@@ -1,7 +1,7 @@
 //! Helpers several commands in this tab share.
 
 use crate::Message;
-use crate::commands::bodies_of;
+use crate::commands::support::measured_bodies;
 use crate::commands::support::*;
 use crate::recipe::Context;
 use crate::recipe::Made;
@@ -33,7 +33,7 @@ impl<const VOLUME: bool> Recipe for Centroid<VOLUME> {
         };
         let mut made = Made::default();
         let mut said = Vec::new();
-        for (_, body) in bodies_of(cx.doc, ids) {
+        for (_, body) in measured_bodies(cx.doc, ids) {
             // Exact from the engine: a solid's volume, or a surface's area. A solid's area
             // centre comes from its mesh, which the engine does not give.
             let found = match (VOLUME, body.is_solid()) {

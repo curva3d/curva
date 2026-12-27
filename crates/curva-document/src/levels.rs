@@ -81,6 +81,18 @@ impl Levels {
         Some(id)
     }
 
+    /// Sets the cut height of a level; returns false when there is no level with that id. Used when
+    /// a file's levels are added to a document, so their cut heights come with them.
+    pub fn set_cut_height(&mut self, id: u64, cut_height: f64) -> bool {
+        match self.list.iter_mut().find(|level| level.id == id) {
+            Some(level) => {
+                level.cut_height = cut_height;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Whether the model has never had a level, so that files can leave all this out.
     #[must_use]
     pub fn is_unused(&self) -> bool {
@@ -199,7 +211,7 @@ impl Document {
         let rise = elevation - level.elevation;
         level.elevation = elevation;
         let walls = self.walls_on_level(id);
-        self.translate(&walls, [0.0, 0.0, rise]);
+        self.translate_all(&walls, [0.0, 0.0, rise]);
         true
     }
 
@@ -243,6 +255,10 @@ impl Document {
             .opo_object(id)
             .is_some_and(|o| o.inputs.contains_key(PATH) || o.inputs.contains_key(BOUNDARY));
         if !drawn || level.is_some() != elevation.is_some() {
+            return false;
+        }
+        // A locked or hidden object keeps its level, and the level command says so.
+        if self.count_left(&[id]).is_empty() {
             return false;
         }
         // Offsets are stored in metres.
