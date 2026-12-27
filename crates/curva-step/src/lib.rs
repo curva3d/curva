@@ -95,6 +95,7 @@ pub fn write_step_file(
 ) -> Result<String, String> {
     let mut parts = Vec::new();
     let mut other: BTreeMap<&'static str, usize> = BTreeMap::new();
+    let mut layers_kept = false;
     for object in &doc.state().objects {
         if only.is_some_and(|ids| !ids.contains(&object.id))
             || (only.is_none() && (object.space.is_some() || object.hidden))
@@ -102,10 +103,13 @@ pub fn write_step_file(
             continue;
         }
         match &object.shape {
-            Shape::Body(body) => parts.push(StepPart {
-                body,
-                name: (!object.name.is_empty()).then_some(object.name.as_str()),
-            }),
+            Shape::Body(body) => {
+                layers_kept |= doc.state().layer_path(object.layer) != "Default";
+                parts.push(StepPart {
+                    body,
+                    name: (!object.name.is_empty()).then_some(object.name.as_str()),
+                });
+            }
             Shape::Curve(_) => count(&mut other, "curves"),
             Shape::Instance(_) | Shape::Opo(_) => count(&mut other, "blocks and OPO objects"),
             Shape::Annotation(_) => count(&mut other, "annotation"),
@@ -129,6 +133,10 @@ pub fn write_step_file(
         .collect();
     if refused > 0 {
         left_out.push(format!("{refused} surfaces and solids the kernel refused"));
+    }
+    // A STEP file written here has no layers, so a model's layers say so in the summary (#1153).
+    if layers_kept {
+        left_out.push("layers (not written to STEP)".to_owned());
     }
     Ok(if left_out.is_empty() {
         format!("{} surfaces and solids", file.written)
@@ -176,6 +184,35 @@ mod tests {
         write_step_file(&doc, Some(&[a]), &one, StepSchema::Ap214).unwrap();
         let text = std::fs::read_to_string(&one).unwrap();
         assert_eq!(text.matches("MANIFOLD_SOLID_BREP(").count(), 1);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn layers_a_step_file_cannot_hold_are_named_in_the_summary() {
+        let mut doc = Document::default();
+        let walls = doc.add_layer("Walls".to_owned());
+        let body = doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        doc.move_to_layer(&[body], walls);
+        let dir = std::env::temp_dir().join(format!("curva-step-layers-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("layers.stp");
+        let summary = write_step_file(&doc, None, &path, StepSchema::Ap214).unwrap();
+        assert_eq!(
+            summary,
+            "1 surfaces and solids; left out: layers (not written to STEP)"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_model_on_the_default_layer_says_nothing_about_layers() {
+        let mut doc = Document::default();
+        doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        let dir = std::env::temp_dir().join(format!("curva-step-default-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("default.stp");
+        let summary = write_step_file(&doc, None, &path, StepSchema::Ap214).unwrap();
+        assert_eq!(summary, "1 surfaces and solids");
         std::fs::remove_dir_all(&dir).ok();
     }
 

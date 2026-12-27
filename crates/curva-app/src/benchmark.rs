@@ -1004,6 +1004,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         let page = curva_viewport::print::layout_page(
             &doc,
@@ -1020,6 +1021,7 @@ mod tests {
             .map(|mark| match mark {
                 Mark::Line { source, .. }
                 | Mark::Fill { source, .. }
+                | Mark::Hatch { source, .. }
                 | Mark::Text { source, .. } => *source,
             })
             .collect();

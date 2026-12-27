@@ -5,14 +5,20 @@ use crate::{
     Answer, Command, Kind, Live, Lock, Message, Request, Step, Translations, ViewRequest, Working,
 };
 use curva_document::units::parse_length;
-use curva_document::{Document, State, Unit};
-use curva_kernel::{Curve, Point, cross};
+use curva_document::{Document, State};
+use curva_kernel::{Curve, Point};
 
 mod distance;
 mod enter;
+mod escape;
+mod history;
 mod named_value;
+mod parse;
 mod pointer;
+mod submit;
 use enter::let_go_of_picks;
+pub use history::HistoryLine;
+use parse::{TypedLock, parse_lock, parse_point};
 
 struct Active {
     def: &'static CommandDef,
@@ -44,6 +50,8 @@ pub struct Processor {
     /// Whether a click just used what was being typed, so the interface clears it.
     typed_used: bool,
     log: Vec<String>,
+    /// The past as the command line shows it.
+    history: history::History,
     /// Which lines of the log are errors, by index, so the interface can show them as errors.
     error_lines: Vec<usize>,
     text: Translations,
@@ -71,6 +79,7 @@ impl Default for Processor {
             typed_used: false,
             log: Vec::new(),
             error_lines: Vec::new(),
+            history: history::History::default(),
             text: Translations::english(),
             view_requests: std::collections::VecDeque::new(),
             dialogs: false,
@@ -78,74 +87,6 @@ impl Default for Processor {
             repairing: Vec::new(),
         }
     }
-}
-
-/// A distance or angle typed for a point measured from a base.
-#[derive(Debug, PartialEq)]
-enum TypedLock {
-    /// `25`: hold the distance.
-    Distance(f64),
-    /// `<30`: hold the angle, in degrees.
-    Angle(f64),
-    /// `25<30`: both, which places the point at once.
-    Both(f64, f64),
-}
-
-/// Reads `25`, `<30` or `25<30`. A positive, finite distance only, in any typed unit; any
-/// finite angle.
-fn parse_lock(text: &str, unit: Unit) -> Option<TypedLock> {
-    let distance = |part: &str| parse_length(part, unit).filter(|d| *d > 0.0);
-    let angle = |part: &str| part.trim().parse::<f64>().ok().filter(|v| v.is_finite());
-    match text.split_once('<') {
-        None => distance(text).map(TypedLock::Distance),
-        Some((before, after)) if before.trim().is_empty() => angle(after).map(TypedLock::Angle),
-        Some((before, after)) => Some(TypedLock::Both(distance(before)?, angle(after)?)),
-    }
-}
-
-/// Where typed coordinates are measured: the origin and the X and Y directions of a plane.
-type Frame = (Point, [Point; 2]);
-
-/// Reads `x,y` or `x,y,z` on the plane, as in Rhino, each in any typed unit (`5',3'`). `r` or
-/// `@` in front means relative to the last point, and `w` means world coordinates whatever the
-/// plane.
-fn parse_point(
-    text: &str,
-    last: Option<Point>,
-    (origin, [x, y]): Frame,
-    unit: Unit,
-) -> Option<Point> {
-    let lowered = text.trim().to_lowercase();
-    let (world, rest) = match lowered.strip_prefix('w') {
-        Some(rest) => (true, rest),
-        None => (false, lowered.as_str()),
-    };
-    let (relative, body) = match rest.strip_prefix(['r', '@']) {
-        Some(rest) => (true, rest),
-        None => (false, rest),
-    };
-    let values: Vec<f64> = body
-        .split(',')
-        .map(|part| parse_length(part, unit))
-        .collect::<Option<_>>()?;
-    let offset = match values.as_slice() {
-        [a, b] => [*a, *b, 0.0],
-        [a, b, c] => [*a, *b, *c],
-        _ => return None,
-    };
-    let along = if world {
-        offset
-    } else {
-        let normal = cross(x, y);
-        let axis = |i: usize| x[i] * offset[0] + y[i] * offset[1] + normal[i] * offset[2];
-        [axis(0), axis(1), axis(2)]
-    };
-    let base = match (relative, world) {
-        (true, _) => last.unwrap_or([0.0; 3]),
-        (false, true) => [0.0; 3],
-        (false, false) => origin,
-    };
-    Some([base[0] + along[0], base[1] + along[1], base[2] + along[2]])
 }
 
 impl Processor {
@@ -205,6 +146,16 @@ impl Processor {
     #[must_use]
     pub fn is_running(&self) -> bool {
         self.active.is_some()
+    }
+
+    /// Whether the running command offers to take back its last point (its Undo option), so that
+    /// Ctrl+Z can answer it rather than end the command.
+    #[must_use]
+    pub fn offers_undo(&self) -> bool {
+        self.active
+            .as_ref()
+            .and_then(|active| active.request.as_ref())
+            .is_some_and(|request| request.options.contains(&"Undo"))
     }
 
     /// The name of the command running, if any.
@@ -368,6 +319,7 @@ impl Processor {
 
     /// Adds a line to the log, for reports from outside the command line.
     pub fn note(&mut self, line: String) {
+        self.history.say(line.clone(), false);
         self.log.push(line);
     }
 
@@ -394,9 +346,11 @@ impl Processor {
 
     fn say(&mut self, message: &Message) {
         let line = self.text.render(message);
-        if message.key.starts_with("error.") {
+        let error = message.key.starts_with("error.");
+        if error {
             self.error_lines.push(self.log.len());
         }
+        self.history.say(line.clone(), error);
         self.log.push(line);
     }
 
@@ -406,15 +360,7 @@ impl Processor {
         self.error_lines.binary_search(&index).is_ok()
     }
 
-    /// Handles a line from the command line, including Enter on an empty line.
-    pub fn submit(&mut self, doc: &mut Document, typed: &str) {
-        self.submit_at(doc, typed, None);
-    }
-
-    /// As [`Self::submit`], with where the pointer aims in the model, if over a view: the running
-    /// command can read it with the answer (`Context::cursor`), so a typed amount goes on the
-    /// side the pointer is on, as in Rhino. Typed distances and angles held apply to it.
-    pub fn submit_at(&mut self, doc: &mut Document, typed: &str, cursor: Option<Point>) {
+    fn submit_line(&mut self, doc: &mut Document, typed: &str, cursor: Option<Point>) {
         let cursor = cursor.map(|at| self.constrained(doc, at));
         if let Some(active) = self.active.as_mut() {
             active.command.note_cursor(cursor);
@@ -467,6 +413,7 @@ impl Processor {
             selection_at_pick: Vec::new(),
             typed: false,
         });
+        self.history.start(def.name);
         self.advance(doc, None);
     }
 
@@ -588,6 +535,7 @@ impl Processor {
                 if active.command.keeps_on_cancel() && doc.state() != &active.before {
                     // What it placed stays, as one undo step.
                     doc.record_change_with(active.before, &active.selection_before);
+                    doc.name_undo_step(active.def.name);
                 } else {
                     doc.restore(active.before);
                 }
@@ -597,10 +545,14 @@ impl Processor {
                 doc.select(&selection);
             }
             self.say(&Message::new("note.cancelled"));
+            self.history.end();
         }
     }
 
     fn advance(&mut self, doc: &mut Document, answer: Option<Answer>) {
+        if let Some(answer) = &answer {
+            self.keep_answer(doc, answer);
+        }
         if let Some(Answer::Point(point)) = &answer {
             self.last_point = Some(*point);
         }
@@ -693,6 +645,18 @@ impl Processor {
         self.say(message);
     }
 
+    /// A model just opened shows whole in every viewport, rather than wherever the views were
+    /// looking in the model before it; then each viewport the file saved a view for shows that
+    /// view, as Rhino does (#479).
+    fn show_opened(&mut self, doc: &mut Document) {
+        if doc.take_just_opened() {
+            self.view_requests.push_back(ViewRequest::ZoomExtents);
+            if doc.has_opened_views() {
+                self.view_requests.push_back(ViewRequest::OpenedViews);
+            }
+        }
+    }
+
     /// What the command does with its next `step`.
     fn take_step(&mut self, doc: &mut Document, step: Step) {
         let Some(active) = self.active.as_mut() else {
@@ -732,29 +696,23 @@ impl Processor {
                 if let Some(active) = &active {
                     let_go_of_picks(doc, active);
                 }
-                if let Some(active) = active
-                    && active.def.records_undo
-                    && doc.state() != &active.before
-                {
-                    doc.record_change_with(active.before, &active.selection_before);
+                if let Some(active) = active {
+                    history::keep_undo(doc, active);
                 }
                 if let Some(message) = message {
                     self.say(&message);
                 }
-                // A model just opened shows whole in every viewport, rather than wherever the
-                // views were looking in the model before it; then each viewport the file saved a
-                // view for shows that view, as Rhino does (#479).
-                if doc.take_just_opened() {
-                    self.view_requests.push_back(ViewRequest::ZoomExtents);
-                    if doc.has_opened_views() {
-                        self.view_requests.push_back(ViewRequest::OpenedViews);
-                    }
-                }
+                self.history.end();
+                self.show_opened(doc);
                 // Solids the file was read with quickly are healed in the background (#476).
                 self.start_repairs(doc);
             }
             Step::View(request) => {
-                self.active = None;
+                // A change made before a view is asked for is one undo step, as when done.
+                if let Some(active) = self.active.take() {
+                    history::keep_undo(doc, active);
+                }
+                self.history.end();
                 self.view_requests.push_back(request);
             }
             Step::Dropped(message) => self.drop_command(doc, &message),
@@ -769,6 +727,7 @@ impl Processor {
                     }
                 }
                 self.say(&message);
+                self.history.end();
             }
         }
     }
@@ -776,7 +735,9 @@ impl Processor {
 
 #[cfg(test)]
 mod tests {
+    use super::parse::Frame;
     use super::*;
+    use curva_document::Unit;
 
     const WORLD: Frame = ([0.0; 3], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
 
@@ -1107,6 +1068,40 @@ mod tests {
     }
 
     #[test]
+    fn typed_polar_points_are_read_in_the_model_unit() {
+        let near = |p: Option<[f64; 3]>, q: [f64; 3]| {
+            p.is_some_and(|p| (0..3).all(|i| (p[i] - q[i]).abs() < 1e-9))
+        };
+        // Millimetres: 5 at 90 degrees from the X direction is 5 along Y.
+        assert!(near(
+            parse_point("5<90", None, WORLD, Unit::Millimetres),
+            [0.0, 5.0, 0.0]
+        ));
+        // Metres: a bare number is already in the model unit, so the same typed 5 is 5 m.
+        assert!(near(
+            parse_point("5<90", None, WORLD, Unit::Metres),
+            [0.0, 5.0, 0.0]
+        ));
+        // A typed unit is converted to the model's: 20 mm is 0.02 m.
+        assert!(near(
+            parse_point("20mm<90", None, WORLD, Unit::Metres),
+            [0.0, 0.02, 0.0]
+        ));
+        // Relative: r is from the last point.
+        assert!(near(
+            parse_point("r10<0", Some([1.0, 1.0, 0.0]), WORLD, Unit::Millimetres),
+            [11.0, 1.0, 0.0]
+        ));
+        // On a tilted plane the angle is measured in that plane, from its X direction.
+        assert!(near(
+            parse_point("5<90", None, FRONT, Unit::Millimetres),
+            [0.0, 0.0, 5.0]
+        ));
+        assert_eq!(parse_point("5,5<45", None, WORLD, Unit::Millimetres), None);
+        assert_eq!(parse_point("5<", None, WORLD, Unit::Millimetres), None);
+    }
+
+    #[test]
     fn typed_points_follow_the_plane() {
         assert_eq!(
             parse_point("3,2", None, FRONT, Unit::Millimetres),
@@ -1188,6 +1183,31 @@ mod tests {
             processor.submit(&mut doc, typed);
         }
         assert_eq!(doc.state().objects.len(), 2);
+    }
+
+    #[test]
+    fn a_length_option_says_its_unit_in_the_prompt() {
+        let mut doc = Document::default();
+        let line = doc.add(curva_kernel::Curve::line([0.0; 3], [5000.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "wallfromcurves");
+        processor.submit(&mut doc, "height");
+        let question = processor.question().unwrap_or_default();
+        assert!(question.contains("3000 mm"), "{question}");
+    }
+
+    #[test]
+    fn a_length_default_shows_its_real_size_in_a_metre_model() {
+        let mut doc = Document::default();
+        doc.set_unit(curva_document::Unit::Metres, false);
+        let line = doc.add(curva_kernel::Curve::line([0.0; 3], [5.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "wallfromcurves");
+        processor.submit(&mut doc, "height");
+        let question = processor.question().unwrap_or_default();
+        assert!(question.contains("<3 m>"), "{question}");
     }
 
     #[test]

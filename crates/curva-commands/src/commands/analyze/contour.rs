@@ -69,7 +69,10 @@ impl Recipe for Contour {
                 planes += 1;
             }
         }
-        let mut made = Made::default();
+        let mut made = Made {
+            output_layer: Some(cx.doc.current_layer()),
+            ..Made::default()
+        };
         if cx.toggle(GROUP) {
             // One group for each plane, across the objects, as Rhino.
             sections.sort_by_key(|(plane, _)| *plane);
@@ -77,6 +80,9 @@ impl Recipe for Contour {
             made.edits.push(Edit::GroupNew(groups.collect()));
         }
         made.derived = sections.into_iter().map(|(_, d)| d).collect();
+        if made.derived.is_empty() {
+            return Err(Message::new("error.nothing_made"));
+        }
         made.message = Some(Message::with(
             "done.contour",
             vec![made.derived.len().to_string()],

@@ -8,7 +8,7 @@ use crate::contexts::{Contexts, representation, sub_contexts};
 use crate::step::{Arg, Writer};
 use crate::storeys::{Storey, spatial_tree};
 use crate::{Ids, axis3, local_placement, product_definition, relate_contained};
-use curva_kernel::{Body, BodyMesh};
+use curva_kernel::Body;
 
 /// Writes the faces of `body` as an IfcTriangulatedFaceSet, with coordinates multiplied by `to_mm`
 /// (millimetres per model unit), and returns the id of the IfcShapeRepresentation that holds it.
@@ -24,7 +24,7 @@ pub(crate) fn solid_shape(
     to_mm: f64,
 ) -> Result<u32, String> {
     let mesh = body.mesh().map_err(|e| e.0)?;
-    let face_set = triangulated_face_set(w, &mesh, to_mm);
+    let face_set = triangulated_face_set(w, &mesh.positions, &mesh.triangles, to_mm);
     Ok(representation(
         w,
         contexts.body,
@@ -44,15 +44,18 @@ pub(crate) fn product_placement(w: &mut Writer, relative_to: u32, origin: [f64; 
 /// The triangles of a mesh as an IFCTRIANGULATEDFACESET, closed when every edge is shared by
 /// exactly two triangles (edges taken between positions, not between the copies a face's corners
 /// make).
-fn triangulated_face_set(w: &mut Writer, mesh: &BodyMesh, to_mm: f64) -> u32 {
-    let points: Vec<Arg> = mesh
-        .positions
+pub(crate) fn triangulated_face_set(
+    w: &mut Writer,
+    points: &[[f64; 3]],
+    triangles: &[[u32; 3]],
+    to_mm: f64,
+) -> u32 {
+    let args: Vec<Arg> = points
         .iter()
         .map(|p| Arg::List(p.iter().map(|v| Arg::Real(v * to_mm)).collect::<Vec<_>>()))
         .collect();
-    let coords = w.add("IFCCARTESIANPOINTLIST3D", &[Arg::List(points)]);
-    let indices: Vec<Arg> = mesh
-        .triangles
+    let coords = w.add("IFCCARTESIANPOINTLIST3D", &[Arg::List(args)]);
+    let indices: Vec<Arg> = triangles
         .iter()
         .map(|t| {
             Arg::List(
@@ -62,16 +65,14 @@ fn triangulated_face_set(w: &mut Writer, mesh: &BodyMesh, to_mm: f64) -> u32 {
             )
         })
         .collect();
-    let closed = is_closed(mesh);
+    let closed = is_closed(points, triangles);
     w.add(
         "IFCTRIANGULATEDFACESET",
         &[
             Arg::Ref(coords),
             Arg::Nil,
-            Arg::Typed(
-                "IFCBOOLEAN",
-                Box::new(Arg::Enum(if closed { "T" } else { "F" })),
-            ),
+            // Closed is a plain logical (.T. or .F.) in IFC 4.3, not a typed IFCBOOLEAN(.T.).
+            Arg::Enum(if closed { "T" } else { "F" }),
             Arg::List(indices),
             Arg::Nil,
         ],
@@ -79,11 +80,10 @@ fn triangulated_face_set(w: &mut Writer, mesh: &BodyMesh, to_mm: f64) -> u32 {
 }
 
 /// Whether every edge between two positions is shared by exactly two triangles.
-fn is_closed(mesh: &BodyMesh) -> bool {
+fn is_closed(points: &[[f64; 3]], triangles: &[[u32; 3]]) -> bool {
     // Positions that are the same point share one number, however many faces meet there.
     let mut same: BTreeMap<[u64; 3], usize> = BTreeMap::new();
-    let key: Vec<usize> = mesh
-        .positions
+    let key: Vec<usize> = points
         .iter()
         .map(|p| {
             let k = p.map(f64::to_bits);
@@ -92,7 +92,7 @@ fn is_closed(mesh: &BodyMesh) -> bool {
         })
         .collect();
     let mut uses: BTreeMap<(usize, usize), usize> = BTreeMap::new();
-    for t in &mesh.triangles {
+    for t in triangles {
         for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
             let (a, b) = (key[a as usize], key[b as usize]);
             if a == b {
@@ -102,6 +102,56 @@ fn is_closed(mesh: &BodyMesh) -> bool {
         }
     }
     !uses.is_empty() && uses.values().all(|&n| n == 2)
+}
+
+/// A solid written in a building file as an IfcBuildingElementProxy: its name, its description (the
+/// layer it is on), and its body in model units; `to_mm` is millimetres per model unit.
+#[derive(Clone)]
+pub struct Proxy {
+    /// The object's name, as the file shows it.
+    pub name: String,
+    /// What the object is on, such as its layer's path.
+    pub description: String,
+    /// The solid.
+    pub body: Body,
+    /// Millimetres per model unit.
+    pub to_mm: f64,
+}
+
+/// Writes each proxy into a storey at `placement` and returns the ids of those written. A body
+/// that cannot be meshed is left out here; the caller has said so before.
+pub(crate) fn write_proxies(
+    w: &mut Writer,
+    ids: &mut Ids,
+    contexts: Contexts,
+    placement: u32,
+    proxies: &[Proxy],
+) -> Vec<u32> {
+    let mut written = Vec::with_capacity(proxies.len());
+    for proxy in proxies {
+        let Ok(rep) = solid_shape(w, contexts, &proxy.body, proxy.to_mm) else {
+            continue;
+        };
+        let at = product_placement(w, placement, [0.0; 3]);
+        let shape = product_definition(w, &[rep]);
+        let g = ids.next();
+        let id = w.add(
+            "IFCBUILDINGELEMENTPROXY",
+            &[
+                Arg::Text(g),
+                Arg::Nil,
+                Arg::Text(proxy.name.clone()),
+                Arg::Text(proxy.description.clone()),
+                Arg::Nil,
+                Arg::Ref(at),
+                Arg::Ref(shape),
+                Arg::Nil,
+                Arg::Nil,
+            ],
+        );
+        written.push(id);
+    }
+    written
 }
 
 /// A file of solids, one IfcBuildingElementProxy each with its name, in one storey, for the
@@ -187,11 +237,11 @@ mod tests {
             .lines()
             .find(|l| l.contains("IFCTRIANGULATEDFACESET"))
             .expect("a face set");
-        let closed = face.contains("IFCBOOLEAN(.T.)");
+        let closed = face.contains(",.T.,");
         let start = face
-            .find("),((")
-            .map(|i| i + 3)
-            .or_else(|| face.find("),(("))
+            .find(",((")
+            .map(|i| i + 2)
+            .or_else(|| face.find(",(("))
             .expect("indices");
         let indices = &face[start..face.rfind("),$)").unwrap_or(face.len())];
         let triangles: Vec<[usize; 3]> = indices
@@ -241,6 +291,13 @@ mod tests {
         );
         assert!(text.contains("FILE_SCHEMA(('IFC4X3_ADD2'));"));
         assert!(text.contains("'Cube'"));
+        // Closed is a plain logical, .T. (the validator rejects it typed as IFCBOOLEAN(.T.)).
+        let face = text
+            .lines()
+            .find(|l| l.contains("IFCTRIANGULATEDFACESET"))
+            .expect("a face set");
+        assert!(face.contains(",.T.,"), "{face}");
+        assert!(!face.contains("IFCBOOLEAN"), "{face}");
     }
 
     #[test]
