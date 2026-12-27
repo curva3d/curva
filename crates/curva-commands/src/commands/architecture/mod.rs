@@ -5,12 +5,6 @@ pub(crate) mod beam_curves;
 pub(crate) mod door;
 pub(crate) mod levels;
 pub(crate) mod member;
-pub(crate) mod roof;
-pub(crate) mod roof_boolean;
-pub(crate) mod roof_edge;
-pub(crate) mod roof_explode;
-pub(crate) mod roof_opening;
-pub(crate) mod roof_slope;
 pub(crate) mod beam_path;
 pub(crate) mod beam_point;
 pub(crate) mod beam_split;
@@ -24,12 +18,6 @@ pub(crate) use beam_curves::BeamFromCurves;
 pub(crate) use door::Door;
 pub(crate) use levels::Levels;
 pub(crate) use member::{Beam, Column};
-pub(crate) use roof::Roof;
-pub(crate) use roof_boolean::{RoofAdd, RoofSubtract};
-pub(crate) use roof_edge::RoofEdge;
-pub(crate) use roof_explode::RoofExplode;
-pub(crate) use roof_opening::RoofOpening;
-pub(crate) use roof_slope::RoofChangeSlopeAngle;
 pub(crate) use beam_path::BeamSetPath;
 pub(crate) use beam_point::BeamSetPoint;
 pub(crate) use beam_split::BeamSplit;
@@ -76,6 +64,7 @@ pub(crate) const WALLS: &[&str] = &[
     "WallRectangle",
     "WallFromCurves",
     "WallSetPath",
+];
 /// Floors and roofs.
 pub(crate) const FLOORS: &[&str] = &["Slab"];
 /// Levels and stairs.
