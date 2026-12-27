@@ -383,13 +383,90 @@ fn hatch_drawing(
     drawing
 }
 
+/// How wide one line of text is, in the text's own units, from its outlines.
+fn line_width(line: &str, font: &[u8], height: f64) -> f64 {
+    let origin = [0.0; 3];
+    let across = [1.0, 0.0, 0.0];
+    let up = [0.0, 1.0, 0.0];
+    let Ok(set) = curva_kernel::text_outlines(line, font, height, origin, across, up) else {
+        return 0.0;
+    };
+    set.iter()
+        .flatten()
+        .filter_map(|c| c.sample().ok())
+        .flatten()
+        .map(|p| p[0])
+        .fold(0.0_f64, f64::max)
+}
+
+/// Breaks one word into pieces that each fit `width`, by character. Only used for a word that
+/// is wider than the whole line on its own.
+fn break_word(word: &str, font: &[u8], height: f64, width: f64) -> Vec<String> {
+    let mut pieces = Vec::new();
+    let mut current = String::new();
+    for ch in word.chars() {
+        let mut next = current.clone();
+        next.push(ch);
+        if !current.is_empty() && line_width(&next, font, height) > width {
+            pieces.push(std::mem::take(&mut current));
+            current.push(ch);
+        } else {
+            current = next;
+        }
+    }
+    if !current.is_empty() {
+        pieces.push(current);
+    }
+    pieces
+}
+
+/// The lines a text sets: its own lines, each wrapped to the text's width when it has one.
+/// Words stay whole unless a single word is wider than the width, which is then broken by
+/// character.
+#[must_use]
+pub fn wrapped_lines(text: &crate::annotation::Text) -> Vec<String> {
+    let Some(width) = text.width else {
+        return text.content.lines().map(str::to_owned).collect();
+    };
+    let font = curva_kernel::font_bytes(text.font.as_deref());
+    let mut lines = Vec::new();
+    for line in text.content.lines() {
+        let mut current = String::new();
+        for word in line.split(' ') {
+            if line_width(word, &font, text.height) > width {
+                if !current.is_empty() {
+                    lines.push(std::mem::take(&mut current));
+                }
+                let mut pieces = break_word(word, &font, text.height, width);
+                let last = pieces.pop().unwrap_or_default();
+                lines.extend(pieces);
+                current = last;
+                continue;
+            }
+            let joined = if current.is_empty() {
+                word.to_owned()
+            } else {
+                format!("{current} {word}")
+            };
+            if current.is_empty() || line_width(&joined, &font, text.height) <= width {
+                current = joined;
+            } else {
+                lines.push(std::mem::take(&mut current));
+                current = word.to_owned();
+            }
+        }
+        lines.push(current);
+    }
+    lines
+}
+
 /// Each glyph of a text with its closed contours, set line by line and aligned.
 #[must_use]
 pub fn text_glyphs(text: &crate::annotation::Text) -> Vec<Vec<Curve>> {
     use crate::annotation::{LINE_SPACING, TextAlign};
     let font = curva_kernel::font_bytes(text.font.as_deref());
     let mut glyphs = Vec::new();
-    for (row, line) in text.content.lines().enumerate() {
+    for (row, line) in wrapped_lines(text).iter().enumerate() {
         #[allow(clippy::cast_precision_loss)]
         let down = row as f64 * text.height * LINE_SPACING;
         let start: Point = std::array::from_fn(|i| text.origin[i] - text.y[i] * down);
@@ -474,5 +551,61 @@ mod mesh_tests {
         // A box mesh's twelve edges are its outline, each once.
         assert_eq!(shape.outlines().len(), 12);
         assert!(shape.curve().is_none() && shape.body().is_none() && shape.mesh().is_some());
+    }
+}
+
+#[cfg(test)]
+mod wrap_tests {
+    use super::*;
+    use crate::annotation::{Text, TextAlign};
+
+    fn note(content: &str, width: Option<f64>) -> Text {
+        Text {
+            content: content.to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.5,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+            width,
+        }
+    }
+
+    #[test]
+    fn a_note_without_a_width_keeps_its_own_lines() {
+        assert_eq!(
+            wrapped_lines(&note("one two three\nfour", None)),
+            ["one two three", "four"]
+        );
+    }
+
+    #[test]
+    fn words_wrap_to_the_width_and_every_line_fits_it() {
+        let font = curva_kernel::font_bytes(None);
+        let two = line_width("one two", &font, 3.5);
+        let three = line_width("one two three", &font, 3.5);
+        // Halfway between "one two" and "one two three": only "one two" fits on the first line.
+        let width = (two + three) / 2.0;
+        let lines = wrapped_lines(&note("one two three four", Some(width)));
+        assert_eq!(lines[0], "one two");
+        assert!(lines.len() >= 2, "{lines:?}");
+        for line in lines.iter().filter(|l| l.contains(' ')) {
+            assert!(line_width(line, &font, 3.5) <= width, "{line}");
+        }
+        assert_eq!(lines.join(" "), "one two three four");
+    }
+
+    #[test]
+    fn a_word_wider_than_the_width_is_broken_by_character() {
+        let font = curva_kernel::font_bytes(None);
+        let width = line_width("abcd", &font, 3.5);
+        let lines = wrapped_lines(&note("abcdefghij", Some(width)));
+        assert!(lines.len() > 1, "{lines:?}");
+        assert_eq!(lines.concat(), "abcdefghij");
+        for line in &lines {
+            assert!(line_width(line, &font, 3.5) <= width, "{line}");
+        }
     }
 }
