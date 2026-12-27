@@ -3,8 +3,10 @@
 //! walls 100 mm, by a typed Thickness, on the centre line of each wall.
 
 use crate::commands::run;
+use curva_architecture::doors::DOOR_TYPE;
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
+use curva_architecture::windows::WINDOW_TYPE;
 use curva_document::Document;
 
 /// The wall objects in the order they were made.
@@ -89,6 +91,62 @@ fn step_three_two_inner_walls_of_100_mm_are_walls_of_one_layer() {
         assert_eq!(layers.len(), 1);
         assert!((layers[0]["thickness"].as_f64().unwrap() - 0.1).abs() < 1e-9);
     }
+}
+
+/// Where each door or window of this type sits: the index of its wall in `walls`, and its distance
+/// along that wall from the wall's first point, in millimetres.
+fn hosted(doc: &Document, walls: &[u64], kind: &str) -> Vec<(usize, f64)> {
+    doc.state()
+        .objects
+        .iter()
+        .filter_map(|o| doc.opo_object(o.id))
+        .filter(|o| o.opo_type == kind)
+        .filter_map(|o| o.host)
+        .filter_map(|h| {
+            walls
+                .iter()
+                .position(|&w| w == h.wall)
+                .map(|i| (i, h.distance))
+        })
+        .collect()
+}
+
+#[test]
+fn step_five_a_front_door_two_inner_doors_and_four_windows_at_their_distances() {
+    let mut doc = Document::default();
+    run(&mut doc, &["level", "Ground", ""]);
+    run(
+        &mut doc,
+        &["wallrectangle", "Thickness", "300", "8000,6000", "0,0"],
+    );
+    run(
+        &mut doc,
+        &["wall", "Thickness", "100", "4000,0", "4000,6000", ""],
+    );
+    run(
+        &mut doc,
+        &["wall", "Thickness", "100", "0,3000", "8000,3000", ""],
+    );
+    let walls = walls_of(&doc);
+    assert_eq!(walls.len(), 6, "four outer walls and two inner");
+    // Walls in order: 0 south (0,0 to 8000,0), 1 east, 2 north, 3 west, 4 and 5 the inner walls.
+    run(&mut doc, &["door", "1000,0"]);
+    run(&mut doc, &["door", "4000,2000"]);
+    run(&mut doc, &["door", "2000,3000"]);
+    run(&mut doc, &["window", "5000,0"]);
+    run(&mut doc, &["window", "8000,3000"]);
+    run(&mut doc, &["window", "4000,6000"]);
+    run(&mut doc, &["window", "0,4500"]);
+    assert_eq!(
+        hosted(&doc, &walls, DOOR_TYPE),
+        vec![(0, 1000.0), (4, 2000.0), (5, 2000.0)],
+        "front door 1000 from the south wall's start; inner doors 2000 along their walls"
+    );
+    assert_eq!(
+        hosted(&doc, &walls, WINDOW_TYPE),
+        vec![(0, 5000.0), (1, 3000.0), (2, 4000.0), (3, 1500.0)],
+        "windows: south 5000, east 3000, north 4000, west 1500 from its start at the top"
+    );
 }
 
 // Step 4, the ground slab, is checked for count and outline only: the slab thickness comes from the
