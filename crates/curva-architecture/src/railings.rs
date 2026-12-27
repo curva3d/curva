@@ -10,7 +10,8 @@ use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, Rebuilt};
 use curva_document::{Document, Shape};
-use curva_kernel::{Body, Point};
+use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
+use curva_kernel::{Body, Curve, Point};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
 
@@ -270,6 +271,79 @@ pub(crate) fn rebuild_each(
     }
 }
 
+/// The lines of the top rail in plan: two per segment of the path, each `half` either side of it,
+/// as pairs of plan points in the model's unit. The rail's real width is what the lines are apart.
+fn rail_lines(path: &[Point], half: f64) -> Vec<([f64; 2], [f64; 2])> {
+    let mut lines = Vec::new();
+    for pair in path.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let len = (dx * dx + dy * dy).sqrt();
+        if len <= 0.0 {
+            continue;
+        }
+        let (nx, ny) = (-dy / len * half, dx / len * half);
+        lines.push(([a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny]));
+        lines.push(([a[0] - nx, a[1] - ny], [b[0] - nx, b[1] - ny]));
+    }
+    lines
+}
+
+/// A square of `side` centred on each point of the path, as four plan points: where the posts
+/// stand. Drawn as outlines for now; the filling is not yet made.
+fn post_squares(path: &[Point], side: f64) -> Vec<[[f64; 2]; 4]> {
+    let h = side / 2.0;
+    path.iter()
+        .map(|p| {
+            [
+                [p[0] - h, p[1] - h],
+                [p[0] + h, p[1] - h],
+                [p[0] + h, p[1] + h],
+                [p[0] - h, p[1] + h],
+            ]
+        })
+        .collect()
+}
+
+/// A railing's plan: its top rail as two lines at its real width, and each post as a square, seen
+/// from above. The rail's diameter and the post size are the values in OPO's metres.
+fn plan_of(path: &[Point], values: &Values, unit: f64) -> PlanData {
+    let rail = values
+        .get("rail_diameter")
+        .and_then(Value::as_f64)
+        .map_or(50.0, |m| m * MM)
+        / unit;
+    let post = post_size_mm(values) / unit;
+    let mut curves = Vec::new();
+    for (a, b) in rail_lines(path, rail / 2.0) {
+        if let Ok(curve) = Curve::line([a[0], a[1], 0.0], [b[0], b[1], 0.0]) {
+            curves.push(PlanCurve {
+                curve,
+                role: PlanRole::Projected,
+                category: "railing".to_owned(),
+                level: Level::Medium,
+                hatch: None,
+            });
+        }
+    }
+    for square in post_squares(path, post) {
+        let points: Vec<Point> = square.iter().map(|p| [p[0], p[1], 0.0]).collect();
+        if let Ok(curve) = Curve::polyline(points, true) {
+            curves.push(PlanCurve {
+                curve,
+                role: PlanRole::Projected,
+                category: "railing post".to_owned(),
+                level: Level::Medium,
+                hatch: None,
+            });
+        }
+    }
+    PlanData {
+        curves,
+        ..PlanData::default()
+    }
+}
+
 /// A railing object's copy, as the document keeps it.
 fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError> {
     let path = object
@@ -287,7 +361,7 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         shapes: Some(shapes),
         placement: Some(PLACED_AS_IS),
         opo_type: None,
-        plan: None,
+        plan: Some(plan_of(path, &object.values, unit)),
     })
 }
 
@@ -446,5 +520,48 @@ mod length_tests {
         // 3 m across and 4 m up: 5 m along the slope, not 3 m.
         let path = [[0.0, 0.0, 0.0], [3000.0, 0.0, 4000.0]];
         assert!((run_length_m(&path, 1.0) - 5.0).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod plan_tests {
+    use super::*;
+
+    fn length(a: [f64; 2], b: [f64; 2]) -> f64 {
+        ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt()
+    }
+
+    #[test]
+    fn a_straight_rail_in_millimetres_is_two_lines_25_mm_either_side() {
+        // A 3000 mm run with a 50 mm rail: two lines 3000 mm long, 25 mm either side of the path.
+        let lines = rail_lines(&[[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]], 25.0);
+        assert_eq!(lines.len(), 2);
+        for (a, b) in lines {
+            assert!((length(a, b) - 3000.0).abs() < 1e-9);
+            assert!((a[1].abs() - 25.0).abs() < 1e-9, "{a:?}");
+        }
+    }
+
+    #[test]
+    fn a_straight_rail_in_metres_is_two_lines_0_025_m_either_side() {
+        // The same run in a metre model: 3 m long, the rail's 0.025 m either side.
+        let lines = rail_lines(&[[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]], 0.025);
+        assert_eq!(lines.len(), 2);
+        for (a, b) in lines {
+            assert!((length(a, b) - 3.0).abs() < 1e-9);
+            assert!((a[1].abs() - 0.025).abs() < 1e-9, "{a:?}");
+        }
+    }
+
+    #[test]
+    fn each_post_is_a_50_mm_square_centred_on_its_point() {
+        // A 3000 mm run has a post at each end; each is 50 mm square, so its corners are 25 mm
+        // either side of the point.
+        let squares = post_squares(&[[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]], 50.0);
+        assert_eq!(squares.len(), 2);
+        let first = squares[0];
+        let xs: Vec<f64> = first.iter().map(|p| p[0]).collect();
+        assert!((xs.iter().cloned().fold(f64::MIN, f64::max) - 25.0).abs() < 1e-9);
+        assert!((xs.iter().cloned().fold(f64::MAX, f64::min) + 25.0).abs() < 1e-9);
     }
 }
