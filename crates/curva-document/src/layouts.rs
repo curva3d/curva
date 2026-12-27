@@ -337,13 +337,23 @@ impl Document {
     /// the Layouts panel lists and a print of all sheets follows. False when there is nothing to
     /// swap with.
     pub fn step_layout(&mut self, id: u64, down: bool) -> bool {
-        let Some(from) = self.state.layouts.iter().position(|layout| layout.id == id) else {
-            return false;
-        };
         let Some(to) = self.layout_neighbour(id, down) else {
             return false;
         };
-        self.state.layouts.swap(from, to);
+        let other = self.state.layouts[to].id;
+        // The neighbour is next to it in the panel's order, so swap the two there, then make the
+        // model follow that order: the panel, a print and the sheet index then agree.
+        let mut ids = self.panel_order();
+        let (Some(at), Some(beside)) = (
+            ids.iter().position(|&layout| layout == id),
+            ids.iter().position(|&layout| layout == other),
+        ) else {
+            return false;
+        };
+        ids.swap(at, beside);
+        self.state
+            .layouts
+            .sort_by_key(|layout| ids.iter().position(|&shown| shown == layout.id));
         true
     }
 

@@ -78,6 +78,50 @@ fn a_sheet_moves_up_and_down_past_its_neighbour() {
 }
 
 #[test]
+fn a_sheet_moves_within_its_folder_and_print_follows_the_panel() {
+    let mut doc = Document::default();
+    let paper = || paper_size("A3").unwrap();
+    let n1 = doc.add_layout("N1".to_owned(), paper(), true);
+    let x1 = doc.add_layout("X1".to_owned(), paper(), true);
+    let n2 = doc.add_layout("N2".to_owned(), paper(), true);
+    doc.set_layout_text(x1, crate::layout_folders::FOLDER, "X");
+    assert_eq!(order(&doc), vec![n1, x1, n2]);
+    // The panel lists the unfiled sheets first, then folder X.
+    assert_eq!(doc.panel_order(), vec![n1, n2, x1]);
+    // N2 moves up past N1, the sheet beside it in the panel. X1 stays after them.
+    assert!(doc.step_layout(n2, false));
+    assert_eq!(doc.panel_order(), vec![n2, n1, x1]);
+    assert_eq!(order(&doc), vec![n2, n1, x1], "the model follows the panel");
+    assert_eq!(
+        order(&doc),
+        doc.panel_order(),
+        "print and the index read the model order, which is the panel's"
+    );
+}
+
+#[test]
+fn a_sheet_moves_past_its_folder_neighbour_and_not_past_another_folder() {
+    let mut doc = Document::default();
+    let paper = || paper_size("A3").unwrap();
+    let n1 = doc.add_layout("N1".to_owned(), paper(), true);
+    let x1 = doc.add_layout("X1".to_owned(), paper(), true);
+    let n2 = doc.add_layout("N2".to_owned(), paper(), true);
+    let x2 = doc.add_layout("X2".to_owned(), paper(), true);
+    doc.set_layout_text(x1, crate::layout_folders::FOLDER, "X");
+    doc.set_layout_text(x2, crate::layout_folders::FOLDER, "X");
+    assert_eq!(doc.panel_order(), vec![n1, n2, x1, x2]);
+    // X2 moves up past X1 only, so the unfiled sheets keep their place.
+    assert!(doc.step_layout(x2, false));
+    assert_eq!(doc.panel_order(), vec![n1, n2, x2, x1]);
+    assert_eq!(order(&doc), vec![n1, n2, x2, x1]);
+    assert!(
+        !doc.can_move_layout(x2, false),
+        "X2 is first in its folder now, so nothing above it is in the folder"
+    );
+    assert_eq!(order(&doc), doc.panel_order());
+}
+
+#[test]
 fn the_order_is_saved_and_kept_when_the_file_is_reopened() {
     let (mut doc, plan, section, elevation) = three_sheets();
     doc.step_layout(elevation, false);
