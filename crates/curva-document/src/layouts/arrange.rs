@@ -193,7 +193,7 @@ mod tests {
     }
 
     #[test]
-    fn a_taller_sheet_keeps_its_details_from_the_top_left_and_reports_those_outside() {
+    fn a_shorter_sheet_keeps_its_details_from_the_top_left_and_reports_those_outside() {
         let (mut doc, sheet, a, b) = two_details();
         let size = doc.layout(sheet).unwrap().size;
         // Make the sheet 100 mm shorter: each detail moves down 100 and the one at y 90 is now outside.
