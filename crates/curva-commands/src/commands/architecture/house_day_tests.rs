@@ -183,7 +183,8 @@ fn step_seven_all_four_outer_walls_from_3000_to_2800_is_one_undo_step() {
     let walls = walls_of(&doc);
     assert!((volume_m3(&doc) - 25.2).abs() < 1e-6);
     // The Properties panel sets a wall's height as `unconnected_height` in metres, through
-    // `edit_opo`, which makes one undo step per call. Here the four walls change in one step, by the
+    // `edit_opo`, which makes one undo step per call, a known fault fixed on check/edit-many-review
+    // (3665d968); the test does not depend on that branch. Here the four walls change in one step, by the
     // same value and the same object edit: 28 m x 0.3 x 2.8 = 23.52 m3.
     let before = doc.state().clone();
     for &wall in &walls {
@@ -203,6 +204,52 @@ fn step_seven_all_four_outer_walls_from_3000_to_2800_is_one_undo_step() {
     );
     assert!(doc.undo(), "one undo takes all four heights back");
     assert!((volume_m3(&doc) - 25.2).abs() < 1e-6, "{}", volume_m3(&doc));
+}
+
+#[test]
+fn step_eight_saved_and_reopened_the_house_is_the_same() {
+    let mut doc = Document::default();
+    run(&mut doc, &["level", "Ground", ""]);
+    run(
+        &mut doc,
+        &["wallrectangle", "Thickness", "300", "8000,6000", "0,0"],
+    );
+    run(
+        &mut doc,
+        &["wall", "Thickness", "100", "4000,0", "4000,6000", ""],
+    );
+    run(
+        &mut doc,
+        &["wall", "Thickness", "100", "0,3000", "8000,3000", ""],
+    );
+    run(&mut doc, &["door", "1000,0"]);
+    run(&mut doc, &["window", "5000,0"]);
+    let walls = walls_of(&doc);
+    let objects = doc.state().objects.len();
+    let volume = volume_m3(&doc);
+    let doors = hosted(&doc, &walls, DOOR_TYPE);
+    let windows = hosted(&doc, &walls, WINDOW_TYPE);
+    let path = std::env::temp_dir().join(format!("curva-house-day-{}.curva", std::process::id()));
+    doc.save(&path).expect("the house saves");
+    let reopened = Document::open(&path).expect("the house opens");
+    let _ = std::fs::remove_file(&path);
+    let again = walls_of(&reopened);
+    assert_eq!(again.len(), walls.len(), "the same walls");
+    assert_eq!(reopened.state().objects.len(), objects, "the same objects");
+    assert!(
+        (volume_m3(&reopened) - volume).abs() < 1e-9,
+        "the same volume"
+    );
+    assert_eq!(
+        hosted(&reopened, &again, DOOR_TYPE),
+        doors,
+        "the front door in its wall"
+    );
+    assert_eq!(
+        hosted(&reopened, &again, WINDOW_TYPE),
+        windows,
+        "the window in its wall"
+    );
 }
 
 // Step 4, the ground slab, is checked for count and outline only: the slab thickness comes from the
