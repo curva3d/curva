@@ -413,6 +413,11 @@ impl Processor {
                     request.panel = None;
                 }
             }
+        } else if let Some(closest) = crate::commands::closest_command(typed) {
+            self.say(&Message::with(
+                "error.unknown_command_closest",
+                vec![typed.to_owned(), closest.to_owned()],
+            ));
         } else {
             self.say(&Message::with(
                 "error.unknown_command",
@@ -1266,6 +1271,21 @@ mod tests {
         processor.submit(&mut doc, "set");
         assert!(processor.is_running());
         assert!(processor.log().len() > before);
+    }
+
+    #[test]
+    fn an_unknown_command_names_the_closest_command_when_it_is_close() {
+        let mut doc = Document::default();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "extrudec");
+        assert!(
+            processor.log()[0].contains("ExtrudeCrv"),
+            "{:?}",
+            processor.log()
+        );
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "nonsense");
+        assert!(!processor.log()[0].contains("Did you mean"));
     }
 
     #[test]

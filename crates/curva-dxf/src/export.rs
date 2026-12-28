@@ -1,5 +1,6 @@
 //! Writing a model to DXF or DWG.
 
+use crate::sheet::left_out_of_sheet;
 use crate::*;
 use curva_document::meshing::{mesh_of, remembered_settings};
 
@@ -354,6 +355,11 @@ impl Writer<'_> {
                 let words = resolve(&text.content, state, object.space, &self.fields);
                 (annotation::text_out(&text, &words), "dots, written as text")
             }
+            // Level marks are plain lines and text, as Rhino's own are not dimensions.
+            Shape::Annotation(a @ Annotation::Level(_)) => (
+                annotation::plain_parts(a, self.doc.state(), object),
+                "level marks",
+            ),
             Shape::Annotation(_) => (Vec::new(), "dots and other annotations"),
             Shape::Body(_) => self.as_mesh(object, "surfaces and solids written as meshes"),
             Shape::Mesh(mesh) => (meshes::mesh_out(mesh), "meshes"),
@@ -791,12 +797,6 @@ pub fn export_as(
     Ok((bytes, writer.report))
 }
 
-/// Whether a layout's DXF leaves an object out: a dot, which the layout's PDF leaves out too,
-/// because dots show on the screen only.
-fn left_out_of_sheet(object: &curva_document::Object) -> bool {
-    matches!(object.shape, Shape::Annotation(Annotation::Dot(_)))
-}
-
 #[cfg(test)]
 mod version_tests {
     use super::*;
@@ -860,46 +860,5 @@ mod version_tests {
                 .count();
             assert_eq!((lines, circles), (1, 1), "{version:?}");
         }
-    }
-}
-
-#[cfg(test)]
-mod sheet_dot_tests {
-    use super::left_out_of_sheet;
-    use curva_document::Document;
-    use curva_document::annotation::{Annotation, Dot, Text, TextAlign};
-
-    #[test]
-    fn a_dot_is_left_out_of_a_layout_and_a_text_is_not() {
-        let mut doc = Document::default();
-        let dot = doc.add_annotation(Annotation::Dot(Dot {
-            at: [0.0; 3],
-            content: "P1".to_owned(),
-            secondary: String::new(),
-            height: Dot::usual_height(),
-            font: None,
-        }));
-        let text = doc.add_annotation(Annotation::Text(Text {
-            content: "Kitchen".to_owned(),
-            origin: [0.0; 3],
-            x: [1.0, 0.0, 0.0],
-            y: [0.0, 1.0, 0.0],
-            height: 3.5,
-            font: None,
-            align: TextAlign::Left,
-            columns: Vec::new(),
-            heading_rows: 0,
-            total_rows: 0,
-            style: 0,
-        }));
-        let object = |id: u64| {
-            doc.state()
-                .objects
-                .iter()
-                .find(|o| o.id == id)
-                .expect("the object")
-        };
-        assert!(left_out_of_sheet(object(dot)));
-        assert!(!left_out_of_sheet(object(text)));
     }
 }

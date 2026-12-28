@@ -18,6 +18,8 @@ mod lost;
 mod meshes;
 mod ocs;
 pub mod sheet;
+#[cfg(test)]
+mod sheet_dot_tests;
 mod units;
 
 pub(crate) use export::*;
