@@ -669,6 +669,9 @@ mod tests {
         // Two picks on walls or lines: the preview after the first pick is tested in wall_corner.rs.
         "WallTrim",
         "WallExtendTo",
+        // Each picked point places its mark at once, so the model changes as points are picked; its
+        // preview at the cursor is tested in level.rs.
+        "LevelMark",
         // The block's curves and solids follow the pointer; tested in insert.rs.
         "Insert",
         // Needs a wall to place the door in.
