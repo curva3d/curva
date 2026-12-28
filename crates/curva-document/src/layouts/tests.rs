@@ -652,3 +652,43 @@ fn a_detail_showing_a_locked_view_is_locked_too_and_its_own_lock_is_kept() {
     assert!(doc.detail_is_locked(frame), "the detail's own lock");
     assert!(!doc.detail_is_locked(frame + 100), "no such detail");
 }
+
+#[test]
+fn a_pan_on_one_sheet_moves_the_view_so_the_other_sheet_follows_and_one_undo_puts_both_back() {
+    let mut doc = Document::default();
+    let (first, first_frame) = sheet_with_detail(&mut doc, "Plan");
+    let (second, second_frame) = sheet_with_detail(&mut doc, "Plan 2");
+    doc.save_view(saved_view("Ground"));
+    let id = doc.saved_view("Ground").unwrap().id;
+    assert!(doc.link_detail_to_view(first, first_frame, Some(id)));
+    assert!(doc.link_detail_to_view(second, second_frame, Some(id)));
+    let before = doc.detail_as_drawn(&doc.details_on(second)[0].0);
+    assert_eq!(before.look, None, "a flat top view draws as the projection");
+
+    // Panning the first sheet's detail writes its camera to the view, and keeps its own framing.
+    let mut camera = saved_view("Ground");
+    camera.axes = Some([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
+    camera.target = [3_000.0, 0.0, 0.0];
+    assert!(doc.set_view_camera(id, &camera, first_frame, |d| d.distance = 40.0));
+    assert_eq!(
+        doc.saved_view("Ground").unwrap().target,
+        [3_000.0, 0.0, 0.0]
+    );
+    assert_eq!(doc.detail_of(first_frame).unwrap().1.distance, 40.0);
+
+    // The other sheet follows the view's new look, and keeps its own framing.
+    let followed = doc.detail_as_drawn(&doc.details_on(second)[0].0);
+    assert_eq!(
+        followed.look,
+        Some(DetailLook::new([0.0, 1.0, 0.0], [0.0, 0.0, 1.0], None))
+    );
+    assert_eq!(doc.detail_of(second_frame).unwrap().1.distance, 100.0);
+
+    // One undo puts both back: the view's camera and the first sheet's framing.
+    assert!(doc.undo());
+    assert_eq!(doc.saved_view("Ground").unwrap().target, [0.0; 3]);
+    assert_eq!(doc.detail_of(first_frame).unwrap().1.distance, 100.0);
+    let back = doc.detail_as_drawn(&doc.details_on(second)[0].0);
+    assert_eq!(back.look, None);
+    assert_eq!(doc.detail_of(second_frame).unwrap().1.view, Some(id));
+}
