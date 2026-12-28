@@ -22,6 +22,9 @@ const ALIGNMENTS: [&str; 3] = ["Left", "Centre", "Right"];
 const CURTAIN_STYLE: &str = "curtain_wall";
 const STYLE: &str = "Style";
 
+/// The OPO values that no option sets: the mullion profiles, which a style always gives.
+const STYLE_ONLY: &[&str] = &["mullion_depth", "mullion_width"];
+
 /// Which OPO values each option sets, so that a style fills in only the options left untyped.
 const STYLED: &[(&str, &[&str])] = &[
     (ALIGNMENT, &["alignment", "glass_plane"]),
@@ -222,6 +225,12 @@ fn apply_style(
             if let Some(value) = style.values.get(*key) {
                 values.insert((*key).to_owned(), value.clone());
             }
+        }
+    }
+    // The mullion profiles have no option of their own, so a style always sets them.
+    for key in STYLE_ONLY {
+        if let Some(value) = style.values.get(*key) {
+            values.insert((*key).to_owned(), value.clone());
         }
     }
 }
