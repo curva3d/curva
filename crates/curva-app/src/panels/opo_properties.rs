@@ -9,6 +9,7 @@ use curva_architecture::kinds;
 use curva_architecture::library_inputs::{self, Group};
 use curva_architecture::library_versions::{self, VERSION_KEY};
 use curva_architecture::settings::{Parameter, current_parameters, parameters};
+use curva_architecture::slab_walls::{FOLLOWS, record_of};
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_architecture::windows::WINDOW_TYPE;
@@ -284,6 +285,22 @@ fn library_groups<'a>(
 impl Curva {
     /// A door's or window's kind: the library's own object for it. Choosing another kind changes the
     /// object as one undo step, keeping its place in the wall and the values both kinds share.
+    /// A slab that follows walls says so, with a way to turn the link off.
+    fn follows_walls_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        if opo.opo_type != SLAB_TYPE || record_of(&opo.values).is_none() {
+            return;
+        }
+        let say = |key: &'static str| -> String { self.text.render(&Message::new(key)) };
+        ui.horizontal(|ui| {
+            ui.label(say("ui.slab.follows_walls"));
+            if ui.button(say("ui.slab.stop_following")).clicked() {
+                self.doc.edit_opo(id, |slab| {
+                    slab.values.remove(FOLLOWS);
+                });
+            }
+        });
+    }
+
     fn kind_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
         let family = if kinds::is_door_type(&opo.opo_type) {
             kinds::door_kinds()
@@ -325,6 +342,10 @@ impl Curva {
             let (id, opo) = (chosen.ids[0], chosen.objects[0].clone());
             self.kind_row(ui, id, &opo);
             self.opening_size_row(ui, id, &opo);
+        }
+        if shapes && chosen.ids.len() == 1 {
+            let (id, opo) = (chosen.ids[0], chosen.objects[0].clone());
+            self.follows_walls_row(ui, id, &opo);
         }
         let settings = chosen.parameters();
         let library = library_groups(&chosen, &settings);

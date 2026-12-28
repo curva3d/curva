@@ -2830,3 +2830,5 @@ error.roofedge.noroof = Pick at least one roof.
 error.roofedge.nopoint = Pick a point on the roof's edge.
 done.roofedge = Changed the roof's edge slope.
 ui.roof.openings_gone = {0} roof openings no longer lie on the roof, so they are left out.
+ui.slab.follows_walls = Follows walls
+ui.slab.stop_following = Turn off
