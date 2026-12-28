@@ -69,6 +69,8 @@ pub(crate) struct Frames {
     pub(crate) curtain_arrow_drag: Option<crate::grip_drag::Drag<usize>>,
     /// A section line's depth grip being dragged or typed, if any.
     pub(crate) section_depth_drag: Option<crate::grip_drag::Drag<()>>,
+    /// A wall's thickness grip being dragged, if any: true for the left face.
+    pub(crate) thickness_drag: Option<crate::grip_drag::Drag<bool>>,
     /// A size line of the selected object being typed in the view, if any.
     pub(crate) size_edit: Option<crate::size_dimensions::SizeEdit>,
     pub(crate) side_edit: Option<crate::side_dimensions::SideEdit>,
