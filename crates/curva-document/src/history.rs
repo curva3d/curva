@@ -1126,6 +1126,20 @@ mod record_tests {
 
 #[cfg(test)]
 mod tests {
+    /// A closed square, for the makers' tests.
+    fn square() -> Curve {
+        Curve::polyline(
+            vec![
+                [0.0; 3],
+                [10.0, 0.0, 0.0],
+                [10.0, 10.0, 0.0],
+                [0.0, 10.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap()
+    }
+
     use super::*;
     use curva_kernel::{Body, Curve};
 
@@ -1902,6 +1916,45 @@ mod tests {
             doc.take_out_of_date(),
             vec![(loft, OutOfDate::CannotRemake)]
         );
+    }
+
+    #[test]
+    fn a_result_that_failed_is_remade_when_its_source_comes_back() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let a = doc.add(Curve::circle([0.0; 3], 1.0).unwrap());
+        let b = doc.add(Curve::circle([0.0, 0.0, 5.0], 1.0).unwrap());
+        let loft = doc.add(Curve::circle([0.0; 3], 1.0).unwrap());
+        doc.record_recipe(
+            loft,
+            Recipe::loft(vec![LoftInput::Linked(a), LoftInput::Linked(b)]),
+        );
+        // The first good position: the loft is made from its sources.
+        doc.replace_shape(a, Shape::Curve(Curve::circle([0.0; 3], 1.0).unwrap()));
+        doc.refresh_history();
+        let good = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == loft)
+            .unwrap()
+            .shape
+            .clone();
+        // At this position the source is three points on one spot: the loft cannot be made.
+        let degenerate = Curve::polyline(vec![[0.0; 3], [0.0; 3], [0.0; 3]], false).unwrap();
+        doc.replace_shape(a, Shape::Curve(degenerate));
+        doc.refresh_history();
+        let object = doc.state().objects.iter().find(|o| o.id == loft).unwrap();
+        assert_eq!(object.out_of_date, Some(OutOfDate::CannotRemake));
+        // The next position works again: the result is remade and current, not the old shape.
+        doc.replace_shape(a, Shape::Curve(Curve::circle([0.0; 3], 1.0).unwrap()));
+        doc.refresh_history();
+        let object = doc.state().objects.iter().find(|o| o.id == loft).unwrap();
+        assert_eq!(
+            object.out_of_date, None,
+            "the mark is cleared once it remakes"
+        );
+        assert_eq!(format!("{:?}", object.shape), format!("{good:?}"));
     }
 }
 

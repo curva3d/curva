@@ -54,6 +54,13 @@ impl Document {
     }
 
     /// Turns, mirrors or resizes objects. Hidden objects and those on a locked layer do not move.
+    pub fn transform(&mut self, ids: &[u64], change: &Similarity) {
+        let ids = self.count_left(ids);
+        self.transform_all(&ids, change);
+    }
+
+    /// Turns, mirrors or resizes objects, locked or hidden ones included: for changes that are not
+    /// an edit by the user, such as a unit change.
     pub(crate) fn transform_all(&mut self, ids: &[u64], change: &Similarity) {
         let places = self.places_of(ids);
         let ids = id_set(ids);
