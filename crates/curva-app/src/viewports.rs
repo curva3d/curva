@@ -55,6 +55,9 @@ pub(crate) struct Pane {
     pub(crate) named: Option<String>,
     /// The objects this pane hides by its own layers, shared with its drawing (`pane_hidden`).
     pub(crate) hidden: std::sync::Arc<Vec<u64>>,
+    /// The document revision and view name `hidden` was built with (`pane_hidden`), `None` when
+    /// it has never been built.
+    pub(crate) hidden_key: Option<(u64, Option<String>)>,
     /// How it draws surfaces and solids: by their edges, filled in and lit, or see-through.
     pub(crate) display: DisplayMode,
     /// The style it draws with, by name ([`Pane::set_style`]); `None` draws `display`'s.
@@ -139,6 +142,7 @@ impl Pane {
             gestures: LeftGestures::default(),
             named: None,
             hidden: std::sync::Arc::default(),
+            hidden_key: None,
             style: None,
             plan_above_off: false,
             level: None,

@@ -11,17 +11,25 @@ use curva_viewport::{hidden_layer_ids, is_hidden_on};
 use crate::Curva;
 
 impl Curva {
-    /// The objects `pane` hides by its own layers, sorted by id. Empty, and shared at no cost, when
-    /// the pane hides no layer. The same list is kept while it stays the same, so the table is
-    /// written only when it changes.
+    /// The objects `pane` hides, sorted by id. Empty, and shared at no cost, when the pane hides
+    /// nothing. The list is rebuilt only when the document's revision or the pane's view changed
+    /// (`hidden_is_current`); otherwise the list kept by the pane is handed out again, so the
+    /// table is written only when the list changes.
     pub(crate) fn pane_hidden_objects(&mut self, pane: usize) -> Arc<Vec<u64>> {
-        let objects = self.hidden_object_ids(pane);
-        // Kept as it is when unchanged, so an empty list stays the pane's shared empty one.
-        let cached = &mut self.panes[pane].hidden;
-        if **cached != objects {
-            *cached = Arc::new(objects);
+        let revision = self.doc.revision();
+        let held = &self.panes[pane];
+        if hidden_is_current(held.hidden_key.as_ref(), revision, held.named.as_deref()) {
+            return Arc::clone(&held.hidden);
         }
-        Arc::clone(cached)
+        let named = self.panes[pane].named.clone();
+        let objects = self.hidden_object_ids(pane);
+        let held = &mut self.panes[pane];
+        held.hidden_key = Some((revision, named));
+        // Kept as it is when unchanged, so an empty list stays the pane's shared empty one.
+        if *held.hidden != objects {
+            held.hidden = Arc::new(objects);
+        }
+        Arc::clone(&held.hidden)
     }
 
     /// The ids of the objects `pane` hides, sorted: those on the layers of the saved view it shows,
@@ -63,6 +71,16 @@ pub(crate) fn hidden_objects(
     ids
 }
 
+/// Whether the list a pane holds was built for the current document revision and the view it now
+/// shows: `held` is the revision and view name it was built with, `None` when never built.
+pub(crate) fn hidden_is_current(
+    held: Option<&(u64, Option<String>)>,
+    revision: u64,
+    named: Option<&str>,
+) -> bool {
+    held.is_some_and(|(built, name)| *built == revision && name.as_deref() == named)
+}
+
 /// `ids` without the objects `hidden` lists, which is sorted, as a pane's list is. Every pick a
 /// pane makes goes through this, so a hidden object cannot be picked in that pane.
 pub(crate) fn without_hidden(ids: Vec<u64>, hidden: &[u64]) -> Vec<u64> {
@@ -76,7 +94,19 @@ pub(crate) fn without_hidden(ids: Vec<u64>, hidden: &[u64]) -> Vec<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{hidden_objects, without_hidden};
+    use super::{hidden_is_current, hidden_objects, without_hidden};
+
+    #[test]
+    fn a_list_is_rebuilt_when_never_built_or_when_the_revision_or_the_view_changed() {
+        let held = (5, Some("Plan".to_owned()));
+        assert!(!hidden_is_current(None, 5, Some("Plan")));
+        assert!(hidden_is_current(Some(&held), 5, Some("Plan")));
+        assert!(!hidden_is_current(Some(&held), 6, Some("Plan")));
+        assert!(!hidden_is_current(Some(&held), 5, Some("Section")));
+        assert!(!hidden_is_current(Some(&held), 5, None));
+        let plain = (5, None);
+        assert!(hidden_is_current(Some(&plain), 5, None));
+    }
     use curva_document::annotation::{Annotation, Text, TextAlign};
     use curva_document::{Document, Shape};
     use curva_kernel::Curve;
