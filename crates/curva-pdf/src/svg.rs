@@ -194,4 +194,40 @@ mod tests {
             r##"d="M20 190L60 190L60 150L20 150ZM30 180L50 180L50 160L30 160Z" fill="#0080ff" fill-rule="evenodd""##
         ));
     }
+
+    #[test]
+    fn a_shadow_fill_is_the_plans_light_grey_under_the_lines() {
+        // The plan's shadows (spec `live-plans.md` §11) are a fill of #D9D9D9, written before the
+        // lines that are drawn over it.
+        let grey = [217.0 / 255.0; 3];
+        let shadow = Page {
+            name: "Shadow".to_owned(),
+            size: [297.0, 210.0],
+            marks: vec![
+                Mark::Fill {
+                    contours: vec![vec![[20.0, 20.0], [60.0, 20.0], [60.0, 60.0], [20.0, 60.0]]],
+                    colour: grey,
+                    source: None,
+                },
+                Mark::Line {
+                    points: vec![[10.0, 10.0], [110.0, 10.0]],
+                    closed: false,
+                    colour: [0.0; 3],
+                    width: 0.5,
+                    dashes: Vec::new(),
+                    source: None,
+                    arc: None,
+                },
+            ],
+        };
+        let svg = write_svg(&shadow);
+        let fill = svg
+            .find(r##"d="M20 190L60 190L60 150L20 150Z" fill="#d9d9d9" fill-rule="evenodd""##)
+            .expect("a grey shadow fill");
+        let line = svg.find(r##"stroke="#000000""##).expect("the line");
+        assert!(
+            fill < line,
+            "the fill is written first, so it lies under the line"
+        );
+    }
 }
