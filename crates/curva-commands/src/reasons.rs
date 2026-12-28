@@ -38,6 +38,20 @@ pub(crate) fn plain_reason(words: &str) -> Option<&'static str> {
         .map(|(_, key)| *key)
 }
 
+/// A kernel failure, `error.geometry`, shown as the running command's own sentence: its words go
+/// to the log, where the details can be found. Any other message is returned as it was.
+pub(crate) fn named_geometry_failure(message: crate::Message, name: &str) -> crate::Message {
+    if message.key != "error.geometry" {
+        return message;
+    }
+    let words = message.args.join(" ");
+    curva_document::log_file::log_line(&format!("{name} could not make a shape: {words}"));
+    match plain_reason(&words) {
+        Some(key) => crate::Message::new(key),
+        None => crate::Message::with("error.geometry_named", vec![name.to_owned()]),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::plain_reason;
