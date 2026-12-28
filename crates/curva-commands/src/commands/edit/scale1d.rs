@@ -263,7 +263,21 @@ impl Command for Scale1D {
                 let options = Options::read(doc, PREFIX);
                 match self.made(doc, &ids, origin, axis, factor, options) {
                     Ok(made) => {
-                        put(doc, made, options.copy);
+                        if options.copy {
+                            put(doc, made, true);
+                        } else {
+                            // The doors and windows in the walls stretched here follow them, as they do
+                            // in Scale, so none is left at its old distance past a wall's new end.
+                            let walls: Vec<u64> = ids
+                                .iter()
+                                .copied()
+                                .filter(|id| !fixed_architecture(doc, *id))
+                                .collect();
+                            let stretch = |p: Point| stretch_point(p, origin, &[(axis, factor)]);
+                            doc.change_with_openings(&walls, stretch, |doc| {
+                                put(doc, made, false);
+                            });
+                        }
                         if !options.copy {
                             return done(doc, &ids);
                         }

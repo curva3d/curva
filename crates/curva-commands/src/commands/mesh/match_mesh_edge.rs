@@ -25,7 +25,7 @@ impl Recipe for MatchMeshEdge {
         vec![
             StepDef::objects("prompt.matchmeshedge.objects"),
             StepDef::number("prompt.matchmeshedge.distance")
-                .remembered("DistanceToAdjust", tolerance),
+                .remembered_length("DistanceToAdjust", tolerance),
         ]
     }
 

@@ -8,6 +8,7 @@ use curva_document::{LoftInput, Recipe, history};
 struct Linked {
     object: Option<u64>,
     name: String,
+    icon: &'static str,
     /// What it is to the object, such as the curve a loft starts at.
     role: String,
 }
@@ -52,6 +53,7 @@ impl Curva {
         let used_by = self.doc.made_with(id).into_iter().map(|user| Linked {
             object: Some(user),
             name: self.object_title(user),
+            icon: self.object_icon(user),
             role: String::new(),
         });
         let used_by: Vec<Linked> = used_by.collect();
@@ -69,6 +71,7 @@ impl Curva {
             chosen = self.linked_rows(ui, heading, &used_by).or(chosen);
         }
         self.live_boolean(ui, id);
+        self.out_of_date_note(ui, id);
         if let Some(chosen) = chosen {
             self.doc.select(&[chosen]);
         }
@@ -100,6 +103,38 @@ impl Curva {
         for id in self.doc.take_remake_failures() {
             let line = Message::with("error.remake_failed", vec![id.to_string()]);
             self.processor.note(self.text.render(&line));
+        }
+
+        // An object whose recipe cannot be followed says so once, when it happens (#913).
+        for (id, reason) in self.doc.take_out_of_date() {
+            let key = match reason {
+                curva_document::OutOfDate::InputMissing => "error.out_of_date_input_missing",
+                curva_document::OutOfDate::CannotRemake => "error.out_of_date_cannot_remake",
+            };
+            let line = self.text.render(&Message::with(key, vec![id.to_string()]));
+            self.processor.note(line);
+        }
+    }
+
+    /// Says that object `id` is out of date, when its recipe cannot be followed (#913).
+    fn out_of_date_note(&self, ui: &mut egui::Ui, id: u64) {
+        let out_of_date = self
+            .doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .and_then(|o| o.out_of_date);
+        if let Some(reason) = out_of_date {
+            let key = match reason {
+                curva_document::OutOfDate::InputMissing => {
+                    "ui.properties.out_of_date_input_missing"
+                }
+                curva_document::OutOfDate::CannotRemake => {
+                    "ui.properties.out_of_date_cannot_remake"
+                }
+            };
+            ui.label(ui_kit::strong(self.text.render(&Message::new(key))));
         }
     }
 
@@ -135,10 +170,12 @@ impl Curva {
                 LoftInput::Linked(object) => Linked {
                     object: Some(*object),
                     name: self.object_title(*object),
+                    icon: self.object_icon(*object),
                     role,
                 },
                 LoftInput::Copied(curve) => Linked {
                     object: None,
+                    icon: "curve",
                     name: self.text.render(&Message::new(curve_kind(curve))),
                     role: say("ui.properties.input_kept"),
                 },
@@ -156,24 +193,11 @@ impl Curva {
         rows: &[Linked],
     ) -> Option<u64> {
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        ui_kit::panel_title(ui, &say(heading), &say(hint));
+        ui_kit::linked_group(ui, &say(heading), &say(hint));
         let mut chosen = None;
         for (at, row) in rows.iter().enumerate() {
-            let response = ui_kit::list_row(ui, false, false, |ui| {
-                ui.add_space(ui_kit::CONTROL_PAD);
-                let role = |ui: &mut egui::Ui| {
-                    if !row.role.is_empty() {
-                        ui_kit::row_words(ui, ui_kit::quiet(row.role.as_str()));
-                    }
-                };
-                ui_kit::row_marks(ui, role, |ui| {
-                    if row.object.is_some() {
-                        ui_kit::row_words(ui, row.name.as_str());
-                    } else {
-                        ui_kit::row_words(ui, ui_kit::quiet(row.name.as_str()));
-                    }
-                });
-            });
+            let faint = row.object.is_none();
+            let response = ui_kit::linked_row(ui, row.icon, &row.name, &row.role, faint);
             if let Some(name) = ["0", "1", "2", "3"].get(at) {
                 ui_checks::note_spot(ui.ctx(), (heading, name), response.rect);
             }

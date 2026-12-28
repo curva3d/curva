@@ -61,6 +61,22 @@ impl<R: Recipe> RecipeCommand<R> {
     }
 }
 
+/// The layer each derived object goes on: the made object's own, else the layer of its source.
+pub(super) fn derived_layers(doc: &Document, made: &Made) -> Vec<Option<u64>> {
+    let output_layer = made.output_layer;
+    made.derived
+        .iter()
+        .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
+        .collect()
+}
+
+/// Sets one setting for several objects in one step, each keeping its own default where it stores none.
+pub(super) fn set_many(doc: &mut Document, ids: &[u64], key: &str, value: &serde_json::Value) {
+    let default_of =
+        |opo: &curva_document::opo::OpoObject| curva_architecture::settings::default_of(opo, key);
+    doc.apply_many_value(ids, key, value, &default_of);
+}
+
 impl<R: Recipe> Command for RecipeCommand<R> {
     fn note_cursor(&mut self, cursor: Option<Point>) {
         self.cursor = cursor;
@@ -102,13 +118,12 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         if self.values.is_empty() {
             self.plane = Some(doc.work_plane());
         }
-        if let (Some(Value::Number(n)), Some((name, _))) = (
-            Some(&value),
-            self.steps(doc)
-                .get(self.values.len())
-                .and_then(|s| s.remembered),
-        ) {
-            doc.remember(&key(R::NAME, name), *n);
+        let remembered = self
+            .steps(doc)
+            .get(self.values.len())
+            .and_then(|s| s.remembered.map(|(name, _)| (name, s.remembered_is_length)));
+        if let (Value::Number(n), Some((name, length))) = (&value, remembered) {
+            keep_number(doc, &key(R::NAME, name), *n, length);
         }
         let settings = self.snapshot(doc);
         self.values.push(value);

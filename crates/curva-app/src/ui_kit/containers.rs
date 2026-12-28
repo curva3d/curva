@@ -1,35 +1,78 @@
-//! What holds the controls: the panel frame, dialogs and notes, scroll areas, and the glass
-//! behind a see-through panel.
+//! What holds the controls: the panel frame, dialogs and notes, scroll areas, and the shadows
+//! under all of them.
 
 use super::{LINE, PAD, PANEL_RADIUS, colours};
 use eframe::egui;
+
+/// A soft shadow `down` below what casts it, spreading `around`, `strength` of black. These are
+/// the numbers of the drawings; `soft_shadow.rs` fades them as the drawings do.
+const fn shadow_of(down: i8, around: u8, strength: f32) -> (i8, u8, f32) {
+    (down, around, strength)
+}
+
+/// Under a panel or bar; under one being dragged; under the command line; under a menu; under a
+/// dialog; under what the pointer rests on is said in.
+pub(super) const PANEL_SHADOW: (i8, u8, f32) = shadow_of(6, 22, 0.14);
+pub(super) const LIFTED_SHADOW: (i8, u8, f32) = shadow_of(18, 44, 0.34);
+pub(super) const COMMAND_SHADOW: (i8, u8, f32) = shadow_of(8, 24, 0.3);
+pub(super) const MENU_SHADOW: (i8, u8, f32) = shadow_of(16, 40, 0.25);
+pub(super) const DIALOG_SHADOW: (i8, u8, f32) = shadow_of(16, 44, 0.25);
+pub(super) const TIP_SHADOW: (i8, u8, f32) = shadow_of(6, 18, 0.28);
+
+fn shadow((down, blur, strength): (i8, u8, f32)) -> egui::Shadow {
+    egui::Shadow {
+        offset: [0, down],
+        blur,
+        spread: 0,
+        color: colours::shadow(strength),
+    }
+}
+
+/// Under a page shown before it is printed.
+pub(super) const PAGE_SHADOW: (i8, u8, f32) = shadow_of(4, 18, 0.25);
+
+/// The white ground of a page shown before it is printed, lying on its panel.
+pub(crate) fn page_ground(painter: &egui::Painter, paper: egui::Rect) {
+    let round = super::PAGE_RADIUS;
+    painter.add(shadow(PAGE_SHADOW).as_shape(paper, round));
+    painter.rect_filled(paper, round, egui::Color32::WHITE);
+}
+
+/// The shadow under menus and lists that open.
+pub(crate) fn menu_shadow() -> egui::Shadow {
+    shadow(MENU_SHADOW)
+}
 
 /// What the whole window stands on, behind the viewports: plain, edge to edge.
 pub(crate) fn window_frame() -> egui::Frame {
     egui::Frame::NONE.fill(crate::theme::current().window)
 }
 
-/// The frame every panel is drawn in: rounded, edged and shadowed, glass or solid.
+/// The frame every panel is drawn in: rounded and lying on a soft shadow, with no edge. Only with
+/// Increase contrast is there a line round it.
 pub(crate) fn panel_frame() -> egui::Frame {
-    egui::Frame::new()
+    let frame = egui::Frame::new()
         .fill(crate::theme::current().glass)
-        .stroke(egui::Stroke::new(LINE, colours::edge()))
         .corner_radius(PANEL_RADIUS)
-        .shadow(egui::Shadow {
-            offset: [0, 4],
-            blur: 16,
-            spread: 0,
-            color: colours::shadow(),
-        })
-        .inner_margin(PAD)
+        .shadow(shadow(PANEL_SHADOW))
+        .inner_margin(PAD);
+    if crate::theme::current().contrast {
+        frame.stroke(colours::strong_line(LINE))
+    } else {
+        frame
+    }
 }
 
 /// The panel frame, see-through (`glass`) or solid, its shadow deeper the further it is `lifted`
 /// (0 to 1), as while it is dragged.
 pub(crate) fn panel_frame_for(glass: bool, lifted: f32) -> egui::Frame {
-    let mut frame = panel_frame();
-    frame.shadow.offset[1] += (4.0 * lifted) as i8;
-    frame.shadow.blur += (12.0 * lifted) as u8;
+    let between = |from: f32, to: f32| from + (to - from) * lifted.clamp(0.0, 1.0);
+    let ((down, blur, strength), (down_up, blur_up, strength_up)) = (PANEL_SHADOW, LIFTED_SHADOW);
+    let frame = panel_frame().shadow(shadow((
+        between(f32::from(down), f32::from(down_up)) as i8,
+        between(f32::from(blur), f32::from(blur_up)) as u8,
+        between(strength, strength_up),
+    )));
     frame.fill(if glass {
         crate::theme::current().glass
     } else {
@@ -37,65 +80,79 @@ pub(crate) fn panel_frame_for(glass: bool, lifted: f32) -> egui::Frame {
     })
 }
 
-/// A panel frame with a firm edge all round, for a box being typed into (text edited in place).
-pub(crate) fn lit_panel_frame() -> egui::Frame {
+/// The command line's own frame: always solid, with a firm fine edge, as it is what is typed in.
+pub(crate) fn command_line_frame() -> egui::Frame {
     panel_frame()
-        .stroke(colours::strong_line(super::UNDERLINE))
-        .shadow(egui::Shadow {
-            offset: [0, 4],
-            blur: 24,
-            spread: 0,
-            color: colours::shadow(),
+        .fill(colours::panel())
+        // Over its own ground, so that its shadow does not show through the line.
+        .stroke(egui::Stroke::new(
+            LINE,
+            colours::panel().blend(colours::strong_line(LINE).color),
+        ))
+        .shadow(shadow(COMMAND_SHADOW))
+}
+
+/// A dialog's frame.
+pub(crate) fn dialog_frame() -> egui::Frame {
+    panel_frame()
+        .fill(colours::panel())
+        .shadow(shadow(DIALOG_SHADOW))
+        .inner_margin(super::DIALOG_PAD)
+}
+
+/// The frame of a description under the pointer: the text's colour behind the panel's, so it is
+/// never taken for part of the panel under it.
+pub(crate) fn tip_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(colours::on())
+        .corner_radius(super::TIP_RADIUS)
+        .shadow(shadow(TIP_SHADOW))
+        .inner_margin(egui::Margin {
+            left: 10,
+            right: 10,
+            top: 6,
+            bottom: 7,
         })
 }
 
-/// The blurred view behind a glass panel at `rect` with corners of `radius`, under the tint its frame paints.
-pub(crate) fn glass_backdrop(ui: &egui::Ui, rect: egui::Rect, radius: u8) {
-    ui.painter().add(egui::Shape::from(
-        eframe::egui_wgpu::Callback::new_paint_callback(
-            rect,
-            curva_viewport::Glass {
-                rect,
-                radius: f32::from(radius),
-                // A dark panel lets no more than a dim grey through, so a white page or a light
-                // background behind it does not turn it pale (owner, 25 November 2026).
-                ceiling: if crate::theme::current().dark {
-                    0.3
-                } else {
-                    1.0
-                },
-            },
-        ),
-    ));
+/// A panel frame with a firm edge all round, for a box being typed into (text edited in place).
+pub(crate) fn lit_panel_frame() -> egui::Frame {
+    command_line_frame().stroke(egui::Stroke::new(super::MARK, colours::text()))
 }
 
-/// The light catching the top edge of a glass panel at `rect`, as on Apple's frosted glass: a
-/// fine line inside the edge, brightest in the middle, fading towards the corners.
-pub(crate) fn glass_edge_light(ui: &egui::Ui, rect: egui::Rect, radius: u8) {
-    let radius = f32::from(radius);
-    let (left, right, y) = (rect.min.x + radius, rect.max.x - radius, rect.min.y + 0.75);
-    if right <= left {
-        return;
-    }
-    let mut mesh = egui::Mesh::default();
-    let steps = 16;
-    for step in 0..=steps {
-        let t = step as f32 / steps as f32;
-        let x = left + (right - left) * t;
-        let strength = (1.0 - (2.0 * t - 1.0).powi(2)).max(0.0);
-        let colour = egui::Color32::from_white_alpha((120.0 * strength) as u8);
-        mesh.colored_vertex(egui::pos2(x, y - 0.75), colour);
-        mesh.colored_vertex(egui::pos2(x, y + 0.75), colour);
-        if step > 0 {
-            let i = (step * 2) as u32;
-            mesh.add_triangle(i - 2, i - 1, i);
-            mesh.add_triangle(i - 1, i, i + 1);
-        }
-    }
-    ui.painter().add(egui::Shape::mesh(mesh));
+/// The place kept for the ground of an island whose width is known only once what stands on it is
+/// drawn; [`fill_island`] fills it.
+pub(crate) fn kept_island(ui: &egui::Ui) -> egui::layers::ShapeIdx {
+    ui.painter().add(egui::Shape::Noop)
 }
 
-/// A short note in a popup with a firm edge, with its `pivot` corner at `at`, that the
+/// Draws an island at `rect` in the place `under` kept for it.
+pub(crate) fn fill_island(
+    ui: &egui::Ui,
+    under: egui::layers::ShapeIdx,
+    rect: egui::Rect,
+    glass: bool,
+) {
+    let frame = panel_frame_for(glass, 0.0)
+        .corner_radius(super::COMMAND_BAR_RADIUS)
+        .inner_margin(0);
+    ui.painter().set(under, frame.paint(rect));
+}
+
+/// Room for what a panel of `size` holds, inside a margin of `pad`, with nothing painted.
+pub(crate) fn panel_room(
+    ui: &mut egui::Ui,
+    size: egui::Vec2,
+    pad: f32,
+    contents: impl FnOnce(&mut egui::Ui),
+) {
+    egui::Frame::NONE.inner_margin(pad).show(ui, |ui| {
+        ui.set_max_size(size - egui::Vec2::splat(2.0 * pad));
+        contents(ui);
+    });
+}
+
+/// A short note, looking as a description does, with its `pivot` corner at `at`, that the
 /// pointer passes through: "copied", and the like.
 pub(crate) fn note(
     ctx: &egui::Context,
@@ -110,9 +167,10 @@ pub(crate) fn note(
         .pivot(pivot)
         .interactable(false)
         .show(ctx, |ui| {
-            egui::Frame::popup(ui.style())
-                .stroke(colours::strong_line(LINE))
-                .show(ui, |ui| ui.label(text));
+            let text = egui::RichText::new(text)
+                .font(super::small_font())
+                .color(colours::on_text());
+            tip_frame().show(ui, |ui| ui.label(text));
         });
 }
 
@@ -134,7 +192,35 @@ pub(crate) fn scroll<R>(ui: &mut egui::Ui, way: Scroll, add: impl FnOnce(&mut eg
         Scroll::Down => egui::ScrollArea::vertical(),
         Scroll::Both => egui::ScrollArea::both(),
     };
-    area.auto_shrink([false, false]).show(ui, add).inner
+    let shown = area.auto_shrink([false, false]).show(ui, add);
+    let more = shown.content_size.y - shown.inner_rect.height();
+    ui.data_mut(|data| *data.get_temp_mut_or_default::<f32>(hidden_height()) += more);
+    shown.inner
+}
+
+fn hidden_height() -> egui::Id {
+    egui::Id::NULL.with("hidden height")
+}
+
+/// Shows `add` and says how much taller it would be with nothing scrolled out of sight; less than
+/// nothing when it has room to spare.
+pub(crate) fn with_hidden_height<R>(
+    ui: &mut egui::Ui,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> (R, f32) {
+    ui.data_mut(|data| data.insert_temp(hidden_height(), 0.0_f32));
+    let shown = add(ui);
+    let more = ui.data(|data| data.get_temp(hidden_height()));
+    (shown, more.unwrap_or(0.0))
+}
+
+/// Text a little smaller, as a panel's rows have.
+pub(crate) fn panel_text(ui: &mut egui::Ui) {
+    for style in [egui::TextStyle::Body, egui::TextStyle::Button] {
+        ui.style_mut()
+            .text_styles
+            .insert(style, super::small_font());
+    }
 }
 
 /// A list at most `height` tall, scrolling down when it is longer.
@@ -174,7 +260,7 @@ pub(crate) fn dock_preview(ctx: &egui::Context, spot: egui::Rect) {
         spot,
         PANEL_RADIUS,
         colours::dock_fill(),
-        colours::strong_line(super::MARK),
+        egui::Stroke::new(super::MARK, colours::text()),
         egui::StrokeKind::Inside,
     );
 }

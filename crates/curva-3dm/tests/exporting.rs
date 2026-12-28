@@ -23,6 +23,7 @@ fn object(id: u64, shape: Shape, layer: u64) -> Object {
         user_text: Default::default(),
         section: None,
         ties: Vec::new(),
+        out_of_date: None,
     }
 }
 
@@ -428,6 +429,8 @@ fn named_views_and_construction_planes_come_back() {
     doc.restore(sample());
     let views = [
         SavedView {
+            shows_above: true,
+            level: None,
             name: "Corner".to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -443,6 +446,8 @@ fn named_views_and_construction_planes_come_back() {
             locked: false,
         },
         SavedView {
+            shows_above: true,
+            level: None,
             name: "Plan".to_owned(),
             kind: "Top".to_owned(),
             target: [10.0, 5.0, 0.0],
@@ -458,6 +463,8 @@ fn named_views_and_construction_planes_come_back() {
             locked: false,
         },
         SavedView {
+            shows_above: true,
+            level: None,
             name: "Elevation".to_owned(),
             kind: "Front".to_owned(),
             target: [0.0, 0.0, 4.0],
