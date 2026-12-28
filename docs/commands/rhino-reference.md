@@ -139,6 +139,9 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | SelLayer | Not read: Rhino's page redirected; complete from Rhino. Adds to the selection, as Rhino 8's `-SelLayer` did (#851) | to confirm | none | partly |
 | SelDup | none: adds the copies in the model, not on layouts, leaving the first of each set; layers, colours and names do not matter; a curve reversed, or the same line as a polyline, is a copy, a closed curve starting at another point is not (#851) | none | none | done |
 | SelDupAll | none: adds every copy in the model, the first of each set too (#851) | none | none | done |
+| ClashNext | none | (VisualARQ) step through the clashing pairs, not a command in Rhino | none: selects the next pair from the last clash check. Not measured in Rhino | partly |
+| ClashPrevious | none | (VisualARQ) step back through the clashing pairs, not a command in Rhino | none: selects the previous pair from the last clash check. Not measured in Rhino | partly |
+| Clash | none | (VisualARQ) clash check, not a command in Rhino | none: lists the pairs of objects that share solid volume in the selection, or all objects, and selects them. Walls that only touch, and a door in its own wall, are not clashes | done |
 | SelLinetype | Select objects with target linetype (a selection made beforehand answers it); `Linetype` asks "Linetype name" instead, whatever its case, without wildcards. Adds the curves, surfaces, polysurfaces, dimensions and leaders drawn with the same linetype, their layer's for those following it (#851) | `Linetype` | `Linetype` | done |
 | SelObjectsWithHistory | none: adds the objects made with history, and live booleans' results; not the objects they follow (#851) | none | none | done |
 | SelMesh | none: adds every mesh, closed or open, and not SubDs (#851) | none | none | partial |
@@ -199,10 +202,11 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | NamedCPlane | A panel in Rhino: save, restore, delete construction planes | `List` `Save` `Restore` `Delete` `Rename` `Import` `Select` `Visible` | `List` `Save` `Restore` `Delete` `Rename` | partly |
 | SetDisplayMode | Not read: Rhino's page redirected; complete from Rhino | to confirm | `Wireframe` `Shaded` `Ghosted` | partly |
 | Styles | Rhino 8's Options > View > Display Modes page, where each mode's settings are edited | none | none (Curva's Style panel: the view's style chosen and edited live; spec `views-and-styles.md` §3) | partly |
-| New | Choose a template | none | none | partly |
+| New | Choose a template | none | none; the file templates are listed in a window: Empty, two for architecture and one's own | partly |
 | Open | Choose a file | none | none; `.curva`, `.3dm`, and `.dxf` and `.dwg` (curves, points, text, hatches, blocks, dimensions, leaders, layers and layouts with their viewports) as a new model | partly |
 | Save | File name | `Version` `SaveSmall` `GeometryOnly` `SaveTextures` `SavePlugInData` `Browse` | none | partly |
 | SaveAs | Asks for a file name; saves there and keeps saving there | none | none | partly |
+| SaveAsTemplate | Asks for a file name in the template folder | none | `WithoutObjects` `WithObjects` (Curva's own: the set-up alone, or the objects too); the name goes in Curva's own folder and `New` lists it | partly |
 | Import | Choose a file (.3dm, .curva, .dxf or .dwg); its contents join the model, layers merged by name | none | none | partly |
 | Export | Choose a file and its type; the model is written in that format | none | Version (`.dwg` only): AutoCAD 2000, 2004, 2007, 2010, 2013 or 2018, remembered for the session; Enter keeps it, and 2000 at first | none; `.3dm`, `.dxf` and `.dwg` (curves, points, text, hatches, blocks, dimensions, leaders, layers and layouts with their details as viewports), and `.svg` for drawings: the open layout as it prints, or every layout (one file each, named after them) from the model; `.ifc` (IFC 4.3) for the whole model's walls, doors and windows, with what is left out listed | partly |
 | ExportSelected | Select objects; choose a file; they are written as .3dm, .dxf or .dwg | none | none | partly |

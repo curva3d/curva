@@ -26,6 +26,8 @@ struct Answer {
     /// Put on the bar, or taken off it.
     turned: Option<(BarGroup, &'static str)>,
     reset: bool,
+    /// Whether the commands' names are to stand on the bar.
+    names: Option<bool>,
     close: bool,
     pin: bool,
 }
@@ -123,6 +125,10 @@ impl Curva {
         if let Some((group, name)) = answer.turned {
             self.turn_on_bar(group, name);
         }
+        if let Some(names) = answer.names {
+            self.settings.bar.no_names = !names;
+            self.save_settings();
+        }
         if answer.reset {
             self.settings.bar.reset();
             self.save_settings();
@@ -149,15 +155,11 @@ impl Curva {
             return;
         };
         let count: usize = group.tabs.iter().map(|tab| tab.commands.len()).sum();
-        ui.horizontal(|ui| {
-            ui.add(
-                ui_kit::field(&mut sheet.typed)
-                    .id(field_id())
-                    .hint_text(say("ui.sheet.find"))
-                    .desired_width(ui_kit::SHEET_FIELD),
-            );
+        ui_kit::sheet_head(ui, |ui| {
+            let find = say("ui.sheet.find");
+            ui_kit::sheet_search(ui, field_id(), &mut sheet.typed, &find);
             let count = Message::with("ui.sheet.count", vec![say(group.name), count.to_string()]);
-            ui.label(ui_kit::quiet(self.text.render(&count)));
+            ui_kit::sheet_words(ui, &self.text.render(&count));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let close = self.about("ui.sheet.close");
                 answer.close =
@@ -173,10 +175,9 @@ impl Curva {
     /// every tab that have it in their name.
     fn sheet_commands(&self, ui: &mut egui::Ui, sheet: &mut Sheet, answer: &mut Answer) {
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        let columns = ui_kit::sheet_columns(ui.available_width());
         let typed = sheet.typed.trim().to_owned();
-        let room = ui.available_height() - ui_kit::ROW - 2.0 * ui_kit::ROW_GAP;
-        ui_kit::scroll_list(ui, room, |ui| {
+        ui_kit::sheet_body(ui, |ui| {
+            let columns = ui_kit::sheet_columns(ui.available_width());
             let tabs: Vec<&'static CommandTab> = match self.tab_group() {
                 Some(group) if typed.is_empty() => group.tabs.iter().collect(),
                 _ => every_tab().collect(),
@@ -203,7 +204,7 @@ impl Curva {
                 }
             }
             if !any {
-                ui.label(ui_kit::quiet(say("ui.search.none")));
+                ui_kit::sheet_heading(ui, say("ui.search.none"));
             }
         });
     }
@@ -252,14 +253,18 @@ impl Curva {
     /// How to change the bar, and the way back to the one Curva starts with.
     fn sheet_foot(&self, ui: &mut egui::Ui, answer: &mut Answer) {
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        ui.horizontal(|ui| {
-            ui.label(ui_kit::caption(say("ui.sheet.how")));
+        ui_kit::sheet_foot(ui, |ui| {
+            ui_kit::sheet_words(ui, &say("ui.sheet.how"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let reset = ui.add_enabled(
                     self.settings.bar.changed(),
                     egui::Button::new(say("ui.bar.reset")),
                 );
                 answer.reset = reset.clicked();
+                let mut names = !self.settings.bar.no_names;
+                let chip = ui_kit::toggle(ui, &mut names, say("ui.bar.names"));
+                ui_checks::note_spot(ui.ctx(), ("sheet", "names"), chip.rect);
+                answer.names = chip.changed().then_some(names);
             });
         });
     }

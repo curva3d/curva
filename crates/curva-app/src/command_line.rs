@@ -156,7 +156,14 @@ impl Curva {
             &matches,
             (self.highlight, follow),
             |name| self.about_command(ui.ctx(), name),
+            |name| self.kind_of_command(name),
         )
+    }
+
+    /// The tab command `name` stands in, as the lists of commands show at the end of its row.
+    fn kind_of_command(&self, name: &str) -> String {
+        command_bar::tab_name(name)
+            .map_or_else(String::new, |tab| self.text.render(&Message::new(tab)))
     }
 
     /// Whether the command line takes the keyboard back this frame: not while a layer is being
@@ -218,6 +225,9 @@ impl Curva {
     /// goes. With nothing running and nothing typed the selection is cleared.
     pub(crate) fn escape(&mut self) {
         if !self.processor.is_running() && self.typed.is_empty() {
+            if self.doc.selection().is_empty() {
+                self.wake_focus();
+            }
             self.select_nothing();
         }
         self.typed.clear();
@@ -232,7 +242,11 @@ impl Curva {
         if self.settings_ui.capturing.is_some() {
             return;
         }
-        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+        // A text field other than the command line has the keyboard (a layer or layout being renamed):
+        // its Escape leaves the name, and must not also clear the selection or end a command.
+        let typing_elsewhere = ui.ctx().text_edit_focused()
+            && ui.ctx().memory(|memory| memory.focused()) != self.command_field;
+        if !typing_elsewhere && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
             self.escape();
         }
         let keys = &self.settings.keys;

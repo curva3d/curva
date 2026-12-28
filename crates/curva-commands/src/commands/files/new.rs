@@ -1,13 +1,17 @@
-//! `New`: starts an empty model, asking to save first if changes would be lost.
+//! `New`: starts a model, empty or from a file template, asking to save first if changes would be
+//! lost. The window shows the file templates to choose from; scripts start empty.
 
 use super::save_first::{Gate, SaveFirst};
-use crate::{Answer, Command, Message, Step};
-use curva_document::Document;
+use crate::commands::unexpected;
+use crate::{Answer, Command, Kind, Message, Panel, Request, Step};
+use curva_document::{Document, file_templates};
 
 /// The running command.
 #[derive(Default)]
 pub struct New {
     save_first: SaveFirst,
+    /// Whether the file template has been asked for.
+    asked: bool,
 }
 
 /// An empty model in the same unit, shown the same way, as the one it replaces: the unit for a
@@ -20,10 +24,37 @@ fn start_over(doc: &mut Document) -> Step {
     Step::Done(Some(Message::new("done.new")))
 }
 
+/// A model from the file template called `name`, in the template's own unit; "Empty" starts over.
+fn start_from(doc: &mut Document, name: &str) -> Step {
+    match file_templates::start(name, file_templates::folder().as_deref()) {
+        Ok(None) => start_over(doc),
+        Ok(Some(model)) => {
+            doc.replace_with(model);
+            Step::Done(Some(Message::with(
+                "done.new_from",
+                vec![name.trim().to_owned()],
+            )))
+        }
+        Err(error) => Step::Failed(Message::with(
+            "error.file_template",
+            vec![name.trim().to_owned(), error.0],
+        )),
+    }
+}
+
 impl Command for New {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match self.save_first.gate(doc, answer, "note.new_kept") {
-            Gate::Go(_) => start_over(doc),
+            Gate::Go(_) if !self.asked => {
+                self.asked = true;
+                Step::Ask(Request {
+                    kind: Kind::Path,
+                    ..Request::panel_step("prompt.file_template", Panel::FileTemplates)
+                })
+            }
+            Gate::Go(Some(Answer::Empty)) => start_over(doc),
+            Gate::Go(Some(Answer::Path(name))) => start_from(doc, &name),
+            Gate::Go(_) => unexpected(),
             Gate::Wait(step) => *step,
         }
     }
@@ -32,7 +63,40 @@ impl Command for New {
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
-    use curva_document::Document;
+    use crate::{Panel, Processor};
+    use curva_document::{Document, file_templates};
+
+    /// Where the window can show the list, `New` asks for a file template, and its answer starts
+    /// the model; one that cannot be read keeps the model there is.
+    #[test]
+    fn the_window_chooses_a_file_template() {
+        let folder = std::env::temp_dir().join(format!("curva-new-from-{}", std::process::id()));
+        let own = folder.join("office.curva");
+        let mut doc = Document::default();
+        run(&mut doc, &["line", "0,0", "1,0"]);
+        file_templates::save_template(&doc, &own, true).unwrap();
+        let mut app = Processor::default();
+        app.use_file_dialogs(true);
+        let mut started = |doc: &mut Document, name: &str| {
+            app.submit(doc, "New");
+            let asks = app.current_request().and_then(|r| r.panel);
+            assert_eq!(asks, Some(Panel::FileTemplates));
+            app.submit(doc, name);
+            assert!(!app.is_running());
+        };
+        doc = Document::default();
+        started(&mut doc, own.to_str().unwrap());
+        assert_eq!(doc.state().objects.len(), 1);
+        assert!(doc.path().is_none() && !doc.unsaved_changes());
+        started(&mut doc, folder.join("gone.curva").to_str().unwrap());
+        assert_eq!(doc.state().objects.len(), 1, "the model is kept");
+        started(&mut doc, file_templates::ARCHITECTURE_METRES);
+        assert_eq!(doc.state().unit, curva_document::Unit::Metres);
+        assert!(doc.state().objects.is_empty() && !doc.layouts().is_empty());
+        started(&mut doc, file_templates::EMPTY);
+        assert!(doc.layouts().is_empty());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn a_new_model_starts_with_no_undo_or_redo() {
