@@ -144,6 +144,22 @@ pub fn path(
     values: &Map<String, Value>,
     unit: f64,
 ) -> Result<Evaluated<'static>, WallError> {
+    path_band(points, 0.0, height, values, unit)
+}
+
+/// As [`path`], for a band of the wall: its bottom `base` and its top `base + height` above the
+/// baseline, in the model's unit. A band of a part-split wall is solved this way.
+///
+/// # Errors
+///
+/// As [`path`].
+pub fn path_band(
+    points: &[Point],
+    base: f64,
+    height: f64,
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Evaluated<'static>, WallError> {
     let (library, stick) = stick()?;
     let metres = |v: f64| v * unit / MM;
     let baseline = Value::Array(
@@ -152,7 +168,8 @@ pub fn path(
             .map(|p| json!([metres(p[0]), metres(p[1])]))
             .collect(),
     );
-    let mut surface = json!({"baseline": baseline, "base": 0.0, "top": metres(height)});
+    let mut surface =
+        json!({"baseline": baseline, "base": metres(base), "top": metres(base + height)});
     let lean = values.get(LEAN).and_then(Value::as_f64).unwrap_or(0.0);
     if lean != 0.0 {
         surface["lean"] = json!(lean);
