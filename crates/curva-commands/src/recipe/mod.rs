@@ -144,8 +144,11 @@ pub enum Edit {
     /// Copies the storey at `level`: a new level at `elevation` (above the top one when `None`),
     /// with the OPO objects of these kinds (all when empty) copied onto it.
     CopyStorey {
+        /// The level to copy from.
         level: u64,
+        /// The new level's height, or above the top level when `None`.
         elevation: Option<f64>,
+        /// The kinds to copy; all kinds when empty.
         kinds: Vec<String>,
     },
     /// Locks these objects.

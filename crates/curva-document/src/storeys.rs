@@ -158,7 +158,11 @@ impl Document {
         };
         let new_level = self.state.levels.add(&name, plan.elevation)?;
         if !plan.ids.is_empty() {
-            self.copy(&plan.ids, [0.0, 0.0, plan.elevation - source_elevation]);
+            // The copies are moved up first, so putting them on the new level keeps their height.
+            let copies = self.copy(&plan.ids, [0.0, 0.0, plan.elevation - source_elevation]);
+            for copy in copies {
+                self.put_on_level(copy, Some(new_level));
+            }
         }
         Some(StoreyCopy {
             level: new_level,
@@ -170,7 +174,10 @@ impl Document {
 #[cfg(test)]
 mod storey_tests {
     use crate::Document;
-    use crate::opo::{COLUMN_TYPE, OpoObject, PATH};
+    use crate::opo::{OpoObject, PATH};
+
+    /// A column's OPO type, for the copy test.
+    const COLUMN_TYPE: &str = "structure-column";
 
     fn beam_on(doc: &mut Document, level: u64) -> u64 {
         let beam = doc.add_opo(
