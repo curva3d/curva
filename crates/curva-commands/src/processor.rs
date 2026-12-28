@@ -66,6 +66,9 @@ pub struct Processor {
     working: Option<Working>,
     /// Solids read quickly being healed in the background, as they come (#476).
     repairing: Vec<crate::repairing::Repairing>,
+    /// The saved view the active pane shows, by id (`None` for the plain model), which a drawing
+    /// command tags the annotation it draws with. Set by the app before each command step.
+    view: Option<u64>,
 }
 
 impl Default for Processor {
@@ -89,6 +92,7 @@ impl Default for Processor {
             dialogs: false,
             working: None,
             repairing: Vec::new(),
+            view: None,
         }
     }
 }
@@ -342,6 +346,12 @@ impl Processor {
     pub fn note(&mut self, line: String) {
         self.history.say(line.clone(), false);
         self.log.push(line);
+    }
+
+    /// Says which saved view the active pane shows (`None` for the plain model). A drawing command
+    /// tags the annotation it draws with it; nothing else is tagged.
+    pub fn set_view(&mut self, view: Option<u64>) {
+        self.view = view;
     }
 
     /// The oldest change of view a command asked for that is still waiting to be carried out.
@@ -609,7 +619,16 @@ impl Processor {
             active.selection_at_pick = doc.selection();
         }
         let records = active.def.records_undo;
-        let step = run_command(doc, records, |doc| active.command.step(doc, answer));
+        let tags = active.command.tags_view();
+        let view = self.view;
+        let first = doc.next_object_id();
+        let step = run_command(doc, records, |doc| {
+            let step = active.command.step(doc, answer);
+            if tags {
+                doc.tag_annotations_since(first, view);
+            }
+            step
+        });
         self.take_step(doc, step);
     }
 

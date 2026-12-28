@@ -160,8 +160,14 @@ impl Curva {
             // Pasted in place, as in Rhino, and selected.
             let copied = self.clipboard.clone();
             let source = self.clipboard_source;
+            // Pasted annotation takes the view of the pane it lands in, but none on a sheet.
+            let view = if self.command_bar.on_sheet() {
+                None
+            } else {
+                self.panes[self.active].saved_view
+            };
             self.undoable(|doc| {
-                let added = doc.paste(source, &copied);
+                let added = doc.paste(source, &copied, view);
                 doc.select(&added);
             });
         }

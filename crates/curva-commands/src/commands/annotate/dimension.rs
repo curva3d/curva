@@ -251,6 +251,10 @@ fn baseline_spacing(doc: &Document) -> f64 {
 }
 
 impl Command for LinearDimension {
+    fn tags_view(&self) -> bool {
+        true
+    }
+
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match answer {
             None => self.ask(),
@@ -347,6 +351,9 @@ impl Default for DimRotated {
 macro_rules! forward {
     ($kind:ty) => {
         impl Command for $kind {
+            fn tags_view(&self) -> bool {
+                self.0.tags_view()
+            }
             fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
                 self.0.step(doc, answer)
             }

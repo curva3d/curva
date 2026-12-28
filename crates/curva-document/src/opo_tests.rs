@@ -505,7 +505,7 @@ fn a_wall_pasted_with_its_door_hosts_the_door_in_the_pasted_wall() {
     let (mut doc, wall, door) = wall_with_door();
     let source = doc.identity();
     let clip = clipboard_of(&doc, &[wall, door]);
-    let pasted = doc.paste(source, &clip);
+    let pasted = doc.paste(source, &clip, None);
     let host = doc.opo_object(pasted[1]).unwrap().host.unwrap();
     assert_eq!(
         host.wall, pasted[0],
@@ -519,7 +519,7 @@ fn a_door_pasted_alone_into_the_same_model_stays_in_its_wall() {
     let (mut doc, wall, door) = wall_with_door();
     let source = doc.identity();
     let clip = clipboard_of(&doc, &[door]);
-    let pasted = doc.paste(source, &clip);
+    let pasted = doc.paste(source, &clip, None);
     assert_eq!(doc.opo_object(pasted[0]).unwrap().host.unwrap().wall, wall);
 }
 
@@ -528,7 +528,7 @@ fn a_door_pasted_into_another_model_stands_free() {
     let (doc, _wall, door) = wall_with_door();
     let clip = clipboard_of(&doc, &[door]);
     let mut other = Document::default();
-    let pasted = other.paste(doc.identity(), &clip);
+    let pasted = other.paste(doc.identity(), &clip, None);
     assert_eq!(other.opo_object(pasted[0]).unwrap().host, None);
 }
 
@@ -538,7 +538,7 @@ fn a_door_pasted_after_its_wall_was_cut_stands_free() {
     let clip = clipboard_of(&doc, &[door]);
     doc.remove(&[wall]);
     let source = doc.identity();
-    let pasted = doc.paste(source, &clip);
+    let pasted = doc.paste(source, &clip, None);
     assert_eq!(doc.opo_object(pasted[0]).unwrap().host, None);
 }
 
@@ -548,7 +548,7 @@ fn a_pasted_copy_keeps_its_name() {
     doc.rename(&[wall], "Party wall");
     let source = doc.identity();
     let clip = clipboard_of(&doc, &[wall]);
-    let pasted = doc.paste(source, &clip);
+    let pasted = doc.paste(source, &clip, None);
     assert_eq!(doc.state().object(pasted[0]).unwrap().name, "Party wall");
 }
 

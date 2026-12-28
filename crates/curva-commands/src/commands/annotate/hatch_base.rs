@@ -14,6 +14,10 @@ pub struct SetHatchBasePoint {
 }
 
 impl Command for SetHatchBasePoint {
+    fn tags_view(&self) -> bool {
+        true
+    }
+
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match answer {
             Some(Answer::Point(at)) if !self.hatches.is_empty() => {

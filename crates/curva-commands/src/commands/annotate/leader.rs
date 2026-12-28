@@ -61,6 +61,10 @@ impl Leader {
 }
 
 impl Command for Leader {
+    fn tags_view(&self) -> bool {
+        true
+    }
+
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match answer {
             None => self.ask(),

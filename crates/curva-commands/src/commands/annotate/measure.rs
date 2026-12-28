@@ -89,6 +89,10 @@ impl Measure {
 }
 
 impl Command for Measure {
+    fn tags_view(&self) -> bool {
+        true
+    }
+
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         match answer {
             None => {
@@ -230,6 +234,9 @@ impl Default for DimVolume {
 macro_rules! measuring {
     ($kind:ty) => {
         impl Command for $kind {
+            fn tags_view(&self) -> bool {
+                self.0.tags_view()
+            }
             fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
                 self.0.step(doc, answer)
             }

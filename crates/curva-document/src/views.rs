@@ -1112,31 +1112,37 @@ mod annotation_tag_tests {
     }
 
     #[test]
-    fn an_annotation_drawn_in_a_saved_view_is_tagged_to_it_and_a_model_object_is_not() {
+    fn a_drawing_command_tags_what_it_adds_with_its_view_and_a_model_object_is_not_tagged() {
         let mut doc = Document::default();
-        doc.set_current_view(Some(7));
+        let first = doc.next_object_id();
         let note_id = doc.add_annotation(note());
         let model_id = doc.add_shape(model());
+        doc.tag_annotations_since(first, Some(7));
         assert_eq!(view_of(&doc, note_id), Some(7));
         assert_eq!(view_of(&doc, model_id), None);
     }
 
     #[test]
-    fn an_annotation_with_no_view_is_not_tagged() {
+    fn an_annotation_added_with_no_tagging_is_not_tagged_even_after_another_view_was_drawn_in() {
         let mut doc = Document::default();
-        let id = doc.add_annotation(note());
-        assert_eq!(view_of(&doc, id), None);
+        let first = doc.next_object_id();
+        let drawn = doc.add_annotation(note());
+        doc.tag_annotations_since(first, Some(7));
+        let plain = doc.add_annotation(note());
+        assert_eq!(view_of(&doc, drawn), Some(7));
+        assert_eq!(view_of(&doc, plain), None);
     }
 
     #[test]
-    fn changing_the_view_later_does_not_retag_an_annotation() {
+    fn a_later_drawing_does_not_retag_an_earlier_annotation() {
         let mut doc = Document::default();
-        doc.set_current_view(Some(7));
-        let first = doc.add_annotation(note());
-        doc.set_current_view(Some(9));
-        let second = doc.add_annotation(note());
-        doc.set_current_view(None);
-        assert_eq!(view_of(&doc, first), Some(7));
-        assert_eq!(view_of(&doc, second), Some(9));
+        let first = doc.next_object_id();
+        let early = doc.add_annotation(note());
+        doc.tag_annotations_since(first, Some(7));
+        let second_first = doc.next_object_id();
+        let late = doc.add_annotation(note());
+        doc.tag_annotations_since(second_first, Some(9));
+        assert_eq!(view_of(&doc, early), Some(7));
+        assert_eq!(view_of(&doc, late), Some(9));
     }
 }

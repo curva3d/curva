@@ -112,9 +112,16 @@ impl Document {
     /// Pastes copied objects, each with the object it was copied from and its memory. From
     /// the same document, a door or window keeps its wall if that wall is still there, and one
     /// pasted with its wall is hosted by the pasted wall. From another document, one not pasted
-    /// with its wall stands free. Returns the new ids in order.
-    pub fn paste(&mut self, source: u64, copied: &[(Object, Option<Recipe>)]) -> Vec<u64> {
+    /// with its wall stands free. Pasted annotation is tagged with `view`, the saved view of the
+    /// pane it is pasted into (`None` on a sheet or the plain model). Returns the new ids in order.
+    pub fn paste(
+        &mut self,
+        source: u64,
+        copied: &[(Object, Option<Recipe>)],
+        view: Option<u64>,
+    ) -> Vec<u64> {
         let same_document = source == self.identity();
+        let first = self.next_object_id();
         let made: Vec<(u64, u64)> = copied
             .iter()
             .map(|(object, memory)| {
@@ -126,6 +133,7 @@ impl Document {
                 (object.id, new)
             })
             .collect();
+        self.tag_annotations_since(first, view);
         for ((object, _), (_, new)) in copied.iter().zip(&made) {
             self.apply_details(*new, object);
         }

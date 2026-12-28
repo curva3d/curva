@@ -636,4 +636,10 @@ pub trait Command {
     /// in a script), so a typed number can go on the side the pointer is on. Called just before
     /// [`Self::step`] with that answer.
     fn note_cursor(&mut self, _cursor: Option<Point>) {}
+
+    /// Whether the annotation this command draws in the viewport is tagged with the saved view
+    /// that viewport shows. False by default: only drawing commands say yes.
+    fn tags_view(&self) -> bool {
+        false
+    }
 }
