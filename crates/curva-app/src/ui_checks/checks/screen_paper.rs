@@ -31,10 +31,7 @@ pub(super) fn screen_against_paper() -> Vec<Step> {
         Step::Command("5000,3000"),
         Step::Command(""),
         Step::Wait(6),
-        Step::Do(
-            "show the pane's plan from its page",
-            super::printing::show_plan_page,
-        ),
+        Step::Do("show the pane's plan from its page", show_plan),
         Step::Settle,
         Step::Check("Sp1 the plan's page is built for the pane", page_built),
         Step::Do("save the screen's picture of the plan", save_screen),
@@ -46,6 +43,20 @@ pub(super) fn screen_against_paper() -> Vec<Step> {
             compare_with_page,
         ),
     ]
+}
+
+/// Shows the active pane as a top view with its plan page on: the same setup the plan checks use,
+/// written here so this check does not depend on another check's helper.
+fn show_plan(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+    c.settings.plan_pages = true;
+    let pane = c.active;
+    let plane = c.panes[pane].plane;
+    c.panes[pane].view = curva_viewport::StandardView::Top;
+    c.panes[pane].camera.plan(&plane);
+    verdict(
+        c.plan_page_drawing(pane).is_some(),
+        format!("pane {pane} is a top view with its plan page"),
+    )
 }
 
 fn page_built(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
@@ -81,6 +92,9 @@ fn draw_page(c: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String,
     let _ = c
         .plan_page_drawing(pane)
         .ok_or("the pane shows no plan page")?;
+    // The marks are the built page in its millimetres. The origin is the model point the live plan
+    // places them from (`Built::origin`, the drawing's origin): a page point p is at model point
+    // p / unit - origin, which `plan_screen::page_to_screen` computes.
     let (marks, origin) = c
         .plan_pages
         .borrow()
