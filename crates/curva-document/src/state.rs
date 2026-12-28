@@ -558,3 +558,27 @@ mod parent_lookup_tests {
         assert!(state.parent_of(wall_object).is_none());
     }
 }
+
+#[cfg(test)]
+mod print_colour_unchanged_tests {
+    use crate::Document;
+
+    #[test]
+    fn print_colour_is_unchanged_for_an_own_colour_and_for_a_layer_colour() {
+        // The print path (PDF and sheets) reads the print colour: with nothing taken from a parent, an
+        // own colour prints as it did and an object by layer prints in its layer's.
+        let mut doc = Document::default();
+        let own = doc.add(curva_kernel::Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let by_layer =
+            doc.add(curva_kernel::Curve::line([0.0, 5.0, 0.0], [10.0, 5.0, 0.0]).unwrap());
+        doc.set_colour(&[own], Some([1.0, 0.0, 0.0]));
+        let state = doc.state();
+        let own_object = state.object(own).expect("the own-colour object");
+        assert_eq!(state.object_print_colour(own_object), [1.0, 0.0, 0.0]);
+        let layer_object = state.object(by_layer).expect("the object by layer");
+        assert_eq!(
+            state.object_print_colour(layer_object),
+            state.object_colour(layer_object)
+        );
+    }
+}
