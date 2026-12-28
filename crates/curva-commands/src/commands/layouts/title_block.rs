@@ -384,7 +384,7 @@ mod tests {
         run(
             &mut doc,
             &[
-                "Layout", "", "0", "Detail", "40,60", "300,250", "Layout", "", "0",
+                "Layout", "", "0", "Detail", "40,60", "300,250", "", "Layout", "", "0",
             ],
         );
         let first = doc.layouts()[0].id;

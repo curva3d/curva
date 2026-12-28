@@ -185,7 +185,10 @@ mod tests {
     /// A layout with a scaled detail open, as the Detail command makes it.
     fn sheet_with_detail() -> Document {
         let mut doc = Document::default();
-        run(&mut doc, &["Layout", "", "0", "Detail", "20,20", "220,160"]);
+        run(
+            &mut doc,
+            &["Layout", "", "0", "Detail", "20,20", "220,160", ""],
+        );
         doc
     }
 
@@ -229,7 +232,7 @@ mod tests {
     #[test]
     fn with_two_details_the_detail_is_picked_first() {
         let mut doc = sheet_with_detail();
-        run(&mut doc, &["Detail", "230,20", "400,160"]);
+        run(&mut doc, &["Detail", "230,20", "400,160", ""]);
         let second = doc.layouts()[0].details[1].frame;
         let mut command = super::ScaleBar::default();
         command.step(&mut doc, None);

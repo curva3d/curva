@@ -1772,6 +1772,7 @@ done.detail_scaled = Details set to {0}.
 done.detail_sized = {0} details resized.
 prompt.detail.width = Width on the sheet
 prompt.detail.height = Height on the sheet
+prompt.detail.view = View for the detail: type a view's name, or press Enter for a new view from these settings
 error.detail_size = A size must be a positive number.
 error.detail_no_layout = Open a layout to put a detail on.
 error.detail_corners = The corners must differ in both directions.

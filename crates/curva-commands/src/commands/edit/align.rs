@@ -267,8 +267,8 @@ mod sheet_tests {
         let mut doc = Document::default();
         doc.add(curva_kernel::Curve::line([0.0; 3], [10_000.0, 0.0, 0.0]).unwrap());
         run(&mut doc, &["Layout", "", "0"]);
-        run(&mut doc, &["Detail", "20,20", "220,170"]);
-        run(&mut doc, &["Detail", "300,60", "500,200"]);
+        run(&mut doc, &["Detail", "20,20", "220,170", ""]);
+        run(&mut doc, &["Detail", "300,60", "500,200", ""]);
         let frames: Vec<u64> = doc
             .details_on(doc.space().unwrap())
             .iter()

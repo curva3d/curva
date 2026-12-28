@@ -77,7 +77,7 @@ mod tests {
         doc.add(Curve::line([0.0; 3], [10_000.0, 0.0, 0.0]).unwrap());
         doc.add(Curve::line([0.0; 3], [0.0, 5_000.0, 0.0]).unwrap());
         run(&mut doc, &["Layout", "", "0"]);
-        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        run(&mut doc, &["Detail", "20,20", "220,170", ""]);
         doc
     }
 

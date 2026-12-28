@@ -422,6 +422,32 @@ impl Document {
         }
     }
 
+    /// Makes a saved view from the detail framed by `frame` on sheet `layout`, as it is set up:
+    /// named `name` (the next free name), listed in the folder named after its sheet, and the detail
+    /// shows it (spec `layouts-and-views-panels.md` §4). One undo step. The new view's id, or `None`
+    /// when no detail on that sheet has that frame.
+    pub fn view_for_detail(&mut self, layout: u64, frame: u64, name: &str) -> Option<u64> {
+        let sheet = self.layout(layout)?;
+        let detail = sheet.details.iter().find(|d| d.frame == frame)?.clone();
+        let folder = sheet.name.clone();
+        let name = self.unused_view_name(name);
+        self.styles_edit(|doc| {
+            doc.put_view(view_from_detail(&detail, &name, &folder));
+            let made = doc.saved_view(&name)?.id;
+            if let Some(held) = doc
+                .state
+                .layouts
+                .iter_mut()
+                .filter(|l| l.id == layout)
+                .flat_map(|l| l.details.iter_mut())
+                .find(|d| d.frame == frame)
+            {
+                held.view = Some(made);
+            }
+            Some(made)
+        })
+    }
+
     /// Forgets a saved view, as one undo step. Returns false if there was none with that name. A
     /// detail that shows it keeps its picture (frame, target, scale, display, look and hidden
     /// layers) and loses the link.

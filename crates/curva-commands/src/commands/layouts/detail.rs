@@ -36,6 +36,8 @@ enum Stage {
     #[default]
     Corner,
     OtherCorner(Point),
+    /// The two corners of a new detail: which view it shows.
+    ViewOf(Point, Point),
     /// Lock, Unlock or Scale: which details.
     Details(&'static str),
     /// Scale: the scale for these details.
@@ -113,15 +115,35 @@ impl Detail {
     }
 
     /// The new detail: its frame on the sheet, and a view of the model's extents at a standard
-    /// scale that fits them.
-    fn make(&self, doc: &mut Document, layout: u64, a: Point, b: Point) -> Step {
-        match framed_detail(doc, layout, a, b, PROJECTIONS[self.projection]) {
-            None => Step::Failed(Message::new("error.detail_corners")),
-            Some(Some(scale)) => Step::Done(Some(Message::with(
+    /// scale that fits them. It shows `view` when given, else a new view made from its settings,
+    /// listed in the Views panel (spec `layouts-and-views-panels.md` §4).
+    fn make(&self, doc: &mut Document, layout: u64, a: Point, b: Point, view: Option<u64>) -> Step {
+        let Some(scale) = framed_detail(doc, layout, a, b, PROJECTIONS[self.projection]) else {
+            return Step::Failed(Message::new("error.detail_corners"));
+        };
+        if let Some(frame) = doc
+            .layout(layout)
+            .and_then(|l| l.details.last())
+            .map(|d| d.frame)
+        {
+            match view {
+                Some(id) => {
+                    doc.link_detail_to_view(layout, frame, Some(id));
+                }
+                None => {
+                    let (sheet, count) = doc
+                        .layout(layout)
+                        .map_or((String::new(), 0), |l| (l.name.clone(), l.details.len()));
+                    doc.view_for_detail(layout, frame, &format!("{sheet}, detail {count}"));
+                }
+            }
+        }
+        match scale {
+            Some(scale) => Step::Done(Some(Message::with(
                 "done.detail",
                 vec![curva_document::layouts::scale_text(scale)],
             ))),
-            Some(None) => Step::Done(Some(Message::new("done.detail_perspective"))),
+            None => Step::Done(Some(Message::new("done.detail_perspective"))),
         }
     }
 }
@@ -251,7 +273,22 @@ impl Command for Detail {
                 if (a[0] - b[0]).abs() < 1e-9 || (a[1] - b[1]).abs() < 1e-9 {
                     return Step::Failed(Message::new("error.detail_corners"));
                 }
-                self.make(doc, layout, a, b)
+                self.stage = Stage::ViewOf(a, b);
+                Step::Ask(Request {
+                    allow_empty: true,
+                    ..Request::new("prompt.detail.view", Kind::Path)
+                })
+            }
+            (Stage::ViewOf(a, b), Some(Answer::Empty)) => self.make(doc, layout, a, b, None),
+            (Stage::ViewOf(a, b), Some(Answer::Path(name))) => {
+                let name = name.trim();
+                if name.is_empty() {
+                    return self.make(doc, layout, a, b, None);
+                }
+                match doc.saved_view(name).map(|view| view.id) {
+                    Some(id) => self.make(doc, layout, a, b, Some(id)),
+                    None => Step::Failed(Message::with("error.no_view", vec![name.to_owned()])),
+                }
             }
             (Stage::Details(word), Some(Answer::Objects(ids))) => {
                 let frames = details_among(doc, &ids);
@@ -314,7 +351,7 @@ mod tests {
     fn a_detail_frames_the_model_at_a_standard_scale_that_fits() {
         let mut doc = model_and_sheet();
         let sheet = doc.space().unwrap();
-        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        run(&mut doc, &["Detail", "20,20", "220,170", ""]);
         let details = doc.details_on(sheet);
         assert_eq!(details.len(), 1);
         let (detail, corners) = &details[0];
@@ -336,7 +373,7 @@ mod tests {
     #[test]
     fn details_are_scaled_locked_and_unlocked() {
         let mut doc = model_and_sheet();
-        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        run(&mut doc, &["Detail", "20,20", "220,170", ""]);
         let frame = doc.state().objects.last().unwrap().id;
         doc.select(&[frame]);
         run(&mut doc, &["Detail", "Scale", "", "1:50"]);
@@ -352,7 +389,7 @@ mod tests {
     #[test]
     fn a_detail_is_sized_and_keeps_its_scale() {
         let mut doc = model_and_sheet();
-        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        run(&mut doc, &["Detail", "20,20", "220,170", ""]);
         let frame = doc.state().objects.last().unwrap().id;
         doc.select(&[frame]);
         run(&mut doc, &["Detail", "Scale", "", "1:50"]);
@@ -368,7 +405,7 @@ mod tests {
     #[test]
     fn a_size_must_be_positive_and_frame_a_detail() {
         let mut doc = model_and_sheet();
-        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        run(&mut doc, &["Detail", "20,20", "220,170", ""]);
         let frame = doc.state().objects.last().unwrap().id;
         assert!(!doc.resize_detail(frame, 0.0, 50.0));
         assert!(!doc.resize_detail(frame, 50.0, -1.0));
@@ -379,7 +416,7 @@ mod tests {
     #[test]
     fn a_copied_detail_frame_copies_its_view_and_undo_removes_it() {
         let mut doc = model_and_sheet();
-        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        run(&mut doc, &["Detail", "20,20", "220,170", ""]);
         let frame = doc.state().objects.last().unwrap().id;
         doc.select(&[frame]);
         run(&mut doc, &["Detail", "Scale", "", "1:50"]);
@@ -408,9 +445,39 @@ mod tests {
     }
 
     #[test]
+    fn a_new_detail_shows_a_new_view_made_from_its_settings_and_undo_removes_both() {
+        let mut doc = model_and_sheet();
+        let sheet = doc.space().unwrap();
+        run(&mut doc, &["Detail", "20,20", "220,170", ""]);
+        let (detail, _) = doc.details_on(sheet).remove(0);
+        let view = detail.view.expect("the detail shows a view");
+        let made = doc
+            .view_by_id(view)
+            .expect("the view is in the Views panel");
+        assert_eq!(made.scale, detail.scale);
+        assert_eq!(made.target, detail.target);
+        assert!(doc.undo());
+        assert!(doc.views().is_empty(), "undo removes the view");
+        assert!(doc.details_on(sheet).is_empty(), "and the detail");
+    }
+
+    #[test]
+    fn a_new_detail_can_show_a_view_already_in_the_model() {
+        let mut doc = model_and_sheet();
+        let sheet = doc.space().unwrap();
+        run(&mut doc, &["Detail", "20,20", "220,170", ""]);
+        let name = doc.views()[0].name.clone();
+        let id = doc.views()[0].id;
+        run(&mut doc, &["Detail", "300,60", "500,200", name.as_str()]);
+        assert_eq!(doc.views().len(), 1, "no second view is made");
+        let shown: Vec<Option<u64>> = doc.details_on(sheet).iter().map(|(d, _)| d.view).collect();
+        assert_eq!(shown, vec![Some(id), Some(id)]);
+    }
+
+    #[test]
     fn a_detail_needs_a_layout_open() {
         let mut doc = Document::default();
-        run(&mut doc, &["Detail", "0,0", "10,10"]);
+        run(&mut doc, &["Detail", "0,0", "10,10", ""]);
         assert!(doc.layouts().is_empty());
         assert!(doc.state().objects.is_empty());
     }
@@ -442,7 +509,7 @@ mod tests {
         let mut doc = Document::default();
         wall_from(&mut doc, 30_000.0);
         run(&mut doc, &["Layout", "", "0"]);
-        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        run(&mut doc, &["Detail", "20,20", "220,170", ""]);
         assert!(
             (target_x(&doc) - 32_500.0).abs() < 1e-6,
             "{}",
@@ -455,7 +522,7 @@ mod tests {
         let mut doc = Document::default();
         block_from(&mut doc, 40_000.0);
         run(&mut doc, &["Layout", "", "0"]);
-        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        run(&mut doc, &["Detail", "20,20", "220,170", ""]);
         assert!(
             (target_x(&doc) - 40_500.0).abs() < 1e-6,
             "{}",
@@ -470,7 +537,7 @@ mod tests {
         wall_from(&mut doc, 30_000.0);
         block_from(&mut doc, 40_000.0);
         run(&mut doc, &["Layout", "", "0"]);
-        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        run(&mut doc, &["Detail", "20,20", "220,170", ""]);
         // The extent runs from 0 (the solid) to 41 m (the block's far face): its middle is 20.5 m.
         assert!(
             (target_x(&doc) - 20_500.0).abs() < 1e-6,
