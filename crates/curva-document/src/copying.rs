@@ -6,25 +6,30 @@ use crate::guarded::id_set;
 impl Document {
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.mapped(change), |p| change.point(p))
+        let ids = self.count_left(ids);
+        let how = crate::history::Placement::Turn(*change);
+        self.copy_with(&ids, |shape| shape.mapped(change), |p| change.point(p), how)
     }
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
+        let ids = self.count_left(ids);
         self.copy_with(
-            ids,
+            &ids,
             |shape| shape.translated(by),
             |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]],
+            crate::history::Placement::Move(by),
         )
     }
 
-    /// Adds copies of objects, changed by `change`, and gives loft copies their memory (#loft
-    /// memory). Returns the new ids.
+    /// Adds copies of objects, changed by `change`, and gives every copy its memory (#loft memory,
+    /// and every kind since). Returns the new ids.
     fn copy_with(
         &mut self,
         ids: &[u64],
         change: impl Fn(&Shape) -> Shape,
         move_point: impl Fn(Point) -> Point,
+        how: crate::history::Placement,
     ) -> Vec<u64> {
         let places = self.places_of(ids);
         let ids = id_set(ids);
@@ -40,7 +45,7 @@ impl Document {
             .into_iter()
             .map(|(_, shape, layer)| self.add_shape_on(shape, Some(layer)))
             .collect();
-        self.copy_memory(&originals, &new, &change);
+        self.copy_memory(&originals, &new, &how);
         self.copy_details(&originals, &new);
         // A copy takes the place its original's place gives it, on the wall it is hosted by now.
         let copied: Vec<(u64, opening_transform::Place)> = places

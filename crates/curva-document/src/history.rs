@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::extrude::ExtrudeOptions;
 mod hatch;
+mod recipe;
 pub use hatch::{HATCH, HatchOptions};
 
 /// How an object was made from another.
@@ -43,11 +44,52 @@ const FULL_TURN_DEGREES: f64 = 360.0;
 /// was read, and is never made or followed.
 const VERSION: u32 = 1;
 
+/// The makers this build knows, one variant each. A match on it has no catch-all, so a maker
+/// added here must say how its options move with its inputs (see `Recipe::options_after`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Maker {
+    Mirror,
+    Offset,
+    MeshOf,
+    Loft,
+    Revolve,
+    Sweep1,
+    Extrude,
+    Sweep2,
+    Patch,
+    Network,
+    Planar,
+    Hatch,
+}
+
+/// The kind of a maker by its name, or `None` for a name this build does not know.
+fn maker_of(name: &str) -> Option<Maker> {
+    Some(match name {
+        MIRROR => Maker::Mirror,
+        OFFSET => Maker::Offset,
+        MESH_OF => Maker::MeshOf,
+        LOFT => Maker::Loft,
+        REVOLVE => Maker::Revolve,
+        SWEEP1 => Maker::Sweep1,
+        EXTRUDE => Maker::Extrude,
+        SWEEP2 => Maker::Sweep2,
+        PATCH => Maker::Patch,
+        NETWORK => Maker::Network,
+        PLANAR => Maker::Planar,
+        HATCH => Maker::Hatch,
+        _ => return None,
+    })
+}
+
 /// The options of a mirror: the mirror it is made with.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MirrorOptions {
     /// The mirror.
     pub change: Similarity,
+    /// The mirror's plane, as its origin and unit normal, so that a move of it moves the plane too.
+    /// Records from before this was kept have none, and cannot follow a move with their inputs.
+    #[serde(default)]
+    pub plane: Option<[Point; 2]>,
 }
 
 /// The options of an offset.
@@ -109,6 +151,80 @@ pub struct MeshOptions {
     pub density: f64,
 }
 
+/// A change an object took after it was made, applied after its maker, in order: the object was
+/// moved, or turned, scaled or mirrored, on its own (spec `object-memory.md` §7). A remake makes the
+/// result and then applies these, so the move is not pulled back.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Placement {
+    /// Moved by a vector.
+    Move(Point),
+    /// Changed by a similarity: a turn, a scale or a mirror.
+    Turn(Similarity),
+}
+
+impl Placement {
+    /// The change that undoes this one.
+    #[must_use]
+    pub fn inverse(&self) -> Self {
+        match self {
+            Self::Move(by) => Self::Move([-by[0], -by[1], -by[2]]),
+            Self::Turn(change) => Self::Turn(change.inverse()),
+        }
+    }
+
+    /// Where a point goes.
+    #[must_use]
+    pub fn at(&self, p: Point) -> Point {
+        match self {
+            Self::Move(by) => [p[0] + by[0], p[1] + by[1], p[2] + by[2]],
+            Self::Turn(change) => change.point(p),
+        }
+    }
+
+    /// Where a direction goes: its linear part, not moved to a new origin.
+    #[must_use]
+    pub fn direction(&self, v: Point) -> Point {
+        match self {
+            Self::Move(_) => v,
+            Self::Turn(change) => sub(change.point(v), change.point([0.0; 3])),
+        }
+    }
+
+    /// How much it resizes evenly: 1 for a move.
+    #[must_use]
+    pub fn factor(&self) -> f64 {
+        match self {
+            Self::Move(_) => 1.0,
+            Self::Turn(change) => change.factor(),
+        }
+    }
+
+    /// Whether it turns a shape over (a mirror), so that left and right change places.
+    #[must_use]
+    pub fn reflects(&self) -> bool {
+        let x = self.direction([1.0, 0.0, 0.0]);
+        let y = self.direction([0.0, 1.0, 0.0]);
+        let z = self.direction([0.0, 0.0, 1.0]);
+        let det = x[0] * (y[1] * z[2] - y[2] * z[1]) - y[0] * (x[1] * z[2] - x[2] * z[1])
+            + z[0] * (x[1] * y[2] - x[2] * y[1]);
+        det < 0.0
+    }
+
+    /// The shape with this change applied.
+    #[must_use]
+    pub fn apply(&self, shape: &Shape) -> Shape {
+        match self {
+            Self::Move(by) => shape.translated(*by),
+            Self::Turn(change) => shape.mapped(change),
+        }
+    }
+
+    /// The curve with this change applied, if the change leaves it a curve.
+    fn curve(&self, curve: &Curve) -> Option<Curve> {
+        self.apply(&Shape::Curve(curve.clone())).curve().cloned()
+    }
+}
+
 /// How an object was made from others (spec `object-memory.md` §2): the maker, the version of
 /// the record that maker wrote, its options as data, and its inputs in order. A record names
 /// its maker as text, so a file from a build that knows another maker keeps that record as it
@@ -126,6 +242,9 @@ pub struct Recipe {
     /// The objects it is made from, in order: objects still in the model, or copies the record
     /// keeps.
     inputs: Vec<LoftInput>,
+    /// The changes the object took on its own after it was made, in order (see [`Placement`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    placements: Vec<Placement>,
 }
 
 /// One input of a loft: a curve object still in the model, or the record's own copy of a curve
@@ -136,260 +255,6 @@ pub enum LoftInput {
     Linked(u64),
     /// The record's own copy of the curve.
     Copied(Curve),
-}
-
-impl Recipe {
-    /// A mirror image of the curve `source`.
-    #[must_use]
-    pub fn mirror(source: u64, change: Similarity) -> Self {
-        Self::new(
-            MIRROR,
-            &MirrorOptions { change },
-            vec![LoftInput::Linked(source)],
-        )
-    }
-
-    /// An offset of the curve `source`.
-    #[must_use]
-    pub fn offset(source: u64, options: &OffsetOptions) -> Self {
-        Self::new(OFFSET, options, vec![LoftInput::Linked(source)])
-    }
-
-    /// A mesh of the surface or solid `source`.
-    #[must_use]
-    pub fn mesh_of(source: u64, density: f64) -> Self {
-        Self::new(
-            MESH_OF,
-            &MeshOptions { density },
-            vec![LoftInput::Linked(source)],
-        )
-    }
-
-    /// A surface or solid spun from the curve `source` about an axis.
-    #[must_use]
-    pub fn revolve(source: u64, options: &RevolveOptions) -> Self {
-        Self::new(REVOLVE, options, vec![LoftInput::Linked(source)])
-    }
-
-    /// A surface swept along the rail `inputs[0]` through the cross sections `inputs[1..]`.
-    #[must_use]
-    pub fn sweep1(inputs: &[u64], options: &SweepOptions) -> Self {
-        Self::new(SWEEP1, options, linked(inputs))
-    }
-
-    /// A loft through `inputs`, in order.
-    #[must_use]
-    pub fn loft(inputs: Vec<LoftInput>) -> Self {
-        Self::new(LOFT, &serde_json::Value::Null, inputs)
-    }
-
-    pub(crate) fn new<T: Serialize>(maker: &str, options: &T, inputs: Vec<LoftInput>) -> Self {
-        Self {
-            maker: maker.to_string(),
-            version: VERSION,
-            options: serde_json::to_value(options).unwrap_or_default(),
-            inputs,
-        }
-    }
-
-    /// The maker's name.
-    #[must_use]
-    pub fn maker(&self) -> &str {
-        &self.maker
-    }
-
-    /// The version of the record.
-    #[must_use]
-    pub fn version(&self) -> u32 {
-        self.version
-    }
-
-    /// The objects it is made from, in order.
-    #[must_use]
-    pub fn inputs(&self) -> &[LoftInput] {
-        &self.inputs
-    }
-
-    /// Whether it is a loft.
-    #[must_use]
-    pub fn is_loft(&self) -> bool {
-        self.maker == LOFT
-    }
-
-    /// Whether this build knows its maker and can read its version, so it can be made and
-    /// followed. Any other record is kept as it is.
-    #[must_use]
-    pub fn is_known(&self) -> bool {
-        matches!(
-            self.maker.as_str(),
-            MIRROR
-                | OFFSET
-                | MESH_OF
-                | LOFT
-                | REVOLVE
-                | SWEEP1
-                | EXTRUDE
-                | SWEEP2
-                | PLANAR
-                | NETWORK
-                | PATCH
-                | HATCH
-        ) && self.version <= VERSION
-    }
-
-    pub(crate) fn options_as<T: serde::de::DeserializeOwned>(&self) -> Option<T> {
-        serde_json::from_value(self.options.clone()).ok()
-    }
-
-    /// The same recipe with other inputs, for a loft; other recipes are unchanged.
-    pub(crate) fn with_inputs(&self, inputs: Vec<LoftInput>) -> Self {
-        if self.is_loft() {
-            Self {
-                inputs,
-                ..self.clone()
-            }
-        } else {
-            self.clone()
-        }
-    }
-
-    /// Whether it can be made from `source`'s kind of shape: a curve for a mirror, offset or
-    /// loft, a surface or solid for a mesh.
-    fn takes(&self, source: &Shape) -> bool {
-        if !self.is_known() {
-            return false;
-        }
-        match self.maker.as_str() {
-            MIRROR | OFFSET => source.curve().is_some(),
-            REVOLVE => source
-                .curve()
-                .is_some_and(|c| !matches!(c, Curve::Point { .. })),
-            LOFT | SWEEP1 | EXTRUDE | SWEEP2 | PLANAR | NETWORK | PATCH | HATCH => source
-                .curve()
-                .is_some_and(|c| !matches!(c, Curve::Point { .. })),
-            _ => source.body().is_some(),
-        }
-    }
-
-    /// The object made from its sources, in order, if it can be made.
-    pub(crate) fn make(&self, inputs: &[&Shape]) -> Option<Shape> {
-        if !self.is_known() {
-            return None;
-        }
-        if matches!(
-            self.maker.as_str(),
-            LOFT | SWEEP1 | EXTRUDE | REVOLVE | SWEEP2 | PLANAR | NETWORK | HATCH
-        ) {
-            return self.make_from_curves(inputs);
-        }
-        if self.maker == PATCH {
-            return self.make_patch_from(inputs);
-        }
-        let source = inputs.first()?;
-        match self.maker.as_str() {
-            MIRROR => {
-                let options: MirrorOptions = self.options_as()?;
-                Some(Shape::Curve(source.curve()?.mapped(&options.change)))
-            }
-            OFFSET => {
-                let o: OffsetOptions = self.options_as()?;
-                let curve = source.curve()?;
-                if o.loose {
-                    return curve
-                        .offset_loose(o.normal, o.distance, o.side)
-                        .ok()
-                        .map(Shape::Curve);
-                }
-                let copy = curve
-                    .offset_pieces(o.normal, o.distance, o.side, o.corner)
-                    .ok()?
-                    .into_iter()
-                    .nth(o.piece)?;
-                let copy = if o.trim {
-                    copy.without_loops().ok()?
-                } else {
-                    copy
-                };
-                Some(Shape::Curve(copy))
-            }
-            MESH_OF => {
-                let options: MeshOptions = self.options_as()?;
-                let body = source.body()?;
-                let (low, high) = body.bounds().ok()?;
-                let size = (0..3)
-                    .map(|k| (high[k] - low[k]).powi(2))
-                    .sum::<f64>()
-                    .sqrt();
-                let (chord, angle) = curva_mesh::density_tolerances(options.density, size);
-                let made = body.mesh_with(chord, Some(angle)).ok()?;
-                Some(Shape::Mesh(curva_mesh::Mesh::from_body_mesh(&made)))
-            }
-            _ => None,
-        }
-    }
-    /// The surface or solid made from curves: a loft, a sweep, an extrusion or a revolve.
-    fn make_from_curves(&self, inputs: &[&Shape]) -> Option<Shape> {
-        let source = inputs.first()?;
-        match self.maker.as_str() {
-            LOFT => {
-                let curves = curves_in(inputs)?;
-                let body = curva_kernel::Body::lofted(&curves, false).ok()?;
-                Some(Shape::Body(body))
-            }
-            EXTRUDE => {
-                let o: ExtrudeOptions = self.options_as()?;
-                let curves = curves_in(inputs)?;
-                Some(Shape::Body(o.body(&curves).ok()?))
-            }
-            NETWORK => {
-                let curves = curves_in(inputs)?;
-                let (us, vs) = network_families(&curves)?;
-                Some(Shape::Body(Body::from_network(&us, &vs).ok()?.0))
-            }
-            PLANAR => {
-                let curves = curves_in(inputs)?;
-                Some(Shape::Body(Body::planar(&curves).ok()?))
-            }
-            HATCH => Some(hatch::made(curves_in(inputs)?, &self.options_as()?)),
-            SWEEP2 => {
-                let curves = curves_in(inputs)?;
-                let (rail_a, rest) = curves.split_first()?;
-                let (rail_b, sections) = rest.split_first()?;
-                Some(Shape::Body(
-                    Body::swept_along_rails(rail_a, rail_b, sections).ok()?,
-                ))
-            }
-            SWEEP1 => {
-                let o: SweepOptions = self.options_as()?;
-                let curves = curves_in(inputs)?;
-                let (rail, sections) = curves.split_first()?;
-                let body =
-                    Body::swept_along_options(sections, rail, o.closed, o.global_shape_blending);
-                Some(Shape::Body(body.ok()?))
-            }
-            REVOLVE => {
-                let o: RevolveOptions = self.options_as()?;
-                let curve = source.curve()?;
-                if matches!(curve, Curve::Point { .. }) {
-                    return None;
-                }
-                let axis = sub(o.end, o.start);
-                let turned = match unit(axis) {
-                    Some(a) if o.start_angle != 0.0 => curve.mapped(&Similarity::rotation(
-                        o.start,
-                        a,
-                        o.start_angle.to_radians(),
-                    )),
-                    _ => curve.clone(),
-                };
-                let cap = o.degrees < FULL_TURN_DEGREES && curve.is_closed().unwrap_or(false);
-                let body =
-                    Body::revolved(&[turned], o.start, axis, o.degrees.to_radians(), cap).ok()?;
-                Some(Shape::Body(body))
-            }
-            _ => None,
-        }
-    }
 }
 
 impl Document {
@@ -444,15 +309,11 @@ impl Document {
             .collect()
     }
 
-    /// Gives the copies of lofts their memory (#loft memory). A loft copied with its curves is
-    /// linked to the copies; one copied alone keeps its own copies of the curves, transformed
-    /// like the copy, and so is independent of the original.
-    pub(crate) fn copy_memory(
-        &mut self,
-        originals: &[u64],
-        copies: &[u64],
-        change: &dyn Fn(&Shape) -> Shape,
-    ) {
+    /// Gives copies their memory, for every kind of recipe (spec `object-memory.md` §6): a copy keeps
+    /// how its original was made. Copied together with its inputs, it links to their copies; copied
+    /// alone, it keeps its own copies of its curves, unchanged, and the change it took as its last
+    /// placement, so it is independent of the original.
+    pub(crate) fn copy_memory(&mut self, originals: &[u64], copies: &[u64], how: &Placement) {
         for (&original, &copy) in originals.iter().zip(copies) {
             let Some(recipe) = self
                 .state
@@ -460,31 +321,32 @@ impl Document {
                 .iter()
                 .find(|o| o.id == original)
                 .and_then(|o| o.recipe.clone())
-                .filter(Recipe::is_loft)
             else {
                 continue;
             };
-            let inputs: Vec<LoftInput> = recipe
-                .inputs()
-                .iter()
-                .map(|input| match input {
-                    LoftInput::Linked(id) => match originals.iter().position(|o| o == id) {
-                        Some(k) => LoftInput::Linked(copies[k]),
-                        None => self
-                            .state
-                            .objects
-                            .iter()
-                            .find(|o| o.id == *id)
-                            .and_then(|o| change(&o.shape).curve().cloned())
-                            .map_or_else(|| input.clone(), LoftInput::Copied),
-                    },
-                    LoftInput::Copied(curve) => change(&Shape::Curve(curve.clone()))
-                        .curve()
-                        .cloned()
-                        .map_or_else(|| input.clone(), LoftInput::Copied),
-                })
-                .collect();
-            let recipe = Recipe::loft(inputs);
+            let together = recipe.inputs().iter().all(|input| match input {
+                LoftInput::Linked(id) => originals.contains(id),
+                LoftInput::Copied(_) => true,
+            });
+            let curve_of = |id: u64| {
+                self.state
+                    .objects
+                    .iter()
+                    .find(|o| o.id == id)
+                    .and_then(|o| o.shape.curve().cloned())
+            };
+            // Made with its inputs when its options can move with them, else alone: its own curves
+            // and the change as its placement, which is independent of the original.
+            let made = if together {
+                recipe
+                    .copied_together(originals, copies, how)
+                    .or_else(|| recipe.copied_alone(&curve_of, how))
+            } else {
+                recipe.copied_alone(&curve_of, how)
+            };
+            let Some(recipe) = made else {
+                continue;
+            };
             let Some(kept) = self.inputs_now(&recipe) else {
                 continue;
             };
@@ -837,6 +699,20 @@ mod record_tests {
 
 #[cfg(test)]
 mod tests {
+    /// A closed square, for the makers' tests.
+    fn square() -> Curve {
+        Curve::polyline(
+            vec![
+                [0.0; 3],
+                [10.0, 0.0, 0.0],
+                [10.0, 10.0, 0.0],
+                [0.0, 10.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap()
+    }
+
     use super::*;
     use curva_kernel::{Body, Curve};
 
@@ -844,6 +720,420 @@ mod tests {
 
     fn line() -> Curve {
         Curve::line([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]).unwrap()
+    }
+
+    /// A recording document with a line and a solid revolved from it; returns (line, solid).
+    fn revolved(doc: &mut Document) -> (u64, u64) {
+        doc.set_recording_history(true);
+        let source = doc.add(line());
+        let options = RevolveOptions {
+            start: [0.0; 3],
+            end: [0.0, 0.0, 1.0],
+            start_angle: 0.0,
+            degrees: 360.0,
+        };
+        let recipe = Recipe::revolve(source, &options);
+        let shape = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == source)
+            .unwrap()
+            .shape
+            .clone();
+        let solid = doc.add_shape(recipe.make(&[&shape]).unwrap());
+        doc.record_recipe(solid, recipe);
+        (source, solid)
+    }
+
+    /// The lowest z of an object's shape.
+    fn low_z(doc: &Document, id: u64) -> f64 {
+        let object = doc.state().objects.iter().find(|o| o.id == id).unwrap();
+        object.shape.bounds().unwrap().0[2]
+    }
+
+    #[test]
+    fn a_solid_moved_on_its_own_stays_moved_when_its_line_changes() {
+        let mut doc = Document::default();
+        let (source, solid) = revolved(&mut doc);
+        doc.translate(&[solid], [0.0, 0.0, 3.0]);
+        doc.refresh_history();
+        assert!((low_z(&doc, solid) - 3.0).abs() < 1e-6);
+        doc.translate(&[source], [0.0, 0.0, 1.0]);
+        doc.refresh_history();
+        assert!(
+            (low_z(&doc, solid) - 4.0).abs() < 1e-6,
+            "the move kept, the line's own move followed: {}",
+            low_z(&doc, solid)
+        );
+    }
+
+    #[test]
+    fn a_solid_moved_together_with_its_line_moves_once() {
+        let mut doc = Document::default();
+        let (source, solid) = revolved(&mut doc);
+        doc.translate(&[source, solid], [0.0, 0.0, 3.0]);
+        doc.refresh_history();
+        assert!(
+            (low_z(&doc, solid) - 3.0).abs() < 1e-6,
+            "{}",
+            low_z(&doc, solid)
+        );
+    }
+
+    #[test]
+    fn one_undo_takes_back_a_move_and_its_placement() {
+        let mut doc = Document::default();
+        let (_, solid) = revolved(&mut doc);
+        let before = doc.recipe_of(solid);
+        let state = doc.state().clone();
+        doc.translate(&[solid], [0.0, 0.0, 3.0]);
+        doc.record_change(state);
+        assert_ne!(doc.recipe_of(solid), before);
+        assert!(doc.undo());
+        assert_eq!(doc.recipe_of(solid), before);
+    }
+
+    #[test]
+    fn a_solid_moved_in_a_metre_model_keeps_its_move() {
+        let mut doc = Document::default();
+        doc.set_unit(crate::state::Unit::Metres, false);
+        let (source, solid) = revolved(&mut doc);
+        doc.translate(&[solid], [0.0, 0.0, 3.0]);
+        doc.refresh_history();
+        doc.translate(&[source], [0.0, 0.0, 1.0]);
+        doc.refresh_history();
+        assert!((low_z(&doc, solid) - 4.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_copy_alone_keeps_its_own_memory_and_does_not_follow_its_original() {
+        let mut doc = Document::default();
+        let (source, solid) = revolved(&mut doc);
+        let copies = doc.copy(&[solid], [0.0, 0.0, 5.0]);
+        assert_eq!(copies.len(), 1);
+        let copy = copies[0];
+        let recipe = doc.recipe_of(copy).expect("the copy keeps how it was made");
+        assert_eq!(recipe.maker(), "revolve");
+        assert!(
+            recipe
+                .inputs()
+                .iter()
+                .all(|input| matches!(input, LoftInput::Copied(_))),
+            "the copy keeps its own curve"
+        );
+        doc.translate(&[source], [0.0, 0.0, 1.0]);
+        doc.refresh_history();
+        assert!(
+            (low_z(&doc, copy) - 5.0).abs() < 1e-6,
+            "{}",
+            low_z(&doc, copy)
+        );
+    }
+
+    #[test]
+    fn a_copy_together_with_its_lines_links_to_the_copied_lines() {
+        let mut doc = Document::default();
+        let (a, b, surface) = lofted(&mut doc);
+        let copies = doc.copy(&[a, b, surface], [0.0, 0.0, 5.0]);
+        assert_eq!(copies.len(), 3);
+        let copied_surface = copies[2];
+        let recipe = doc
+            .recipe_of(copied_surface)
+            .expect("the copy keeps its memory");
+        assert!(
+            recipe.inputs().iter().all(|input| matches!(
+                input,
+                LoftInput::Linked(id) if copies[..2].contains(id)
+            )),
+            "linked to the copied lines, not the originals"
+        );
+    }
+
+    #[test]
+    fn a_locked_or_hidden_solid_is_not_copied() {
+        let mut doc = Document::default();
+        let (_, locked) = revolved(&mut doc);
+        doc.lock(&[locked]);
+        assert!(doc.copy(&[locked], [0.0, 0.0, 5.0]).is_empty());
+        let (_, hidden) = revolved(&mut doc);
+        doc.hide(&[hidden]);
+        assert!(doc.copy(&[hidden], [0.0, 0.0, 5.0]).is_empty());
+    }
+
+    #[test]
+    fn a_turned_solid_keeps_its_turn_when_its_line_changes() {
+        let mut doc = Document::default();
+        let (source, solid) = revolved(&mut doc);
+        let turn = Similarity::rotation([0.0; 3], [0.0, 0.0, 1.0], std::f64::consts::FRAC_PI_2);
+        doc.transform(&[solid], &turn);
+        assert!(doc.recipe_of(solid).is_some());
+        doc.translate(&[source], [0.0, 0.0, 1.0]);
+        doc.refresh_history();
+        assert!(
+            doc.recipe_of(solid).is_some(),
+            "the turn is kept as a placement"
+        );
+    }
+
+    /// A recording document with a loft through two lines; returns (line, line, loft).
+    fn lofted(doc: &mut Document) -> (u64, u64, u64) {
+        doc.set_recording_history(true);
+        let a = doc.add(Curve::line([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]).unwrap());
+        let b = doc.add(Curve::line([1.0, 1.0, 0.0], [2.0, 1.0, 1.0]).unwrap());
+        let recipe = Recipe::loft(vec![LoftInput::Linked(a), LoftInput::Linked(b)]);
+        let shape_of = |doc: &Document, id: u64| {
+            doc.state()
+                .objects
+                .iter()
+                .find(|o| o.id == id)
+                .unwrap()
+                .shape
+                .clone()
+        };
+        let made = recipe
+            .make(&[&shape_of(doc, a), &shape_of(doc, b)])
+            .unwrap();
+        let surface = doc.add_shape(made);
+        doc.record_recipe(surface, recipe);
+        (a, b, surface)
+    }
+
+    /// The bounds of an object's shape, as corners.
+    fn bounds_of(doc: &Document, id: u64) -> (Point, Point) {
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .unwrap()
+            .shape
+            .bounds()
+            .unwrap()
+    }
+
+    fn assert_same_bounds(actual: (Point, Point), expected: (Point, Point)) {
+        for k in 0..3 {
+            assert!(
+                (actual.0[k] - expected.0[k]).abs() < 1e-6,
+                "{actual:?} {expected:?}"
+            );
+            assert!(
+                (actual.1[k] - expected.1[k]).abs() < 1e-6,
+                "{actual:?} {expected:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_loft_moved_alone_then_turned_with_its_inputs_does_not_jump() {
+        let mut doc = Document::default();
+        let (a, b, surface) = lofted(&mut doc);
+        doc.translate(&[surface], [0.0, 0.0, 3.0]);
+        doc.refresh_history();
+        let before = bounds_of(&doc, surface);
+        let turn = Similarity::rotation([0.0; 3], [0.0, 0.0, 1.0], std::f64::consts::FRAC_PI_2);
+        let expected = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == surface)
+            .unwrap()
+            .shape
+            .mapped(&turn)
+            .bounds()
+            .unwrap();
+        assert!(before.0[2] > 2.9);
+        doc.transform(&[a, b, surface], &turn);
+        doc.refresh_history();
+        assert_same_bounds(bounds_of(&doc, surface), expected);
+    }
+
+    #[test]
+    fn a_loft_moved_alone_then_turned_with_its_inputs_does_not_jump_in_metres() {
+        let mut doc = Document::default();
+        doc.set_unit(crate::state::Unit::Metres, false);
+        let (a, b, surface) = lofted(&mut doc);
+        doc.translate(&[surface], [0.0, 0.0, 3.0]);
+        doc.refresh_history();
+        let turn = Similarity::rotation([0.0; 3], [0.0, 0.0, 1.0], std::f64::consts::FRAC_PI_2);
+        let expected = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == surface)
+            .unwrap()
+            .shape
+            .mapped(&turn)
+            .bounds()
+            .unwrap();
+        doc.transform(&[a, b, surface], &turn);
+        doc.refresh_history();
+        assert_same_bounds(bounds_of(&doc, surface), expected);
+    }
+
+    #[test]
+    fn a_scaled_copy_keeps_its_memory_and_does_not_follow_its_original() {
+        let mut doc = Document::default();
+        let (a, _, surface) = lofted(&mut doc);
+        let before = bounds_of(&doc, surface);
+        let copies = doc.copy_transformed(&[surface], &Similarity::scaling([0.0; 3], 2.0));
+        assert_eq!(copies.len(), 1);
+        let copy = copies[0];
+        assert!(
+            doc.recipe_of(copy).is_some(),
+            "the scaled copy keeps how it was made"
+        );
+        let scaled = (before.0.map(|v| v * 2.0), before.1.map(|v| v * 2.0));
+        assert_same_bounds(bounds_of(&doc, copy), scaled);
+        doc.translate(&[a], [0.0, 0.0, 1.0]);
+        doc.refresh_history();
+        assert_same_bounds(bounds_of(&doc, copy), scaled);
+    }
+
+    fn shape_now(doc: &Document, id: u64) -> Shape {
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .unwrap()
+            .shape
+            .clone()
+    }
+
+    /// One object of each maker whose options hold geometry, made from its inputs, with the
+    /// inputs and the object's id.
+    fn made_with_geometry(doc: &mut Document, maker: usize) -> (Vec<u64>, u64) {
+        doc.set_recording_history(true);
+        let (inputs, recipe) = match maker {
+            0 => {
+                let source = doc.add(Curve::line([1.0, 1.0, 0.0], [2.0, 1.0, 0.5]).unwrap());
+                (
+                    vec![source],
+                    Recipe::mirror(source, [0.0; 3], [0.0, 1.0, 0.0]),
+                )
+            }
+            1 => {
+                let source = doc.add(square());
+                let options = OffsetOptions {
+                    normal: [0.0, 0.0, 1.0],
+                    distance: 0.25,
+                    side: 1.0,
+                    corner: curva_kernel::OffsetCorner::default(),
+                    piece: 0,
+                    loose: false,
+                    trim: false,
+                };
+                (vec![source], Recipe::offset(source, &options))
+            }
+            2 => {
+                let source = doc.add(Curve::line([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]).unwrap());
+                let options = RevolveOptions {
+                    start: [0.0; 3],
+                    end: [0.0, 0.0, 1.0],
+                    start_angle: 0.4,
+                    degrees: 360.0,
+                };
+                (vec![source], Recipe::revolve(source, &options))
+            }
+            _ => {
+                let source = doc.add(Curve::line([1.0, 0.0, 0.0], [2.0, 0.0, 0.0]).unwrap());
+                let options = ExtrudeOptions {
+                    solid: false,
+                    both_sides: false,
+                    delete_input: false,
+                    distance: 2.0,
+                    direction: [0.0, 0.0, 1.0],
+                };
+                (vec![source], Recipe::extrude(&[source], &options))
+            }
+        };
+        let shapes: Vec<Shape> = inputs.iter().map(|id| shape_now(doc, *id)).collect();
+        let refs: Vec<&Shape> = shapes.iter().collect();
+        let object = doc.add_shape(recipe.make(&refs).expect("made from its inputs"));
+        doc.record_recipe(object, recipe);
+        (inputs, object)
+    }
+
+    /// Each maker with geometry in its options: move, turn, mirror and scale it together with its
+    /// inputs, remake, and nothing jumps.
+    fn every_geometric_maker_follows_a_change_made_with_its_inputs(unit_mm: bool) {
+        let changes = [
+            Placement::Move([1.0, 2.0, 0.5]),
+            Placement::Turn(Similarity::rotation([0.5, 0.0, 0.0], [0.0, 1.0, 0.0], 0.7)),
+            Placement::Turn(Similarity::scaling([0.0; 3], 2.0)),
+            Placement::Turn(Similarity::mirror([0.0, 3.0, 0.0], [0.0, 1.0, 0.0])),
+        ];
+        for maker in 0..4 {
+            let mut doc = Document::default();
+            if !unit_mm {
+                doc.set_unit(crate::state::Unit::Metres, false);
+            }
+            let (inputs, object) = made_with_geometry(&mut doc, maker);
+            let mut all = inputs.clone();
+            all.push(object);
+            for change in &changes {
+                let expected = change
+                    .apply(&shape_now(&doc, object))
+                    .bounds()
+                    .expect("bounds");
+                match change {
+                    Placement::Move(by) => doc.translate(&all, *by),
+                    Placement::Turn(turn) => doc.transform(&all, turn),
+                }
+                doc.refresh_history();
+                assert_same_bounds(bounds_of(&doc, object), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn every_geometric_maker_follows_a_change_made_with_its_inputs_in_millimetres() {
+        every_geometric_maker_follows_a_change_made_with_its_inputs(true);
+    }
+
+    #[test]
+    fn every_geometric_maker_follows_a_change_made_with_its_inputs_in_metres() {
+        every_geometric_maker_follows_a_change_made_with_its_inputs(false);
+    }
+
+    #[test]
+    fn a_replaced_shape_counts_the_memory_it_forgot_once() {
+        let mut doc = Document::default();
+        let (_, solid) = revolved(&mut doc);
+        let shape = shape_now(&doc, solid);
+        doc.replace_shape(solid, shape);
+        assert_eq!(doc.take_memory_forgotten(), 1);
+        assert_eq!(doc.take_memory_forgotten(), 0);
+    }
+
+    #[test]
+    fn a_move_of_an_old_mirror_record_without_its_plane_counts_the_memory_it_forgot() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let source = doc.add(line());
+        let old = Recipe::new(
+            MIRROR,
+            &MirrorOptions {
+                change: mirror(),
+                plane: None,
+            },
+            vec![LoftInput::Linked(source)],
+        );
+        let child = doc.copy(&[source], [0.0, 0.0, 0.0])[0];
+        doc.record_recipe(child, old);
+        doc.translate(&[source, child], [0.0, 0.0, 1.0]);
+        assert_eq!(doc.recipe_of(child), None);
+        assert_eq!(doc.take_memory_forgotten(), 1);
+    }
+
+    #[test]
+    fn every_maker_name_is_known_to_the_maker_list() {
+        for name in [
+            MIRROR, OFFSET, MESH_OF, LOFT, REVOLVE, SWEEP1, EXTRUDE, SWEEP2, PATCH, NETWORK,
+            PLANAR, HATCH,
+        ] {
+            assert!(maker_of(name).is_some(), "{name} has no entry in maker_of");
+        }
     }
 
     fn mirror() -> Similarity {
@@ -856,8 +1146,40 @@ mod tests {
         doc.set_recording_history(true);
         let source = doc.add(line());
         let child = doc.copy_transformed(&[source], &mirror())[0];
-        doc.record_recipe(child, Recipe::mirror(source, mirror()));
+        doc.record_recipe(child, Recipe::mirror(source, [0.0; 3], X));
         (doc, source, child)
+    }
+
+    #[test]
+    fn a_chain_of_three_results_follows_its_first_source() {
+        let (mut doc, source, child) = with_child();
+        // A third object mirrors the child back: it is the source again, one level down.
+        let grand = doc.copy_transformed(&[child], &mirror())[0];
+        doc.record_recipe(grand, Recipe::mirror(child, [0.0; 3], X));
+        let before = doc.state().clone();
+        doc.translate(&[source], [0.0, 2.0, 0.0]);
+        doc.record_change(before);
+        doc.refresh_history();
+        assert_eq!(start_of(&doc, child), [-1.0, 2.0, 0.0]);
+        assert_eq!(start_of(&doc, grand), [1.0, 2.0, 0.0]);
+    }
+
+    #[test]
+    fn a_child_follows_its_source_after_an_undo_in_between() {
+        let (mut doc, source, child) = with_child();
+        let before = doc.state().clone();
+        doc.translate(&[source], [0.0, 2.0, 0.0]);
+        doc.record_change(before);
+        doc.refresh_history();
+        assert_eq!(start_of(&doc, child), [-1.0, 2.0, 0.0]);
+        assert!(doc.undo());
+        doc.refresh_history();
+        assert_eq!(start_of(&doc, child), [-1.0, 0.0, 0.0]);
+        let before = doc.state().clone();
+        doc.translate(&[source], [0.0, 3.0, 0.0]);
+        doc.record_change(before);
+        doc.refresh_history();
+        assert_eq!(start_of(&doc, child), [-1.0, 3.0, 0.0]);
     }
 
     fn start_of(doc: &Document, id: u64) -> Point {
@@ -901,7 +1223,7 @@ mod tests {
             let x = f64::from(i) * 3.0;
             let source = doc.add(Curve::line([x, 0.0, 0.0], [x + 1.0, 0.0, 0.0]).unwrap());
             let child = doc.copy_transformed(&[source], &mirror())[0];
-            doc.record_recipe(child, Recipe::mirror(source, mirror()));
+            doc.record_recipe(child, Recipe::mirror(source, [0.0; 3], X));
             sources.push(source);
         }
         doc.refresh_history();
@@ -925,7 +1247,7 @@ mod tests {
         let mut doc = Document::default();
         let source = doc.add(line());
         let child = doc.copy_transformed(&[source], &mirror())[0];
-        doc.record_recipe(child, Recipe::mirror(source, mirror()));
+        doc.record_recipe(child, Recipe::mirror(source, [0.0; 3], X));
         assert_eq!(doc.recipe_of(child), None);
     }
 
@@ -955,12 +1277,33 @@ mod tests {
 
     #[test]
     fn editing_the_child_breaks_its_history() {
+        // A real edit changes the child's own shape, so it is no longer what its maker makes.
+        let (mut doc, _source, child) = with_child();
+        let before = doc.state().clone();
+        doc.replace(
+            child,
+            Curve::line([5.0, 5.0, 0.0], [6.0, 5.0, 0.0]).unwrap(),
+        );
+        doc.record_change(before);
+        doc.refresh_history();
+        assert_eq!(
+            doc.recipe_of(child),
+            None,
+            "an edited child forgets how it was made"
+        );
+    }
+
+    #[test]
+    fn moving_the_child_keeps_its_history_as_a_placement() {
         let (mut doc, source, child) = with_child();
         doc.translate(&[child], [0.0, 5.0, 0.0]);
-        assert_eq!(doc.recipe_of(child), None);
+        // The move is kept as a placement after the maker, so the child stays remembered.
+        assert!(doc.recipe_of(child).is_some());
         doc.translate(&[source], [9.0, 0.0, 0.0]);
         doc.refresh_history();
-        assert_eq!(start_of(&doc, child), [-1.0, 5.0, 0.0]);
+        // The child is the source's mirror (the source now starts at x = 10, so its mirror at -10),
+        // and it keeps its own move of (0, 5, 0) on top of that.
+        assert_eq!(start_of(&doc, child), [-10.0, 5.0, 0.0]);
     }
 
     #[test]
@@ -978,7 +1321,7 @@ mod tests {
         let (mut doc, source, child) = with_child();
         let shift = Similarity::mirror([10.0, 0.0, 0.0], X);
         let grandchild = doc.copy_transformed(&[child], &shift)[0];
-        doc.record_recipe(grandchild, Recipe::mirror(child, shift));
+        doc.record_recipe(grandchild, Recipe::mirror(child, [10.0, 0.0, 0.0], X));
         doc.translate(&[source], [1.0, 0.0, 0.0]);
         doc.refresh_history();
         assert_eq!(start_of(&doc, grandchild), [22.0, 0.0, 0.0]);
@@ -1201,6 +1544,45 @@ mod tests {
             doc.take_out_of_date(),
             vec![(loft, OutOfDate::CannotRemake)]
         );
+    }
+
+    #[test]
+    fn a_result_that_failed_is_remade_when_its_source_comes_back() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let a = doc.add(Curve::circle([0.0; 3], 1.0).unwrap());
+        let b = doc.add(Curve::circle([0.0, 0.0, 5.0], 1.0).unwrap());
+        let loft = doc.add(Curve::circle([0.0; 3], 1.0).unwrap());
+        doc.record_recipe(
+            loft,
+            Recipe::loft(vec![LoftInput::Linked(a), LoftInput::Linked(b)]),
+        );
+        // The first good position: the loft is made from its sources.
+        doc.replace_shape(a, Shape::Curve(Curve::circle([0.0; 3], 1.0).unwrap()));
+        doc.refresh_history();
+        let good = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == loft)
+            .unwrap()
+            .shape
+            .clone();
+        // At this position the source is three points on one spot: the loft cannot be made.
+        let degenerate = Curve::polyline(vec![[0.0; 3], [0.0; 3], [0.0; 3]], false).unwrap();
+        doc.replace_shape(a, Shape::Curve(degenerate));
+        doc.refresh_history();
+        let object = doc.state().objects.iter().find(|o| o.id == loft).unwrap();
+        assert_eq!(object.out_of_date, Some(OutOfDate::CannotRemake));
+        // The next position works again: the result is remade and current, not the old shape.
+        doc.replace_shape(a, Shape::Curve(Curve::circle([0.0; 3], 1.0).unwrap()));
+        doc.refresh_history();
+        let object = doc.state().objects.iter().find(|o| o.id == loft).unwrap();
+        assert_eq!(
+            object.out_of_date, None,
+            "the mark is cleared once it remakes"
+        );
+        assert_eq!(format!("{:?}", object.shape), format!("{good:?}"));
     }
 }
 
