@@ -38,6 +38,7 @@ pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod disk;
 mod layer_states;
+mod layout_margins;
 mod reading;
 pub use disk::DiskState;
 mod layers;

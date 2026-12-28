@@ -63,6 +63,16 @@ pub struct Layout {
     /// Its revision table's rows, oldest first (spec `layouts.md` §4); files leave out none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revisions: Vec<crate::sheet::Revision>,
+    /// Its drawing margins in millimetres, as left, top, right and bottom (spec
+    /// `layouts-and-views-panels.md` §3); they do not touch the print margin. Absent or all zero
+    /// means none, as sheets before margins had; files leave out zeros.
+    #[serde(default, skip_serializing_if = "no_margins")]
+    pub margins: [f64; 4],
+}
+
+/// Whether a sheet has no drawing margins, which files leave out.
+fn no_margins(margins: &[f64; 4]) -> bool {
+    margins.iter().all(|margin| *margin == 0.0)
 }
 
 impl PaperUnit {
@@ -410,6 +420,7 @@ impl Document {
             details: Vec::new(),
             user_text: std::collections::BTreeMap::new(),
             revisions: Vec::new(),
+            margins: [0.0; 4],
         });
         // Beside the sheet being worked on.
         let open = self.space.and_then(|open| self.layout(open));
