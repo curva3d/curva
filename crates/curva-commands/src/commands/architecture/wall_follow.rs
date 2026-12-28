@@ -161,4 +161,38 @@ mod tests {
         assert_eq!(object.follows, None);
         assert!(!object.inputs.contains_key(super::TOP_LINE));
     }
+
+    #[test]
+    fn deleting_the_object_keeps_the_wall_top_and_undo_brings_both_back() {
+        let (mut doc, wall_id, slab) = wall_and_slab();
+        let mut processor = run(&mut doc, &["WallExtend"]);
+        doc.select(&[wall_id]);
+        processor.submit(&mut doc, "");
+        doc.select(&[slab]);
+        processor.submit(&mut doc, "");
+        let before = doc.state().clone();
+        doc.remove(&[slab]);
+        doc.record_change(before);
+        let object = wall(&doc, wall_id);
+        assert_eq!(
+            object.follows, None,
+            "the wall stops following the object it lost"
+        );
+        let top = object
+            .inputs
+            .get(super::TOP_LINE)
+            .expect("its last top line");
+        assert!((top[0][1] - 2.0).abs() < 1e-6, "{top:?}");
+        assert!(doc.state().object(slab).is_none());
+        assert!(doc.undo());
+        assert!(
+            doc.state().object(slab).is_some(),
+            "undo brings the object back"
+        );
+        assert_eq!(
+            wall(&doc, wall_id).follows,
+            Some(slab),
+            "and the following with it"
+        );
+    }
 }

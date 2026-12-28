@@ -198,6 +198,18 @@ pub fn set_builder(builder: Builder) -> bool {
     BUILDER.set(builder).is_ok()
 }
 
+/// Works out the top line a wall takes from the object it follows, as the object stands now, in
+/// metres; `unit` is the document's millimetres per unit. Set once by the app, as the builder is.
+pub type FollowTop = fn(&crate::State, &OpoObject, f64) -> Option<Vec<Point>>;
+
+static FOLLOW_TOP: OnceLock<FollowTop> = OnceLock::new();
+
+/// Sets how a wall's top is worked out from the object it follows. Only the first call counts;
+/// returns whether this one did.
+pub fn set_follow_top(top: FollowTop) -> bool {
+    FOLLOW_TOP.set(top).is_ok()
+}
+
 /// The frame a hosted object sits in: on `path` at its distance from the first point (kept within
 /// the path), x along that piece of the path in plan, z up and y = z × x, to the path's left. The
 /// hinge flip mirrors x and the swing flip mirrors y, so a door is built once, in its own frame
@@ -523,6 +535,34 @@ impl Document {
         // objects that are gone or fixed; with nothing stale it does no other work.
         let rebuilt = builder(self, &stale);
         self.keep_rebuilt(rebuilt);
+    }
+
+    /// Before objects go: each wall that follows one of them keeps the top it has now as its own
+    /// top line, and stops following, so that it stays as it was when its object is gone. Called
+    /// with the removal, so that one undo step brings both back.
+    pub(crate) fn keep_last_tops(&mut self, gone: &std::collections::BTreeSet<u64>) {
+        let Some(top_of) = FOLLOW_TOP.get().copied() else {
+            return;
+        };
+        let unit = self.state.unit.millimetres();
+        let mut kept = Vec::new();
+        for (index, object) in self.state.objects.iter().enumerate() {
+            let Shape::Opo(wall) = &object.shape else {
+                continue;
+            };
+            if !wall.follows.is_some_and(|target| gone.contains(&target)) {
+                continue;
+            }
+            let mut moved = wall.clone();
+            if let Some(top) = top_of(&self.state, wall, unit) {
+                moved.inputs.insert("top_line".to_owned(), top);
+            }
+            moved.follows = None;
+            kept.push((index, moved));
+        }
+        for (index, moved) in kept {
+            Arc::make_mut(&mut self.state.objects[index]).shape = Shape::Opo(moved);
+        }
     }
 
     /// Puts what a builder made into the document: each object's built copy kept under its key
