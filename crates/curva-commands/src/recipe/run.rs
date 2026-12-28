@@ -492,65 +492,7 @@ impl<R: Recipe> RecipeCommand<R> {
         if let (Some((how, first, second)), [result]) = (made.live, added.as_slice()) {
             doc.make_live(*result, how, first, second);
         }
-        for edit in made.edits {
-            match edit {
-                Edit::Lock(ids) => {
-                    doc.lock(&ids);
-                }
-                Edit::UnlockAll => {
-                    doc.unlock_all();
-                }
-                Edit::WallPath(wall, path) => {
-                    doc.edit_opo(wall, |o| {
-                        o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
-                    });
-                }
-                Edit::LayerNew(path) => {
-                    let layer = doc.layer_at_path(&path);
-                    doc.move_to_layer(&added, layer);
-                }
-                Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
-                edit @ (Edit::RenameParameter(..)
-                | Edit::DeleteParameter(..)
-                | Edit::DefineParameter(_)) => {
-                    apply_parameter(doc, edit);
-                }
-                Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
-                Edit::Group(ids) => {
-                    doc.group(&ids);
-                }
-                Edit::Ungroup(ids) => {
-                    doc.ungroup(&ids);
-                }
-                Edit::NameGroups(ids, name) => {
-                    doc.name_groups(&ids, &name);
-                }
-                Edit::AddToGroup(ids, name) => {
-                    doc.add_to_group(&ids, &name);
-                }
-                Edit::LeaveGroups(ids) => {
-                    doc.remove_from_groups(&ids);
-                }
-                Edit::CopyOutOfGroups(ids) => {
-                    let copies = doc.copy_out_of_groups(&ids);
-                    doc.select(&copies);
-                }
-                Edit::Select(ids) => doc.select(&ids),
-                Edit::SelectPieces => doc.select(&[changed.as_slice(), &added].concat()),
-                Edit::Show(ids) => {
-                    doc.show(&ids);
-                }
-                Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
-                Edit::LayerSectionStyle(layers, style) => {
-                    for layer in layers {
-                        doc.set_layer_section_style(layer, style.clone());
-                    }
-                }
-                Edit::Purge(what) => {
-                    doc.purge_with(what);
-                }
-            }
-        }
+        apply_edits(doc, made.edits, &added, &changed);
         added
     }
 
@@ -672,6 +614,69 @@ impl<R: Recipe> RecipeCommand<R> {
             allow_empty: true,
             ..Request::new("prompt.option.number", Kind::Number)
         })
+    }
+}
+
+/// Applies the edits a recipe step asks for, after its shapes are in place.
+fn apply_edits(doc: &mut Document, edits: Vec<Edit>, added: &[u64], changed: &[u64]) {
+    for edit in edits {
+        match edit {
+            Edit::Lock(ids) => {
+                doc.lock(&ids);
+            }
+            Edit::UnlockAll => {
+                doc.unlock_all();
+            }
+            Edit::WallPath(wall, path) => {
+                doc.edit_opo(wall, |o| {
+                    o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
+                });
+            }
+            Edit::LayerNew(path) => {
+                let layer = doc.layer_at_path(&path);
+                doc.move_to_layer(added, layer);
+            }
+            Edit::UserTextNew(key, value) => doc.set_user_text(added, &key, &value),
+            edit @ (Edit::RenameParameter(..)
+            | Edit::DeleteParameter(..)
+            | Edit::DefineParameter(_)) => {
+                apply_parameter(doc, edit);
+            }
+            Edit::GroupNew(counts) => group_runs(doc, added, &counts),
+            Edit::Group(ids) => {
+                doc.group(&ids);
+            }
+            Edit::Ungroup(ids) => {
+                doc.ungroup(&ids);
+            }
+            Edit::NameGroups(ids, name) => {
+                doc.name_groups(&ids, &name);
+            }
+            Edit::AddToGroup(ids, name) => {
+                doc.add_to_group(&ids, &name);
+            }
+            Edit::LeaveGroups(ids) => {
+                doc.remove_from_groups(&ids);
+            }
+            Edit::CopyOutOfGroups(ids) => {
+                let copies = doc.copy_out_of_groups(&ids);
+                doc.select(&copies);
+            }
+            Edit::Select(ids) => doc.select(&ids),
+            Edit::SelectPieces => doc.select(&[changed, added].concat()),
+            Edit::Show(ids) => {
+                doc.show(&ids);
+            }
+            Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
+            Edit::LayerSectionStyle(layers, style) => {
+                for layer in layers {
+                    doc.set_layer_section_style(layer, style.clone());
+                }
+            }
+            Edit::Purge(what) => {
+                doc.purge_with(what);
+            }
+        }
     }
 }
 
