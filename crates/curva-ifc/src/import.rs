@@ -123,6 +123,8 @@ pub struct Imported {
     pub opening: Option<Opening>,
     /// The product's material layers, when its layer set is given.
     pub layers: Option<LayerStack>,
+    /// A slab's IFC predefined type, such as `ROOF`; `None` for other products.
+    pub predefined: Option<String>,
     /// The wall, by its number, whose opening this door or window fills, when the file's relations
     /// (IFCRELVOIDSELEMENT and IFCRELFILLSELEMENT) say so.
     pub host: Option<u32>,
@@ -271,6 +273,7 @@ pub fn products(file: &File) -> Result<Products, String> {
             layers: layer_sets
                 .get(&entity.id)
                 .map(|set| layer_stack(set, &frame)),
+            predefined: predefined_of(entity),
             host: hosts.get(&entity.id).copied(),
         };
         found.push((item, frame.origin));
@@ -341,6 +344,14 @@ fn bodies(
 
 /// The note on a product that came in without its openings cut.
 const CAME_WITHOUT_OPENINGS: &str = "came in without its openings";
+
+/// A slab's predefined type (its `PredefinedType`, the ninth attribute), as the file names it.
+fn predefined_of(entity: &Entity) -> Option<String> {
+    match (entity.kind.as_str(), entity.args.get(8)) {
+        ("IFCSLAB", Some(Value::Enum(name))) => Some(name.clone()),
+        _ => None,
+    }
+}
 
 /// Each product's openings, from the relations that void it.
 fn openings_of(file: &File) -> BTreeMap<u32, Vec<u32>> {

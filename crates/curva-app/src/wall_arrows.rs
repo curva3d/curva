@@ -202,6 +202,7 @@ impl Curva {
                 signed: true,
                 handle: false,
                 label: true,
+                unit: curva_document::Unit::Millimetres,
             };
             let start = start_value(arrow, span);
             let clamp = arrow_clamp(arrow);

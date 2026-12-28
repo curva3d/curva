@@ -424,6 +424,10 @@ mod tests {
 
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
+        // Clash checks only select the pairs it finds; no geometry is made.
+        "Clash",
+        "ClashNext",
+        "ClashPrevious",
         "WallFromCurves",
         "SectionDraw",
         "WallSetPath",
@@ -573,6 +577,10 @@ mod tests {
         "SelSlab",
         "SelBeam",
         "SelColumn",
+        "SelGuides",
+        "SelConnectedWalls",
+        "SelContainedDoors",
+        "SelContainedWindows",
         "OneLayerOff",
         "OneLayerOn",
         "OneLayerLock",
@@ -581,6 +589,7 @@ mod tests {
         "Plan",
         "Lock",
         "Unlock",
+        "SetValue",
         "Group",
         "Ungroup",
         "SetGroupName",
@@ -1323,6 +1332,9 @@ mod tests {
                 "Circle",
                 "Copy",
                 "CloseCrv",
+                "Clash",
+                "ClashNext",
+                "ClashPrevious",
                 "Chamfer",
                 "Cylinder",
                 "Cone",
