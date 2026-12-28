@@ -14,6 +14,10 @@ const OVERHEAD_DASHES: [f64; 2] = [3.0, 2.0];
 /// The OPO types that show overhead: slabs, beams and roofs.
 const OVERHEAD_TYPES: [&str; 3] = ["IfcSlab", "IfcBeam", "IfcRoof"];
 
+/// The OPO type of a wall. Walls show overhead only when the view's wall setting shows them, and
+/// then a wall line that lies over a wall of the cut storey is left out.
+const WALL_OPO: &str = "IfcWall";
+
 /// Whether an OPO type shows overhead: a slab, a beam or a roof.
 #[must_use]
 pub fn overhead_type(opo_type: &str) -> bool {
@@ -21,9 +25,9 @@ pub fn overhead_type(opo_type: &str) -> bool {
 }
 
 /// Whether an object's kind shows overhead.
-fn overhead_kind(object: &Object) -> bool {
+fn overhead_kind(object: &Object, walls: bool) -> bool {
     match &object.shape {
-        Shape::Opo(opo) => overhead_type(&opo.opo_type),
+        Shape::Opo(opo) => overhead_type(&opo.opo_type) || (walls && opo.opo_type == WALL_OPO),
         _ => false,
     }
 }
@@ -77,13 +81,24 @@ pub fn in_storey(low: f64, cut: f64, top: Option<f64>) -> bool {
 /// points, each edge as a polyline. Empty when nothing qualifies. Shared by the
 /// page (`plan_overhead`) and the screen's overlay, so both always show the same lines.
 #[must_use]
-pub fn overhead_polylines(state: &State, hidden_layers: &[u64], cut: f64) -> Vec<Vec<Point>> {
+pub fn overhead_polylines(
+    state: &State,
+    hidden_layers: &[u64],
+    cut: f64,
+    walls: bool,
+) -> Vec<Vec<Point>> {
     let top = storey_top(state, cut);
+    let boxes = if walls {
+        cut_wall_boxes(state, cut)
+    } else {
+        Vec::new()
+    };
     let mut lines = Vec::new();
     for object in state.objects.iter().filter(|o| o.space.is_none()) {
-        if prints(state, object, hidden_layers).is_none() || !overhead_kind(object) {
+        if prints(state, object, hidden_layers).is_none() || !overhead_kind(object, walls) {
             continue;
         }
+        let is_wall = matches!(&object.shape, Shape::Opo(opo) if opo.opo_type == WALL_OPO);
         // The solids are at their level's height already: the outline is placed at the level's
         // elevation when the object is made or moved onto a level.
         let meshes = solid_meshes(state, object, (cut, top));
@@ -96,13 +111,52 @@ pub fn overhead_polylines(state: &State, hidden_layers: &[u64], cut: f64) -> Vec
         }
         for mesh in &meshes {
             for edge in &mesh.edges {
-                if edge.len() >= 2 {
-                    lines.push(edge.clone());
+                if edge.len() < 2 {
+                    continue;
                 }
+                if is_wall && lies_over_a_wall(edge, &boxes) {
+                    continue;
+                }
+                lines.push(edge.clone());
             }
         }
     }
     lines
+}
+
+/// The plan boxes, as (low, high) corners, of the walls that straddle the cut: a wall line over one
+/// of them is left out. Boxes are rough, so a diagonal wall's line may be left out near its corners.
+fn cut_wall_boxes(state: &State, cut: f64) -> Vec<(Point, Point)> {
+    let mut boxes = Vec::new();
+    for object in state.objects.iter().filter(|o| o.space.is_none()) {
+        if !matches!(&object.shape, Shape::Opo(opo) if opo.opo_type == WALL_OPO) {
+            continue;
+        }
+        let Some(instance) = object.shape.as_instance() else {
+            continue;
+        };
+        for (shape, _) in state.instance_shapes(&instance) {
+            if let Shape::Body(body) = shape
+                && let Ok((low, high)) = body.bounds()
+                && low[2] < cut
+                && high[2] > cut
+            {
+                boxes.push((low, high));
+            }
+        }
+    }
+    boxes
+}
+
+/// Whether a line's middle lies inside one of the plan boxes.
+fn lies_over_a_wall(line: &[Point], boxes: &[(Point, Point)]) -> bool {
+    let (Some(first), Some(last)) = (line.first(), line.last()) else {
+        return false;
+    };
+    let mid = [(first[0] + last[0]) / 2.0, (first[1] + last[1]) / 2.0];
+    boxes.iter().any(|(low, high)| {
+        low[0] <= mid[0] && mid[0] <= high[0] && low[1] <= mid[1] && mid[1] <= high[1]
+    })
 }
 
 /// The overhead lines of a plan on paper: `overhead_polylines` through `project`, in the style's
@@ -126,7 +180,7 @@ pub fn plan_overhead(
     };
     let colour = colour_mode.ink(style.above_colour);
     let mut marks = Vec::new();
-    for line in overhead_polylines(state, hidden_layers, cut) {
+    for line in overhead_polylines(state, hidden_layers, cut, style.walls_above != Above::Hide) {
         let points: Vec<[f64; 2]> = line.iter().filter_map(|p| project(*p)).collect();
         if points.len() >= 2 {
             marks.push(Mark::Line {

@@ -36,7 +36,7 @@ fn a_slab_on_the_level_above_the_cut_shows_its_outline() {
         doc.opo_object(slab).and_then(|o| o.built).is_some(),
         "the slab builds"
     );
-    let lines = curva_viewport::print::overhead_polylines(doc.state(), &[], 1200.0);
+    let lines = curva_viewport::print::overhead_polylines(doc.state(), &[], 1200.0, false);
     assert!(lines.len() >= 4, "its four edges show: {lines:?}");
     assert!(
         lines
@@ -55,5 +55,5 @@ fn a_slab_on_the_ground_floor_shows_nothing_above_the_cut() {
     doc.add_level("Ground floor", 0.0);
     let _ = doc.add_opo(OpoObject::new("IfcSlab").with_input(BOUNDARY, outline(0.0)));
     doc.refresh_history();
-    assert!(curva_viewport::print::overhead_polylines(doc.state(), &[], 1200.0).is_empty());
+    assert!(curva_viewport::print::overhead_polylines(doc.state(), &[], 1200.0, false).is_empty());
 }

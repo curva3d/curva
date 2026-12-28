@@ -212,8 +212,12 @@ impl Curva {
             if overlay.key != Some(key) {
                 overlay.key = Some(key);
                 // Layers that are off are left out by the same rule as the printed plan.
-                overlay.lines =
-                    Arc::new(curva_viewport::print::overhead_polylines(state, &[], cut));
+                overlay.lines = Arc::new(curva_viewport::print::overhead_polylines(
+                    state,
+                    &[],
+                    cut,
+                    style.drawings.walls_above != curva_document::style::Above::Hide,
+                ));
             }
             Arc::clone(&overlay.lines)
         };
