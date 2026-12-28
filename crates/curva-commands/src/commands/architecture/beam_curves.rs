@@ -159,8 +159,8 @@ mod tests {
     }
 }
 
-/// The start, middle and end of a picked arc: its middle is half way round its sweep. None for any
-/// other curve.
+/// The start, middle and end of a picked arc, worked out as the slab curves do (`arc_three_points`).
+/// None for any other curve.
 fn arc_points(curve: &Curve) -> Option<[Point; 3]> {
     let Curve::Arc {
         centre,
@@ -172,9 +172,7 @@ fn arc_points(curve: &Curve) -> Option<[Point; 3]> {
     else {
         return None;
     };
-    let at = |t: f64| -> Point {
-        let (s, c) = t.sin_cos();
-        [0, 1, 2].map(|i| centre[i] + radius * (c * x[i] + s * y[i]))
-    };
-    Some([at(0.0), at(sweep / 2.0), at(*sweep)])
+    Some(curva_document::loops::arc_three_points(
+        *centre, *radius, *x, *y, *sweep,
+    ))
 }
