@@ -183,11 +183,11 @@ pub(crate) fn write_door(
     );
     let shape = product_shape(w, context, body);
     let g = ids.next();
-    let operation = if opening.hinge_left {
+    let operation = opening.operation.unwrap_or(if opening.hinge_left {
         "SINGLE_SWING_LEFT"
     } else {
         "SINGLE_SWING_RIGHT"
-    };
+    });
     let door = w.add(
         "IFCDOOR",
         &[
