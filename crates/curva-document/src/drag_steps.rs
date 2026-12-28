@@ -25,13 +25,21 @@ impl DragSteps {
         }
         let mark = doc.undo_mark();
         let before = doc.state().clone();
+        let styles = doc.view_styles().to_vec();
+        let views = doc.views().to_vec();
         edit(doc);
-        if doc.state() == &before {
+        // A level change also adds or removes clone views, which the step keeps with the state.
+        let views_changed = doc.views() != views.as_slice();
+        if doc.state() == &before && !views_changed {
             return;
         }
         if self.down {
             doc.touch();
             self.open = Some((mark, before));
+        } else if views_changed {
+            let styles = doc.kept_styles(styles);
+            let views = doc.kept_views(views);
+            doc.record_before(before, styles, views);
         } else {
             doc.record_change(before);
         }

@@ -240,42 +240,16 @@ impl Document {
         Ok(())
     }
 
-    /// Adds a level as `add_level` does, and makes the views the clone view folders need for it.
-    /// One undo step. `None` when `add_level` refuses the name or height.
-    pub fn add_level_with_views(&mut self, name: &str, elevation: f64) -> Option<u64> {
-        self.styles_edit(|doc| {
-            let id = doc.add_level(name, elevation)?;
-            // Adding a level never refuses: only a removal can be refused.
-            doc.sync_clone_view_folders().ok();
-            Some(id)
-        })
-    }
-
-    /// Removes a level as `remove_level` does, and brings the clone view folders into step, as one
-    /// undo step. `Ok(false)` when the level cannot be removed (no such level, or walls on it).
-    /// `Err(ViewLocked)` when a locked view of a clone view folder would be removed with it: the
-    /// level stays.
-    pub fn remove_level_with_views(&mut self, id: u64) -> Result<bool, CloneViewError> {
-        if self.state.levels.get(id).is_none() || !self.walls_on_level(id).is_empty() {
-            return Ok(false);
-        }
-        let refused = self
-            .clone_view_folders()
+    /// Whether a locked view of a clone view folder would be removed with level `id`: a view no
+    /// sheet shows. `remove_level` refuses then, and the level stays.
+    #[must_use]
+    pub(crate) fn level_view_locked(&self, id: u64) -> bool {
+        self.clone_view_folders()
             .iter()
             .flat_map(|folder| &folder.views)
             .any(|cv| {
                 cv.level == id && !self.view_is_placed(cv.view) && self.view_id_locked(cv.view)
-            });
-        if refused {
-            return Err(CloneViewError::ViewLocked);
-        }
-        Ok(self.styles_edit(|doc| {
-            let removed = doc.remove_level(id);
-            if removed {
-                doc.sync_clone_view_folders().ok();
-            }
-            removed
-        }))
+            })
     }
 }
 
@@ -312,6 +286,23 @@ mod tests {
             }],
             lost_level_views: Vec::new(),
         });
+    }
+
+    /// Makes a change the way the Levels panel does, through the drag steps, as one undo step.
+    fn panel_change(doc: &mut Document, edit: impl FnOnce(&mut Document)) {
+        crate::drag_steps::DragSteps::default().change(doc, edit);
+    }
+
+    fn panel_add(doc: &mut Document, name: &str, elevation: f64) -> Option<u64> {
+        let mut id = None;
+        panel_change(doc, |d| id = d.add_level(name, elevation));
+        id
+    }
+
+    fn panel_remove(doc: &mut Document, id: u64) -> bool {
+        let mut removed = false;
+        panel_change(doc, |d| removed = d.remove_level(id));
+        removed
     }
 
     fn view_of_level(doc: &Document, level: u64) -> u64 {
@@ -366,14 +357,19 @@ mod tests {
     }
 
     #[test]
-    fn a_new_level_adds_one_view_when_the_folder_follows_new_levels() {
+    fn a_new_level_with_its_view_is_one_undo_step() {
         let (mut doc, set_up, [ground, first, _]) = model();
         doc.add_clone_view_folder("Floors", set_up, &[ground, first], true)
             .unwrap();
-        assert_eq!(doc.views_in_folder("Floors").len(), 2);
-        assert!(doc.add_level_with_views("Attic", 9000.0).is_some());
+        let views_before = doc.views().len();
+        let attic = panel_add(&mut doc, "Attic", 9000.0).expect("a level");
         assert_eq!(doc.views_in_folder("Floors").len(), 3);
         assert!(doc.saved_view("Floors, Attic").is_some());
+        assert!(doc.undo(), "the level and its view are one undo step");
+        assert!(doc.state().levels.get(attic).is_none());
+        assert!(doc.saved_view("Floors, Attic").is_none());
+        assert_eq!(doc.views().len(), views_before);
+        assert_eq!(doc.views_in_folder("Floors").len(), 2);
     }
 
     #[test]
@@ -383,7 +379,7 @@ mod tests {
             .unwrap();
         let kept = view_of_level(&doc, first);
         place(&mut doc, kept);
-        assert_eq!(doc.remove_level_with_views(first), Ok(true));
+        assert!(panel_remove(&mut doc, first));
         assert!(doc.view_by_id(kept).is_some());
         assert!(doc.view_lost_its_level(kept));
         assert_eq!(doc.view_by_id(kept).unwrap().level, Some(first));
@@ -391,29 +387,37 @@ mod tests {
     }
 
     #[test]
-    fn a_removed_level_without_a_placed_view_removes_the_view() {
+    fn a_removed_level_with_an_unplaced_view_removes_both_in_one_undo_step() {
         let (mut doc, set_up, [ground, first, _]) = model();
         doc.add_clone_view_folder("Floors", set_up, &[ground, first], false)
             .unwrap();
         let gone = view_of_level(&doc, ground);
-        assert_eq!(doc.remove_level_with_views(ground), Ok(true));
+        let views_before = doc.views().len();
+        assert!(panel_remove(&mut doc, ground));
         assert!(doc.view_by_id(gone).is_none());
         assert!(!doc.view_lost_its_level(gone));
         assert_eq!(doc.clone_view_folder("Floors").unwrap().views.len(), 1);
-        assert!(doc.undo());
-        assert!(doc.view_by_id(gone).is_some(), "one undo brings it back");
+        assert!(doc.undo(), "the level and its view are one undo step");
+        assert!(doc.state().levels.get(ground).is_some());
+        assert!(
+            doc.view_by_id(gone).is_some(),
+            "one undo brings the view back"
+        );
+        assert_eq!(doc.views().len(), views_before);
+        assert_eq!(doc.clone_view_folder("Floors").unwrap().views.len(), 2);
     }
 
     #[test]
-    fn a_locked_view_refuses_the_removal_of_its_level() {
+    fn a_locked_view_refuses_the_removal_and_the_level_stays() {
         let (mut doc, set_up, [ground, first, _]) = model();
         doc.add_clone_view_folder("Floors", set_up, &[ground, first], false)
             .unwrap();
         assert!(doc.set_view_locked("Floors, Ground", true));
-        assert_eq!(
-            doc.remove_level_with_views(ground),
-            Err(CloneViewError::ViewLocked)
-        );
+        let state_before = doc.state().clone();
+        let views_before = doc.views().to_vec();
+        assert!(!panel_remove(&mut doc, ground));
+        assert!(doc.state() == &state_before, "nothing changed");
+        assert!(doc.views() == views_before.as_slice(), "no view changed");
         assert!(doc.state().levels.get(ground).is_some());
         assert!(doc.saved_view("Floors, Ground").is_some());
     }

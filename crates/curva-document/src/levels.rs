@@ -170,6 +170,8 @@ impl Document {
             cut_height: CUT_HEIGHT_MM / per_mm,
         });
         levels.current.get_or_insert(id);
+        // Adding a level never refuses: only a removal can be refused. Runs inside the caller's undo step.
+        self.sync_clone_view_folders().ok();
         Some(id)
     }
 
@@ -216,9 +218,10 @@ impl Document {
     }
 
     /// Deletes a level with no walls or slabs on it. When it was the current one, the next lower level takes
-    /// its place, or else the lowest left.
+    /// its place, or else the lowest left. Its clone views go with it, in the same undo step; a locked
+    /// view of a clone view folder refuses the removal, and the level stays.
     pub fn remove_level(&mut self, id: u64) -> bool {
-        if !self.walls_on_level(id).is_empty() {
+        if !self.walls_on_level(id).is_empty() || self.level_view_locked(id) {
             return false;
         }
         let levels = &mut self.state.levels;
@@ -231,6 +234,8 @@ impl Document {
             let below = order.iter().find(|l| l.elevation <= gone);
             levels.current = below.or(order.last()).map(|l| l.id);
         }
+        // Checked above, so the sync cannot refuse.
+        self.sync_clone_view_folders().ok();
         true
     }
 
