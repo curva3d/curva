@@ -244,6 +244,43 @@ mod tests {
     }
 
     #[test]
+    fn deleting_a_parent_hands_its_look_to_the_dependent_and_undo_restores_the_link() {
+        let mut doc = Document::default();
+        let mut plan = view("Plan");
+        plan.scale = Some(0.02);
+        plan.style = Some("Sketch".to_owned());
+        plan.hidden_layers = Some(vec![3]);
+        plan.sun = Some([45.0, 30.0]);
+        doc.save_view(plan);
+        let parent = doc.saved_view("Plan").expect("the parent").id;
+        run(&mut doc, &["DependentView", "Plan", "Crop"]);
+        let dependent = doc.saved_view("Crop").expect("the dependent").id;
+        let before = doc.effective_view(dependent).expect("shown before");
+
+        run(&mut doc, &["DeleteView", "Plan"]);
+        assert!(doc.saved_view("Plan").is_none());
+        let after = doc.effective_view(dependent).expect("shown after");
+        assert_eq!(after.scale, before.scale);
+        assert_eq!(after.style, before.style);
+        assert_eq!(after.hidden_layers, before.hidden_layers);
+        assert_eq!(after.sun, before.sun);
+        assert_eq!(after.distance, before.distance);
+        assert_eq!(after.target, before.target);
+        assert_eq!(after.name, "Crop");
+        let kept = doc.view_by_id(dependent).expect("the dependent stays");
+        assert_eq!(kept.depends_on, None);
+        assert_eq!(kept.scale, Some(0.02));
+
+        // One undo brings the parent back and the dependent's link with it.
+        assert!(doc.undo());
+        assert_eq!(doc.saved_view("Plan").expect("back").id, parent);
+        assert_eq!(
+            doc.view_by_id(dependent).expect("kept").depends_on,
+            Some(parent)
+        );
+    }
+
+    #[test]
     fn a_view_a_sheet_shows_is_still_deleted_with_the_count_and_undo_brings_it_back() {
         let mut doc = Document::default();
         run(&mut doc, &["Layout", "", "0"]);

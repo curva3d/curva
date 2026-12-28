@@ -624,7 +624,8 @@ impl Document {
 
     /// Forgets a saved view, as one undo step. Returns false if there was none with that name. A
     /// detail that shows it keeps its picture (frame, target, scale, display, look and hidden
-    /// layers) and loses the link.
+    /// layers) and loses the link. A dependent view of it keeps what it showed: it takes the
+    /// deleted view's camera, style, scale, layers and sun, and loses its link.
     pub fn delete_view(&mut self, name: &str) -> bool {
         if self.view_locked(name) {
             return false;
@@ -653,14 +654,31 @@ impl Document {
                 folder.views.retain(|cv| !gone.contains(&cv.view));
                 folder.lost_level_views.retain(|id| !gone.contains(id));
             }
-            // A dependent view of a deleted view keeps its picture and stops following anything.
+            // A dependent view of a deleted view takes the deleted view's camera, style, scale, layers
+            // and sun (as `effective_view` reads them) and stops following anything, so it shows what
+            // it showed before. Its own name, folder, crop and lock are kept. One undo step.
+            let parents: Vec<SavedView> = doc
+                .views
+                .iter()
+                .filter(|view| gone.contains(&view.id))
+                .cloned()
+                .collect();
             for dependent in doc.views.iter_mut() {
-                if dependent
+                let Some(parent) = dependent
                     .depends_on
-                    .is_some_and(|parent| gone.contains(&parent))
-                {
-                    dependent.depends_on = None;
-                }
+                    .and_then(|id| parents.iter().find(|view| view.id == id))
+                else {
+                    continue;
+                };
+                *dependent = SavedView {
+                    id: dependent.id,
+                    name: dependent.name.clone(),
+                    folder: dependent.folder.clone(),
+                    crop: dependent.crop,
+                    locked: dependent.locked,
+                    depends_on: None,
+                    ..parent.clone()
+                };
             }
             let before = doc.views.len();
             doc.views
