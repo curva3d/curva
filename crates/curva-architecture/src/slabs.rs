@@ -183,14 +183,13 @@ pub(crate) fn rebuild_each(
 /// When the object has no outline, or as [`solids`].
 fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError> {
     let outline = object
-        .inputs
-        .get(BOUNDARY)
+        .slot_points(BOUNDARY)
         .filter(|outline| outline.len() >= 3)
         .ok_or_else(|| WallError(format!("slab {id} has no outline")))?;
     let holes: Vec<Vec<Point>> = (0..)
-        .map_while(|n| object.inputs.get(&hole(n)).cloned())
+        .map_while(|n| object.slot_points(&hole(n)))
         .collect();
-    let shapes = solids(outline, &holes, &object.values, unit)?
+    let shapes = solids(&outline, &holes, &object.values, unit)?
         .into_iter()
         .map(Shape::Body)
         .collect();

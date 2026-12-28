@@ -23,14 +23,13 @@ pub(crate) fn slab(
     own: &mut Vec<Value>,
 ) -> Result<Slab, WallError> {
     let outline = object
-        .inputs
-        .get(BOUNDARY)
+        .slot_points(BOUNDARY)
         .filter(|outline| outline.len() >= 3)
         .ok_or_else(|| WallError("it has no outline".into()))?;
     let holes: Vec<Vec<Point>> = (0..)
-        .map_while(|n| object.inputs.get(&slabs::hole(n)).cloned())
+        .map_while(|n| object.slot_points(&slabs::hole(n)))
         .collect();
-    let solids = slabs::solids(outline, &holes, &object.values, unit_mm)?;
+    let solids = slabs::solids(&outline, &holes, &object.values, unit_mm)?;
     let bottom = solids
         .into_iter()
         .filter_map(|body| Shape::Body(body).bounds())
@@ -51,10 +50,10 @@ pub(crate) fn slab(
     Ok(Slab {
         name: format!("Slab {number}"),
         type_name: type_name(&object.values, own),
-        outline: plan(outline),
+        outline: plan(&outline),
         holes: holes.iter().map(|h| plan(h)).collect(),
         bottom: bottom * unit_mm,
-        layers: layers(outline, &object.values, unit_mm)?,
+        layers: layers(&outline, &object.values, unit_mm)?,
         predefined: object
             .values
             .get("predefined_type")

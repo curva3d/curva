@@ -99,6 +99,9 @@ pub struct OpoObject {
     pub built_from: u64,
 }
 
+/// How many sides a true curve is sampled into for a reader that takes points.
+pub const CURVE_SAMPLES: usize = 96;
+
 /// One edge of a slot's loop: a straight segment, or a true curve (an arc, a circle or a spline).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edge {
@@ -125,6 +128,16 @@ impl OpoObject {
             edges.push(Edge::Line(points[points.len() - 1], points[0]));
         }
         edges
+    }
+
+    /// A slot as points, for the readers that take a ring: a true curve sampled into `CURVE_SAMPLES`
+    /// sides, otherwise the drawn points as they are.
+    #[must_use]
+    pub fn slot_points(&self, slot: &str) -> Option<Vec<Point>> {
+        match self.curves.get(slot) {
+            Some(curve) => curve.divided(CURVE_SAMPLES).ok(),
+            None => self.inputs.get(slot).cloned(),
+        }
     }
 
     /// An object of a type, with no values of its own, not built yet.
