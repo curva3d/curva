@@ -679,6 +679,7 @@ done.duplicateviewwithannotation = Copied the view "{0}" as "{1}", with the anno
 prompt.placeview.view = View to place on a layout
 prompt.placeview.layout = Layout to place it on (Enter for the open layout)
 done.placeview = Placed the view "{0}" on "{1}".
+done.placed_view_does_not_fit = Placed the view at its scale, but its frame does not fit the sheet there; {0} would fit.
 error.placeview_no_layout = Open a layout, or name the layout to place the view on.
 error.placeview_no_such_layout = There is no layout called "{0}".
 error.placeview_full = "{0}" has no free space left for the view.

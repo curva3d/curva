@@ -58,11 +58,17 @@ impl Command for PlaceView {
                     .layout(sheet)
                     .map(|l| l.name.clone())
                     .unwrap_or_default();
+                // The scale that would fit, worked out before the frame is placed; placed at the view's
+                // own scale either way, so the note only says what would fit.
+                let fit = doc.view_fit_scale(view, sheet);
                 match doc.place_view(view, sheet) {
-                    Some(_) => Step::Done(Some(Message::with(
-                        "done.placeview",
-                        vec![name, sheet_name],
-                    ))),
+                    Some(_) => Step::Done(Some(match fit {
+                        Some(scale) => Message::with(
+                            "done.placed_view_does_not_fit",
+                            vec![curva_document::layouts::scale_text(scale)],
+                        ),
+                        None => Message::with("done.placeview", vec![name, sheet_name]),
+                    })),
                     None => Step::Failed(Message::with("error.placeview_full", vec![sheet_name])),
                 }
             }
@@ -141,6 +147,52 @@ mod tests {
         assert!(
             doc.sheets_showing(doc.saved_view("Plan").unwrap().id)
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_view_that_fits_its_sheet_gives_no_note() {
+        let mut doc = Document::default();
+        let mut plan = view("Plan");
+        plan.crop = Some(curva_document::ViewCrop {
+            min: [0.0, 0.0],
+            max: [3_000.0, 2_000.0],
+        });
+        doc.save_view(plan);
+        let sheet = doc.add_layout("Ground".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_space(Some(sheet));
+        let processor = run(&mut doc, &["PlaceView", "Plan", ""]);
+        assert_eq!(doc.details_on(sheet).len(), 1);
+        assert!(
+            !processor
+                .log()
+                .iter()
+                .any(|line| line.contains("would fit"))
+        );
+    }
+
+    #[test]
+    fn a_view_too_big_for_its_sheet_is_placed_and_the_note_gives_the_scale_that_fits() {
+        let mut doc = Document::default();
+        let mut plan = view("Plan");
+        // 30 m across and up at 1:50 is 600 mm on paper: far more than an A3 sheet.
+        plan.crop = Some(curva_document::ViewCrop {
+            min: [0.0, 0.0],
+            max: [30_000.0, 30_000.0],
+        });
+        doc.save_view(plan);
+        let sheet = doc.add_layout("Ground".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_space(Some(sheet));
+        let processor = run(&mut doc, &["PlaceView", "Plan", ""]);
+        // Placed at the view's own scale, as it is.
+        let details = doc.details_on(sheet);
+        assert_eq!(details.len(), 1);
+        assert_eq!(details[0].0.scale, Some(0.02));
+        // The usable height of an A3 landscape sheet is 277 mm: 267 mm of model at 1:113 fits it.
+        assert!(
+            processor.log().iter().any(|line| line.contains("1:113")),
+            "log: {:?}",
+            processor.log()
         );
     }
 }
