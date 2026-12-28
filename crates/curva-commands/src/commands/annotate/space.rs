@@ -16,11 +16,11 @@ use curva_document::annotation::{Annotation, Hatch as Fill, Text, TextAlign};
 use curva_document::room_finding::{Room, room_at};
 use curva_document::room_spaces::{ROOM_KEY, ROOM_LEVEL_KEY, level_text, point_text};
 use curva_document::rooms::{level_walls, spatial_curves};
-use curva_document::spatial::spatial_outlines;
 use curva_document::spaces::{
     DEFAULT_TEMPLATE, HEIGHT_KEY, LEVEL_KEY, LabelFacts, NAME_KEY, OUTLINE_KEY, TEMPLATE_KEY,
     hole_key, label_point, label_words,
 };
+use curva_document::spatial::spatial_outlines;
 use curva_kernel::{Curve, Point};
 
 const NAME_OPTION: &str = "Name";
@@ -93,7 +93,7 @@ impl Recipe for Space {
         OptionDef::name(NAME_OPTION, DEFAULT_NAME),
         OptionDef::name(PATTERN_OPTION, DEFAULT_PATTERN),
         OptionDef::name(TEMPLATE_OPTION, DEFAULT_TEMPLATE),
-        OptionDef::distance(HEIGHT_OPTION, DEFAULT_HEIGHT, false),
+        OptionDef::size(HEIGHT_OPTION, DEFAULT_HEIGHT, false),
         OptionDef::name(WAY_OPTION, OUTLINE),
     ];
 

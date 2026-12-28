@@ -5,11 +5,10 @@
 
 use crate::Document;
 use crate::Shape;
-use crate::room_spaces::ROOM_MANUAL_KEY;
 use crate::annotation::Annotation;
+use crate::room_spaces::ROOM_MANUAL_KEY;
 use crate::spaces::{OUTLINE_KEY, area_within, holes_of};
 use curva_kernel::Point;
-
 
 /// Why a room's outline edit is refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,7 +26,6 @@ pub enum OutlineRefusal {
     /// The room is locked, itself or by its layer.
     Locked,
 }
-
 
 /// Takes the repeated last point off a sampled closed curve, so that the outline has its corners only. The first
 /// and last point count as one within `reach`: the file's own 1 mm, in the model's units (see
@@ -63,7 +61,6 @@ pub fn distance_to_segment(p: Point, a: Point, b: Point) -> f64 {
     let on = [a[0] + ab[0] * t, a[1] + ab[1] * t, a[2] + ab[2] * t];
     distance(p, on)
 }
-
 
 /// Whether a point lies in an outline in plan, the boundary counting as inside.
 #[must_use]
@@ -333,7 +330,6 @@ pub fn move_points(outline: &[Point], indices: &[usize], delta: Point) -> Vec<Po
     out
 }
 
-
 /// The outline with a corner `at` added on edge `edge`, after its first corner.
 #[must_use]
 pub fn add_corner(outline: &[Point], edge: usize, at: Point) -> Option<Vec<Point>> {
@@ -369,7 +365,6 @@ pub fn move_edge(outline: &[Point], edge: usize, delta: Point) -> Option<Vec<Poi
     }
     Some(out)
 }
-
 
 impl Document {
     /// The area of a room, less its holes, in the model's units squared.

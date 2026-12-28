@@ -4,15 +4,14 @@
 
 use crate::Document;
 use crate::Shape;
-use crate::room_finding::{Room, room_at};
-use crate::rooms::{level_signature, level_walls};
 use crate::annotation::Annotation;
 use crate::outline_join::inside_ring;
+use crate::room_finding::{Room, room_at};
+use crate::rooms::{level_signature, level_walls};
 use crate::spaces::{HOLE_KEY, LABEL_OFFSET_KEY, OUTLINE_KEY, hole_key};
 use curva_kernel::{Curve, Point};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
-
 
 /// The point a room space was made at, as `x y z` in the model's units.
 pub const ROOM_KEY: &str = ".curva.va.space.room";

@@ -45,4 +45,3 @@ pub fn spatial_outlines(doc: &Document, level: Option<u64>) -> Vec<Curve> {
     }
     outlines
 }
-

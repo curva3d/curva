@@ -454,8 +454,8 @@ about.ClashNext = Select the next clashing pair
 about.ClashPrevious = Select the previous clashing pair
 about.Window = A window in a wall, placed where you click
 about.Levels = Open the Levels panel
-about.Space = Make a space from a closed outline, or from a room the walls close around a point
-about.SpaceSetContour = Make a closed curve the outline of a room, keeping its label and holes
+about.Space = A space from a closed outline, or the room round a point
+about.SpaceSetContour = Make a closed curve the outline of a room, keeping its holes
 about.SpatialElementSet = Make the picked objects close off rooms
 about.SpatialElementUnset = Stop the picked objects closing off rooms
 

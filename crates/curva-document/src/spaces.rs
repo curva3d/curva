@@ -2,9 +2,9 @@
 //! perimeter (spec `visualarq-documentation.md` §2). The label keeps a link to its outline as user
 //! text.
 
+use crate::annotation::Annotation;
 use crate::room_spaces::{point_of, point_text};
 use crate::{Document, Shape};
-use crate::annotation::Annotation;
 use curva_kernel::Point;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -175,7 +175,6 @@ impl Document {
     }
 }
 
-
 /// A point inside a space's outline, where its label goes: the middle of the outline's box when it
 /// lies inside, as before, else the middle of the widest run inside the outline. A U shape's notch
 /// or a ring's courtyard is never where the words go.
@@ -220,7 +219,6 @@ pub fn label_point(points: &[Point]) -> Point {
     }
 }
 
-
 /// The key a room space's hole is linked by: the label's key with the hole's number.
 #[must_use]
 pub fn hole_key(index: usize) -> String {
@@ -262,7 +260,6 @@ pub fn holes_of(
 pub fn area_within(outline: &[Point], holes: &[Vec<Point>]) -> f64 {
     area(outline) - holes.iter().map(|hole| area(hole)).sum::<f64>()
 }
-
 
 /// The offset a label keeps from the centre of its outline: the one stored, unless the label was
 /// moved by hand since the space last wrote it, in which case its offset is where it now is.

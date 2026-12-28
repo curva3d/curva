@@ -87,6 +87,12 @@ pub fn outline_again(
     Ok(offset_loop(&measured, -record.offset / mm_per_unit))
 }
 
+/// The distance within which two points count as one, in model units: a millimetre, whatever the unit.
+#[must_use]
+pub fn reach_for(millimetres_per_unit: f64) -> f64 {
+    1.0 / millimetres_per_unit
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,14 +218,4 @@ mod tests {
         open[2] = vec![p(8100.0, 6000.0), p(0.0, 6000.0)];
         assert_eq!(chain(&open, 1.0), Err(Gap(1)));
     }
-}
-
-/// The distance within which two points count as one, in model units: a millimetre, whatever the unit.
-
-#[must_use]
-
-pub fn reach_for(millimetres_per_unit: f64) -> f64 {
-
-    1.0 / millimetres_per_unit
-
 }

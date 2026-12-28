@@ -82,7 +82,6 @@ pub fn level_signature(walls: &[WallLine]) -> u64 {
     hash.finish()
 }
 
-
 /// The user text that makes an object close off rooms, as `SpatialElementSet` sets it.
 pub const SPATIAL_KEY: &str = ".curva.va.spatial";
 
