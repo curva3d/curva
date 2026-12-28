@@ -2104,6 +2104,7 @@ dependencies = [
  "curva-document",
  "curva-kernel",
  "curva-mesh",
+ "curva-pdf",
  "egui-wgpu",
  "epaint",
  "lyon_tessellation",

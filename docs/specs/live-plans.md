@@ -58,6 +58,7 @@ The test house's plan took about 3 seconds to build in the Vello spike (decision
 - **#193 fixed before anything else:** `Body::section` gives wrong outlines for moved solids. Live plans are only as good as the cut.
 - **Every mark knows its source.** Each line and fill on the vector page (`curva_document::drawing::Mark`) carries the number of the object it came from, or none for annotation drawn on the sheet. Writers ignore it; picking and snapping use it.
 - **Kept results never go stale:** a test edits, moves, deletes and undoes objects and checks that the incremental page equals a page built from scratch, mark for mark.
+- **Picture against paper, two ways of testing.** (1) *Item by item, in the ordinary test run:* `each_item_of_a_page_is_drawn_alike_in_picture_and_svg` (`crates/curva-viewport/src/print/raster.rs`) draws one filled square, one solid and one dashed line as the PNG and as the SVG, and checks each: the fill, the solid line along its length, the gaps in the dashed one, and the same colours, widths and dash pattern in the SVG. The PDF is written from the same page, but its bytes are not read back, as the tree has no PDF reader. (2) *Screen against paper, in the cloud (planned, not yet written):* a UI check will run under xvfb with software graphics, draw the plan pane, and compare it with the page PNG, allowing for edge smoothing. It will not run on the PC. The page rasteriser draws dashes as dashes (a dashed line leaves gaps in its picture), so the comparison of dashed lines is meaningful.
 
 ## 6. Targets
 
