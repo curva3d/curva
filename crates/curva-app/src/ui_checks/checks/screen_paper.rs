@@ -34,7 +34,6 @@ pub(super) fn screen_against_paper() -> Vec<Step> {
         Step::Do("show the pane's plan from its page", show_plan),
         Step::Settle,
         Step::Check("Sp1 the plan's page is built for the pane", page_built),
-        Step::Wait(120),
         Step::Do("save the screen's picture of the plan", save_screen),
         Step::Wait(30),
         Step::Settle,
