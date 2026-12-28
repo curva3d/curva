@@ -9,12 +9,12 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 
 ## Commands and buttons
 
-| VisualARQ | Curva Lite | Status |
-|---|---|---|
-| Window | `Window`, `WindowTests.AWindowSnapsIntoAWallAndCutsItsHole` | **done** |
-| Window styles | `WindowStyles`, `WindowStyleTests.EveryValueOfAStyleCanBeChangedInItsWindow` | **done** |
-| Opening array, for windows too | `OpeningArray`, see `04-openings.md` | **done** |
-| Toolbar button and menu entries | those for both commands, `ToolbarTests.AButtonMakesItsObjectFromPoints` | **done** |
+| VisualARQ | Curva Lite | Curva | Status |
+|---|---|---|---|
+| Window | `Window`, `WindowTests.AWindowSnapsIntoAWallAndCutsItsHole` | **main**: Window command | **done** |
+| Window styles | `WindowStyles`, `WindowStyleTests.EveryValueOfAStyleCanBeChangedInItsWindow` | **waiting for styles**: no window style objects on main | **done** |
+| Opening array, for windows too | `OpeningArray`, see `04-openings.md` | **untested branch**: openings-options-main OpeningArray along the wall | **done** |
+| Toolbar button and menu entries | those for both commands, `ToolbarTests.AButtonMakesItsObjectFromPoints` | **main**: Window and Door buttons and menu entries | **done** |
 
 ## Ways of making it
 
@@ -30,7 +30,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 - Standing free — **done** (`WindowTests.AwayFromWallsItStandsFreeAndCutsNothing`)
 - Preview with the hole — **done** (`WindowTests.ThePreviewShowsTheWindowAndItsHole`)
 - The second point for a window in a wall — **differs**: ours does not ask for it
-- In a curtain wall — **missing**. Listed under "Later"
+- In a curtain wall — **missing**. Curtain walls exist now (#1530), so this is later work, not impossible
 - In a slab — **missing**. Works from a level curve once the style goes into slabs, which is off at first (tried). Description 29
 - In a roof, as a roof window — **missing**, there are no roofs. Listed under "Later"
 
@@ -46,30 +46,30 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 
 ## Command-line options and starting values
 
-| Setting | Starting value in VisualARQ | Curva Lite | Status |
-|---|---|---|---|
-| `FromCurves` | off | none | **missing** |
-| Offset | no such option (tried) | none | **done**: nothing to make |
-| Style | its template decides | one leaf with hinges at the side | **differs**: own styles, which the plan wants |
-| Size | the first size of the style, 900 x 1000 mm (tried) | 900 x 1000 mm. An emptied box gives the size of the style, 1200 x 1350 mm from OPO | **done** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`) |
-| Cut depth | Auto; also None or a depth (tried) | auto, None or a depth | **done** |
-| Alignment | Center (tried) | Centre | **done** |
-| Alignment offset | 0 (tried) | 0 | **done** |
-| Horizontal alignment | Center (tried) | Centre | **done** |
-| Vertical alignment | Bottom (tried) | Bottom | **done** |
-| Elevation | 1000 mm, from the base of the wall (tried) | 1000 mm | **done** (`WindowTests.TheFirstOneStartsAtOneMetreAndTheNextKeepsTheTypedElevation`, `GoingOnTests.NewObjectsStartWithTheseSizes`) |
-| Maximum aperture | 50% (tried) | no setting | **missing** |
-| Aperture | 0% (tried) | no setting | **missing** |
-| Plan cut elevation | By level; also at the middle (tried) | none | **done** (`plan_cuts.rs`) |
-| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
-| Last used values come back for the next command | yes | yes, until the file closes | **done** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
+| Setting | Starting value in VisualARQ | Curva Lite | Curva | Status |
+|---|---|---|---|---|
+| `FromCurves` | off | none | **missing**: Window has no FromCurves option | **missing** |
+| Offset | no such option (tried) | none | **missing**: no Offset option; VisualARQ has none either | **done**: nothing to make |
+| Style | its template decides | one leaf with hinges at the side | **waiting for styles**: Panels, Opens, Hinge options exist; no style objects | **differs**: own styles, which the plan wants |
+| Size | the first size of the style, 900 x 1000 mm (tried) | 900 x 1000 mm. An emptied box gives the size of the style, 1200 x 1350 mm from OPO | **main**: Width and Height; default 1200 x 1350 kept | **done** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`) |
+| Cut depth | Auto; also None or a depth (tried) | auto, None or a depth | **waiting for OPO**: depth comes from the OPO window object, no option | **done** |
+| Alignment | Center (tried) | Centre | **to check**: alignment not confirmed in code | **done** |
+| Alignment offset | 0 (tried) | 0 | **to check**: alignment offset not confirmed in code | **done** |
+| Horizontal alignment | Center (tried) | Centre | Left, Centre and Right, the point at the left edge, centre or right edge; the command option `Horizontal`, tested | **done** |
+| Vertical alignment | Bottom (tried) | Bottom | **to check**: vertical alignment not confirmed in code | **done** |
+| Elevation | 1000 mm, from the base of the wall (tried) | 1000 mm | **main**: Sill option is the height; default 900 kept | **done** (`WindowTests.TheFirstOneStartsAtOneMetreAndTheNextKeepsTheTypedElevation`, `GoingOnTests.NewObjectsStartWithTheseSizes`) |
+| Maximum aperture | 50% (tried) | no setting | **waiting for OPO**: opening limit needs OPO window rule sets | **missing** |
+| Aperture | 0% (tried) | no setting | **waiting for OPO**: opening needs OPO window rule sets | **missing** |
+| Plan cut elevation | By level; also at the middle (tried) | none | **to check**: plan cut for windows not confirmed in code | **done** (`plan_cuts.rs`) |
+| Isocurves, plan visibility | not in the insert panel (tried) | none | **waiting for styles**: isocurves are a style attribute | isocurves **done** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
+| Last used values come back for the next command | yes | yes, until the file closes | **to check**: remembered values not confirmed in code | **done** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
 
 ## The insert dialog
 
 - Opens with the command and closes with it — **done** (`WindowTests.ItWorksWithThePanelOpen`)
 - Dockable, with groups that fold — **done** (`InsertWindowTests.ThePanelTakesTheSettingsWhenItIsOpen`, `TheSettingsAreInFourGroupsInTheSameOrder`)
 - Preview of the style in plan and 3D — **done** (`InsertWindowTests.EveryKindHasAPictureThatLeavesTheModelAlone`)
-- Profile: a list of the sizes of the style, with "Other" to type a size — **missing**: ours has width and height, empty for those of the style. Not in description
+- Profile: a list of the sizes of the style, with "Other" to type a size — **done** as a document list (`abb107d0`, `d34e00f1`)
 
 ## Settings in the properties panel
 
@@ -89,13 +89,13 @@ Tests: `WindowTests.ThePanelChangesWindows`.
 
 ### Geometry
 
-- Volume and area, shown — **missing**. Not in description
-- Profile: sizes of the style, or "Other" — **missing** as a list. A size for one window works (`windows.rs a_window_takes_the_size_of_its_style_until_it_has_its_own`)
+- Volume and area, shown — **done**: area always, volume when the wall has a stored total thickness; none for a free-standing opening (`9eb8c0a1`, `62571edf`). Not in description
+- Profile: sizes of the style, or "Other" — **done** in the Size option and the panel: a named size list in the document, with Other for typed sizes; the list is shared, not per style (`abb107d0`, `d34e00f1`)
 - Cut depth: a depth and "None" — **done**: `a_window_can_be_cut_only_part_of_the_way_into_its_wall`, `a_cut_depth_of_none_leaves_the_wall_whole_behind_the_window`, `ACutDepthOfNoneLeavesTheWallWholeBehindTheWindow`
 
 ### Location
 
-- Position: a button to pick another point — **missing**
+- Position: a button to pick another point — **done**: it runs Move with the opening picked, so a point on its wall or another wall puts it there (`38cd14f2`)
 - Alignment: interior, center, exterior — **done** (`windows.rs the_frame_goes_where_the_alignment_says`)
 - Alignment offset — **done**
 - Horizontal alignment — **done**
@@ -133,8 +133,8 @@ Window `WindowStyles`. Tests: `WindowStyleTests`.
 
 - Opens at the side — **done**: each leaf, with its hinges at the start or end (`WindowViewTests.EachWayOfOpeningShowsInAPlanDrawing`)
 - Sliding sideways — **done**: `leaves_can_slide_or_hang_at_the_top_or_the_bottom`, `WindowKindTests`
-- Sliding leaves in one line — **waits on OPO**. Library issue 158
-- Hung: sliding up and down — **waits on OPO** (library 148)
+- Sliding leaves in one line — **waits on Curva wiring** (window-sliding-0.2.1 is bundled; library issue 158)
+- Hung: sliding up and down — **waits on Curva wiring** (library 148: window-hung-0.2.1 is bundled)
 - Awning: hinges level, opening from the bottom up — **done**: `an_awning_and_a_hopper_are_hinged_at_opposite_edges`
 - Hopper: hinges level, opening from the top down — **done**: the leaf "Hopper" (the old "Tilts"), same test
 - Shape: any outline with straight sides — **done**: `a_style_with_a_shape_gives_every_window_of_it_that_shape_at_its_own_size`. Circle, arcs and arches — **waits on OPO** (library 153)

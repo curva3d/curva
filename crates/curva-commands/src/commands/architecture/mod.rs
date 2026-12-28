@@ -8,6 +8,7 @@ pub(crate) mod door;
 pub(crate) mod element;
 pub(crate) mod furniture;
 pub(crate) mod levels;
+mod opening;
 pub(crate) mod ramp;
 #[cfg(test)]
 mod ramp_tests;
@@ -25,6 +26,7 @@ pub(crate) use door::Door;
 pub(crate) use element::Element;
 pub(crate) use furniture::Furniture;
 pub(crate) use levels::Levels;
+pub(crate) use opening::Opening;
 pub(crate) use ramp::Ramp;
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
@@ -50,6 +52,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Ramp", [], true, Ramp),
     recipe!("CurtainWall", [], true, CurtainWall),
     recipe!("Window", [], true, Window),
+    recipe!("Opening", [], true, Opening),
     listed!("Element", [], true, true, Element),
     listed!("Furniture", [], true, true, Furniture),
     listed!("Levels", [], false, false, Levels),
@@ -62,6 +65,7 @@ pub(crate) const WALLS: &[&str] = &[
     "Wall",
     "Door",
     "Window",
+    "Opening",
     "WallRectangle",
     "WallFromCurves",
     "WallSetPath",

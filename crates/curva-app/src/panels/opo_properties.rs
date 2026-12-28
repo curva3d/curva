@@ -7,6 +7,7 @@ use crate::ramp_edit;
 use crate::ramp_grips;
 use crate::*;
 use curva_architecture::doors::is_opening;
+use curva_architecture::kinds;
 use curva_architecture::library_inputs::{self, Group};
 use curva_architecture::library_versions::{self, VERSION_KEY};
 use curva_architecture::ramp_object::RAMP_TYPE;
@@ -280,6 +281,35 @@ fn library_groups<'a>(
 }
 
 impl Curva {
+    /// A door's or window's kind: the library's own object for it. Choosing another kind changes the
+    /// object as one undo step, keeping its place in the wall and the values both kinds share.
+    fn kind_row(&mut self, ui: &mut egui::Ui, id: u64, opo: &OpoObject) {
+        let family = if kinds::is_door_type(&opo.opo_type) {
+            kinds::door_kinds()
+        } else {
+            kinds::window_kinds()
+        };
+        let current = kinds::label_of(family, &opo.opo_type).unwrap_or_default();
+        let mut chosen = current.to_owned();
+        ui_kit::dropdown(ui, ("opo-kind", id), chosen.clone(), |ui| {
+            for label in kinds::offered_labels(family) {
+                ui_kit::pick(ui, &mut chosen, label.clone(), &label);
+            }
+        });
+        if chosen == current {
+            return;
+        }
+        let Some(to) = kinds::type_of_label(family, &chosen) else {
+            return;
+        };
+        self.doc.edit_opo(id, |object| {
+            let next = kinds::switched(object, to);
+            *object = next;
+        });
+    }
+}
+
+impl Curva {
     /// The settings the objects `ids` share, in OPO's groups, `part` of them, with the hinge and
     /// swing of doors after the ones that shape them; nothing unless all of them are OPO's.
     pub(crate) fn opo_properties(&mut self, ui: &mut egui::Ui, ids: &[u64], part: Part) {
@@ -291,6 +321,11 @@ impl Curva {
             && chosen.all(|o| [WALL_TYPE, SLAB_TYPE, RAMP_TYPE].contains(&o.opo_type.as_str()))
         {
             self.wall_level(ui, &chosen);
+        }
+        if shapes && chosen.ids.len() == 1 && is_opening(&chosen.objects[0].opo_type) {
+            let (id, opo) = (chosen.ids[0], chosen.objects[0].clone());
+            self.kind_row(ui, id, &opo);
+            self.opening_size_row(ui, id, &opo);
         }
         let settings = chosen.parameters();
         let library = library_groups(&chosen, &settings);
