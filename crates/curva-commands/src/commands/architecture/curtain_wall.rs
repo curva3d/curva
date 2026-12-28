@@ -8,6 +8,9 @@
 use super::wall::{ALIGNMENT, HEIGHT, OFFSET, TO_ABOVE, with_above};
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use curva_architecture::curtain_parts::{
+    Arrangement, Part, PartSize, set_arrangement, set_full_parts,
+};
 use curva_architecture::curtain_walls::{self, CURTAIN_TYPE};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
@@ -35,8 +38,12 @@ const COLUMNS: &str = "Columns";
 const ROWS: &str = "Rows";
 const ANCHOR: &str = "Anchor";
 const PANEL: &str = "Panel";
+/// How the wall is split into parts (`Single`, `Stacked` for type 3, `Side` for type 4), and how many.
+const ARRANGEMENT: &str = "Arrangement";
+const PARTS: &str = "Parts";
 pub(super) const LEAN: &str = "Lean";
 const ANCHORS: [&str; 3] = ["Start", "Centre", "End"];
+const ARRANGEMENTS: [&str; 3] = ["Single", "Stacked", "Side"];
 const PANELS: [&str; 4] = ["Front", "Inside", "Centre", "Outside"];
 
 /// The recipe.
@@ -56,6 +63,8 @@ impl Recipe for CurtainWall {
         OptionDef::name(ANCHOR, "Start"),
         OptionDef::name(PANEL, "Front"),
         OptionDef::number(LEAN, 0.0),
+        OptionDef::name(ARRANGEMENT, "Single"),
+        OptionDef::whole(PARTS, 1, 1, 6),
         OptionDef::toggle(TO_ABOVE, true),
         OptionDef::mode(FROM_SURFACES),
         OptionDef::mode(FROM_CURVES),
@@ -68,6 +77,7 @@ impl Recipe for CurtainWall {
             ALIGNMENT => &ALIGNMENTS,
             ANCHOR => &ANCHORS,
             PANEL => &PANELS,
+            ARRANGEMENT => &ARRANGEMENTS,
             _ => return None,
         };
         Some(listed.iter().map(|a| (*a).to_owned()).collect())
@@ -107,6 +117,8 @@ impl Recipe for CurtainWall {
                     ANCHOR,
                     PANEL,
                     LEAN,
+                    ARRANGEMENT,
+                    PARTS,
                     FROM_SURFACES,
                     FROM_CURVES,
                     "Undo",
@@ -193,6 +205,20 @@ pub(super) fn settings(cx: &Context<'_>, unit: f64) -> curva_architecture::slabs
         &cx.name(PANEL),
         cx.number(LEAN),
     );
+    let count = cx.number(PARTS).round();
+    let stacked = match cx.name(ARRANGEMENT).as_str() {
+        "Stacked" => Some(Arrangement::Stacked),
+        "Side" => Some(Arrangement::Side),
+        _ => None,
+    };
+    if let Some(arrangement) = stacked.filter(|_| count > 1.0) {
+        // Equal parts to start with; each can be given its own size and division afterwards.
+        let parts: Vec<Part> = (0..count as usize)
+            .map(|_| Part::of(PartSize::Percent(100.0 / count)))
+            .collect();
+        set_full_parts(&mut values, &parts);
+        set_arrangement(&mut values, arrangement);
+    }
     values
 }
 
@@ -290,5 +316,60 @@ mod tests {
         );
         run(&mut doc, &["CurtainWall", "0,0", "0.002,0", ""]);
         assert_eq!(doc.state().objects.len(), 1, "two millimetres is one");
+    }
+}
+
+#[cfg(test)]
+mod parts_option_tests {
+    use crate::commands::run;
+    use curva_architecture::curtain_parts::{
+        Arrangement, PartSize, arrangement_of, bands, full_parts_of,
+    };
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+
+    fn the_wall(doc: &Document) -> OpoObject {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .find(|o| o.opo_type == super::CURTAIN_TYPE)
+            .cloned()
+            .expect("a curtain wall")
+    }
+
+    #[test]
+    fn stacked_with_three_parts_writes_three_equal_parts_that_add_up() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "curtainwall",
+                "arrangement",
+                "stacked",
+                "parts",
+                "3",
+                "0,0",
+                "6000,0",
+                "",
+            ],
+        );
+        let values = the_wall(&doc).values;
+        assert_eq!(arrangement_of(&values), Arrangement::Stacked);
+        let parts = full_parts_of(&values);
+        assert_eq!(parts.len(), 3);
+        assert!(parts.iter().all(|p| matches!(p.size, PartSize::Percent(_))));
+        let total: f64 = bands(3000.0, &parts.iter().map(|p| p.size).collect::<Vec<_>>())
+            .iter()
+            .map(|b| b.length)
+            .sum();
+        assert!((total - 3000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_default_single_wall_has_no_parts_list() {
+        let mut doc = Document::default();
+        run(&mut doc, &["curtainwall", "0,0", "6000,0", ""]);
+        assert!(full_parts_of(&the_wall(&doc).values).is_empty());
     }
 }
