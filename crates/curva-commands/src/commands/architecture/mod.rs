@@ -73,6 +73,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Element", [], true, true, Element),
     listed!("Furniture", [], true, true, Furniture),
     listed!("Levels", [], false, false, Levels),
+    listed!("StyleNew", [], false, true, style_commands::StyleNew),
+    listed!("StyleAssign", [], false, true, style_commands::StyleAssign),
 ];
 
 /// The buttons of the Architecture tab, a list for each group (spec `ui-frame.md`, step 4). A new
@@ -114,6 +116,7 @@ mod acceptance_tests;
 #[cfg(test)]
 #[path = "levels_tests.rs"]
 mod levels_tests;
+mod style_commands;
 
 #[cfg(test)]
 #[path = "profile_from_curve_tests.rs"]

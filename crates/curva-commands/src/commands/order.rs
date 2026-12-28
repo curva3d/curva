@@ -460,6 +460,8 @@ pub(super) const ORDER: &[&str] = &[
     "Element",
     "Furniture",
     "Levels",
+    "StyleNew",
+    "StyleAssign",
     "SectionLine",
     "SectionDraw",
 ];
