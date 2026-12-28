@@ -2,8 +2,8 @@
 //! ends when there are more than fit, and a plus.
 
 use super::{
-    BAR_ICON, BAR_ICON_GAP, CHIP_RADIUS, CONTROL_PAD, MARK, ROW, SLIDE_TIME, TIGHT_GAP,
-    VIEW_TAB_CLOSE, VIEW_TAB_NAME, VIEW_TABS_HEIGHT, VIEW_TABS_PAD, colours, glide,
+    BAR_ICON_GAP, CHIP_RADIUS, MARK, ROW, SLIDE_TIME, TAB_ICON, TAB_PAD, TIGHT_GAP, VIEW_TAB_CLOSE,
+    VIEW_TAB_NAME, VIEW_TABS_HEIGHT, VIEW_TABS_PAD, colours, glide,
 };
 use crate::icons::panels::{PanelIcon, bar_icon};
 use eframe::egui;
@@ -93,10 +93,11 @@ pub(crate) fn view_tabs(
             egui::pos2(middle - width / 2.0, place.min.y),
             egui::pos2(middle + width / 2.0, place.max.y),
         );
-        if glass {
-            super::glass_backdrop(ui, rect, radius);
-        }
-        ui.painter().add(
+        // Its shadow ends where the command line starts.
+        let above = ui
+            .clip_rect()
+            .with_max_y(place.max.y + super::VIEW_TABS_GAP);
+        ui.painter().with_clip_rect(above).add(
             super::panel_frame_for(glass, 0.0)
                 .inner_margin(0.0)
                 .corner_radius(radius)
@@ -188,7 +189,7 @@ fn spans_of(names: &[Name], on: usize, closable: bool) -> (Vec<Span>, f32) {
         } else {
             0.0
         };
-        let width = 2.0 * CONTROL_PAD + BAR_ICON + BAR_ICON_GAP + name.size().x.ceil() + cross;
+        let width = 2.0 * TAB_PAD + TAB_ICON + BAR_ICON_GAP + name.size().x.ceil() + cross;
         spans.push((total + TIGHT_GAP, width));
         total += TIGHT_GAP + width;
     }
@@ -208,8 +209,8 @@ fn in_sight(tab: egui::Rect, window: egui::Rect) -> egui::Rect {
 /// A tab's icon and name in `rect`.
 fn paint_tab(painter: &egui::Painter, rect: egui::Rect, tab: &ViewTab<'_>, name: Name, lit: bool) {
     let ink = ink(lit);
-    let middle = egui::pos2(rect.min.x + CONTROL_PAD + BAR_ICON / 2.0, rect.center().y);
-    let icon = egui::Rect::from_center_size(middle, egui::Vec2::splat(BAR_ICON));
+    let middle = egui::pos2(rect.min.x + TAB_PAD + TAB_ICON / 2.0, rect.center().y);
+    let icon = egui::Rect::from_center_size(middle, egui::Vec2::splat(TAB_ICON));
     bar_icon(painter, icon, tab.icon, ink);
     let words = egui::pos2(
         icon.max.x + BAR_ICON_GAP,
@@ -257,7 +258,7 @@ fn plus(ui: &egui::Ui, id: egui::Id, rect: egui::Rect) -> egui::Response {
     } else {
         colours::quiet()
     };
-    let place = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(BAR_ICON));
+    let place = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(TAB_ICON));
     bar_icon(ui.painter(), place, crate::icons::panels::plus, ink);
     response
 }
@@ -279,8 +280,7 @@ fn cross(
     } else {
         colours::quiet()
     };
-    let icon =
-        egui::Rect::from_center_size(place.center(), egui::Vec2::splat(VIEW_TAB_CLOSE / 2.0));
+    let icon = egui::Rect::from_center_size(place.center(), egui::Vec2::splat(TAB_ICON));
     bar_icon(painter, icon, crate::icons::panels::cross, ink);
     response
 }

@@ -14,8 +14,15 @@ pub(crate) const FADE_TIME: f32 = 0.15;
 pub(crate) const GROUP_FADE: f64 = 0.18;
 /// How long a panel takes to slide in or out.
 pub(crate) const SLIDE_TIME: f32 = 0.2;
+/// How long the camera takes to another view.
+pub(crate) const VIEW_TIME: f32 = 0.35;
 
 // How long things stay, and how long the pointer waits.
+
+/// How long the pointer rests in the Focus view before it and the small bar fade, in seconds.
+pub(crate) const FOCUS_REST: f64 = 2.0;
+/// How long the Focus view shows what a command did, in seconds.
+pub(crate) const FOCUS_TOLD: f64 = 2.6;
 
 /// How long the command bar's opening lines glow, in seconds.
 pub(crate) const NOTICE_GLOW: f32 = 2.0;
@@ -33,6 +40,8 @@ pub(crate) const PROGRESS_EVERY: std::time::Duration = std::time::Duration::from
 /// How often the window is drawn again while a plan updates or an edit's preview is held, so that the
 /// update shows as it lands.
 pub(crate) const REPAINT_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
+/// How long the model must stay unchanged before a picture is started.
+pub(crate) const STILL: std::time::Duration = std::time::Duration::from_millis(500);
 /// How long an edit's preview may hold over the plan before the status line says the plan is updating
 /// (spec `live-plans.md` §3).
 pub(crate) const UPDATING_AFTER: std::time::Duration = std::time::Duration::from_millis(300);

@@ -66,6 +66,8 @@ pub(crate) struct Pane {
     pub(crate) planes_ahead: Vec<CPlane>,
     /// The view as it last stood still, which a camera move leaves behind.
     pub(crate) settled: Camera,
+    /// Its flight to another view.
+    pub(crate) glide: view_glide::ViewGlide,
 }
 
 impl Pane {
@@ -119,6 +121,7 @@ impl Pane {
             planes_back: Vec::new(),
             planes_ahead: Vec::new(),
             settled: view.camera(),
+            glide: view_glide::ViewGlide::default(),
             camera: view.camera(),
             plane: view.plane(),
             grid: Arc::new(grid_lines_in(&view.plane(), &look, [0.0; 3])),
@@ -327,8 +330,10 @@ impl Curva {
     /// Makes the active view a standard one, drawn as it was.
     fn look_from(&mut self, name: ViewName) {
         let drawn = self.panes[self.active].drawn();
+        let glide = self.panes[self.active].glide;
         self.panes[self.active] = Pane::new(standard_view(name));
         self.panes[self.active].set_drawn(drawn);
+        self.panes[self.active].glide = glide;
     }
 
     /// Looks straight onto the active view's construction plane.
@@ -532,6 +537,7 @@ impl Curva {
             if let Some((low, high)) = fresh {
                 self.frame_pane(pane, low, high);
                 self.panes[pane].settled = self.panes[pane].camera;
+                self.panes[pane].glide = view_glide::ViewGlide::default();
             }
             let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
             if self.inside_detail().is_some() && self.shows_sheet(pane) {

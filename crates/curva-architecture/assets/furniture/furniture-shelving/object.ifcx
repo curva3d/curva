@@ -1,0 +1,844 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/furniture-shelving/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.1.1",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "b15c3c6e-6624-5864-8caf-5093c8add056",
+      "children": {
+        "Model_sides_1": "31b7473c-6ee5-5f6c-ad4a-fba99aa32291",
+        "Model_sides_2": "8b3eedc7-a285-53f0-bb8b-2e8db04e8b98",
+        "Model_sides_3": "b556e006-504e-5294-8c24-e6b126719302",
+        "Model_sides_4": "374e356a-ef4b-59c7-9d66-05bf7be00326",
+        "Model_top_body_1": "9c43a96e-01cd-51aa-b971-7c9b80d062d5",
+        "Model_bottom_body_1": "eed8e073-68a6-56e9-9142-2f387ccfcd73",
+        "Model_shelves_all_1": "0f46d61f-d084-56e9-b249-4a043193be2b",
+        "Model_shelves_all_2": "ca738f68-2c01-51fc-9a48-8e71d36b17bd",
+        "Model_shelves_all_3": "5f9cff1e-8e8d-5c68-8162-72a826f3259d",
+        "Model_shelves_all_4": "fa9fbf7c-5c83-5e18-af0c-5364855ab3a6",
+        "Model_shelves_all_5": "54dbd976-2bac-5798-bdfd-7a723b5eafb7",
+        "Model_shelves_all_6": "b7f58378-702b-5baf-983d-08bd82b62f18",
+        "Model_shelves_all_7": "aa911e83-b4a0-5f5a-9b36-a8a8df582cae",
+        "Model_shelves_all_8": "fe0dd581-4c7a-54c4-bc69-48de9df0f510",
+        "Model_shelves_all_9": "442304ec-4c73-514c-a5bd-e473edd3bffa",
+        "Model_shelves_all_10": "e73bdd88-b3af-56cf-ab16-7196de654f1b",
+        "Model_shelves_all_11": "d09b41ba-b336-5200-b035-966daa712530",
+        "Model_shelves_all_12": "176b2602-77b8-5d39-b211-da86e93d5f47",
+        "Model_back_body_1": "be9d890e-19f7-547d-9665-c1a47b92a37f",
+        "Plan_plan_outline_1": "f5b2458b-ba75-569b-8623-547803af5dba",
+        "Plan_plan_sides_1": "ecbe31dc-494d-5af8-9db6-f2e959b0a5a4",
+        "Plan_plan_sides_2": "b71bc4ae-8d1e-5f49-9ca1-892cae38a5c4",
+        "Plan_plan_sides_3": "90b82b05-94c6-5502-beab-05964bdec428",
+        "Plan_plan_sides_4": "2b9d4eee-63c1-5b0b-be6d-aba198232f66"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcFurniture",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcFurniture"
+        },
+        "bsi::ifc::prop::Name": "Shelving / bookcase",
+        "bsi::ifc::prop::TypeName": "Shelving / bookcase",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/furniture-shelving",
+          "name": "Shelving / bookcase",
+          "version": "0.1.1",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Open shelving or bookcase: a row of bays between upright sides, a top, a bottom board lifted on a plinth space, evenly spaced shelves in each bay and an optional back panel. Plan shows the outline and the sides. Sizes and board thicknesses are illustrative design values, not maker or norm values; none is cited, so none is marked as from a source.",
+          "tags": [
+            "furniture",
+            "shelving",
+            "bookcase"
+          ],
+          "references": []
+        },
+        "opo::parameters": [
+          {
+            "name": "bays",
+            "type": "integer",
+            "default": 3,
+            "label": "Bays",
+            "group": "Size",
+            "limits": {
+              "min": 1,
+              "max": 8
+            }
+          },
+          {
+            "name": "bay_width",
+            "type": "length",
+            "default": 0.8,
+            "label": "Clear width of a bay",
+            "group": "Size",
+            "limits": {
+              "min": 0.3,
+              "max": 1.2
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "height",
+            "type": "length",
+            "default": 1.8,
+            "label": "Height",
+            "group": "Size",
+            "limits": {
+              "min": 0.4,
+              "max": 2.6
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "depth",
+            "type": "length",
+            "default": 0.3,
+            "label": "Depth",
+            "group": "Size",
+            "limits": {
+              "min": 0.15,
+              "max": 0.6
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "shelves",
+            "type": "integer",
+            "default": 4,
+            "label": "Shelves in each bay",
+            "group": "Shelves",
+            "limits": {
+              "min": 1,
+              "max": 12
+            },
+            "description": "Between the bottom and the top board, evenly spaced."
+          },
+          {
+            "name": "board_thickness",
+            "type": "length",
+            "default": 0.02,
+            "label": "Board thickness",
+            "group": "Boards",
+            "limits": {
+              "min": 0.008,
+              "max": 0.05
+            }
+          },
+          {
+            "name": "plinth_height",
+            "type": "length",
+            "default": 0.08,
+            "label": "Space below the bottom board",
+            "group": "Boards",
+            "limits": {
+              "min": 0,
+              "max": 0.3
+            }
+          },
+          {
+            "name": "back_panel",
+            "type": "boolean",
+            "default": true,
+            "label": "Back panel",
+            "group": "Boards"
+          },
+          {
+            "name": "back_thickness",
+            "type": "length",
+            "default": 0.008,
+            "label": "Back panel thickness",
+            "group": "Boards",
+            "visible": "back_panel",
+            "limits": {
+              "min": 0.003,
+              "max": 0.03
+            }
+          },
+          {
+            "name": "board_material",
+            "type": "material",
+            "default": "timber",
+            "label": "Boards",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "back_material",
+            "type": "material",
+            "default": "timber",
+            "label": "Back panel",
+            "group": "Materials",
+            "options": "materials"
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "board_depth",
+              "expr": "if back_panel then depth - back_thickness else depth"
+            },
+            {
+              "name": "total_width",
+              "expr": "bays * bay_width + (bays + 1) * board_thickness"
+            },
+            {
+              "name": "side_xs",
+              "expr": "for i in 0..bays return -total_width / 2 + i * (bay_width + board_thickness)"
+            },
+            {
+              "name": "bay_xs",
+              "expr": "for i in 1..bays return -total_width / 2 + board_thickness + (i - 1) * (bay_width + board_thickness)"
+            },
+            {
+              "name": "inner_height",
+              "expr": "height - plinth_height - 2 * board_thickness"
+            },
+            {
+              "name": "spacing",
+              "expr": "inner_height / (shelves + 1)"
+            },
+            {
+              "name": "shelf_zs",
+              "expr": "for k in 1..shelves return plinth_height + board_thickness + k * spacing - board_thickness / 2"
+            },
+            {
+              "name": "shelf_list",
+              "expr": "flatten(for x in bay_xs return for z in shelf_zs return [{x: x, z: z}])"
+            }
+          ],
+          "checks": [
+            {
+              "id": "shelf_room",
+              "expr": "spacing > board_thickness + 0.1",
+              "severity": "error",
+              "message": "The shelves are too close together: fewer shelves or a taller unit."
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "sides",
+            "op": "for_each",
+            "args": {
+              "items": "side_xs",
+              "as": "c",
+              "do": "box([c, 0, plinth_height + board_thickness], [c + board_thickness, board_depth, height - board_thickness])"
+            }
+          },
+          {
+            "id": "top_body",
+            "op": "box",
+            "args": {
+              "min": "[-total_width / 2, 0, height - board_thickness]",
+              "max": "[total_width / 2, board_depth, height]"
+            }
+          },
+          {
+            "id": "bottom_body",
+            "op": "box",
+            "args": {
+              "min": "[-total_width / 2, 0, plinth_height]",
+              "max": "[total_width / 2, board_depth, plinth_height + board_thickness]"
+            }
+          },
+          {
+            "id": "shelves_all",
+            "op": "for_each",
+            "args": {
+              "items": "shelf_list",
+              "as": "c",
+              "do": "box([c.x, 0, c.z], [c.x + bay_width, board_depth, c.z + board_thickness])"
+            }
+          },
+          {
+            "id": "back_body",
+            "op": "box",
+            "when": "back_panel",
+            "args": {
+              "min": "[-total_width / 2, depth - back_thickness, plinth_height]",
+              "max": "[total_width / 2, depth, height]"
+            }
+          },
+          {
+            "id": "plan_outline",
+            "op": "rectangle",
+            "plane": "xy",
+            "args": {
+              "min": "[-total_width / 2, 0]",
+              "max": "[total_width / 2, depth]"
+            }
+          },
+          {
+            "id": "plan_sides",
+            "op": "for_each",
+            "args": {
+              "items": "side_xs",
+              "as": "c",
+              "do": "rectangle([c, 0], [c + board_thickness, depth])"
+            }
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "sides",
+                "material": "board_material",
+                "part": "Sides"
+              },
+              {
+                "geometry": "top_body",
+                "material": "board_material",
+                "part": "Top"
+              },
+              {
+                "geometry": "bottom_body",
+                "material": "board_material",
+                "part": "Bottom"
+              },
+              {
+                "geometry": "shelves_all",
+                "material": "board_material",
+                "part": "Shelves"
+              },
+              {
+                "geometry": "back_body",
+                "material": "back_material",
+                "part": "Back"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "sides",
+                "material": "board_material",
+                "part": "Sides"
+              },
+              {
+                "geometry": "top_body",
+                "material": "board_material",
+                "part": "Top"
+              },
+              {
+                "geometry": "bottom_body",
+                "material": "board_material",
+                "part": "Bottom"
+              },
+              {
+                "geometry": "shelves_all",
+                "material": "board_material",
+                "part": "Shelves"
+              },
+              {
+                "geometry": "back_body",
+                "material": "back_material",
+                "part": "Back"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "sides",
+                "material": "board_material",
+                "part": "Sides"
+              },
+              {
+                "geometry": "top_body",
+                "material": "board_material",
+                "part": "Top"
+              },
+              {
+                "geometry": "bottom_body",
+                "material": "board_material",
+                "part": "Bottom"
+              },
+              {
+                "geometry": "shelves_all",
+                "material": "board_material",
+                "part": "Shelves"
+              },
+              {
+                "geometry": "back_body",
+                "material": "back_material",
+                "part": "Back"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_outline",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_sides",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_sides",
+                "class": "projected"
+              }
+            ]
+          }
+        ],
+        "opo::materials": {
+          "timber": {
+            "label": "Timber",
+            "category": "timber",
+            "colour": "#c49a6c",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber"
+          }
+        },
+        "opo::hatches": {
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcFurniture",
+          "predefinedType": "\"SHELF\"",
+          "parameter_pset": "OPO_Parameters"
+        }
+      }
+    },
+    {
+      "path": "31b7473c-6ee5-5f6c-ad4a-fba99aa32291",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.24, 0.0, 0.1], [-1.22, 0.0, 0.1], [-1.22, 0.292, 0.1], [-1.24, 0.292, 0.1], [-1.24, 0.0, 1.78], [-1.22, 0.0, 1.78], [-1.22, 0.292, 1.78], [-1.24, 0.292, 1.78]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "8b3eedc7-a285-53f0-bb8b-2e8db04e8b98",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.42, 0.0, 0.1], [-0.4, 0.0, 0.1], [-0.4, 0.292, 0.1], [-0.42, 0.292, 0.1], [-0.42, 0.0, 1.78], [-0.4, 0.0, 1.78], [-0.4, 0.292, 1.78], [-0.42, 0.292, 1.78]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "b556e006-504e-5294-8c24-e6b126719302",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.4, 0.0, 0.1], [0.42, 0.0, 0.1], [0.42, 0.292, 0.1], [0.4, 0.292, 0.1], [0.4, 0.0, 1.78], [0.42, 0.0, 1.78], [0.42, 0.292, 1.78], [0.4, 0.292, 1.78]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "374e356a-ef4b-59c7-9d66-05bf7be00326",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[1.22, 0.0, 0.1], [1.24, 0.0, 0.1], [1.24, 0.292, 0.1], [1.22, 0.292, 0.1], [1.22, 0.0, 1.78], [1.24, 0.0, 1.78], [1.24, 0.292, 1.78], [1.22, 0.292, 1.78]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "9c43a96e-01cd-51aa-b971-7c9b80d062d5",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.24, 0.0, 1.78], [1.24, 0.0, 1.78], [1.24, 0.292, 1.78], [-1.24, 0.292, 1.78], [-1.24, 0.0, 1.8], [1.24, 0.0, 1.8], [1.24, 0.292, 1.8], [-1.24, 0.292, 1.8]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "eed8e073-68a6-56e9-9142-2f387ccfcd73",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.24, 0.0, 0.08], [1.24, 0.0, 0.08], [1.24, 0.292, 0.08], [-1.24, 0.292, 0.08], [-1.24, 0.0, 0.1], [1.24, 0.0, 0.1], [1.24, 0.292, 0.1], [-1.24, 0.292, 0.1]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "0f46d61f-d084-56e9-b249-4a043193be2b",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.22, 0.0, 0.426], [-0.42, 0.0, 0.426], [-0.42, 0.292, 0.426], [-1.22, 0.292, 0.426], [-1.22, 0.0, 0.446], [-0.42, 0.0, 0.446], [-0.42, 0.292, 0.446], [-1.22, 0.292, 0.446]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "ca738f68-2c01-51fc-9a48-8e71d36b17bd",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.22, 0.0, 0.762], [-0.42, 0.0, 0.762], [-0.42, 0.292, 0.762], [-1.22, 0.292, 0.762], [-1.22, 0.0, 0.782], [-0.42, 0.0, 0.782], [-0.42, 0.292, 0.782], [-1.22, 0.292, 0.782]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "5f9cff1e-8e8d-5c68-8162-72a826f3259d",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.22, 0.0, 1.098], [-0.42, 0.0, 1.098], [-0.42, 0.292, 1.098], [-1.22, 0.292, 1.098], [-1.22, 0.0, 1.118], [-0.42, 0.0, 1.118], [-0.42, 0.292, 1.118], [-1.22, 0.292, 1.118]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "fa9fbf7c-5c83-5e18-af0c-5364855ab3a6",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.22, 0.0, 1.434], [-0.42, 0.0, 1.434], [-0.42, 0.292, 1.434], [-1.22, 0.292, 1.434], [-1.22, 0.0, 1.454], [-0.42, 0.0, 1.454], [-0.42, 0.292, 1.454], [-1.22, 0.292, 1.454]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "54dbd976-2bac-5798-bdfd-7a723b5eafb7",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.4, 0.0, 0.426], [0.4, 0.0, 0.426], [0.4, 0.292, 0.426], [-0.4, 0.292, 0.426], [-0.4, 0.0, 0.446], [0.4, 0.0, 0.446], [0.4, 0.292, 0.446], [-0.4, 0.292, 0.446]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "b7f58378-702b-5baf-983d-08bd82b62f18",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.4, 0.0, 0.762], [0.4, 0.0, 0.762], [0.4, 0.292, 0.762], [-0.4, 0.292, 0.762], [-0.4, 0.0, 0.782], [0.4, 0.0, 0.782], [0.4, 0.292, 0.782], [-0.4, 0.292, 0.782]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "aa911e83-b4a0-5f5a-9b36-a8a8df582cae",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.4, 0.0, 1.098], [0.4, 0.0, 1.098], [0.4, 0.292, 1.098], [-0.4, 0.292, 1.098], [-0.4, 0.0, 1.118], [0.4, 0.0, 1.118], [0.4, 0.292, 1.118], [-0.4, 0.292, 1.118]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "fe0dd581-4c7a-54c4-bc69-48de9df0f510",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.4, 0.0, 1.434], [0.4, 0.0, 1.434], [0.4, 0.292, 1.434], [-0.4, 0.292, 1.434], [-0.4, 0.0, 1.454], [0.4, 0.0, 1.454], [0.4, 0.292, 1.454], [-0.4, 0.292, 1.454]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "442304ec-4c73-514c-a5bd-e473edd3bffa",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.42, 0.0, 0.426], [1.22, 0.0, 0.426], [1.22, 0.292, 0.426], [0.42, 0.292, 0.426], [0.42, 0.0, 0.446], [1.22, 0.0, 0.446], [1.22, 0.292, 0.446], [0.42, 0.292, 0.446]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "e73bdd88-b3af-56cf-ab16-7196de654f1b",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.42, 0.0, 0.762], [1.22, 0.0, 0.762], [1.22, 0.292, 0.762], [0.42, 0.292, 0.762], [0.42, 0.0, 0.782], [1.22, 0.0, 0.782], [1.22, 0.292, 0.782], [0.42, 0.292, 0.782]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "d09b41ba-b336-5200-b035-966daa712530",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.42, 0.0, 1.098], [1.22, 0.0, 1.098], [1.22, 0.292, 1.098], [0.42, 0.292, 1.098], [0.42, 0.0, 1.118], [1.22, 0.0, 1.118], [1.22, 0.292, 1.118], [0.42, 0.292, 1.118]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "176b2602-77b8-5d39-b211-da86e93d5f47",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.42, 0.0, 1.434], [1.22, 0.0, 1.434], [1.22, 0.292, 1.434], [0.42, 0.292, 1.434], [0.42, 0.0, 1.454], [1.22, 0.0, 1.454], [1.22, 0.292, 1.454], [0.42, 0.292, 1.454]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "be9d890e-19f7-547d-9665-c1a47b92a37f",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-1.24, 0.292, 0.08], [1.24, 0.292, 0.08], [1.24, 0.3, 0.08], [-1.24, 0.3, 0.08], [-1.24, 0.292, 1.8], [1.24, 0.292, 1.8], [1.24, 0.3, 1.8], [-1.24, 0.3, 1.8]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "f5b2458b-ba75-569b-8623-547803af5dba",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-1.24, 0.0, 0.0], [1.24, 0.0, 0.0], [1.24, 0.3, 0.0], [-1.24, 0.3, 0.0], [-1.24, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "ecbe31dc-494d-5af8-9db6-f2e959b0a5a4",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-1.24, 0.0, 0.0], [-1.22, 0.0, 0.0], [-1.22, 0.3, 0.0], [-1.24, 0.3, 0.0], [-1.24, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "b71bc4ae-8d1e-5f49-9ca1-892cae38a5c4",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.42, 0.0, 0.0], [-0.4, 0.0, 0.0], [-0.4, 0.3, 0.0], [-0.42, 0.3, 0.0], [-0.42, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "90b82b05-94c6-5502-beab-05964bdec428",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.4, 0.0, 0.0], [0.42, 0.0, 0.0], [0.42, 0.3, 0.0], [0.4, 0.3, 0.0], [0.4, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "2b9d4eee-63c1-5b0b-be6d-aba198232f66",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[1.22, 0.0, 0.0], [1.24, 0.0, 0.0], [1.24, 0.3, 0.0], [1.22, 0.3, 0.0], [1.22, 0.0, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    }
+  ]
+}

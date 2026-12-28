@@ -22,8 +22,12 @@ pub(super) const FROM_SURFACES: &str = "FromSurfaces";
 pub(super) const DELETE_INPUT: &str = "DeleteInput";
 
 /// The spacing of the mullions along the wall, and the row height up it, as the options name them.
-const ACROSS: &str = "Across";
+pub(super) const ACROSS: &str = "Across";
 const UP: &str = "Up";
+
+/// The mode that makes a curtain wall along each picked curve, and the option that takes the curves
+/// away once their walls are made.
+pub(super) const FROM_CURVES: &str = "FromCurves";
 
 /// A fixed count of columns or rows (which replaces `Across` or `Up` in that direction), where the
 /// rows and columns start, where the panels sit in the frame, and the lean in degrees.
@@ -31,7 +35,7 @@ const COLUMNS: &str = "Columns";
 const ROWS: &str = "Rows";
 const ANCHOR: &str = "Anchor";
 const PANEL: &str = "Panel";
-const LEAN: &str = "Lean";
+pub(super) const LEAN: &str = "Lean";
 const ANCHORS: [&str; 3] = ["Start", "Centre", "End"];
 const PANELS: [&str; 4] = ["Front", "Inside", "Centre", "Outside"];
 
@@ -54,6 +58,7 @@ impl Recipe for CurtainWall {
         OptionDef::number(LEAN, 0.0),
         OptionDef::toggle(TO_ABOVE, true),
         OptionDef::mode(FROM_SURFACES),
+        OptionDef::mode(FROM_CURVES),
         OptionDef::toggle(DELETE_INPUT, false),
         OptionDef::undo(),
     ];
@@ -72,6 +77,13 @@ impl Recipe for CurtainWall {
         if cx.mode == Some(FROM_SURFACES) {
             return vec![
                 StepDef::objects("prompt.curtainwall.surfaces").offering(&[DELETE_INPUT, "Undo"]),
+            ];
+        }
+        if cx.mode == Some(FROM_CURVES) {
+            return vec![
+                StepDef::objects("prompt.curtainwall.curves")
+                    .curves()
+                    .offering(&with_above(cx, &[DELETE_INPUT, "Undo"])),
             ];
         }
         let mut steps = point_run(cx, "prompt.curtain.start", "prompt.curtain.next", 2);
@@ -96,6 +108,7 @@ impl Recipe for CurtainWall {
                     PANEL,
                     LEAN,
                     FROM_SURFACES,
+                    FROM_CURVES,
                     "Undo",
                 ],
             ));
@@ -106,6 +119,9 @@ impl Recipe for CurtainWall {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         if cx.mode == Some(FROM_SURFACES) {
             return super::curtain_from_surface::make(cx);
+        }
+        if cx.mode == Some(FROM_CURVES) {
+            return super::curtain_from_curve::make(cx);
         }
         let mut points = run_points(cx);
         if points.len() < 2 {

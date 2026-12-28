@@ -434,8 +434,8 @@ pub(crate) fn dimension_marks(
     }
 }
 
-/// A dimension's number on a small rounded box in the panel colour, so it reads over any model.
-/// Returns the box's rectangle, to be clicked.
+/// A dimension's number on a round label in the panel colour, so it reads over any model.
+/// Returns the label's rectangle, to be clicked.
 pub(crate) fn number_label(
     painter: &egui::Painter,
     at: egui::Pos2,
@@ -443,17 +443,8 @@ pub(crate) fn number_label(
     text: &str,
     font: &egui::FontId,
     colour: egui::Color32,
-    panel: egui::Color32,
 ) -> egui::Rect {
-    // The box goes behind the number: its slot is reserved first, and filled once the text is placed.
-    let slot = painter.add(egui::Shape::Noop);
-    let text_rect = painter.text(at, anchor, text, font.clone(), colour);
-    let boxed = text_rect.expand(3.0);
-    painter.set(
-        slot,
-        egui::Shape::rect_filled(boxed, egui::CornerRadius::same(3), panel),
-    );
-    boxed
+    crate::ui_kit::number_pill(painter, (at, anchor), text, font.clone(), colour)
 }
 
 /// A dimension's number, placed at `at` by `anchor`; returns where it was drawn, to be clicked.
