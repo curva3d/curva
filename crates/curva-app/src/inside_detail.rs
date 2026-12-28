@@ -205,13 +205,30 @@ impl Curva {
             return;
         }
         ui.data_mut(|data| data.insert_temp(key, true));
-        let line = self.text.render(&Message::new("ui.detail.locked_moved"));
+        let line = self
+            .text
+            .render(&Message::new(self.detail_lock_said(frame)));
         self.processor.note(line);
     }
 
-    /// Whether a detail's view cannot move.
+    /// Whether a detail's view cannot move: the detail is locked, or the saved view it shows is.
     fn detail_locked(&self, frame: u64) -> bool {
-        self.doc.detail_of(frame).is_some_and(|(_, d)| d.locked)
+        self.doc.detail_is_locked(frame)
+    }
+
+    /// The line that says why a locked detail did not move: the view's lock when the view is
+    /// locked, else the detail's own.
+    fn detail_lock_said(&self, frame: u64) -> &'static str {
+        let view_locked = self
+            .doc
+            .detail_of(frame)
+            .and_then(|(_, detail)| detail.view)
+            .is_some_and(|id| self.doc.view_id_locked(id));
+        if view_locked {
+            "error.view_locked"
+        } else {
+            "ui.detail.locked_moved"
+        }
     }
 
     /// What is drawn of the model: in a detail, without the layers hidden in it.
@@ -242,7 +259,7 @@ impl Curva {
         };
         let kept = self.detail_camera(&detail, height);
         let camera = self.panes[DETAIL_PANE].camera;
-        if detail.locked {
+        if self.detail_locked(frame) {
             self.panes[DETAIL_PANE].camera = kept;
             return;
         }

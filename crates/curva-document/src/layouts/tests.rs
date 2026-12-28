@@ -631,3 +631,24 @@ fn a_locked_view_refuses_a_camera_change_and_stays_as_it_was() {
     assert_eq!(doc.saved_view("Kitchen").unwrap().yaw, 0.0);
     assert_eq!(*doc.detail_of(frame).unwrap().1, before);
 }
+
+#[test]
+fn a_detail_showing_a_locked_view_is_locked_too_and_its_own_lock_is_kept() {
+    let mut doc = Document::default();
+    let (sheet, frame) = sheet_with_detail(&mut doc, "Sheet");
+    assert!(!doc.detail_is_locked(frame), "unlocked detail, no view");
+    doc.save_view(saved_view("Kitchen"));
+    let id = doc.saved_view("Kitchen").unwrap().id;
+    assert!(doc.link_detail_to_view(sheet, frame, Some(id)));
+    assert!(!doc.detail_is_locked(frame), "an unlocked view");
+    assert!(doc.set_view_locked("Kitchen", true));
+    assert!(
+        doc.detail_is_locked(frame),
+        "a locked view locks the detail"
+    );
+    // The detail's own lock stays, whatever its view is.
+    assert!(doc.set_view_locked("Kitchen", false));
+    doc.change_detail(frame, |d| d.locked = true);
+    assert!(doc.detail_is_locked(frame), "the detail's own lock");
+    assert!(!doc.detail_is_locked(frame + 100), "no such detail");
+}

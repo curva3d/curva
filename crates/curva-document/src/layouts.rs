@@ -592,6 +592,15 @@ impl Document {
         Some([[low[0], low[1]], [high[0], high[1]]])
     }
 
+    /// Whether the detail framed by `frame` cannot move: it is locked, or the saved view it shows is
+    /// locked. False if no detail has that frame.
+    #[must_use]
+    pub fn detail_is_locked(&self, frame: u64) -> bool {
+        self.detail_of(frame).is_some_and(|(_, detail)| {
+            detail.locked || detail.view.is_some_and(|id| self.view_id_locked(id))
+        })
+    }
+
     /// The detail framed by object `frame`, and the layout it is on.
     #[must_use]
     pub fn detail_of(&self, frame: u64) -> Option<(u64, &Detail)> {
