@@ -1,34 +1,21 @@
 //! Copies, paste and the way a copy's openings and details follow it.
 
 use super::*;
-use crate::guarded::id_set;
 
 impl Document {
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.
     pub fn copy_transformed(&mut self, ids: &[u64], change: &Similarity) -> Vec<u64> {
-        self.copy_with(ids, |shape| shape.mapped(change), |p| change.point(p))
+        self.copy_with(ids, |shape| shape.mapped(change))
     }
 
     /// Adds moved copies of objects and returns the new ids.
     pub fn copy(&mut self, ids: &[u64], by: Point) -> Vec<u64> {
-        let new = self.copy_with(
-            ids,
-            |shape| shape.translated(by),
-            |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]],
-        );
-        self.relevel_copies(ids, &new, by[2]);
-        new
+        self.copy_with(ids, |shape| shape.translated(by))
     }
 
     /// Adds copies of objects, changed by `change`, and gives loft copies their memory (#loft
     /// memory). Returns the new ids.
-    fn copy_with(
-        &mut self,
-        ids: &[u64],
-        change: impl Fn(&Shape) -> Shape,
-        move_point: impl Fn(Point) -> Point,
-    ) -> Vec<u64> {
-        let places = self.places_of(ids);
+    fn copy_with(&mut self, ids: &[u64], change: impl Fn(&Shape) -> Shape) -> Vec<u64> {
         let ids = id_set(ids);
         let copies: Vec<(u64, Shape, u64)> = self
             .state
@@ -44,47 +31,60 @@ impl Document {
             .collect();
         self.copy_memory(&originals, &new, &change);
         self.copy_details(&originals, &new);
-        // A copy takes the place its original's place gives it, on the wall it is hosted by now.
-        let copied: Vec<(u64, opening_transform::Place)> = places
-            .iter()
-            .filter_map(|(old, place)| {
-                originals
-                    .iter()
-                    .position(|id| id == old)
-                    .map(|i| (new[i], *place))
-            })
-            .collect();
-        self.openings_stayed = self.rehost_places(&copied, move_point);
+        self.detach_followers(&originals, &new);
         self.keep_covers(&originals, &new);
-        let made: Vec<(u64, u64)> = originals.iter().copied().zip(new.iter().copied()).collect();
-        self.copy_section_lines(&made);
-        self.keep_joints(&made);
         new
     }
 
-    /// A joint copied with its beams points at the copy of its partner, when that is copied too.
-    /// A joint whose partner is left behind is taken off, and the cut kept with it comes back.
-    fn keep_joints(&mut self, made: &[(u64, u64)]) {
-        use crate::joints::{JointRecord, clear_joint, joints_of, set_joint};
-        for &(_, copy) in made {
-            self.edit_opo(copy, |object| {
-                for end in 0..2 {
-                    let Some(record) = joints_of(&object.values)[end] else {
-                        continue;
-                    };
-                    match made.iter().find(|(original, _)| *original == record.with) {
-                        Some(&(_, partner)) => set_joint(
-                            &mut object.values,
-                            end,
-                            JointRecord {
-                                with: partner,
-                                ..record
-                            },
-                        ),
-                        None => clear_joint(&mut object.values, end),
+    /// A copy of a roof or slab that follows walls follows the copies of those walls when they are
+    /// copied with it. Otherwise it stands free: its record would name the originals, so moving
+    /// them would move the copy too.
+    fn detach_followers(&mut self, originals: &[u64], copies: &[u64]) {
+        let pairs: Vec<(u64, u64)> = originals
+            .iter()
+            .copied()
+            .zip(copies.iter().copied())
+            .collect();
+        for &(_, copy) in &pairs {
+            let Some(record) = self.state.object(copy).and_then(|object| match &object.shape {
+                Shape::Opo(opo) => opo
+                    .values
+                    .get(follows_walls::FOLLOWS_KEY)
+                    .and_then(|value| {
+                        serde_json::from_value::<follows_walls::FollowsWalls>(value.clone()).ok()
+                    }),
+                _ => None,
+            }) else {
+                continue;
+            };
+            let walls: Option<Vec<u64>> = record
+                .walls
+                .iter()
+                .map(|wall| {
+                    pairs
+                        .iter()
+                        .find(|(old, _)| old == wall)
+                        .map(|(_, new)| *new)
+                })
+                .collect();
+            let kept = walls.and_then(|walls| {
+                serde_json::to_value(follows_walls::FollowsWalls { walls, ..record }).ok()
+            });
+            let Some(object) = self.state.object_mut(copy) else {
+                continue;
+            };
+            let object = std::sync::Arc::make_mut(object);
+            if let Shape::Opo(opo) = &mut object.shape {
+                match kept {
+                    Some(value) => {
+                        opo.values
+                            .insert(follows_walls::FOLLOWS_KEY.to_owned(), value);
+                    }
+                    None => {
+                        opo.values.remove(follows_walls::FOLLOWS_KEY);
                     }
                 }
-            });
+            }
         }
     }
 
@@ -159,7 +159,6 @@ impl Document {
         for ((object, _), (_, new)) in copied.iter().zip(&made) {
             self.apply_details(*new, object);
         }
-        self.keep_joints(&made);
         for (_, new) in &made {
             let copied_wall = |wall: u64| {
                 made.iter()
@@ -198,144 +197,52 @@ impl Document {
     }
 }
 
-impl Document {
-    /// Gives each object copied from another document the layer of its name in this one, made
-    /// when this document has none. `from` holds the layers the objects were copied from, so an
-    /// object's layer id is read there, never trusted as this document's.
-    pub fn adopt_layers_for_paste(
-        &mut self,
-        from: &[crate::layers::Layer],
-        copied: &mut [(Object, Option<Recipe>)],
-    ) {
-        for (object, _) in copied.iter_mut() {
-            let Some(source) = from.iter().find(|l| l.id == object.layer) else {
-                continue;
-            };
-            object.layer = match self.state.layer_named(&source.name) {
-                Some(id) => id,
-                None => self.add_layer_like(source),
-            };
-        }
-    }
-}
-
 #[cfg(test)]
-mod layer_paste_tests {
+mod follower_copy_tests {
     use super::*;
+    use crate::floor_area::Measure;
+    use crate::follows_walls::{FOLLOWS_KEY, FollowsWalls};
     use crate::opo::OpoObject;
 
-    #[test]
-    fn a_pasted_object_takes_the_layer_of_its_name_in_the_other_document_and_it_is_made_when_missing()
-     {
-        let mut source = Document::default();
-        let walls = source.add_layer("Walls".into());
-        let id = source.add_opo(OpoObject::new("IfcColumn"));
-        let mut object = (**source.state().object(id).expect("the column")).clone();
-        object.layer = walls;
-        let from: Vec<crate::layers::Layer> =
-            source.state().layer(walls).cloned().into_iter().collect();
-
-        let mut target = Document::default();
-        let mut copied = vec![(object, None)];
-        target.adopt_layers_for_paste(&from, &mut copied);
-        let layer = copied[0].0.layer;
-        assert_eq!(
-            target.state().layer(layer).map(|l| l.name.as_str()),
-            Some("Walls")
-        );
-
-        // A second paste finds the layer it made by name, instead of making another.
-        let mut again = copied.clone();
-        target.adopt_layers_for_paste(&from, &mut again);
-        assert_eq!(again[0].0.layer, layer);
-    }
-}
-
-#[cfg(test)]
-mod copy_style_tests {
-    use super::*;
-    use crate::opo::{OpoObject, PATH};
-    use crate::profile_curve::ProfileCurve;
-
-    #[test]
-    fn a_copied_member_keeps_its_layer_and_its_own_profile() {
-        let mut doc = Document::default();
-        doc.set_unit(crate::Unit::Millimetres, false);
-        let structure = doc.add_layer("Structure".into());
-        let square = ProfileCurve::from_points(
-            &[[0.0, 0.0], [200.0, 0.0], [200.0, 200.0], [0.0, 200.0]],
-            true,
-        )
-        .expect("a square");
-        let profile = doc
-            .add_own_profile("Beam", square, Vec::new(), [100.0, 100.0])
-            .expect("a name");
-        let mut beam =
-            OpoObject::new("IfcBeam").with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
-        beam.own_profile = Some(profile);
-        let id = doc.add_shape_on(Shape::Opo(beam), Some(structure));
-
-        let copy = doc.copy(&[id], [0.0, 1000.0, 0.0])[0];
-        let object = doc.state().object(copy).expect("the copy");
-        assert_eq!(object.layer, structure, "the copy stays on its layer");
-        let Shape::Opo(opo) = &object.shape else {
-            panic!("the copy is a member");
+    fn follower(walls: Vec<u64>) -> OpoObject {
+        let mut roof = OpoObject::new("test-roof");
+        let record = FollowsWalls {
+            walls,
+            measure: Measure::Outer,
+            offset: 0.0,
         };
-        assert_eq!(
-            opo.own_profile,
-            Some(profile),
-            "the copy keeps its own profile"
+        roof.values.insert(
+            FOLLOWS_KEY.to_owned(),
+            serde_json::to_value(record).expect("a record"),
         );
+        roof
     }
-}
 
-#[cfg(test)]
-mod joint_copy_tests {
-    use super::*;
-    use crate::joints::{Joint, JointRecord, joints_of, set_joint};
-    use crate::opo::{OpoObject, PATH};
+    fn record_of(doc: &Document, id: u64) -> Option<FollowsWalls> {
+        doc.opo_object(id)?
+            .values
+            .get(FOLLOWS_KEY)
+            .and_then(|value| serde_json::from_value(value.clone()).ok())
+    }
 
     #[test]
-    fn copying_two_joined_beams_joins_the_copies_and_copying_one_leaves_it_unjoined() {
+    fn a_copy_of_a_follower_alone_stands_free_of_its_walls() {
         let mut doc = Document::default();
-        let a = doc.add_opo(
-            OpoObject::new("IfcBeam").with_input(PATH, vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]]),
-        );
-        let b = doc.add_opo(
-            OpoObject::new("IfcBeam")
-                .with_input(PATH, vec![[1000.0, 0.0, 0.0], [1000.0, -1000.0, 0.0]]),
-        );
-        doc.edit_opo(a, |o| {
-            set_joint(
-                &mut o.values,
-                1,
-                JointRecord {
-                    with: b,
-                    kind: Joint::Mitre,
-                    butted: false,
-                },
-            );
-        });
-        doc.edit_opo(b, |o| {
-            set_joint(
-                &mut o.values,
-                0,
-                JointRecord {
-                    with: a,
-                    kind: Joint::Mitre,
-                    butted: false,
-                },
-            );
-        });
-        let copies = doc.copy(&[a, b], [0.0, 5000.0, 0.0]);
-        let (copy_a, copy_b) = (copies[0], copies[1]);
-        let joint = joints_of(&doc.opo_object(copy_a).expect("a copy").values)[1].expect("a joint");
-        assert_eq!(
-            joint.with, copy_b,
-            "the copy points at the copy of its partner"
-        );
+        let wall = doc.add_opo(OpoObject::new("test-wall"));
+        let roof = doc.add_opo(follower(vec![wall]));
+        let copy = doc.copy(&[roof], [1000.0, 0.0, 0.0])[0];
+        assert!(record_of(&doc, copy).is_none(), "the copy keeps no record of the original walls");
+        assert!(record_of(&doc, roof).is_some(), "the original keeps its record");
+    }
 
-        let alone = doc.copy(&[a], [0.0, 9000.0, 0.0])[0];
-        assert!(joints_of(&doc.opo_object(alone).expect("a copy").values)[1].is_none());
+    #[test]
+    fn a_copy_of_a_follower_with_its_walls_follows_the_copied_walls() {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(OpoObject::new("test-wall"));
+        let roof = doc.add_opo(follower(vec![wall]));
+        let copies = doc.copy(&[wall, roof], [1000.0, 0.0, 0.0]);
+        let (wall_copy, roof_copy) = (copies[0], copies[1]);
+        let record = record_of(&doc, roof_copy).expect("the copy keeps a record");
+        assert_eq!(record.walls, vec![wall_copy]);
     }
 }

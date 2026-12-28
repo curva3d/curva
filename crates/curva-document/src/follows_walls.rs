@@ -8,6 +8,9 @@ use crate::floor_area::{Measure, footprints_from_outlines, measure_outline, offs
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 
+/// The key a follower's record is kept under in its values, so the file keeps it with them.
+pub const FOLLOWS_KEY: &str = "follows_walls";
+
 /// The walls a follower was made from, and how its outline is measured from them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FollowsWalls {
@@ -82,9 +85,23 @@ pub fn outline_again(
     if record.offset == 0.0 {
         return Ok(measured);
     }
-    // `offset_loop` moves a positive distance inward whatever the loop's direction, so the
-    // overhang, which goes outward and is in millimetres, is its negative in the model's units.
-    Ok(offset_loop(&measured, -record.offset / mm_per_unit))
+    // A positive offset is inward for a counter-clockwise loop, so the overhang is negative then.
+    let sign = if signed_area(&measured) >= 0.0 {
+        -1.0
+    } else {
+        1.0
+    };
+    Ok(offset_loop(&measured, sign * record.offset))
+}
+
+/// The loop's signed area (positive when it runs counter-clockwise).
+fn signed_area(loop_: &[Point]) -> f64 {
+    loop_
+        .iter()
+        .zip(loop_.iter().cycle().skip(1))
+        .map(|(p, q)| p[0] * q[1] - q[0] * p[1])
+        .sum::<f64>()
+        / 2.0
 }
 
 #[cfg(test)]
@@ -156,24 +173,14 @@ mod tests {
     #[test]
     fn walls_of_300_and_200_mm_give_their_own_faces() {
         // The south wall is 300 thick and the others 200: the west face is 100 out, the north and
-        // east faces 100 out, and the south 150. With a 500 overhang: 9200 by 7250. The walls are
-        // the real plan outlines, so their corners are mitred as they are in a model.
-        use crate::floor_area::wall_outlines;
-        use crate::rooms::WallLine;
+        // east faces 100 out, and the south 150. With a 500 overhang: 9200 by 7250.
         let p = |x: f64, y: f64| [x, y, 0.0];
-        let line = |a: Point, b: Point, thickness: f64| WallLine {
-            start: a,
-            end: b,
-            left: thickness / 2.0,
-            right: thickness / 2.0,
-        };
-        let lines = vec![
-            line(p(0.0, 0.0), p(8000.0, 0.0), 300.0),
-            line(p(8000.0, 0.0), p(8000.0, 6000.0), 200.0),
-            line(p(8000.0, 6000.0), p(0.0, 6000.0), 200.0),
-            line(p(0.0, 6000.0), p(0.0, 0.0), 200.0),
+        let walls = vec![
+            wall(p(0.0, 0.0), p(8000.0, 0.0), 300.0),
+            wall(p(8000.0, 0.0), p(8000.0, 6000.0), 200.0),
+            wall(p(8000.0, 6000.0), p(0.0, 6000.0), 200.0),
+            wall(p(0.0, 6000.0), p(0.0, 0.0), 200.0),
         ];
-        let walls = wall_outlines(&lines).expect("the wall outlines");
         let (width, height) =
             extent(&outline_again(&walls, p(4000.0, 0.0), 1.0, &record(500.0)).unwrap());
         assert!((width - 9200.0).abs() < 1e-6, "{width}");
