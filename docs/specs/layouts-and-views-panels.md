@@ -106,8 +106,9 @@ layouts. It gains:
   made for it behind the scenes and listed in the Views panel).
 - **Entering a detail** (double-click) and orbiting or panning it changes its view, as today, unless
   the view or the detail is locked. Every other place showing that view follows.
-- **One view, one layout**, as Revit: placing a view already placed elsewhere offers Duplicate
-  instead. So a sheet's drawing references (Section 3 on A-201) always point at one place.
+- **A view can sit on several layouts**, as the owner decided on 26 November 2026 (§6, item 2). Each
+  section, elevation or detail marker points to one chosen placement of its view, the first by default;
+  the Views panel shows every layout a view is on.
 - **Files from Rhino:** each detail of a `.3dm` layout becomes a view (in a folder named after its
   layout) and a detail showing it, keeping its camera, projection, scale, display and lock (#478).
   Named Views become views in a "Named views" folder.
