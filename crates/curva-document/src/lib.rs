@@ -77,6 +77,7 @@ pub mod plan;
 pub mod primitive_sizes;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
+pub mod interior_views;
 pub mod progress;
 pub mod quantities;
 mod repairs;
