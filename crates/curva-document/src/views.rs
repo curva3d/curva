@@ -1076,3 +1076,67 @@ mod opened_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod annotation_tag_tests {
+    use crate::annotation::{Annotation, Text, TextAlign};
+    use crate::{Document, Shape};
+    use curva_kernel::Curve;
+
+    fn note() -> Annotation {
+        Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            content: "note".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 250.0,
+            font: None,
+            align: TextAlign::default(),
+            style: 0,
+        })
+    }
+
+    fn model() -> Shape {
+        Shape::Curve(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap())
+    }
+
+    fn view_of(doc: &Document, id: u64) -> Option<u64> {
+        doc.state()
+            .objects
+            .iter()
+            .find(|object| object.id == id)
+            .and_then(|object| object.view)
+    }
+
+    #[test]
+    fn an_annotation_drawn_in_a_saved_view_is_tagged_to_it_and_a_model_object_is_not() {
+        let mut doc = Document::default();
+        doc.set_current_view(Some(7));
+        let note_id = doc.add_annotation(note());
+        let model_id = doc.add_shape(model());
+        assert_eq!(view_of(&doc, note_id), Some(7));
+        assert_eq!(view_of(&doc, model_id), None);
+    }
+
+    #[test]
+    fn an_annotation_with_no_view_is_not_tagged() {
+        let mut doc = Document::default();
+        let id = doc.add_annotation(note());
+        assert_eq!(view_of(&doc, id), None);
+    }
+
+    #[test]
+    fn changing_the_view_later_does_not_retag_an_annotation() {
+        let mut doc = Document::default();
+        doc.set_current_view(Some(7));
+        let first = doc.add_annotation(note());
+        doc.set_current_view(Some(9));
+        let second = doc.add_annotation(note());
+        doc.set_current_view(None);
+        assert_eq!(view_of(&doc, first), Some(7));
+        assert_eq!(view_of(&doc, second), Some(9));
+    }
+}

@@ -247,6 +247,9 @@ impl Curva {
         self.doc.set_work_origin(plane.origin);
         let look = self.panes[self.active].camera.look();
         self.doc.set_view(look);
+        // The saved view an annotation drawn now belongs to, if the viewport shows one.
+        self.doc
+            .set_current_view(self.panes[self.active].saved_view);
         // The view a new clipping plane cuts (#813).
         let view = self.clip_view();
         self.doc.set_drawing_in(view);

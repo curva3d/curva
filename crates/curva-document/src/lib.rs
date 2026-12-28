@@ -195,6 +195,9 @@ pub struct Document {
     work_origin: Point,
     /// The view being drawn in, which a new clipping plane cuts (#813). Not saved.
     drawing_in: Option<clipping::ClipView>,
+    /// The saved view the active viewport shows, by id: an annotation added now is tagged with
+    /// it. Not saved, and not part of undo.
+    current_view: Option<u64>,
     /// Whether new results remember how they were made. Not saved, and not part of undo.
     recording_history: bool,
     /// For each object made with History: its inputs as they were and the object it made, so a
@@ -325,10 +328,21 @@ impl Document {
         self.add_shape(Shape::Body(body))
     }
 
-    /// Adds an object on the current layer and returns its id.
+    /// Says which saved view the active viewport shows (by id, or `None` for the plain model). The
+    /// app sets it before a command runs; it tags only the annotation added after, never a change.
+    pub fn set_current_view(&mut self, view: Option<u64>) {
+        self.current_view = view;
+    }
+
+    /// Adds an object on the current layer and returns its id. An annotation is tagged with the
+    /// current saved view, if any; a model object is never tagged.
     pub fn add_shape(&mut self, shape: Shape) -> u64 {
         let id = self.state.next_id;
         self.state.next_id += 1;
+        let view = match shape {
+            Shape::Annotation(_) => self.current_view,
+            _ => None,
+        };
         self.state.objects.push(std::sync::Arc::new(Object {
             id,
             shape,
@@ -348,7 +362,7 @@ impl Document {
             section: None,
             ties: Vec::new(),
             out_of_date: None,
-            view: None,
+            view,
         }));
         id
     }
