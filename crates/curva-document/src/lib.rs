@@ -99,6 +99,7 @@ pub mod clone_views;
 pub use clone_views::{CloneViewError, CloneViewFolder, ClonedView};
 mod view_folders;
 pub use view_folders::{DEFAULT_VIEW_FOLDERS, default_view_folder};
+mod view_placement;
 mod views;
 pub use views::{SavedCPlane, SavedView, ViewCrop, annotation_shows_in, views_for_viewports};
 pub mod viewpoints;

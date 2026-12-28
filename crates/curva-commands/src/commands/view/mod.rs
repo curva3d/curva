@@ -13,6 +13,7 @@ pub(crate) mod new_clone_view_folder;
 pub(crate) mod new_view;
 pub(crate) mod pan;
 pub(crate) mod perspective;
+pub(crate) mod place_view;
 pub(crate) mod rename_view;
 pub(crate) mod right;
 pub(crate) mod set_display_mode;
@@ -91,6 +92,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         duplicate_view::DuplicateView
     ),
     listed!("DeleteView", [], false, false, delete_view::DeleteView),
+    listed!("PlaceView", [], false, true, place_view::PlaceView),
     listed!(
         "DuplicateViewWithAnnotation",
         [],
