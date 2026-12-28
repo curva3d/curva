@@ -56,13 +56,16 @@ impl Curva {
         if undo || redo {
             self.processor.undo_or_redo(&mut self.doc, redo);
         }
-        // The Undo Several list takes back that many steps at once.
+        // The Undo Several list takes back that many steps at once. A running command that ends
+        // keeps one more step on top (the list was shown before it ended), which the count must take
+        // back too, or the picked step is not reached.
         if let Some(menus::EditAction::UndoTo(steps)) = wanted {
+            let mark = self.doc.undo_mark();
             if self.processor.is_running() {
                 self.processor.cancel(&mut self.doc);
-            } else {
-                self.doc.undo_steps(steps);
             }
+            let kept = self.doc.undo_mark() - mark;
+            self.doc.undo_steps(steps + kept);
         }
     }
 

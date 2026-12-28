@@ -16,8 +16,8 @@ pub(crate) struct Frames {
     pub(crate) command: crate::command_line::CommandLook,
     /// The command whose settings Properties shows.
     pub(crate) brought: super::properties::Brought,
-    /// The widest one of the pointer's coordinates has been.
-    pub(crate) coordinate_width: f32,
+    /// The widest one of the pointer's coordinates has been, with its decimals and without.
+    pub(crate) coordinate_widths: [f32; 2],
     /// How wide the coordinates, the drawing aids and the corner were when last drawn.
     pub(crate) bar_widths: Option<[f32; 3]>,
     /// The Layers panel's own state: the layer picked in it, the search and the filters.
