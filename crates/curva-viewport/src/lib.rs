@@ -26,6 +26,7 @@ mod palette;
 mod patterns;
 mod pick;
 mod pilot;
+pub mod plan_pick;
 pub mod plan_screen;
 pub mod print;
 #[cfg(test)]
