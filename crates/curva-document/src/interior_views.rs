@@ -32,10 +32,10 @@ pub fn interior_cuts(outline: &[Point], height: Option<f64>) -> Vec<SectionCut> 
 /// The outline with its first point repeated at the end, once.
 fn closed_ring(outline: &[Point]) -> Vec<Point> {
     let mut points: Vec<Point> = outline.iter().map(|p| [p[0], p[1], 0.0]).collect();
-    if let (Some(first), Some(last)) = (points.first().copied(), points.last().copied()) {
-        if (first[0] - last[0]).hypot(first[1] - last[1]) > 0.0 {
-            points.push(first);
-        }
+    if let (Some(first), Some(last)) = (points.first().copied(), points.last().copied())
+        && (first[0] - last[0]).hypot(first[1] - last[1]) > 0.0
+    {
+        points.push(first);
     }
     points
 }
@@ -50,7 +50,7 @@ fn signed_area(points: &[Point]) -> f64 {
 }
 
 /// The room's diagonal, so a view across it sees the far wall.
-fn room_depth(points: &[Point]) -> f64 {
+pub fn room_depth(points: &[Point]) -> f64 {
     let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
     for p in points {
         for axis in 0..2 {

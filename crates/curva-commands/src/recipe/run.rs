@@ -622,6 +622,11 @@ impl<R: Recipe> RecipeCommand<R> {
 /// Applies one edit a command made, to the objects it added and changed.
 fn apply_edit(doc: &mut Document, edit: Edit, added: &[u64], changed: &[u64]) {
     match edit {
+        Edit::AddViews(views) => {
+            for view in views {
+                doc.put_view(view);
+            }
+        }
         Edit::FlipSections(ids) => {
             for id in ids {
                 doc.flip_section_line(id);

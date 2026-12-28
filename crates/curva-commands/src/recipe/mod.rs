@@ -139,6 +139,8 @@ impl Made {
 /// A change to objects' state rather than their shapes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
+    /// Saved views to add, as one step with the objects they belong to.
+    AddViews(Vec<curva_document::SavedView>),
     /// Locks these objects.
     Lock(Vec<u64>),
     /// Turns the side each section line looks to.
