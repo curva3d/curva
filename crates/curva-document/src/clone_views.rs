@@ -523,4 +523,27 @@ mod tests {
         assert!(doc.state().levels.get(ground).is_some());
         assert!(doc.saved_view("Floors, Ground").is_some());
     }
+
+    #[test]
+    fn deleting_a_placed_clone_view_removes_its_record_and_undo_restores_both() {
+        let (mut doc, set_up, [ground, first, roof]) = model();
+        doc.add_clone_view_folder("Floors", set_up, &[ground, first, roof], false)
+            .unwrap();
+        let roof_view = view_of_level(&doc, roof);
+        let name = doc.view_by_id(roof_view).unwrap().name.clone();
+        place(&mut doc, roof_view);
+        assert!(doc.delete_view(&name));
+        let folder = doc.clone_view_folder("Floors").unwrap();
+        assert_eq!(
+            folder.views.len(),
+            2,
+            "the record of the deleted view is gone"
+        );
+        assert!(folder.views.iter().all(|cv| cv.view != roof_view));
+        assert!(doc.undo(), "deleting the view is one undo step");
+        let folder = doc.clone_view_folder("Floors").unwrap();
+        assert_eq!(folder.views.len(), 3, "undo restores the record");
+        assert!(folder.views.iter().any(|cv| cv.view == roof_view));
+        assert!(doc.saved_view(&name).is_some(), "undo restores the view");
+    }
 }

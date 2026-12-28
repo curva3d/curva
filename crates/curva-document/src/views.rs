@@ -479,6 +479,12 @@ impl Document {
                     detail.view = None;
                 }
             }
+            // A clone view folder's record of the view goes with it, so no record points to a
+            // missing view. Undo restores both, as one step.
+            for folder in doc.state.clone_view_folders.iter_mut() {
+                folder.views.retain(|cv| !gone.contains(&cv.view));
+                folder.lost_level_views.retain(|id| !gone.contains(id));
+            }
             let before = doc.views.len();
             doc.views
                 .retain(|view| !view.name.eq_ignore_ascii_case(name));
