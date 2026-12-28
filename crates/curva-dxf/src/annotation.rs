@@ -483,6 +483,38 @@ pub(crate) fn plain_parts(
         .unwrap_or_default()
 }
 
+/// A revision cloud as one closed LWPOLYLINE with a bulge on each arc, and its tag's triangle and
+/// mark beside it. The cloud is already in millimetres on the sheet, so its tag is sized in
+/// millimetres too.
+pub(crate) fn cloud_out(cloud: &curva_document::sheet::RevisionCloud) -> Vec<EntityType> {
+    let mut polyline = acadrust::entities::LwPolyline::new();
+    polyline.is_closed = true;
+    for (point, bulge) in curva_document::sheet::cloud_vertices(&cloud.outline, cloud.arc) {
+        let mut vertex = acadrust::entities::LwVertex::new(Vector2::new(point[0], point[1]));
+        vertex.bulge = bulge;
+        polyline.add_vertex(vertex);
+    }
+    let mut made = vec![EntityType::LwPolyline(polyline)];
+    made.extend(parts_out(&curva_document::sheet::revision_cloud_tag_parts(
+        cloud, 1.0,
+    )));
+    made
+}
+
+/// Sheet parts as DXF: their lines and fill outlines as lines, and their words as TEXT.
+pub(crate) fn parts_out(parts: &curva_document::sheet::SheetParts) -> Vec<EntityType> {
+    let lines = parts
+        .lines
+        .iter()
+        .chain(parts.fills.iter().flatten())
+        .flat_map(crate::export::entities_for);
+    let words = parts
+        .texts
+        .iter()
+        .flat_map(|text| text_out(text, &text.content));
+    lines.chain(words).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::plain_mtext;
@@ -673,5 +705,72 @@ mod tests {
             plain_mtext(r"{\fArial|b1;Ground}\Pfloor\~plan \\ {\H2.5;x}"),
             "Ground\nfloor plan \\ x"
         );
+    }
+}
+
+#[cfg(test)]
+mod cloud_tests {
+    use super::cloud_out;
+    use acadrust::entities::EntityType;
+    use curva_document::annotation::{Text, TextAlign};
+    use curva_document::sheet::RevisionCloud;
+
+    fn cloud() -> RevisionCloud {
+        let outline = vec![
+            [0.0, 0.0, 0.0],
+            [100.0, 0.0, 0.0],
+            [100.0, 100.0, 0.0],
+            [0.0, 100.0, 0.0],
+        ];
+        let tag = Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            content: String::new(),
+            origin: [120.0, 120.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.5,
+            font: None,
+            align: TextAlign::Centre,
+            style: 0,
+        };
+        RevisionCloud {
+            outline,
+            arc: 5.0,
+            mark: "B".to_owned(),
+            tag,
+        }
+    }
+
+    #[test]
+    fn a_cloud_is_one_closed_polyline_with_bulges_and_its_mark_as_text() {
+        let made = cloud_out(&cloud());
+        let polylines: Vec<_> = made
+            .iter()
+            .filter_map(|e| match e {
+                EntityType::LwPolyline(p) => Some(p),
+                _ => None,
+            })
+            .collect();
+        // The cloud, then the tag's triangle as a closed polyline with no bulges.
+        assert_eq!(polylines.len(), 2);
+        assert!(polylines[0].is_closed);
+        assert_eq!(polylines[0].vertices.len(), 80);
+        assert!(
+            polylines[0]
+                .vertices
+                .iter()
+                .all(|v| (v.bulge - 1.0).abs() < 1e-12)
+        );
+        assert!(polylines[1].vertices.iter().all(|v| v.bulge == 0.0));
+        let words: Vec<&str> = made
+            .iter()
+            .filter_map(|e| match e {
+                EntityType::Text(t) => Some(t.value.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(words, ["B"]);
     }
 }

@@ -359,6 +359,9 @@ impl Writer<'_> {
                 annotation::plain_parts(a, self.doc.state(), object),
                 "level marks",
             ),
+            Shape::Annotation(Annotation::RevisionCloud(cloud)) => {
+                (annotation::cloud_out(cloud), "revision clouds")
+            }
             Shape::Annotation(_) => (Vec::new(), "dots and other annotations"),
             Shape::Body(_) => self.as_mesh(object, "surfaces and solids written as meshes"),
             Shape::Mesh(mesh) => (meshes::mesh_out(mesh), "meshes"),

@@ -14,7 +14,10 @@ use serde::{Deserialize, Serialize};
 
 mod revision_cloud;
 
-pub use revision_cloud::{RevisionCloud, revision_cloud_drawing, revision_cloud_parts, tag_origin};
+pub use revision_cloud::{
+    RevisionCloud, cloud_vertices, revision_cloud_drawing, revision_cloud_parts,
+    revision_cloud_tag_parts, tag_origin,
+};
 
 /// A scale bar for a detail view: alternate filled and empty blocks with the model lengths they
 /// stand for, and the detail's scale beneath.
