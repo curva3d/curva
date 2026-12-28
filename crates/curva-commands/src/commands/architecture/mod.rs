@@ -17,9 +17,11 @@ pub(crate) mod member;
 mod member_command_tests;
 pub(crate) mod profile_from_curve;
 pub(crate) mod renumber_marks;
+pub(crate) mod roof_reach;
 pub(crate) mod slab;
 pub(crate) mod wall;
 pub(crate) mod wall_corner;
+pub(crate) mod wall_follow;
 pub(crate) mod wall_join;
 pub(crate) mod wall_path;
 pub(crate) mod wall_shapes;
@@ -38,8 +40,10 @@ pub(crate) use levels::Levels;
 pub(crate) use member::{Beam, Column};
 pub(crate) use profile_from_curve::ProfileFromCurve;
 pub(crate) use renumber_marks::RenumberMarks;
+pub(crate) use roof_reach::RoofReach;
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
+pub(crate) use wall_follow::{WallExtend, WallUnextend};
 pub(crate) use wall_join::WallJoin;
 pub(crate) use wall_path::WallSetPath;
 pub(crate) use wall_shapes::{WallFromCurves, WallRectangle};
@@ -64,6 +68,9 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("JoinBeams", [], true, JoinBeams),
     recipe!("BeamFromCurves", [], true, BeamFromCurves),
     listed!("RenumberMarks", [], false, false, RenumberMarks),
+    recipe!("WallExtend", [], true, WallExtend),
+    recipe!("WallUnextend", [], true, WallUnextend),
+    recipe!("RoofReach", [], true, RoofReach),
     recipe!("WallFromCurves", [], true, WallFromCurves),
     recipe!("ProfileFromCurve", [], true, ProfileFromCurve),
     recipe!("Door", [], true, Door),
@@ -89,6 +96,8 @@ pub(crate) const WALLS: &[&str] = &[
     "WallJoin",
     "WallTrim",
     "WallExtendTo",
+    "WallExtend",
+    "WallUnextend",
     "CurtainWall",
 ];
 /// Floors and roofs.
@@ -102,6 +111,7 @@ pub(crate) const FLOORS: &[&str] = &[
     "JoinBeams",
     "BeamFromCurves",
     "ProfileFromCurve",
+    "RoofReach",
 ];
 /// Levels and stairs.
 pub(crate) const LEVELS: &[&str] = &["Levels"];

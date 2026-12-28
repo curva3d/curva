@@ -23,6 +23,8 @@ pub(crate) enum Part {
     Start,
     /// The distance from the opening to the end after it (or the wall's end).
     End,
+    /// The opening's height, from its foot to its head.
+    Height,
 }
 
 /// A typed value for an opening's number, in the pane it was clicked in.
@@ -135,9 +137,12 @@ pub(crate) fn set_size(doc: &mut Document, id: u64, part: Part, mm: f64) -> bool
         Part::Width if opening.opo_type == WINDOW_TYPE => "width",
         Part::Width => "nominal_width",
         Part::Sill if opening.opo_type == WINDOW_TYPE && mm >= 0.0 => "sill_height",
+        Part::Height if opening.opo_type == WINDOW_TYPE => "height",
+        Part::Height => "nominal_height",
         _ => return false,
     };
-    if !mm.is_finite() || (part == Part::Width && mm <= 0.0) {
+    let positive = matches!(part, Part::Width | Part::Height);
+    if !mm.is_finite() || (positive && mm <= 0.0) {
         return false;
     }
     let metres = mm / 1000.0;
@@ -293,7 +298,36 @@ pub(crate) fn opening_numbers(
     let mut numbers = Vec::new();
     push_width_and_gaps(&place, screen, &mut numbers);
     push_sill(&place, screen, &mut numbers);
+    push_height(&place, screen, &mut numbers);
     numbers
+}
+
+/// The opening's height, from its foot to its head, beside its far (right-hand) edge.
+fn push_height(
+    place: &Place,
+    screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+    numbers: &mut Vec<Number>,
+) {
+    if place.height <= 0.0 {
+        return;
+    }
+    let edge = place.distance + place.width;
+    if let (Some(foot), Some(head)) = (
+        screen(place.point(edge, place.base())),
+        screen(place.point(edge, place.top())),
+    ) && let Some(marks) = place_dimension_at(
+        foot,
+        head,
+        egui::vec2(1.0, 0.0),
+        crate::ui_kit::DIMENSION_OFFSET,
+    ) {
+        numbers.push(Number {
+            part: Part::Height,
+            value: place.height,
+            text: format!("{:.0}", place.height),
+            marks,
+        });
+    }
 }
 
 /// The width along the foot, and the gaps to the openings or wall ends on either side.
@@ -421,6 +455,7 @@ impl Curva {
                 Part::Sill => format!("Sill height {:.0} mm", number.value),
                 Part::Start => format!("Distance to the start {:.0} mm", number.value),
                 Part::End => format!("Distance to the end {:.0} mm", number.value),
+                Part::Height => format!("Height {:.0} mm", number.value),
             };
             let response = ui.interact(
                 label_rect,
@@ -460,7 +495,7 @@ impl Curva {
                     return;
                 };
                 match edit.part {
-                    Part::Width | Part::Sill => {
+                    Part::Width | Part::Sill | Part::Height => {
                         set_size(&mut self.doc, edit.opening, edit.part, value);
                     }
                     Part::Start | Part::End => {
@@ -593,6 +628,21 @@ mod tests {
             "stored in model units, metres here"
         );
     }
+
+    #[test]
+    fn a_typed_height_is_stored_in_metres_for_a_window_and_a_door() {
+        let (mut doc, _, window, door) = wall_with_openings();
+        assert!(set_size(&mut doc, window, Part::Height, 1500.0));
+        let height = doc.opo_object(window).expect("a window").values["height"].as_f64();
+        assert_eq!(height, Some(1.5));
+        assert!(set_size(&mut doc, door, Part::Height, 2100.0));
+        let nominal = doc.opo_object(door).expect("a door").values["nominal_height"].as_f64();
+        assert_eq!(nominal, Some(2.1));
+        assert!(
+            !set_size(&mut doc, window, Part::Height, 0.0),
+            "a height is a size"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -622,12 +672,21 @@ mod numbers_tests {
     }
 
     #[test]
-    fn a_selected_window_in_a_six_metre_wall_gets_its_four_numbers() {
+    fn a_selected_window_in_a_six_metre_wall_gets_its_five_numbers() {
         let (doc, _, window) = wall_and_window();
         // 0.1 px/mm: the window's height is 210 px, well past the 80 px it needs.
         let numbers = opening_numbers(&doc, window, &view(0.1));
         let parts: Vec<Part> = numbers.iter().map(|n| n.part).collect();
-        assert_eq!(parts, vec![Part::Width, Part::Start, Part::End, Part::Sill]);
+        assert_eq!(
+            parts,
+            vec![
+                Part::Width,
+                Part::Start,
+                Part::End,
+                Part::Sill,
+                Part::Height
+            ]
+        );
         let width = numbers
             .iter()
             .find(|n| n.part == Part::Width)
@@ -667,7 +726,10 @@ mod numbers_tests {
             .iter()
             .map(|n| n.part)
             .collect();
-        assert_eq!(parts, vec![Part::Width, Part::Start, Part::End]);
+        assert_eq!(
+            parts,
+            vec![Part::Width, Part::Start, Part::End, Part::Height]
+        );
     }
 
     #[test]
@@ -691,5 +753,16 @@ mod numbers_tests {
             (width[0].y - end[0].y).abs() < 1e-3,
             "width and end on one line"
         );
+    }
+
+    #[test]
+    fn from_above_the_sill_and_height_do_not_show() {
+        let (doc, _, window) = wall_and_window();
+        let from_above = |p: Point| Some(egui::pos2((p[0] as f32) * 0.1, (p[1] as f32) * 0.1));
+        let parts: Vec<Part> = opening_numbers(&doc, window, &from_above)
+            .iter()
+            .map(|n| n.part)
+            .collect();
+        assert_eq!(parts, vec![Part::Width, Part::Start, Part::End]);
     }
 }

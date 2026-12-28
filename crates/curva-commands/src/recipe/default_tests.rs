@@ -43,6 +43,7 @@ fn context<'a>(doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         remembers_names: true,
         default_number: Starts::default_number,
         default_name: Starts::default_name,
+        default_toggle: Starts::default_toggle,
     }
 }
 

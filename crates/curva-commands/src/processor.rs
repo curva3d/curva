@@ -28,6 +28,10 @@ struct Active {
     before: State,
     /// The selection when the command began, which an undo of it brings back.
     selection_before: Vec<u64>,
+    /// The undo mark when it began: what it records after this is one step with its change.
+    mark: usize,
+    /// The view styles when it began, which an undo of it brings back.
+    styles: Vec<curva_document::style::ViewStyle>,
     /// The objects picked as answers while it ran, which it lets go of when it ends.
     picked: Vec<u64>,
     /// The selection just after the last of them was given: if the command leaves another, it
@@ -70,6 +74,7 @@ impl Default for Processor {
         // Walls, doors and other OPO objects are built by curva-architecture (#988), for every
         // document from the first command processor on: the app, the MCP server and tests alike.
         curva_document::opo::set_builder(curva_architecture::builder::rebuild);
+        curva_document::opo::set_follow_top(curva_architecture::wall_follow::top_line_of_wall);
         Self {
             active: None,
             last: None,
@@ -149,6 +154,17 @@ impl Processor {
         self.active.is_some()
     }
 
+    /// Ctrl+Z, Ctrl+Y and the Edit menu's Undo and Redo. A running command that offers to take
+    /// back its last point answers Undo itself; any other running command is only ended, and the
+    /// last step stays. Nothing running: the last step goes back, or forward for Redo.
+    pub fn undo_or_redo(&mut self, doc: &mut Document, redo: bool) {
+        if self.is_running() && !(!redo && self.offers_undo()) {
+            self.cancel(doc);
+            return;
+        }
+        self.submit(doc, if redo { "redo" } else { "undo" });
+    }
+
     /// Whether the running command offers to take back its last point (its Undo option), so that
     /// Ctrl+Z can answer it rather than end the command.
     #[must_use]
@@ -157,6 +173,12 @@ impl Processor {
             .as_ref()
             .and_then(|active| active.request.as_ref())
             .is_some_and(|request| request.options.contains(&"Undo"))
+    }
+
+    /// The name of the command that Enter on an empty line runs again, if any.
+    #[must_use]
+    pub fn repeats(&self) -> Option<&'static str> {
+        self.last.map(|def| def.name)
     }
 
     /// The name of the command running, if any.
@@ -413,6 +435,8 @@ impl Processor {
             request: None,
             before: doc.state().clone(),
             selection_before: doc.selection(),
+            mark: doc.undo_mark(),
+            styles: doc.styles().to_vec(),
             picked: Vec::new(),
             selection_at_pick: Vec::new(),
             typed: false,
@@ -536,10 +560,9 @@ impl Processor {
         }
         if let Some(active) = self.active.take() {
             if active.def.records_undo {
-                if active.command.keeps_on_cancel() && doc.state() != &active.before {
+                if active.command.keeps_on_cancel() {
                     // What it placed stays, as one undo step.
-                    doc.record_change_with(active.before, &active.selection_before);
-                    doc.name_undo_step(active.def.name);
+                    history::keep_undo(doc, &active);
                 } else {
                     doc.restore(active.before);
                 }
@@ -701,7 +724,7 @@ impl Processor {
                     let_go_of_picks(doc, active);
                 }
                 if let Some(active) = active {
-                    history::keep_undo(doc, active);
+                    history::keep_undo(doc, &active);
                 }
                 if let Some(message) = message {
                     self.say(&message);
@@ -717,7 +740,7 @@ impl Processor {
             Step::View(request) => {
                 // A change made before a view is asked for is one undo step, as when done.
                 if let Some(active) = self.active.take() {
-                    history::keep_undo(doc, active);
+                    history::keep_undo(doc, &active);
                 }
                 self.history.end();
                 self.view_requests.push_back(request);
@@ -1319,6 +1342,27 @@ mod tests {
         // One undo takes the copy away.
         assert!(doc.undo());
         assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    #[test]
+    fn undo_during_a_command_only_ends_it_and_keeps_the_last_step() {
+        let mut doc = Document::default();
+        let mut processor = Processor::default();
+        for typed in ["line", "0,0", "1,0"] {
+            processor.submit(&mut doc, typed);
+        }
+        let drawn = doc.state().clone();
+        // ReduceMesh waits for its meshes, and offers no Undo of its own.
+        processor.submit(&mut doc, "reducemesh");
+        assert!(processor.is_running());
+        processor.undo_or_redo(&mut doc, false);
+        assert!(!processor.is_running());
+        assert_eq!(doc.state(), &drawn);
+        processor.undo_or_redo(&mut doc, false);
+        assert!(
+            doc.state().objects.is_empty(),
+            "the next undo takes back the line"
+        );
     }
 
     #[test]

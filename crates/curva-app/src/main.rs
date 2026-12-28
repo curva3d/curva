@@ -57,6 +57,7 @@ mod focus_view;
 mod gestures;
 mod grid;
 mod grip_drag;
+mod grip_places;
 mod grips;
 mod gumball;
 mod gumball_relocate;
@@ -73,6 +74,7 @@ mod navigation;
 mod neighbour_dimensions;
 mod neighbours;
 mod notices;
+mod object_menu;
 mod open_views;
 mod opening_dimensions;
 mod opening_slide;
@@ -83,6 +85,8 @@ mod pan;
 mod pane_drawing;
 mod panels;
 mod part_picking;
+#[cfg(test)]
+mod plan_above_tests;
 mod plan_pages;
 mod printing;
 mod recent;
@@ -90,6 +94,7 @@ mod recovery;
 mod scenes;
 mod screen_lines;
 mod scrolling;
+mod section_grips;
 mod selection_filter;
 mod selection_menu;
 mod settings;
@@ -601,6 +606,7 @@ impl Curva {
         self.gumball_value_box(ui.ctx());
         // Before the panels too, so their Tab, Enter and Space are not taken by the command line.
         self.selection_menu(ui.ctx());
+        self.object_menu(ui.ctx());
         self.tab_through_objects(ui.ctx());
         self.share_work_plane();
         // The panels float over the viewports, which take the area they leave free.

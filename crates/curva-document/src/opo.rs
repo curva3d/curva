@@ -86,6 +86,11 @@ pub struct OpoObject {
     /// For a wall, the level it stands on, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<OnLevel>,
+    /// For a wall, the object above it that its top follows, by id: a slab, a roof or another
+    /// solid. The top is the line under that object, kept in the wall's `top_line` value. Gone
+    /// with the object, the wall keeps its last top line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<u64>,
     /// Its built copy, a block definition the document keeps for OPO objects; none until built.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub built: Option<u64>,
@@ -125,6 +130,7 @@ impl OpoObject {
             inputs: BTreeMap::new(),
             host: None,
             level: None,
+            follows: None,
             built: None,
             placement: PLACED_AS_IS,
             built_from: 0,
@@ -213,6 +219,18 @@ static BUILDER: OnceLock<Builder> = OnceLock::new();
 /// Only the first call counts; returns whether this one did.
 pub fn set_builder(builder: Builder) -> bool {
     BUILDER.set(builder).is_ok()
+}
+
+/// Works out the top line a wall takes from the object it follows, as the object stands now, in
+/// metres; `unit` is the document's millimetres per unit. Set once by the app, as the builder is.
+pub type FollowTop = fn(&crate::State, &OpoObject, f64) -> Option<Vec<Point>>;
+
+static FOLLOW_TOP: OnceLock<FollowTop> = OnceLock::new();
+
+/// Sets how a wall's top is worked out from the object it follows. Only the first call counts;
+/// returns whether this one did.
+pub fn set_follow_top(top: FollowTop) -> bool {
+    FOLLOW_TOP.set(top).is_ok()
 }
 
 /// The frame a hosted object sits in: on `path` at its distance from the first point (kept within
@@ -463,6 +481,15 @@ impl Document {
             let shape = serde_json::json!([profile.outline, profile.holes, profile.base]);
             text.push_str(&shape.to_string());
         }
+        // A wall that follows an object is rebuilt when which object it follows changes.
+        // Its top moves with the object it follows, so that object's values, points and place are
+        // part of it too (not its own follows, so that no two objects can follow each other here).
+        if let Some(target) = object.follows {
+            let of = self.opo_object(target).map_or_else(String::new, |t| {
+                serde_json::json!([t.opo_type, t.values, t.inputs, t.placement]).to_string()
+            });
+            text.push_str(&format!(" follows {target} {of}"));
+        }
         fingerprint(&text)
     }
 
@@ -559,6 +586,34 @@ impl Document {
         // objects that are gone or fixed; with nothing stale it does no other work.
         let rebuilt = builder(self, &stale);
         self.keep_rebuilt(rebuilt);
+    }
+
+    /// Before objects go: each wall that follows one of them keeps the top it has now as its own
+    /// top line, and stops following, so that it stays as it was when its object is gone. Called
+    /// with the removal, so that one undo step brings both back.
+    pub(crate) fn keep_last_tops(&mut self, gone: &std::collections::BTreeSet<u64>) {
+        let Some(top_of) = FOLLOW_TOP.get().copied() else {
+            return;
+        };
+        let unit = self.state.unit.millimetres();
+        let mut kept = Vec::new();
+        for (index, object) in self.state.objects.iter().enumerate() {
+            let Shape::Opo(wall) = &object.shape else {
+                continue;
+            };
+            if !wall.follows.is_some_and(|target| gone.contains(&target)) {
+                continue;
+            }
+            let mut moved = wall.clone();
+            if let Some(top) = top_of(&self.state, wall, unit) {
+                moved.inputs.insert("top_line".to_owned(), top);
+            }
+            moved.follows = None;
+            kept.push((index, moved));
+        }
+        for (index, moved) in kept {
+            Arc::make_mut(&mut self.state.objects[index]).shape = Shape::Opo(moved);
+        }
     }
 
     /// Puts what a builder made into the document: each object's built copy kept under its key

@@ -7,6 +7,8 @@
 pub mod builder;
 mod builder_steps;
 pub mod convert;
+pub mod top_line;
+pub mod wall_follow;
 mod corner_geometry;
 mod corner_heights;
 pub mod curtain_walls;
@@ -35,6 +37,7 @@ pub mod slabs;
 pub mod steel_sections;
 pub mod steel_sections_he;
 pub mod wall_flip;
+pub mod wall_thickness;
 pub mod wall_types;
 pub mod walls;
 pub mod windows;

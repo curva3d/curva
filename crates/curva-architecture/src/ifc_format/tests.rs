@@ -543,6 +543,103 @@ fn a_sloped_half_space_cuts_a_gable_end_by_its_own_volume_both_ways() {
 }
 
 #[test]
+fn a_slab_keeps_its_predefined_type_from_the_file() {
+    let text = wall_file("#6", "").replace(
+        "IFCWALL('2wall',$,'Wall A',$,$,#9,#8,$)",
+        "IFCSLAB('2slab',$,'Roof A',$,$,#9,#8,$,.ROOF.)",
+    );
+    let path = std::env::temp_dir().join(format!("curva-ifc-slab-{}.ifc", std::process::id()));
+    std::fs::write(&path, &text).expect("written");
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    let done = import(&mut doc, &path, "roof.ifc");
+    let _ = std::fs::remove_file(&path);
+    assert!(done.is_ok(), "{done:?}");
+    let kinds: Vec<String> = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            Shape::Opo(x) if x.opo_type == crate::slabs::SLAB_TYPE => x
+                .values
+                .get("predefined_type")
+                .and_then(|v| v.as_str())
+                .map(str::to_owned),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(kinds, vec!["ROOF".to_owned()], "{kinds:?}");
+}
+
+#[test]
+fn a_sloped_base_extruded_straight_up_keeps_its_slope() {
+    use curva_ifc::import::{Outline, Prism};
+    // A base rising from z 0 at y 0 to z 500 at y 1000, extruded 200 straight up: its top is at
+    // 700 at the high edge, and its volume is the plan area times the depth.
+    let prism = Prism {
+        outer: Outline::Polygon(vec![
+            [0.0, 0.0, 0.0],
+            [4000.0, 0.0, 0.0],
+            [4000.0, 1000.0, 500.0],
+            [0.0, 1000.0, 500.0],
+        ]),
+        holes: Vec::new(),
+        direction: [0.0, 0.0, 1.0],
+        depth: 200.0,
+        simplified: None,
+        clips: Vec::new(),
+        cuts: Vec::new(),
+    };
+    let (body, cut_short) = prism_body(&prism).expect("the solid");
+    assert!(!cut_short);
+    let (lo, hi) = body.bounds().expect("bounds");
+    assert!(lo[2].abs() < 1e-6, "bottom {lo:?}");
+    assert!(
+        (hi[2] - 700.0).abs() < 1e-6,
+        "the top must follow the slope: {hi:?}"
+    );
+    let volume = body.volume().expect("volume");
+    let expected = 4000.0 * 1000.0 * 200.0;
+    assert!((volume - expected).abs() / expected < 1e-9, "{volume}");
+}
+
+#[test]
+fn a_sloped_slab_that_came_in_as_a_slab_goes_out_as_a_slab() {
+    // A slab whose placement is tilted, so it is a solid and not a flat slab: it must go out as an
+    // IfcSlab with its shape, not as a building element proxy.
+    let text = "ISO-10303-21;\nHEADER;\nFILE_SCHEMA(('IFC4X3_ADD2'));\nENDSEC;\nDATA;\n\
+#1=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);\n\
+#2=IFCCARTESIANPOINT((0.,0.,0.));\n\
+#21=IFCDIRECTION((0.,0.6,0.8));\n\
+#22=IFCDIRECTION((1.,0.,0.));\n\
+#3=IFCAXIS2PLACEMENT3D(#2,#21,#22);\n\
+#23=IFCAXIS2PLACEMENT3D(#2,$,$);\n\
+#4=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,2000.,230.);\n\
+#5=IFCDIRECTION((0.,0.,1.));\n\
+#6=IFCEXTRUDEDAREASOLID(#4,#3,#5,200.);\n\
+#7=IFCSHAPEREPRESENTATION($,'Body','SweptSolid',(#6));\n\
+#8=IFCPRODUCTDEFINITIONSHAPE($,$,(#7));\n\
+#9=IFCLOCALPLACEMENT($,#23);\n\
+#10=IFCSLAB('2slab',$,'Ramp',$,$,#9,#8,$,.FLOOR.);\n\
+#11=IFCBUILDINGSTOREY('s',$,'Level 1',$,$,$,$,$,.ELEMENT.,0.);\n\
+#12=IFCRELCONTAINEDINSPATIALSTRUCTURE('r',$,$,$,#11,(#10));\n\
+ENDSEC;\nEND-ISO-10303-21;\n";
+    let path = std::env::temp_dir().join(format!("curva-ifc-ramp-{}.ifc", std::process::id()));
+    std::fs::write(&path, text).expect("written");
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    let done = import(&mut doc, &path, "ramp.ifc");
+    let _ = std::fs::remove_file(&path);
+    assert!(done.is_ok(), "{done:?}");
+    let out = std::env::temp_dir().join(format!("curva-ifc-ramp-out-{}.ifc", std::process::id()));
+    export(&doc, None, &out, "ramp-out.ifc").expect("exports");
+    let written = std::fs::read_to_string(&out).expect("the file was written");
+    let _ = std::fs::remove_file(&out);
+    assert!(written.contains("=IFCSLAB("), "{written}");
+    assert!(!written.contains("=IFCBUILDINGELEMENTPROXY("), "{written}");
+}
+
+#[test]
 fn an_unreadable_product_is_left_out_and_named_and_the_rest_of_the_file_comes_in() {
     // A good column first, then a column whose profile has no width: the second cannot be read.
     let extra = "#20=IFCRECTANGLEPROFILEDEF(.AREA.,$,$,400.,400.);\n\
