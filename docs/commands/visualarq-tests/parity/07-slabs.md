@@ -109,7 +109,7 @@ Tests: `SlabTests.ThePanelChangesSlabsAndShowsTheirSizes`.
 ### Display
 
 - Isocurves: density, and show or hide — **done** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
-- Plan visibility: hidden, projection, projection with what is overhead — **missing**. Starts as projection with overhead (tried). Description 31
+- Plan visibility: hidden, projection, projection with what is overhead — **done** in the In plan row of Properties, now shown for every architecture object (`check/object-plan-above`). Starts as projection with overhead (tried). Description 31
 
 ### Geometry
 
@@ -232,7 +232,7 @@ Window `SlabStyles`. Tests: `SlabTests.StylesAreMadeChangedAndDeletedInTheSameWi
 
 ### Roofs, stairs and beams
 
-- Roof: a normal roof wins from a normal slab (tried); core wins from normal; no line where cut the same — **waits on OPO** (library 136), there are no roofs
+- Roof: a normal roof wins from a normal slab (tried); core wins from normal; no line where cut the same — **waits on OPO** (library 136). There is no roof object on main: the pitched roof asset is bundled with the library only, and no command makes one. The In plan row already applies to any architecture object, so a roof gets it when it exists
 - Stair: both stay whole, as ours do — **done**, without a test. Tried once each for a normal and a core slab, with a stair that has a slab; the help says that they cut each other
 - Column: both stay whole, as ours do (tried) — **done**, without a test
 - Beam that touches the slab: no line where cut the same — **missing**. Tried: both stay whole in 3D

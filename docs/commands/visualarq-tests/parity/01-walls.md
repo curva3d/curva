@@ -121,7 +121,7 @@ Tests for what is there: `PanelTests.EveryWallSettingCanBeChanged`, `PanelTests.
 ### Display
 
 - Isocurves: density, show or hide — **done** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
-- Plan visibility: hidden, projection, projection with what is overhead — **missing**. Starts as projection (tried). Description 31
+- Plan visibility: hidden, projection, projection with what is overhead — **done** in the In plan row of Properties, now shown for every architecture object (`check/object-plan-above`). Starts as projection (tried). Description 31
 
 ### Geometry
 
