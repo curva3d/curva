@@ -611,6 +611,12 @@ impl Curva {
                 }
             });
         }
+        // The position button starts Move with the doors selected: the door is picked to its new place
+        // and goes back to its wall, as Move does for any door.
+        let position = self.text.render(&Message::new("ui.opo.door_position"));
+        if ui.button(position).clicked() {
+            self.processor.submit(&mut self.doc, "Move");
+        }
     }
 }
 
