@@ -6,11 +6,14 @@ use crate::settings_general::Say;
 use crate::*;
 
 /// Each detail's document text, and the key of its label.
-const DETAILS: [(&str, &str); 4] = [
+const DETAILS: [(&str, &str); 7] = [
     ("Project", "ui.settings.project_name"),
     ("ProjectNumber", "ui.settings.project_number"),
+    ("DrawnBy", "ui.settings.drawn_by"),
+    ("CheckedBy", "ui.settings.checked_by"),
     ("Author", "ui.settings.author"),
     ("Subject", "ui.settings.subject"),
+    ("North", "ui.settings.north"),
 ];
 
 /// The rows of the project's details. `typing` is the row being typed in and what is typed: it goes
