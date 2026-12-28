@@ -164,7 +164,7 @@ impl Curva {
             self.view_home();
         }
         if focus.clicked() {
-            self.ask_focus(true);
+            self.ask_focus(!self.is_focused());
         }
     }
 

@@ -6,7 +6,7 @@
 
 use crate::grip_drag::{Drag, typed_so_far};
 use crate::ui_kit::GRIP_SIDE as GRIP;
-use crate::ui_kit::{ROTATE_HANDLE_RADIUS, ROTATE_RADIUS};
+use crate::ui_kit::{ROTATE_BELOW_TOP, ROTATE_EDGE, ROTATE_HANDLE_RADIUS, ROTATE_RADIUS};
 use crate::*;
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_architecture::walls::WALL_TYPE;
@@ -40,9 +40,7 @@ pub(crate) fn turning_point(origin: Point, plan: Option<(Point, Point)>) -> Poin
 /// Whether a handle at `at` lies in the free part of the view: inside it, a margin from the
 /// edges, and below the top band where the command bar sits.
 pub(crate) fn free_spot(at: egui::Pos2, rect: egui::Rect) -> bool {
-    const EDGE: f32 = 40.0;
-    const TOP_BAR: f32 = 140.0;
-    rect.shrink(EDGE).contains(at) && at.y > rect.min.y + TOP_BAR
+    rect.shrink(ROTATE_EDGE).contains(at) && at.y > rect.min.y + ROTATE_BELOW_TOP
 }
 
 /// The object a rotate grip turns: its insertion point, and its facing in plan in degrees.

@@ -101,15 +101,21 @@ impl Curva {
             // The standard arrangement, so the pictures never depend on a saved one.
             self.reset_layout();
             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
-            // `CURVA_PICTURES_WIDTH` takes them in a window that wide.
-            let width = std::env::var("CURVA_PICTURES_WIDTH")
-                .ok()
-                .and_then(|width| width.parse().ok())
-                .unwrap_or(WINDOW.x);
-            let size = egui::vec2(width, WINDOW.y);
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
             self.picture_model();
             self.processor.submit(&mut self.doc, "ZoomExtents");
+        }
+        if pictures.state == 0 && pictures.frames < 3 {
+            // `CURVA_PICTURES_WIDTH` and `CURVA_PICTURES_HEIGHT` take them in a window of that
+            // size, and `CURVA_PICTURES_SIZE` at that interface size, in percent.
+            let number = |name: &str| std::env::var(name).ok().and_then(|n| n.parse::<f32>().ok());
+            self.settings.interface_size =
+                number("CURVA_PICTURES_SIZE").map_or(100, |size| size as u32);
+            let size = egui::vec2(
+                number("CURVA_PICTURES_WIDTH").unwrap_or(WINDOW.x),
+                number("CURVA_PICTURES_HEIGHT").unwrap_or(WINDOW.y),
+            );
+            let size = size / ctx.zoom_factor();
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
         }
         if pictures.states.is_empty() {
             self.close_now(ctx);
@@ -341,7 +347,6 @@ impl Curva {
             curva_document::opo::OpoObject::new(curva_architecture::curtain_walls::CURTAIN_TYPE)
                 .with_input("path", vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
         let id = self.doc.add_opo(wall);
-        let _ = id;
         self.doc.refresh_history();
         self.doc.select(&[id]);
         self.processor.submit(&mut self.doc, "ZoomSelected");

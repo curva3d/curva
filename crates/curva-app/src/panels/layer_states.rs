@@ -62,7 +62,7 @@ impl Curva {
                 .desired_width(f32::INFINITY),
         );
         if !field.lost_focus() {
-            field.request_focus();
+            ui_kit::keep_keys(&field);
             return true;
         }
         let entered = ui.input(|input| input.key_pressed(egui::Key::Enter));

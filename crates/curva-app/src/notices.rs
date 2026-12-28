@@ -356,6 +356,15 @@ impl Curva {
     }
 }
 
+/// The notice that the settings file could not be read and was kept beside itself, when it was.
+pub(crate) fn settings_notice(damaged: bool) -> Vec<Notice> {
+    if !damaged {
+        return Vec::new();
+    }
+    let line = Translations::english().render(&Message::new("ui.settings.damaged"));
+    vec![Notice::new(line, NoticeAction::None)]
+}
+
 /// Adds the notice naming `materials` as having no hatch, unless there are none or it is there.
 fn add_unhatched_notice(text: &Translations, notices: &mut Vec<Notice>, materials: &[String]) {
     if materials.is_empty() {

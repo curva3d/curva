@@ -31,6 +31,9 @@ pub(crate) struct Frames {
     /// While a panel's edge is held, the arrangement as it was when the drag began, so the
     /// edge follows the pointer from there and the arrangement is saved once, when let go.
     pub(crate) resize_from: Option<layout::Layout>,
+    /// Set when Escape gave up a panel's move or resize, until the pointer is let go: the drag and
+    /// resize events of that gesture are dropped.
+    pub(crate) gesture_cancelled: bool,
     /// Whether the window was narrow when last drawn, to fold the right side as it becomes so.
     pub(crate) narrow: Option<bool>,
     /// An opening's size being typed or dragged in the view, if any.
@@ -259,6 +262,9 @@ impl Curva {
                 self.one_panel(ctx, panel, rect, &pass);
             }
         }
+        if pass.released {
+            self.frames.gesture_cancelled = false;
+        }
         // A resize is kept once its edge is let go.
         if pass.released && self.frames.resize_from.take().is_some() {
             self.save_layout();
@@ -428,6 +434,18 @@ impl Curva {
         panel: layout::PanelId,
         pass: &PanelPass<'_>,
     ) -> Option<egui::Rect> {
+        // Escape gives up a move or a resize in progress: the panel goes back where it was, and its
+        // events are dropped until the pointer is let go.
+        let busy = self.frames.panel_drag.is_some() || self.frames.resize_from.is_some();
+        if busy
+            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.frames.panel_drag = None;
+            if let Some(start) = self.frames.resize_from.take() {
+                self.layout = start;
+            }
+            self.frames.gesture_cancelled = true;
+        }
         let (Some(drag), Some(at)) = (self.frames.panel_drag, ctx.pointer_latest_pos()) else {
             return None;
         };
@@ -502,6 +520,8 @@ impl Curva {
                 self.layout = self.layout.with_hidden(panel, false);
                 self.save_layout();
             }
+            PanelEvent::DragStarted(..) | PanelEvent::Resized(..)
+                if self.frames.gesture_cancelled => {}
             PanelEvent::DragStarted(grab, piece) => {
                 self.frames.panel_drag = Some(PanelDrag {
                     panel,
@@ -606,7 +626,12 @@ impl Curva {
             f32::from(u8::from(dragged)),
             ui_kit::QUICK_TIME,
         );
-        let (frame, pad) = frame_of(place, self.settings.glass, lifted);
+        // Over another panel it is solid, or that one's words would show through its own.
+        let over = |(other, at): &(layout::PanelId, egui::Rect)| {
+            *other != panel && at.shrink(layout::GAP).intersects(rect)
+        };
+        let glass = self.settings.glass && !self.frames.drawn_panels.iter().any(over);
+        let (frame, pad) = frame_of(place, glass, lifted);
         egui::Area::new(egui::Id::NULL.with(("panel", panel)))
             .fixed_pos(rect.min)
             .order(egui::Order::Middle)

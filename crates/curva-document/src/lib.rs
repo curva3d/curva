@@ -26,6 +26,7 @@ mod identity;
 mod network;
 mod patch_record;
 mod record_surfaces;
+mod revision;
 mod undo_budget;
 mod undo_steps;
 mod used_by;
@@ -145,6 +146,8 @@ pub struct Document {
     /// How many objects the change path left alone, because they are hidden or locked, since the
     /// command began. The command runner reads and clears it.
     left_out: usize,
+    /// This model's revision: see [`Document::revision`].
+    revision: revision::Revision,
     /// The objects that could not be read when the file was opened, each named (kind, layer,
     /// id, and the reason). The first save asks before writing the model again.
     skipped_on_open: Vec<String>,
@@ -182,6 +185,8 @@ pub struct Document {
     history_made: std::collections::BTreeMap<u64, history::Made>,
     /// Live results whose remake failed since the app last asked, so it can say so. Not saved.
     remake_failed: Vec<u64>,
+    /// Objects that became out of date since the app last asked, with why. Not saved.
+    out_of_date_new: Vec<(u64, object::OutOfDate)>,
     /// Live remakes running in the background, applied when they finish. Not saved.
     pending_remakes: Vec<live::PendingRemake>,
     /// How long a remake may take on the spot; `None` for [`live::REMAKE_WAIT`]. Not saved.
@@ -322,6 +327,7 @@ impl Document {
             space: self.space,
             section: None,
             ties: Vec::new(),
+            out_of_date: None,
         }));
         id
     }
@@ -424,71 +430,15 @@ impl Document {
         std::mem::take(&mut self.remake_failed)
     }
 
-    /// Where the undo history stands, for [`Self::squash_undo`].
-    #[must_use]
-    pub fn undo_mark(&self) -> usize {
-        self.undo_dropped + self.undo.len()
-    }
-
-    /// How much undo may keep.
-    #[must_use]
-    pub fn undo_limits(&self) -> UndoLimits {
-        self.undo_limits
-    }
-
-    /// Sets how much undo may keep, dropping the oldest steps if it now holds too much.
-    pub fn set_undo_limits(&mut self, limits: UndoLimits) {
-        self.undo_limits = limits;
-        self.trim_undo();
-    }
-
-    /// How many steps undo holds, and about how many bytes they hold together.
-    #[must_use]
-    pub fn undo_held(&self) -> (usize, usize) {
-        (self.undo.len(), self.undo.iter().map(|s| s.bytes).sum())
-    }
-
-    /// Drops the oldest undo steps while there are more than the least kept and they hold more
-    /// than allowed.
-    fn trim_undo(&mut self) {
-        let mut held: usize = self.undo.iter().map(|s| s.bytes).sum();
-        let mut drop = 0;
-        while self.undo.len() - drop > self.undo_limits.min_steps
-            && held > self.undo_limits.max_bytes
-        {
-            held -= self.undo[drop].bytes;
-            drop += 1;
-        }
-        self.undo.drain(..drop);
-        self.undo_dropped += drop;
-    }
-
-    /// Makes everything undoable since `mark` a single undo step back to `before`, so that a
-    /// group of commands can be undone as one. Does nothing if the model did not change.
-    pub fn squash_undo(&mut self, mark: usize, before: State) {
-        let mark = mark.saturating_sub(self.undo_dropped);
-        let (styles, selection, name) = match self.undo.get(mark) {
-            Some(step) => (
-                step.styles.clone(),
-                step.selection.clone(),
-                step.name.clone(),
-            ),
-            None => (self.styles.clone(), self.selection.clone(), String::new()),
-        };
-        if self.state == before && self.styles == styles {
-            self.undo.truncate(mark);
-            return;
-        }
-        self.undo.truncate(mark);
-        let mut step = self.step(before, styles, selection);
-        step.name = name;
-        self.undo.push(step);
-        self.trim_undo();
+    /// The objects that became out of date since the last call, with why (see `OutOfDate`).
+    pub fn take_out_of_date(&mut self) -> Vec<(u64, object::OutOfDate)> {
+        std::mem::take(&mut self.out_of_date_new)
     }
 
     /// Sets how feet and inches are shown.
     pub fn set_length_display(&mut self, display: units::LengthDisplay) {
         self.state.length_display = display;
+        self.touch();
     }
 
     /// A length in the model's unit, as the model shows it.
@@ -568,6 +518,7 @@ impl Document {
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
     pub fn restore(&mut self, state: State) {
+        self.revision.bump();
         self.state = state;
         self.drop_missing_selection();
     }
@@ -579,6 +530,7 @@ impl Document {
 
     /// Steps back one change. Returns false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
+        self.revision.bump();
         let Some(Step {
             state,
             styles,
@@ -601,6 +553,7 @@ impl Document {
 
     /// Repeats one undone change. Returns false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
+        self.revision.bump();
         let Some(Step {
             state,
             styles,

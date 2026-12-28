@@ -102,7 +102,18 @@ pub(crate) fn list_row(
     open: bool,
     add: impl FnOnce(&mut egui::Ui),
 ) -> egui::Response {
-    let size = egui::vec2(ui.available_width(), ROW);
+    tall_row(ui, ROW, picked, open, add)
+}
+
+/// A [`list_row`] `height` high, for one that holds a picture.
+pub(crate) fn tall_row(
+    ui: &mut egui::Ui,
+    height: f32,
+    picked: bool,
+    open: bool,
+    add: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
+    let size = egui::vec2(ui.available_width(), height);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     if open {
         super::chosen_mark(ui.painter(), rect);

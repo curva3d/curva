@@ -81,19 +81,17 @@ impl Curva {
             |key| self.text.render(&Message::new(plan_label(key))),
         );
         let mut chosen = None;
-        ui_kit::labelled_dropdown(
-            ui,
-            self.text.render(&Message::new("ui.properties.plan")),
-            shown,
-            |ui| {
+        let name = self.text.render(&Message::new("ui.properties.plan"));
+        ui_kit::field_row(ui, &name, |ui| {
+            ui_kit::dropdown(ui, "in plan", shown, |ui| {
                 for choice in &choices {
                     let label = self.text.render(&Message::new(plan_label(choice)));
                     if ui_kit::choice(ui, shared == Some(*choice), &label).clicked() {
                         chosen = Some(*choice);
                     }
                 }
-            },
-        );
+            });
+        });
         if let Some(choice) = chosen {
             let ids: Vec<u64> = found.iter().map(|(id, _, _)| *id).collect();
             self.undoable(|doc| {

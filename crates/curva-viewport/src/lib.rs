@@ -19,6 +19,7 @@ mod lines;
 mod mesh_wires;
 mod meshes;
 mod outline;
+pub use outline::set_supported as set_outline_support;
 mod outlines;
 pub mod page_hatch;
 mod palette;

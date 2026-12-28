@@ -193,15 +193,12 @@ pub(crate) fn line_stroke(colour: egui::Color32) -> egui::Stroke {
 pub(crate) fn sheet_picture(ui: &mut egui::Ui, ratio: f32, picture: Option<egui::TextureId>) {
     let width = (PICTURE_HEIGHT * ratio).clamp(PICTURE_NARROWEST, PICTURE_WIDEST);
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, PICTURE_HEIGHT), egui::Sense::hover());
-    match picture {
-        Some(id) => {
-            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-            ui.painter().image(id, rect, uv, egui::Color32::WHITE);
-        }
-        None => {
-            let stroke = ui.visuals().widgets.noninteractive.fg_stroke;
-            ui.painter()
-                .rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
-        }
+    if let Some(id) = picture {
+        let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+        ui.painter().image(id, rect, uv, egui::Color32::WHITE);
     }
+    // White paper has an edge on a light panel too.
+    let line = colours::strong_line(super::LINE);
+    ui.painter()
+        .rect_stroke(rect, 0.0, line, egui::StrokeKind::Inside);
 }
