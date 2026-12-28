@@ -56,6 +56,13 @@ pub(crate) fn combined_selection<T: PartialEq>(
     chosen
 }
 
+/// Whether a click adds to what is picked: Shift always does, and so does any click while a command
+/// asks for objects, as Rhino's select prompts do. With no command asking, a plain click starts
+/// afresh.
+pub(crate) fn click_adds(shift: bool, asking_objects: bool) -> bool {
+    shift || asking_objects
+}
+
 /// Whether a press that moved from one place to another counts as a drag, not a click.
 pub(crate) fn is_box_drag(from: egui::Pos2, to: egui::Pos2) -> bool {
     (to - from).abs().max_elem() >= BOX_MIN_DRAG
@@ -646,6 +653,13 @@ impl Curva {
             return;
         }
         let boxed = is_box_drag(from, to);
+        // While a command asks for objects, a plain click adds to what is picked, as in Rhino;
+        // with no command asking, a plain click starts afresh.
+        let asking_objects = self
+            .processor
+            .current_request()
+            .is_some_and(|request| request.kind == Kind::Objects);
+        let add = click_adds(p.shift, asking_objects);
         let mut grips = self.grips_hit(&p.camera, (p.local(from), p.local(to)), boxed, p.size);
         grips.retain(|_| self.pick_filter.allows_control_points());
         if !grips.is_empty() {
@@ -654,7 +668,7 @@ impl Curva {
             self.doc.select_grips(&picked);
             return;
         }
-        if !p.shift && !p.remove {
+        if !add && !p.remove {
             // A plain pick starts afresh: picked points and parts of objects let go, as in Rhino.
             self.doc.select_grips(&[]);
             self.doc.select_edges(&[]);
@@ -677,14 +691,14 @@ impl Curva {
             ));
             // Several objects under the pointer: ask which one, as Rhino does (#530).
             if under.len() > 1 {
-                self.open_selection_menu(from, under, (p.shift, p.remove));
+                self.open_selection_menu(from, under, (add, p.remove));
                 return;
             }
             under
         };
         let hits = self.picked_with_groups(&self.filtered_picks(hits));
         let before = self.doc.selection();
-        let chosen = combined_selection(before.clone(), hits, p.shift, p.remove);
+        let chosen = combined_selection(before.clone(), hits, add, p.remove);
         self.doc.select(&chosen);
         // What was picked, as Rhino says it: "1 open curve added to selection." (#520)
         let said = curva_commands::selection_report::selection_change(
@@ -938,6 +952,39 @@ mod tests {
     fn with_no_key_a_selection_is_replaced() {
         assert_eq!(combined_selection(vec![1, 2], vec![3], false, false), [3]);
         assert!(combined_selection(vec![1, 2], vec![], false, false).is_empty());
+    }
+
+    #[test]
+    fn a_plain_click_adds_while_a_command_asks_for_objects() {
+        assert!(click_adds(false, true));
+        // Clicking one already picked keeps it, and a click on nothing changes nothing.
+        assert_eq!(
+            combined_selection(vec![1, 2], vec![2], click_adds(false, true), false),
+            [1, 2]
+        );
+        assert_eq!(
+            combined_selection(vec![1, 2], vec![], click_adds(false, true), false),
+            [1, 2]
+        );
+        // Two plain clicks on two objects pick both, as in Rhino's BooleanUnion prompt.
+        assert_eq!(
+            combined_selection(vec![1], vec![2], click_adds(false, true), false),
+            [1, 2]
+        );
+    }
+
+    #[test]
+    fn a_plain_click_replaces_with_no_command_and_shift_always_adds() {
+        assert!(!click_adds(false, false));
+        assert!(click_adds(true, false));
+    }
+
+    #[test]
+    fn ctrl_takes_one_away_while_a_command_asks_for_objects() {
+        assert_eq!(
+            combined_selection(vec![1, 2], vec![1], click_adds(false, true), true),
+            [2]
+        );
     }
 
     #[test]
