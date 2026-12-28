@@ -251,11 +251,20 @@ fn rebuild(
     } else {
         (format!("member {id}"), object.values.clone())
     };
-    let shapes: Vec<curva_document::Shape> =
-        member_solids(kind, own, [path[0], path[1]], &values, unit)?
-            .into_iter()
-            .map(curva_document::Shape::Body)
-            .collect();
+    // A curved beam is built as a run of straight pieces along its sampled arc; its path, and so
+    // its cuts and joints, stay the chord between its ends.
+    let pieces: Vec<[Point; 2]> = match arc_path(object).filter(|_| kind == Kind::Beam) {
+        Some(points) => points.windows(2).map(|w| [w[0], w[1]]).collect(),
+        None => vec![[path[0], path[1]]],
+    };
+    let mut shapes: Vec<curva_document::Shape> = Vec::new();
+    for piece in pieces {
+        shapes.extend(
+            member_solids(kind, own, piece, &values, unit)?
+                .into_iter()
+                .map(curva_document::Shape::Body),
+        );
+    }
     // A member switched off for plan has no plan data, so it is not drawn in plan; it stays in the
     // model and in every other view. A member with no such value is shown.
     let shown_in_plan = show_in_plan(&values);
@@ -853,5 +862,129 @@ mod show_in_plan_tests {
         assert!(!show_in_plan(&values));
         values.insert("show_in_plan".into(), json!(true));
         assert!(show_in_plan(&values));
+    }
+}
+
+/// How many straight pieces an arc beam is built as: each piece is one straight member, so the arc
+/// is drawn as a run of short beams that meet at their ends.
+pub const ARC_PIECES: usize = 16;
+
+/// The points of a curved beam's path, sampled from its stored arc, where the object keeps one: the
+/// arc goes from the first end of `PATH` to the last, through its middle. An arc that no longer
+/// meets the ends (the ends were moved without it) is not used, and the straight path is kept.
+#[must_use]
+pub fn arc_path(object: &curva_document::opo::OpoObject) -> Option<Vec<Point>> {
+    let path = object.inputs.get(PATH)?;
+    let [start, end] = [*path.first()?, *path.get(1)?];
+    let [curve] = object.curves.get(PATH)?.as_slice() else {
+        return None;
+    };
+    let curva_document::loops::StoredEdge::Arc {
+        start: a,
+        through,
+        end: c,
+    } = curve
+    else {
+        return None;
+    };
+    let near = |p: &Point, q: &Point| (0..3).all(|i| (p[i] - q[i]).abs() < 1e-3);
+    if !near(a, &start) || !near(c, &end) {
+        return None;
+    }
+    sample_arc(*a, *through, *c, ARC_PIECES)
+}
+
+/// Points along the circle through three points, from `a` to `c` through `b`, `pieces` pieces long.
+/// None where the three points are on one line.
+#[must_use]
+pub fn sample_arc(a: Point, b: Point, c: Point, pieces: usize) -> Option<Vec<Point>> {
+    let sub = |p: Point, q: Point| [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+    let dot = |p: Point, q: Point| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    let cross = |p: Point, q: Point| {
+        [
+            p[1] * q[2] - p[2] * q[1],
+            p[2] * q[0] - p[0] * q[2],
+            p[0] * q[1] - p[1] * q[0],
+        ]
+    };
+    let scale = |p: Point, k: f64| [p[0] * k, p[1] * k, p[2] * k];
+    let ab = sub(b, a);
+    let ac = sub(c, a);
+    let n = cross(ab, ac);
+    let nn = dot(n, n);
+    if nn < 1e-12 {
+        return None;
+    }
+    let v = sub(scale(ac, dot(ab, ab)), scale(ab, dot(ac, ac)));
+    let centre_offset = scale(cross(v, n), 1.0 / (2.0 * nn));
+    let centre = [
+        a[0] + centre_offset[0],
+        a[1] + centre_offset[1],
+        a[2] + centre_offset[2],
+    ];
+    let radius = dot(centre_offset, centre_offset).sqrt();
+    if radius < 1e-9 {
+        return None;
+    }
+    let u = scale(sub(a, centre), 1.0 / radius);
+    let nh = scale(n, 1.0 / nn.sqrt());
+    let w = cross(nh, u);
+    let angle = |p: Point| {
+        let d = sub(p, centre);
+        dot(d, w).atan2(dot(d, u)).rem_euclid(std::f64::consts::TAU)
+    };
+    let (ta, tb, tc) = (0.0, angle(b), angle(c));
+    let sweep = if tb < tc {
+        tc - ta
+    } else {
+        tc - std::f64::consts::TAU
+    };
+    let pieces = pieces.max(1);
+    let mut out = Vec::with_capacity(pieces + 1);
+    for k in 0..=pieces {
+        if k == 0 {
+            out.push(a);
+            continue;
+        }
+        if k == pieces {
+            out.push(c);
+            continue;
+        }
+        let t = sweep * k as f64 / pieces as f64;
+        let (s, co) = t.sin_cos();
+        out.push([
+            centre[0] + radius * (co * u[0] + s * w[0]),
+            centre[1] + radius * (co * u[1] + s * w[1]),
+            centre[2] + radius * (co * u[2] + s * w[2]),
+        ]);
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod arc_tests {
+    use super::*;
+
+    #[test]
+    fn a_quarter_arc_samples_on_its_circle_between_its_ends() {
+        let points = sample_arc(
+            [1000.0, 0.0, 0.0],
+            [707.106781, 707.106781, 0.0],
+            [0.0, 1000.0, 0.0],
+            4,
+        )
+        .expect("an arc");
+        assert_eq!(points.len(), 5);
+        assert_eq!(points[0], [1000.0, 0.0, 0.0]);
+        assert_eq!(points[4], [0.0, 1000.0, 0.0]);
+        for p in &points {
+            let r = (p[0] * p[0] + p[1] * p[1]).sqrt();
+            assert!((r - 1000.0).abs() < 0.01, "{p:?} is not on the circle");
+        }
+    }
+
+    #[test]
+    fn three_points_on_a_line_give_no_arc() {
+        assert!(sample_arc([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0], 4).is_none());
     }
 }

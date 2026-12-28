@@ -66,6 +66,10 @@ impl Recipe for JoinBeams {
             return Err(Message::new("error.joinbeams.notbeam"));
         }
         let straight = |o: &curva_document::opo::OpoObject| -> Option<[Point; 2]> {
+            // A curved beam is refused here: its ends are not its path, so the joint would be wrong.
+            if o.curves.contains_key(PATH) {
+                return None;
+            }
             match o.inputs.get(PATH).map(Vec::as_slice) {
                 Some([p, q]) => Some([*p, *q]),
                 _ => None,

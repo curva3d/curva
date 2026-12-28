@@ -2,7 +2,7 @@
 //! curves stay. A curve that is not a line or a polyline cannot be a beam, so it is left out, and
 //! the number left out is reported once, with the beams made.
 
-use super::member::{BEAM_OPTIONS, beam_path, beam_shapes};
+use super::member::{BEAM_OPTIONS, beam_arc_shapes, beam_path, beam_shapes};
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
@@ -34,6 +34,19 @@ impl Recipe for BeamFromCurves {
         let mut beams = 0;
         let mut left_out = 0;
         for &id in picked {
+            let arc = cx
+                .doc
+                .state()
+                .objects
+                .iter()
+                .find(|o| o.id == id)
+                .and_then(|o| o.shape.curve())
+                .and_then(arc_points);
+            if let Some(arc) = arc {
+                add.extend(beam_arc_shapes(cx, arc)?);
+                beams += 1;
+                continue;
+            }
             let segments = cx
                 .doc
                 .state()
@@ -144,4 +157,24 @@ mod tests {
         assert_eq!(values[0], Some(true));
         assert_eq!(values[1], None);
     }
+}
+
+/// The start, middle and end of a picked arc: its middle is half way round its sweep. None for any
+/// other curve.
+fn arc_points(curve: &Curve) -> Option<[Point; 3]> {
+    let Curve::Arc {
+        centre,
+        radius,
+        x,
+        y,
+        sweep,
+    } = curve
+    else {
+        return None;
+    };
+    let at = |t: f64| -> Point {
+        let (s, c) = t.sin_cos();
+        [0, 1, 2].map(|i| centre[i] + radius * (c * x[i] + s * y[i]))
+    };
+    Some([at(0.0), at(sweep / 2.0), at(*sweep)])
 }
