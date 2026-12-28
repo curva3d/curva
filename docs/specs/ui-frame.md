@@ -28,7 +28,6 @@ in [`ui-frame/decisions.md`](ui-frame/decisions.md). Building starts when the ow
 Every command, its name, options and keys. The layout model (`layout.rs`): pieces, panels, docking, merging
 and pulling out. The UI kit rule that no code outside `ui_kit` paints, enforced by
 `panel_code_uses_the_ui_kit`. The glass or solid choice, Increase contrast, Reduce motion and interface size.
-The one shared blur and its speed limit.
 
 ## 2. Earlier specs: kept, changed, replaced
 
@@ -37,7 +36,7 @@ The one shared blur and its speed limit.
 | `panel-system.md` | §1 pieces and panels, §2 titles as grips, §4 merging and pulling out, no overlaps | §4 the merge glow and §2 the active tab are neutral, not orange. §5 the grid is 14 points, not 24 | §3 edge tabs with the name written along the edge: a collapsed side is a strip of icons |
 | `ui-floating-panels.md` | Panels floating over viewports that fill the window. F12 | Focus mode keeps the open-view tabs, the command line, the aids and the navigation buttons | The arrow tab at the top centre and the strips of hidden panels: one Show panels button |
 | `ui-unified-panels.md` | §1 one system for every piece, §3 reordering tabs, §4 closing and restoring, §5 Settings | §2 the top bar also holds the tabs, and Commands joins it | §2 the specializations dial: a menu at the right of the top row. §6 the Display panel: a control beside the navigation buttons. §6 the name and version at the bottom right: the name in the top row, the version beside the unit |
-| `ui-look-and-layout.md` | §1 two themes, Inter, glass or solid, the blur; §3 resizing and pointers; §6 suggestions; §7 units; §8 the grid's spacing | §1 colours. §2 the command bar is 560 wide and gaps are 14. §4 File is a menu. §11 rows are 26 points, corners as in §3 below | §12 deep black glass, and the accent on every chosen thing. Icon strokes lose their accent |
+| `ui-look-and-layout.md` | §1 two themes, Inter, glass or solid; §3 resizing and pointers; §6 suggestions; §7 units; §8 the grid's spacing | §1 colours. §2 the command bar is 560 wide and gaps are 14. §4 File is a menu. §11 rows are 26 points, corners as in §3 below | §1 the blur (27 December 2026), §12 deep black glass, and the accent on every chosen thing. Icon strokes lose their accent |
 | `command-groups.md` | §2 which command is in which tab, §3 the folders | The bar shows a handful per group, with the rest behind the dots | Nothing |
 | `layouts-and-views-panels.md` | All of it | Nothing | Nothing |
 
@@ -102,7 +101,7 @@ Body text keeps its approved size (`ui-look-and-layout.md` §12). The pictures u
 | 3D view, top to bottom | `#5f626c` to `#454750` | `#ffffff` to `#e4e7ec` |
 | Glass panel | `#3c3e46` at 94% | `#ffffff` at 90% |
 | Solid panel, menus, command line | `#43454d` | `#ffffff` |
-| Panel edge | white at 8% | black at 6% |
+| Edge of a chip that is off, lines between rows | white at 8% | black at 6% |
 | Command line edge, split divider | white at 22% | black at 14% |
 | Text | `#f2f3f5` | `#1c1d21` |
 | Quiet text | `#d6d8de` | `#575a64` |
@@ -110,8 +109,8 @@ Body text keeps its approved size (`ui-look-and-layout.md` §12). The pictures u
 | Chosen: tab, row, menu item | white at 16% | black at 10% |
 | Switched on: Ortho, Grid, Done | `#f2f3f5` with `#2f3138` text | `#1c1d21` with white text |
 | Accent: selection and tool in use | `#e0782f` with `#1c1d21` text | the same |
-| Agent connected | `#7ad389` | `#1f8a3b` |
-| Warning | `#ffb8ae` | `#c2352b` |
+| Agent connected | `#7ad389` | `#1b7733` |
+| Warning | `#ffbeb4` | `#af3027` |
 | Grid lines | white at 9% | black at 7% |
 
 Rules that go with them:
@@ -352,6 +351,8 @@ The panels, commands, icons and colours are the same on all three. What belongs 
 
 - Groups with their names, a handful of commands each, and the dots for the rest of the group. Transform
   (Move, Copy, Rotate, Scale, Trim) sits at the right and does not change with the tab.
+- The bar is two islands, the groups and Transform, each as wide as what it holds, between the side panels and level
+  with them. In a window too narrow for that it lies across, with the panels under it.
 - The tool in use is filled orange until its command ends.
 - **The dots open the bar** (the owner, 22 December 2026: the bar "needs to expand better when a user wants to see
   all the commands"). A sheet unrolls under the bar, between the side panels, with every command of the tab under

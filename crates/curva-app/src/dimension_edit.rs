@@ -46,7 +46,7 @@ pub(crate) fn typing_field(
             ui.add(egui::TextEdit::singleline(text).desired_width(field.width()))
         })
         .inner;
-    response.request_focus();
+    crate::ui_kit::keep_keys(&response);
     let (enter, escape) = ui.input(|i| {
         (
             i.key_pressed(egui::Key::Enter),

@@ -62,7 +62,7 @@ pub(crate) fn slab(
             .unwrap_or("FLOOR")
             .to_owned(),
         is_external: flag("is_external"),
-        load_bearing: flag("load_bearing"),
+        load_bearing: Some(flag("load_bearing").unwrap_or(true)),
     })
 }
 
