@@ -73,6 +73,27 @@ pub fn in_storey(low: f64, cut: f64, top: Option<f64>) -> bool {
     low > cut && top.is_none_or(|top| low < top)
 }
 
+/// The ids of the slabs, beams and roofs that lie wholly above a plan's cut at `cut`. A paper plan
+/// draws these only through `plan_overhead`, dashed or not at all as the view says, so their own
+/// solid edges are left out. The floor of the level and what lies below it stay drawn.
+#[must_use]
+pub fn above_cut_objects(state: &State, cut: f64) -> Vec<u64> {
+    state
+        .objects
+        .iter()
+        .filter(|object| object.space.is_none() && overhead_kind(object))
+        .filter(|object| {
+            let meshes = solid_meshes(state, object, (cut, None));
+            let low = meshes
+                .iter()
+                .flat_map(|mesh| mesh.positions.iter().map(|p| p[2]))
+                .fold(f64::INFINITY, f64::min);
+            !meshes.is_empty() && low > cut
+        })
+        .map(|object| object.id)
+        .collect()
+}
+
 /// The outlines of the slabs, beams and roofs of the storey above a plan's cut, in the model's own
 /// points, each edge as a polyline. Empty when nothing qualifies. Shared by the
 /// page (`plan_overhead`) and the screen's overlay, so both always show the same lines.

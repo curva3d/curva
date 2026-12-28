@@ -57,3 +57,17 @@ fn a_slab_on_the_ground_floor_shows_nothing_above_the_cut() {
     doc.refresh_history();
     assert!(curva_viewport::print::overhead_polylines(doc.state(), &[], 1200.0).is_empty());
 }
+
+/// On one plan, the slab above the cut is left to the plan's own dashed lines, and the floor slab
+/// of the level below stays drawn as it is.
+#[test]
+fn a_floor_slab_stays_drawn_and_a_slab_above_the_cut_is_left_to_the_overhead_lines() {
+    let (mut doc, upper) = two_storeys();
+    let floor = doc.add_opo(OpoObject::new("IfcSlab").with_input(BOUNDARY, outline(0.0)));
+    let above = doc.add_opo(OpoObject::new("IfcSlab").with_input(BOUNDARY, outline(3000.0)));
+    doc.put_on_level(above, Some(upper));
+    doc.refresh_history();
+    let left = curva_viewport::print::above_cut_objects(doc.state(), 1200.0);
+    assert!(left.contains(&above), "the slab above the cut is left out of the solid edges");
+    assert!(!left.contains(&floor), "the floor slab stays drawn");
+}
