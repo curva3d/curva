@@ -522,6 +522,8 @@ impl Curva {
                 self.mark_inside(ui, area, *rect);
             }
         }
+        let open: Vec<usize> = shown.iter().map(|(pane, _, _)| *pane).collect();
+        self.sync_unshown_selection(&open);
     }
 
     /// Picked edges and faces stay picked, as Ctrl+Shift picks them for the gumball and the

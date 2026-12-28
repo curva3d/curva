@@ -78,6 +78,54 @@ pub(crate) fn hidden_objects(
     ids
 }
 
+/// The ids, sorted, that every list in `lists` hides (each list sorted): the objects no open pane
+/// shows. Empty when there is no open pane.
+pub(crate) fn hidden_in_every_pane(lists: &[&[u64]]) -> Vec<u64> {
+    let Some((first, rest)) = lists.split_first() else {
+        return Vec::new();
+    };
+    first
+        .iter()
+        .copied()
+        .filter(|id| rest.iter().all(|list| list.binary_search(id).is_ok()))
+        .collect()
+}
+
+impl Curva {
+    /// Tells the document which objects no open pane shows (`open`, the panes drawn this frame),
+    /// and clears from the selection those, so that a view change does not leave a hidden object
+    /// selected. An object any open pane shows stays selected.
+    pub(crate) fn sync_unshown_selection(&mut self, open: &[usize]) {
+        let lists: Vec<Arc<Vec<u64>>> = open
+            .iter()
+            .map(|&pane| Arc::clone(&self.panes[pane].hidden))
+            .collect();
+        let refs: Vec<&[u64]> = lists.iter().map(|list| list.as_slice()).collect();
+        let unshown: std::collections::BTreeSet<u64> =
+            hidden_in_every_pane(&refs).into_iter().collect();
+        if *self.doc.unshown() != unshown {
+            self.doc.set_unshown(unshown.clone());
+        }
+        let selection = self.doc.selection();
+        let kept = selection_shown(&selection, &unshown);
+        if kept.len() != selection.len() {
+            self.doc.select(&kept);
+        }
+    }
+}
+
+/// `selection` without the objects in `unshown`, in its order.
+pub(crate) fn selection_shown(
+    selection: &[u64],
+    unshown: &std::collections::BTreeSet<u64>,
+) -> Vec<u64> {
+    selection
+        .iter()
+        .copied()
+        .filter(|id| !unshown.contains(id))
+        .collect()
+}
+
 /// Whether the list a pane holds was built for the current document revision and the view it now
 /// shows: `held` is the revision and view name it was built with, `None` when never built.
 pub(crate) fn hidden_is_current(
@@ -101,7 +149,24 @@ pub(crate) fn without_hidden(ids: Vec<u64>, hidden: &[u64]) -> Vec<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{hidden_is_current, hidden_objects, without_hidden};
+    use super::{hidden_in_every_pane, hidden_is_current, hidden_objects, without_hidden};
+
+    #[test]
+    fn a_selected_object_no_open_pane_shows_leaves_the_selection() {
+        let unshown: std::collections::BTreeSet<u64> = [5].into_iter().collect();
+        assert_eq!(super::selection_shown(&[5, 7], &unshown), vec![7]);
+        assert_eq!(super::selection_shown(&[7], &unshown), vec![7]);
+        assert!(super::selection_shown(&[5], &unshown).is_empty());
+    }
+
+    #[test]
+    fn only_what_every_open_pane_hides_is_unshown() {
+        let plan: &[u64] = &[3, 5, 9];
+        let model: &[u64] = &[5, 7];
+        assert_eq!(hidden_in_every_pane(&[plan, model]), vec![5]);
+        assert_eq!(hidden_in_every_pane(&[plan]), vec![3, 5, 9]);
+        assert!(hidden_in_every_pane(&[]).is_empty());
+    }
 
     #[test]
     fn a_list_is_rebuilt_when_never_built_or_when_the_revision_or_the_view_changed() {

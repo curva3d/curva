@@ -170,6 +170,8 @@ pub struct Document {
     unknown_on_open: Vec<String>,
     state: State,
     selection: BTreeSet<u64>,
+    /// The objects no open pane shows, set by the app (see [`Document::set_unshown`]). Not saved.
+    unshown: BTreeSet<u64>,
     /// Set by the command processor while a command that records undo runs. Then the document's own
     /// edits record nothing, and the processor records the whole run as one step. Not saved.
     command_running: bool,
@@ -394,6 +396,18 @@ impl Document {
             object.shape = Shape::Curve(curve);
             object.recipe = None;
         }
+    }
+
+    /// Sets the objects no open pane shows, as the app found them from the panes' hidden lists.
+    /// A view change, not a model change: it does not bump the revision, and is not saved.
+    pub fn set_unshown(&mut self, ids: BTreeSet<u64>) {
+        self.unshown = ids;
+    }
+
+    /// The objects no open pane shows (see [`Self::set_unshown`]).
+    #[must_use]
+    pub fn unshown(&self) -> &BTreeSet<u64> {
+        &self.unshown
     }
 
     /// The objects that can be selected: not hidden, and not on a hidden or locked layer.
