@@ -4,9 +4,15 @@ use crate::viewports::Pane;
 use crate::*;
 
 impl Curva {
-    /// Saves the last-used viewport's camera under `name`.
+    /// Saves the last-used viewport's camera under `name`. An empty name takes the default one its
+    /// kind gives, such as `Top`, then `Top 2`.
     pub(crate) fn save_view_as(&mut self, name: String) {
         let pane = &self.panes[self.active];
+        let name = if name.trim().is_empty() {
+            self.doc.unused_view_name(pane.view.key())
+        } else {
+            name
+        };
         let mut view = pane.camera.saved(name.clone(), pane.view);
         view.style = Some(pane.style_name());
         self.doc.save_view(view);

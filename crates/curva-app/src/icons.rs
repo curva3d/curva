@@ -419,6 +419,7 @@ fn draw(pen: &Pen<'_>, name: &str) -> bool {
         documentation::documentation,
         views::views_1,
         views::views_2,
+        views::views_3,
     ];
     groups.iter().any(|draw| draw(pen, &key))
 }
