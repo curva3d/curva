@@ -172,6 +172,10 @@ pub(super) fn views_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.rect(7.0, 3.0, 12.0, 12.0);
             pen.rect(3.0, 7.0, 12.0, 12.0);
         }
+        // The folder drawing of the Layouts panel's New folder, for the view folder commands.
+        "viewfoldernew" | "viewmovetofolder" => {
+            pen.drawn("layouts.new_folder");
+        }
         // A plan with its levels, one stripe each, as FloorPlanPerLevel draws one plan each.
         "floorplanperlevel" => {
             pen.rect(3.0, 3.0, 16.0, 16.0);

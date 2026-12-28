@@ -21,8 +21,10 @@ mod styles;
 mod support;
 pub(crate) mod toggle_view_lock;
 pub(crate) mod top;
+pub(crate) mod view_folder_new;
 pub(crate) mod view_from_viewpoint;
 pub(crate) mod view_history;
+pub(crate) mod view_move_to_folder;
 pub(crate) mod zoom;
 pub(crate) mod zoom_extents;
 pub(crate) mod zoom_selected;
@@ -120,6 +122,20 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         false,
         false,
         new_clone_view_folder::NewCloneViewFolder
+    ),
+    listed!(
+        "ViewFolderNew",
+        [],
+        false,
+        false,
+        view_folder_new::ViewFolderNew
+    ),
+    listed!(
+        "ViewMoveToFolder",
+        [],
+        false,
+        false,
+        view_move_to_folder::ViewMoveToFolder
     ),
     listed!(
         "NamedCPlane",
