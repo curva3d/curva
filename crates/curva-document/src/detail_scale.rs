@@ -108,7 +108,7 @@ fn bounds(points: &[Point]) -> Option<(Point, Point)> {
 #[cfg(test)]
 mod tests {
     use crate::Document;
-    use crate::layouts::{Detail, paper_size};
+    use crate::layouts::{Detail, DrawnLayout, paper_size};
     use crate::views::SavedView;
     use curva_kernel::Curve;
 
@@ -244,5 +244,44 @@ mod tests {
         assert!((frame_width(&doc, frame) - 200.0).abs() < 1e-9);
         assert!(doc.undo(), "from view is one undo step");
         assert_eq!(doc.detail_of(frame).unwrap().1.scale, Some(0.01));
+    }
+
+    /// The scale a detail reads from a drawn layout, by its frame.
+    fn drawn_scale(drawn: &DrawnLayout, frame: u64) -> Option<f64> {
+        drawn
+            .as_layout()
+            .details
+            .iter()
+            .find(|d| d.frame == frame)
+            .unwrap()
+            .scale
+    }
+
+    #[test]
+    fn a_drawn_layout_follows_its_view_and_the_stored_layout_is_not_written_back() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", Some(0.02)));
+        let plan = doc.saved_view("Plan").unwrap().id;
+        let (sheet, follower) = sheet_with_detail(&mut doc, plan, None);
+        let (own_sheet, own) = sheet_with_detail(&mut doc, plan, Some(0.01));
+        // (a) a detail with no scale of its own draws at its view's scale, and follows a change.
+        let stored = doc.layout(sheet).unwrap().clone();
+        let drawn = doc.layout_as_drawn(&stored);
+        assert_eq!(drawn_scale(&drawn, follower), Some(0.02));
+        assert!(doc.set_view_scale(plan, Some(0.01)));
+        let redrawn = doc.layout_as_drawn(doc.layout(sheet).unwrap());
+        assert_eq!(drawn_scale(&redrawn, follower), Some(0.01));
+        // (c) a detail with its own scale keeps it.
+        let own_drawn = doc.layout_as_drawn(doc.layout(own_sheet).unwrap());
+        assert_eq!(drawn_scale(&own_drawn, own), Some(0.01));
+        // (d) the stored layout is unchanged: the follower still stores no scale of its own.
+        assert_eq!(doc.layout(sheet).unwrap().details[0].scale, None);
+        let before = doc.layout(sheet).unwrap().clone();
+        let _ = doc.layout_as_drawn(&before);
+        assert_eq!(
+            doc.layout(sheet).unwrap(),
+            &before,
+            "drawing writes nothing back"
+        );
     }
 }

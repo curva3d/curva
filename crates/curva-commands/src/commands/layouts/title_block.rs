@@ -97,7 +97,10 @@ impl TitleBlock {
 
     /// Everything the block places on the open sheet.
     fn placed(&self, doc: &Document) -> Option<Placed> {
-        let layout = doc.layout(doc.space()?)?;
+        let stored = doc.layout(doc.space()?)?;
+        // The sheet as it draws, so the scale written here is the one the details draw at.
+        let drawn = doc.layout_as_drawn(stored);
+        let layout = drawn.as_layout();
         let ansi = self.ansi(doc);
         let per_mm = 1.0 / layout.unit.millimetres();
         // Paper units per block unit, and the border's margins in paper units.

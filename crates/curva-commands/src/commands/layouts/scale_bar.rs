@@ -35,16 +35,18 @@ pub struct ScaleBar {
 
 /// The scaled details on the open layout, by their frames.
 fn scaled_details(doc: &Document) -> Vec<u64> {
-    doc.space()
-        .and_then(|id| doc.layout(id))
-        .map(|l| {
-            l.details
-                .iter()
-                .filter(|d| d.scale.is_some())
-                .map(|d| d.frame)
-                .collect()
-        })
-        .unwrap_or_default()
+    let Some(layout) = doc.space().and_then(|id| doc.layout(id)) else {
+        return Vec::new();
+    };
+    let drawn = doc.layout_as_drawn(layout);
+    let frames: Vec<u64> = drawn
+        .as_layout()
+        .details
+        .iter()
+        .filter(|d| d.scale.is_some())
+        .map(|d| d.frame)
+        .collect();
+    frames
 }
 
 impl ScaleBar {

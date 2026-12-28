@@ -5,6 +5,9 @@ use crate::{Document, Object};
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
 
+mod drawn;
+pub use drawn::DrawnLayout;
+
 /// The shortest and longest a sheet's side may be, in millimetres.
 pub const SHEET_SIDE_MM: (f64, f64) = (10.0, 5000.0);
 

@@ -542,6 +542,9 @@ impl Writer<'_> {
         next_viewport: &mut i16,
     ) -> Result<(), String> {
         let doc = self.doc;
+        // The sheet as it draws, so each viewport's scale, camera and lock are the drawing's.
+        let drawn = doc.layout_as_drawn(layout);
+        let layout = drawn.as_layout();
         let mm = layout.unit.millimetres();
         let name = layouts::layout_out(
             &mut self.cad,
