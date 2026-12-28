@@ -240,6 +240,25 @@ pub(crate) fn turn_drag(
     (done.now.abs() > f64::EPSILON).then_some(done.now)
 }
 
+/// Turns the handle to the opposite side of the object when its usual spot is near an edge or under
+/// the command bar.
+fn facing_free_side(
+    turn: Turnable,
+    centre: egui::Pos2,
+    view: &PlanView,
+    rect: egui::Rect,
+) -> Turnable {
+    let base = if free_spot(centre + view.direction(turn.facing) * ROTATE_RADIUS, rect) {
+        turn.facing
+    } else {
+        turn.facing + 180.0
+    };
+    Turnable {
+        facing: base,
+        ..turn
+    }
+}
+
 /// The turn in degrees, written beside a rotate handle while it is dragged or typed.
 fn paint_turn_label(painter: &egui::Painter, at: egui::Pos2, degrees: f64, colour: egui::Color32) {
     painter.text(
@@ -267,11 +286,13 @@ impl Curva {
         };
         let Some(turn) = turn else {
             self.frames.rotate_drag = None;
+            self.frames.rotate_hot = false;
             return;
         };
         // The gumball already turns the object, so the handle shows only when it is off.
         if self.gumball().is_some() {
             self.frames.rotate_drag = None;
+            self.frames.rotate_hot = false;
             return;
         }
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -291,16 +312,7 @@ impl Curva {
         ) else {
             return;
         };
-        // Near an edge or under the command bar, the handle goes to the opposite side.
-        let base = if free_spot(centre + view.direction(turn.facing) * ROTATE_RADIUS, rect) {
-            turn.facing
-        } else {
-            turn.facing + 180.0
-        };
-        let turn = Turnable {
-            facing: base,
-            ..turn
-        };
+        let turn = facing_free_side(turn, centre, &view, rect);
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
         let drag = self
@@ -311,6 +323,7 @@ impl Curva {
         let amount = drag.as_ref().map_or(0.0, |d| d.now);
         let at = centre + view.direction(turn.facing + amount) * ROTATE_RADIUS;
         let response = turn_handle_round(ui, &painter, ("rotate grip", turn.id), at, centre);
+        self.frames.rotate_hot = response.hovered() || response.dragged();
         let grab = view.direction(turn.facing) * ROTATE_RADIUS;
         let done = turn_drag(
             ui,

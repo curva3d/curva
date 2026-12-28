@@ -50,6 +50,9 @@ pub(crate) struct Frames {
     pub(crate) door_head_drag: Option<crate::grip_drag::Drag<()>>,
     /// A rotate grip's turn being dragged or typed, if any.
     pub(crate) rotate_drag: Option<crate::grip_drag::Drag<()>>,
+    /// Whether the pointer was on a rotate handle when the view last drew, so the view's own box
+    /// selection leaves its press alone.
+    pub(crate) rotate_hot: bool,
     /// A straight wall's rotate grip being dragged or typed, if any.
     pub(crate) wall_rotate_drag: Option<crate::grip_drag::Drag<()>>,
     /// Why the last turn of a wall was refused, shown at its handle until the selection changes.
