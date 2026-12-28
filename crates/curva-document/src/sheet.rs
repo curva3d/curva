@@ -531,7 +531,7 @@ pub fn table_rows_on(
                     } else {
                         layout.name.clone()
                     },
-                    layout.user_text.get("Title").cloned().unwrap_or_default(),
+                    crate::fields::sheet_title(layout, index),
                     sheet_scale(layout),
                     layout
                         .revisions

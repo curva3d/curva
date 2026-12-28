@@ -244,6 +244,9 @@ struct Curva {
     /// The model and selection last drawn, and whether the hidden objects were drawn alone, as
     /// while ShowSelected asks.
     drawn: Option<(State, Vec<u64>, bool)>,
+    /// The document's revision when the model was last drawn. Views are not in the state, but a
+    /// change to one (its scale, say) bumps the revision, so a sheet drawn from it is drawn again.
+    drawn_revision: u64,
     /// The sheet's own snap places the outlines were drawn with (its corners and edge middles).
     sheet_places: Vec<Point>,
     benchmark: Option<Benchmark>,
@@ -349,6 +352,7 @@ impl Curva {
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,
+            drawn_revision: 0,
             sheet_places: Vec::new(),
             // Made after `starting_panes` has made the model.
             benchmark: benchmark.map(Benchmark::of),

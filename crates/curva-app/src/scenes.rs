@@ -49,7 +49,8 @@ impl Curva {
                     (
                         state.same_as(self.doc.state())
                             && *alone == hidden_only
-                            && self.sheet_places == places,
+                            && self.sheet_places == places
+                            && self.drawn_revision == self.doc.revision(),
                         chosen == &selection,
                     )
                 });
@@ -68,6 +69,7 @@ impl Curva {
             outlines.add_snap_places(curva_viewport::SnapKind::Mid, middles);
             self.outlines = outlines;
             self.sheet_places = places;
+            self.drawn_revision = self.doc.revision();
             // The trees snapping searches, made away from the frame (#130).
             self.outlines.prepare_snapping();
             self.take_parts();

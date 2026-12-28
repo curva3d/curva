@@ -397,19 +397,10 @@ impl Evaluator<'_> {
                     None => text("-"),
                 }
             }
-            // The title block's drawing title: the sheet's own title text when it has one, else its
-            // name, else `Layout n` as the sheet tab shows it. Read at each drawing.
+            // The title block's drawing title, read at each drawing: the same rule the sheet index uses.
             "SheetTitle" => {
                 let (index, layout) = self.page(&[])?;
-                if let Some(title) = layout.user_text.get("Title") {
-                    return text(title.as_str());
-                }
-                if layout.name.is_empty() {
-                    let shown = format!("Layout {}", index + 1);
-                    text(shown.as_str())
-                } else {
-                    text(layout.name.as_str())
-                }
+                text(sheet_title(layout, index).as_str())
             }
             _ => None,
         }
@@ -577,6 +568,20 @@ impl Evaluator<'_> {
 
 /// A detail scale in one of Rhino's formats: none (`0.1`), `#:1` (`0.1:1`), `1:#` (`1:10`),
 /// `1=#` (paper inch = model feet, `1" = 10'`), `#=1` (`1/8" = 1'`), `#=1-0` (`1/8" = 1'-0"`).
+/// A sheet's title as drawings and the sheet index show it: what the user typed as `Title`, if
+/// anything; otherwise the sheet's name; otherwise `Layout n`, as the sheet tab shows it. Read live,
+/// so nothing is written at placement. `index` is the sheet's place in the list, from zero.
+pub fn sheet_title(layout: &layouts::Layout, index: usize) -> String {
+    if let Some(title) = layout.user_text.get("Title") {
+        return title.clone();
+    }
+    if layout.name.is_empty() {
+        format!("Layout {}", index + 1)
+    } else {
+        layout.name.clone()
+    }
+}
+
 pub fn scale_in_format(scale: f64, format: &str) -> String {
     let tidy = |v: f64| {
         let text = format!("{v:.4}");
