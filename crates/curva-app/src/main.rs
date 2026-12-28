@@ -536,23 +536,6 @@ impl eframe::App for Curva {
 }
 
 impl Curva {
-    /// Keys go to the command line unless another text box has them. A toggle or button clicked
-    /// last holds the focus too, and it took Space and the letters typed (owner, 22 November
-    /// 2026), so the command line takes the focus back before anything sees this frame's keys.
-    /// While a dialog asks something they are the dialog's, so Return does not also run a command.
-    fn keys_to_command_line(&mut self, ctx: &egui::Context) {
-        let focused = ctx.memory(|memory| memory.focused());
-        let another = ctx.text_edit_focused() && focused != self.command_field;
-        self.naming_layer = command_line::dialog_has_keys(ctx, self.command_field) || another;
-        if let Some(field) = self.command_field
-            && !self.naming_layer
-            && focused != Some(field)
-            && self.gumball_state.gumball_typing.is_none()
-        {
-            ctx.memory_mut(|memory| memory.request_focus(field));
-        }
-    }
-
     /// The dialogs that open over the window, in the order they are shown.
     fn dialogs(&mut self, ui: &mut egui::Ui) {
         self.approval_window(ui);

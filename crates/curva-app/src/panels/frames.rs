@@ -79,6 +79,28 @@ pub(crate) struct Frames {
     /// How tall a panel at the side is with all that each piece holds, when last drawn, so it ends
     /// under that rather than at the window's foot.
     heights: std::collections::HashMap<layout::Piece, f32>,
+    /// Whether a grip was being dragged or typed when this frame began. Then the keys are the grip's:
+    /// the command line keeps out of them and Escape cancels the drag, not the selection.
+    pub(crate) grip_owns_keys: bool,
+}
+
+impl Frames {
+    /// Whether a grip is being dragged or typed over, on any object, so its keys are its own.
+    pub(crate) fn grip_dragging(&self) -> bool {
+        self.door_head_drag.is_some()
+            || self.rotate_drag.is_some()
+            || self.wall_rotate_drag.is_some()
+            || self.curtain_height_drag.is_some()
+            || self.curtain_end_drag.is_some()
+            || self.curtain_arrow_drag.is_some()
+            || self.section_depth_drag.is_some()
+            || self.section_drag.is_some()
+            || self.thickness_drag.is_some()
+            || self.slide_drag.is_some()
+            || self.sill_drag.is_some()
+            || self.arrow_drag.is_some()
+            || self.height_drag.is_some()
+    }
 }
 
 /// What happened to a panel this frame.
