@@ -230,12 +230,22 @@ fn exported(doc: &Document) -> Exported {
             }
             // Doors and windows are written inside their walls below.
             Shape::Opo(o) if is_opening(&o.opo_type) => {}
-            Shape::Body(body) => proxies.push(Proxy {
+            Shape::Body(body) => {
+                let description = doc.state().layer_path(object.layer);
+                // A solid that came in as a slab keeps its class: it is written as a slab, not a proxy.
+                let class = if description == "IFC::IFCSLAB" {
+                    "IFCSLAB"
+                } else {
+                    "IFCBUILDINGELEMENTPROXY"
+                };
+                proxies.push(Proxy {
                 name: object.name.clone(),
-                description: doc.state().layer_path(object.layer),
+                description,
+                class,
                 body: body.clone(),
                 to_mm: unit,
-            }),
+                });
+            }
             Shape::Opo(o) => left_out.push(format!(
                 "object {id}: OPO type \"{}\" is not a wall, slab, door or window, so it is left out",
                 o.opo_type

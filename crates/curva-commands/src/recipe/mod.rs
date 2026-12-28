@@ -139,6 +139,8 @@ impl Made {
 /// A change to objects' state rather than their shapes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
+    /// Sets a value under this key on these OPO objects, in one undo step.
+    SetValues(Vec<u64>, String, serde_json::Value),
     /// Locks these objects.
     Lock(Vec<u64>),
     /// Unlocks every locked object.
@@ -293,6 +295,8 @@ pub struct Context<'a> {
     /// The recipe's starting value for a number option, from the model and the answers so far
     /// ([`Recipe::default_number`]).
     default_number: fn(&Document, &[Value], &str) -> Option<f64>,
+    /// The recipe's starting value for a toggle ([`Recipe::default_toggle`]).
+    default_toggle: fn(&Document, &str) -> Option<bool>,
 }
 
 impl Context<'_> {
@@ -315,10 +319,12 @@ impl Context<'_> {
     #[must_use]
     pub fn toggle(&self, name: &str) -> bool {
         match self.options.iter().find(|o| o.name == name).map(|o| o.kind) {
-            Some(OptionKind::Toggle(default)) => self
-                .doc
-                .remembered(&key(self.command, name))
-                .map_or(default, |v| v != 0.0),
+            Some(OptionKind::Toggle(default)) => {
+                let default = (self.default_toggle)(self.doc, name).unwrap_or(default);
+                self.doc
+                    .remembered(&key(self.command, name))
+                    .map_or(default, |v| v != 0.0)
+            }
             Some(OptionKind::ThisRun(default)) => default != self.flipped.contains(&name),
             _ => false,
         }
@@ -590,6 +596,13 @@ pub trait Recipe: Default + 'static {
         None
     }
 
+    /// A toggle's starting value, taken from the model, which it has until it is flipped, as a
+    /// window's sill boards start as the bundled object's own default says. A value remembered for
+    /// the document still wins over it. `None` (the default) keeps the option's own starting value.
+    fn default_toggle(_doc: &Document, _option: &str) -> Option<bool> {
+        None
+    }
+
     /// What the answers make. For the preview, `cx.values` may stop short, with the pointer or
     /// typed number standing in for the step being asked; return what can be shown so far.
     ///
@@ -658,5 +671,6 @@ fn context_of<'a, R: Recipe>(
         set_aside,
         flipped,
         default_number: R::default_number,
+        default_toggle: R::default_toggle,
     }
 }

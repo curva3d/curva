@@ -57,6 +57,7 @@ mod focus_view;
 mod gestures;
 mod grid;
 mod grip_drag;
+mod grip_places;
 mod grips;
 mod gumball;
 mod gumball_relocate;
@@ -73,6 +74,7 @@ mod navigation;
 mod neighbour_dimensions;
 mod neighbours;
 mod notices;
+mod object_menu;
 mod open_views;
 mod opening_dimensions;
 mod opening_slide;
@@ -82,7 +84,10 @@ mod outline_handles;
 mod pan;
 mod pane_drawing;
 mod panels;
+mod panic_message;
 mod part_picking;
+#[cfg(test)]
+mod plan_above_tests;
 mod plan_pages;
 mod printing;
 mod recent;
@@ -90,6 +95,7 @@ mod recovery;
 mod scenes;
 mod screen_lines;
 mod scrolling;
+mod section_grips;
 mod selection_filter;
 mod selection_menu;
 mod settings;
@@ -126,8 +132,9 @@ mod wall_handles;
 mod window_sill_head;
 mod workspaces;
 
-#[allow(clippy::wildcard_imports)]
 use arrangement::{Shown, Split, pane_rects};
+#[allow(clippy::wildcard_imports)]
+use panic_message::payload_text;
 use {
     agent::*, assistant_panel::*, benchmark::*, clipping::*, file_dialogs::*, grid::*, gumball::*,
     mouse::*, notices::*, pane_drawing::*, panels::frames::*, settings::*, sheets::*,
@@ -530,11 +537,7 @@ impl Curva {
         let focused = ctx.memory(|memory| memory.focused());
         let another = ctx.text_edit_focused() && focused != self.command_field;
         self.naming_layer = command_line::dialog_has_keys(ctx, self.command_field) || another;
-        // Digits typed while a window or wall grip is held are the grip's: the command line lets go.
-        if self.frames.grip_held() {
-            if let Some(field) = self.command_field {
-                ctx.memory_mut(|memory| memory.surrender_focus(field));
-            }
+        if command_line::surrender_to_grip(ctx, self.command_field, self.frames.grip_held()) {
             return;
         }
         if let Some(field) = self.command_field
@@ -607,6 +610,7 @@ impl Curva {
         self.gumball_value_box(ui.ctx());
         // Before the panels too, so their Tab, Enter and Space are not taken by the command line.
         self.selection_menu(ui.ctx());
+        self.object_menu(ui.ctx());
         self.tab_through_objects(ui.ctx());
         self.share_work_plane();
         // The panels float over the viewports, which take the area they leave free.
@@ -696,15 +700,6 @@ fn main() -> Result<(), String> {
         }
     }
     result
-}
-
-/// The words of a panic, as text.
-fn payload_text(payload: &(dyn std::any::Any + Send)) -> String {
-    payload
-        .downcast_ref::<&str>()
-        .map(|text| (*text).to_owned())
-        .or_else(|| payload.downcast_ref::<String>().cloned())
-        .unwrap_or_else(|| "a panic with no message".to_owned())
 }
 
 fn run() -> Result<(), String> {

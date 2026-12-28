@@ -17,6 +17,7 @@ mod pick;
 mod pieces;
 mod preview;
 
+use command::{derived_layers, set_many};
 use pieces::{add_derived, group_runs, piece_looks};
 
 /// A preview made, with the answers and mode it was made from.
@@ -487,12 +488,7 @@ impl<R: Recipe> RecipeCommand<R> {
     fn apply(doc: &mut Document, made: Made) -> Vec<u64> {
         let mut added = Vec::new();
         // Layers are looked up first, as a source may be among the objects taken away.
-        let output_layer = made.output_layer;
-        let layers: Vec<Option<u64>> = made
-            .derived
-            .iter()
-            .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
-            .collect();
+        let layers = derived_layers(doc, &made);
         let looks = piece_looks(doc, &made);
         let changed: Vec<u64> = made.replace.iter().map(|(id, _)| *id).collect();
         for id in &made.remove {
@@ -508,6 +504,7 @@ impl<R: Recipe> RecipeCommand<R> {
         }
         for edit in made.edits {
             match edit {
+                Edit::SetValues(ids, key, value) => set_many(doc, &ids, &key, &value),
                 Edit::Lock(ids) => {
                     doc.lock(&ids);
                 }
