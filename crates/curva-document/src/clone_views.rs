@@ -87,14 +87,10 @@ impl Document {
             .find(|f| f.folder.eq_ignore_ascii_case(name))
     }
 
-    /// Whether a sheet of a clone sheet folder shows the view with this id, so the view is placed
-    /// on a layout.
+    /// Whether a detail on a sheet shows the view with this id, so the view is placed on a layout.
     #[must_use]
     pub fn view_is_placed(&self, view: u64) -> bool {
-        self.clone_sheet_folders()
-            .iter()
-            .flat_map(|folder| &folder.sheets)
-            .any(|sheet| sheet.view == view)
+        !self.sheets_showing(view).is_empty()
     }
 
     /// Makes a clone view folder: one view for each level in `levels`, each set up as the view
@@ -256,7 +252,7 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clone_sheets::{CloneSheetFolder, ClonedSheet};
+    use crate::layouts::{Detail, paper_size};
 
     /// A model with a set-up view (a Top view at scale 1:50 with layer 7 hidden) and three levels.
     fn model() -> (Document, u64, [u64; 3]) {
@@ -274,18 +270,38 @@ mod tests {
         (doc, set_up, [ground, first, roof])
     }
 
-    /// Makes a clone sheet folder whose one sheet shows `view`, so the view is placed.
+    /// Places `view` on a new sheet: a detail on it shows the view, so the view is placed.
     fn place(doc: &mut Document, view: u64) {
-        doc.state.clone_sheet_folders.push(CloneSheetFolder {
-            folder: "Placed".to_owned(),
-            title_block: 0,
-            sheets: vec![ClonedSheet {
-                level: 0,
-                sheet: 0,
-                view,
-            }],
-            lost_level_views: Vec::new(),
-        });
+        let sheet = doc.add_layout("Placed".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_space(Some(sheet));
+        let frame = doc.add(
+            curva_kernel::Curve::polyline(
+                vec![
+                    [10.0, 10.0, 0.0],
+                    [100.0, 10.0, 0.0],
+                    [100.0, 80.0, 0.0],
+                    [10.0, 80.0, 0.0],
+                ],
+                true,
+            )
+            .unwrap(),
+        );
+        doc.set_space(None);
+        doc.add_detail(
+            sheet,
+            Detail {
+                frame,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 100.0,
+                scale: Some(0.02),
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+                view: Some(view),
+            },
+        );
     }
 
     /// Makes a change the way the Levels panel does, through the drag steps, as one undo step.
