@@ -28,7 +28,7 @@ mod storeys;
 mod walls;
 mod window;
 
-pub use slab::Slab;
+pub use slab::{OutlineEdge, Slab};
 pub use solid::{Proxy, solids_view};
 pub use storeys::Storey;
 use storeys::spatial_tree;

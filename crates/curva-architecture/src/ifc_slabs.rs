@@ -7,7 +7,8 @@ use crate::walls::WallError;
 use curva_document::Shape;
 use curva_document::opo::{Edge, OpoObject};
 use curva_kernel::Point;
-use curva_ifc::{Layer, Slab};
+use curva_document::loops::StoredEdge;
+use curva_ifc::{Layer, OutlineEdge, Slab};
 use serde_json::{Map, Value};
 
 /// The name of the slab type the model starts with.
@@ -26,6 +27,7 @@ pub(crate) fn slab(
         .slot_points(BOUNDARY)
         .filter(|outline| outline.len() >= 3)
         .ok_or_else(|| WallError("it has no outline".into()))?;
+    let holes: Vec<Vec<Point>> = (0..).map_while(|n| object.slot_points(&slabs::hole(n))).collect();
     let loops = object.slot_edges(BOUNDARY, true);
     let inner: Vec<Vec<Edge>> = (0..)
         .map_while(|n| Some(object.slot_edges(&slabs::hole(n), true)).filter(|e| !e.is_empty()))
@@ -48,11 +50,17 @@ pub(crate) fn slab(
         ring
     };
     let flag = |name: &str| object.values.get(name).and_then(Value::as_bool);
+    let outline_curve = object.curves.get(BOUNDARY).and_then(|edges| ifc_edges(edges, unit_mm));
+    let hole_curves = (0..holes.len())
+        .map(|n| object.curves.get(&slabs::hole(n)).and_then(|edges| ifc_edges(edges, unit_mm)))
+        .collect();
     Ok(Slab {
         name: format!("Slab {number}"),
         type_name: type_name(&object.values, own),
         outline: plan(&outline),
         holes: holes.iter().map(|h| plan(h)).collect(),
+        outline_curve,
+        hole_curves,
         bottom: bottom * unit_mm,
         layers: layers(&outline, &object.values, unit_mm)?,
         predefined: object
@@ -148,4 +156,53 @@ mod tests {
             "{text}"
         );
     }
+}
+
+/// A stored loop as the IFC outline it is written with: its arcs kept, a whole circle as two arcs.
+/// `None` for an edge IFC cannot take exactly (a general curve, or a kind this version does not
+/// know), so the outline is then written as its corners.
+fn ifc_edges(edges: &[StoredEdge], unit_mm: f64) -> Option<Vec<OutlineEdge>> {
+    let at = |p: Point| [p[0] * unit_mm, p[1] * unit_mm];
+    let mut out = Vec::new();
+    for edge in edges {
+        match edge {
+            StoredEdge::Line { start, end } => out.push(OutlineEdge::Line {
+                start: at(*start),
+                end: at(*end),
+            }),
+            StoredEdge::Arc {
+                start,
+                through,
+                end,
+            } => out.push(OutlineEdge::Arc {
+                start: at(*start),
+                through: at(*through),
+                end: at(*end),
+            }),
+            StoredEdge::Circle {
+                centre,
+                radius,
+                x,
+                y,
+            } => {
+                let point = |t: f64| {
+                    at([
+                        centre[0] + radius * (t.cos() * x[0] + t.sin() * y[0]),
+                        centre[1] + radius * (t.cos() * x[1] + t.sin() * y[1]),
+                        0.0,
+                    ])
+                };
+                let quarter = std::f64::consts::FRAC_PI_2;
+                for half in [0.0, 2.0 * quarter] {
+                    out.push(OutlineEdge::Arc {
+                        start: point(half),
+                        through: point(half + quarter),
+                        end: point(half + 2.0 * quarter),
+                    });
+                }
+            }
+            StoredEdge::Curve { .. } | StoredEdge::Other(_) => return None,
+        }
+    }
+    Some(out)
 }
