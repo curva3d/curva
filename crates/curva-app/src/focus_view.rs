@@ -140,7 +140,7 @@ impl Curva {
         focus.last = last;
         focus.line = running || busy || focus.history || now < focus.told_until;
         // The pointer is needed while a command asks for points.
-        let holds = running || egui::Popup::is_any_open(ctx);
+        let holds = running || egui::Popup::is_any_open(ctx) || self.mouse.object_menu.is_some();
         focus.awake = is_awake(now, focus.moved, holds);
         // Nothing else draws a frame when the pointer is still, so the times ask for theirs.
         let next = [focus.told_until, focus.moved + ui_kit::FOCUS_REST];

@@ -158,6 +158,9 @@ pub struct Outlines {
     pub(crate) line_kinds: Vec<crate::LineKind>,
     /// Which kinds clicking and boxing may pick.
     pub(crate) filter: PickFilter,
+    /// The clipping planes of the pane being picked in, `[nx, ny, nz, d]` in these objects' own
+    /// positions: what lies on their cut side can be neither picked nor snapped to.
+    pub(crate) cut: Vec<[f32; 4]>,
     /// The objects and snap places indexed by where they are, made the first time snapping asks.
     pub(crate) snap_index: snap::SnapIndex,
     /// The text of each annotation, as points along its letters, for picking a click inside it.
@@ -177,7 +180,9 @@ pub(crate) fn has_fields(shape: &Shape) -> bool {
     match shape {
         Shape::Annotation(Annotation::Text(text)) => text.content.contains("%<"),
         Shape::Annotation(Annotation::Leader(leader)) => leader.content.contains("%<"),
-        Shape::Annotation(Annotation::ScaleBar(_) | Annotation::Table(_)) => true,
+        Shape::Annotation(
+            Annotation::ScaleBar(_) | Annotation::NorthArrow(_) | Annotation::Table(_),
+        ) => true,
         _ => false,
     }
 }

@@ -87,7 +87,7 @@ fn building_with_skips(
         let (footprint, faces, height, lift) = match outline_or_faces(&object.body, a, b) {
             Ok(written) => written,
             Err(error) => {
-                skipped.push(format!("wall {}: {error}, so it is left out", k + 1));
+                skipped.push(left_out_wall(k, &error, doors));
                 continue;
             }
         };
@@ -125,6 +125,18 @@ fn building_with_skips(
         time_stamp: time_stamp.into(),
     };
     Ok((building, skipped))
+}
+
+/// The note for a wall that cannot be written, which says how many of its doors go with it, so they
+/// are not dropped without a word.
+fn left_out_wall(k: usize, error: &WallError, doors: &[DoorPlacement]) -> String {
+    let lost = doors.iter().filter(|d| d.wall == k).count();
+    let with = match lost {
+        0 => String::new(),
+        1 => " with its door".to_owned(),
+        n => format!(" with its {n} doors"),
+    };
+    format!("wall {}: {error}, so it is left out{with}", k + 1)
 }
 
 /// One OPO curve in the wall's own plan frame, in millimetres: x along the wall from its drawn start
@@ -230,12 +242,22 @@ fn exported(doc: &Document) -> Exported {
             }
             // Doors and windows are written inside their walls below.
             Shape::Opo(o) if is_opening(&o.opo_type) => {}
-            Shape::Body(body) => proxies.push(Proxy {
+            Shape::Body(body) => {
+                let description = doc.state().layer_path(object.layer);
+                // A solid that came in as a slab keeps its class: it is written as a slab, not a proxy.
+                let class = if description == "IFC::IFCSLAB" {
+                    "IFCSLAB"
+                } else {
+                    "IFCBUILDINGELEMENTPROXY"
+                };
+                proxies.push(Proxy {
                 name: object.name.clone(),
-                description: doc.state().layer_path(object.layer),
+                description,
+                class,
                 body: body.clone(),
                 to_mm: unit,
-            }),
+                });
+            }
             Shape::Opo(o) => left_out.push(format!(
                 "object {id}: OPO type \"{}\" is not a wall, slab, door or window, so it is left out",
                 o.opo_type
@@ -601,6 +623,42 @@ mod tests {
         assert_eq!(built.walls.len(), 1, "{:?}", built.walls.len());
         assert_eq!(skipped.len(), 1, "{skipped:?}");
         assert!(skipped[0].starts_with("wall 2:"), "{skipped:?}");
+    }
+
+    /// A wall whose path stands 3 m up, on a level at 3 m, has its base at 3000 mm in both a
+    /// millimetre model and a metre model: the export takes its runs in millimetres, and the base
+    /// (and the lift added to it) is in the same millimetres as the outline.
+    #[test]
+    fn a_wall_at_three_metres_has_a_base_of_three_thousand_millimetres_in_either_unit() {
+        for (unit, z, x) in [
+            (curva_document::Unit::Millimetres, 3000.0, 5000.0),
+            (curva_document::Unit::Metres, 3.0, 5.0),
+        ] {
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            doc.add_opo(
+                curva_document::opo::OpoObject::new(WALL_TYPE)
+                    .with_input(curva_document::opo::PATH, vec![[0.0, 0.0, z], [x, 0.0, z]]),
+            );
+            let exported = exported(&doc);
+            assert!(exported.left_out.is_empty(), "{:?}", exported.left_out);
+            let (built, skipped) = building_with_skips(
+                "House",
+                "Ground floor",
+                "2026-12-27T00:00:00",
+                &exported.runs,
+                &exported.doors,
+                Detail::default(),
+            )
+            .expect("the file is built");
+            assert!(skipped.is_empty(), "{skipped:?}");
+            assert_eq!(built.walls.len(), 1, "one wall");
+            assert!(
+                (built.walls[0].base - 3000.0).abs() < 1e-6,
+                "base {} in {unit:?}",
+                built.walls[0].base
+            );
+        }
     }
 
     /// Each wall names its library type when it has that type's layers, the default wall type

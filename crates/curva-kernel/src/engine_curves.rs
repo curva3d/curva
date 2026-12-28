@@ -6,8 +6,37 @@ use super::*;
 pub(crate) fn engine_error(error: impl fmt::Debug) -> KernelError {
     KernelError(format!("{error:?}"))
 }
-pub(crate) fn spline(points: &[Point], closed: bool) -> Result<CoreCurve, KernelError> {
-    spline_data(points, closed).map(CoreCurve::from)
+/// The engine curve of an interpolated curve, leaving its start and arriving at its end in the
+/// given directions where they are given; otherwise as [`spline_data`]. Tangents are for an open
+/// curve through three points or more (checked when the curve is made).
+pub(crate) fn spline_data_with(
+    points: &[Point],
+    closed: bool,
+    start: Option<Point>,
+    end: Option<Point>,
+) -> Result<BSplineCurve, KernelError> {
+    if !closed
+        && (start.is_some() || end.is_some())
+        && let Ok((knots, control)) = crate::interp::through_with(points, start, end)
+    {
+        return nurbs_data(3, &knots, &control, &[]);
+    }
+    if start.is_some() || end.is_some() {
+        return Err(KernelError(
+            "tangents need an open curve through three points or more".to_owned(),
+        ));
+    }
+    spline_data(points, closed)
+}
+
+/// [`spline_data_with`] as the engine's own curve.
+pub(crate) fn spline_with(
+    points: &[Point],
+    closed: bool,
+    start: Option<Point>,
+    end: Option<Point>,
+) -> Result<CoreCurve, KernelError> {
+    spline_data_with(points, closed, start, end).map(CoreCurve::from)
 }
 
 pub(crate) fn spline_data(points: &[Point], closed: bool) -> Result<BSplineCurve, KernelError> {
