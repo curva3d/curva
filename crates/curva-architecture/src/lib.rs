@@ -8,6 +8,7 @@ pub mod builder;
 pub mod convert;
 mod corner_geometry;
 mod corner_heights;
+pub mod corner_priority;
 pub mod curtain_walls;
 pub mod doors;
 pub mod furniture;
