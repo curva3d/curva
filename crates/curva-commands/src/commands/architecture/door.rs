@@ -17,7 +17,7 @@ use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
 use curva_architecture::doors::{DOOR_TYPE, DoorSize};
-use curva_architecture::opening_curves::{CurveRefusal, rectangle_of};
+use curva_architecture::opening_curves::{CurveRefusal, outline_of};
 use curva_architecture::kinds;
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
@@ -178,7 +178,7 @@ fn from_curve(cx: &Context<'_>) -> Result<Made, Message> {
         (Ok(points), Ok(true)) => points,
         _ => return Err(Message::new("error.door.curve.open")),
     };
-    let rect = rectangle_of(&points).map_err(|refusal| {
+    let rect = outline_of(&points).map_err(|refusal| {
         Message::new(match refusal {
             CurveRefusal::NotClosed => "error.door.curve.open",
             CurveRefusal::NotRectangle => "error.door.curve.shape",
