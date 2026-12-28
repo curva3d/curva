@@ -481,6 +481,7 @@ mod tests {
 
     fn cut() -> crate::section_view::SectionCut {
         crate::section_view::SectionCut {
+            height: None,
             origin: [0.0, 0.0, 0.0],
             along: [1.0, 0.0, 0.0],
             keep: [0.0, 1.0, 0.0],
@@ -490,6 +491,7 @@ mod tests {
                 offset: 0.0,
             }],
             depth: 3.0,
+            line: 0,
         }
     }
 

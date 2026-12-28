@@ -113,6 +113,7 @@ impl Document {
             object.shape = shape;
             object.recipe = None;
         }
+        self.refresh_section_views(&[id]);
     }
 }
 

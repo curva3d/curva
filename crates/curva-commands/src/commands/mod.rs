@@ -624,6 +624,11 @@ mod tests {
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
         // Moves a detail picked on one sheet to another: the detail moves with the pointer's sheet, tested in move_detail.rs.
         "MoveDetail",
+        // Turns the side a picked section line looks to: it changes the cut, tested in section_reverse.rs.
+        "SectionReverse",
+        // Jogs in a section line: the step's preview is tested in section_jog.rs.
+        "SectionAddJog",
+        "SectionRemoveJog",
         // Sets a folder's number series: a setting of numbers, drawn nowhere.
         "FolderSeries",
         // Two picks on walls or lines: the preview after the first pick is tested in wall_corner.rs.
