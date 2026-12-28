@@ -133,3 +133,92 @@ fn a_style_change_is_one_undo_step() {
         "one undo takes back the style and its members"
     );
 }
+
+fn wall(doc: &mut Document) -> u64 {
+    doc.add_opo(
+        OpoObject::new(crate::walls::WALL_TYPE)
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+    )
+}
+
+fn wall_values(doc: &Document, id: u64) -> serde_json::Map<String, serde_json::Value> {
+    effective_values(doc, doc.opo_object(id).unwrap())
+}
+
+#[test]
+fn a_wall_style_is_its_build_up_and_a_layer_change_reaches_its_members() {
+    let mut doc = document();
+    let source = doc.add_opo(
+        OpoObject::new(crate::walls::WALL_TYPE)
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+    );
+    doc.edit_opo(source, |o| {
+        o.values.insert(
+            "layers".to_owned(),
+            json!([
+                {"thickness": 0.1, "function": "structure", "core": true, "material": "concrete"},
+                {"thickness": 0.05, "function": "finish", "core": false, "material": null}
+            ]),
+        );
+    });
+    new_from_object(&mut doc, source, "Concrete").expect("made");
+    let member = wall(&mut doc);
+    assign(&mut doc, &[member], "wall", "Concrete", None).unwrap();
+    set_layer(&mut doc, "wall", "Concrete", 2, 0.12, Some("render".into())).unwrap();
+    let layers = &wall_values(&doc, member)["layers"];
+    assert_eq!(layers[0]["thickness"], json!(0.1));
+    assert_eq!(
+        layers[1]["thickness"],
+        json!(0.12),
+        "the member takes the new layer"
+    );
+    assert_eq!(layers[1]["material"], json!("render"));
+}
+
+#[test]
+fn a_wall_layers_typed_by_hand_stay_when_its_style_changes() {
+    let mut doc = document();
+    let style_wall = wall(&mut doc);
+    doc.edit_opo(style_wall, |o| {
+        o.values.insert(
+            "layers".to_owned(),
+            json!([{"thickness": 0.1, "function": "structure", "core": true}]),
+        );
+    });
+    new_from_object(&mut doc, style_wall, "Plain").unwrap();
+    let typed = wall(&mut doc);
+    assign(&mut doc, &[typed], "wall", "Plain", None).unwrap();
+    doc.edit_opo(typed, |o| {
+        o.values.insert(
+            "layers".to_owned(),
+            json!([{"thickness": 0.3, "function": "structure", "core": true}]),
+        );
+    });
+    set_layer(&mut doc, "wall", "Plain", 1, 0.2, None).unwrap();
+    assert_eq!(
+        wall_values(&doc, typed)["layers"][0]["thickness"],
+        json!(0.3),
+        "the typed layer stays"
+    );
+}
+
+#[test]
+fn a_layer_change_is_one_undo_step() {
+    let mut doc = document();
+    let w = wall(&mut doc);
+    doc.edit_opo(w, |o| {
+        o.values.insert(
+            "layers".to_owned(),
+            json!([{"thickness": 0.1, "function": "structure", "core": true}]),
+        );
+    });
+    new_from_object(&mut doc, w, "One").unwrap();
+    let member = wall(&mut doc);
+    assign(&mut doc, &[member], "wall", "One", None).unwrap();
+    set_layer(&mut doc, "wall", "One", 1, 0.25, None).unwrap();
+    assert!(doc.undo());
+    assert_eq!(
+        wall_values(&doc, member)["layers"][0]["thickness"],
+        json!(0.1)
+    );
+}

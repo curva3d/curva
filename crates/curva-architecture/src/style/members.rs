@@ -12,6 +12,8 @@ fn style_kind(opo_type: &str) -> Option<&'static str> {
     match opo_type {
         crate::members::COLUMN_TYPE => Some("column"),
         crate::members::BEAM_TYPE => Some("beam"),
+        crate::walls::WALL_TYPE => Some("wall"),
+        crate::slabs::SLAB_TYPE => Some("slab"),
         _ => None,
     }
 }
@@ -156,9 +158,35 @@ pub(crate) fn effective_values_in(
             values.insert("depth".to_owned(), json!(size.height / crate::convert::MM));
         }
         values.extend(crate::members::taken_from_style(record, size));
+        layered_values(record, object, &mut values);
     }
     values.extend(object.values.iter().map(|(k, v)| (k.clone(), v.clone())));
     values
+}
+
+/// The layers and location line a layered style gives its members (a wall or a slab): the layers in
+/// OPO's form, from the inside out, and the line the build-up is drawn on. A member that holds its
+/// own are not given them, since those are the ones the person typed.
+fn layered_values(
+    record: &ObjectStyle,
+    object: &curva_document::opo::OpoObject,
+    values: &mut serde_json::Map<String, Value>,
+) {
+    if !record.layers.is_empty() && !object.values.contains_key("layers") {
+        let layers: Vec<Value> = record
+            .layers
+            .iter()
+            .map(|l| {
+                json!({"thickness": l.thickness, "function": l.function, "core": l.core, "material": l.material})
+            })
+            .collect();
+        values.insert("layers".to_owned(), Value::Array(layers));
+    }
+    if let Some(line) = record.values.get("location_line")
+        && !object.values.contains_key("location_line")
+    {
+        values.insert("location_line".to_owned(), line.clone());
+    }
 }
 
 /// Brings every member of style `style` up to the style's numbers or layers: columns and beams

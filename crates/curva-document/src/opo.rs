@@ -471,6 +471,17 @@ impl Document {
             let shape = serde_json::json!([profile.outline, profile.holes, profile.base]);
             text.push_str(&shape.to_string());
         }
+        // A member that takes its values from a style is rebuilt when that style changes.
+        if let Some(style) = &object.style {
+            for record in self
+                .state
+                .object_styles
+                .iter()
+                .filter(|s| s.name == style.name)
+            {
+                text.push_str(&serde_json::to_string(record).unwrap_or_default());
+            }
+        }
         fingerprint(&text)
     }
 

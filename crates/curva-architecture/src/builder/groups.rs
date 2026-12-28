@@ -88,7 +88,9 @@ pub(super) fn group_inputs(
         first_solid += solids;
         let base = path.first().map_or(0.0, |p| p[2]);
         let levels = &doc.state().levels;
-        let values = crate::levels::values_on_level(levels, unit, wall.level, &wall.values, base);
+        // A wall that takes its build-up from a style reads the style's layers here, as a column reads its size.
+        let own = crate::style::effective_values(doc, wall);
+        let values = crate::levels::values_on_level(levels, unit, wall.level, &own, base);
         runs.push(crate::walls::run_of(path, &values));
     }
     Ok((runs, doors, hosted, starts))
