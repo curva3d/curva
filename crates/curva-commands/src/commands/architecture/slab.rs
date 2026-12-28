@@ -244,7 +244,7 @@ fn corners_since_enter(values: &[Value]) -> Vec<Point> {
 }
 
 /// The corners of a closed flat polyline, the last not repeating the first.
-fn ring(curve: &Curve) -> Option<Vec<Point>> {
+pub(crate) fn ring(curve: &Curve) -> Option<Vec<Point>> {
     let Curve::Polyline { points, closed } = curve else {
         return None;
     };

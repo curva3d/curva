@@ -454,6 +454,7 @@ about.ClashNext = Select the next clashing pair
 about.ClashPrevious = Select the previous clashing pair
 about.Window = A window in a wall, placed where you click
 about.Levels = Open the Levels panel
+about.Space = Make a space from a closed outline, or from a room the walls close around a point
 
 # The controls, by their name's key.
 about.ui.search = Find a command by any part of its name
