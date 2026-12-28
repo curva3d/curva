@@ -4,16 +4,22 @@
 
 use super::{Active, Answer, Document, Message, Processor, Translations};
 
-/// Keeps what the command `active` changed in the model and its view styles as one undo step, named after
-/// the command. Steps the command recorded itself, such as a style it saved, are one step with its change.
+/// Keeps what the command `active` changed in the model, its view styles and its saved views as one undo
+/// step, named after the command. Steps the command recorded itself, such as a style it saved, are one step
+/// with its change.
 pub(super) fn keep_undo(doc: &mut Document, active: &Active) {
     if !active.def.records_undo {
         return;
     }
     if doc.undo_mark() > active.mark {
         doc.squash_undo(active.mark, active.before.clone());
-    } else if doc.state() != &active.before || doc.styles() != active.styles.as_slice() {
-        doc.record_change_with(active.before.clone(), &active.selection_before);
+    } else if doc.changed_since(&active.before, &active.styles_before, &active.views_before) {
+        doc.record_change_with_views(
+            active.before.clone(),
+            active.styles_before.clone(),
+            active.views_before.clone(),
+            &active.selection_before,
+        );
     } else {
         return;
     }

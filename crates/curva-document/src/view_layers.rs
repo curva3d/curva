@@ -73,63 +73,12 @@ impl Document {
         }
         hidden.sort_unstable();
         hidden.dedup();
-        let before = self.views[index].hidden_layers.clone();
-        let after = Some(hidden);
-        if before == after {
-            return true;
+        let hidden = Some(hidden);
+        if self.views[index].hidden_layers != hidden {
+            self.styles_edit(|doc| doc.views[index].hidden_layers = hidden);
         }
-        // One undo step, holding only this view's layers before and after (see `ViewLayers`).
-        let change = ViewLayers {
-            name: self.views[index].name.clone(),
-            before,
-            after: after.clone(),
-        };
-        self.views[index].hidden_layers = after;
-        let mut step = self.step(
-            self.state().clone(),
-            self.styles.clone(),
-            self.selection.clone(),
-        );
-        step.view_layers = Some(change);
-        self.undo.push(step);
-        self.redo.clear();
-        self.trim_undo();
         true
     }
-
-    /// Sets the hidden layers of the view called `name` to `hidden`, if it still exists: what an
-    /// undo or a redo of a change to a view's layers does, and nothing when the view is gone.
-    pub(crate) fn set_view_layers(&mut self, name: &str, hidden: Option<Vec<u64>>) {
-        if let Some(view) = self
-            .views
-            .iter_mut()
-            .find(|view| view.name.eq_ignore_ascii_case(name))
-        {
-            view.hidden_layers = hidden;
-        }
-    }
-}
-
-/// Puts back a step's view layers when undone (`redo` false, the `before` list) or repeated
-/// (`redo` true, the `after` list). A step with no view change does nothing.
-pub(crate) fn replay(doc: &mut Document, change: Option<&ViewLayers>, redo: bool) {
-    if let Some(change) = change {
-        let hidden = if redo {
-            change.after.clone()
-        } else {
-            change.before.clone()
-        };
-        doc.set_view_layers(&change.name, hidden);
-    }
-}
-
-/// One change to a view's hidden layers, held by the undo step that made it: the value before
-/// and after. Undo sets `before`, redo sets `after`, and nothing else in the history touches views.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ViewLayers {
-    pub(crate) name: String,
-    pub(crate) before: Option<Vec<u64>>,
-    pub(crate) after: Option<Vec<u64>>,
 }
 
 #[cfg(test)]
@@ -139,6 +88,11 @@ mod tests {
 
     fn view(doc: &mut Document, name: &str) {
         doc.save_view(SavedView {
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
             name: name.to_owned(),
             kind: "Perspective".to_owned(),
             target: [0.0; 3],
@@ -205,27 +159,30 @@ mod tests {
     }
 
     #[test]
-    fn undoing_a_wall_move_keeps_a_view_saved_after_it() {
+    fn undoing_a_wall_move_keeps_the_layers_of_a_view() {
         let mut doc = Document::default();
         let other = doc.add_layer("Other".to_owned());
         let wall = doc.add(curva_kernel::Curve::line([0.0, 0.0, 0.0], [5.0, 0.0, 0.0]).unwrap());
+        view(&mut doc, "Kept");
+        assert!(doc.set_layer_in_view("Kept", other, false));
         let before = doc.state().clone();
         doc.move_to_layer(&[wall], other);
         doc.record_change(before);
-        view(&mut doc, "Kept");
         assert!(doc.undo());
-        assert!(doc.saved_view("Kept").is_some());
+        assert_eq!(doc.layer_in_view("Kept", other), Some(ViewLayer::Off));
     }
 
     #[test]
-    fn undoing_a_view_layer_change_after_the_view_is_deleted_does_nothing_else() {
+    fn a_deleted_view_comes_back_with_its_layers() {
         let mut doc = Document::default();
         let walls = doc.add_layer("Walls".to_owned());
         view(&mut doc, "Plan");
         assert!(doc.set_layer_in_view("Plan", walls, false));
         assert!(doc.delete_view("Plan"));
         assert!(doc.undo());
-        assert!(doc.saved_view("Plan").is_none());
+        assert_eq!(doc.layer_in_view("Plan", walls), Some(ViewLayer::Off));
+        assert!(doc.undo());
+        assert_eq!(doc.layer_in_view("Plan", walls), Some(ViewLayer::On));
     }
 
     #[test]
