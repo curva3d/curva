@@ -88,7 +88,7 @@ pub fn overhead_polylines(
     walls: bool,
 ) -> Vec<Vec<Point>> {
     let top = storey_top(state, cut);
-    let outlines = if walls {
+    let solids = if walls {
         cut_wall_footprints(state, cut)
     } else {
         Vec::new()
@@ -114,7 +114,7 @@ pub fn overhead_polylines(
                 if edge.len() < 2 {
                     continue;
                 }
-                if is_wall && lies_over_a_wall(edge, &outlines) {
+                if is_wall && lies_over_a_wall(edge, &solids) {
                     continue;
                 }
                 lines.push(edge.clone());
@@ -124,11 +124,11 @@ pub fn overhead_polylines(
     lines
 }
 
-/// The plan outlines of the walls that straddle the cut: each the convex hull of a wall solid's
-/// corners in plan. A straight wall is a box, so its hull is its exact plan outline; a curved wall's
-/// hull is a little larger than the wall.
-fn cut_wall_footprints(state: &State, cut: f64) -> Vec<Vec<[f64; 2]>> {
-    let mut outlines = Vec::new();
+/// The plan outlines of the walls that straddle the cut, each wall solid as the loops of its section
+/// at the cut's height, from the same cut the plan draws. A curved or mitred wall keeps its true
+/// shape, so the space inside a round room is not taken for wall.
+fn cut_wall_footprints(state: &State, cut: f64) -> Vec<Vec<Vec<[f64; 2]>>> {
+    let mut solids = Vec::new();
     for object in state.objects.iter().filter(|o| o.space.is_none()) {
         if !matches!(&object.shape, Shape::Opo(opo) if opo.opo_type == WALL_OPO) {
             continue;
@@ -146,65 +146,52 @@ fn cut_wall_footprints(state: &State, cut: f64) -> Vec<Vec<[f64; 2]>> {
             if low[2] >= cut || high[2] <= cut {
                 continue;
             }
-            let Ok(mesh) = body.mesh() else {
-                continue;
-            };
-            let points: Vec<[f64; 2]> = mesh.positions.iter().map(|p| [p[0], p[1]]).collect();
-            let hull = convex_hull(points);
-            if hull.len() >= 3 {
-                outlines.push(hull);
+            let loops: Vec<Vec<[f64; 2]>> =
+                curva_document::cutting::cut_outlines(&body, [0.0, 0.0, cut], [0.0, 0.0, 1.0], &[])
+                    .iter()
+                    .filter_map(|curve| curve.sample().ok())
+                    .map(|path| path.iter().map(|p| [p[0], p[1]]).collect::<Vec<[f64; 2]>>())
+                    .filter(|path| path.len() >= 3)
+                    .collect();
+            if !loops.is_empty() {
+                solids.push(loops);
             }
         }
     }
-    outlines
+    solids
 }
 
-/// The convex hull of plan points, counter-clockwise (the monotone chain).
-fn convex_hull(mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
-    points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
-    points.dedup();
-    if points.len() < 3 {
-        return points;
-    }
-    let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| {
-        (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-    };
-    let mut lower: Vec<[f64; 2]> = Vec::new();
-    for &p in &points {
-        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0.0 {
-            lower.pop();
-        }
-        lower.push(p);
-    }
-    let mut upper: Vec<[f64; 2]> = Vec::new();
-    for &p in points.iter().rev() {
-        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], p) <= 0.0 {
-            upper.pop();
-        }
-        upper.push(p);
-    }
-    lower.pop();
-    upper.pop();
-    lower.extend(upper);
-    lower
+/// Whether a plan point lies inside the loops of one section: inside an odd number of them, so a
+/// ring's hole is not wall.
+fn inside_loops(loops: &[Vec<[f64; 2]>], p: [f64; 2]) -> bool {
+    let crossings = loops
+        .iter()
+        .filter(|outline| {
+            let n = outline.len();
+            let mut inside = false;
+            let mut j = n - 1;
+            for i in 0..n {
+                let (a, b) = (outline[i], outline[j]);
+                if (a[1] > p[1]) != (b[1] > p[1])
+                    && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
+                {
+                    inside = !inside;
+                }
+                j = i;
+            }
+            inside
+        })
+        .count();
+    crossings % 2 == 1
 }
 
-/// Whether a plan point lies inside or on a convex counter-clockwise outline.
-fn inside_convex(outline: &[[f64; 2]], p: [f64; 2]) -> bool {
-    let n = outline.len();
-    (0..n).all(|i| {
-        let (a, b) = (outline[i], outline[(i + 1) % n]);
-        (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) >= 0.0
-    })
-}
-
-/// Whether a line's middle lies over one of the wall outlines.
-fn lies_over_a_wall(line: &[Point], outlines: &[Vec<[f64; 2]>]) -> bool {
+/// Whether a line's middle lies over one of the walls' sections.
+fn lies_over_a_wall(line: &[Point], solids: &[Vec<Vec<[f64; 2]>>]) -> bool {
     let (Some(first), Some(last)) = (line.first(), line.last()) else {
         return false;
     };
     let mid = [(first[0] + last[0]) / 2.0, (first[1] + last[1]) / 2.0];
-    outlines.iter().any(|outline| inside_convex(outline, mid))
+    solids.iter().any(|loops| inside_loops(loops, mid))
 }
 
 /// The overhead lines of a plan on paper: `overhead_polylines` through `project`, in the style's
@@ -260,43 +247,87 @@ mod tests {
     }
 
     /// An object shows overhead only when its lowest point is above the cut and below the storey top.
+    /// A circle of `radius` as a closed polyline of 96 sides, for a wall section's loop.
+    fn circle_loop(radius: f64) -> Vec<[f64; 2]> {
+        (0..96)
+            .map(|i| {
+                let a = std::f64::consts::TAU * f64::from(i) / 96.0;
+                [radius * a.cos(), radius * a.sin()]
+            })
+            .collect()
+    }
+
     #[test]
-    fn a_diagonal_wall_covers_its_own_plan_outline_and_not_its_bounding_box() {
-        // A band 140 mm wide along the diagonal from (0, 0) to (4000, 4000).
-        let wall = convex_hull(vec![
+    fn a_diagonal_wall_covers_its_own_section_and_not_its_bounding_box() {
+        // A band 140 mm wide along the diagonal from (0, 0) to (4000, 4000), as its section loop.
+        let band = vec![
             [-71.0, 71.0],
             [71.0, -71.0],
             [4071.0, 3929.0],
             [3929.0, 4071.0],
-        ]);
-        let outlines = vec![wall];
-        // Its middle is over the wall, and so is a line lying along it.
+        ];
+        let solids = vec![vec![band]];
         let on = [[1990.0, 1990.0, 0.0], [2010.0, 2010.0, 0.0]];
         assert!(
-            lies_over_a_wall(&on, &outlines),
+            lies_over_a_wall(&on, &solids),
             "a line on the wall is over it"
         );
-        // Inside the wall's bounding box but well off the diagonal: not over the wall.
         let off = [[1900.0, 100.0, 0.0], [1900.0, 100.0, 0.0]];
         assert!(
-            !lies_over_a_wall(&off, &outlines),
+            !lies_over_a_wall(&off, &solids),
             "the box corner is not the wall"
-        );
-        // The hull is the four corners, counter-clockwise.
-        assert_eq!(
-            convex_hull(vec![
-                [0.0, 0.0],
-                [1.0, 0.0],
-                [1.0, 1.0],
-                [0.0, 1.0],
-                [0.5, 0.5]
-            ])
-            .len(),
-            4
         );
     }
 
     #[test]
+    fn a_half_circle_wall_is_over_its_arc_but_not_the_room_inside_it_or_outside_it() {
+        // A half-disc wall: its section is the half of a ring of radius 1000 and 800 mm inside.
+        // The overhead wall crosses the middle of the room, from one side of the arc to the other.
+        let outer: Vec<[f64; 2]> = (0..=48)
+            .map(|i| {
+                let a = std::f64::consts::PI * f64::from(i) / 48.0;
+                [1000.0 * a.cos(), 1000.0 * a.sin()]
+            })
+            .collect();
+        let inner: Vec<[f64; 2]> = (0..=48)
+            .map(|i| {
+                let a = std::f64::consts::PI * f64::from(i) / 48.0;
+                [800.0 * a.cos(), 800.0 * a.sin()]
+            })
+            .collect();
+        let wall = vec![outer, inner];
+        let solids = vec![wall];
+        let across = [[-900.0, 0.0, 0.0], [900.0, 0.0, 0.0]];
+        assert!(
+            !lies_over_a_wall(&across, &solids),
+            "the room's middle is not wall"
+        );
+        let on_arc = [[0.0, 900.0, 0.0], [0.0, 900.0, 0.0]];
+        assert!(
+            lies_over_a_wall(&on_arc, &solids),
+            "a line on the arc is over the wall"
+        );
+        let outside = [[0.0, -500.0, 0.0], [0.0, -500.0, 0.0]];
+        assert!(
+            !lies_over_a_wall(&outside, &solids),
+            "below the half-circle is not wall"
+        );
+    }
+
+    #[test]
+    fn a_round_room_leaves_its_middle_clear_of_a_ring_wall() {
+        // A full ring, 800 to 1000 mm: its middle is the room, which the wall must not cover.
+        let ring = vec![circle_loop(1000.0), circle_loop(800.0)];
+        let solids = vec![ring];
+        let middle = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]];
+        assert!(
+            !lies_over_a_wall(&middle, &solids),
+            "the room's middle is not wall"
+        );
+        let on_ring = [[0.0, 900.0, 0.0], [0.0, 900.0, 0.0]];
+        assert!(lies_over_a_wall(&on_ring, &solids), "the ring is wall");
+    }
+
     fn an_object_shows_overhead_within_the_storey_above_the_cut() {
         assert!(
             in_storey(3000.0, 1000.0, Some(6000.0)),
