@@ -26,7 +26,7 @@ pub fn values_on_level(
     };
     // The offsets are stored in metres.
     let offset = |name: &str| values.get(name).and_then(Value::as_f64).unwrap_or(0.0) * MM;
-    let height = above.elevation * unit_mm + offset("top_offset") - base - offset("base_offset");
+    let height = above.underside() * unit_mm + offset("top_offset") - base - offset("base_offset");
     if height >= 1.0 {
         built.insert("top_mode".into(), "unconnected".into());
         built.insert("unconnected_height".into(), (height / MM).into());

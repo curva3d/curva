@@ -26,10 +26,38 @@ pub struct Level {
     /// that is shown (the default) draws as before.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
+    /// The top offset of the level, in the model's unit, added to its elevation for the level's
+    /// top. A file from before it has zero; a new level starts at -50 mm.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub top_offset: f64,
+    /// The bottom offset of the level, in the model's unit, added to its elevation for its
+    /// underside, which is where a wall reaching the level below stops. A file from before it has
+    /// zero; a new level starts at -350 mm.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub bottom_offset: f64,
+}
+
+impl Level {
+    /// The underside of the level: its elevation plus its bottom offset. The one place that works
+    /// this out, so a wall reaching the level above stops at the same height the panel shows.
+    #[must_use]
+    pub fn underside(&self) -> f64 {
+        self.elevation + self.bottom_offset
+    }
+}
+
+fn is_zero(value: &f64) -> bool {
+    *value == 0.0
 }
 
 /// The cut plane height a level starts with, in millimetres.
 pub const CUT_HEIGHT_MM: f64 = 1400.0;
+
+/// The top offset a new level starts with, in millimetres.
+pub const TOP_OFFSET_MM: f64 = -50.0;
+
+/// The bottom offset a new level starts with, in millimetres.
+pub const BOTTOM_OFFSET_MM: f64 = -350.0;
 
 /// A level from before this field has none: zero, which is not used until a level is given one.
 fn default_cut_height() -> f64 {
@@ -102,6 +130,8 @@ impl Levels {
             elevation,
             cut_height: 0.0,
             hidden: false,
+            top_offset: 0.0,
+            bottom_offset: 0.0,
         });
         self.current.get_or_insert(id);
         Some(id)
@@ -109,6 +139,22 @@ impl Levels {
 
     /// Sets the cut height of a level; returns false when there is no level with that id. Used when
     /// a file's levels are added to a document, so their cut heights come with them.
+    /// Sets the top and bottom offsets of a level, in the model's unit. Refuses a value that is not a
+    /// number, and an unknown level.
+    pub fn set_offsets(&mut self, id: u64, top: f64, bottom: f64) -> bool {
+        if !top.is_finite() || !bottom.is_finite() {
+            return false;
+        }
+        match self.list.iter_mut().find(|level| level.id == id) {
+            Some(level) => {
+                level.top_offset = top;
+                level.bottom_offset = bottom;
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn set_cut_height(&mut self, id: u64, cut_height: f64) -> bool {
         match self.list.iter_mut().find(|level| level.id == id) {
             Some(level) => {
@@ -247,6 +293,8 @@ impl Document {
             elevation,
             cut_height: CUT_HEIGHT_MM / per_mm,
             hidden: false,
+            top_offset: TOP_OFFSET_MM / per_mm,
+            bottom_offset: BOTTOM_OFFSET_MM / per_mm,
         });
         levels.current.get_or_insert(id);
         Some(id)
@@ -446,6 +494,8 @@ impl Document {
     pub(crate) fn scale_levels(&mut self, factor: f64) {
         for level in &mut self.state.levels.list {
             level.elevation *= factor;
+            level.top_offset *= factor;
+            level.bottom_offset *= factor;
         }
     }
 }
@@ -662,5 +712,62 @@ mod tests {
         assert!(doc.state().levels.is_hidden(first));
         assert!(doc.undo());
         assert!(!doc.state().levels.is_hidden(first), "the level is back");
+    }
+}
+
+#[cfg(test)]
+mod offset_tests {
+    use crate::Document;
+    use crate::levels::{Level, Levels};
+
+    #[test]
+    fn a_new_level_starts_with_the_offsets_and_an_old_file_reads_zero() {
+        let mut doc = Document::default();
+        let id = doc.add_level("Ground", 0.0).unwrap();
+        let level = doc.state().levels.get(id).unwrap();
+        assert!(
+            (level.top_offset + 50.0).abs() < 1e-9,
+            "{}",
+            level.top_offset
+        );
+        assert!(
+            (level.bottom_offset + 350.0).abs() < 1e-9,
+            "{}",
+            level.bottom_offset
+        );
+        let old: Level =
+            serde_json::from_str(r#"{"id":1,"name":"Old","elevation":3.0,"cut_height":1.4}"#)
+                .unwrap();
+        assert_eq!(old.top_offset, 0.0);
+        assert_eq!(old.bottom_offset, 0.0);
+        assert_eq!(old.underside(), 3.0);
+    }
+
+    #[test]
+    fn offsets_are_saved_and_read_back_and_a_zero_offset_is_not_written() {
+        let mut levels = Levels::default();
+        let id = levels.add("Mezzanine", 3.0).unwrap();
+        assert!(levels.set_offsets(id, 0.2, -0.35));
+        let text = serde_json::to_string(&levels).unwrap();
+        let back: Levels = serde_json::from_str(&text).unwrap();
+        let level = back.get(id).unwrap();
+        assert_eq!((level.top_offset, level.bottom_offset), (0.2, -0.35));
+        assert!((level.underside() - 2.65).abs() < 1e-9);
+        let mut zero = Levels::default();
+        zero.add("Ground", 0.0);
+        assert!(
+            !serde_json::to_string(&zero)
+                .unwrap()
+                .contains("bottom_offset")
+        );
+    }
+
+    #[test]
+    fn a_value_that_is_not_a_number_or_an_unknown_level_changes_nothing() {
+        let mut levels = Levels::default();
+        let id = levels.add("Ground", 0.0).unwrap();
+        assert!(!levels.set_offsets(id, f64::NAN, 0.0));
+        assert!(!levels.set_offsets(99, 0.0, 0.0));
+        assert_eq!(levels.get(id).unwrap().top_offset, 0.0);
     }
 }
