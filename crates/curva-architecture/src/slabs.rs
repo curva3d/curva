@@ -410,6 +410,50 @@ mod curved_tests {
     }
 
     #[test]
+    fn a_round_slab_has_one_curved_side_and_the_volume_of_its_disc() {
+        let circle = Curve::circle([0.0, 0.0, 0.0], 1000.0).expect("a circle");
+        let bodies = solids_of_loops(&[Edge::Curve(circle)], &[], &newer(), MM)
+            .expect("a round slab solves");
+        let body = &bodies[0];
+        let (low, high) = body.bounds().expect("bounds");
+        let thickness = high[2] - low[2];
+        let volume = body.volume().expect("a volume");
+        let disc = std::f64::consts::PI * 1000.0 * 1000.0 * thickness;
+        assert!(
+            (volume - disc).abs() / disc < 0.01,
+            "volume {volume} is the disc {disc}"
+        );
+        let faces = body.face_count().expect("faces");
+        assert!(
+            faces <= 4,
+            "a round slab is top, bottom and one curved side, not {faces} faces"
+        );
+    }
+
+    #[test]
+    fn a_straight_slab_solves_to_the_same_volume_either_way() {
+        let square = vec![
+            Edge::Line([0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]),
+            Edge::Line([4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0]),
+            Edge::Line([4000.0, 3000.0, 0.0], [0.0, 3000.0, 0.0]),
+            Edge::Line([0.0, 3000.0, 0.0], [0.0, 0.0, 0.0]),
+        ];
+        let volume = |values: &Map<String, Value>| {
+            solids_of_loops(&square, &[], values, MM)
+                .expect("a straight slab solves")
+                .iter()
+                .map(|body| body.volume().expect("a volume"))
+                .sum::<f64>()
+        };
+        let library = volume(&Map::new());
+        let newer = volume(&newer());
+        assert!(
+            (library - newer).abs() / library < 1e-6,
+            "{library} against {newer}"
+        );
+    }
+
+    #[test]
     fn a_slab_without_curves_still_solves_from_its_points() {
         let square = vec![
             Edge::Line([0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]),
