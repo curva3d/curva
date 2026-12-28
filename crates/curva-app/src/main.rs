@@ -83,6 +83,7 @@ mod opo_select;
 mod outline_handles;
 mod pan;
 mod pane_drawing;
+mod pane_hidden;
 mod panels;
 mod part_picking;
 #[cfg(test)]

@@ -33,7 +33,14 @@ fn picked(object: u32) -> bool {{
     let size = textureDimensions(picks);
     let at = vec2<u32>(object % size.x, object / size.x);
     if (at.y >= size.y) {{ return false; }}
-    return textureLoad(picks, at, 0).r != 0u;
+    return (textureLoad(picks, at, 0).r & 1u) != 0u;
+}}
+fn hidden_here(object: u32) -> bool {{
+    if (object == NO_OBJECT) {{ return false; }}
+    let size = textureDimensions(picks);
+    let at = vec2<u32>(object % size.x, object / size.x);
+    if (at.y >= size.y) {{ return false; }}
+    return (textureLoad(picks, at, 0).r & 2u) != 0u;
 }}
 fn widened(width: f32, chosen: bool) -> f32 {{
     if (!chosen) {{ return width; }}
@@ -202,6 +209,10 @@ fn segment(
     if (size.z < 0.5 || own_shown < 0.5) {
         return Out(vec4<f32>(2.0, 2.0, 2.0, 1.0), given_ca, a, 0.0, 0.0, 0.0, 0.0, 0.0, 0u);
     }
+    // A pane hides this object by its own layers: it draws nothing.
+    if (hidden_here(select(number, NO_OBJECT, number == OBJECT_BITS))) {
+        return Out(vec4<f32>(2.0, 2.0, 2.0, 1.0), given_ca, a, 0.0, 0.0, 0.0, 0.0, 0.0, 0u);
+    }
     // Thinner with distance, as far as the style's rule says (`fade`).
     let ta = distance_part(a);
     let tb = distance_part(b);
@@ -310,6 +321,10 @@ pub(crate) const WIRE_SHADER: &str = concat!(
     let size = uniforms.lines[slot * 2u + 1u];
     let own_shown = uniforms.lines[((object >> 24u) & 15u) * 2u + 1u].z;
     if (size.z < 0.5 || own_shown < 0.5) {
+        return Out(vec4<f32>(2.0, 2.0, 2.0, 1.0), given, a, 0.0, 0.0, 0.0, 0.0, 0.0, 0u);
+    }
+    // A pane hides this object by its own layers: it draws nothing, as a kind the style hides.
+    if (hidden_here(select(number, NO_OBJECT, number == OBJECT_BITS))) {
         return Out(vec4<f32>(2.0, 2.0, 2.0, 1.0), given, a, 0.0, 0.0, 0.0, 0.0, 0.0, 0u);
     }
     let chosen = picked(select(number, NO_OBJECT, number == OBJECT_BITS));
@@ -483,6 +498,10 @@ struct Out {
     let kind = object >> 24u;
     let look = uniforms.faces[kind * 2u];
     let how = uniforms.faces[kind * 2u + 1u];
+    // A pane hides this object by its own layers: it draws nothing, as a kind the style hides.
+    if (hidden_here(select(number, NO_OBJECT, number == OBJECT_BITS))) {
+        return Out(vec4<f32>(2.0, 2.0, 2.0, 1.0), n, c, p, 0.0);
+    }
     // A kind in one colour keeps it when selected: its selection shows by its lines.
     let chosen = picked(select(number, NO_OBJECT, number == OBJECT_BITS));
     let colour = select(select(c, SELECTED, chosen), look.rgb, look.w > 0.5);

@@ -228,6 +228,10 @@ pub(super) struct ViewScene {
     by_object: HashMap<Option<u64>, Vec<PartOf>>,
     /// The objects shown selected.
     picked: HashSet<u64>,
+    /// The objects this view hides by its own layers, as last handed over (`None` after a change of
+    /// parts), and their parts and copies.
+    hidden: Option<Arc<Vec<u64>>>,
+    hidden_parts: HashSet<Entity>,
     /// The planes this view's surfaces were last cut by.
     clips: Option<Clips>,
     /// The shared shapes last handed to Bevy, and each copy shown, by its object and its order
@@ -302,6 +306,8 @@ impl ViewScene {
             shown: HashMap::new(),
             by_object: HashMap::new(),
             picked: HashSet::new(),
+            hidden: None,
+            hidden_parts: HashSet::new(),
             clips: None,
         }
     }
@@ -421,6 +427,7 @@ impl ViewScene {
         // Only now, once the parts of each object are listed again: parts removed above would
         // still be listed before, and a new style reaching for them crashed (#811).
         self.restyle(world, &drawing.style);
+        self.hide(world, &drawing.hidden);
         // Shadows are cast from the same triangles, backs too (`light`).
         let open = !drawing.clips.is_empty() || look.shadows;
         self.leave_out_backs(world, &lens, &drawing.objects, open);
@@ -588,6 +595,7 @@ impl ViewScene {
             .values()
             .map(|part| (part.object, part.colour, part.entity, part.kind));
         self.by_object.clear();
+        self.hidden = None;
         for (number, colour, entity, kind) in self
             .parts
             .iter()

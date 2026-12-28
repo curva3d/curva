@@ -120,6 +120,8 @@ pub(crate) struct Aiming<'a> {
     pub(crate) square: bool,
     /// Alt held: no object snaps for the moment.
     pub(crate) snaps_off: bool,
+    /// The objects the pane hides by its own layers, sorted; the snap skips them.
+    pub(crate) hidden: &'a [u64],
     pub(crate) screen: [f64; 2],
     pub(crate) size: [f64; 2],
 }
@@ -154,7 +156,7 @@ pub(crate) fn aim_at(aiming: &Aiming<'_>) -> Option<(Point, Option<SnapHit>)> {
             ..set
         };
         let hit = outlines
-            .snap_while_drawing(camera, screen, size, &set, base, drawing)
+            .snap_hiding(camera, screen, size, &set, base, drawing, hidden)
             .or_else(|| {
                 guides
                     .then(|| outlines.guide_snap(camera, screen, size, &aiming.guides))
@@ -229,6 +231,8 @@ pub(crate) struct Picking {
     /// How the view draws, which says whether a crossing box also takes objects by the faces
     /// it touches, as Rhino 8 does in Shaded and not in Wireframe.
     pub(crate) style: curva_viewport::Style,
+    /// The objects this pane hides by its own layers; a pick never finds them (`pane_hidden`).
+    pub(crate) hidden: std::sync::Arc<Vec<u64>>,
 }
 
 impl Picking {
@@ -368,6 +372,7 @@ impl Curva {
             square: shift && request.corner,
             grid_snap: self.grid_snap,
             snaps_off: alt,
+            hidden: view.hidden.as_slice(),
             screen,
             size,
         })
@@ -495,6 +500,7 @@ impl Curva {
             self.panes[pane].gestures.pressed_with
         };
         let picking = Picking {
+            hidden: self.panes[pane].hidden.clone(),
             camera: self.panes[pane].camera,
             origin: response.rect.min,
             size,
@@ -649,12 +655,11 @@ impl Curva {
             self.outlines
                 .in_box(&p.camera, p.local(from), p.local(to), p.size, &p.style)
         } else {
-            let under = self.filtered_picks(self.outlines.pick_all(
-                &p.camera,
-                p.local(from),
-                p.size,
-                PICK_REACH,
-            ));
+            let under = self.filtered_picks(
+                self.outlines
+                    .pick_all(&p.camera, p.local(from), p.size, PICK_REACH),
+                &p.hidden,
+            );
             // Several objects under the pointer: ask which one, as Rhino does (#530).
             if under.len() > 1 {
                 self.open_selection_menu(from, under, (p.shift, p.remove));
@@ -662,7 +667,7 @@ impl Curva {
             }
             under
         };
-        let hits = self.picked_with_groups(&self.filtered_picks(hits));
+        let hits = self.picked_with_groups(&self.filtered_picks(hits, &p.hidden));
         let before = self.doc.selection();
         let chosen = combined_selection(before.clone(), hits, p.shift, p.remove);
         self.doc.select(&chosen);
@@ -1010,6 +1015,7 @@ mod tests {
                     grid_snap: false,
                     square: false,
                     snaps_off: false,
+                    hidden: &[],
                     screen: [screen[0] + 3.0, screen[1] - 2.0],
                     size,
                 });
@@ -1035,6 +1041,7 @@ mod tests {
                 grid_snap: false,
                 square: false,
                 snaps_off: false,
+                hidden: &[],
                 screen: end,
                 size,
             })
