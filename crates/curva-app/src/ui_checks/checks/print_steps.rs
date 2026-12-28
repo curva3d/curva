@@ -101,7 +101,7 @@ fn files() -> Vec<Step> {
         }),
         PRINT_EACH,
         Step::Wait(SETTLE),
-        Step::Click(Spot::Noted("dialog", "first", 0.0, 0.0), false),
+        Step::Click(Spot::Noted("replace files", "first", 0.0, 0.0), false),
         Step::Wait(SETTLE),
         Step::Check("P9 Replace writes them again", |_, _, run| {
             let written = written(run)?;
@@ -118,7 +118,8 @@ const PRINT_EACH: Step = Step::Do("print one file per sheet", |c, _, run| {
     let folder = run.folder.join(SHEETS);
     let job = curva_commands::PrintJob {
         layouts: c.doc.layouts().iter().map(|sheet| sheet.id).collect(),
-        black: false,
+        colour: curva_commands::JobColour::Colour,
+        output: Default::default(),
         to: curva_commands::PrintTo::PdfEachSheet(String::new()),
     };
     c.each_sheet_folder(job, folder);

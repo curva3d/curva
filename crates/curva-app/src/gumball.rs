@@ -311,7 +311,14 @@ impl Curva {
             } = event
                 && !picks_parts_instead(*modifiers)
                 && response.rect.contains(*pos)
-                && let Some(handle) = gumball.handle_at(&self.panes[pane].camera, local(*pos), size)
+                // A grip under the pointer wins over the gumball.
+                && !grip_places::near(ui, pane, *pos)
+                && let Some(handle) = {
+                    let shift = self.gumball_move(ui, pane, &gumball, origin, size);
+                    let at = local(*pos);
+                    let at = [at[0] - f64::from(shift.x), at[1] - f64::from(shift.y)];
+                    gumball.handle_at(&self.panes[pane].camera, at, size)
+                }
             {
                 self.active = pane;
                 self.press_gumball(ui, pane, handle, (local(*pos), size));
@@ -410,7 +417,8 @@ impl Curva {
             }
             return;
         }
-        let selection = self.doc.selection();
+        // Hidden objects and those on locked layers never move.
+        let selection = self.doc.movable_selection();
         match change {
             // Live booleans' inputs move with them, so they stay live.
             GumballChange::Move(by) => self
@@ -455,7 +463,7 @@ impl Curva {
 
     /// The selected objects and their shapes.
     pub(crate) fn selected_shapes(&self) -> Vec<(u64, Shape)> {
-        let selection = self.doc.selection();
+        let selection = self.doc.movable_selection();
         self.doc
             .state()
             .objects
@@ -514,7 +522,7 @@ impl Curva {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.label(self.text.render(&Message::new(key)));
                     let field = ui.add(ui_kit::field(&mut typed).desired_width(ui_kit::VALUE_BOX));
-                    field.request_focus();
+                    ui_kit::keep_keys(&field);
                     if ui.input_mut(|input| {
                         input.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
                     }) {
@@ -572,6 +580,25 @@ impl Curva {
             .collect()
     }
 
+    /// The screen move of the gumball for `pane`: out of the way of a grip at its centre.
+    fn gumball_move(
+        &self,
+        ui: &egui::Ui,
+        pane: usize,
+        gumball: &Gumball,
+        base: egui::Pos2,
+        size: [f64; 2],
+    ) -> egui::Vec2 {
+        let camera = &self.panes[pane].camera;
+        camera
+            .project(gumball.centre, size)
+            .map_or(egui::Vec2::ZERO, |c| {
+                grip_places::gumball_shift(ui, pane, base + egui::vec2(c[0] as f32, c[1] as f32))
+            })
+    }
+
+    /// Paints the gumball of `pane`, moved clear of the grips drawn there, then forgets those
+    /// grips so the next frame's clicks see only its own.
     pub(crate) fn paint_gumball(
         &self,
         ui: &egui::Ui,
@@ -579,15 +606,22 @@ impl Curva {
         rect: egui::Rect,
         size: [f64; 2],
     ) {
+        self.paint_gumball_at(ui, pane, rect, size);
+        grip_places::clear(ui, pane);
+    }
+
+    fn paint_gumball_at(&self, ui: &egui::Ui, pane: usize, rect: egui::Rect, size: [f64; 2]) {
         let Some(gumball) = self.gumball() else {
             return;
         };
         let camera = &self.panes[pane].camera;
+        let shift = self.gumball_move(ui, pane, &gumball, rect.min, size);
+        let base = rect.min + shift;
         let hovered = ui
             .input(|input| input.pointer.latest_pos())
             .filter(|position| rect.contains(*position))
             .and_then(|position| {
-                let offset = position - rect.min;
+                let offset = position - base;
                 gumball.handle_at(camera, [f64::from(offset.x), f64::from(offset.y)], size)
             });
         let drag = (self.gumball_state.gumball_drag).filter(|drag| drag.pane == pane);
@@ -601,7 +635,7 @@ impl Curva {
             });
         }
         // A dotted line from the centre out to each scale square, in its axis's colour (#693).
-        let origin = [f64::from(rect.min.x), f64::from(rect.min.y)];
+        let origin = [f64::from(base.x), f64::from(base.y)];
         let at = |p: [f64; 2]| [origin[0] + p[0], origin[1] + p[1]];
         for (axis, [from, to]) in gumball.square_lines(camera, size) {
             let stroke = egui::Stroke::new(1.0, theme::GUMBALL_AXES[axis]);
@@ -625,7 +659,7 @@ impl Curva {
             };
             let points: Vec<egui::Pos2> = run
                 .iter()
-                .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
+                .map(|p| base + egui::vec2(p[0] as f32, p[1] as f32))
                 .collect();
             paint_handle(&painter, handle, points, colour, lit);
         }

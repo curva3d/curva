@@ -2,7 +2,26 @@
 //! command that said it, and the answers given so far to the one running
 //! (`docs/specs/ui-frame.md`, step 5). A command that ends without a word still leaves its name.
 
-use super::{Answer, Document, Message, Processor, Translations};
+use super::{Active, Answer, Document, Message, Processor, Translations};
+
+/// Keeps what the command `active` changed in the model and its view styles as one undo step, named after
+/// the command. Steps the command recorded itself, such as a style it saved, are one step with its change.
+pub(super) fn keep_undo(doc: &mut Document, active: &Active) {
+    if !active.def.records_undo {
+        return;
+    }
+    if doc.undo_mark() > active.mark {
+        doc.squash_undo(active.mark, active.before.clone());
+    } else if doc.state() != &active.before || doc.styles() != active.styles.as_slice() {
+        doc.record_change_with(active.before.clone(), &active.selection_before);
+    } else {
+        return;
+    }
+    // Named only when a step is there: a command that undid its own changes leaves none.
+    if doc.undo_mark() > active.mark {
+        doc.name_undo_step(active.def.name);
+    }
+}
 
 /// One line of the history.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

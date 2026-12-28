@@ -5,12 +5,43 @@ use super::*;
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn selection_1(pen: &Pen<'_>, key: &str) -> bool {
     match key {
-        "selall" | "selnone" | "selcrv" | "selsrf" | "selclosedpolysrf" | "selpt" | "selname"
-        | "sellayer" | "seldup" | "sellast" | "selprev" | "invert" | "selwall" | "selslab"
-        | "selbeam" | "selcolumn" | "seldoor" | "selstair" | "selwindowobject" | "onelayeroff"
-        | "onelayeron" | "onelayerlock" | "setlayertoobject" => {
+        "selall"
+        | "selnone"
+        | "selcrv"
+        | "selsrf"
+        | "selclosedpolysrf"
+        | "selpt"
+        | "selname"
+        | "sellayer"
+        | "seldup"
+        | "sellast"
+        | "selprev"
+        | "invert"
+        | "selwall"
+        | "selslab"
+        | "selbeam"
+        | "selcolumn"
+        | "seldoor"
+        | "selstair"
+        | "selwindowobject"
+        | "onelayeroff"
+        | "onelayeron"
+        | "onelayerlock"
+        | "setlayertoobject"
+        | "selconnectedwalls"
+        | "selcontaineddoors"
+        | "selcontainedwindows" => {
             pen.pointer();
             selection_1_mark(pen, key);
+        }
+        "clash" => clash(pen),
+        "clashnext" => {
+            clash(pen);
+            pen.arrow((4.0, 21.0), (19.0, 21.0));
+        }
+        "clashprevious" => {
+            clash(pen);
+            pen.arrow((19.0, 21.0), (4.0, 21.0));
         }
         _ => return false,
     }
@@ -32,6 +63,9 @@ fn selection_1_mark(pen: &Pen<'_>, key: &str) {
             | "onelayeron"
             | "onelayerlock"
             | "setlayertoobject"
+            | "selconnectedwalls"
+            | "selcontaineddoors"
+            | "selcontainedwindows"
     ) {
         return architecture_mark(pen, key);
     }
@@ -130,6 +164,12 @@ pub(super) fn selection_2(pen: &Pen<'_>, key: &str) -> bool {
                 pen.stroke().color,
             );
         }
+        "selectsamewalls" => {
+            pen.pointer();
+            for y in [8.0, 13.0, 18.0] {
+                pen.line_in((4.0, y), (18.0, y), pen.stroke());
+            }
+        }
         _ => return false,
     }
     true
@@ -206,6 +246,7 @@ pub(super) fn selection_5(pen: &Pen<'_>, key: &str) -> bool {
             | "seldot"
             | "selclippingplane"
             | "selblockinstance"
+            | "selguides"
     ) {
         return false;
     }
@@ -222,6 +263,10 @@ pub(super) fn selection_5(pen: &Pen<'_>, key: &str) -> bool {
         "seltext" => {
             pen.line_in((12.0, 12.0), (20.0, 12.0), accent);
             pen.line_in((16.0, 12.0), (16.0, 20.0), accent);
+        }
+        "selguides" => {
+            pen.dashed_in(&[(11.0, 16.0), (20.0, 16.0)], accent);
+            pen.line_in((11.0, 12.0), (20.0, 12.0), accent);
         }
         "selleader" => {
             pen.line((17.0, 12.0), (20.0, 12.0));
@@ -504,11 +549,32 @@ pub(super) fn selection_8(pen: &Pen<'_>, key: &str) -> bool {
     true
 }
 
+/// Two overlapping squares with their shared part filled: a clash, centred on (11, 11).
+fn clash(pen: &Pen<'_>) {
+    pen.path(&[(4.0, 4.0), (14.0, 4.0), (14.0, 14.0), (4.0, 14.0)], true);
+    pen.path(&[(8.0, 8.0), (18.0, 8.0), (18.0, 18.0), (8.0, 18.0)], true);
+    pen.filled(
+        &[(8.0, 8.0), (14.0, 8.0), (14.0, 14.0), (8.0, 14.0)],
+        pen.ink,
+    );
+}
+
 /// Draws the icons of the architecture selections and the one-layer and layer commands.
 fn architecture_mark(pen: &Pen<'_>, key: &str) {
     match key {
         "selwall" => pen.filled(
             &[(11.0, 11.0), (20.0, 11.0), (20.0, 14.0), (11.0, 14.0)],
+            pen.ink,
+        ),
+        "selconnectedwalls" => pen.filled(
+            &[
+                (11.0, 11.0),
+                (20.0, 11.0),
+                (20.0, 14.0),
+                (14.0, 14.0),
+                (14.0, 20.0),
+                (11.0, 20.0),
+            ],
             pen.ink,
         ),
         "selslab" => pen.filled(
@@ -523,7 +589,7 @@ fn architecture_mark(pen: &Pen<'_>, key: &str) {
             &[(12.0, 12.0), (19.0, 12.0), (19.0, 19.0), (12.0, 19.0)],
             pen.ink,
         ),
-        "seldoor" => pen.dashed(
+        "seldoor" | "selcontaineddoors" => pen.dashed(
             &[
                 (11.0, 11.0),
                 (20.0, 11.0),
@@ -545,7 +611,7 @@ fn architecture_mark(pen: &Pen<'_>, key: &str) {
             ],
             false,
         ),
-        "selwindowobject" => pen.dashed(
+        "selwindowobject" | "selcontainedwindows" => pen.dashed(
             &[
                 (11.0, 14.0),
                 (20.0, 14.0),

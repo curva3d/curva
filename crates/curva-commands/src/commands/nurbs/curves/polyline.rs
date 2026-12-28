@@ -383,6 +383,14 @@ impl Recipe for Polyline {
         steps
     }
 
+    /// Ends only with enough points: the command stays open and asks again otherwise.
+    fn finish_check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        if cx.values.iter().filter_map(Value::point).count() < 2 {
+            return Err(Message::new("error.polyline_two_points"));
+        }
+        Ok(())
+    }
+
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let walk = walk(cx);
         let arcs = walk.segs.iter().any(|seg| matches!(seg, Seg::Arc { .. }));
@@ -562,6 +570,29 @@ mod tests {
             (length - (10.0 + 10.0 * std::f64::consts::PI)).abs() < 1e-6,
             "{length}"
         );
+    }
+}
+
+#[cfg(test)]
+mod finish_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+
+    #[test]
+    fn one_point_then_enter_stays_open_with_the_reason() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["polyline", "0,0", ""]);
+        assert!(processor.prompt().unwrap().contains("two points"));
+        assert!(doc.state().objects.is_empty());
+    }
+
+    #[test]
+    fn enter_with_no_point_ends_with_one_line() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["polyline", ""]);
+        assert!(processor.prompt().is_none());
+        assert!(processor.log().last().is_some());
+        assert!(doc.state().objects.is_empty());
     }
 }
 

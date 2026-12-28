@@ -81,9 +81,8 @@ impl Curva {
     fn on_cell(&mut self, ui: &mut egui::Ui, layer: &Layer, state: &State) {
         let parent_off = layer.parent.is_some_and(|p| !state.layer_shown(p));
         let visible = layer.visible && !parent_off;
-        let icons = ["layer.off", "layer.on"];
         let name = self.text.render(&Message::new("ui.layer.on"));
-        if ui_kit::icon_switch(ui, !parent_off, visible, icons, &name).clicked() {
+        if ui_kit::icon_switch(ui, !parent_off, visible, "eye", &name).clicked() {
             self.change_layers(layer.id, |doc, id| doc.set_layer_visible(id, !visible));
         }
     }
@@ -91,9 +90,8 @@ impl Curva {
     fn lock_cell(&mut self, ui: &mut egui::Ui, layer: &Layer, state: &State) {
         let parent_locked = layer.parent.is_some_and(|p| state.layer_locked(p));
         let locked = layer.locked || parent_locked;
-        let icons = ["layer.unlocked", "layer.locked"];
         let name = self.text.render(&Message::new("ui.layer.lock"));
-        if ui_kit::icon_switch(ui, !parent_locked, locked, icons, &name).clicked() {
+        if ui_kit::icon_switch(ui, !parent_locked, locked, "lock", &name).clicked() {
             self.change_layers(layer.id, |doc, id| doc.set_layer_locked(id, !locked));
         }
     }
@@ -129,9 +127,8 @@ impl Curva {
     /// Whether details made from now on show the layer.
     fn new_detail_cell(&mut self, ui: &mut egui::Ui, layer: &Layer) {
         let on = !layer.off_in_new_details;
-        let icons = ["layer.off", "layer.on"];
         let name = self.text.render(&Message::new("ui.layer.new_detail_on"));
-        if ui_kit::icon_switch(ui, true, on, icons, &name).clicked() {
+        if ui_kit::icon_switch(ui, true, on, "eye", &name).clicked() {
             self.change_layers(layer.id, |doc, id| doc.set_layer_off_in_new_details(id, on));
         }
     }
@@ -172,7 +169,6 @@ impl Curva {
             (None, true) => say("ui.clipping.solid_fill"),
             (None, false) => say("ui.layer.section_none"),
         };
-        let patterns = self.doc.state().patterns();
         let width = ui.available_width();
         let id = ("layer section", layer.id);
         ui_kit::dropdown_quiet(ui, id, shown, width, |ui| {
@@ -180,7 +176,7 @@ impl Curva {
                 style = None;
             }
             let mut fill = filled;
-            if ui_kit::toggle(ui, &mut fill, say("ui.clipping.solid_fill")).changed() {
+            if ui_kit::menu_switch(ui, true, &mut fill, say("ui.clipping.solid_fill")).changed() {
                 let own = style.get_or_insert_with(SectionStyle::default);
                 own.fill = if fill {
                     SectionFill::Solid(layer.colour)
@@ -188,7 +184,7 @@ impl Curva {
                     SectionFill::None
                 };
             }
-            for pattern in &patterns {
+            for pattern in self.doc.state().patterns() {
                 let chosen = hatch.is_some_and(|h| h.pattern == pattern.name);
                 if ui_kit::choice(ui, chosen, &pattern.name).clicked() {
                     let own = style.get_or_insert_with(SectionStyle::default);
@@ -208,9 +204,8 @@ impl Curva {
         let Some((frame, hidden)) = hidden_in else {
             return;
         };
-        let icons = ["layer.off", "layer.on"];
         let name = self.text.render(&Message::new("ui.layer.in_detail"));
-        if !ui_kit::icon_switch(ui, true, !hidden, icons, &name).clicked() {
+        if !ui_kit::icon_switch(ui, true, !hidden, "eye", &name).clicked() {
             return;
         }
         let ids = self.picked_with(id);

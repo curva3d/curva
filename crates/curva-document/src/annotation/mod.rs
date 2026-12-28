@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 mod angle;
 mod arc_length;
+mod chain;
 mod hatch;
 mod leader;
 mod linear;
@@ -18,6 +19,7 @@ mod text;
 
 pub use angle::*;
 pub use arc_length::*;
+pub use chain::{NOT_DIMENSIONS, join_chain, split_chain};
 pub use hatch::*;
 pub use leader::*;
 pub use linear::*;
@@ -49,6 +51,8 @@ pub enum Annotation {
     Hatch(Hatch),
     /// A scale bar for a detail view (spec `layouts.md` §4).
     ScaleBar(crate::sheet::ScaleBar),
+    /// A north arrow on a sheet, turned by the project's north and the detail beside it.
+    NorthArrow(crate::sheet::NorthArrow),
     /// A table on a sheet: the sheet index or a revision table (spec `layouts.md` §4).
     Table(crate::sheet::Table),
 }
@@ -75,6 +79,7 @@ impl Annotation {
                 &|d| d,
             )),
             Self::ScaleBar(b) => Self::ScaleBar(b.with_at(b.at.translated(by), 1.0)),
+            Self::NorthArrow(b) => Self::NorthArrow(b.with_at(b.at.translated(by), 1.0)),
             Self::Table(t) => Self::Table(t.with_at(t.at.translated(by), 1.0)),
         }
     }
@@ -105,6 +110,9 @@ impl Annotation {
                 &direction,
             )),
             Self::ScaleBar(b) => Self::ScaleBar(b.with_at(b.at.mapped(change), change.factor())),
+            Self::NorthArrow(b) => {
+                Self::NorthArrow(b.with_at(b.at.mapped(change), change.factor()))
+            }
             Self::Table(t) => Self::Table(t.with_at(t.at.mapped(change), change.factor())),
         }
     }
@@ -150,6 +158,11 @@ impl Annotation {
                 let stretch = at.height / b.at.height.max(1e-12);
                 Self::ScaleBar(b.with_at(at, stretch))
             }
+            Self::NorthArrow(b) => {
+                let at = b.at.placed(m);
+                let stretch = at.height / b.at.height.max(1e-12);
+                Self::NorthArrow(b.with_at(at, stretch))
+            }
             Self::Table(t) => {
                 let at = t.at.placed(m);
                 let stretch = at.height / t.at.height.max(1e-12);
@@ -170,6 +183,7 @@ impl Annotation {
             Self::ArcLength(a) => a.style,
             Self::Leader(l) => l.style,
             Self::ScaleBar(b) => b.at.style,
+            Self::NorthArrow(b) => b.at.style,
             Self::Table(t) => t.at.style,
             Self::Dot(_) | Self::Hatch(_) => 0,
         }
@@ -186,6 +200,7 @@ impl Annotation {
             Self::ArcLength(a) => a.style = style,
             Self::Leader(l) => l.style = style,
             Self::ScaleBar(b) => b.at.style = style,
+            Self::NorthArrow(b) => b.at.style = style,
             Self::Table(t) => t.at.style = style,
             Self::Dot(_) | Self::Hatch(_) => {}
         }
@@ -200,6 +215,7 @@ impl Annotation {
             | Self::Dot(_)
             | Self::Hatch(_)
             | Self::ScaleBar(_)
+            | Self::NorthArrow(_)
             | Self::Table(_) => None,
             Self::Dimension(d) => Some(&d.text),
             Self::Radial(r) => Some(&r.text),
@@ -219,6 +235,7 @@ impl Annotation {
             | Self::Dot(_)
             | Self::Hatch(_)
             | Self::ScaleBar(_)
+            | Self::NorthArrow(_)
             | Self::Table(_) => {}
             Self::Dimension(d) => d.text = text,
             Self::Radial(r) => r.text = text,
@@ -366,6 +383,149 @@ impl Document {
         style.id = id;
         styles.push(style);
         id
+    }
+
+    /// Replaces `find` with `with` in every typed text of the file: notes, leader notes, and the
+    /// typed text of dimensions, radial and angle dimensions. One undo step; returns how many texts
+    /// changed. An empty `find` changes nothing.
+    pub fn replace_in_texts(&mut self, find: &str, with: &str) -> usize {
+        self.find_replace(find, with, crate::find_text::FindOptions::default(), None)
+    }
+
+    /// Find and replace over the file's texts: the annotation texts, and the title block texts of
+    /// each sheet when `only` is not given. `only` limits the annotations to those ids (Selected).
+    /// One undo step; returns how many texts changed. Fields such as `%<name>%` stay as they are.
+    pub fn find_replace(
+        &mut self,
+        find: &str,
+        with: &str,
+        options: crate::find_text::FindOptions,
+        only: Option<&[u64]>,
+    ) -> usize {
+        if find.is_empty() {
+            return 0;
+        }
+        let before = self.state.clone();
+        let mut changed = 0;
+        for object in &mut self.state.objects {
+            if only.is_some_and(|ids| !ids.contains(&object.id)) {
+                continue;
+            }
+            if !holds_text(&object.shape, find, options) {
+                continue;
+            }
+            if let crate::Shape::Annotation(annotation) =
+                &mut std::sync::Arc::make_mut(object).shape
+            {
+                changed += usize::from(replace_text(annotation, find, with, options));
+            }
+        }
+        if only.is_none() {
+            for layout in &mut self.state.layouts {
+                for value in layout.user_text.values_mut() {
+                    if let Some(new) = crate::find_text::replace_in(value, find, with, options) {
+                        *value = new;
+                        changed += 1;
+                    }
+                }
+            }
+        }
+        if changed > 0 {
+            self.record_change(before);
+        }
+        changed
+    }
+
+    /// Lines up an edge of the texts in `ids` that share the first one's plane: left edges move
+    /// along the reading direction, baselines and tops move up the letters, each to the furthest-back
+    /// edge. One undo step; returns how many moved. Right and centre edges need each text's measured
+    /// width, so they are not here.
+    pub fn align_texts(&mut self, ids: &[u64], edge: TextEdge) -> usize {
+        let reference = ids
+            .iter()
+            .find_map(|id| match &self.state.object(*id)?.shape {
+                crate::Shape::Annotation(Annotation::Text(t)) => Some((t.x, t.y)),
+                _ => None,
+            });
+        let Some((x, y)) = reference else {
+            return 0;
+        };
+        let dot = |p: Point, d: Point| (0..3).map(|i| p[i] * d[i]).sum::<f64>();
+        let across = |t: &crate::annotation::Text| match edge {
+            TextEdge::Left => dot(t.origin, x),
+            TextEdge::Bottom => dot(t.origin, y),
+            TextEdge::Top => dot(t.origin, y) + t.height,
+        };
+        let on_plane = |t: &crate::annotation::Text| {
+            let same = |a: Point, b: Point| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9);
+            same(t.x, x) && same(t.y, y)
+        };
+        let target = ids
+            .iter()
+            .filter_map(|id| match &self.state.object(*id)?.shape {
+                crate::Shape::Annotation(Annotation::Text(t)) if on_plane(t) => Some(across(t)),
+                _ => None,
+            })
+            .fold(f64::INFINITY, f64::min);
+        if !target.is_finite() {
+            return 0;
+        }
+        let dir = if edge == TextEdge::Left { x } else { y };
+        let before = self.state.clone();
+        let mut changed = 0;
+        for object in &mut self.state.objects {
+            if !ids.contains(&object.id) {
+                continue;
+            }
+            let moves = matches!(
+                &object.shape,
+                crate::Shape::Annotation(Annotation::Text(t))
+                    if on_plane(t) && (across(t) - target).abs() > 1e-9
+            );
+            if !moves {
+                continue;
+            }
+            if let crate::Shape::Annotation(Annotation::Text(t)) =
+                &mut std::sync::Arc::make_mut(object).shape
+            {
+                let shift = target - across(t);
+                t.origin = std::array::from_fn(|i| t.origin[i] + dir[i] * shift);
+                changed += 1;
+            }
+        }
+        if changed > 0 {
+            self.record_change(before);
+        }
+        changed
+    }
+
+    /// Moves the value text of each dimension in `ids` to `offset` from where it is measured, or
+    /// back to where it is measured with `None` (TextHome). One undo step; returns how many moved.
+    pub fn set_text_offset(&mut self, ids: &[u64], offset: Option<[f64; 2]>) -> usize {
+        let before = self.state.clone();
+        let mut changed = 0;
+        for object in &mut self.state.objects {
+            if !ids.contains(&object.id) {
+                continue;
+            }
+            let moves = matches!(
+                &object.shape,
+                crate::Shape::Annotation(Annotation::Dimension(d)) if d.text_offset != offset
+            );
+            if !moves {
+                continue;
+            }
+            if let crate::Shape::Annotation(Annotation::Dimension(d)) =
+                &mut std::sync::Arc::make_mut(object).shape
+            {
+                d.text_offset = offset;
+                changed += 1;
+            }
+        }
+        if changed > 0 {
+            self.record_change(before);
+        }
+        changed
     }
 
     /// Points annotations at style `style`, leaving their geometry as it is.
@@ -525,6 +685,9 @@ mod tests {
 
     fn note() -> Text {
         Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "Hall".to_owned(),
             origin: [1.0, 2.0, 0.0],
             x: [1.0, 0.0, 0.0],
@@ -598,6 +761,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: copy,
             text: None,
+            text_offset: None,
         }));
         assert!(
             !doc.delete_annotation_style(copy),
@@ -623,6 +787,7 @@ mod tests {
                 y: [0.0, 1.0, 0.0],
                 style: doc.current_annotation_style(),
                 text: None,
+                text_offset: None,
             });
             // The longest span of each arrowhead on the page, in model units, per unit of denominator.
             let arrow_at = |denominator: f64| -> f64 {
@@ -669,6 +834,7 @@ mod tests {
                 y: [0.0, 1.0, 0.0],
                 style: doc.current_annotation_style(),
                 text: None,
+                text_offset: None,
             });
             let drawing = crate::shape::annotation_drawing(&dimension, doc.state(), None);
             let head = drawing.fills.iter().flatten().next().expect("an arrowhead");
@@ -811,6 +977,351 @@ mod tests {
             matches!(wide.loops[0], curva_kernel::Curve::Nurbs { .. }),
             "{:?}",
             wide.loops[0]
+        );
+    }
+}
+
+/// Whether the shape is an annotation with a typed text the find changes.
+fn holds_text(shape: &crate::Shape, find: &str, options: crate::find_text::FindOptions) -> bool {
+    let crate::Shape::Annotation(annotation) = shape else {
+        return false;
+    };
+    let changes = |text: &str| crate::find_text::replace_in(text, find, "", options).is_some();
+    match annotation {
+        Annotation::Text(text) => changes(&text.content),
+        Annotation::Leader(leader) => changes(&leader.content),
+        Annotation::Dimension(d) => d.text.as_deref().is_some_and(changes),
+        Annotation::Radial(r) => r.text.as_deref().is_some_and(changes),
+        Annotation::Angle(a) => a.text.as_deref().is_some_and(changes),
+        _ => false,
+    }
+}
+
+/// Replaces `find` in the annotation's typed text; whether it changed.
+fn replace_text(
+    annotation: &mut Annotation,
+    find: &str,
+    with: &str,
+    options: crate::find_text::FindOptions,
+) -> bool {
+    fn in_string(
+        text: &mut String,
+        find: &str,
+        with: &str,
+        options: crate::find_text::FindOptions,
+    ) -> bool {
+        match crate::find_text::replace_in(text, find, with, options) {
+            Some(new) => {
+                *text = new;
+                true
+            }
+            None => false,
+        }
+    }
+    match annotation {
+        Annotation::Text(text) => in_string(&mut text.content, find, with, options),
+        Annotation::Leader(leader) => in_string(&mut leader.content, find, with, options),
+        Annotation::Dimension(d) => d
+            .text
+            .as_mut()
+            .is_some_and(|text| in_string(text, find, with, options)),
+        Annotation::Radial(r) => r
+            .text
+            .as_mut()
+            .is_some_and(|text| in_string(text, find, with, options)),
+        Annotation::Angle(a) => a
+            .text
+            .as_mut()
+            .is_some_and(|text| in_string(text, find, with, options)),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod find_tests {
+    use super::*;
+    use crate::{Document, Shape};
+
+    fn note(content: &str) -> Annotation {
+        Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            content: content.to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 250.0,
+            font: None,
+            align: TextAlign::default(),
+            style: 0,
+        })
+    }
+
+    fn dimension(text: Option<&str>) -> Annotation {
+        Annotation::Dimension(Dimension {
+            kind: DimensionKind::Horizontal,
+            first: [0.0; 3],
+            second: [1000.0, 0.0, 0.0],
+            line: [0.0, 300.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: 0,
+            text: text.map(str::to_owned),
+            text_offset: None,
+        })
+    }
+
+    fn texts(doc: &Document) -> Vec<String> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|object| match &object.shape {
+                Shape::Annotation(Annotation::Text(text)) => Some(text.content.clone()),
+                Shape::Annotation(Annotation::Dimension(d)) => d.text.clone(),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn find_and_replace_changes_every_typed_text_as_one_undo_step() {
+        let mut doc = Document::default();
+        doc.add_annotation(note("Kitchen 1"));
+        doc.add_annotation(dimension(Some("Kitchen <>")));
+        doc.add_annotation(note("Hall"));
+        assert_eq!(doc.replace_in_texts("Kitchen", "Living"), 2);
+        assert_eq!(texts(&doc), ["Living 1", "Living <>", "Hall"]);
+        assert!(doc.undo(), "the whole replace is one step");
+        assert_eq!(texts(&doc), ["Kitchen 1", "Kitchen <>", "Hall"]);
+    }
+
+    #[test]
+    fn a_find_with_no_match_or_an_empty_find_changes_nothing_and_adds_no_step() {
+        let mut doc = Document::default();
+        doc.add_annotation(note("Hall"));
+        assert_eq!(doc.replace_in_texts("Kitchen", "Living"), 0);
+        assert_eq!(doc.replace_in_texts("", "x"), 0);
+        assert!(!doc.undo(), "nothing was changed, so nothing to undo");
+    }
+
+    #[test]
+    fn selected_only_changes_the_selected_texts() {
+        let mut doc = Document::default();
+        let first = doc.add_annotation(note("Kitchen A"));
+        doc.add_annotation(note("Kitchen B"));
+        let options = crate::find_text::FindOptions::default();
+        assert_eq!(
+            doc.find_replace("Kitchen", "Hall", options, Some(&[first])),
+            1
+        );
+        assert_eq!(texts(&doc), ["Hall A", "Kitchen B"]);
+    }
+
+    #[test]
+    fn a_dimension_without_typed_text_is_left_alone() {
+        let mut doc = Document::default();
+        doc.add_annotation(dimension(None));
+        assert_eq!(doc.replace_in_texts("<>", "x"), 0);
+    }
+}
+
+#[cfg(test)]
+mod override_tests {
+    use super::*;
+    use crate::Document;
+
+    fn typed(text: &str, second: f64) -> Annotation {
+        Annotation::Dimension(Dimension {
+            kind: DimensionKind::Horizontal,
+            first: [0.0; 3],
+            second: [second, 0.0, 0.0],
+            line: [0.0, 300.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: 0,
+            text: Some(text.to_owned()),
+            text_offset: None,
+        })
+    }
+
+    /// The number drawn for a dimension: what its text shows after `<>` and the words around it.
+    fn drawn(doc: &Document, annotation: &Annotation) -> String {
+        let parts = crate::shape::annotation_parts(annotation, doc.state(), None)
+            .expect("a dimension has parts");
+        parts.text.content
+    }
+
+    #[test]
+    fn the_measured_number_goes_where_the_placeholder_is_in_millimetres() {
+        let doc = Document::default();
+        let shown = drawn(&doc, &typed("Hall <>", 1000.0));
+        let number: f64 = shown
+            .strip_prefix("Hall ")
+            .and_then(|n| n.trim().parse().ok())
+            .unwrap_or(f64::NAN);
+        assert!((number - 1000.0).abs() < 1e-6, "{shown}");
+    }
+
+    #[test]
+    fn the_number_follows_the_object_when_it_is_measured_again() {
+        let doc = Document::default();
+        let moved = drawn(&doc, &typed("Hall <>", 2000.0));
+        assert!(
+            moved.starts_with("Hall ") && moved.contains("2000"),
+            "{moved}"
+        );
+    }
+
+    #[test]
+    fn the_placeholder_takes_the_metres_of_a_metre_model() {
+        let mut doc = Document::default();
+        doc.set_unit(crate::Unit::Metres, false);
+        let shown = drawn(&doc, &typed("Hall <>", 5.0));
+        let number: f64 = shown
+            .strip_prefix("Hall ")
+            .and_then(|n| n.trim().parse().ok())
+            .unwrap_or(f64::NAN);
+        assert!((number - 5.0).abs() < 1e-6, "{shown}");
+    }
+}
+
+#[cfg(test)]
+mod text_offset_tests {
+    use super::*;
+    use crate::Document;
+
+    fn dimension() -> Dimension {
+        Dimension {
+            kind: DimensionKind::Horizontal,
+            first: [0.0; 3],
+            second: [1000.0, 0.0, 0.0],
+            line: [0.0, 300.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: 0,
+            text: None,
+            text_offset: None,
+        }
+    }
+
+    fn style() -> AnnotationStyle {
+        standard_styles(false).into_iter().next().unwrap()
+    }
+
+    #[test]
+    fn a_far_text_gets_a_leader_and_a_near_one_does_not() {
+        let style = style();
+        let plain = dimension().parts(&style, 1.0, "1000".to_owned());
+        let near = Dimension {
+            text_offset: Some([0.0, 2.0]),
+            ..dimension()
+        }
+        .parts(&style, 1.0, "1000".to_owned());
+        assert_eq!(
+            near.lines.len(),
+            plain.lines.len(),
+            "a small move keeps no leader"
+        );
+        let far = Dimension {
+            text_offset: Some([0.0, 1000.0]),
+            ..dimension()
+        }
+        .parts(&style, 1.0, "1000".to_owned());
+        assert_eq!(
+            far.lines.len(),
+            plain.lines.len() + 1,
+            "a far text is joined by a leader"
+        );
+        let moved: f64 = (0..3)
+            .map(|i| (far.text.origin[i] - plain.text.origin[i]).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        assert!((moved - 1000.0).abs() < 1e-6, "{moved}");
+    }
+
+    #[test]
+    fn the_text_moves_in_millimetres_and_text_home_puts_it_back() {
+        let mut doc = Document::default();
+        let id = doc.add_annotation(Annotation::Dimension(dimension()));
+        assert_eq!(doc.set_text_offset(&[id], Some([0.0, 500.0])), 1);
+        assert_eq!(doc.set_text_offset(&[id], None), 1, "TextHome");
+        assert_eq!(doc.set_text_offset(&[id], None), 0, "already home");
+        assert!(doc.undo());
+        assert!(doc.undo());
+        assert!(!doc.undo(), "two moves, two steps");
+    }
+}
+
+/// Which edge of its texts [`Annotation`]-level `align_texts` lines up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextEdge {
+    /// The left edge, along the reading direction.
+    Left,
+    /// The baseline.
+    Bottom,
+    /// The top of the capital letters.
+    Top,
+}
+
+#[cfg(test)]
+mod align_tests {
+    use super::*;
+    use crate::Document;
+
+    fn text_at(origin: Point, height: f64) -> Annotation {
+        Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            content: "Note".to_owned(),
+            origin,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        })
+    }
+
+    fn origin_of(doc: &Document, id: u64) -> Point {
+        match &doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .unwrap()
+            .shape
+        {
+            crate::Shape::Annotation(Annotation::Text(t)) => t.origin,
+            _ => panic!("not a text"),
+        }
+    }
+
+    #[test]
+    fn texts_line_up_by_their_left_edges_and_bottoms_and_tops() {
+        let mut doc = Document::default();
+        let a = doc.add_annotation(text_at([10.0, 0.0, 0.0], 5.0));
+        let b = doc.add_annotation(text_at([40.0, 30.0, 0.0], 8.0));
+        assert_eq!(doc.align_texts(&[a, b], TextEdge::Left), 1);
+        assert!((origin_of(&doc, b)[0] - 10.0).abs() < 1e-9);
+        assert_eq!(doc.align_texts(&[a, b], TextEdge::Bottom), 1);
+        assert!(origin_of(&doc, a)[1].abs() < 1e-9 && origin_of(&doc, b)[1].abs() < 1e-9);
+        assert!(doc.undo());
+        assert!(origin_of(&doc, b)[1] > 29.0, "the bottom step is undone");
+    }
+
+    #[test]
+    fn tops_line_up_by_the_top_of_the_letters() {
+        let mut doc = Document::default();
+        let a = doc.add_annotation(text_at([0.0, 0.0, 0.0], 5.0));
+        let b = doc.add_annotation(text_at([0.0, 20.0, 0.0], 10.0));
+        assert_eq!(doc.align_texts(&[a, b], TextEdge::Top), 1);
+        assert!(origin_of(&doc, a)[1].abs() < 1e-9, "the lowest top stays");
+        assert!(
+            (origin_of(&doc, b)[1] + 5.0).abs() < 1e-9,
+            "its top is at 5"
         );
     }
 }

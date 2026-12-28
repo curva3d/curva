@@ -1,6 +1,7 @@
 //! Laying the panels out in the window: along each edge in rows, then the floating ones.
 
 use super::*;
+use crate::ui_kit::{LEAST_BAR, SIDE_STRIP};
 
 /// Whether a dock runs along the top or bottom.
 pub(super) fn across(dock: Dock) -> bool {
@@ -13,30 +14,41 @@ impl Layout {
     /// leaves its space to the viewports.
     #[must_use]
     pub fn arrange(&self, window: Rect) -> (Vec<(PanelId, Rect)>, Rect) {
-        let (all, _) = self.arrange_these(window, |_| true);
-        let (shown, free) = self.arrange_these(window, |place| !place.hidden);
+        // Where each would be with everything showing, which the ones away slide from.
+        let (all, _) = self.arrange_these(window, false, |_| true);
+        let away = |place: &Place| place.hidden || self.is_tucked(place);
+        let (shown, free) = self.arrange_these(window, true, |place| !away(place));
         let placed = self
             .places
             .iter()
             .filter_map(|place| {
-                let from = if place.hidden { &all } else { &shown };
+                let from = if away(place) { &all } else { &shown };
                 from.iter().find(|(p, _)| *p == place.id()).copied()
             })
             .collect();
         (placed, free)
     }
 
+    /// Lays out the panels that `counts`, beside the strips of the folded sides when `folds`.
     fn arrange_these(
         &self,
         window: Rect,
+        folds: bool,
         counts: impl Fn(&Place) -> bool,
     ) -> (Vec<(PanelId, Rect)>, Rect) {
         let inner = window.shrink(GAP);
         let cap = end_cap(inner);
+        let between = self.bar_between(inner, folds, &counts);
         let mut free = inner;
         let mut placed = Vec::new();
         // Top and bottom first, so side panels fit between them.
         for dock in [Dock::Top, Dock::Bottom, Dock::Left, Dock::Right] {
+            if folds && self.is_folded(dock) {
+                match dock {
+                    Dock::Left => free.min.x += SIDE_STRIP + GAP,
+                    _ => free.max.x -= SIDE_STRIP + GAP,
+                }
+            }
             let mut on_edge: Vec<&Place> = self
                 .places
                 .iter()
@@ -53,7 +65,7 @@ impl Layout {
             let edge_free = if across(dock) {
                 free
             } else {
-                column_room(&on_edge, &placed, free, inner, dock, cap)
+                column_room(&on_edge, (&placed, between), free, inner, dock, cap)
             };
             for row in rows(&on_edge, edge_free, dock, cap) {
                 let thickness = row
@@ -83,18 +95,40 @@ impl Layout {
                 }
             }
         }
-        for place in self.places.iter().filter(|p| counts(p)) {
-            if let Dock::Floating { x, y } = place.dock {
-                let size = Vec2::from(place.size).min(inner.size());
-                let corner =
-                    (window.min + vec2(x, y)).clamp(inner.min, (inner.max - size).max(inner.min));
-                placed.push((place.id(), Rect::from_min_size(corner, size)));
-            }
+        if let Some(bar) = between
+            && let Some((_, rect)) = placed.iter_mut().find(|(panel, _)| *panel == bar)
+        {
+            (rect.min.x, rect.max.x) = (free.min.x, free.max.x);
         }
+        let floating = self.places.iter().filter(|p| counts(p));
+        placed.extend(floating.filter_map(|p| floated(p, window, inner)));
         self.fit_command_line(&mut placed, inner);
         // Back in the order of `places`, so drawing and hit testing agree on what is on top.
         placed.sort_by_key(|(panel, _)| self.places.iter().position(|p| p.id() == *panel));
         (placed, free)
+    }
+
+    /// The command bar, where it stands between the columns at the window's sides: along the top
+    /// on its own, with room for it there. With less, it lies across the window over them.
+    fn bar_between(
+        &self,
+        inner: Rect,
+        folds: bool,
+        counts: impl Fn(&Place) -> bool,
+    ) -> Option<PanelId> {
+        let bar = self.places.iter().find(|p| {
+            p.is_command_tabs_alone() && p.dock == Dock::Top && p.align == Align::Fill && counts(p)
+        })?;
+        let beside = |dock| {
+            if folds && self.is_folded(dock) {
+                return SIDE_STRIP + GAP;
+            }
+            let columns = self.places.iter().filter(|p| p.dock == dock && counts(p));
+            let widest = columns.map(|p| p.size[0] + GAP).fold(0.0, f32::max);
+            widest.min(end_cap(inner) + GAP)
+        };
+        let room = inner.width() - beside(Dock::Left) - beside(Dock::Right);
+        (room >= LEAST_BAR).then(|| bar.id())
     }
 
     /// How tall the command line is: one row while it is folded or has nothing to show, up to
@@ -196,12 +230,22 @@ impl Layout {
     }
 }
 
+/// Where a floating panel is, kept whole inside the window.
+fn floated(place: &Place, window: Rect, inner: Rect) -> Option<(PanelId, Rect)> {
+    let Dock::Floating { x, y } = place.dock else {
+        return None;
+    };
+    let size = Vec2::from(place.size).min(inner.size());
+    let corner = (window.min + vec2(x, y)).clamp(inner.min, (inner.max - size).max(inner.min));
+    Some((place.id(), Rect::from_min_size(corner, size)))
+}
+
 /// The room for the column of side panels on `dock`: as wide as `free` across, and as tall as
 /// the window between the top and bottom panels already `placed` that overlap the column, so a
 /// top or bottom panel beside the column (the centred command bar) leaves it alone.
 fn column_room(
     on_edge: &[&Place],
-    placed: &[(PanelId, Rect)],
+    (placed, between): (&[(PanelId, Rect)], Option<PanelId>),
     free: Rect,
     inner: Rect,
     dock: Dock,
@@ -219,7 +263,9 @@ fn column_room(
     };
     let overlaps = |rect: &Rect| rect.max.x > left && rect.min.x < right;
     let (mut top, mut bottom) = (inner.min.y, inner.max.y);
-    for (piece, rect) in placed.iter().filter(|(_, rect)| overlaps(rect)) {
+    // The command bar stands between the columns, which reach up beside it.
+    let over = |(panel, rect): &&(PanelId, Rect)| Some(*panel) != between && overlaps(rect);
+    for (piece, rect) in placed.iter().filter(over) {
         // The view's buttons stand over the corner's bar.
         let over = if *piece == Piece::Corner && rect.height() <= BAR_HEIGHT {
             CORNER_GAP + NAVIGATION_HEIGHT
@@ -277,6 +323,22 @@ fn held(place: &Place, cap: f32) -> f32 {
     }
 }
 
+/// How much of an edge a panel at one of its ends takes.
+fn at_the_end(place: &Place, dock: Dock, cap: f32) -> f32 {
+    let size = if across(dock) {
+        held(place, cap)
+    } else {
+        place.size[1]
+    };
+    // The coordinates' bar grows with its first long numbers: the command line stands clear of
+    // that from the start, so nothing in it moves away from a click.
+    if place.pieces == [Piece::Status] {
+        size.max(STATUS_LEAST)
+    } else {
+        size
+    }
+}
+
 /// How long a centred panel that would take `wanted` is along an edge `length` long, and how far
 /// along it, clear of the panels at the edge's ends: in the exact middle when it keeps a good size
 /// there, else in the middle of what is between them, else, with too little there, as long as it
@@ -325,13 +387,7 @@ fn rows(on_edge: &[&Place], free: Rect, dock: Dock, cap: f32) -> Vec<Vec<(PanelI
         on_edge
             .iter()
             .filter(|p| p.align == align)
-            .map(|p| {
-                if across(dock) {
-                    held(p, cap)
-                } else {
-                    p.size[1]
-                }
-            })
+            .map(|p| at_the_end(p, dock, cap))
             .fold(0.0, f32::max)
     };
     let queued: f32 = on_edge
@@ -404,6 +460,20 @@ fn end_cap(inner: Rect) -> f32 {
 mod tests {
     use super::*;
 
+    /// In a small window the coordinates' bar widens as the pointer reaches the model; the
+    /// command line, and an option about to be clicked in it, stays where it is.
+    #[test]
+    fn the_command_line_stays_as_the_coordinates_grow() {
+        let window = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0));
+        let at = |coordinates: f32| {
+            let mut layout = Layout::default();
+            layout.fit_bars([coordinates, AIDS_WIDTH, CORNER_WIDTH], window);
+            let (placed, _) = layout.arrange(window);
+            placed.iter().find(|(p, _)| *p == Piece::Command).unwrap().1
+        };
+        assert_eq!(at(230.0), at(STATUS_LEAST));
+    }
+
     #[test]
     fn the_command_line_gives_way_to_the_bars_beside_it() {
         let bars = (STATUS_WIDTH, AIDS_WIDTH);
@@ -464,5 +534,35 @@ mod tests {
         let tabs = VIEW_TABS_HEIGHT + VIEW_TABS_GAP;
         assert_eq!(is.min.y, of(&after, Piece::CommandTabs).max.y + GAP + tabs);
         assert_eq!(tall.stretched(window), layout, "and back");
+    }
+
+    #[test]
+    fn the_command_bar_stands_between_the_columns_when_it_has_the_room() {
+        let layout = Layout::default();
+        let at = |layout: &Layout, width: f32| {
+            let window = Rect::from_min_size(Pos2::ZERO, vec2(width, 900.0));
+            let (placed, _) = layout.arrange(window);
+            let of = |piece| {
+                let shown = layout.places.iter().find(|p| p.pieces.contains(&piece));
+                let id = shown.unwrap().id();
+                placed.iter().find(|(p, _)| *p == id).unwrap().1
+            };
+            (of(Piece::CommandTabs), of(Piece::Layers))
+        };
+        for width in [1280.0, 1600.0, 2560.0] {
+            let (bar, layers) = at(&layout, width);
+            assert_eq!(bar.max.x + GAP, layers.min.x, "{width}");
+            assert_eq!(bar.min.y, layers.min.y, "level with the panels");
+        }
+        // Folded to icons, the side gives the bar its room.
+        let folded = layout.with_folded(Dock::Right, true);
+        let window = Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 900.0));
+        let strip = folded.strip_rect(Dock::Right, window);
+        let (bar, _) = at(&folded, 1280.0);
+        assert_eq!((bar.max.x + GAP, bar.min.y), (strip.min.x, strip.min.y));
+        // Too little between them: across the window, with the columns under it.
+        let (bar, layers) = at(&layout, 900.0);
+        assert_eq!(bar.width(), 900.0 - 2.0 * GAP);
+        assert_eq!(layers.min.y, bar.max.y + GAP);
     }
 }
