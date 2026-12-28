@@ -32,7 +32,7 @@ pub struct Level {
     pub top_offset: f64,
     /// The bottom offset of the level, in the model's unit, added to its elevation for its
     /// underside, which is where a wall reaching the level below stops. A file from before it has
-    /// zero; a new level starts at -350 mm.
+    /// zero; a new level starts at -290 mm, the thickness of the built-in slab, so a wall below meets a slab on the level above.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub bottom_offset: f64,
 }
@@ -56,8 +56,9 @@ pub const CUT_HEIGHT_MM: f64 = 1400.0;
 /// The top offset a new level starts with, in millimetres.
 pub const TOP_OFFSET_MM: f64 = -50.0;
 
-/// The bottom offset a new level starts with, in millimetres.
-pub const BOTTOM_OFFSET_MM: f64 = -350.0;
+/// The bottom offset a new level starts with, in millimetres: minus the built-in slab's thickness
+/// (60 + 30 + 200), so one number decides where a wall below stops and where the slab above starts.
+pub const BOTTOM_OFFSET_MM: f64 = -290.0;
 
 /// A level from before this field has none: zero, which is not used until a level is given one.
 fn default_cut_height() -> f64 {

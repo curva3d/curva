@@ -33,3 +33,38 @@ pub fn values_on_level(
     }
     built
 }
+
+#[cfg(test)]
+mod offset_tests {
+    use super::values_on_level;
+    use curva_document::Document;
+    use curva_document::levels::OnLevel;
+    use serde_json::{Map, Value};
+
+    #[test]
+    fn a_wall_below_a_slab_on_the_level_above_meets_the_slabs_underside() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).unwrap();
+        let first = doc.add_level("First", 3000.0).unwrap();
+        // The built-in slab is 290 mm thick and its top sits on the level, so its underside is
+        // the level's elevation less 290 mm, which is the level's underside.
+        let slab_underside = 3000.0 - 290.0;
+        let level = OnLevel {
+            id: ground,
+            reaches_above: true,
+        };
+        let built = values_on_level(
+            &doc.state().levels,
+            1.0,
+            Some(level),
+            &Map::<String, Value>::new(),
+            0.0,
+        );
+        let height_m = built
+            .get("unconnected_height")
+            .and_then(Value::as_f64)
+            .expect("the wall reaches the level above");
+        assert!((height_m * 1000.0 - slab_underside).abs() < 1e-6, "{height_m}");
+        assert!(doc.state().levels.get(first).is_some());
+    }
+}
