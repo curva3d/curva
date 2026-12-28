@@ -41,22 +41,6 @@ fn another_text_box_has_keys(ctx: &egui::Context, command_line: egui::Id) -> boo
             .is_some_and(|f| f != command_line)
 }
 
-/// Digits typed while a window or wall grip is held are the grip's: the command line lets go of
-/// them. True when the grip holds them, so the caller stops there.
-pub(crate) fn surrender_to_grip(
-    ctx: &egui::Context,
-    command_line: Option<egui::Id>,
-    grip_held: bool,
-) -> bool {
-    if !grip_held {
-        return false;
-    }
-    if let Some(field) = command_line {
-        ctx.memory_mut(|memory| memory.surrender_focus(field));
-    }
-    true
-}
-
 /// Whether a dialog is asking something: the keys are its own then, so the command line gives them
 /// up, and Return answers the dialog without also running a command.
 pub(crate) fn dialog_has_keys(ctx: &egui::Context, command_line: Option<egui::Id>) -> bool {
@@ -208,6 +192,34 @@ impl Curva {
         std::mem::take(&mut self.enter_requested) || space
     }
 
+    /// Keys go to the command line unless another text box has them. A toggle or button clicked
+    /// last holds the focus too, and it took Space and the letters typed (owner, 22 November
+    /// 2026), so the command line takes the focus back before anything sees this frame's keys.
+    /// While a dialog asks something they are the dialog's, so Return does not also run a command.
+    pub(crate) fn keys_to_command_line(&mut self, ctx: &egui::Context) {
+        self.frames.grip_owns_keys = self.frames.grip_dragging();
+        let focused = ctx.memory(|memory| memory.focused());
+        let another = ctx.text_edit_focused() && focused != self.command_field;
+        // While a grip is dragged or typed over, Enter is the grip's too, not a command repeated.
+        self.naming_layer = command_line::dialog_has_keys(ctx, self.command_field)
+            || another
+            || self.frames.grip_owns_keys;
+        let Some(field) = self.command_field else {
+            return;
+        };
+        // A grip being dragged or typed over takes the digits and Escape, so the field lets go of them.
+        if self.frames.grip_owns_keys {
+            if focused == Some(field) {
+                ctx.memory_mut(|memory| memory.surrender_focus(field));
+            }
+        } else if !self.naming_layer
+            && focused != Some(field)
+            && self.gumball_state.gumball_typing.is_none()
+        {
+            ctx.memory_mut(|memory| memory.request_focus(field));
+        }
+    }
+
     /// Hands a typed line to the running command, with where the pointer aims, so a typed amount
     /// can go on the side the pointer is on.
     fn submit_line(&mut self, line: &str) {
@@ -262,7 +274,11 @@ impl Curva {
         // its Escape leaves the name, and must not also clear the selection or end a command.
         let typing_elsewhere = ui.ctx().text_edit_focused()
             && ui.ctx().memory(|memory| memory.focused()) != self.command_field;
-        if !typing_elsewhere && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+        // A grip being dragged takes its own Escape, which cancels the drag and keeps the selection.
+        if !typing_elsewhere
+            && !self.frames.grip_owns_keys
+            && ui.input(|input| input.key_pressed(egui::Key::Escape))
+        {
             self.escape();
         }
         let keys = &self.settings.keys;

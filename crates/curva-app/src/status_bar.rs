@@ -4,18 +4,17 @@
 
 use crate::*;
 
-/// One axis of where the pointer aims: its letter and its value with two decimals.
-pub(crate) fn coordinates(at: Point) -> [(char, String); 3] {
-    [('x', 0), ('y', 1), ('z', 2)].map(|(letter, axis)| (letter, two_decimals(at[axis])))
+/// Each axis of where the pointer aims: its letter and its value with this many decimals.
+fn coordinates(at: Point, decimals: usize) -> [(char, String); 3] {
+    [('x', 0), ('y', 1), ('z', 2)].map(|(letter, axis)| (letter, rounded(at[axis], decimals)))
 }
 
-/// `value` with two decimals, and no minus before a nought.
-fn two_decimals(value: f64) -> String {
-    let shown = format!("{value:.2}");
-    if shown == "-0.00" {
-        "0.00".to_owned()
-    } else {
-        shown
+/// `value` with this many decimals, and no minus before a nought.
+fn rounded(value: f64, decimals: usize) -> String {
+    let shown = format!("{value:.decimals$}");
+    match shown.strip_prefix('-') {
+        Some(rest) if rest.chars().all(|c| matches!(c, '0' | '.')) => rest.to_owned(),
+        _ => shown,
     }
 }
 
@@ -38,17 +37,31 @@ fn shared(room: f32, level: f32, layer: f32) -> (f32, f32) {
 impl Curva {
     /// The level, the coordinates and the layer.
     pub(crate) fn status_piece(&mut self, ui: &mut egui::Ui) {
-        let values = match self.last_aim {
-            Some(at) => coordinates(at),
+        let shown = |decimals| match self.last_aim {
+            Some(at) => coordinates(at, decimals),
             // Dashes until the pointer is over a view.
             None => ['x', 'y', 'z'].map(|letter| (letter, "–".to_owned())),
         };
         // As wide as the longest number has needed, so a long one never pushes back and forth.
-        let widest = values
-            .iter()
-            .map(|(_, value)| ui_kit::coordinate_width(ui, value))
-            .fold(self.frames.coordinate_width, f32::max);
-        self.frames.coordinate_width = widest;
+        let widest_of = |values: &[(char, String); 3], before: f32| {
+            let widths = values
+                .iter()
+                .map(|(_, value)| ui_kit::coordinate_width(ui, value));
+            widths.fold(before, f32::max)
+        };
+        let (values, whole) = (shown(2), shown(0));
+        let [full, short] = self.frames.coordinate_widths;
+        let widths = [widest_of(&values, full), widest_of(&whole, short)];
+        self.frames.coordinate_widths = widths;
+        let least = ui_kit::name_opener_least();
+        // Far from the origin the numbers can need more than a small window has beside the command
+        // line. They go without their decimals there, rather than run under it.
+        let one_name = ui_kit::PART_LINE.x + ui_kit::BAR_INSET + least;
+        let (values, widest) = if 3.0 * widths[0] + one_name <= ui.available_width() {
+            (values, widths[0])
+        } else {
+            (whole, widths[1])
+        };
         let current = self.doc.current_layer();
         let layers = self.doc.layers();
         let layer = layers.iter().find(|layer| layer.id == current);
@@ -65,7 +78,6 @@ impl Curva {
         let dividers = if level.is_some() { 2.0 } else { 1.0 };
         let numbers = 3.0 * widest + dividers * ui_kit::PART_LINE.x;
         let room = ui.available_width() - numbers - ui_kit::BAR_INSET;
-        let least = ui_kit::name_opener_least();
         // With no room for both, the level goes before the layer.
         let fits = room >= 2.0 * least;
         let (level_room, layer_room) = if fits {
@@ -85,8 +97,10 @@ impl Curva {
             ui_kit::divider(ui);
             self.layer_choice(ui, layer_room, &layer, colour);
         });
-        let whole = ui_kit::BAR_INSET + numbers + level_width + layer_width;
-        self.bar_width(0, whole.min(ui_kit::STATUS_WIDTH - 2.0 * ui_kit::PAD));
+        // The bar asks for what the full numbers need, so it widens for them where there is room.
+        let numbers = 3.0 * widths[0] + dividers * ui_kit::PART_LINE.x;
+        let wanted = ui_kit::BAR_INSET + numbers + level_width + layer_width;
+        self.bar_width(0, wanted.min(ui_kit::STATUS_WIDTH - 2.0 * ui_kit::PAD));
     }
 
     /// The current level, opening the list of them.
@@ -140,12 +154,23 @@ mod tests {
 
     #[test]
     fn coordinates_show_two_decimals_for_each_axis() {
-        let shown = coordinates([1.0, -2.5, 0.126]);
+        let shown = coordinates([1.0, -2.5, 0.126], 2);
         assert_eq!(shown[0], ('x', "1.00".to_owned()));
         assert_eq!(shown[1], ('y', "-2.50".to_owned()));
         assert_eq!(shown[2], ('z', "0.13".to_owned()));
-        assert_eq!(coordinates([-0.001, 0.0, 0.0])[0], ('x', "0.00".to_owned()));
+        assert_eq!(
+            coordinates([-0.001, 0.0, 0.0], 2)[0],
+            ('x', "0.00".to_owned())
+        );
     }
+
+    #[test]
+    fn a_long_number_can_be_shown_without_its_decimals() {
+        assert_eq!(rounded(50_001_200.254, 0), "50001200");
+        assert_eq!(rounded(-0.4, 0), "0");
+        assert_eq!(rounded(-10.4, 0), "-10");
+    }
+
     #[test]
     fn long_names_share_the_room_left_by_the_numbers() {
         assert_eq!(shared(200.0, 80.0, 90.0), (80.0, 90.0));

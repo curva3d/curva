@@ -460,6 +460,31 @@ fn outline_top(
     }
 }
 
+/// The screen points of a wall's own flip arrow and height grip, for other handles to keep clear of.
+pub(crate) fn grip_screen_points(
+    doc: &Document,
+    wall_id: u64,
+    screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+    unit_mm: f64,
+) -> Vec<egui::Pos2> {
+    let Some(spot) = wall_spot(doc, wall_id) else {
+        return Vec::new();
+    };
+    let mut points: Vec<egui::Pos2> = flip_point(&spot, unit_mm)
+        .and_then(screen)
+        .into_iter()
+        .collect();
+    if !spot.tied && spot.len > f64::EPSILON {
+        let top = [
+            spot.mid[0],
+            spot.mid[1],
+            spot.base_z + spot.stored_mm / unit_mm,
+        ];
+        points.extend(screen(top));
+    }
+    points
+}
+
 /// Where the flip arrow stands: beside the wall's middle, on the side its normal points to. None
 /// for a wall with no length.
 fn flip_point(spot: &WallSpot, unit_mm: f64) -> Option<Point> {

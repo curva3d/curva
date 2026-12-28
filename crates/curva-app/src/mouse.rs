@@ -484,6 +484,7 @@ impl Curva {
         if self.pan_mouse(ui, pane, response, size)
             || self.gumball_mouse(ui, pane, response, size, &events)
             || self.sketch_mouse(ui, pane, response, size)
+            || self.frames.rotate_hot
         {
             return;
         }

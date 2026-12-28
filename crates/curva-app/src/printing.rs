@@ -81,9 +81,20 @@ impl Curva {
         let done = is_done(&report);
         let line = self.text.render(&report);
         self.processor.note(line);
-        // Only after a print that went out: after a failure the dots note would be a second, unrelated message.
         if done {
             self.note_dots_left_out();
+        }
+        self.note_empty_fields(job, &fields);
+    }
+
+    /// Says which fields print empty on which sheets, so a print does not show #### without a word about it.
+    fn note_empty_fields(&mut self, job: &PrintJob, fields: &curva_document::fields::FieldContext) {
+        let empty = empty_fields(&self.doc, &job.layouts, fields, &self.text);
+        if !empty.is_empty() {
+            let shown = self
+                .text
+                .render(&Message::with("done.print_empty", vec![empty.join("; ")]));
+            self.processor.note(shown);
         }
     }
 
@@ -679,5 +690,187 @@ mod report_tests {
         assert!(!is_done(&Message::new("error.print_file_open")));
         assert!(!is_done(&Message::new("done.print_cancelled")));
         assert!(!is_done(&Message::new("error.print_no_format")));
+    }
+}
+/// The fields that print empty on each of the sheets, as `Sheet: Field, Field`; sheets without any are left out. Each
+/// sheet's text is worked out by the same field code that draws it.
+pub(crate) fn empty_fields(
+    doc: &curva_document::Document,
+    layouts: &[u64],
+    fields: &curva_document::fields::FieldContext,
+    words: &curva_commands::Translations,
+) -> Vec<String> {
+    layouts
+        .iter()
+        .filter_map(|id| {
+            let layout = doc.layout(*id)?;
+            let mut labels: Vec<String> = doc
+                .state()
+                .objects
+                .iter()
+                .filter(|o| o.space == Some(*id))
+                .filter_map(|o| match &o.shape {
+                    curva_document::Shape::Annotation(
+                        curva_document::annotation::Annotation::Text(t),
+                    ) => Some(curva_document::fields::unset_fields(
+                        &t.content,
+                        doc.state(),
+                        Some(*id),
+                        fields,
+                    )),
+                    _ => None,
+                })
+                .flatten()
+                .map(|expression| field_label(&expression, words))
+                .collect();
+            labels.sort();
+            labels.dedup();
+            if labels.is_empty() {
+                return None;
+            }
+            let sheet = layout
+                .number()
+                .map_or_else(|| layout.name.clone(), str::to_owned);
+            Some(format!("{sheet}: {}", labels.join(", ")))
+        })
+        .collect()
+}
+
+/// A field's name on the command line: its label from the locale file when it has one, else its key as written, so a
+/// person's own field is named too. The key is the last quoted one, such as `DrawnBy`.
+fn field_label(expression: &str, words: &curva_commands::Translations) -> String {
+    let Some(key) = expression.rsplit('"').nth(1) else {
+        return expression.to_owned();
+    };
+    let name = match key {
+        "DrawnBy" => "field.drawn_by",
+        "CheckedBy" => "field.checked_by",
+        "Project" => "field.project",
+        "ProjectNumber" => "field.project_number",
+        "Number" => "field.sheet_number",
+        "Title" => "field.title",
+        other => return other.to_owned(),
+    };
+    words.render(&curva_commands::Message::new(name))
+}
+
+#[cfg(test)]
+mod empty_tests {
+    use super::empty_fields;
+    use curva_document::Document;
+    use curva_document::annotation::{Annotation, Text, TextAlign};
+    use curva_document::fields::FieldContext;
+
+    /// A sheet numbered `number`, made the open one.
+    fn sheet(doc: &mut Document, number: &str) -> u64 {
+        let name = format!("Page {}", doc.layouts().len() + 1);
+        let id = doc.add_layout(name, curva_document::layouts::PAPER_SIZES[1], true);
+        assert!(doc.set_layout_text(id, curva_document::layout_folders::NUMBER, number));
+        doc.set_space(Some(id));
+        id
+    }
+
+    /// A text on the open sheet, as a title block cell is.
+    fn cell(doc: &mut Document, content: &str) {
+        doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            content: content.to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 2.5,
+            font: None,
+            align: TextAlign::Left,
+            style: 0,
+        }));
+    }
+
+    #[test]
+    fn one_empty_field_is_named_with_its_sheet() {
+        let mut doc = Document::default();
+        let id = sheet(&mut doc, "A-101");
+        cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
+        assert_eq!(
+            empty_fields(
+                &doc,
+                &[id],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            ),
+            vec!["A-101: Drawn by".to_owned()]
+        );
+    }
+
+    #[test]
+    fn two_empty_fields_are_both_named() {
+        let mut doc = Document::default();
+        let id = sheet(&mut doc, "A-101");
+        cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
+        cell(&mut doc, "%<DocumentText(\"CheckedBy\")>%");
+        assert_eq!(
+            empty_fields(
+                &doc,
+                &[id],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            ),
+            vec!["A-101: Checked by, Drawn by".to_owned()]
+        );
+    }
+
+    #[test]
+    fn none_when_every_field_is_set() {
+        let mut doc = Document::default();
+        doc.set_document_text("DrawnBy", "LV");
+        let id = sheet(&mut doc, "A-101");
+        cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
+        assert!(
+            empty_fields(
+                &doc,
+                &[id],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn two_sheets_are_each_named() {
+        let mut doc = Document::default();
+        let first = sheet(&mut doc, "A-101");
+        cell(&mut doc, "%<DocumentText(\"DrawnBy\")>%");
+        let second = sheet(&mut doc, "A-102");
+        cell(&mut doc, "%<LayoutUserText(\"Title\")>%");
+        assert_eq!(
+            empty_fields(
+                &doc,
+                &[first, second],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            ),
+            vec![
+                "A-101: Drawn by".to_owned(),
+                "A-102: Drawing title".to_owned()
+            ]
+        );
+    }
+
+    #[test]
+    fn a_cell_typed_over_by_hand_does_not_count() {
+        let mut doc = Document::default();
+        let id = sheet(&mut doc, "A-101");
+        cell(&mut doc, "LV");
+        assert!(
+            empty_fields(
+                &doc,
+                &[id],
+                &FieldContext::default(),
+                &curva_commands::Translations::english()
+            )
+            .is_empty()
+        );
     }
 }

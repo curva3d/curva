@@ -28,6 +28,10 @@ struct Active {
     before: State,
     /// The selection when the command began, which an undo of it brings back.
     selection_before: Vec<u64>,
+    /// The undo mark when it began: what it records after this is one step with its change.
+    mark: usize,
+    /// The view styles when it began, which an undo of it brings back.
+    styles: Vec<curva_document::style::ViewStyle>,
     /// The objects picked as answers while it ran, which it lets go of when it ends.
     picked: Vec<u64>,
     /// The selection just after the last of them was given: if the command leaves another, it
@@ -430,6 +434,8 @@ impl Processor {
             request: None,
             before: doc.state().clone(),
             selection_before: doc.selection(),
+            mark: doc.undo_mark(),
+            styles: doc.styles().to_vec(),
             picked: Vec::new(),
             selection_at_pick: Vec::new(),
             typed: false,
@@ -553,10 +559,9 @@ impl Processor {
         }
         if let Some(active) = self.active.take() {
             if active.def.records_undo {
-                if active.command.keeps_on_cancel() && doc.state() != &active.before {
+                if active.command.keeps_on_cancel() {
                     // What it placed stays, as one undo step.
-                    doc.record_change_with(active.before, &active.selection_before);
-                    doc.name_undo_step(active.def.name);
+                    history::keep_undo(doc, &active);
                 } else {
                     doc.restore(active.before);
                 }
@@ -722,7 +727,7 @@ impl Processor {
                     let_go_of_picks(doc, active);
                 }
                 if let Some(active) = active {
-                    history::keep_undo(doc, active);
+                    history::keep_undo(doc, &active);
                 }
                 if let Some(message) = message {
                     self.say(&message);
@@ -738,7 +743,7 @@ impl Processor {
             Step::View(request) => {
                 // A change made before a view is asked for is one undo step, as when done.
                 if let Some(active) = self.active.take() {
-                    history::keep_undo(doc, active);
+                    history::keep_undo(doc, &active);
                 }
                 self.history.end();
                 self.view_requests.push_back(request);
