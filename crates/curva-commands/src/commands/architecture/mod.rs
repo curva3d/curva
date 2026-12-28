@@ -21,6 +21,7 @@ pub(crate) mod roof_reach;
 pub(crate) mod slab;
 pub(crate) mod wall;
 pub(crate) mod wall_corner;
+pub(crate) mod column_follow;
 pub(crate) mod wall_follow;
 pub(crate) mod wall_join;
 pub(crate) mod wall_path;
@@ -43,6 +44,7 @@ pub(crate) use renumber_marks::RenumberMarks;
 pub(crate) use roof_reach::RoofReach;
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
+pub(crate) use column_follow::{ColumnFollow, ColumnUnfollow};
 pub(crate) use wall_follow::{WallExtend, WallUnextend};
 pub(crate) use wall_join::WallJoin;
 pub(crate) use wall_path::WallSetPath;
@@ -70,6 +72,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("RenumberMarks", [], false, false, RenumberMarks),
     recipe!("WallExtend", [], true, WallExtend),
     recipe!("WallUnextend", [], true, WallUnextend),
+    recipe!("ColumnFollow", [], true, ColumnFollow),
+    recipe!("ColumnUnfollow", [], true, ColumnUnfollow),
     recipe!("RoofReach", [], true, RoofReach),
     recipe!("WallFromCurves", [], true, WallFromCurves),
     recipe!("ProfileFromCurve", [], true, ProfileFromCurve),
@@ -111,6 +115,8 @@ pub(crate) const FLOORS: &[&str] = &[
     "JoinBeams",
     "BeamFromCurves",
     "ProfileFromCurve",
+    "ColumnFollow",
+    "ColumnUnfollow",
     "RoofReach",
 ];
 /// Levels and stairs.

@@ -447,6 +447,8 @@ mod tests {
         "WallJoin",
         "WallExtend",
         "WallUnextend",
+        "ColumnFollow",
+        "ColumnUnfollow",
         "RoofReach",
         "SelectSameWalls",
         "ApplyMesh",

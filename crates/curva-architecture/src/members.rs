@@ -206,6 +206,22 @@ pub(crate) fn rebuild_each(
                 }
             },
         };
+        // A column that follows an object takes its height from the object's underside under its
+        // foot, as a wall follows the object's underside; the rest of the rebuild is the same.
+        let followed;
+        let object = match (object.opo_type == COLUMN_TYPE, object.follows) {
+            (true, Some(target)) => {
+                if let Some(top) = column_follow_top(doc, target, object, unit) {
+                    let mut copy = object.clone();
+                    copy.values.insert("height".into(), json!(top / MM));
+                    followed = copy;
+                    &followed
+                } else {
+                    object
+                }
+            }
+            _ => object,
+        };
         match rebuild(id, object, unit, &grid, own) {
             Ok(made) => out.push(made),
             Err(error) => failed.push((vec![id], error.to_string())),
@@ -854,4 +870,26 @@ mod show_in_plan_tests {
         values.insert("show_in_plan".into(), json!(true));
         assert!(show_in_plan(&values));
     }
+}
+
+/// The height in millimetres of a column that follows `target`, from the column's foot and section
+/// (the wider of its width and depth, in millimetres), or `None` to keep its own height.
+fn column_follow_top(
+    doc: &curva_document::Document,
+    target: u64,
+    object: &curva_document::opo::OpoObject,
+    unit: f64,
+) -> Option<f64> {
+    let path = object.inputs.get(PATH)?;
+    let foot = path.first()?.map(|c| c * unit);
+    let metres = |key: &str| {
+        object
+            .values
+            .get(key)
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+    };
+    let section = metres("width").max(metres("depth")) * MM;
+    let own = metres("height") * MM;
+    crate::column_follow::column_top(doc.state(), target, foot, section, own)
 }
