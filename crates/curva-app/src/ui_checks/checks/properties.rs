@@ -114,7 +114,9 @@ fn door(c: &Curva) -> Option<(u64, curva_document::opo::OpoObject)> {
 fn command_settings() -> Vec<Step> {
     vec![
         Step::Do("put the panels back, Layers in front", |c, _, _| {
-            c.layout = layout::Layout::default();
+            let standard = layout::Layout::default();
+            let side = standard.panel_of(layout::Piece::Layers).ok_or("no side")?;
+            c.layout = standard.with_active(side, 1);
             verdict(
                 !c.layout.is_in_view(layout::Piece::Properties),
                 "Properties behind".to_owned(),

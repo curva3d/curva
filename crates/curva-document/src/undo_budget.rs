@@ -115,6 +115,7 @@ impl Document {
     /// Makes everything undoable since `mark` a single undo step back to `before`, so that a
     /// group of commands can be undone as one. Does nothing if the model did not change.
     pub fn squash_undo(&mut self, mark: usize, before: State) {
+        self.touch();
         let mark = mark.saturating_sub(self.undo_dropped);
         let (styles, selection, name) = match self.undo.get(mark) {
             Some(step) => (

@@ -4,16 +4,12 @@ use curva_kernel::{Body, Curve, Point, Similarity};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The ids given, as a set, so that a long list is matched in one lookup per object (#913).
-fn id_set(ids: &[u64]) -> BTreeSet<u64> {
-    ids.iter().copied().collect()
-}
-
 #[cfg(test)]
 mod bulk_tests;
 mod remembered;
 
 mod edges;
+pub mod file_templates;
 pub mod find_text;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
@@ -30,6 +26,7 @@ mod identity;
 mod network;
 mod patch_record;
 mod record_surfaces;
+mod revision;
 mod undo_budget;
 mod undo_steps;
 mod used_by;
@@ -149,6 +146,8 @@ pub struct Document {
     /// How many objects the change path left alone, because they are hidden or locked, since the
     /// command began. The command runner reads and clears it.
     left_out: usize,
+    /// This model's revision: see [`Document::revision`].
+    revision: revision::Revision,
     /// The objects that could not be read when the file was opened, each named (kind, layer,
     /// id, and the reason). The first save asks before writing the model again.
     skipped_on_open: Vec<String>,
@@ -436,11 +435,6 @@ impl Document {
         std::mem::take(&mut self.out_of_date_new)
     }
 
-    /// Sets how feet and inches are shown.
-    pub fn set_length_display(&mut self, display: units::LengthDisplay) {
-        self.state.length_display = display;
-    }
-
     /// A length in the model's unit, as the model shows it.
     #[must_use]
     pub fn length_text(&self, value: f64) -> String {
@@ -518,6 +512,7 @@ impl Document {
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
     pub fn restore(&mut self, state: State) {
+        self.revision.bump();
         self.state = state;
         self.drop_missing_selection();
     }
@@ -529,6 +524,7 @@ impl Document {
 
     /// Steps back one change. Returns false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
+        self.revision.bump();
         let Some(Step {
             state,
             styles,
@@ -551,6 +547,7 @@ impl Document {
 
     /// Repeats one undone change. Returns false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
+        self.revision.bump();
         let Some(Step {
             state,
             styles,

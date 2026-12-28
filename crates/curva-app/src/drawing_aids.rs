@@ -49,20 +49,29 @@ pub(crate) const SNAP_KINDS: [SnapKind; 11] = [
 ];
 
 impl Curva {
-    /// The drawing aids, side by side, or on as many rows as a panel shared with others needs.
-    pub(crate) fn aids_piece(&mut self, ui: &mut egui::Ui) {
-        if ui.input(|input| input.key_pressed(egui::Key::F8)) {
+    /// The keys of the drawing aids, whether their bar shows or not: F7 the grid, F8 ortho and F9
+    /// the grid snap, as in Rhino.
+    pub(crate) fn aid_keys(&mut self, ctx: &egui::Context) {
+        let pressed = |key| ctx.input(|input| input.key_pressed(key));
+        if pressed(egui::Key::F7) {
+            self.toggle_grid();
+        }
+        if pressed(egui::Key::F8) {
             self.ortho = !self.ortho;
         }
-        if ui.input(|input| input.key_pressed(egui::Key::F9)) {
+        if pressed(egui::Key::F9) {
             self.grid_snap = !self.grid_snap;
         }
+    }
+
+    /// The drawing aids, side by side, or on as many rows as a panel shared with others needs.
+    pub(crate) fn aids_piece(&mut self, ui: &mut egui::Ui) {
         let alone = self
             .layout
             .place(layout::Piece::Aids)
             .is_some_and(layout::Place::is_fitted_bar);
         if alone {
-            let width = ui_kit::chip_line(ui, |ui| self.aids(ui));
+            let width = ui_kit::chip_line(ui, ui_kit::TIGHT_GAP, |ui| self.aids(ui));
             self.bar_width(1, width);
         } else {
             ui_kit::chip_row(ui, |ui| self.aids(ui));
@@ -92,14 +101,14 @@ impl Curva {
             .to_owned();
             about
         });
-        aid(ui, true, &mut self.ortho, ortho);
-        aid(ui, true, &mut self.grid_snap, grid);
-        aid(ui, true, &mut self.gumball_on, gumball);
-        aid(ui, true, &mut self.planar, planar);
+        aid(ui, &mut self.ortho, ortho);
+        aid(ui, &mut self.grid_snap, grid);
+        aid(ui, &mut self.gumball_on, gumball);
+        aid(ui, &mut self.planar, planar);
         self.snaps_chip(ui);
         let filter_lit = self.pick_filter.in_force() || self.filter_row;
         let about = self.about("ui.filter");
-        let shown = ui_kit::opener_chip(ui, filter_lit, &about.name);
+        let shown = ui_kit::aid_chip(ui, filter_lit, true, &about.name);
         let shown = ui_kit::described(shown, || about);
         self.selection_filter_panel(ui, &shown);
     }
@@ -108,7 +117,7 @@ impl Curva {
     /// in Rhino, then the kinds, greyed and unused while it is off, then Project and SmartTrack.
     fn snaps_chip(&mut self, ui: &mut egui::Ui) {
         let about = self.about("ui.snaps");
-        let chip = ui_kit::opener_chip(ui, self.snaps.on, &about.name);
+        let chip = ui_kit::aid_chip(ui, self.snaps.on, true, &about.name);
         ui_checks::note_spot(ui.ctx(), ("aid", "snaps"), chip.rect);
         let chip = ui_kit::described(chip, || about);
         let all = self.about("ui.osnap");
@@ -116,26 +125,36 @@ impl Curva {
         let [.., project, track] = AIDS.map(|key| self.about(key));
         let snaps = &mut self.snaps;
         ui_kit::popup_above(&chip, ui_kit::SNAPS_WIDTH, |ui| {
-            aid(ui, true, &mut snaps.on, all);
+            choice(ui, true, &mut snaps.on, all);
             ui.add_space(ui_kit::CHIP_GAP);
             let on = snaps.on;
             ui_kit::chip_row(ui, |ui| {
                 for (kind, about) in SNAP_KINDS.into_iter().zip(kinds) {
-                    aid(ui, on, snap_switch(snaps, kind), about);
+                    choice(ui, on, snap_switch(snaps, kind), about);
                 }
             });
             ui.add_space(ui_kit::CHIP_GAP);
             ui_kit::chip_row(ui, |ui| {
                 // Project acts on snapped points, so it waits for the snaps too.
-                aid(ui, on, &mut snaps.project, project);
-                aid(ui, true, &mut snaps.track, track);
+                choice(ui, on, &mut snaps.project, project);
+                choice(ui, true, &mut snaps.track, track);
             });
         });
     }
 }
 
-/// A switch, greyed while it is not `enabled`, described under the pointer.
-fn aid(ui: &mut egui::Ui, enabled: bool, on: &mut bool, about: ui_kit::Description) {
-    let chip = ui_kit::toggle_when(ui, enabled, on, about.name.as_str());
+/// An aid in the bar, described under the pointer.
+fn aid(ui: &mut egui::Ui, on: &mut bool, about: ui_kit::Description) {
+    let mut chip = ui_kit::aid_chip(ui, *on, false, &about.name);
+    if chip.clicked() {
+        *on = !*on;
+        chip.mark_changed();
+    }
+    ui_kit::described(chip, || about);
+}
+
+/// A switch in a menu, greyed while it is not `enabled`, described under the pointer.
+fn choice(ui: &mut egui::Ui, enabled: bool, on: &mut bool, about: ui_kit::Description) {
+    let chip = ui_kit::menu_switch(ui, enabled, on, about.name.as_str());
     ui_kit::described(chip, || about);
 }

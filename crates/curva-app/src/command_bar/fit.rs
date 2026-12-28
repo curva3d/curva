@@ -2,11 +2,11 @@
 //! As the window narrows, the groups move commands behind their dots, then the names under the
 //! icons go (`docs/specs/ui-frame.md`, step 4).
 
-use crate::ui_kit::{BAR_BUTTON, DIVIDER_ROOM, ROW, TIGHT_GAP};
+use crate::ui_kit::{BARE_BUTTON, DIVIDER_ROOM, TIGHT_GAP};
 use eframe::egui;
 
 /// How few commands a group shows before the names go.
-const LEAST_NAMED: usize = 3;
+const LEAST_NAMED: usize = 2;
 
 /// What the bar shows at a width.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,12 +19,12 @@ pub(super) struct Fit {
 
 /// The width of `count` buttons, `widths` wide with their names, and the dots after them.
 fn group_width(widths: &[f32], count: usize, names: bool) -> f32 {
-    let button = |width: &f32| if names { *width } else { BAR_BUTTON };
+    let button = |width: &f32| if names { *width } else { BARE_BUTTON };
     widths[..count]
         .iter()
         .map(|width| button(width) + TIGHT_GAP)
         .sum::<f32>()
-        + ROW
+        + BARE_BUTTON
 }
 
 fn total(groups: &[Vec<f32>], fit: &Fit) -> f32 {
@@ -37,13 +37,17 @@ fn total(groups: &[Vec<f32>], fit: &Fit) -> f32 {
         + between
 }
 
-/// What of `groups`, each command's width with its name, fits in `room`.
-pub(super) fn fitting(room: f32, groups: &[Vec<f32>]) -> Fit {
+/// What of `groups`, each command's width with its name, fits in `room`; without the names at all
+/// unless `named`.
+pub(super) fn fitting(room: f32, groups: &[Vec<f32>], named: bool) -> Fit {
     let mut fit = Fit {
         names: true,
         counts: Vec::new(),
     };
     for (names, least) in [(true, LEAST_NAMED), (false, 0)] {
+        if names && !named {
+            continue;
+        }
         fit = Fit {
             names,
             counts: groups.iter().map(Vec::len).collect(),
@@ -105,11 +109,11 @@ pub(super) fn place(
     };
     let buttons: Vec<egui::Rect> = widths
         .iter()
-        .map(|width| slot(if names { *width } else { BAR_BUTTON }))
+        .map(|width| slot(if names { *width } else { BARE_BUTTON }))
         .collect();
     let dots = dots.then(|| {
-        let slot = slot(ROW);
-        egui::Rect::from_center_size(slot.center(), egui::Vec2::splat(ROW))
+        let slot = slot(BARE_BUTTON);
+        egui::Rect::from_center_size(slot.center(), egui::Vec2::splat(BARE_BUTTON))
     });
     GroupPlace {
         buttons,
@@ -129,12 +133,12 @@ mod tests {
 
     #[test]
     fn commands_go_behind_the_dots_first_and_then_the_names_go() {
-        let wide = fitting(2000.0, &groups());
+        let wide = fitting(2000.0, &groups(), true);
         assert!(wide.names);
         assert_eq!(wide.counts, [8, 6, 7], "all of it when there is room");
         let mut before = wide;
         for room in (0..2000).rev() {
-            let fit = fitting(room as f32, &groups());
+            let fit = fitting(room as f32, &groups(), true);
             let shown = |fit: &Fit| fit.counts.iter().sum::<usize>();
             if before.names == fit.names {
                 assert!(shown(&fit) <= shown(&before), "at {room}");
@@ -151,7 +155,7 @@ mod tests {
     #[test]
     fn what_fits_never_reaches_past_the_room() {
         for room in 120..1600 {
-            let fit = fitting(room as f32, &groups());
+            let fit = fitting(room as f32, &groups(), true);
             assert!(total(&groups(), &fit) <= room as f32, "at {room}: {fit:?}");
         }
     }
@@ -160,7 +164,7 @@ mod tests {
     #[test]
     fn a_name_wider_than_its_buttons_keeps_its_room() {
         let one = vec![vec![40.0], vec![50.0; 6]];
-        let buttons = 40.0 + TIGHT_GAP + ROW;
+        let buttons = 40.0 + TIGHT_GAP + BARE_BUTTON;
         assert_eq!(past_buttons(100.0, &one[0], 1, true), 100.0 - buttons);
         assert_eq!(past_buttons(20.0, &one[0], 1, true), 0.0);
         assert_eq!(room_for_names(&[100.0, 60.0], &one), 100.0 - buttons);

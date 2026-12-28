@@ -2,8 +2,8 @@
 //! command's options go.
 
 use super::{
-    CHIP_RADIUS, CONTROL_PAD, ITEM_GAP, LINE, MARK, OPTION_HEIGHT, OPTION_ROW, PAST_LINE,
-    PAST_TEXT_AT, SLIDE_TIME, colours,
+    CHIP_RADIUS, ITEM_GAP, MARK, OPTION_HEIGHT, OPTION_PAD, OPTION_ROW, PAST_LINE, PAST_TEXT_AT,
+    SLIDE_TIME, colours,
 };
 use eframe::egui;
 
@@ -44,8 +44,13 @@ pub(crate) fn past_line(
         (false, false) => colours::quiet(),
     };
     let ink = colours::mix(ink, colours::quiet(), look.glow);
+    let text_at = rect.min.x + PAST_TEXT_AT;
     let column = |words: &str, from: f32, to: f32| {
-        let font = egui::TextStyle::Body.resolve(ui.style());
+        let font = if from < text_at && !look.head.is_empty() {
+            super::medium(super::SMALL_FONT)
+        } else {
+            super::small_font()
+        };
         let mut job = egui::text::LayoutJob::simple_singleline(words.to_owned(), font, ink);
         job.wrap = egui::text::TextWrapping::truncate_at_width((to - from).max(0.0));
         let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
@@ -53,7 +58,6 @@ pub(crate) fn past_line(
         ui.painter().galley(at, galley.clone(), ink);
         galley.elided
     };
-    let text_at = rect.min.x + PAST_TEXT_AT;
     let cut = if look.head.is_empty() {
         column(look.text, rect.min.x, rect.max.x)
     } else {
@@ -86,7 +90,8 @@ pub(crate) fn rolled(ui: &egui::Ui, count: usize) -> f32 {
 /// The mark at the start of the row being typed in.
 pub(crate) fn prompt_mark(ui: &egui::Ui, at: egui::Pos2) {
     let stroke = colours::mark(MARK, true);
-    super::chevron(ui.painter(), at, egui::vec2(1.0, 0.0), stroke);
+    let points = [(-2.0, -4.0), (2.0, 0.0), (-2.0, 4.0)].map(|(x, y)| at + egui::vec2(x, y));
+    ui.painter().add(egui::Shape::line(points.to_vec(), stroke));
 }
 
 /// Words in the row, `ink` their colour and `strong` for the command's name, from `left` and no
@@ -98,17 +103,17 @@ pub(crate) fn typing_words(
     left: egui::Pos2,
     right: f32,
 ) -> f32 {
-    let style = if strong {
-        egui::TextStyle::Button
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let font = if strong {
+        super::semibold(font.size)
     } else {
-        egui::TextStyle::Body
+        font
     };
     let ink = if strong {
         colours::text()
     } else {
         colours::quiet()
     };
-    let font = style.resolve(ui.style());
     let mut job = egui::text::LayoutJob::simple_singleline(words.to_owned(), font, ink);
     job.wrap = egui::text::TextWrapping::truncate_at_width((right - left.x).max(0.0));
     let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
@@ -180,10 +185,17 @@ pub(crate) fn row_button(
 
 /// A tick, for done.
 pub(crate) fn done_mark(painter: &egui::Painter, centre: egui::Pos2, stroke: egui::Stroke) {
-    let points = [(-4.0, 0.5), (-1.2, 3.3), (4.2, -3.0)];
-    let [a, b, c] = points.map(|(x, y)| centre + egui::vec2(x, y));
-    painter.line_segment([a, b], stroke);
-    painter.line_segment([b, c], stroke);
+    icon_mark(painter, centre, "check", stroke.color);
+}
+
+/// A cross, for stopping.
+pub(crate) fn stop_mark(painter: &egui::Painter, centre: egui::Pos2, stroke: egui::Stroke) {
+    icon_mark(painter, centre, "cross", stroke.color);
+}
+
+fn icon_mark(painter: &egui::Painter, centre: egui::Pos2, name: &str, ink: egui::Color32) {
+    let place = egui::Rect::from_center_size(centre, egui::Vec2::splat(super::BAR_ICON));
+    crate::icons::paint_in(painter, place, name, ink);
 }
 
 /// How wide each option's button is.
@@ -191,7 +203,7 @@ pub(crate) fn option_widths(ui: &egui::Ui, labels: &[&str]) -> Vec<f32> {
     let font = egui::TextStyle::Button.resolve(ui.style());
     labels
         .iter()
-        .map(|label| super::text_width(ui, label, &font) + 2.0 * CONTROL_PAD)
+        .map(|label| super::text_width(ui, label, &font) + 2.0 * OPTION_PAD)
         .collect()
 }
 
@@ -212,7 +224,7 @@ pub(crate) fn option_places(widths: &[f32], room: f32) -> Vec<(usize, f32)> {
         .collect()
 }
 
-/// A command's option at `row` and `along` from `corner`, `width` wide: outlined and neutral, as
+/// A command's option at `row` and `along` from `corner`, `width` wide: a neutral ground, as
 /// the accent marks only what is chosen (owner, 23 November 2026).
 pub(crate) fn option_chip(
     ui: &egui::Ui,
@@ -233,11 +245,9 @@ pub(crate) fn option_chip(
     } else if response.hovered() {
         colours::hover()
     } else {
-        egui::Color32::TRANSPARENT
+        colours::control()
     };
-    let edge = egui::Stroke::new(LINE, colours::edge());
-    ui.painter()
-        .rect(rect, CHIP_RADIUS, ground, edge, egui::StrokeKind::Inside);
+    ui.painter().rect_filled(rect, CHIP_RADIUS, ground);
     ui.painter().text(
         rect.center(),
         egui::Align2::CENTER_CENTER,

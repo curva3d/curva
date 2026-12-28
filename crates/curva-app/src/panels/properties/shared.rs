@@ -5,13 +5,12 @@ use crate::*;
 use curva_document::Object;
 use std::collections::HashSet;
 
-/// What all of `selection` have for `of`, if it is the same.
+/// What all of `selection` have for `of`, if it is the same. Each selected object is looked up by
+/// its id, so this costs the selection, not the whole model.
 fn same<T: PartialEq>(doc: &Document, selection: &[u64], of: impl Fn(&Object) -> T) -> Option<T> {
-    let chosen: HashSet<u64> = selection.iter().copied().collect();
-    let objects = &doc.state().objects;
-    let mut values = objects
+    let mut values = selection
         .iter()
-        .filter(|object| chosen.contains(&object.id))
+        .filter_map(|&id| doc.state().object(id))
         .map(|object| of(object));
     let first = values.next()?;
     values.all(|value| value == first).then_some(first)
@@ -29,7 +28,7 @@ impl Curva {
 
     /// The selected objects' layer, or that it varies, to move them to another.
     fn layer_property(&mut self, ui: &mut egui::Ui, selection: &[u64]) {
-        let layers = self.doc.layers().to_vec();
+        let layers = self.doc.layers();
         let shared = same(&self.doc, selection, |object| object.layer);
         let shown = shared
             .and_then(|id| layers.iter().find(|layer| layer.id == id))
@@ -38,7 +37,7 @@ impl Curva {
         let name = self.text.render(&Message::new("ui.properties.layer"));
         ui_kit::field_row(ui, &name, |ui| {
             ui_kit::dropdown(ui, "object layer", shown, |ui| {
-                for layer in &layers {
+                for layer in layers {
                     if ui_kit::choice(ui, shared == Some(layer.id), &layer.name).clicked() {
                         chosen = Some(layer.id);
                     }
@@ -54,7 +53,8 @@ impl Curva {
     fn colour_property(&mut self, ui: &mut egui::Ui, selection: &[u64]) {
         let own = same(&self.doc, selection, |object| object.colour);
         let state = self.doc.state();
-        let first = state.objects.iter().find(|o| selection.contains(&o.id));
+        let chosen: HashSet<u64> = selection.iter().copied().collect();
+        let first = state.objects.iter().find(|o| chosen.contains(&o.id));
         let mut colour = first.map_or(curva_document::STANDARD_COLOUR, |o| state.object_colour(o));
         let by_layer = self.text.render(&Message::new("ui.width.by_layer"));
         let shown = match own {
