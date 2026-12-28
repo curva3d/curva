@@ -19,11 +19,22 @@ pub(crate) fn drop_outline<T: std::any::Any + Send + Sync>(
     if response.dnd_hover_payload::<T>().is_some() {
         ui.painter().rect_stroke(
             rect,
-            2.0,
+            super::CONTROL_RADIUS,
             colours::strong_line(super::MARK),
             egui::StrokeKind::Inside,
         );
     }
+}
+
+/// What was let go on `response`, when it is a `T`: something else dragged there is left for
+/// whoever takes it.
+pub(crate) fn dropped<T: std::any::Any + Send + Sync>(
+    response: &egui::Response,
+) -> Option<std::sync::Arc<T>> {
+    if !egui::DragAndDrop::has_payload_of_type::<T>(&response.ctx) {
+        return None;
+    }
+    response.dnd_release_payload::<T>()
 }
 
 /// The line of a column divider being dragged or pointed at.
@@ -74,13 +85,6 @@ pub(crate) fn current_ring(ui: &mut egui::Ui, current: bool, name: &str) -> egui
     ui.painter().circle_stroke(rect.center(), radius, stroke);
     response
         .widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, current, name));
-    response
-}
-
-/// A drag grip `width` wide and `height` tall: three rows of dots.
-pub(crate) fn drag_grip(ui: &mut egui::Ui, width: f32, height: f32) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
-    super::grip_dots(ui, rect.center(), 3);
     response
 }
 

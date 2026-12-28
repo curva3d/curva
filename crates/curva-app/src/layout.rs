@@ -16,7 +16,7 @@ pub(crate) use crate::ui_kit::{
     COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DIALOG_ABOVE, DISPLAY_CORNER,
     DOCK_REACH, FLOATING_GAP, FLOATING_STANDARD, GAP, MIN_PANEL, NAVIGATION_HEIGHT,
     NAVIGATION_WIDTH, PAST_GAP, PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH, STATUS_LEAST,
-    STATUS_WIDTH, STRIP, TAB_LENGTH, TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT,
+    STATUS_WIDTH, STRIP, TAB_LENGTH, TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT, VIEWS_WIDTH,
 };
 
 mod arrange;
@@ -25,6 +25,7 @@ use arrange::across;
 pub use columns::{Column, Columns};
 mod drop;
 mod folding;
+mod standard;
 pub use drop::*;
 pub use folding::Folds;
 mod widths;
@@ -67,6 +68,8 @@ pub enum Piece {
     Corner,
     /// The drawing aids: Ortho, Grid, Gumball, Planar, the object snaps and the filter.
     Aids,
+    /// The saved views, in their folders (spec `layouts-and-views-panels.md` §2.2).
+    Views,
 }
 
 /// A panel is known by the first piece it holds.
@@ -236,65 +239,6 @@ pub struct Layout {
 
 fn past_lines() -> usize {
     PAST_LINES
-}
-
-impl Default for Layout {
-    /// The standard arrangement: command tabs across the top, Layers and Properties down the
-    /// right, and along the bottom the coordinates, the command line in the middle and the
-    /// drawing aids.
-    fn default() -> Self {
-        Self {
-            places: vec![
-                Place::new(
-                    vec![Piece::CommandTabs],
-                    Dock::Top,
-                    Align::Fill,
-                    [0.0, COMMAND_TABS_HEIGHT],
-                ),
-                Place::new(
-                    vec![Piece::Command],
-                    Dock::Bottom,
-                    Align::Centre,
-                    [COMMAND_WIDTH, COMMAND_HEIGHT],
-                ),
-                // At the bottom left, level with the command line (owner, 23 November 2026), a
-                // panel like any other (owner, 25 November 2026).
-                Place::new(
-                    vec![Piece::Status],
-                    Dock::Bottom,
-                    Align::Start,
-                    [STATUS_WIDTH, BAR_HEIGHT],
-                ),
-                Place::new(
-                    vec![Piece::Corner],
-                    Dock::Bottom,
-                    Align::End,
-                    [CORNER_WIDTH, BAR_HEIGHT],
-                ),
-                Place::new(
-                    vec![Piece::Aids],
-                    Dock::Bottom,
-                    Align::End,
-                    [AIDS_WIDTH, BAR_HEIGHT],
-                ),
-                Place::new(
-                    vec![Piece::Properties, Piece::Layers],
-                    Dock::Right,
-                    Align::Fill,
-                    [SIDE_WIDTH, 0.0],
-                ),
-            ],
-            closed: PANELS
-                .iter()
-                .filter(|panel| panel.start != Start::Placed)
-                .map(|panel| panel.piece)
-                .collect(),
-            layer_table: Columns::default(),
-            folds: Folds::default(),
-            command_folded: false,
-            command_lines: PAST_LINES,
-        }
-    }
 }
 
 /// Where a panel brought back without a standard place opens, from the window's top left, and
@@ -887,14 +831,18 @@ mod tests {
             let aids = rect_of(&placed, Piece::Aids);
             let corner = rect_of(&placed, Piece::Corner);
             let status = rect_of(&placed, Piece::Status);
-            assert_eq!(tabs.min, pos2(GAP, GAP));
-            // Beside the panels at the side, or across a window too narrow for that.
+            let views = rect_of(&placed, Piece::Views);
+            // Between the panels at the sides, or across a window too narrow for that.
             let across = if width > 1000.0 {
-                side.min.x - GAP
+                views.max.x + GAP..=side.min.x - GAP
             } else {
-                width - GAP
+                GAP..=width - GAP
             };
-            assert_eq!(tabs.max.x, across);
+            assert_eq!(
+                (tabs.min, tabs.max.x),
+                (pos2(*across.start(), GAP), *across.end())
+            );
+            assert_eq!((views.min.x, views.min.y), (GAP, side.min.y));
             // The command line is at the bottom, between the coordinates and the drawing aids,
             // or over them in a window too narrow for all.
             if width > 1000.0 {
@@ -971,7 +919,8 @@ mod tests {
     #[test]
     fn panels_can_dock_to_any_edge_or_float_inside_the_window() {
         let screen = window(1200.0, 800.0);
-        let mut layout = Layout::default();
+        // With nothing else at the left: Views stands there at first.
+        let mut layout = Layout::default().closing(Piece::Views);
         let side = index_of(&layout, Piece::Properties);
         layout.places[side].dock = Dock::Left;
         let (placed, free) = layout.arrange(screen);
@@ -1060,6 +1009,7 @@ mod tests {
                 Edge::Bottom,
                 Edge::Bottom,
                 Edge::Bottom,
+                Edge::Left,
                 Edge::Right
             ]
         );

@@ -323,8 +323,8 @@ pub(crate) const DISPLAY_HEIGHT: f32 = 64.0;
 /// below it shares so their edges line up (spec `feedback-0.4.2.md` §5). Wider than the 325 it
 /// was, which left long layer names hard to read (#488).
 pub(crate) const SIDE_WIDTH: f32 = 360.0;
-/// How wide the Layouts panel stands at the left in the Documentation workspace.
-pub(crate) const LAYOUTS_WIDTH: f32 = 228.0;
+/// The width of the Views and Layouts panel at the left.
+pub(crate) const VIEWS_WIDTH: f32 = 228.0;
 /// How wide the Style panel opens.
 pub(crate) const STYLES_WIDTH: f32 = 440.0;
 /// The side column's width in layouts saved before #488, which is taken as never resized.
@@ -504,8 +504,13 @@ pub(crate) const CELL_COLOUR_RADIUS: u8 = 4;
 pub(crate) const CELL_CHEVRON: f32 = 9.0;
 /// The width of a folder's triangle in the Layouts panel.
 pub(crate) const SHEET_ARROW: f32 = 14.0;
-/// The width of a layout's drag grip.
-pub(crate) const SHEET_GRIP: f32 = 12.0;
+/// The icon of a folder, a view or a layout in a list, and the room it takes.
+pub(crate) const TREE_ICON: f32 = 14.0;
+pub(crate) const TREE_ICON_ROOM: f32 = 20.0;
+/// How far a list's rows stand in from the folder they are in.
+pub(crate) const TREE_INDENT: f32 = 14.0;
+/// The ring of a view that is on no layout: half its width.
+pub(crate) const UNPLACED_RING: f32 = 3.5;
 /// The width of the box a layout's number is typed in.
 pub(crate) const SHEET_NUMBER_WIDTH: f32 = 52.0;
 /// The size of a view in the unfolded box.

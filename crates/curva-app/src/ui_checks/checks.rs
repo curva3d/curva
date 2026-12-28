@@ -49,6 +49,7 @@ mod solids;
 mod start_card;
 mod top_row;
 mod typing;
+mod views;
 mod walls;
 mod windows;
 mod workspaces;
@@ -88,6 +89,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "open-views" => open_views::open_views(),
         "focus" => focus::focus(),
         "folding" => folding::folding(),
+        "views" => views::views(),
         "workspaces" => workspaces::workspaces(),
         "empty-file" => start_card::start_card(),
         "sheet" => sheet_tab::sheet_tab(),
@@ -145,7 +147,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "sample-sheet" => sample_sheet::sample_sheet(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, workspaces, settings, sheet, empty-file, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, object-menu, print, plan-hatch, plan-print, plan-view and gumball"
+                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, workspaces, settings, sheet, empty-file, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, object-menu, print, plan-hatch, plan-print, plan-view, views and gumball"
             ));
         }
     })

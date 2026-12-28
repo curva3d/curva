@@ -443,6 +443,7 @@ pub(super) const ORDER: &[&str] = &[
     "Zoom",
     "Pan",
     "NamedView",
+    "Views",
     "NewView",
     "ViewFromViewpoint",
     "RenameView",

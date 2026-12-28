@@ -204,6 +204,7 @@ Rhino's steps in order, Rhino's options, which of them Curva has, and its status
 | ZoomExtents | none | none | none | partly |
 | ZoomSelected | none | none | none | partly |
 | NamedView | A panel in Rhino: save, restore, delete views | `List` `Save` `Restore` `Delete` `Rename` `Import` `TabVisibility` `WidgetVisibility` | `List` `Save` `Restore` `Delete` `Rename` | partly |
+| Views | Not in Rhino: its nearest is the Named Views panel. Curva's: opens the Views panel, with every saved view in its folder | none | none; the panel saves, opens, renames, duplicates, moves and deletes views | partly |
 | NewView | Not in Rhino as a command: Rhino saves a view from NamedView's `Save`. Curva's: the view on screen, saved under the name typed, or the default name its kind gives (`Top`, then `Top 2`) | none | none; the name typed at the prompt, Enter for the default; a name in use is refused, not replaced; one undo step | added; not yet run in the app |
 | RenameView | Not in Rhino as a command: NamedView's `Rename`. Curva's: the saved view to rename, then its new name | none | none; the view and its new name at the prompts; one undo step | added; not yet run in the app |
 | DuplicateView | Not in Rhino as a command: NamedView's panel has no copy. Curva's: a saved view copied under a new name, with the same camera, cut, scale, style and folder | none | none; the view, then the copy's name (Enter for the next free name after the original's, as `Top 2`); one undo step | added; not yet run in the app |

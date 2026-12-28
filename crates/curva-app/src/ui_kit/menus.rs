@@ -50,6 +50,7 @@ fn row(ui: &mut egui::Ui, words: &str, look: &Row<'_>) -> egui::Response {
     let size = egui::vec2(across(ui, wide), MENU_ROW);
     let response = ui.allocate_response(size, egui::Sense::click());
     let rect = response.rect;
+    crate::ui_checks::note_spot(ui.ctx(), ("menu", words), rect);
     if !ui.is_rect_visible(rect) {
         return response;
     }

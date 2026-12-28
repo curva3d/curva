@@ -17,14 +17,12 @@ use std::time::Instant;
 
 /// The picture's resolution, in dots per inch: small, for a row of the panel.
 const THUMB_DPI: f64 = 20.0;
-/// Models with more sheets than this show no pictures unless the user turns them on.
-const DEFAULT_LIMIT: usize = 50;
 
 /// The pictures of the sheets, and the one being drawn.
 #[derive(Default)]
 pub(crate) struct Thumbnails {
-    /// Whether pictures are shown; None until the user chooses, when they are shown for up to `DEFAULT_LIMIT` sheets.
-    shown: Option<bool>,
+    /// Whether pictures are shown: the user's choice from the panel's plus. The list starts without, as drawn.
+    shown: bool,
     /// The model's change signal at the last look, and when it last changed.
     seen: Option<(Signal, Instant)>,
     /// What each sheet's picture is now made from, as of the last change.
@@ -74,16 +72,16 @@ struct Job {
 }
 
 impl Thumbnails {
-    /// Whether pictures are shown for `doc`.
+    /// Whether pictures are shown.
     #[must_use]
-    pub(crate) fn shows(&self, doc: &Document) -> bool {
-        self.shown.unwrap_or(doc.layouts().len() <= DEFAULT_LIMIT)
+    pub(crate) fn shows(&self) -> bool {
+        self.shown
     }
 
     /// Shows the pictures or hides them. Hiding stops the work: nothing waits to be drawn, and the sheet in progress
     /// is let go.
     pub(crate) fn set_shown(&mut self, on: bool) {
-        self.shown = Some(on);
+        self.shown = on;
         self.seen = None;
         if !on {
             self.working = None;
@@ -119,7 +117,7 @@ impl Thumbnails {
     /// Collects a finished picture, and starts the next out-of-date one once the model has been still. Keeps frames
     /// coming while work is pending.
     pub(crate) fn update(&mut self, ctx: &egui::Context, doc: &Document) {
-        if !self.shows(doc) {
+        if !self.shows() {
             self.working = None;
             return;
         }
@@ -184,7 +182,7 @@ impl Thumbnails {
     /// Paints the sheet's picture in the row, or its outline until the picture is ready. Paints nothing while pictures
     /// are hidden.
     pub(crate) fn paint(&self, ui: &mut egui::Ui, doc: &Document, layout: &Layout) {
-        if !self.shows(doc) {
+        if !self.shows() {
             return;
         }
         let [width, height] = layout.size;
@@ -347,17 +345,10 @@ mod tests {
     }
 
     #[test]
-    fn pictures_are_hidden_by_default_above_fifty_sheets() {
-        let mut few = Document::default();
-        let mut many = Document::default();
-        for _ in 0..50 {
-            few.add_layout("S".to_owned(), PAPER_SIZES[1], true);
-        }
-        for _ in 0..51 {
-            many.add_layout("S".to_owned(), PAPER_SIZES[1], true);
-        }
-        let thumbs = Thumbnails::default();
-        assert!(thumbs.shows(&few));
-        assert!(!thumbs.shows(&many));
+    fn pictures_show_once_asked_for() {
+        let mut thumbs = Thumbnails::default();
+        assert!(!thumbs.shows());
+        thumbs.set_shown(true);
+        assert!(thumbs.shows());
     }
 }

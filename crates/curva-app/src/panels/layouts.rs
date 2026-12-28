@@ -1,9 +1,14 @@
 //! The Layouts panel (spec `layouts-and-views-panels.md` §3, #874): one list of the model's
-//! layouts, in the user's folders, each with its sheet number, name and paper. A click picks one, a
-//! double-click opens it, dragging puts it elsewhere in the order (which the sheet index and Print
-//! use) or in a folder, and a right-click has the rest.
+//! layouts, in the user's folders, each with its sheet number, name and paper, and the views on it
+//! folded under it (`placed`). A click opens one, dragging puts it elsewhere in the order (which
+//! the sheet index and Print use) or in a folder, and a right-click has the rest. A view dragged
+//! from the Views panel onto a layout is placed on it. As drawn in `ui-frame.md` §7e.
+
+mod placed;
 
 use super::layer_tools::name_matches;
+use super::views::DraggedView;
+use crate::icons::panels as icon;
 use crate::*;
 use curva_document::layout_folders::NUMBER;
 use curva_document::layouts::{Layout, NameProblem, PAPER_SIZES, PaperUnit};
@@ -25,7 +30,7 @@ pub(crate) struct LayoutsUi {
     takes_f2: u64,
     /// What the search box holds.
     search: String,
-    /// The row picked, which the toolbar acts on.
+    /// The row picked, which F2 renames.
     picked: Option<Row>,
     /// The row being renamed.
     renaming: Option<Renaming>,
@@ -34,6 +39,8 @@ pub(crate) struct LayoutsUi {
     clicked_again: Option<(u64, f64)>,
     /// The folders folded shut.
     shut: BTreeSet<String>,
+    /// The layouts whose views are shown under them.
+    unfolded: BTreeSet<u64>,
     /// The small pictures of the sheets.
     thumbs: crate::sheet_thumbs::Thumbnails,
 }
@@ -71,7 +78,16 @@ enum Asked {
     Place(u64, Option<String>, Option<u64>),
     Resize(u64, [f64; 2], PaperUnit),
     Fold(String),
+    /// Shows or hides the views on a layout.
+    Unfold(u64),
+    /// Opens a layout with one of its details chosen, by its frame.
+    Detail(u64, u64),
+    /// A view placed on a layout, by their names.
+    PlaceView(String, String),
+    New,
     NewFolder,
+    /// Small pictures of the sheets in the list, or none.
+    Pictures(bool),
 }
 
 impl LayoutsUi {
@@ -87,108 +103,80 @@ impl Curva {
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
         self.frames.layouts_ui.thumbs.update(ui.ctx(), &self.doc);
         self.new_sheet_window(ui.ctx());
-        let mut asked = self.layouts_toolbar(ui);
+        let mut asked = self.layouts_head(ui);
         asked = asked.or_else(|| self.rename_asked(ui));
-        ui_kit::with_gap(ui, 0.0, |ui| {
-            if let Some(a) = self.model_row(ui) {
-                asked = Some(a);
-            }
-            if let Some(a) = self.layout_rows(ui) {
-                asked = Some(a);
+        ui_kit::scroll(ui, ui_kit::Scroll::Down, |ui| {
+            ui_kit::with_gap(ui, 0.0, |ui| {
+                asked = self.layout_rows(ui).or(asked.take());
+                asked = self.no_folder_row(ui).or(asked.take());
+            });
+            if self.doc.layouts().is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_space(ui_kit::ITEM_GAP);
+                    ui.label(self.text.render(&Message::new("ui.layouts.none")));
+                });
             }
         });
-        if self.doc.layouts().is_empty() {
-            ui.horizontal_wrapped(|ui| {
-                ui.add_space(ui_kit::ITEM_GAP);
-                ui.label(self.text.render(&Message::new("ui.layouts.none")));
-            });
-        }
         if let Some(asked) = asked {
             self.layouts_asked(asked);
         }
     }
 
-    /// New layout, New folder, Copy, Print and Delete, then the search box.
-    fn layouts_toolbar(&mut self, ui: &mut egui::Ui) -> Option<Asked> {
+    /// The search field, and the plus with what can be made.
+    fn layouts_head(&mut self, ui: &mut egui::Ui) -> Option<Asked> {
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        let picked = self.frames.layouts_ui.picked.clone();
-        let (mut asked, mut new_layout) = (None, false);
-        let templates: Vec<String> = self
-            .doc
-            .templates()
-            .iter()
-            .map(|l| l.name.clone())
-            .collect();
-        ui.horizontal(|ui| {
-            ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| {
-                ui.menu_button(say("ui.layouts.from_template"), |ui| {
-                    for name in &templates {
-                        if ui_kit::menu_item(ui, true, name.clone(), None).clicked() {
-                            asked = Some(Asked::NewSheet(name.clone()));
-                            ui.close();
-                        }
+        let (hint, name) = (say("ui.layouts.search"), say("ui.layouts.add"));
+        let about = self.about("ui.layouts.add");
+        let templates = self.doc.templates();
+        let templates: Vec<String> = templates.iter().map(|l| l.name.clone()).collect();
+        let pictured = self.frames.layouts_ui.thumbs.shows();
+        let mut asked = None;
+        let mut search = std::mem::take(&mut self.frames.layouts_ui.search);
+        let add = |ui: &mut egui::Ui| {
+            if ui_kit::menu_item(ui, true, say("ui.layout.new"), None).clicked() {
+                asked = Some(Asked::New);
+            }
+            ui_kit::submenu(ui, say("ui.layouts.from_template"), |ui| {
+                let papers = ["A4", "A3", "A2", "A1", "A0"];
+                let names = templates.iter().map(String::as_str);
+                for (index, name) in names.chain(papers).enumerate() {
+                    if index == templates.len() && index > 0 {
+                        ui_kit::menu_line(ui);
                     }
-                    if !templates.is_empty() {
-                        ui.separator();
+                    if ui_kit::menu_item(ui, true, name, None).clicked() {
+                        asked = Some(Asked::NewSheet(name.to_owned()));
                     }
-                    for paper in ["A4", "A3", "A2", "A1", "A0"] {
-                        if ui_kit::menu_item(ui, true, paper, None).clicked() {
-                            asked = Some(Asked::NewSheet(paper.to_owned()));
-                            ui.close();
-                        }
-                    }
-                });
-                ui.menu_button(say("ui.layouts.pictures"), |ui| {
-                    let shown = self.frames.layouts_ui.thumbs.shows(&self.doc);
-                    if ui_kit::menu_choice(ui, shown, &say("ui.layouts.pictures_show")).clicked() {
-                        self.frames.layouts_ui.thumbs.set_shown(!shown);
-                        ui.close();
-                    }
-                });
-                let mut tool = |icon: &str, hint: String| {
-                    ui_kit::tool_button(ui, icon, &hint, true, false).clicked()
-                };
-                new_layout = tool("layouts.new", say("ui.layout.new"));
-                if tool("layouts.new_folder", say("ui.layouts.new_folder")) {
-                    asked = Some(Asked::NewFolder);
-                }
-                let copy = tool("layouts.copy", say("ui.layouts.copy"));
-                let print = tool("print", say("ui.layouts.print"));
-                let delete = tool("layer.delete", say("ui.layer.delete"));
-                let shown = self.frames.layouts_ui.thumbs.shows(&self.doc);
-                let hint = say("ui.layouts.pictures_show");
-                if ui_kit::tool_button(ui, "layouts.pictures", &hint, true, shown).clicked() {
-                    self.frames.layouts_ui.thumbs.set_shown(!shown);
-                }
-                match picked {
-                    Some(Row::Layout(id)) if copy => asked = Some(Asked::Copy(id)),
-                    Some(row) if print => asked = Some(Asked::Print(row)),
-                    Some(row) if delete => asked = Some(Asked::Delete(row)),
-                    _ => {}
                 }
             });
-        });
-        let hint = say("ui.layouts.search");
-        ui_kit::panel_search(ui, &mut self.frames.layouts_ui.search, &hint);
-        if new_layout {
-            self.frames.layouts_ui.new_sheet.open = true;
-        }
+            if ui_kit::menu_item(ui, true, say("ui.layouts.new_folder"), None).clicked() {
+                asked = Some(Asked::NewFolder);
+            }
+            ui_kit::menu_line(ui);
+            let pictures = say("ui.layouts.pictures_show");
+            if ui_kit::menu_choice(ui, pictured, &pictures).clicked() {
+                asked = Some(Asked::Pictures(!pictured));
+            }
+        };
+        ui_kit::search_with_plus(ui, &mut search, &hint, &name, || about, add);
+        self.frames.layouts_ui.search = search;
         asked
     }
 
-    /// The model, first, so the panel opens it as it opens a layout. A layout dropped on it
-    /// leaves its folder.
-    fn model_row(&self, ui: &mut egui::Ui) -> Option<Asked> {
-        let model = self.text.render(&Message::new("ui.layout.model"));
-        let row = ui_kit::list_row(ui, false, self.open_layout().is_none(), |ui| {
-            ui.add_space(ui_kit::ITEM_GAP);
-            ui_kit::row_words(ui, ui_kit::strong(model));
+    /// While a layout is dragged and there are folders, a last row that takes it out of its own.
+    fn no_folder_row(&self, ui: &mut egui::Ui) -> Option<Asked> {
+        let dragging = egui::DragAndDrop::has_payload_of_type::<Dragged>(ui.ctx());
+        if !dragging || self.doc.layout_folders().is_empty() {
+            return None;
+        }
+        let words = self.text.render(&Message::new("ui.layouts.no_folder"));
+        let row = ui_kit::list_row(ui, false, false, |ui| {
+            ui_kit::tight(ui);
+            ui_kit::tree_indent(ui, 1.0);
+            ui_kit::row_words(ui, ui_kit::quiet(words));
         });
         ui_kit::drop_outline::<Dragged>(ui, &row, row.rect);
-        if let Some(dragged) = row.dnd_release_payload::<Dragged>() {
-            return Some(Asked::Place(dragged.0, None, None));
-        }
-        row.double_clicked().then_some(Asked::Open(None))
+        let dragged = row.dnd_release_payload::<Dragged>()?;
+        Some(Asked::Place(dragged.0, None, None))
     }
 
     /// Layouts in no folder, then each folder with its own. While searching, only the layouts
@@ -215,37 +203,37 @@ impl Curva {
                 if !search.is_empty() && inside.is_empty() {
                     continue;
                 }
-                asked = self.folder_row(ui, name, inside.len()).or(asked);
+                asked = self.folder_row(ui, name).or(asked);
                 if search.is_empty() && self.frames.layouts_ui.shut.contains(name) {
                     continue;
                 }
             }
             for (index, layout) in inside {
                 asked = self.layout_row(ui, layout, index).or(asked);
+                if self.frames.layouts_ui.unfolded.contains(&layout.id) {
+                    asked = self.placed_rows(ui, layout).or(asked);
+                }
             }
         }
         asked
     }
 
-    /// A folder's row: its arrow, name and how many layouts it lists.
-    fn folder_row(&mut self, ui: &mut egui::Ui, name: &str, count: usize) -> Option<Asked> {
+    /// A folder's row. A layout dropped on it goes in it.
+    fn folder_row(&mut self, ui: &mut egui::Ui, name: &str) -> Option<Asked> {
         let row = Row::Folder(name.to_owned());
         let shut = self.frames.layouts_ui.shut.contains(name);
         let mut asked = None;
-        let picked = self.frames.layouts_ui.picked.as_ref() == Some(&row);
-        let response = ui_kit::list_row(ui, picked, false, |ui| {
-            ui_kit::tight(ui);
-            if ui_kit::tree_arrow(ui, ui_kit::SHEET_ARROW, ui_kit::ROW, shut, true).clicked() {
-                asked = Some(Asked::Fold(name.to_owned()));
+        let shown = ui_kit::folder_row(ui, (icon::folder, name, ""), shut, |ui| {
+            let typing = self.rename_fields(ui, &row);
+            if typing == Some(true) {
+                asked = Some(Asked::Renamed);
             }
-            if let Some(done) = self.rename_fields(ui, &row) {
-                asked = done.then_some(Asked::Renamed);
-            } else {
-                ui_kit::row_words(ui, ui_kit::strong(name));
-                ui.add_space(ui_kit::TIGHT_GAP);
-                ui_kit::row_words(ui, ui_kit::quiet(count.to_string()));
-            }
+            typing.is_some()
         });
+        let response = shown.row;
+        if shown.turned || response.clicked() {
+            asked = Some(Asked::Fold(name.to_owned()));
+        }
         ui_kit::drop_outline::<Dragged>(ui, &response, response.rect);
         if let Some(dragged) = response.dnd_release_payload::<Dragged>() {
             asked = Some(Asked::Place(dragged.0, Some(name.to_owned()), None));
@@ -253,13 +241,14 @@ impl Curva {
         if response.clicked() {
             self.frames.layouts_ui.picked = Some(row.clone());
         }
-        if response.double_clicked() {
-            asked = Some(Asked::Fold(name.to_owned()));
-        }
         let say = |key: &'static str| self.text.render(&Message::new(key));
         response.context_menu(|ui| {
             if ui_kit::menu_item(ui, true, say("ui.layouts.rename"), None).clicked() {
                 asked = Some(Asked::Rename(row.clone()));
+                ui.close();
+            }
+            if ui_kit::menu_item(ui, true, say("ui.layouts.print"), None).clicked() {
+                asked = Some(Asked::Print(row.clone()));
                 ui.close();
             }
             ui_kit::menu_line(ui);
@@ -272,72 +261,72 @@ impl Curva {
         asked
     }
 
-    /// A layout's row: its grip, number, name and paper. Another layout dropped on it goes before
-    /// it.
+    /// A layout's row: the arrow that shows its views, its number, name and paper. Another layout
+    /// dropped on it goes before it; a view is placed on it.
     fn layout_row(&mut self, ui: &mut egui::Ui, layout: &Layout, index: usize) -> Option<Asked> {
         let row = Row::Layout(layout.id);
-        let title = sheets::layout_title(&self.text, layout, index);
-        let title = if layout.is_template() {
-            format!(
-                "{title} · {}",
-                self.text.render(&Message::new("ui.layouts.template_mark"))
-            )
-        } else {
-            title
-        };
-        let number = layout
-            .number()
-            .map_or_else(|| (index + 1).to_string(), str::to_owned);
-        let indent = if layout.folder().is_some() {
-            ui_kit::SHEET_ARROW
-        } else {
-            0.0
-        };
+        let mut title = sheets::layout_title(&self.text, layout, index);
+        if layout.is_template() {
+            let mark = self.text.render(&Message::new("ui.layouts.template_mark"));
+            title = format!("{title} · {mark}");
+        }
+        // A sheet with no number of its own shows its place in the order, quieter.
+        let number = layout.number().map_or_else(
+            || ui_kit::quiet((index + 1).to_string()),
+            egui::RichText::new,
+        );
         let mut asked = None;
         let picked = self.frames.layouts_ui.picked.as_ref() == Some(&row);
         let open = self.open_layout() == Some(layout.id);
-        let pictured = self.frames.layouts_ui.thumbs.shows(&self.doc);
-        let height = if pictured {
+        let height = if self.frames.layouts_ui.thumbs.shows() {
             ui_kit::PICTURE_ROW
         } else {
             ui_kit::ROW
         };
+        let shut = !self.frames.layouts_ui.unfolded.contains(&layout.id);
+        let holds = !layout.details.is_empty();
         let response = ui_kit::tall_row(ui, height, picked, open, |ui| {
             ui_kit::tight(ui);
-            ui.add_space(indent);
+            if ui_kit::tree_arrow(ui, ui_kit::SHEET_ARROW, height, shut, holds).clicked() && holds {
+                asked = Some(Asked::Unfold(layout.id));
+            }
             self.frames.layouts_ui.thumbs.paint(ui, &self.doc, layout);
-            let grip = ui.scope_id().with(("layout grip", layout.id));
-            ui.dnd_drag_source(grip, Dragged(layout.id), |ui| {
-                ui_kit::drag_grip(ui, ui_kit::SHEET_GRIP, ui_kit::ROW)
-            })
-            .inner
-            .on_hover_cursor(egui::CursorIcon::Grab);
             if let Some(done) = self.rename_fields(ui, &row) {
                 asked = done.then_some(Asked::Renamed);
                 return;
             }
-            ui_kit::row_words(ui, ui_kit::quiet(number));
-            ui.add_space(ui_kit::TIGHT_GAP);
-            ui_kit::row_words(ui, title);
-            ui_kit::row_end(ui, ui_kit::quiet(paper_words(layout)));
+            let paper = ui_kit::quiet(paper_words(layout));
+            let end = |ui: &mut egui::Ui| ui_kit::row_words(ui, paper);
+            ui_kit::row_marks(ui, end, |ui| {
+                ui_kit::row_words(ui, number);
+                ui.add_space(ui_kit::ITEM_GAP);
+                ui_kit::row_words(ui, title);
+            });
         });
         if let Some(place) = ["0", "1", "2"].get(index) {
             ui_checks::note_spot(ui.ctx(), ("layout", place), response.rect);
         }
+        let response = response.interact(egui::Sense::click_and_drag());
+        response.dnd_set_drag_payload(Dragged(layout.id));
         ui_kit::drop_outline::<Dragged>(ui, &response, response.rect);
-        if let Some(dragged) = response.dnd_release_payload::<Dragged>() {
+        ui_kit::drop_outline::<DraggedView>(ui, &response, response.rect);
+        if let Some(view) = ui_kit::dropped::<DraggedView>(&response) {
+            asked = Some(Asked::PlaceView(view.0.clone(), layout.name.clone()));
+        }
+        if let Some(dragged) = ui_kit::dropped::<Dragged>(&response)
+            && dragged.0 != layout.id
+        {
             let folder = layout.folder().map(str::to_owned);
             asked = Some(Asked::Place(dragged.0, folder, Some(layout.id)));
         }
-        if response.clicked() {
-            self.frames.layouts_ui.picked = Some(row);
-        }
         if response.double_clicked() {
             self.frames.layouts_ui.clicked_again = None;
-            asked = Some(Asked::Open(Some(layout.id)));
-        } else if response.clicked() && picked {
+        } else if response.clicked() && picked && open {
             let now = ui.input(|input| input.time);
             self.frames.layouts_ui.clicked_again = Some((layout.id, now));
+        } else if response.clicked() && asked.is_none() {
+            self.frames.layouts_ui.picked = Some(row);
+            asked = Some(Asked::Open(Some(layout.id)));
         }
         self.layout_menu(&response, layout).or(asked)
     }
@@ -537,6 +526,25 @@ impl Curva {
                     self.frames.layouts_ui.shut.insert(name);
                 }
             }
+            Asked::Unfold(id) => {
+                if !self.frames.layouts_ui.unfolded.remove(&id) {
+                    self.frames.layouts_ui.unfolded.insert(id);
+                }
+            }
+            Asked::Detail(layout, frame) => {
+                self.stop_command();
+                self.go_to_space(Some(layout));
+                self.select_nothing();
+                self.doc.select(&[frame]);
+            }
+            Asked::PlaceView(view, layout) => {
+                self.run_lines(&["PlaceView", &view, &layout]);
+                if let Some(layout) = self.doc.layouts().iter().find(|l| l.name == layout) {
+                    self.frames.layouts_ui.unfolded.insert(layout.id);
+                }
+            }
+            Asked::New => self.frames.layouts_ui.new_sheet.open = true,
+            Asked::Pictures(shown) => self.frames.layouts_ui.thumbs.set_shown(shown),
             Asked::NewFolder => {
                 let word = self.text.render(&Message::new("ui.layouts.folder"));
                 let mut name = String::new();

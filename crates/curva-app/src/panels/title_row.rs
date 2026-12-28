@@ -41,6 +41,16 @@ fn title_tab(
         } else {
             response
         };
+        // A view held over the Layouts tab turns to that list, to be dropped on a layout.
+        let over = place.pieces[index] == layout::Piece::Layouts
+            && response
+                .dnd_hover_payload::<super::views::DraggedView>()
+                .is_some();
+        let held = response.id.with("view held over");
+        let held = ui.animate_bool_with_time(held, over, ui_kit::MENU_AFTER as f32);
+        if over && !active && held >= 1.0 {
+            return Some(PanelEvent::TabChosen(index));
+        }
         let pointer = ui.input(|input| input.pointer.latest_pos());
         let in_row = pointer.is_some_and(|at| row.expand2(egui::vec2(0.0, 10.0)).contains(at));
         if response.double_clicked() {

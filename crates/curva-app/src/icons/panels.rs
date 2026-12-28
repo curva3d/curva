@@ -260,6 +260,62 @@ pub(crate) fn styles(ink: &Ink<'_>) {
     ink.dot((10.0, 14.5), 4.0);
 }
 
+/// An eye's outline with its iris, for the saved views.
+pub(crate) fn views(ink: &Ink<'_>) {
+    ink.outline(&[
+        (1.5, 10.0),
+        (5.5, 5.5),
+        (10.0, 4.0),
+        (14.5, 5.5),
+        (18.5, 10.0),
+        (14.5, 14.5),
+        (10.0, 16.0),
+        (5.5, 14.5),
+    ]);
+    ink.dot((10.0, 10.0), 2.8);
+}
+
+/// A folder.
+pub(crate) fn folder(ink: &Ink<'_>) {
+    ink.outline(&[
+        (1.5, 4.0),
+        (7.5, 4.0),
+        (9.5, 6.5),
+        (18.5, 6.5),
+        (18.5, 16.5),
+        (1.5, 16.5),
+    ]);
+}
+
+/// A folder before another, for one that keeps a view for each level.
+pub(crate) fn clone_folder(ink: &Ink<'_>) {
+    ink.outline(&[
+        (1.5, 7.0),
+        (6.5, 7.0),
+        (8.0, 9.0),
+        (15.0, 9.0),
+        (15.0, 17.5),
+        (1.5, 17.5),
+    ]);
+    ink.line((5.0, 3.5), (9.5, 3.5));
+    ink.line((9.5, 3.5), (11.0, 5.5));
+    ink.line((11.0, 5.5), (18.5, 5.5));
+    ink.line((18.5, 5.5), (18.5, 14.0));
+}
+
+/// A building cut through, for a section.
+pub(crate) fn section_view(ink: &Ink<'_>) {
+    ink.outline(&[
+        (3.0, 17.0),
+        (3.0, 7.5),
+        (10.0, 3.0),
+        (17.0, 7.5),
+        (17.0, 17.0),
+    ]);
+    ink.line((3.0, 11.5), (17.0, 11.5));
+    ink.line((1.0, 17.0), (19.0, 17.0));
+}
+
 /// A magnifying glass, for Search.
 pub(crate) fn search(ink: &Ink<'_>) {
     ink.drawn("zoom");

@@ -305,6 +305,7 @@ impl Curva {
             ViewRequest::Show(name) => self.look_from(name),
             ViewRequest::ShowBlocks => self.open_piece(layout::Piece::Blocks),
             ViewRequest::ShowLayouts => self.open_piece(layout::Piece::Layouts),
+            ViewRequest::ShowViews => self.open_piece(layout::Piece::Views),
             ViewRequest::ShowAnnotationStyles => self.open_piece(layout::Piece::AnnotationStyles),
             ViewRequest::ShowStyles => self.open_piece(layout::Piece::Styles),
             ViewRequest::Print(job) => self.print(&job),
@@ -562,6 +563,7 @@ impl Curva {
                 }
             } else {
                 self.handle_mouse(ui, pane, &response, pane_size(rect));
+                self.view_dropped_on_sheet(ui, pane, &response);
             }
             shown.push((pane, rect, response));
         }

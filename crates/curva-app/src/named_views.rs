@@ -17,6 +17,17 @@ impl Curva {
         view.style = Some(pane.style_name());
         // A level's plan is saved as that level's plan.
         view.level = pane.level;
+        // Saved again, a view keeps its folder, its scale and all else the camera doesn't say.
+        if let Some(held) = self.doc.saved_view(&name).cloned() {
+            view.folder = held.folder;
+            view.scale = held.scale;
+            view.locked = held.locked;
+            view.crop = held.crop;
+            view.hidden_layers = held.hidden_layers;
+            view.sun = held.sun;
+            view.section_cut = held.section_cut;
+            view.shows_above = held.shows_above;
+        }
         if !self.doc.save_view(view) {
             let said = self.text.render(&Message::new("error.view_locked"));
             self.processor.note(said);
