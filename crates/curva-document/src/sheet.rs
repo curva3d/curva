@@ -529,6 +529,23 @@ pub fn table_drawing(table: &Table, state: &State) -> AnnotationDrawing {
     table_parts(table, state).drawing()
 }
 
+/// A north arrow, scale bar or table as plain parts, for a writer that draws lines and words; the
+/// same parts the page draws. `None` for any other annotation.
+#[must_use]
+pub fn sheet_parts(
+    annotation: &crate::annotation::Annotation,
+    state: &State,
+    space: Option<u64>,
+) -> Option<SheetParts> {
+    use crate::annotation::Annotation;
+    match annotation {
+        Annotation::NorthArrow(arrow) => Some(north_arrow_parts(arrow, state)),
+        Annotation::ScaleBar(bar) => Some(scale_bar_parts(bar, state, space)),
+        Annotation::Table(table) => Some(table_parts(table, state)),
+        _ => None,
+    }
+}
+
 /// A table as plain parts: its grid lines and its words as notes.
 #[must_use]
 pub fn table_parts(table: &Table, state: &State) -> SheetParts {

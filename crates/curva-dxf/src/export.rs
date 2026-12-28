@@ -359,6 +359,15 @@ impl Writer<'_> {
                 annotation::plain_parts(a, self.doc.state(), object),
                 "level marks",
             ),
+            // A north arrow, scale bar or table is its lines and words, as the page draws it.
+            Shape::Annotation(
+                a @ (Annotation::NorthArrow(_) | Annotation::ScaleBar(_) | Annotation::Table(_)),
+            ) => (
+                curva_document::sheet::sheet_parts(a, state, object.space)
+                    .map(|parts| annotation::parts_out(&parts))
+                    .unwrap_or_default(),
+                "north arrows, scale bars and tables",
+            ),
             Shape::Annotation(Annotation::RevisionCloud(cloud)) => {
                 (annotation::cloud_out(cloud), "revision clouds")
             }
