@@ -108,6 +108,11 @@ impl Document {
     /// Replaces an object's shape even when it is locked or hidden: for a wall rebuilding its own
     /// corners, or a live input following its boolean.
     pub(crate) fn replace_shape_all(&mut self, id: u64, shape: Shape) {
+        // An object that stops being a solid, as an Explode in place leaves it, is gone for the
+        // walls that follow it: they keep the top it had (see `keep_last_tops`).
+        if shape.body().is_none() && !matches!(shape, Shape::Opo(_)) {
+            self.keep_last_tops(&std::collections::BTreeSet::from([id]));
+        }
         if let Some(object) = self.state.object_mut(id) {
             let object = std::sync::Arc::make_mut(object);
             object.shape = shape;

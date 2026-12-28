@@ -195,4 +195,25 @@ mod tests {
             "and the following with it"
         );
     }
+
+    #[test]
+    fn an_object_exploded_in_place_is_gone_for_the_wall_that_follows_it() {
+        let (mut doc, wall_id, slab) = wall_and_slab();
+        let mut processor = run(&mut doc, &["WallExtend"]);
+        doc.select(&[wall_id]);
+        processor.submit(&mut doc, "");
+        doc.select(&[slab]);
+        processor.submit(&mut doc, "");
+        let before = doc.state().clone();
+        doc.replace_shape(
+            slab,
+            Shape::Curve(
+                curva_kernel::Curve::line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]).expect("a line"),
+            ),
+        );
+        doc.record_change(before);
+        let object = wall(&doc, wall_id);
+        assert_eq!(object.follows, None);
+        assert!(object.inputs.contains_key(super::TOP_LINE));
+    }
 }
