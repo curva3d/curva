@@ -88,6 +88,9 @@ impl Curva {
             locked_only,
             ..PickFilter::default()
         });
+        // What the active pane cuts away is neither picked nor snapped to.
+        let planes = self.pick_cut_planes();
+        self.outlines.set_cut(&planes);
     }
 
     /// What picks and snaps read of `seen`, with the hidden objects alone while ShowSelected asks.

@@ -62,8 +62,16 @@ impl Curva {
                 }
             });
         }
+        // A plan shows the switch for what lies above its cut (on by default, kept per view).
+        let mut above = self.pane_shows_above(self.active);
+        let plan = view == StandardView::Top;
+        let above_toggled =
+            plan && self.switch_row(ui, &say("ui.properties.show_above"), &mut above);
         let names = ["ui.properties.save_view", "ui.properties.duplicate_view"].map(say);
         let clicked = ui_kit::foot_buttons(ui, names.each_ref().map(String::as_str), false);
+        if above_toggled {
+            self.set_pane_shows_above(self.active, above);
+        }
         if mode != display {
             self.panes[self.active].set_display(mode);
         }
