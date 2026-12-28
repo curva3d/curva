@@ -36,6 +36,7 @@ impl PlanPages {
         identity: u64,
         cut: f64,
         style: &ViewStyle,
+        origin: Point,
     ) -> (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>) {
         if self.identity != Some(identity) {
             *self = Self {
@@ -44,7 +45,7 @@ impl PlanPages {
             };
         }
         // Layer hiding is not drawn from this view yet, so no layer is left out.
-        self.slots[pane].page(state, identity, &[], cut, style)
+        self.slots[pane].page(state, identity, &[], cut, style, origin)
     }
 
     /// Forgets viewport `pane`'s page and its keeper, when it no longer shows a plan.
@@ -88,6 +89,10 @@ struct Built {
     hidden: Vec<u64>,
     cut: f64,
     style: ViewStyle,
+    /// The page itself, in its millimetres; the lines and faces are these, placed on the screen.
+    marks: Vec<curva_document::drawing::Mark>,
+    /// The point the lines and faces are measured from, as the scene and the camera are.
+    origin: Point,
     lines: Arc<Vec<Vertex>>,
     faces: Arc<Vec<MeshVertex>>,
     /// The keeper the page was built with, until it is taken back into its slot.
@@ -104,6 +109,7 @@ impl Built {
         hidden: Vec<u64>,
         cut: f64,
         style: ViewStyle,
+        origin: Point,
         keeper: Option<PlanKeeper>,
     ) -> Self {
         let mut keeper = keeper.unwrap_or_else(|| plan_keeper(&state));
@@ -121,20 +127,30 @@ impl Built {
             PrintColour::Display,
             Some(CutStyle::of_view(&style)),
         );
-        // The page is in millimetres on paper; the screen draws model units, so this undoes `project`.
-        let to_screen = |page: [f64; 2]| plan_screen::page_to_screen(page, unit_mm);
-        let lines = plan_screen::page_vertices(&marks, &to_screen);
-        let faces = plan_screen::page_faces(&marks, &to_screen);
-        Self {
+        let mut built = Self {
             identity,
             state,
             hidden,
             cut,
             style,
-            lines: Arc::new(lines),
-            faces: Arc::new(faces),
+            marks,
+            origin,
+            lines: Arc::default(),
+            faces: Arc::default(),
             keeper: Some(keeper),
-        }
+        };
+        built.place(origin);
+        built
+    }
+
+    /// Places the page's lines and faces on the screen, measured from `origin`.
+    fn place(&mut self, origin: Point) {
+        let unit_mm = self.state.unit.millimetres();
+        // The page is in millimetres on paper; the screen draws model units, so this undoes `project`.
+        let to_screen = |page: [f64; 2]| plan_screen::page_to_screen(page, unit_mm, origin);
+        self.lines = Arc::new(plan_screen::page_vertices(&self.marks, &to_screen));
+        self.faces = Arc::new(plan_screen::page_faces(&self.marks, &to_screen));
+        self.origin = origin;
     }
 
     fn pages(&self) -> (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>) {
@@ -203,6 +219,7 @@ impl PageCache {
         hidden: &[u64],
         cut: f64,
         style: &ViewStyle,
+        origin: Point,
     ) -> (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>) {
         self.take_finished(state, identity, hidden, cut, style);
         let same_setup = self
@@ -222,6 +239,7 @@ impl PageCache {
                 hidden.to_vec(),
                 cut,
                 style.clone(),
+                origin,
                 self.keeper.take(),
             );
             self.keeper = built.keeper.take();
@@ -241,10 +259,19 @@ impl PageCache {
                 hidden.to_vec(),
                 cut,
                 style.clone(),
+                origin,
                 self.keeper.take(),
             ));
         }
-        self.built.as_ref().map(Built::pages).unwrap_or_default()
+        let Some(built) = self.built.as_mut() else {
+            return PageDrawing::default();
+        };
+        // The scene is measured from another point after some edits. The page on screen moves with it
+        // at once, or it would be drawn beside the model until its next build is ready.
+        if built.origin != origin {
+            built.place(origin);
+        }
+        built.pages()
     }
 
     /// Takes the page a background build has finished, if it has. A build for another document, cut,
@@ -284,12 +311,15 @@ fn spawn(
     hidden: Vec<u64>,
     cut: f64,
     style: ViewStyle,
+    origin: Point,
     keeper: Option<PlanKeeper>,
 ) -> Receiver<Built> {
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         // If the pane has gone, nobody waits for the page, so it is dropped.
-        let _ = sender.send(Built::build(state, identity, hidden, cut, style, keeper));
+        let _ = sender.send(Built::build(
+            state, identity, hidden, cut, style, origin, keeper,
+        ));
     });
     receiver
 }
@@ -319,7 +349,8 @@ impl Curva {
             style.drawings.cut.plan_height,
             unit_mm,
         );
-        Some(pages.page(pane, state, self.doc.identity(), cut, &style))
+        let origin = self.drawing.origin;
+        Some(pages.page(pane, state, self.doc.identity(), cut, &style, origin))
     }
 }
 
@@ -342,6 +373,7 @@ mod tests {
             Vec::new(),
             1200.0,
             style.clone(),
+            [0.0; 3],
             None,
         )
     }
@@ -444,9 +476,9 @@ mod tests {
         let doc = sample();
         let style = ViewStyle::default();
         let mut pages = PlanPages::default();
-        let (first, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style);
-        pages.page(1, doc.state(), doc.identity(), 1300.0, &style);
-        let (again, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style);
+        let (first, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style, [0.0; 3]);
+        pages.page(1, doc.state(), doc.identity(), 1300.0, &style, [0.0; 3]);
+        let (again, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style, [0.0; 3]);
         assert!(
             Arc::ptr_eq(&first, &again),
             "pane 0 keeps its page while pane 1 shows another"
@@ -459,8 +491,15 @@ mod tests {
         let second = sample();
         let style = ViewStyle::default();
         let mut pages = PlanPages::default();
-        let (old, _) = pages.page(0, first.state(), first.identity(), 1200.0, &style);
-        let (new, _) = pages.page(0, second.state(), second.identity(), 1200.0, &style);
+        let (old, _) = pages.page(0, first.state(), first.identity(), 1200.0, &style, [0.0; 3]);
+        let (new, _) = pages.page(
+            0,
+            second.state(),
+            second.identity(),
+            1200.0,
+            &style,
+            [0.0; 3],
+        );
         assert!(
             !Arc::ptr_eq(&old, &new),
             "nothing built from the old file is shown"
@@ -473,7 +512,7 @@ mod tests {
         let other = sample();
         let style = ViewStyle::default();
         let mut cache = PageCache::default();
-        let (current, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+        let (current, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style, [0.0; 3]);
         // A build begun for another cut, and one begun for another document, both finish now.
         let stale = [
             Built::build(
@@ -482,6 +521,7 @@ mod tests {
                 Vec::new(),
                 1300.0,
                 style.clone(),
+                [0.0; 3],
                 None,
             ),
             Built::build(
@@ -490,6 +530,7 @@ mod tests {
                 Vec::new(),
                 1200.0,
                 style.clone(),
+                [0.0; 3],
                 None,
             ),
         ];
@@ -497,7 +538,7 @@ mod tests {
             let (sender, receiver) = mpsc::channel();
             let _ = sender.send(finished);
             cache.pending = Some(receiver);
-            let (again, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+            let (again, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style, [0.0; 3]);
             assert!(Arc::ptr_eq(&current, &again), "the stale page is not shown");
             assert!(cache.pending.is_none(), "and is not kept");
         }
@@ -508,7 +549,7 @@ mod tests {
         let mut doc = sample();
         let style = ViewStyle::default();
         let mut cache = PageCache::default();
-        let (first, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+        let (first, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style, [0.0; 3]);
         // A build for the state after one edit finishes, but a second edit has arrived since it began.
         a_line(&mut doc, 1000.0);
         let finished = Built::build(
@@ -517,6 +558,7 @@ mod tests {
             Vec::new(),
             1200.0,
             style.clone(),
+            [0.0; 3],
             None,
         );
         let expected = finished.pages().0;
@@ -524,7 +566,7 @@ mod tests {
         let (sender, receiver) = mpsc::channel();
         let _ = sender.send(finished);
         cache.pending = Some(receiver);
-        let (shown, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+        let (shown, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style, [0.0; 3]);
         assert!(
             Arc::ptr_eq(&shown, &expected),
             "the finished page is shown, one edit behind"
@@ -544,12 +586,12 @@ mod tests {
         let doc = sample();
         let style = ViewStyle::default();
         let mut cache = PageCache::default();
-        cache.page(doc.state(), doc.identity(), &[], 1200.0, &style);
+        cache.page(doc.state(), doc.identity(), &[], 1200.0, &style, [0.0; 3]);
         assert!(
             cache.keeper.is_some(),
             "the first build leaves its keeper behind"
         );
-        cache.page(doc.state(), doc.identity(), &[], 1300.0, &style);
+        cache.page(doc.state(), doc.identity(), &[], 1300.0, &style, [0.0; 3]);
         assert!(
             cache.keeper.is_none(),
             "a new cut starts from an empty keeper"
@@ -566,9 +608,18 @@ mod tests {
             Vec::new(),
             500.0,
             style.clone(),
+            [0.0; 3],
             keeper.take(),
         );
-        let scratch = Built::build(state.clone(), identity, Vec::new(), 500.0, style, None);
+        let scratch = Built::build(
+            state.clone(),
+            identity,
+            Vec::new(),
+            500.0,
+            style,
+            [0.0; 3],
+            None,
+        );
         assert!(
             built.lines == scratch.lines,
             "the lines differ from a page built from scratch"
@@ -624,10 +675,49 @@ mod tests {
         let doc = sample();
         let style = ViewStyle::default();
         let mut pages = PlanPages::default();
-        let (first, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style);
+        let (first, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style, [0.0; 3]);
         pages.forget(0);
-        let (again, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style);
+        let (again, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style, [0.0; 3]);
         assert!(!Arc::ptr_eq(&first, &again));
+    }
+
+    /// The page is measured from the point the scene is: a wall fifty kilometres out is drawn, from a
+    /// point beside it, as the same wall at the model's origin is, and a page already on screen moves
+    /// with that point at once, before anything is built again.
+    #[test]
+    fn a_page_is_measured_from_the_scenes_origin() {
+        let style = ViewStyle::default();
+        let wall_at = |start: &str, end: &str| {
+            let mut doc = sample();
+            run_lines(&mut doc, &["wall", start, end, ""]);
+            doc
+        };
+        // The low and high corners of what is drawn; the wall's hatch lines keep their place in the
+        // model, so they fall differently in the two walls.
+        let drawn = |cache: &mut PageCache, doc: &Document, origin: Point| {
+            let (lines, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style, origin);
+            assert!(cache.pending.is_none(), "nothing is built again");
+            assert!(!lines.is_empty(), "the wall is drawn");
+            let ends = |k: usize| lines.iter().map(move |vertex| vertex.position[k]);
+            [0, 1].map(|k| {
+                [
+                    ends(k).fold(f32::MAX, f32::min),
+                    ends(k).fold(f32::MIN, f32::max),
+                ]
+            })
+        };
+        let near = wall_at("0,0", "5000,0");
+        let far = wall_at("50000000,50000000", "50005000,50000000");
+        let (mut here, mut there) = (PageCache::default(), PageCache::default());
+        for [x, y] in [[0.0, 0.0], [1000.0, -2000.0]] {
+            let a = drawn(&mut here, &near, [x, y, 0.0]);
+            let b = drawn(&mut there, &far, [50_000_000.0 + x, 50_000_000.0 + y, 0.0]);
+            let same = (a.iter().flatten())
+                .zip(b.iter().flatten())
+                .all(|(a, b)| (a - b).abs() < 0.01);
+            assert!(same, "from {x}, {y}: {a:?} and {b:?}");
+            assert!((a[0][0] + x as f32).abs() < 1.0, "from {x}: {a:?}");
+        }
     }
 
     fn run_lines(doc: &mut curva_document::Document, lines: &[&str]) {
