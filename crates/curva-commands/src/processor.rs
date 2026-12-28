@@ -357,7 +357,10 @@ impl Processor {
             .map_or("Curva", |active| active.def.name);
         let words = message.args.join(" ");
         curva_document::log_file::log_line(&format!("{name} could not make a shape: {words}"));
-        Message::with("error.geometry_named", vec![name.to_owned()])
+        match crate::reasons::plain_reason(&words) {
+            Some(key) => Message::new(key),
+            None => Message::with("error.geometry_named", vec![name.to_owned()]),
+        }
     }
 
     fn say(&mut self, message: &Message) {

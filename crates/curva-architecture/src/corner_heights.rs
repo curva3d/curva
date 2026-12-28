@@ -154,7 +154,7 @@ impl Build<'_, '_> {
             .value("total_thickness")
             .map_err(failed)?
             .as_f64()
-            .ok_or_else(|| WallError::raw("the wall type has no total thickness".into()))?;
+            .ok_or_else(|| WallError::raw("the wall type has no total thickness"))?;
         Ok(metres * convert::MM)
     }
 
@@ -232,12 +232,12 @@ impl Build<'_, '_> {
         let scene = build_scene(&refs, &doors, self.detail.lod()).map_err(failed)?;
         let mut body = convert::body(&scene.walls[0].body, &mut built.report)
             .map_err(failed)?
-            .ok_or_else(|| WallError::raw("the lengthened wall has no solid".into()))?;
+            .ok_or_else(|| WallError::raw("the lengthened wall has no solid"))?;
         for cutter in &cutters {
             body = body
                 .combined(cutter, Combine::Difference)
                 .map_err(failed)?
-                .ok_or_else(|| WallError::raw("the cut leaves no wall".into()))?;
+                .ok_or_else(|| WallError::raw("the cut leaves no wall"))?;
         }
         Ok(Some(body))
     }

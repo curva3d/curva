@@ -72,7 +72,7 @@ fn building_with_skips(
         let object = scene
             .walls
             .get(i)
-            .ok_or_else(|| WallError::raw("a wall is missing from the scene".into()))?;
+            .ok_or_else(|| WallError::raw("a wall is missing from the scene"))?;
         let (footprint, faces, height, lift) = match outline_or_faces(&object.body, a, b) {
             Ok(written) => written,
             Err(error) => {
@@ -86,7 +86,7 @@ fn building_with_skips(
             .value("total_thickness")
             .map_err(failed)?
             .as_f64()
-            .ok_or_else(|| WallError::raw("the wall type has no total thickness".into()))?
+            .ok_or_else(|| WallError::raw("the wall type has no total thickness"))?
             * MM;
         let openings = openings_of(k, doors, &door_objects)?;
         let values = &paths[i].1;
@@ -488,7 +488,7 @@ fn outline_or_faces(
 fn faces_of(body: &OpoBody, a: [f64; 2], b: [f64; 2]) -> Result<(Faces, f64, f64), WallError> {
     let solid = convert::body(body, &mut convert::Report::default())
         .map_err(|e| WallError::raw(e.0))?
-        .ok_or_else(|| WallError::raw("its body is empty".into()))?;
+        .ok_or_else(|| WallError::raw("its body is empty"))?;
     let mesh = solid.mesh().map_err(|e| WallError::raw(e.0))?;
     let lo = mesh
         .positions
@@ -501,7 +501,7 @@ fn faces_of(body: &OpoBody, a: [f64; 2], b: [f64; 2]) -> Result<(Faces, f64, f64
         .map(|p| p[2])
         .fold(f64::NEG_INFINITY, f64::max);
     if !lo.is_finite() || !hi.is_finite() || hi <= lo {
-        return Err(WallError::raw("its body has no height".into()));
+        return Err(WallError::raw("its body has no height"));
     }
     let len = (b[0] - a[0]).hypot(b[1] - a[1]);
     let u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
@@ -536,14 +536,14 @@ fn footprint_of(
     } = body
     else {
         return Err(WallError::raw(
-            "a wall is not one extrusion, so it has no plain outline".into(),
+            "a wall is not one extrusion, so it has no plain outline",
         ));
     };
     if !holes.is_empty() {
-        return Err(WallError::raw("a wall with a hole has no plain outline".into()));
+        return Err(WallError::raw("a wall with a hole has no plain outline"));
     }
     if direction[0] != 0.0 || direction[1] != 0.0 || direction[2] <= 0.0 {
-        return Err(WallError::raw("a wall is not extruded straight up".into()));
+        return Err(WallError::raw("a wall is not extruded straight up"));
     }
     let len = (b[0] - a[0]).hypot(b[1] - a[1]);
     let u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
