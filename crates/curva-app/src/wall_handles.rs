@@ -37,6 +37,14 @@ fn snapped_height(point: Point, a: Point, b: Point, base_z: f64, unit_mm: f64) -
 }
 
 impl Curva {
+    /// Escape ends a height or thickness drag and leaves the wall as it was.
+    fn end_drags_on_escape(&mut self, ui: &egui::Ui) {
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.frames.height_drag = None;
+            self.frames.thickness_drag = None;
+        }
+    }
+
     /// Draws the height grip and the flip arrow of the one selected wall, and runs their drags and
     /// clicks. Nothing is drawn for no selection, several objects or an object that is not a wall.
     pub(crate) fn paint_wall_handles(
@@ -49,16 +57,14 @@ impl Curva {
         let selected = self.doc.selection();
         let [only] = selected.as_slice() else {
             self.frames.height_drag = None;
+            self.frames.thickness_drag = None;
             return;
         };
         let wall_id = *only;
         let Some(spot) = wall_spot(&self.doc, wall_id) else {
             return;
         };
-        // Escape ends a height drag and leaves the wall as it was.
-        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.frames.height_drag = None;
-        }
+        self.end_drags_on_escape(ui);
         let drag = self
             .frames
             .height_drag
@@ -112,10 +118,148 @@ impl Curva {
             };
             self.paint_height_grip(ui, &painter, rect, size, &spot, &grip);
         }
+        self.paint_thickness_grips(ui, rect, size, pane, wall_id, &spot);
         if let Some(at) = flip_at
             && flip_handle(ui, &painter, at, wall_id)
         {
             flip_wall(&mut self.doc, wall_id);
+        }
+    }
+
+    /// The thickness grips: one on each face at mid-height. A drag moves that face and the other stays
+    /// put, and the thickness it ends at is written as one undo step. Nothing for a wall with no core
+    /// layer, since no one layer says what changes.
+    fn paint_thickness_grips(
+        &mut self,
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        size: [f64; 2],
+        pane: usize,
+        wall_id: u64,
+        wall: &WallSpot,
+    ) {
+        let Some((left_mm, right_mm, thickness)) = self.thickness_of(wall_id) else {
+            return;
+        };
+        let painter = grips::handle_painter(ui, rect);
+        let unit_mm = self.doc.state().unit.millimetres();
+        let faces = self.thickness_faces(pane, rect, size, wall, [left_mm, right_mm], unit_mm);
+        let colour = grips::dimension_colour(ui);
+        for (left, centre, per_metre) in faces {
+            let grip = GripSpot {
+                name: "wall thickness grip",
+                pane,
+                object: wall_id,
+                key: left,
+                drawn: centre,
+                per_metre,
+                colour,
+                signed: false,
+                handle: true,
+                label: false,
+                unit: self.doc.state().unit,
+            };
+            self.drag_thickness_face(ui, &painter, &grip, thickness);
+        }
+    }
+
+    /// The thickness and the distance from the wall line to each face, in millimetres, for a wall
+    /// with a core layer.
+    fn thickness_of(&self, wall_id: u64) -> Option<(f64, f64, f64)> {
+        let object = self.doc.opo_object(wall_id)?;
+        let layers = object
+            .values
+            .get("layers")
+            .and_then(serde_json::Value::as_array)
+            .cloned()?;
+        let alignment = object
+            .values
+            .get("location_line")
+            .and_then(serde_json::Value::as_str)
+            .and_then(curva_architecture::walls::Alignment::from_opo);
+        let (left_mm, right_mm) =
+            curva_architecture::wall_thickness::face_distances(alignment, &layers)?;
+        Some((
+            left_mm,
+            right_mm,
+            crate::wall_dimensions::thickness_mm(&layers),
+        ))
+    }
+
+    /// Each face's grip: whether it is the left one, where it stands on screen, and the screen step
+    /// that a thickness of 1000 mm more would take it.
+    fn thickness_faces(
+        &self,
+        pane: usize,
+        rect: egui::Rect,
+        size: [f64; 2],
+        wall: &WallSpot,
+        dists: [f64; 2],
+        unit_mm: f64,
+    ) -> Vec<(bool, egui::Pos2, egui::Vec2)> {
+        let len = wall.len;
+        if len <= f64::EPSILON {
+            return Vec::new();
+        }
+        let normal = [-wall.dy / len, wall.dx / len];
+        let z = wall.base_z + wall.stored_mm / 2.0 / unit_mm;
+        let camera = &self.panes[pane].camera;
+        let screen = |at: Point| {
+            camera
+                .project(at, size)
+                .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
+        };
+        [(true, dists[0]), (false, dists[1])]
+            .into_iter()
+            .filter_map(|(left, dist)| {
+                let side = if left { 1.0 } else { -1.0 };
+                let step = |mm: f64| -> Point {
+                    [
+                        wall.mid[0] + side * normal[0] * mm / unit_mm,
+                        wall.mid[1] + side * normal[1] * mm / unit_mm,
+                        z,
+                    ]
+                };
+                let centre = screen(step(dist))?;
+                let far = screen(step(dist + 1000.0))?;
+                Some((left, centre, far - centre))
+            })
+            .collect()
+    }
+
+    /// Runs one face's drag, and writes the thickness it ends at, then shows the value while it moves.
+    fn drag_thickness_face(
+        &mut self,
+        ui: &egui::Ui,
+        painter: &egui::Painter,
+        grip: &GripSpot<bool>,
+        thickness: f64,
+    ) {
+        let clamp = |mm: f64| mm.max(1.0);
+        if let Some(now) = grip_drag::run_grip(
+            ui,
+            painter,
+            &mut self.frames.thickness_drag,
+            grip,
+            thickness,
+            &clamp,
+            None,
+        ) {
+            curva_architecture::wall_thickness::set_thickness_from_face(
+                &mut self.doc,
+                grip.object,
+                grip.key,
+                now,
+            );
+        }
+        let shown = self
+            .frames
+            .thickness_drag
+            .as_ref()
+            .filter(|d| d.is(grip.pane, grip.object, grip.key))
+            .map(|d| d.now);
+        if let Some(mm) = shown {
+            thickness_label(painter, grip.drawn, mm, grip.colour);
         }
     }
 
@@ -177,6 +321,18 @@ fn height_label(painter: &egui::Painter, centre: egui::Pos2, shown_mm: f64, colo
         centre + egui::vec2(10.0, -10.0),
         egui::Align2::LEFT_BOTTOM,
         &label,
+        &grips::dimension_font(),
+        colour,
+    );
+}
+
+/// The thickness written beside a thickness grip while it is dragged.
+fn thickness_label(painter: &egui::Painter, centre: egui::Pos2, mm: f64, colour: egui::Color32) {
+    grips::dimension_text(
+        painter,
+        centre + egui::vec2(10.0, -10.0),
+        egui::Align2::LEFT_BOTTOM,
+        &format!("Thickness {mm:.0} mm"),
         &grips::dimension_font(),
         colour,
     );
@@ -298,6 +454,28 @@ fn outline_top(
 
 /// Where the flip arrow stands: beside the wall's middle, on the side its normal points to. None
 /// for a wall with no length.
+/// The screen points of a wall's own flip arrow and height grip, for other handles to keep clear of.
+pub(crate) fn grip_screen_points(
+    doc: &Document,
+    wall_id: u64,
+    screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+    unit_mm: f64,
+) -> Vec<egui::Pos2> {
+    let Some(spot) = wall_spot(doc, wall_id) else {
+        return Vec::new();
+    };
+    let mut points: Vec<egui::Pos2> = flip_point(&spot).and_then(screen).into_iter().collect();
+    if !spot.tied && spot.len > f64::EPSILON {
+        let top = [
+            spot.mid[0],
+            spot.mid[1],
+            spot.base_z + spot.stored_mm / unit_mm,
+        ];
+        points.extend(screen(top));
+    }
+    points
+}
+
 fn flip_point(spot: &WallSpot) -> Option<Point> {
     (spot.len > f64::EPSILON).then(|| {
         let normal = [-spot.dy / spot.len, spot.dx / spot.len];

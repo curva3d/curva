@@ -56,10 +56,12 @@ impl Curva {
         let exact = source
             .and_then(|id| state.objects.iter().find(|object| object.id == id))
             .and_then(|object| match &object.shape {
-                curva_document::Shape::Curve(curve) => curve.sample().ok(),
+                curva_document::Shape::Curve(curve) => {
+                    curve.sample().ok().map(|points| points.to_vec())
+                }
                 _ => None,
             })
-            .and_then(|points| nearest_model_point(&points, approx, reach / unit));
+            .and_then(|points: Vec<_>| nearest_model_point(&points, approx, reach / unit));
         let [x, y] = exact.unwrap_or(approx);
         Some(SnapHit {
             kind,

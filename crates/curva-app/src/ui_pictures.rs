@@ -43,6 +43,14 @@ const STATES: &[&str] = &[
     "25-section-grip",
     "26-section-grip-wide",
     "27-door-slide",
+    "28-rotate-grip",
+    "29-rotate-grip-no-gumball",
+    "30-chair-gumball-off",
+    "31-chair-gumball-on",
+    "32-wall-gumball-off",
+    "33-wall-gumball-on",
+    "34-wall-one-layer",
+    "35-wall-core-style",
 ];
 
 /// Where the pictures go and how far along they are.
@@ -246,6 +254,32 @@ impl Curva {
             "25-section-grip" => self.picture_section_grip(false),
             "26-section-grip-wide" => self.picture_section_grip(true),
             "27-door-slide" => self.picture_door_slide(),
+            "34-wall-one-layer" => self.picture_wall_layers(false),
+            "35-wall-core-style" => self.picture_wall_layers(true),
+            name => self.set_up_turn_picture(name),
+        }
+    }
+
+    /// The pictures of the rotate handle and the turned objects, set up in an empty model or a model with a curtain wall.
+    fn set_up_turn_picture(&mut self, name: &str) {
+        match name {
+            "28-rotate-grip" => self.picture_rotate_grip(),
+            "29-rotate-grip-no-gumball" => {
+                self.picture_rotate_grip();
+                self.gumball_on = false;
+            }
+            "30-chair-gumball-off" => self.picture_turn_object("furniture-chair", false, false),
+            "31-chair-gumball-on" => self.picture_turn_object("furniture-chair", false, true),
+            "32-wall-gumball-off" => self.picture_turn_object(
+                curva_architecture::curtain_walls::CURTAIN_TYPE,
+                true,
+                false,
+            ),
+            "33-wall-gumball-on" => self.picture_turn_object(
+                curva_architecture::curtain_walls::CURTAIN_TYPE,
+                true,
+                true,
+            ),
             _ => {}
         }
     }
@@ -302,6 +336,61 @@ impl Curva {
             ids.extend(objects.iter().take(12).map(|o| o.id));
         }
         self.doc.select(&ids);
+    }
+
+    /// A wall of its own with its layers, as the Wall command makes them: one plain core layer,
+    /// or, with `styled`, a finish, a structure core and a finish. Selected, zoomed to, gumball off.
+    fn picture_wall_layers(&mut self, styled: bool) {
+        self.layout = layout::Layout::default();
+        self.doc = curva_document::Document::default();
+        let layers = if styled {
+            serde_json::json!([
+                {"material": "plain", "thickness": 0.05, "function": "finish"},
+                {"material": "plain", "thickness": 0.1, "function": "structure", "core": true},
+                {"material": "plain", "thickness": 0.05, "function": "finish"}
+            ])
+        } else {
+            serde_json::json!([
+                {"material": "plain", "thickness": 0.2, "function": "structure", "core": true}
+            ])
+        };
+        let wall = curva_document::opo::OpoObject::new(curva_architecture::walls::WALL_TYPE)
+            .with_input("path", vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]])
+            .with_value("layers", layers);
+        let id = self.doc.add_opo(wall);
+        self.doc.refresh_history();
+        self.doc.select(&[id]);
+        self.processor.submit(&mut self.doc, "ZoomSelected");
+        self.gumball_on = false;
+    }
+
+    /// One object of its own in an empty model, selected and zoomed to, with the gumball on or
+    /// off, for the rotate handle pictures. The camera is left to ZoomSelected and its glide.
+    fn picture_turn_object(&mut self, opo_type: &str, path: bool, gumball: bool) {
+        self.layout = layout::Layout::default();
+        self.doc = curva_document::Document::default();
+        let mut object = curva_document::opo::OpoObject::new(opo_type);
+        if path {
+            object = object.with_input("path", vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+        }
+        let id = self.doc.add_opo(object);
+        self.doc.refresh_history();
+        self.doc.select(&[id]);
+        self.processor.submit(&mut self.doc, "ZoomSelected");
+        self.gumball_on = gumball;
+    }
+
+    /// A curtain wall of its own, selected, with the gumball on, so the rotate handle shows beside it.
+    fn picture_rotate_grip(&mut self) {
+        self.layout = layout::Layout::default();
+        // A curtain wall: on main it is the one placed object with a body that the rotate handle turns.
+        let wall =
+            curva_document::opo::OpoObject::new(curva_architecture::curtain_walls::CURTAIN_TYPE)
+                .with_input("path", vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+        let id = self.doc.add_opo(wall);
+        self.doc.refresh_history();
+        self.doc.select(&[id]);
+        self.processor.submit(&mut self.doc, "ZoomSelected");
     }
 
     /// A section line of its own, selected, so its depth grip and flip arrow show.
