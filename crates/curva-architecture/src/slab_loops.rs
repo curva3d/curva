@@ -137,7 +137,10 @@ pub fn edge_points(edges: &[Edge]) -> Vec<Point> {
             Edge::Line(a, _) => points.push(*a),
             Edge::Curve(curve) => {
                 if let Ok(mut samples) = curve.divided(CURVE_SAMPLES) {
-                    samples.pop();
+                    // A closed curve does not repeat its start, so only an open one has an end to drop.
+                    if !matches!(curve, Curve::Circle { .. }) {
+                        samples.pop();
+                    }
                     points.extend(samples);
                 }
             }

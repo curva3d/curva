@@ -11,7 +11,7 @@ use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
-use curva_document::opo::OpoObject;
+use curva_document::opo::{CURVE_SAMPLES, Edge, OpoObject};
 use curva_kernel::{Curve, Point};
 
 const REFERENCE: &str = "Reference";
@@ -33,7 +33,10 @@ pub struct Slab;
 /// A slab's outline and the holes in it.
 struct Floor {
     outline: Vec<Point>,
+    /// The true curve of the outline, where it is a circle; `outline` is its samples then.
+    outline_curve: Option<Curve>,
     holes: Vec<Vec<Point>>,
+    hole_curves: Vec<Option<Curve>>,
 }
 
 impl Recipe for Slab {
@@ -109,7 +112,9 @@ impl Recipe for Slab {
                 if outline.len() >= 3 {
                     floors.push(Floor {
                         outline,
+                        outline_curve: None,
                         holes: Vec::new(),
+                        hole_curves: Vec::new(),
                     });
                 } else if cx.previewing && open && i + 1 == count {
                     // Too few corners for a slab: the preview shows the side drawn so far.
@@ -140,15 +145,32 @@ impl Recipe for Slab {
         let unit = cx.doc.state().unit.millimetres();
         let values = settings(cx, unit);
         for floor in &floors {
-            let solids = slabs::solids(&floor.outline, &floor.holes, &values, unit)
-                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            let hole_edges: Vec<Vec<Edge>> = floor
+                .holes
+                .iter()
+                .zip(&floor.hole_curves)
+                .map(|(hole, curve)| loop_edges(hole, curve.as_ref()))
+                .collect();
+            let solids = slabs::solids_of_loops(
+                &loop_edges(&floor.outline, floor.outline_curve.as_ref()),
+                &hole_edges,
+                &values,
+                unit,
+            )
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
             if cx.previewing {
                 add.extend(solids.into_iter().map(Shape::Body));
                 continue;
             }
             let mut slab = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, floor.outline.clone());
+            if let Some(curve) = &floor.outline_curve {
+                slab.curves.insert(BOUNDARY.to_owned(), curve.clone());
+            }
             for (n, hole) in floor.holes.iter().enumerate() {
                 slab = slab.with_input(&slabs::hole(n), hole.clone());
+                if let Some(Some(curve)) = floor.hole_curves.get(n) {
+                    slab.curves.insert(slabs::hole(n), curve.clone());
+                }
             }
             slab.values.clone_from(&values);
             slab.level = level.map(|level| OnLevel {
@@ -180,7 +202,7 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
 /// The slabs of the picked curves: each outline that lies in no other, with those inside it as its
 /// holes. Fails when a picked curve is not a closed flat polyline.
 fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
-    let mut rings = Vec::new();
+    let mut rings: Vec<(Vec<Point>, Option<Curve>)> = Vec::new();
     for &id in objects(cx, 0) {
         let curve = cx
             .doc
@@ -189,26 +211,35 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
             .iter()
             .find(|o| o.id == id)
             .and_then(|o| o.shape.curve());
-        let ring = curve.and_then(ring);
+        let ring = curve.and_then(loop_of);
         rings.push(ring.ok_or_else(|| Message::new("error.slab.closed"))?);
     }
     // A ring lies in another when its first corner does; picked outlines do not cross.
     let inside: Vec<Vec<usize>> = (0..rings.len())
         .map(|i| {
             (0..rings.len())
-                .filter(|&j| j != i && contains(&rings[j], rings[i][0]))
+                .filter(|&j| j != i && contains(&rings[j].0, rings[i].0[0]))
                 .collect()
         })
         .collect();
     let floors = (0..rings.len())
         // Rings at an even depth are outlines; those one deeper are their holes.
         .filter(|&i| inside[i].len().is_multiple_of(2))
-        .map(|i| Floor {
-            outline: rings[i].clone(),
-            holes: (0..rings.len())
-                .filter(|&h| inside[h].len() == inside[i].len() + 1 && inside[h].contains(&i))
-                .map(|h| rings[h].clone())
-                .collect(),
+        .map(|i| {
+            let inner =
+                |h: &usize| inside[*h].len() == inside[i].len() + 1 && inside[*h].contains(&i);
+            Floor {
+                outline: rings[i].0.clone(),
+                outline_curve: rings[i].1.clone(),
+                holes: (0..rings.len())
+                    .filter(inner)
+                    .map(|h| rings[h].0.clone())
+                    .collect(),
+                hole_curves: (0..rings.len())
+                    .filter(inner)
+                    .map(|h| rings[h].1.clone())
+                    .collect(),
+            }
         })
         .collect();
     Ok(floors)
@@ -241,6 +272,27 @@ fn corners_since_enter(values: &[Value]) -> Vec<Point> {
         .rposition(|v| *v == Value::Empty)
         .map_or(0, |i| i + 1);
     values[start..].iter().filter_map(Value::point).collect()
+}
+
+/// A closed loop as its corners and its true curve: a circle keeps its curve, a flat closed polyline is
+/// its corners alone.
+fn loop_of(curve: &Curve) -> Option<(Vec<Point>, Option<Curve>)> {
+    if matches!(curve, Curve::Circle { .. }) {
+        let points = curve.divided(CURVE_SAMPLES).ok()?;
+        return Some((points, Some(curve.clone())));
+    }
+    ring(curve).map(|points| (points, None))
+}
+
+/// A loop as the edges the solid is made from: its true curve, or its corners as straight sides.
+fn loop_edges(points: &[Point], curve: Option<&Curve>) -> Vec<Edge> {
+    if let Some(curve) = curve {
+        return vec![Edge::Curve(curve.clone())];
+    }
+    let n = points.len();
+    (0..n)
+        .map(|i| Edge::Line(points[i], points[(i + 1) % n]))
+        .collect()
 }
 
 /// The corners of a closed flat polyline, the last not repeating the first.
@@ -357,6 +409,25 @@ mod tests {
         );
         assert!(!processor.is_running());
         assert_eq!(slabs(&doc).len(), 2, "one slab for each outline");
+    }
+
+    #[test]
+    fn a_picked_circle_keeps_its_true_curve_and_is_as_wide_as_the_circle() {
+        let mut doc = Document::default();
+        let id = doc.add(Curve::circle([0.0, 0.0, 0.0], 3000.0).expect("a circle"));
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "curves");
+        doc.select(&[id]);
+        processor.submit(&mut doc, "");
+        let slabs = slabs(&doc);
+        assert_eq!(slabs.len(), 1, "one slab from the circle");
+        assert!(matches!(
+            slabs[0].curves.get(BOUNDARY),
+            Some(Curve::Circle { .. })
+        ));
+        assert_eq!(slabs[0].inputs[BOUNDARY].len(), CURVE_SAMPLES);
+        assert!(slabs[0].built.is_some());
     }
 
     #[test]
