@@ -42,16 +42,22 @@ pub(crate) fn linked_group(ui: &mut egui::Ui, name: &str, note: &str) {
 }
 
 /// An object another one is made from or used by: its `icon`, its name, and at the row's end,
-/// quieter, what it is to it. `faint` when there is nothing to go to.
+/// quieter, what it is to it. It answers the pointer when it `goes` somewhere; `faint` when it is
+/// no longer in the model.
 pub(crate) fn linked_row(
     ui: &mut egui::Ui,
     icon: &str,
     name: &str,
     role: &str,
-    faint: bool,
+    (goes, faint): (bool, bool),
 ) -> egui::Response {
-    let (rect, response) = whole_row(ui, ROW, egui::Sense::click());
-    if response.hovered() {
+    let sense = if goes {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, response) = whole_row(ui, ROW, sense);
+    if goes && response.hovered() {
         super::hover_wash(ui.painter(), rect);
     }
     let ink = if faint {
@@ -66,7 +72,7 @@ pub(crate) fn linked_row(
     let words = rect.with_min_x(place.max.x + ITEM_GAP - FIELD_PAD);
     let room = words.width() - 2.0 * FIELD_PAD - noted;
     name_text(ui, words, egui::RichText::new(name).color(ink), room);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, goes, name));
     response
 }
 
