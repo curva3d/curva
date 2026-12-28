@@ -1,7 +1,6 @@
 //! The Layers panel, and the linetype and print width choosers it shares with Properties.
 
 use crate::*;
-use std::sync::Arc;
 
 /// The layers as the panel lists them (spec `sublayers.md` §2): each top-level layer followed
 /// by its sublayers, depth first, those under a collapsed layer left out; with each its depth
@@ -153,32 +152,12 @@ impl Curva {
         chosen
     }
 
-    /// The layers as the table reads them. Copied only when the layers have changed since the last
-    /// frame, so a large model does not copy its layers every frame.
-    fn layer_state_cache(&self, ui: &mut egui::Ui) -> Arc<curva_document::State> {
-        let key = ui
-            .scope_id()
-            .with_salt(egui::IdSalt::new("layer table state"));
-        let cached: Option<Arc<curva_document::State>> = ui.data(|d| d.get_temp(key));
-        if let Some(state) = cached
-            && state.layers == self.doc.layers()
-        {
-            return state;
-        }
-        let state = Arc::new(curva_document::State {
-            layers: self.doc.layers().to_vec(),
-            ..curva_document::State::default()
-        });
-        ui.data_mut(|d| d.insert_temp(key, state.clone()));
-        state
-    }
-
     /// The Layers panel: Rhino's toolbar and search on top, then the table of layers.
     pub(crate) fn layers_panel(&mut self, ui: &mut egui::Ui) {
         let current = self.doc.current_layer();
+        ui.add_space(ui_kit::LAYER_TOOLS_ABOVE);
         self.layer_toolbar(ui);
-        let state = self.layer_state_cache(ui);
-        self.layer_table(ui, &state, current);
+        ui_kit::table_room(ui, |ui| self.layer_table(ui, current));
     }
 }
 

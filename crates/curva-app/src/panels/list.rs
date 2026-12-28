@@ -5,7 +5,10 @@
 use crate::Curva;
 use crate::icons::panels::{self as icons, PanelIcon};
 use crate::layout::Piece;
-use crate::ui_kit::{self, DISPLAY_HEIGHT, DISPLAY_WIDTH, SIDE_WIDTH, STYLES_WIDTH, Scroll};
+use crate::ui_kit::{
+    self, DISPLAY_HEIGHT, DISPLAY_WIDTH, FLOATING_STANDARD, PRINT_SIZE, SETTINGS_SIZE, SIDE_WIDTH,
+    STYLES_WIDTH, Scroll,
+};
 use eframe::egui;
 
 /// One panel.
@@ -38,15 +41,15 @@ pub(crate) enum Start {
 /// Where a panel without a place in the standard arrangement opens.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Opening {
-    /// In the middle of the window, as Settings.
-    Middle,
+    /// In the middle of the window, at this size, as Settings.
+    Middle(egui::Vec2),
     /// As a tall column this wide, beside the Layers panel.
     Column(f32),
     /// As a small one of this size at the top left, under the command bar.
     Small([f32; 2]),
 }
 
-const MIDDLE: Start = Start::Called(Opening::Middle);
+const MIDDLE: Start = Start::Called(Opening::Middle(FLOATING_STANDARD));
 
 /// Every panel, in their standard order.
 pub(crate) const PANELS: &[Panel] = &[
@@ -128,7 +131,7 @@ pub(crate) const PANELS: &[Panel] = &[
         piece: Piece::Settings,
         name: "ui.file.settings",
         icon: icons::settings,
-        start: MIDDLE,
+        start: Start::Called(Opening::Middle(SETTINGS_SIZE)),
         scroll: None,
         draw: |app, ui| app.settings_piece(ui),
     },
@@ -160,8 +163,9 @@ pub(crate) const PANELS: &[Panel] = &[
         piece: Piece::Print,
         name: "ui.piece.print",
         icon: icons::print,
-        start: MIDDLE,
-        scroll: Some(Scroll::Down),
+        start: Start::Called(Opening::Middle(PRINT_SIZE)),
+        // Its two sides scroll by themselves.
+        scroll: None,
         draw: |app, ui| app.print_panel(ui),
     },
     Panel {
