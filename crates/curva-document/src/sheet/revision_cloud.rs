@@ -2,8 +2,10 @@
 //! arc size on paper, and a triangle tag beside it holding its revision's mark. Its arcs are worked
 //! out each time it is drawn, so its sizes stay the same on paper at any scale.
 //!
-//! Each arc is a semicircle on a chord of the arc size, bulging outward. It is drawn as short
-//! segments, so a writer that only draws lines prints it the same way.
+//! The cloud is a closed polyline with a bulge on each segment (a DXF bulge: the tangent of a quarter
+//! of the arc's sweep, positive when the arc bulges to the right of its travel). Each arc is a
+//! semicircle on a chord of the arc size, bulging outward. A writer of arcs keeps it as a bulge; a
+//! writer of lines gets it flattened to short segments, at most `DEGREES_PER_SEGMENT` apart.
 
 use super::{SheetParts, add_text, at, paper_units_per_millimetre, words};
 use crate::State;
@@ -15,8 +17,8 @@ use serde::{Deserialize, Serialize};
 /// The side of the tag's triangle, in paper millimetres.
 const TAG_SIDE_MM: f64 = 7.0;
 
-/// The short segments each arc is drawn with.
-const SEGMENTS: usize = 8;
+/// The most an arc turns through in one flattened segment, in degrees, so a large print is smooth.
+const DEGREES_PER_SEGMENT: f64 = 2.0;
 
 /// A revision cloud on a sheet, linked to a revision of the sheet's revision table by its mark.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -99,47 +101,64 @@ fn turning(points: &[Point]) -> f64 {
         .sum()
 }
 
-/// The cloud's outline as its arcs, each a semicircle on a chord of `chord` bulging outward, as
-/// short segments. The first point of each arc is the chord's start.
-#[allow(clippy::cast_precision_loss)]
+/// The cloud's outline as bulge vertices: each arc starts at its vertex's point and runs to the next
+/// vertex's point, as a semicircle bulging outward. Outward is to the right of a counter-clockwise
+/// outline, where the bulge is positive, and to the left of a clockwise one, where it is negative.
 #[must_use]
-pub fn cloud_points(outline: &[Point], chord: f64) -> Vec<Point> {
+pub fn cloud_vertices(outline: &[Point], chord: f64) -> Vec<(Point, f64)> {
     let ends = arc_ends(outline, chord);
-    let n = ends.len();
-    // Outward is to the right of a counter-clockwise outline, to the left of a clockwise one.
-    let side = if turning(&ends) > 0.0 { 1.0 } else { -1.0 };
-    let mut points = Vec::with_capacity(n * SEGMENTS);
-    for i in 0..n {
-        let (a, b) = (ends[i], ends[(i + 1) % n]);
-        let len = distance(a, b);
-        if len <= 1e-12 {
-            continue;
-        }
-        let radius = len / 2.0;
-        let along: Point = std::array::from_fn(|c| (b[c] - a[c]) / len);
-        let out: Point = [side * along[1], -side * along[0], 0.0];
-        let middle: Point = std::array::from_fn(|c| (a[c] + b[c]) / 2.0);
-        for j in 0..SEGMENTS {
-            let theta = std::f64::consts::PI * j as f64 / SEGMENTS as f64;
-            let (sin, cos) = theta.sin_cos();
-            points.push(std::array::from_fn(|c| {
-                middle[c] + radius * (-cos * along[c] + sin * out[c])
-            }));
-        }
-    }
-    points
+    let bulge = if turning(&ends) > 0.0 { 1.0 } else { -1.0 };
+    ends.into_iter().map(|p| (p, bulge)).collect()
 }
 
-/// The side of the tag's triangle, in sheet units.
-fn tag_side(state: &State, space: Option<u64>) -> f64 {
-    TAG_SIDE_MM * paper_units_per_millimetre(state, space)
+/// The points of the arc from `start` to `end` with `bulge`, including `start` and not `end`, at
+/// most `DEGREES_PER_SEGMENT` apart in angle. A bulge of zero, or a zero chord, is just `start`.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[allow(clippy::cast_precision_loss)]
+#[must_use]
+pub fn bulge_points(start: Point, end: Point, bulge: f64) -> Vec<Point> {
+    let chord = distance(start, end);
+    if chord <= 1e-12 || bulge.abs() < 1e-12 {
+        return vec![start];
+    }
+    let dir: Point = std::array::from_fn(|c| (end[c] - start[c]) / chord);
+    let right: Point = [dir[1], -dir[0], 0.0];
+    let middle: Point = std::array::from_fn(|c| (start[c] + end[c]) / 2.0);
+    // The sagitta is how far the arc's middle is from the chord, to the right for a positive bulge;
+    // the centre lies on the other side of the chord, at the radius from the middle.
+    let sagitta = bulge * chord / 2.0;
+    let radius = (chord * chord / 4.0 + sagitta * sagitta) / (2.0 * sagitta.abs());
+    let centre: Point =
+        std::array::from_fn(|c| middle[c] + right[c] * (sagitta - radius * sagitta.signum()));
+    let u: Point = std::array::from_fn(|c| (start[c] - centre[c]) / radius);
+    let v: Point = [-u[1], u[0], 0.0];
+    let sweep = 4.0 * bulge.atan();
+    let segments = ((sweep.abs().to_degrees() / DEGREES_PER_SEGMENT).ceil() as usize).max(1);
+    (0..segments)
+        .map(|j| {
+            let (sin, cos) = (sweep * j as f64 / segments as f64).sin_cos();
+            std::array::from_fn(|c| centre[c] + radius * (cos * u[c] + sin * v[c]))
+        })
+        .collect()
+}
+
+/// The cloud's outline as flattened points, its arcs in order, closed by the last arc's end going
+/// back to the first point.
+#[must_use]
+pub fn cloud_points(outline: &[Point], chord: f64) -> Vec<Point> {
+    let vertices = cloud_vertices(outline, chord);
+    let n = vertices.len();
+    (0..n)
+        .flat_map(|i| bulge_points(vertices[i].0, vertices[(i + 1) % n].0, vertices[i].1))
+        .collect()
 }
 
 /// Where the tag's centre goes for a cloud around `outline` with arc size `arc_mm`: beside its top
 /// right corner, clear of the arcs and the tag's own side.
 #[must_use]
 pub fn tag_origin(outline: &[Point], arc_mm: f64, state: &State, space: Option<u64>) -> Point {
-    let offset = tag_side(state, space) + arc_mm * paper_units_per_millimetre(state, space);
+    let per_mm = paper_units_per_millimetre(state, space);
+    let offset = TAG_SIDE_MM * per_mm + arc_mm * per_mm;
     let high = |axis: usize| {
         outline
             .iter()
@@ -157,8 +176,22 @@ fn tag_triangle(tag: &Text, side: f64) -> Option<Curve> {
     Curve::polyline(corners.iter().map(|c| at(tag, c[0], c[1])).collect(), true).ok()
 }
 
-/// A revision cloud as plain parts: its arcs as a closed line, its tag's triangle, and the mark
-/// in the triangle as a note. Sizes are in paper millimetres, at the sheet's own scale.
+/// A revision cloud's tag as plain parts: its triangle, and its revision's mark in it as a note.
+/// `per_mm` is how many of the tag's units make a millimetre of paper.
+#[must_use]
+pub fn revision_cloud_tag_parts(cloud: &RevisionCloud, per_mm: f64) -> SheetParts {
+    let mut parts = SheetParts::default();
+    parts
+        .lines
+        .extend(tag_triangle(&cloud.tag, TAG_SIDE_MM * per_mm));
+    let h = cloud.tag.height;
+    let number = words(&cloud.tag, &cloud.mark, 0.0, -h / 2.0, h, TextAlign::Centre);
+    add_text(&mut parts, &number);
+    parts
+}
+
+/// A revision cloud as plain parts: its arcs as a closed line, flattened, its tag's triangle, and
+/// the mark in the triangle as a note. Sizes are in paper millimetres, at the sheet's own scale.
 #[must_use]
 pub fn revision_cloud_parts(
     cloud: &RevisionCloud,
@@ -169,12 +202,9 @@ pub fn revision_cloud_parts(
     let mut parts = SheetParts::default();
     let points = cloud_points(&cloud.outline, cloud.arc * per_mm);
     parts.lines.extend(Curve::polyline(points, true).ok());
-    parts
-        .lines
-        .extend(tag_triangle(&cloud.tag, tag_side(state, space)));
-    let h = cloud.tag.height;
-    let number = words(&cloud.tag, &cloud.mark, 0.0, -h / 2.0, h, TextAlign::Centre);
-    add_text(&mut parts, &number);
+    let tag = revision_cloud_tag_parts(cloud, per_mm);
+    parts.lines.extend(tag.lines);
+    parts.texts.extend(tag.texts);
     parts
 }
 
@@ -228,6 +258,41 @@ mod tests {
                 "most of the arc points lie outside"
             );
         }
+    }
+
+    #[test]
+    fn a_semicircle_bulge_is_flattened_to_two_degrees_a_segment() {
+        // A semicircle of radius 5 about the middle of its chord, bulging to the right of the travel.
+        let points = bulge_points([0.0, 0.0, 0.0], [10.0, 0.0, 0.0], 1.0);
+        assert_eq!(points.len(), 90, "180 degrees at 2 degrees a segment");
+        for p in &points {
+            let from_middle = distance(*p, [5.0, 0.0, 0.0]);
+            assert!(
+                (from_middle - 5.0).abs() < 1e-9,
+                "{from_middle} mm from the middle"
+            );
+        }
+        assert!(
+            points[45][1] < -4.9,
+            "the apex is to the right, at -y: {:?}",
+            points[45]
+        );
+        let flipped = bulge_points([0.0, 0.0, 0.0], [10.0, 0.0, 0.0], -1.0);
+        assert!(flipped[45][1] > 4.9, "a negative bulge goes to the left");
+    }
+
+    #[test]
+    fn a_cloud_is_one_closed_run_of_arcs_with_one_bulge_each() {
+        let vertices = cloud_vertices(&square(100.0), 5.0);
+        assert_eq!(vertices.len(), 80);
+        assert!(vertices.iter().all(|(_, b)| (*b - 1.0).abs() < 1e-12));
+        let mut reversed = square(100.0);
+        reversed.reverse();
+        assert!(
+            cloud_vertices(&reversed, 5.0)
+                .iter()
+                .all(|(_, b)| (*b + 1.0).abs() < 1e-12)
+        );
     }
 
     #[test]
