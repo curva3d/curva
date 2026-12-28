@@ -450,6 +450,8 @@ pub(crate) const BESIDE_POINTER: egui::Vec2 = egui::vec2(12.0, 12.0);
 pub(crate) const VALUE_BOX: f32 = 90.0;
 /// Text edited in place in the model.
 pub(crate) const TEXT_BOX: f32 = 260.0;
+/// A parameter's value, typed in Properties.
+pub(crate) const PARAMETER_BOX: f32 = 120.0;
 
 // Inside single panels.
 
