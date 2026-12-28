@@ -328,6 +328,8 @@ mod tests {
         assert!(lies_over_a_wall(&on_ring, &solids), "the ring is wall");
     }
 
+    /// An object shows overhead only when its lowest point is above the cut and below the storey top.
+    #[test]
     fn an_object_shows_overhead_within_the_storey_above_the_cut() {
         assert!(
             in_storey(3000.0, 1000.0, Some(6000.0)),
