@@ -247,7 +247,7 @@ pub(crate) fn evaluate(
     let mut placed = Vec::new();
     for door in doors {
         let Some(Some((wall, a, b, flip))) = counted.get(door.wall).copied() else {
-            return Err(WallError(format!(
+            return Err(WallError::new(format!(
                 "a door names wall {}, which is not drawn",
                 door.wall
             )));

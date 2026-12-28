@@ -3,6 +3,7 @@
 
 pub mod commands;
 mod processor;
+mod reasons;
 pub mod recipe;
 mod repairing;
 pub mod selection_report;

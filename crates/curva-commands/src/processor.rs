@@ -366,6 +366,24 @@ impl Processor {
         }
     }
 
+    /// A kernel failure, `error.geometry`, shown as the running command's own sentence: its words
+    /// go to the log, where the details can be found. Any other message is returned as it was.
+    fn named_geometry_failure(&self, message: Message) -> Message {
+        if message.key != "error.geometry" {
+            return message;
+        }
+        let name = self
+            .active
+            .as_ref()
+            .map_or("Curva", |active| active.def.name);
+        let words = message.args.join(" ");
+        curva_document::log_file::log_line(&format!("{name} could not make a shape: {words}"));
+        match crate::reasons::plain_reason(&words) {
+            Some(key) => Message::new(key),
+            None => Message::with("error.geometry_named", vec![name.to_owned()]),
+        }
+    }
+
     fn say(&mut self, message: &Message) {
         let line = self.text.render(message);
         let error = message.key.starts_with("error.");
@@ -751,6 +769,7 @@ impl Processor {
             }
             Step::Dropped(message) => self.drop_command(doc, &message),
             Step::Failed(message) => {
+                let message = self.named_geometry_failure(message);
                 if let Some(active) = self.active.take() {
                     if active.def.records_undo {
                         doc.restore(active.before);
