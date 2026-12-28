@@ -2,7 +2,9 @@
 //! perimeter (spec `visualarq-documentation.md` §2). The label keeps a link to its outline as user
 //! text.
 
-use crate::Document;
+use crate::room_spaces::{point_of, point_text};
+use crate::{Document, Shape};
+use crate::annotation::Annotation;
 use curva_kernel::Point;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -261,3 +263,108 @@ pub fn area_within(outline: &[Point], holes: &[Vec<Point>]) -> f64 {
     area(outline) - holes.iter().map(|hole| area(hole)).sum::<f64>()
 }
 
+
+/// The offset a label keeps from the centre of its outline: the one stored, unless the label was
+/// moved by hand since the space last wrote it, in which case its offset is where it now is.
+fn label_offset(user_text: &BTreeMap<String, String>, origin: Point, base: Point) -> Point {
+    let stored = user_text.get(LABEL_OFFSET_KEY).and_then(|t| point_of(t));
+    let written = user_text.get(LABEL_AT_KEY).and_then(|t| point_of(t));
+    match (stored, written) {
+        (Some(offset), Some(at)) if at == origin => offset,
+        _ => [
+            origin[0] - base[0],
+            origin[1] - base[1],
+            origin[2] - base[2],
+        ],
+    }
+}
+
+impl Document {
+    /// Brings each space label's words and place up to date with its outline, and writes only
+    /// the labels that changed. A label whose outline is gone keeps its words and place. A Built
+    /// area's share of the walls is not added yet, so a Built label shows its usable area.
+    pub(crate) fn refresh_spaces(&mut self) {
+        let per_unit = self.state.unit.millimetres();
+        for index in 0..self.state.objects.len() {
+            let Some(outline_id) = self.state.objects[index]
+                .user_text
+                .get(OUTLINE_KEY)
+                .and_then(|id| id.parse::<u64>().ok())
+            else {
+                continue;
+            };
+            let Shape::Annotation(Annotation::Text(text)) = self.state.objects[index].shape.clone()
+            else {
+                continue;
+            };
+            let Some(points) = self
+                .state
+                .objects
+                .iter()
+                .find(|o| o.id == outline_id)
+                .and_then(|o| o.shape.curve())
+                .and_then(|curve| curve.sample().ok())
+            else {
+                continue;
+            };
+            let name = self.state.objects[index]
+                .user_text
+                .get(NAME_KEY)
+                .cloned()
+                .unwrap_or_default();
+            let holes = holes_of(&self.state.objects, &self.state.objects[index].user_text);
+            let user_text = &self.state.objects[index].user_text;
+            let template = user_text
+                .get(TEMPLATE_KEY)
+                .map_or(DEFAULT_TEMPLATE, String::as_str)
+                .to_owned();
+            let height = user_text
+                .get(HEIGHT_KEY)
+                .and_then(|text| text.parse::<f64>().ok());
+            let level = user_text.get(LEVEL_KEY).cloned().unwrap_or_default();
+            let content = label_words(
+                &template,
+                &LabelFacts {
+                    name: &name,
+                    outline: &points,
+                    holes: &holes,
+                    extra: 0.0,
+                    height,
+                    level: &level,
+                    per_unit,
+                },
+            );
+            let base = label_point(&points);
+            let offset = label_offset(&self.state.objects[index].user_text, text.origin, base);
+            let origin = [
+                base[0] + offset[0],
+                base[1] + offset[1],
+                base[2] + offset[2],
+            ];
+            let keys_ok = self.state.objects[index]
+                .user_text
+                .get(LABEL_OFFSET_KEY)
+                .map(String::as_str)
+                == Some(point_text(offset).as_str())
+                && self.state.objects[index]
+                    .user_text
+                    .get(LABEL_AT_KEY)
+                    .map(String::as_str)
+                    == Some(point_text(origin).as_str());
+            if content == text.content && origin == text.origin && keys_ok {
+                continue;
+            }
+            let object = Arc::make_mut(&mut self.state.objects[index]);
+            object
+                .user_text
+                .insert(LABEL_OFFSET_KEY.to_owned(), point_text(offset));
+            object
+                .user_text
+                .insert(LABEL_AT_KEY.to_owned(), point_text(origin));
+            let mut moved = text;
+            moved.content = content;
+            moved.origin = origin;
+            object.shape = Shape::Annotation(Annotation::Text(moved));
+        }
+    }
+}
