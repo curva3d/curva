@@ -18,6 +18,7 @@ use crate::joins;
 use crate::joins::Bounds;
 use crate::member_cuts;
 use crate::members;
+use crate::roofs::{self, ROOF_TYPE};
 use crate::slabs;
 use crate::slabs::SLAB_TYPE;
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
@@ -146,6 +147,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     let mut walls = BTreeSet::new();
     let (mut floors, mut furniture, mut curtains) = (Vec::new(), Vec::new(), Vec::new());
     let mut column_beams = corner_beams;
+    let mut roofs = Vec::new();
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
             continue;
@@ -161,6 +163,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
             None if object.opo_type == SLAB_TYPE => floors.push(id),
             None if crate::furniture::is_furniture(&object.opo_type) => furniture.push(id),
             None if object.opo_type == CURTAIN_TYPE => curtains.push(id),
+            None if object.opo_type == ROOF_TYPE => roofs.push(id),
             None if (object.opo_type == members::COLUMN_TYPE
                 || object.opo_type == members::BEAM_TYPE)
                 && !column_beams.contains(&id) =>
@@ -187,6 +190,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .flatten()
         .collect();
     report_unjoined();
+    roofs::rebuild_each(doc, &roofs, unit, &mut out, &mut failed);
     rebuild_members(
         doc,
         (&floors, &furniture, &curtains, &column_beams),

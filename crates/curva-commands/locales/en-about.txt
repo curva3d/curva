@@ -552,3 +552,11 @@ about.ui.open_views.previous = The open view before this one
 about.ui.open_views.next = The open view after this one
 about.ui.divider = Drag to share the room; double-click for halves
 about.NorthArrow = An arrow to the project's north, turned by its detail
+
+about.Roof = A roof over a rectangle or a closed curve
+about.RoofOpening = An opening cut through a roof
+about.RoofChangeSlopeAngle = Change the slope angle of a roof
+about.RoofExplode = Split a roof into its roof slabs
+about.RoofSubtract = Take a boundary out of a roof
+about.RoofAdd = Add a boundary to a roof
+about.RoofEdge = Change how the edge of a roof is cut

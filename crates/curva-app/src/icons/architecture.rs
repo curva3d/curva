@@ -8,6 +8,13 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wall" => wall(pen),
         "door" => door(pen),
         "slab" => slab(pen),
+        "roof"
+        | "roofopening"
+        | "roofchangeslopeangle"
+        | "roofexplode"
+        | "roofsubtract"
+        | "roofadd"
+        | "roofedge" => roof(pen),
         // A chair in plan: the seat square, the back across its far side, and the front edge.
         "furniture" => {
             pen.path(&[(5.0, 8.0), (17.0, 8.0), (17.0, 18.0), (5.0, 18.0)], true);
@@ -252,3 +259,9 @@ fn join_beams(pen: &Pen<'_>) {
         true,
     );
 }
+fn roof(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 18.0), (11.0, 4.0), (20.0, 18.0)], false);
+    pen.line((2.0, 18.0), (20.0, 18.0));
+    pen.dot(11.0, 4.0);
+}
+

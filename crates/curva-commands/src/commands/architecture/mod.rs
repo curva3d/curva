@@ -18,6 +18,16 @@ mod member_command_tests;
 mod opening;
 pub(crate) mod profile_from_curve;
 pub(crate) mod renumber_marks;
+pub(crate) mod roof;
+pub(crate) mod roof_boolean;
+pub(crate) mod roof_edge;
+pub(crate) mod roof_explode;
+mod roof_corners;
+mod roof_flat;
+mod roof_from_walls;
+pub(crate) mod roof_opening;
+mod roof_settings;
+pub(crate) mod roof_slope;
 pub(crate) mod slab;
 pub(crate) mod wall;
 pub(crate) mod wall_corner;
@@ -40,6 +50,12 @@ pub(crate) use member::{Beam, Column};
 pub(crate) use opening::Opening;
 pub(crate) use profile_from_curve::ProfileFromCurve;
 pub(crate) use renumber_marks::RenumberMarks;
+pub(crate) use roof::Roof;
+pub(crate) use roof_boolean::{RoofAdd, RoofSubtract};
+pub(crate) use roof_edge::RoofEdge;
+pub(crate) use roof_explode::RoofExplode;
+pub(crate) use roof_opening::RoofOpening;
+pub(crate) use roof_slope::RoofChangeSlopeAngle;
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
 pub(crate) use wall_join::WallJoin;
@@ -70,6 +86,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("ProfileFromCurve", [], true, ProfileFromCurve),
     recipe!("Door", [], true, Door),
     recipe!("Slab", [], true, Slab),
+    recipe!("Roof", [], true, Roof),
+    recipe!("RoofOpening", [], true, RoofOpening),
+    recipe!("RoofChangeSlopeAngle", [], true, RoofChangeSlopeAngle),
+    recipe!("RoofExplode", [], true, RoofExplode),
+    recipe!("RoofSubtract", [], true, RoofSubtract),
+    recipe!("RoofAdd", [], true, RoofAdd),
+    recipe!("RoofEdge", [], true, RoofEdge),
     recipe!("CurtainWall", [], true, CurtainWall),
     recipe!("Window", [], true, Window),
     recipe!("Opening", [], true, Opening),
@@ -106,6 +129,13 @@ pub(crate) const FLOORS: &[&str] = &[
     "JoinBeams",
     "BeamFromCurves",
     "ProfileFromCurve",
+    "Roof",
+    "RoofOpening",
+    "RoofChangeSlopeAngle",
+    "RoofEdge",
+    "RoofExplode",
+    "RoofAdd",
+    "RoofSubtract",
 ];
 /// Levels and stairs.
 pub(crate) const LEVELS: &[&str] = &["Levels"];

@@ -1,0 +1,762 @@
+//! `Roof` (spec `docs/specs/roofs.md`, steps 2 and 3): click the corners of a rectangle, at any
+//! angle, or of an L (six corners, for a hip), and press Enter. Or choose `Curves` and pick closed
+//! polylines: one inside another is a hole. Or choose `3Point`: the start and end of one edge, then
+//! how far the roof reaches from it. The preview is the real roof. Options: `Type`, Shed,
+//! Gable or Hip, and `Slope`, in degrees.
+
+use crate::Message;
+use crate::recipe::{
+    Context, Edit, Made, OptionDef, Recipe, StepDef, Value, point_run, run_points,
+};
+use curva_architecture::roofs::{self, ROOF_TYPE, Values};
+use curva_architecture::slabs;
+use curva_document::levels::{Level, OnLevel};
+use curva_document::opo::{BOUNDARY, OpoObject};
+use curva_document::{Document, Shape};
+use curva_kernel::{Curve, Point};
+
+use super::roof_corners::{three_point_corners, two_corners};
+use super::roof_from_walls::{self, FROM_WALLS};
+use super::roof_flat::{self, FALL, FLAT, PARAPET, PARAPET_HEIGHT, PARAPET_THICKNESS};
+use super::roof_settings::settings_on;
+use super::slab::{Floor, picked};
+
+pub(super) const TYPE: &str = "Type";
+pub(super) const SLOPE: &str = "Slope";
+pub(super) const CURVES: &str = "Curves";
+pub(super) const THREE_POINT: &str = "3Point";
+pub(super) const TWO_CORNERS: &str = "Corners";
+pub(super) const HEIGHT: &str = "Height";
+pub(super) const OVERHANG: &str = "Overhang";
+pub(super) const ALIGNMENT: &str = "Alignment";
+pub(super) const ELEVATION: &str = "Elevation";
+pub(super) const LOAD_BEARING: &str = "Load bearing";
+pub(super) const RIDGE: &str = "Ridge";
+/// Whether the roof is linked to its level: on takes the level it is drawn on, off takes none.
+const LINK_LEVEL: &str = "LinkToLevels";
+/// The text a roof shows in a table or a tag: its description, and its tag.
+const DESCRIPTION: &str = "Description";
+/// The option that names the roofs made: each gets this as its own name, as a schedule lists it.
+const NAME_OPTION: &str = "Name";
+const TAG: &str = "Tag";
+/// The ridge choices for a gable: the longer side, or along x or y of the roof.
+const RIDGES: [&str; 3] = ["Auto", "LongSide", "ShortSide"];
+
+/// The alignment choices, with OPO's `reference` name for each.
+pub(super) const ALIGNMENTS: [(&str, &str); 4] = [
+    ("Top", "top"),
+    ("Core top", "core_top"),
+    ("Centre", "centre"),
+    ("Bottom", "bottom"),
+];
+
+/// The `Type` option's names, with OPO's own for each.
+pub(super) const FORMS: [(&str, &str); 3] = [("Shed", "shed"), ("Gable", "gable"), ("Hip", "hip")];
+
+/// The recipe.
+#[derive(Default)]
+pub struct Roof;
+
+impl Recipe for Roof {
+    const NAME: &'static str = "roof";
+    const OPTIONS: &'static [OptionDef] = &[
+        OptionDef::name(TYPE, "Hip"),
+        OptionDef::number(SLOPE, roofs::DEFAULT_SLOPE),
+        OptionDef::distance(HEIGHT, 0.0, false),
+        OptionDef::distance(OVERHANG, 0.0, false),
+        OptionDef::name(ALIGNMENT, "Top"),
+        OptionDef::distance(ELEVATION, 0.0, true),
+        OptionDef::toggle(LOAD_BEARING, true),
+        OptionDef::name(RIDGE, "Auto"),
+        OptionDef::toggle(LINK_LEVEL, true),
+        OptionDef::name(NAME_OPTION, ""),
+        OptionDef::name(DESCRIPTION, ""),
+        OptionDef::name(TAG, ""),
+        OptionDef::mode(CURVES),
+        OptionDef::mode(FROM_WALLS),
+        OptionDef::mode(THREE_POINT),
+        OptionDef::mode(TWO_CORNERS),
+        OptionDef::number(FALL, 2.0),
+        OptionDef::toggle(PARAPET, true),
+        OptionDef::distance(PARAPET_HEIGHT, roof_flat::PARAPET_HEIGHT_MM, false),
+        OptionDef::distance(PARAPET_THICKNESS, roof_flat::PARAPET_THICKNESS_MM, false),
+        OptionDef::undo(),
+    ];
+
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        match option {
+            TYPE => Some(
+                FORMS
+                    .iter()
+                    .map(|(name, _)| (*name).to_owned())
+                    .chain(std::iter::once(FLAT.to_owned()))
+                    .collect(),
+            ),
+            ALIGNMENT => Some(
+                ALIGNMENTS
+                    .iter()
+                    .map(|(name, _)| (*name).to_owned())
+                    .collect(),
+            ),
+            RIDGE => Some(RIDGES.iter().map(|name| (*name).to_owned()).collect()),
+            _ => None,
+        }
+    }
+
+    fn default_number(doc: &Document, _: &[Value], option: &str) -> Option<f64> {
+        roof_flat::default_number(doc, option)
+    }
+
+    fn refusal(&self, cx: &Context<'_>, option: &str, typed: f64) -> Option<Message> {
+        roof_flat::refusal(cx, option, typed)
+    }
+
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(FROM_WALLS) {
+            return roof_from_walls::steps(cx);
+        }
+        if cx.mode == Some(CURVES) {
+            let options: Vec<&'static str> = [
+                TYPE,
+                SLOPE,
+                HEIGHT,
+                OVERHANG,
+                ALIGNMENT,
+                ELEVATION,
+                LOAD_BEARING,
+                RIDGE,
+            ]
+            .into_iter()
+            .chain(roof_flat::OPTIONS)
+            .collect();
+            let mut steps = vec![
+                StepDef::objects("prompt.roof.curves")
+                    .curves()
+                    .offering(&options),
+            ];
+            // Curves selected beforehand answer the step at once, so the options are offered once
+            // more before the roof is made; curves picked at the prompt already had them on offer.
+            if cx.answered_by_selection {
+                steps.push(StepDef::accepting_options("prompt.roof.accept").offering(&options));
+            }
+            steps.extend(roof_flat::low_edge(cx));
+            return steps;
+        }
+        if cx.mode == Some(TWO_CORNERS) {
+            // Two opposite corners of the rectangle, on the plan.
+            let mut steps = vec![
+                StepDef::point("prompt.roof.corner.first"),
+                StepDef::point("prompt.roof.corner.other"),
+            ];
+            steps.extend(roof_flat::low_edge(cx));
+            return steps;
+        }
+        if cx.mode == Some(THREE_POINT) {
+            // The start and end of one edge, then how far the roof reaches from it.
+            let mut steps = vec![
+                StepDef::point("prompt.roof.edge.start"),
+                StepDef::point("prompt.roof.edge.end"),
+                StepDef::point("prompt.roof.width"),
+            ];
+            steps.extend(roof_flat::low_edge(cx));
+            return steps;
+        }
+        let mut steps = point_run(cx, "prompt.roof.start", "prompt.roof.next", 4);
+        // A flat roof asks its low edge once the outline is ended by Enter.
+        if cx.values.last() == Some(&Value::Empty) {
+            steps.extend(roof_flat::low_edge(cx));
+        }
+        if let Some(last) = steps.last_mut() {
+            *last = last.clone().offering(offered_options(cx));
+        }
+        steps
+    }
+
+    fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        let mut followed = None;
+        let floors = if cx.mode == Some(FROM_WALLS) {
+            let (floors, walls) = roof_from_walls::floors(cx)?;
+            followed = Some(walls);
+            floors
+        } else if cx.mode == Some(CURVES) {
+            picked(cx, "error.roof.closed")?
+        } else {
+            // The outline's own answers: the Low edge pick, of a flat roof, is not one of them.
+            let (answers, _) = roof_flat::split(cx);
+            let points = if cx.mode == Some(TWO_CORNERS) {
+                two_corners(&answers)
+            } else if cx.mode == Some(THREE_POINT) {
+                three_point_corners(&answers)
+            } else {
+                answers
+            };
+            let outline = points.len() == 6 || roofs::rectangle(&points).is_some();
+            if !outline {
+                // Not an outline yet: while the preview runs, the sides drawn so far show; on Enter,
+                // corners that cannot be an outline are refused.
+                if cx.previewing {
+                    let side = Curve::polyline(points, false).ok();
+                    return Ok(Made {
+                        add: side.map(Shape::Curve).into_iter().collect(),
+                        ..Made::default()
+                    });
+                }
+                if points.len() >= 4 {
+                    return Err(Message::new("error.roof.rectangle"));
+                }
+                return Ok(Made::default());
+            }
+            vec![Floor {
+                outline: points,
+                holes: Vec::new(),
+            }]
+        };
+        // Roofs are drawn on the current level, at its height.
+        let level = cx.doc.state().levels.current();
+        let unit = cx.doc.state().unit.millimetres();
+        // What the solids are built from.
+        let built = settings_on(cx, followed.as_ref().and_then(|walls| walls.top));
+        let mut add = Vec::new();
+        for floor in floors {
+            let (mut outline, mut holes) = (floor.outline, floor.holes);
+            if let Some(level) = level {
+                outline
+                    .iter_mut()
+                    .chain(holes.iter_mut().flatten())
+                    .for_each(|p| p[2] = level.elevation);
+            }
+            let (solids, stored) = roof_flat::floor_solids(cx, &outline, &holes, &built, unit)?;
+            if cx.previewing {
+                add.extend(solids.into_iter().map(Shape::Body));
+                continue;
+            }
+            let mut roof = roof_object(cx, outline, holes, stored, level);
+            if let Some(record) = &followed {
+                roof_from_walls::attach(&mut roof, record);
+            }
+            add.push(Shape::Opo(roof));
+        }
+        let name = cx.name(NAME_OPTION);
+        let edits = if name.is_empty() {
+            Vec::new()
+        } else {
+            vec![Edit::NameNew(name)]
+        };
+        Ok(Made {
+            add,
+            edits,
+            message: (!cx.previewing).then(|| {
+                followed
+                    .as_ref()
+                    .and_then(roof_from_walls::heights_message)
+                    .unwrap_or_else(|| Message::new("done.roof"))
+            }),
+            ..Made::default()
+        })
+    }
+}
+
+/// The options offered with the last step of an outline: the full list before a point is placed,
+/// and the shorter one, with Undo, once it is.
+fn offered_options(cx: &Context<'_>) -> &'static [&'static str] {
+    if run_points(cx).is_empty() {
+        &[
+            TYPE,
+            SLOPE,
+            HEIGHT,
+            OVERHANG,
+            ALIGNMENT,
+            ELEVATION,
+            LOAD_BEARING,
+            RIDGE,
+            THREE_POINT,
+            TWO_CORNERS,
+            CURVES,
+            LINK_LEVEL,
+            DESCRIPTION,
+            NAME_OPTION,
+            TAG,
+            FALL,
+            PARAPET,
+            PARAPET_HEIGHT,
+            PARAPET_THICKNESS,
+        ]
+    } else {
+        &[
+            TYPE,
+            SLOPE,
+            HEIGHT,
+            OVERHANG,
+            ALIGNMENT,
+            ELEVATION,
+            LOAD_BEARING,
+            RIDGE,
+            "Undo",
+        ]
+    }
+}
+
+/// The roof object of one floor: its outline and holes, its values, and its level if it is linked
+/// to one, with its description and tag.
+fn roof_object(
+    cx: &Context<'_>,
+    outline: Vec<Point>,
+    holes: Vec<Vec<Point>>,
+    stored: Values,
+    level: Option<&Level>,
+) -> OpoObject {
+    let mut roof = OpoObject::new(ROOF_TYPE).with_input(BOUNDARY, outline);
+    for (n, hole) in holes.into_iter().enumerate() {
+        roof = roof.with_input(&slabs::hole(n), hole);
+    }
+    roof.values = stored;
+    let linked = if cx.toggle(LINK_LEVEL) { level } else { None };
+    roof.level = linked.map(|level| OnLevel {
+        id: level.id,
+        reaches_above: false,
+    });
+    for (key, option) in [("description", DESCRIPTION), ("tag", TAG)] {
+        let text = cx.name(option);
+        if !text.is_empty() {
+            roof.values
+                .insert(key.to_owned(), serde_json::Value::String(text));
+        }
+    }
+    roof
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::opo::{BOUNDARY, OpoObject};
+
+    /// Three points make the roof's edge and the width from it: a 6 m edge with the third point
+    /// 4 m off it gives a 6 by 4 m roof; a third point on the edge gives none.
+    #[test]
+    fn three_points_make_a_roof_from_an_edge_and_a_width() {
+        let mut doc = Document::default();
+        run(&mut doc, &["roof", "3Point", "0,0", "6000,0", "3000,4000"]);
+        let made = roofs(&doc);
+        assert_eq!(made.len(), 1);
+        let outline = made[0].inputs.get(BOUNDARY).expect("an outline");
+        assert_eq!(outline.len(), 4);
+        assert!(outline.iter().any(|p| (p[1] - 4000.0).abs() < 1e-6));
+        assert!(outline.iter().any(|p| p[1].abs() < 1e-6));
+    }
+
+    #[test]
+    fn a_third_point_on_the_edge_makes_no_roof() {
+        let mut doc = Document::default();
+        run(&mut doc, &["roof", "3Point", "0,0", "6000,0", "3000,0"]);
+        assert!(roofs(&doc).is_empty());
+    }
+
+    #[test]
+    fn a_roof_is_drawn_on_the_current_level_and_moves_with_it() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+        let first = doc.add_level("First floor", 3000.0).expect("a level");
+        doc.set_current_level(first);
+        run(
+            &mut doc,
+            &["roof", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        let roof = roofs(&doc).remove(0);
+        assert_eq!(roof.level.map(|l| l.id), Some(first));
+        assert_eq!(roof.inputs["boundary"][0][2], 3000.0);
+        doc.set_level_elevation(first, 3500.0);
+        assert_eq!(roofs(&doc)[0].inputs["boundary"][0][2], 3500.0);
+        let id = doc.state().objects.last().expect("the roof").id;
+        assert!(doc.put_on_level(id, Some(ground)));
+        assert_eq!(roofs(&doc)[0].inputs["boundary"][0][2], 0.0);
+    }
+
+    fn roofs(doc: &Document) -> Vec<OpoObject> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|o| o.opo_type == "IfcRoof")
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn four_corners_and_enter_make_a_roof_at_the_starting_slope() {
+        let mut doc = Document::default();
+        let processor = run(
+            &mut doc,
+            &[
+                "roof",
+                "type",
+                "gable",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        assert!(!processor.is_running());
+        let roofs = roofs(&doc);
+        assert_eq!(roofs.len(), 1);
+        assert_eq!(roofs[0].inputs["boundary"].len(), 4);
+        assert_eq!(roofs[0].values["slope"].as_f64(), Some(32.66));
+        assert!(
+            !roofs[0].values.contains_key("form"),
+            "gable is the type's own"
+        );
+        assert!(roofs[0].built.is_some());
+    }
+
+    #[test]
+    fn a_rectangle_at_an_odd_angle_is_made_where_it_was_drawn() {
+        // A 6 by 4 m rectangle turned by 37 degrees, corners typed to a micrometre.
+        let (c, s) = (37.0_f64.to_radians().cos(), 37.0_f64.to_radians().sin());
+        let at = |x: f64, y: f64| format!("{:.6},{:.6}", x * c - y * s, x * s + y * c);
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "type",
+                "hip",
+                &at(0.0, 0.0),
+                &at(6000.0, 0.0),
+                &at(6000.0, 4000.0),
+                &at(0.0, 4000.0),
+                "",
+            ],
+        );
+        let roofs = roofs(&doc);
+        assert_eq!(roofs.len(), 1, "a rectangle at an odd angle is made");
+        assert_eq!(roofs[0].values["form"], "hip");
+        assert!(roofs[0].built.is_some());
+    }
+
+    #[test]
+    fn an_l_for_a_hip_is_made_from_its_six_corners() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "type",
+                "hip",
+                "0,0",
+                "10000,0",
+                "10000,4000",
+                "4000,4000",
+                "4000,10000",
+                "0,10000",
+                "",
+            ],
+        );
+        let roofs = roofs(&doc);
+        assert_eq!(roofs.len(), 1);
+        assert_eq!(roofs[0].inputs["boundary"].len(), 6);
+        assert!(roofs[0].built.is_some());
+    }
+
+    #[test]
+    fn a_shape_that_is_not_a_rectangle_is_not_made_into_a_roof() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "type",
+                "gable",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,2000",
+                "",
+            ],
+        );
+        assert!(roofs(&doc).is_empty());
+    }
+
+    #[test]
+    fn a_closed_curve_inside_the_outline_is_a_hole_of_the_roof() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "1000,1000", "2000,2000"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "roof");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        let roofs = roofs(&doc);
+        assert_eq!(roofs.len(), 1, "one roof with a hole");
+        assert_eq!(roofs[0].inputs["hole 0"].len(), 4);
+        assert!(roofs[0].built.is_some());
+    }
+
+    #[test]
+    fn curves_picked_at_the_prompt_make_the_roof_on_one_enter() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "1000,1000", "2000,2000"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "roof");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        assert_eq!(roofs(&doc).len(), 1, "one Enter makes the roof");
+        assert!(doc.undo(), "the roof is one undo step");
+        assert!(roofs(&doc).is_empty());
+    }
+
+    #[test]
+    fn curves_selected_beforehand_wait_for_one_more_enter() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "1000,1000", "2000,2000"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        doc.select(&ids);
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "roof");
+        processor.submit(&mut doc, "curves");
+        assert!(roofs(&doc).is_empty(), "the roof waits for Enter");
+        processor.submit(&mut doc, "");
+        assert_eq!(roofs(&doc).len(), 1, "one more Enter makes the roof");
+        assert!(doc.undo(), "the roof is one undo step");
+        assert!(roofs(&doc).is_empty());
+    }
+
+    #[test]
+    fn the_preview_shows_the_roof_before_it_is_made() {
+        let mut doc = Document::default();
+        let mut processor = crate::Processor::default();
+        for typed in ["roof", "type", "gable", "0,0", "6000,0", "6000,4000"] {
+            processor.submit(&mut doc, typed);
+        }
+        let shown = processor.preview(&doc, Some([0.0, 4000.0, 0.0]), "");
+        assert!(!shown.is_empty());
+        assert!(
+            doc.state().objects.is_empty(),
+            "the preview changed the model"
+        );
+    }
+
+    #[test]
+    fn a_roof_given_by_height_and_alignment_writes_opo_inputs() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "height",
+                "3000",
+                "alignment",
+                "Centre",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        let roofs = roofs(&doc);
+        assert_eq!(roofs.len(), 1);
+        assert_eq!(roofs[0].values["slope_mode"], "height");
+        assert_eq!(roofs[0].values["ridge_height"].as_f64(), Some(3.0));
+        assert_eq!(roofs[0].values["reference"], "centre");
+    }
+
+    #[test]
+    fn a_gable_ridge_across_runs_along_the_roofs_y_axis() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "ridge",
+                "Across",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        assert_eq!(roofs(&doc)[0].values["ridge_along"], "y");
+    }
+
+    #[test]
+    fn several_closed_curves_picked_make_one_roof_each_in_one_run() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "10000,0", "16000,4000"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "roof");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        assert_eq!(
+            roofs(&doc).len(),
+            2,
+            "each picked curve makes its roof in one run"
+        );
+        assert!(doc.undo(), "the two roofs are one undo step");
+        assert!(roofs(&doc).is_empty());
+    }
+
+    #[test]
+    fn a_slope_typed_in_one_run_is_remembered_for_the_next() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "slope",
+                "20",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "type",
+                "gable",
+                "10000,0",
+                "16000,0",
+                "16000,4000",
+                "10000,4000",
+                "",
+            ],
+        );
+        let made = roofs(&doc);
+        assert_eq!(made.len(), 2);
+        assert_eq!(made[0].values["slope"].as_f64(), Some(20.0));
+        assert_eq!(made[1].values["slope"].as_f64(), Some(20.0), "remembered");
+    }
+}
+
+#[cfg(test)]
+mod roof_text_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+
+    fn roofs(doc: &Document) -> Vec<OpoObject> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|o| o.opo_type == "IfcRoof")
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn a_roof_keeps_the_description_and_tag_it_is_given() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "description",
+                "Clay tile",
+                "tag",
+                "R1",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        let roofs = roofs(&doc);
+        assert_eq!(roofs.len(), 1);
+        assert_eq!(roofs[0].values["description"], "Clay tile");
+        assert_eq!(roofs[0].values["tag"], "R1");
+    }
+}
+
+#[cfg(test)]
+mod roof_level_link_tests {
+    use crate::commands::run;
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+
+    fn roofs(doc: &Document) -> Vec<OpoObject> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .filter(|o| o.opo_type == "IfcRoof")
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn a_roof_is_linked_to_its_level_unless_the_link_is_turned_off() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground floor", 0.0).unwrap();
+        run(
+            &mut doc,
+            &["roof", "0,0", "6000,0", "6000,4000", "0,4000", ""],
+        );
+        assert_eq!(roofs(&doc)[0].level.map(|l| l.id), Some(ground));
+
+        let mut off = Document::default();
+        off.add_level("Ground floor", 0.0).unwrap();
+        run(
+            &mut off,
+            &[
+                "roof",
+                "linktolevels",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        assert!(roofs(&off)[0].level.is_none());
+    }
+}
+
+#[cfg(test)]
+mod roof_name_tests {
+    use super::ROOF_TYPE;
+    use crate::commands::run;
+    use curva_document::{Document, Shape};
+
+    #[test]
+    fn a_roof_takes_the_name_it_is_given() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "roof",
+                "name",
+                "Main roof",
+                "0,0",
+                "6000,0",
+                "6000,4000",
+                "0,4000",
+                "",
+            ],
+        );
+        let roofs: Vec<&curva_document::Object> = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| matches!(&o.shape, Shape::Opo(opo) if opo.opo_type == ROOF_TYPE))
+            .collect();
+        assert_eq!(roofs.len(), 1);
+        assert_eq!(roofs[0].name, "Main roof");
+    }
+}
