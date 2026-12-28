@@ -496,12 +496,34 @@ impl Document {
 
     /// Moves the corner of room `label` that is at `from` to `to`, as one undo step; false when no corner is there or
     /// the change is refused. The corner drag of a room uses this, as it does a slab's corner.
-    pub fn move_room_corner_from(&mut self, label: u64, from: Point, to: Point) -> bool {
-        let Some(index) = self.room_outline(label).and_then(|o| o.iter().position(|p| *p == from)) else {
-            return false;
-        };
+    pub fn move_room_corner_from(
+        &mut self,
+        label: u64,
+        from: Point,
+        to: Point,
+    ) -> Result<(), OutlineRefusal> {
+        let index = self
+            .room_outline(label)
+            .and_then(|o| o.iter().position(|p| *p == from))
+            .ok_or(OutlineRefusal::NoOutline)?;
         let reach = crate::follows_walls::reach_for(self.state.unit.millimetres());
-        self.move_room_corner(label, index, to, reach).is_ok()
+        self.move_room_corner(label, index, to, reach)
+    }
+
+    /// Adds a corner at `at` on edge `edge` of room `label`, as one undo step. Refused when the outline would cross
+    /// itself.
+    pub fn add_room_corner(&mut self, label: u64, edge: usize, at: Point) -> Result<(), OutlineRefusal> {
+        let outline = self.room_outline(label).ok_or(OutlineRefusal::NoOutline)?;
+        let next = add_corner(&outline, edge, at).ok_or(OutlineRefusal::TooFew)?;
+        self.set_room_outline(label, next)
+    }
+
+    /// Removes corner `index` of room `label`, as one undo step. A room keeps at least three corners, so a triangle
+    /// is refused.
+    pub fn remove_room_corner(&mut self, label: u64, index: usize) -> Result<(), OutlineRefusal> {
+        let outline = self.room_outline(label).ok_or(OutlineRefusal::NoOutline)?;
+        let next = remove_corner(&outline, index)?;
+        self.set_room_outline(label, next)
     }
 
     /// Moves corner `index` of room `label` to `to`, and the corner of every other room that is at the same place

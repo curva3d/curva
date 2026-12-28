@@ -1,15 +1,17 @@
 //! The grips of a room drawn by hand (spec `docs/specs/spaces.md`), on the shared grips the walls and slabs use. A
-//! corner grip sits on each corner a wall does not hold in place; it is dragged as a slab's corner is, through the
-//! corner drag, and its outline is written on release. An edge grip sits at the middle of each edge that is not a
-//! wall: it is dragged across the edge, as a value, and typed in the model's unit, and the drop moves the edge (a
-//! shared edge moves the room beside it too). A refused change says why and writes nothing. The label has no grip
-//! yet. While a corner drag goes on, the room's area shows.
+//! corner grip sits on each corner a wall does not hold in place. It is dragged as a slab's corner is, through the
+//! corner drag, and its outline is written on release. A click picks a corner, Delete removes the picked one, and a
+//! double click removes it too; a room keeps at least three corners. An edge grip sits at the middle of each edge
+//! that is not a wall. It is dragged across as a value, typed in the model's unit, and a double click adds a corner
+//! there. The label has a grip that moves it on its own. A refused change writes nothing and says why.
 
 use crate::grip_drag::{self, GripSpot};
 use crate::grips;
 use crate::wall_edit::CornerDrag;
 use crate::*;
 use curva_document::Document;
+use curva_document::Shape;
+use curva_document::annotation::Annotation;
 use curva_document::space_edit::{EdgeKind, OutlineRefusal};
 use curva_document::spaces::{area_within, centre, m2_text, square_metres};
 use curva_kernel::{Body, Curve, Point};
@@ -21,6 +23,8 @@ pub(crate) enum RoomGrip {
     Corner(usize),
     /// The edge from corner `n` to the next: it moves across.
     Edge(usize),
+    /// The room's label: it moves on its own.
+    Label,
 }
 
 /// A grip as it is placed on the screen this frame: what it is, where it is in the model, where it is drawn,
@@ -31,6 +35,13 @@ struct Placed {
     drawn: egui::Pos2,
     per_metre: egui::Vec2,
     normal: Point,
+}
+
+/// The corner picked for removal: the room and the corner's place in its outline.
+type Pick = (u64, usize);
+
+fn pick_id(ui: &egui::Ui) -> egui::Id {
+    ui.make_persistent_id("room corner pick")
 }
 
 fn midpoint(a: Point, b: Point) -> Point {
@@ -53,7 +64,7 @@ fn moved_corner(outline: &[Point], from: Point, to: Point) -> Vec<Point> {
 }
 
 /// The message that says why a room's outline change was refused.
-fn refusal_key(refusal: OutlineRefusal) -> &'static str {
+pub(crate) fn refusal_key(refusal: OutlineRefusal) -> &'static str {
     match refusal {
         OutlineRefusal::TooFew => "warn.room.too_few",
         OutlineRefusal::Crosses => "warn.room.crosses",
@@ -80,11 +91,15 @@ fn selected_room(doc: &Document) -> Option<(u64, Vec<Point>, Vec<EdgeKind>)> {
     Some((*id, outline, kinds))
 }
 
-/// The lines a corner drag of a room shows: its outline as it would be once the corner moved.
+/// The lines a corner drag of a room shows: its outline as it would be once the corner moved. A label drag shows
+/// none.
 pub(crate) fn preview(doc: &Document, room: u64, drag: &CornerDrag) -> (Vec<Curve>, Vec<Body>) {
     let Some(outline) = doc.room_outline(room) else {
         return (Vec::new(), Vec::new());
     };
+    if drag.label {
+        return (Vec::new(), Vec::new());
+    }
     let moved = moved_corner(&outline, drag.from, drag.to);
     let lines = Curve::polyline(moved, true)
         .map(|curve| vec![curve])
@@ -101,8 +116,8 @@ impl Curva {
         self.processor.note(said);
     }
 
-    /// Paints the grips of the selected room, and runs their drags. Drawn after the outline handles, so a room
-    /// that is also a slab's outline is not handled twice.
+    /// Paints the grips of the selected room, and runs their drags and clicks. Drawn after the outline handles, so a
+    /// room that is also a slab's outline is not handled twice.
     pub(crate) fn paint_room_grips(
         &mut self,
         ui: &egui::Ui,
@@ -120,7 +135,32 @@ impl Curva {
         let unit = self.doc.state().unit;
         let unit_mm = unit.millimetres();
 
+        // Escape drops the picked corner, and Delete removes it, unless a text field has the keys. A removal
+        // changes the outline, so the grips are placed again on the next frame.
+        let picked: Option<Pick> = ui
+            .ctx()
+            .data(|d| d.get_temp(pick_id(ui)))
+            .filter(|(r, _)| *r == room);
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) && self.corner_drag.is_none() {
+            ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id(ui)));
+        }
+        if let Some((_, index)) = picked
+            && !ui.ctx().egui_wants_keyboard_input()
+            && ui.input(|i| i.key_pressed(egui::Key::Delete))
+        {
+            match self.doc.remove_room_corner(room, index) {
+                Ok(()) => ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id(ui))),
+                Err(refusal) => self.refuse_room_outline(refusal),
+            }
+            return;
+        }
+        let picked = picked.map(|(_, index)| index);
+
         // The grips are placed first, so the camera's borrow ends before a drag changes the model.
+        let label_origin = match self.doc.state().object(room).map(|o| &o.shape) {
+            Some(Shape::Annotation(Annotation::Text(text))) => Some(text.origin),
+            _ => None,
+        };
         let placed: Vec<Placed> = {
             let camera = &self.panes[pane].camera;
             let screen = |at: Point| {
@@ -166,11 +206,27 @@ impl Curva {
                     });
                 }
             }
+            if let Some(origin) = label_origin
+                && let Some(drawn) = screen(origin)
+            {
+                placed.push(Placed {
+                    grip: RoomGrip::Label,
+                    model: origin,
+                    drawn,
+                    per_metre: egui::Vec2::ZERO,
+                    normal: [0.0, 0.0, 0.0],
+                });
+            }
             placed
         };
 
+        let too_few = self
+            .text
+            .render(&Message::with(refusal_key(OutlineRefusal::TooFew), Vec::new()));
         let painter = grips::handle_painter(ui, rect);
+        let reach = curva_document::follows_walls::reach_for(unit_mm);
         for p in &placed {
+            let area = egui::Rect::from_center_size(p.drawn, egui::Vec2::splat(crate::ui_kit::REACH_PX));
             match p.grip {
                 RoomGrip::Edge(i) => {
                     grips::handle_ring(&painter, p.drawn, grips::GRIP_SIZE * 0.8);
@@ -187,7 +243,6 @@ impl Curva {
                         label: true,
                         unit,
                     };
-                    let reach = curva_document::follows_walls::reach_for(unit_mm);
                     if let Some(now) = grip_drag::run_grip(
                         ui,
                         &painter,
@@ -198,30 +253,68 @@ impl Curva {
                         None,
                     ) {
                         // The push is in millimetres across the edge; the model moves it in its own units.
-                        let delta = [
-                            p.normal[0] * now / unit_mm,
-                            p.normal[1] * now / unit_mm,
-                            0.0,
-                        ];
+                        let delta = [p.normal[0] * now / unit_mm, p.normal[1] * now / unit_mm, 0.0];
                         if let Err(refusal) = self.doc.move_room_edge(room, i, delta, reach) {
                             self.refuse_room_outline(refusal);
                         }
                     }
+                    // A double click on the edge's grip adds a corner there.
+                    let double = ui.input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary))
+                        && ui
+                            .input(|i| i.pointer.interact_pos())
+                            .is_some_and(|at| area.contains(at));
+                    if double && let Err(refusal) = self.doc.add_room_corner(room, i, p.model) {
+                        self.refuse_room_outline(refusal);
+                    }
                 }
                 RoomGrip::Corner(i) => {
                     grips::handle_square(&painter, p.drawn, crate::ui_kit::GRIP_SIDE);
-                    let area = egui::Rect::from_center_size(
-                        p.drawn,
-                        egui::Vec2::splat(crate::ui_kit::REACH_PX),
-                    );
                     let response = ui.interact(
                         area,
                         ui.scope_id().with(("room corner", room, i)),
+                        egui::Sense::click_and_drag(),
+                    );
+                    if response.drag_started() {
+                        self.corner_drag = Some(CornerDrag {
+                            owner: Some(room),
+                            ..CornerDrag::start(p.model)
+                        });
+                    } else if response.double_clicked() {
+                        match self.doc.remove_room_corner(room, i) {
+                            Ok(()) => ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id(ui))),
+                            Err(refusal) => {
+                                self.refuse_room_outline(refusal);
+                                ui.ctx().data_mut(|d| d.insert_temp(pick_id(ui), (room, i)));
+                            }
+                        }
+                    } else if response.clicked() {
+                        ui.ctx().data_mut(|d| d.insert_temp(pick_id(ui), (room, i)));
+                    }
+                    if picked == Some(i) {
+                        grips::handle_ring(&painter, p.drawn, crate::ui_kit::GRIP_SIDE * 0.8);
+                        if n <= 3 {
+                            grips::dimension_text(
+                                &painter,
+                                p.drawn + egui::vec2(10.0, -10.0),
+                                egui::Align2::LEFT_BOTTOM,
+                                &too_few,
+                                &grips::dimension_font(),
+                                grips::dimension_colour(ui),
+                            );
+                        }
+                    }
+                }
+                RoomGrip::Label => {
+                    grips::handle_square(&painter, p.drawn, crate::ui_kit::GRIP_SIDE);
+                    let response = ui.interact(
+                        area,
+                        ui.scope_id().with(("room label", room)),
                         egui::Sense::drag(),
                     );
                     if response.drag_started() {
                         self.corner_drag = Some(CornerDrag {
                             owner: Some(room),
+                            label: true,
                             ..CornerDrag::start(p.model)
                         });
                     }
@@ -230,11 +323,17 @@ impl Curva {
         }
 
         // While a corner drag of this room goes on, its area shows where the outline would be.
-        if let Some(drag) = self.corner_drag.as_ref().filter(|d| d.owner == Some(room)) {
+        if let Some(drag) = self
+            .corner_drag
+            .as_ref()
+            .filter(|d| d.owner == Some(room) && !d.label)
+        {
             let moved = moved_corner(&outline, drag.from, drag.to);
             let holes = self.doc.holes_of_room(room);
-            let mm = self.doc.state().unit.millimetres();
-            let text = m2_text(square_metres(area_within(&moved, &holes), mm));
+            let text = m2_text(square_metres(
+                area_within(&moved, &holes),
+                self.doc.state().unit.millimetres(),
+            ));
             let camera = &self.panes[pane].camera;
             if let Some(p) = camera.project(centre(&moved), size) {
                 let at = rect.min + egui::vec2(p[0] as f32, p[1] as f32);

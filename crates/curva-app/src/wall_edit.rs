@@ -9,6 +9,7 @@ use curva_architecture::doors::is_opening;
 use curva_architecture::walls::{WALL_TYPE, move_corner};
 use curva_commands::DisplayMode;
 use curva_document::opo::PATH;
+use curva_document::space_edit::OutlineRefusal;
 use curva_document::{Document, Shape};
 use curva_kernel::Point;
 use curva_kernel::{Body, Curve};
@@ -173,6 +174,8 @@ pub(crate) struct CornerDrag {
     pub(crate) from: Point,
     /// Where the corner is now.
     pub(crate) to: Point,
+    /// Whether it is a room's label that is dragged, not its corner.
+    pub(crate) label: bool,
 }
 
 impl CornerDrag {
@@ -182,6 +185,7 @@ impl CornerDrag {
             owner: None,
             from,
             to: from,
+            label: false,
         }
     }
 
@@ -193,12 +197,25 @@ impl CornerDrag {
     /// Ends the drag: the corner moves in the model, as one undo step.
     pub(crate) fn commit(self, doc: &mut Document) -> usize {
         match self.owner {
-            Some(owner) if doc.opo_object(owner).is_none() => {
-                usize::from(doc.move_room_corner_from(owner, self.from, self.to))
-            }
+            Some(owner) if doc.opo_object(owner).is_none() => usize::from(self.commit_room(doc).is_ok()),
             Some(owner) => usize::from(slab_edit::move_corner(doc, owner, self.from, self.to)),
             None => move_corner_in_doc(doc, self.from, self.to),
         }
+    }
+
+    /// Ends a drag of a room's corner or label, as one undo step. A refused move writes nothing and says why.
+    pub(crate) fn commit_room(self, doc: &mut Document) -> Result<(), OutlineRefusal> {
+        let Some(room) = self.owner else {
+            return Ok(());
+        };
+        if self.label {
+            return if doc.move_room_label(room, self.to) {
+                Ok(())
+            } else {
+                Err(OutlineRefusal::NoOutline)
+            };
+        }
+        doc.move_room_corner_from(room, self.from, self.to)
     }
 
     /// Esc: the drag ends and the model is left as it was.
@@ -401,7 +418,19 @@ impl Curva {
             }
             if response.drag_stopped() {
                 let walls = joined_walls(&self.doc, drag.from);
-                drag.commit(&mut self.doc);
+                let refused = match drag.owner.filter(|o| self.doc.opo_object(*o).is_none()) {
+                    Some(_) => drag.commit_room(&mut self.doc).err(),
+                    None => {
+                        drag.commit(&mut self.doc);
+                        None
+                    }
+                };
+                if let Some(refusal) = refused {
+                    let said = self
+                        .text
+                        .render(&Message::with(crate::room_grips::refusal_key(refusal), Vec::new()));
+                    self.processor.note(said);
+                }
                 // A door the new ends leave off its wall stays where it was, and the line says so.
                 let off = doors_off_walls(&self.doc, &walls);
                 if off > 0 {
@@ -808,6 +837,7 @@ mod undo_tests {
             owner: None,
             from: [0.0, 0.0, 0.0],
             to: [0.0, 1000.0, 0.0],
+            label: false,
         };
         assert_eq!(drag.commit(&mut doc), 1);
         let path = &doc.opo_object(wall).expect("the wall").inputs[PATH];
