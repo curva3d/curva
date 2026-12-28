@@ -192,8 +192,8 @@ mod tests {
         processor.submit(&mut doc, "chamfer");
         processor.click(&mut doc, [5.0, 0.0, 0.0]);
         processor.click(&mut doc, [10.0, 5.0, 0.0]);
-        let last = processor.log().last().cloned().unwrap_or_default();
-        assert!(last.contains("one curve"), "{last}");
+        let last = processor.prompt().unwrap_or_default();
+        assert!(last.contains("different curves"), "{last}");
         assert_eq!(doc.state().objects.len(), 1);
     }
 }

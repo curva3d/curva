@@ -103,7 +103,7 @@ mod tests {
     fn one_point_says_a_curve_needs_two() {
         let mut doc = Document::default();
         let processor = run(&mut doc, &["curve", "0,0", ""]);
-        let last = processor.log().last().cloned().unwrap_or_default();
+        let last = processor.prompt().unwrap_or_default();
         assert!(last.contains("at least two"), "{last}");
         assert!(doc.state().objects.is_empty());
     }
