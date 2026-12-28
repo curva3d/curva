@@ -47,6 +47,13 @@ pub fn format_length(value: f64, unit: Unit, display: LengthDisplay) -> String {
     }
 }
 
+/// A length's number as a command's prompt shows it: up to three decimals, without trailing
+/// zeros, so a default reads 3000, 2.7 or 2.953. The unit is written after it by the caller.
+#[must_use]
+pub fn prompt_number(value: f64) -> String {
+    decimals(value)
+}
+
 /// An area in `unit` squared.
 #[must_use]
 pub fn format_area(value: f64, unit: Unit) -> String {
@@ -250,11 +257,25 @@ impl crate::Document {
     /// Changes the model's unit. With `scale`, everything is resized about the origin to keep
     /// its real size, as Rhino offers; otherwise the numbers stay as they are.
     pub fn set_unit(&mut self, unit: Unit, scale: bool) {
+        self.touch();
         let factor = self.state.unit.millimetres() / unit.millimetres();
         if scale && (factor - 1.0).abs() > f64::EPSILON {
             let ids: Vec<u64> = self.state.objects.iter().map(|o| o.id).collect();
             self.transform_all(&ids, &curva_kernel::Similarity::scaling([0.0; 3], factor));
             self.scale_levels(factor);
+            // A cover's extension is a length in the model's unit, so it scales with the model.
+            let covered: Vec<u64> = ids
+                .iter()
+                .copied()
+                .filter(|&id| self.opo_object(id).is_some_and(|o| o.cover.is_some()))
+                .collect();
+            for id in covered {
+                self.edit_opo(id, |o| {
+                    if let Some(cover) = o.cover.as_mut() {
+                        cover.extension *= factor;
+                    }
+                });
+            }
         }
         self.state.unit = unit;
     }
@@ -275,7 +296,41 @@ impl crate::Document {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_prompt_number_has_up_to_three_decimals_and_no_trailing_zeros() {
+        assert_eq!(prompt_number(3000.0), "3000");
+        assert_eq!(prompt_number(2.7), "2.7");
+        assert_eq!(prompt_number(12.5), "12.5");
+        assert_eq!(prompt_number(2.952_755_905_511_811), "2.953");
+        assert_eq!(prompt_number(-0.0), "0");
+    }
+
     use super::*;
+    use crate::Document;
+
+    #[test]
+    fn a_cover_extension_scales_with_the_model_when_the_unit_changes() {
+        // 50 mm in a millimetre model is 0.05 m once the model is in metres.
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Millimetres, false);
+        let column = doc.add_opo(crate::opo::OpoObject::new("IfcColumn"));
+        let cover = doc.add_opo(crate::opo::OpoObject::new("IfcColumn"));
+        doc.edit_opo(column, |o| {
+            o.cover = Some(crate::opo::Cover {
+                object: cover,
+                extension: 50.0,
+            });
+        });
+        doc.set_unit(Unit::Metres, true);
+        let extension = doc
+            .opo_object(column)
+            .and_then(|o| o.cover)
+            .map(|c| c.extension);
+        assert!(
+            extension.is_some_and(|e| (e - 0.05).abs() < 1e-9),
+            "{extension:?}"
+        );
+    }
 
     const FRACTIONS: LengthDisplay = LengthDisplay {
         decimals: false,

@@ -101,6 +101,17 @@ impl Curva {
 
     /// Makes one change of the panel, as one undo step.
     fn change_level(&mut self, change: Change) {
+        // A height that would put a column's top at or below its base is refused, named, and
+        // nothing changes.
+        if let Change::Height(id, height) = change
+            && let Some(column) = self.doc.level_move_blocked(id, height)
+        {
+            let line = self
+                .text
+                .render(&Message::with("error.level.inverts", vec![column]));
+            self.notices.push(Notice::new(line, NoticeAction::None));
+            return;
+        }
         self.undoable(|doc| {
             match change {
                 Change::Current(id) => {
@@ -122,7 +133,7 @@ impl Curva {
     }
 
     /// Adds the ground floor, or a level a storey above the highest.
-    fn add_level(&mut self) {
+    pub(crate) fn add_level(&mut self) {
         let levels = &self.doc.state().levels;
         let name = if levels.is_empty() {
             self.text.render(&Message::new("ui.levels.ground"))

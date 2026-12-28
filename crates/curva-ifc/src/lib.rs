@@ -16,6 +16,7 @@ pub mod import;
 mod layers;
 pub mod levels;
 pub mod materials;
+mod member;
 pub mod model;
 pub mod place;
 mod profile;
@@ -28,6 +29,7 @@ mod storeys;
 mod walls;
 mod window;
 
+pub use member::{Member, MemberKind, Quantities, Section};
 pub use slab::Slab;
 pub use solid::{Proxy, solids_view};
 pub use storeys::Storey;
@@ -203,16 +205,42 @@ pub fn storeys_view_with_slabs(
     storeys: &[Storey<'_>],
     slabs: &[Vec<Slab>],
 ) -> String {
-    storeys_view_with_proxies(name, time_stamp, storeys, slabs, &[])
+    storeys_view_with_solids(name, time_stamp, storeys, slabs, &[], &[])
 }
 
-/// The same as [`storeys_view_with_slabs`], with each storey's solids written as proxies too.
+/// As [`storeys_view_with_slabs`], with each storey's solids written as proxies too.
 pub fn storeys_view_with_proxies(
     name: &str,
     time_stamp: &str,
     storeys: &[Storey<'_>],
     slabs: &[Vec<Slab>],
     proxies: &[Vec<Proxy>],
+) -> String {
+    storeys_view_with_solids(name, time_stamp, storeys, slabs, proxies, &[])
+}
+
+/// As [`storeys_view_with_slabs`], with the columns and beams on each storey: `members[n]` are those
+/// of `storeys[n]`, placed in its frame.
+#[must_use]
+pub fn storeys_view_with_members(
+    name: &str,
+    time_stamp: &str,
+    storeys: &[Storey<'_>],
+    slabs: &[Vec<Slab>],
+    members: &[Vec<Member>],
+) -> String {
+    storeys_view_with_solids(name, time_stamp, storeys, slabs, &[], members)
+}
+
+/// Every kind of thing on each storey: slabs, solids written as proxies, and columns and beams.
+#[must_use]
+pub fn storeys_view_with_solids(
+    name: &str,
+    time_stamp: &str,
+    storeys: &[Storey<'_>],
+    slabs: &[Vec<Slab>],
+    proxies: &[Vec<Proxy>],
+    members: &[Vec<Member>],
 ) -> String {
     let mut w = Writer::default();
     let mut ids = Ids::default();
@@ -233,6 +261,7 @@ pub fn storeys_view_with_proxies(
     let contexts = sub_contexts(&mut w, context);
     let mut types = Types::default();
     let mut slab_types = slab::SlabTypes::new();
+    let mut member_types = member::MemberTypes::default();
     for (n, (storey, (placement, id))) in storeys.iter().zip(written).enumerate() {
         let walls = storey.walls;
         let mut contained = write_walls(&mut w, &mut ids, &mut types, walls, contexts, placement);
@@ -252,6 +281,15 @@ pub fn storeys_view_with_proxies(
             contexts,
             placement,
             solids_on_it,
+        ));
+        let on_members = members.get(n).map_or(&[][..], Vec::as_slice);
+        contained.extend(member::write_members(
+            &mut w,
+            &mut ids,
+            &mut member_types,
+            on_members,
+            contexts,
+            placement,
         ));
         relate_contained(&mut w, &mut ids, id, &contained);
     }

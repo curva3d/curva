@@ -9,6 +9,18 @@ use std::ops::ControlFlow;
 impl<R: Recipe> RecipeCommand<R> {
     /// The answer to a pick that fills option `name`: the number the recipe gives it goes into
     /// the option, and the options come back. Nothing picked, or no value for it, asks again.
+    /// The point an option that takes one was given: it is an answer, so Undo takes it back.
+    /// Enter or anything else asks the step again, with nothing changed.
+    fn take_aim(&mut self, doc: &mut Document, name: &'static str, answer: Option<Answer>) -> Step {
+        let Some(Answer::Point(at)) = answer else {
+            return self.ask(doc);
+        };
+        let settings = self.snapshot(doc);
+        self.values.push(Value::Aim { option: name, at });
+        self.settings.push(settings);
+        self.ask(doc)
+    }
+
     fn take_pick(
         &mut self,
         doc: &mut Document,
@@ -56,6 +68,12 @@ impl<R: Recipe> Command for RecipeCommand<R> {
 
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         if let Some(name) = self.picking.take() {
+            if matches!(
+                R::OPTIONS.iter().find(|o| o.name == name).map(|o| o.kind),
+                Some(OptionKind::Aim { .. })
+            ) {
+                return self.take_aim(doc, name, answer);
+            }
             return self.take_pick(doc, name, answer);
         }
         if let Some(name) = self.typing_option.take() {
@@ -84,13 +102,12 @@ impl<R: Recipe> Command for RecipeCommand<R> {
         if self.values.is_empty() {
             self.plane = Some(doc.work_plane());
         }
-        if let (Some(Value::Number(n)), Some((name, _))) = (
-            Some(&value),
-            self.steps(doc)
-                .get(self.values.len())
-                .and_then(|s| s.remembered),
-        ) {
-            doc.remember(&key(R::NAME, name), *n);
+        let remembered = self
+            .steps(doc)
+            .get(self.values.len())
+            .and_then(|s| s.remembered.map(|(name, _)| (name, s.remembered_is_length)));
+        if let (Value::Number(n), Some((name, length))) = (&value, remembered) {
+            keep_number(doc, &key(R::NAME, name), *n, length);
         }
         let settings = self.snapshot(doc);
         self.values.push(value);
@@ -99,6 +116,9 @@ impl<R: Recipe> Command for RecipeCommand<R> {
             self.values.pop();
             self.settings.pop();
             self.refusal = Some(reason);
+            // The refused objects are no longer the selection, so the step waits for a new pick
+            // rather than taking the same objects again.
+            doc.select(&[]);
             return self.ask_again(doc);
         }
         if let Err(message) = self.recipe.check(&self.context(doc, &self.values)) {

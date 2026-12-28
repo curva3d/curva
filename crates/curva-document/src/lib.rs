@@ -1,19 +1,15 @@
 //! The model: objects, selection, undo and redo, and saving.
 
 use curva_kernel::{Body, Curve, Point, Similarity};
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The ids given, as a set, so that a long list is matched in one lookup per object (#913).
-fn id_set(ids: &[u64]) -> BTreeSet<u64> {
-    ids.iter().copied().collect()
-}
-
 #[cfg(test)]
 mod bulk_tests;
+mod remembered;
 
 mod edges;
+pub mod file_templates;
 pub mod find_text;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
@@ -30,6 +26,7 @@ mod identity;
 mod network;
 mod patch_record;
 mod record_surfaces;
+mod revision;
 mod undo_budget;
 mod undo_steps;
 mod used_by;
@@ -37,7 +34,9 @@ pub use drag_steps::DragSteps;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 pub mod blocks;
+pub mod joints;
 pub mod object_styles;
+pub mod quantities;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 pub use object_styles::{ObjectLayer, ObjectSize, ObjectStyle};
 mod disk;
@@ -65,6 +64,7 @@ pub mod measure;
 mod outline_join;
 mod storey_height;
 pub use storey_height::{OPENING_SHOWN, keep_storey_height};
+pub mod room_finding;
 pub mod rooms;
 pub mod wall_faces;
 pub use measure::Measure;
@@ -73,14 +73,21 @@ pub mod meshing;
 pub mod opo;
 pub use opening_flip::OpeningSide;
 mod opening_flip;
+mod opo_covers;
 mod opo_fit;
+mod own_profiles;
+mod profile_curve;
+pub use own_profiles::{
+    FILE_KEY as OWN_PROFILES_FILE_KEY, NAME_EMPTY, NAME_TAKEN, OwnProfile,
+    file_text as own_profiles_file_text, from_file_text as own_profiles_from_file_text,
+};
+pub use profile_curve::{ProfileCurve, closed_curve};
 mod organise;
 pub mod plan;
 pub mod primitive_sizes;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
-pub mod quantities;
 mod repairs;
 pub mod section;
 pub mod section_line;
@@ -113,6 +120,7 @@ mod object;
 mod opening_transform;
 mod snapshot;
 mod state;
+pub mod tags;
 pub use groups::numbered_group_name;
 pub use layer_states::LayerState;
 pub use layers::*;
@@ -122,24 +130,8 @@ pub use repairs::Repair;
 pub use snapshot::Snapshot;
 pub use state::*;
 
-/// Marks files of this early format, so a later Curva can recognise and convert them.
-const FORMAT: &str = "curva-first-slice";
-/// The entry inside a `.curva` package that holds the model.
-const MODEL_ENTRY: &str = "model.json";
-
-#[derive(Serialize, Deserialize)]
-struct FileContents {
-    format: String,
-    /// The version of the format, which `migrate` brings older files up to.
-    version: u64,
-    state: State,
-    views: Vec<SavedView>,
-    cplanes: Vec<SavedCPlane>,
-    /// The model's own styles, each as its `.curvastyle` text; none in files saved before
-    /// styles were kept.
-    #[serde(default, with = "style::kept::as_text")]
-    styles: Vec<style::ViewStyle>,
-}
+mod file_format;
+pub(crate) use file_format::{FORMAT, FileContents, MODEL_ENTRY};
 
 pub use file_error::FileError;
 use save_problem::save_failure;
@@ -168,6 +160,8 @@ pub struct Document {
     /// How many objects the change path left alone, because they are hidden or locked, since the
     /// command began. The command runner reads and clears it.
     left_out: usize,
+    /// This model's revision: see [`Document::revision`].
+    revision: revision::Revision,
     /// The objects that could not be read when the file was opened, each named (kind, layer,
     /// id, and the reason). The first save asks before writing the model again.
     skipped_on_open: Vec<String>,
@@ -205,6 +199,8 @@ pub struct Document {
     history_made: std::collections::BTreeMap<u64, history::Made>,
     /// Live results whose remake failed since the app last asked, so it can say so. Not saved.
     remake_failed: Vec<u64>,
+    /// Objects that became out of date since the app last asked, with why. Not saved.
+    out_of_date_new: Vec<(u64, object::OutOfDate)>,
     /// Live remakes running in the background, applied when they finish. Not saved.
     pending_remakes: Vec<live::PendingRemake>,
     /// How long a remake may take on the spot; `None` for [`live::REMAKE_WAIT`]. Not saved.
@@ -272,29 +268,6 @@ impl Document {
     pub fn work_plane(&self) -> [Point; 2] {
         self.work_plane
             .unwrap_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
-    }
-
-    /// A value a command kept from an earlier run.
-    #[must_use]
-    pub fn remembered(&self, key: &str) -> Option<f64> {
-        self.remembered.get(key).copied()
-    }
-
-    /// Keeps a value for later runs of a command.
-    pub fn remember(&mut self, key: &str, value: f64) {
-        self.remembered.insert(key.to_owned(), value);
-    }
-
-    /// A name kept for later runs of a command, such as a chosen hatch pattern.
-    #[must_use]
-    pub fn remembered_text(&self, key: &str) -> Option<&str> {
-        self.remembered_text.get(key).map(String::as_str)
-    }
-
-    /// Keeps a name for later runs of a command.
-    pub fn remember_text(&mut self, key: &str, value: &str) {
-        self.remembered_text
-            .insert(key.to_owned(), value.to_owned());
     }
 
     /// The origin and the X and Y directions that typed coordinates are measured on.
@@ -368,6 +341,7 @@ impl Document {
             space: self.space,
             section: None,
             ties: Vec::new(),
+            out_of_date: None,
         }));
         id
     }
@@ -470,71 +444,15 @@ impl Document {
         std::mem::take(&mut self.remake_failed)
     }
 
-    /// Where the undo history stands, for [`Self::squash_undo`].
-    #[must_use]
-    pub fn undo_mark(&self) -> usize {
-        self.undo_dropped + self.undo.len()
-    }
-
-    /// How much undo may keep.
-    #[must_use]
-    pub fn undo_limits(&self) -> UndoLimits {
-        self.undo_limits
-    }
-
-    /// Sets how much undo may keep, dropping the oldest steps if it now holds too much.
-    pub fn set_undo_limits(&mut self, limits: UndoLimits) {
-        self.undo_limits = limits;
-        self.trim_undo();
-    }
-
-    /// How many steps undo holds, and about how many bytes they hold together.
-    #[must_use]
-    pub fn undo_held(&self) -> (usize, usize) {
-        (self.undo.len(), self.undo.iter().map(|s| s.bytes).sum())
-    }
-
-    /// Drops the oldest undo steps while there are more than the least kept and they hold more
-    /// than allowed.
-    fn trim_undo(&mut self) {
-        let mut held: usize = self.undo.iter().map(|s| s.bytes).sum();
-        let mut drop = 0;
-        while self.undo.len() - drop > self.undo_limits.min_steps
-            && held > self.undo_limits.max_bytes
-        {
-            held -= self.undo[drop].bytes;
-            drop += 1;
-        }
-        self.undo.drain(..drop);
-        self.undo_dropped += drop;
-    }
-
-    /// Makes everything undoable since `mark` a single undo step back to `before`, so that a
-    /// group of commands can be undone as one. Does nothing if the model did not change.
-    pub fn squash_undo(&mut self, mark: usize, before: State) {
-        let mark = mark.saturating_sub(self.undo_dropped);
-        let (styles, selection, name) = match self.undo.get(mark) {
-            Some(step) => (
-                step.styles.clone(),
-                step.selection.clone(),
-                step.name.clone(),
-            ),
-            None => (self.styles.clone(), self.selection.clone(), String::new()),
-        };
-        if self.state == before && self.styles == styles {
-            self.undo.truncate(mark);
-            return;
-        }
-        self.undo.truncate(mark);
-        let mut step = self.step(before, styles, selection);
-        step.name = name;
-        self.undo.push(step);
-        self.trim_undo();
+    /// The objects that became out of date since the last call, with why (see `OutOfDate`).
+    pub fn take_out_of_date(&mut self) -> Vec<(u64, object::OutOfDate)> {
+        std::mem::take(&mut self.out_of_date_new)
     }
 
     /// Sets how feet and inches are shown.
     pub fn set_length_display(&mut self, display: units::LengthDisplay) {
         self.state.length_display = display;
+        self.touch();
     }
 
     /// A length in the model's unit, as the model shows it.
@@ -614,6 +532,7 @@ impl Document {
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
     pub fn restore(&mut self, state: State) {
+        self.revision.bump();
         self.state = state;
         self.drop_missing_selection();
     }
@@ -625,6 +544,7 @@ impl Document {
 
     /// Steps back one change. Returns false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
+        self.revision.bump();
         let Some(Step {
             state,
             styles,
@@ -647,6 +567,7 @@ impl Document {
 
     /// Repeats one undone change. Returns false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
+        self.revision.bump();
         let Some(Step {
             state,
             styles,

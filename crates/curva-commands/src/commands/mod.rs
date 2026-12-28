@@ -47,6 +47,8 @@ mod mesh_subd_harness;
 mod nurbs;
 mod order;
 mod organise;
+#[cfg(test)]
+mod plain_distance_tests;
 mod select;
 mod subd;
 mod support;
@@ -55,10 +57,11 @@ mod view;
 use crate::Command;
 use curva_kernel::Point;
 pub(crate) use support::{
-    MOST_PREVIEW_OBJECTS, WALL_PICK_REACH, ask_objects, ask_point, bodies_of, circle_through,
-    curve_at, curves_of, cut_by, flip_option, geometry_failed, ghost_bodies, ghost_results, ghosts,
-    guide, instances_of, objects_or_selection, opened, option_on, plane_normal, plane_through,
-    result_bodies, unexpected, unexpected_step, wall_point_at, yes_no,
+    MOST_PREVIEW_OBJECTS, WALL_PICK_REACH, ask_objects, ask_point, base_outline, bodies_of,
+    circle_through, curve_at, curves_of, cut_by, flip_option, geometry_failed, ghost_bodies,
+    ghost_results, ghosts, guide, instances_of, objects_or_selection, opened, option_on,
+    plane_normal, plane_through, result_bodies, turn_outline, unexpected, unexpected_step,
+    wall_point_at, yes_no,
 };
 
 /// How a command is listed.
@@ -111,6 +114,8 @@ pub mod tabs {
     pub const FLOORS: &[&str] = super::architecture::FLOORS;
     /// Its Levels and stairs group.
     pub const LEVELS: &[&str] = super::architecture::LEVELS;
+    /// Its Elements and furniture group.
+    pub const OBJECTS: &[&str] = super::architecture::OBJECTS;
     /// The Sections group.
     pub const SECTIONS: &[&str] = super::documentation::TAB;
     /// The Views group.
@@ -245,6 +250,7 @@ mod tests {
             tabs::WALLS,
             tabs::FLOORS,
             tabs::LEVELS,
+            tabs::OBJECTS,
             tabs::SECTIONS,
             tabs::VIEWS,
         ];
@@ -327,6 +333,9 @@ mod tests {
     /// A new command must be added here, which is how the preview rule in AGENTS.md is enforced.
     const PREVIEW_STEPS: &[(&str, &[&str])] = &[
         ("GuideGrid", &["0,0", "0", "2 1000"]),
+        // Each waits for its next click, which is where the preview is taken.
+        ("Column", &[]),
+        ("Beam", &["0,0"]),
         ("SubDBox", &["0,0"]),
         ("SubDPlane", &["0,0"]),
         ("SubDSphere", &["0,0"]),
@@ -375,6 +384,8 @@ mod tests {
         ("Polygon", &["star", "0,0"]),
         ("Line", &["0,0"]),
         ("Polyline", &["0,0", "9,0"]),
+        ("Element", &["", "0,0"]),
+        ("Furniture", &["", "0,0"]),
         ("Wall", &["0,0", "3000,0"]),
         ("Column", &[]),
         ("Beam", &["0,0"]),
@@ -418,6 +429,17 @@ mod tests {
 
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
+        // A typed length or an end chosen at Enter: nothing is drawn before it is given.
+        "ColumnExtend",
+        "UnextendColumns",
+        // A beam picked and cut square or at an angle the Enter gives: no pointer step to show.
+        "BeamCut",
+        // Two beams picked and joined at the Enter: the joint is made, nothing is drawn before it.
+        "JoinBeams",
+        // Clash checks only select the pairs it finds; no geometry is made.
+        "Clash",
+        "ClashNext",
+        "ClashPrevious",
         "WallFromCurves",
         "SectionDraw",
         "WallSetPath",
@@ -625,6 +647,9 @@ mod tests {
         "CurtainWall",
         // Needs a wall to place the window in.
         "Window",
+        // Needs a curve picked for the profile or the beam, tested in its own files.
+        "ProfileFromCurve",
+        "BeamFromCurves",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",
@@ -984,6 +1009,34 @@ mod tests {
         }
     }
 
+    /// Placing an element or furniture shows the chosen line's outline at the pointer before the
+    /// base is picked: the line from (1,1) to (4,1) has its middle at (2.5,1), so at a pointer of
+    /// (3,7) its ends move to (1.5,7) and (4.5,7).
+    #[test]
+    fn placing_shows_the_chosen_outline_at_the_pointer_before_the_base() {
+        for name in ["Element", "Furniture"] {
+            let mut doc = curva_document::Document::default();
+            let id = doc.add(curva_kernel::Curve::line([1.0, 1.0, 0.0], [4.0, 1.0, 0.0]).unwrap());
+            doc.select(&[id]);
+            let mut processor = crate::Processor::default();
+            processor.submit(&mut doc, name);
+            processor.submit(&mut doc, "");
+            let points: Vec<Point> = processor
+                .preview(&doc, Some([3.0, 7.0, 0.0]), "")
+                .iter()
+                .flat_map(|curve| curve.sample().unwrap())
+                .collect();
+            assert!(
+                shows(&points, [1.5, 7.0, 0.0]),
+                "{name} outline at the pointer"
+            );
+            assert!(
+                shows(&points, [4.5, 7.0, 0.0]),
+                "{name} outline at the pointer"
+            );
+        }
+    }
+
     fn shown_points(
         processor: &crate::Processor,
         doc: &curva_document::Document,
@@ -1289,6 +1342,9 @@ mod tests {
                 "Circle",
                 "Copy",
                 "CloseCrv",
+                "Clash",
+                "ClashNext",
+                "ClashPrevious",
                 "Chamfer",
                 "Cylinder",
                 "Cone",
@@ -1318,8 +1374,9 @@ mod tests {
                 "ClippingPlane",
                 "CPlane",
                 "Curve",
-                "CurtainWall",
-                "Column"
+                "Column",
+                "ColumnExtend",
+                "CurtainWall"
             ]
         );
         assert_eq!(
@@ -1338,7 +1395,8 @@ mod tests {
                 "CollapseMeshFacesByAspectRatio",
                 "CollapseMeshFacesByEdgeLength",
                 "CopyLayout",
-                "Column"
+                "Column",
+                "ColumnExtend"
             ]
         );
     }

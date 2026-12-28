@@ -1,4 +1,4 @@
-//! Storey heights and the one start-up flag that waits on the first drawing.
+//! Storey heights, and the one start-up flag that waits on the first drawing.
 
 use crate::Shape;
 

@@ -31,7 +31,7 @@ pub(crate) fn view_divider(
             colours::quiet()
         };
         if upright || level {
-            let edge = egui::Stroke::new(PANE_GAP / 2.0, colours::edge());
+            let edge = colours::strong_line(PANE_GAP / 2.0);
             ui.painter()
                 .line_segment([line.left_top(), line.right_bottom()], edge);
             let size = if upright {

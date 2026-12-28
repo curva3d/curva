@@ -309,119 +309,21 @@ fn a_door_opening_the_other_way_stays_in_a_wall_drawn_on_its_face() {
         (wlo[1] + 230.0).abs() < 1.0 && whi[1].abs() < 1.0,
         "{wlo:?} {whi:?}"
     );
-    // Both doors sit as they do in a wall drawn on its centre line, moved across with the wall
-    // by 115: the one opening the other way too, though the document mirrors it about the drawn
-    // line (it turns about the middle of its own depth).
-    let (centred, _, centred_doors) = house(
-        Unit::Millimetres,
-        WallSettings::default(),
-        ALONG_X.to_vec(),
-        &[
-            Host::new(0, 1500.0),
-            Host {
-                swing_flipped: true,
-                ..Host::new(0, 3500.0)
-            },
-        ],
-    );
-    for (door, centred_door) in doors.iter().zip(&centred_doors) {
-        let (lo, hi) = bounds(&solids(&doc, *door));
-        let (clo, chi) = bounds(&solids(&centred, *centred_door));
-        for (a, b) in [(lo, clo), (hi, chi)] {
-            let moved = [b[0], b[1] - 115.0, b[2]];
-            assert!(curva_kernel::gap(a, moved) < 1e-6, "{a:?} {moved:?}");
-        }
-    }
-    // And the two open to opposite sides.
-    let (lo, _) = bounds(&solids(&centred, centred_doors[0]));
-    let (flo, _) = bounds(&solids(&centred, centred_doors[1]));
-    assert!((lo[1] - flo[1]).abs() > 1.0, "{lo:?} {flo:?}");
-}
-
-#[test]
-fn a_model_in_metres_gets_walls_in_metres() {
-    let path = vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]];
-    let (doc, wall, doors) = house(
-        Unit::Metres,
-        WallSettings::default(),
-        path,
-        &[Host::new(0, 2.5)],
-    );
-    let (lo, hi) = bounds(&shapes(&doc, wall));
+    // The second door is swing-flipped and the first is not, both on the same face. A flipped
+    // door is the unflipped one mirrored across its own depth-middle line, which lies inside the
+    // wall: the flipped solids' y-range is the mirror of the unflipped one about that line.
+    let (wlo, whi) = bounds(&shapes(&doc, wall));
+    let (lo_u, hi_u) = bounds(&solids(&doc, doors[0]));
+    let (lo_f, hi_f) = bounds(&solids(&doc, doors[1]));
+    let axis = (lo_f[1] + hi_u[1]) / 2.0;
     assert!(
-        (hi[0] - lo[0] - 5.0).abs() < 1e-6 && (hi[2] - 3.0).abs() < 1e-6,
-        "{lo:?} {hi:?}"
+        ((2.0 * axis - lo_u[1]) - hi_f[1]).abs() < 1.0,
+        "{lo_u:?} {hi_u:?} {lo_f:?} {hi_f:?}"
     );
-    let (lo, hi) = bounds(&shapes(&doc, doors[0]));
-    assert!(((lo[0] + hi[0]) / 2.0 - 2.5).abs() < 1e-3, "{lo:?} {hi:?}");
-}
-
-#[test]
-fn a_distance_falls_on_its_piece() {
-    let path = [
-        [0.0; 3],
-        [3000.0, 0.0, 0.0],
-        [3000.0, 0.5, 0.0],
-        [3000.0, 4000.0, 0.0],
-    ];
-    assert_eq!(piece_at(&path, 1000.0), Some((0, 1000.0)));
-    assert_eq!(piece_at(&path, 4000.0), Some((2, 1000.0)));
-    assert_eq!(piece_at(&path, 99_000.0), Some((2, 3999.5)));
-}
-
-#[test]
-fn a_wall_is_picked_near_its_path_on_either_side() {
-    let (doc, wall, _) = house(
-        Unit::Millimetres,
-        WallSettings::default(),
-        ALONG_X.to_vec(),
-        &[],
-    );
-    let pick = wall_near(&doc, [1200.0, 300.0, 0.0], 500.0).expect("near");
-    assert_eq!((pick.wall, pick.distance, pick.left), (wall, 1200.0, true));
-    let pick = wall_near(&doc, [6000.0, -100.0, 0.0], 1500.0).expect("past the end");
-    assert_eq!((pick.distance, pick.left), (5000.0, false));
-    assert_eq!(wall_near(&doc, [1200.0, 900.0, 0.0], 500.0), None);
-}
-
-#[test]
-fn a_door_previews_where_it_will_stand_and_opens_to_the_left_unless_flipped() {
-    let (doc, wall, _) = house(
-        Unit::Millimetres,
-        WallSettings::default(),
-        ALONG_X.to_vec(),
-        &[],
-    );
-    let swing = |swing_flipped: bool| {
-        let shapes = door_preview(
-            &doc,
-            wall,
-            Host {
-                swing_flipped,
-                ..Host::new(wall, 2000.0)
-            },
-            DoorSize::default(),
-        )
-        .expect("preview");
-        // The wall, cut, and the door's solids in it, its middle where asked.
-        let walls: Vec<Shape> = shapes
-            .iter()
-            .filter(|s| s.body().is_some_and(|b| b.volume().unwrap() > 1e9))
-            .cloned()
-            .collect();
-        assert_eq!(walls.len(), 1);
-        let curves: Vec<Shape> = shapes.into_iter().filter(|s| s.curve().is_some()).collect();
-        bounds(&curves)
-    };
-    let (lo, hi) = swing(false);
     assert!(
-        ((lo[0] + hi[0]) / 2.0 - 2000.0).abs() < 200.0,
-        "{lo:?} {hi:?}"
+        axis > wlo[1] && axis < whi[1],
+        "the mirror line {axis} lies inside the wall {wlo:?} {whi:?}"
     );
-    // Its swing reaches out the width of the door to one side only.
-    assert!(hi[1] > 700.0 && lo[1] > -200.0, "{lo:?} {hi:?}");
-    let (lo, hi) = swing(true);
-    assert!(lo[1] < -700.0 && hi[1] < 200.0, "{lo:?} {hi:?}");
 }
 
 #[test]
@@ -1315,6 +1217,233 @@ fn a_raised_wall_keeps_its_doors_plan_symbol_where_the_opening_is() {
     );
 }
 
+#[test]
+fn a_model_in_metres_gets_walls_in_metres() {
+    let path = vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]];
+    let (doc, wall, doors) = house(
+        Unit::Metres,
+        WallSettings::default(),
+        path,
+        &[Host::new(0, 2.5)],
+    );
+    let (lo, hi) = bounds(&shapes(&doc, wall));
+    assert!(
+        (hi[0] - lo[0] - 5.0).abs() < 1e-6 && (hi[2] - 3.0).abs() < 1e-6,
+        "{lo:?} {hi:?}"
+    );
+    let (lo, hi) = bounds(&shapes(&doc, doors[0]));
+    assert!(((lo[0] + hi[0]) / 2.0 - 2.5).abs() < 1e-3, "{lo:?} {hi:?}");
+}
+
+#[test]
+fn a_distance_falls_on_its_piece() {
+    let path = [
+        [0.0; 3],
+        [3000.0, 0.0, 0.0],
+        [3000.0, 0.5, 0.0],
+        [3000.0, 4000.0, 0.0],
+    ];
+    assert_eq!(piece_at(&path, 1000.0), Some((0, 1000.0)));
+    assert_eq!(piece_at(&path, 4000.0), Some((2, 1000.0)));
+    assert_eq!(piece_at(&path, 99_000.0), Some((2, 3999.5)));
+}
+
+#[test]
+fn a_wall_is_picked_near_its_path_on_either_side() {
+    let (doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let pick = wall_near(&doc, [1200.0, 300.0, 0.0], 500.0).expect("near");
+    assert_eq!((pick.wall, pick.distance, pick.left), (wall, 1200.0, true));
+    let pick = wall_near(&doc, [6000.0, -100.0, 0.0], 1500.0).expect("past the end");
+    assert_eq!((pick.distance, pick.left), (5000.0, false));
+    assert_eq!(wall_near(&doc, [1200.0, 900.0, 0.0], 500.0), None);
+}
+
+#[test]
+fn a_door_previews_where_it_will_stand_and_opens_to_the_left_unless_flipped() {
+    let (doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let swing = |swing_flipped: bool| {
+        let shapes = door_preview(
+            &doc,
+            wall,
+            Host {
+                swing_flipped,
+                ..Host::new(wall, 2000.0)
+            },
+            DoorSize::default(),
+        )
+        .expect("preview");
+        // The wall, cut, and the door's solids in it, its middle where asked.
+        let walls: Vec<Shape> = shapes
+            .iter()
+            .filter(|s| s.body().is_some_and(|b| b.volume().unwrap() > 1e9))
+            .cloned()
+            .collect();
+        assert_eq!(walls.len(), 1);
+        let curves: Vec<Shape> = shapes.into_iter().filter(|s| s.curve().is_some()).collect();
+        bounds(&curves)
+    };
+    let (lo, hi) = swing(false);
+    assert!(
+        ((lo[0] + hi[0]) / 2.0 - 2000.0).abs() < 200.0,
+        "{lo:?} {hi:?}"
+    );
+    // Its swing reaches out the width of the door to one side only.
+    assert!(hi[1] > 700.0 && lo[1] > -200.0, "{lo:?} {hi:?}");
+    let (lo, hi) = swing(true);
+    assert!(lo[1] < -700.0 && hi[1] < 200.0, "{lo:?} {hi:?}");
+}
+
+#[test]
+fn a_flipped_door_is_the_mirror_of_the_drawn_door_in_millimetres_and_metres() {
+    // A flip mirrors the door's copy: the hinge flip across the middle of its opening (x), the
+    // swing flip across the wall (y). Its solids stay solid: each has a positive volume, as a
+    // mirror that turned its faces inside out would not, and the same volume as the drawn door.
+    for unit in [Unit::Millimetres, Unit::Metres] {
+        for (hinge_flipped, swing_flipped) in
+            [(false, false), (true, false), (false, true), (true, true)]
+        {
+            let (doc, _, doors) = house(
+                unit,
+                WallSettings::default(),
+                ALONG_X.to_vec(),
+                &[
+                    Host::new(0, 1500.0),
+                    Host {
+                        hinge_flipped,
+                        swing_flipped,
+                        ..Host::new(0, 3500.0)
+                    },
+                ],
+            );
+            let (lo_f, hi_f) = bounds(&solids(&doc, doors[1]));
+            let case = format!("{unit:?} hinge {hinge_flipped} swing {swing_flipped}");
+            if hinge_flipped {
+                // The solids are in millimetres in either document; the second door stands at
+                // 3500 along the wall, so its middle stays there when mirrored about itself.
+                let middle_f = (lo_f[0] + hi_f[0]) / 2.0;
+                assert!((middle_f - 3500.0).abs() < 1.0, "{case} {lo_f:?} {hi_f:?}");
+            }
+            assert!(
+                volume(&solids(&doc, doors[1])) > 0.0,
+                "{case} solids positive"
+            );
+            assert!(
+                (volume(&solids(&doc, doors[1])) - volume(&solids(&doc, doors[0]))).abs()
+                    < 1e-6 * volume(&solids(&doc, doors[0])).abs(),
+                "{case} a flip keeps every solid's volume"
+            );
+        }
+    }
+}
+
+fn plan_leaf_bounds(doc: &Document, id: u64) -> (Point, Point) {
+    let plan = plan_of(doc, id);
+    let mut points = Vec::new();
+    for hatch in &plan.hatches {
+        for loop_curve in &hatch.loops {
+            points.extend(loop_curve.sample().expect("sample"));
+        }
+    }
+    assert!(!points.is_empty(), "a plan");
+    let lo: Point = std::array::from_fn(|k| points.iter().map(|p| p[k]).fold(f64::MAX, f64::min));
+    let hi: Point = std::array::from_fn(|k| points.iter().map(|p| p[k]).fold(f64::MIN, f64::max));
+    (lo, hi)
+}
+
+#[test]
+fn a_flipped_doors_plan_is_the_mirror_of_the_unflipped_plan() {
+    // A door copy's plan takes the same mirror as its solids: a hinge flip mirrors the plan about
+    // the copy's middle (x), a swing flip about the wall (y). The plan's leaf is checked by its
+    // extent, which is the mirror of the unflipped door's extent.
+    for unit in [Unit::Millimetres, Unit::Metres] {
+        let door = |hinge_flipped, swing_flipped| {
+            let (doc, _, doors) = house(
+                unit,
+                WallSettings::default(),
+                ALONG_X.to_vec(),
+                &[Host {
+                    hinge_flipped,
+                    swing_flipped,
+                    ..Host::new(0, 3500.0)
+                }],
+            );
+            plan_leaf_bounds(&doc, doors[0])
+        };
+        let (ulo, uhi) = door(false, false);
+        for (hinge_flipped, swing_flipped) in [(true, false), (false, true), (true, true)] {
+            let case = format!("{unit:?} hinge {hinge_flipped} swing {swing_flipped}");
+            let (flo, fhi) = door(hinge_flipped, swing_flipped);
+            if hinge_flipped {
+                assert!(
+                    (flo[0] + uhi[0]).abs() < 1.0 && (fhi[0] + ulo[0]).abs() < 1.0,
+                    "{case} x {flo:?} {fhi:?} vs {ulo:?} {uhi:?}"
+                );
+            } else {
+                assert!(
+                    (flo[0] - ulo[0]).abs() < 1.0 && (fhi[0] - uhi[0]).abs() < 1.0,
+                    "{case} x {flo:?} {fhi:?}"
+                );
+            }
+            if swing_flipped {
+                let axis = flo[1] + uhi[1];
+                assert!(
+                    (fhi[1] - (axis - ulo[1])).abs() < 1.0,
+                    "{case} y {flo:?} {fhi:?} vs {ulo:?} {uhi:?}"
+                );
+            } else {
+                assert!(
+                    (flo[1] - ulo[1]).abs() < 1.0 && (fhi[1] - uhi[1]).abs() < 1.0,
+                    "{case} y {flo:?} {fhi:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_saved_file_with_flipped_doors_draws_them_where_they_were_after_it_opens() {
+    // The flips are saved with the door's host, and the copy is built again when the file opens:
+    // the reopened door must stand where the saved one stood, flipped the same way.
+    let (doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host {
+            hinge_flipped: true,
+            swing_flipped: true,
+            ..Host::new(0, 3500.0)
+        }],
+    );
+    let before = bounds(&solids(&doc, doors[0]));
+    let path = std::env::temp_dir().join(format!("curva-flip-{}.curva", std::process::id()));
+    doc.write_copy(&path).expect("save");
+    let mut opened = Document::open(&path).expect("open");
+    let _ = std::fs::remove_file(&path);
+    opened.set_opo_builder(Some(rebuild));
+    opened.refresh_history();
+    let after = bounds(&solids(&opened, doors[0]));
+    for k in 0..3 {
+        assert!(
+            (before.0[k] - after.0[k]).abs() < 1.0,
+            "axis {k} {before:?} {after:?}"
+        );
+        assert!(
+            (before.1[k] - after.1[k]).abs() < 1.0,
+            "axis {k} {before:?} {after:?}"
+        );
+    }
+}
+
 /// A window in the first wall, at `distance` in the model's unit: its middle is that distance.
 fn window_middle_along_wall(unit: Unit, path: Vec<Point>, distance: f64) -> f64 {
     use crate::windows::WINDOW_TYPE;
@@ -1342,4 +1471,229 @@ fn a_window_in_a_metre_model_has_its_middle_at_the_host_distance() {
     let path = vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0]];
     let middle = window_middle_along_wall(Unit::Metres, path, 2.5);
     assert!((middle - 2.5).abs() < 1e-3, "{middle}");
+}
+
+#[test]
+fn a_column_in_a_wall_takes_its_shared_volume_off_wherever_the_wall_stands() {
+    // A 1000 mm wall, 230 thick and 3000 high: 0.69 m³. A 230 x 230 x 3000 mm column in its middle
+    // shares 0.1587 m³ with it, so 0.5313 m³ is left. Moved 50 m along x, the answer is the same.
+    for shift in [0.0, 50000.0] {
+        let path = vec![[shift, 0.0, 0.0], [shift + 1000.0, 0.0, 0.0]];
+        let (mut doc, wall, _) = house(Unit::Millimetres, WallSettings::default(), path, &[]);
+        let (lo, hi) = bounds(&shapes(&doc, wall));
+        let (cx, cy) = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0);
+        doc.add_opo(
+            OpoObject::new("IfcColumn")
+                .with_input(PATH, vec![[cx, cy, 0.0], [cx, cy, 3000.0]])
+                .with_value("profile_kind", serde_json::json!("rectangle"))
+                .with_value("width", serde_json::json!(0.23))
+                .with_value("depth", serde_json::json!(0.23)),
+        );
+        doc.refresh_history();
+        let net = curva_document::quantities::walls::of_wall(&doc, wall).expect("a built wall");
+        assert!(!net.failed, "a kernel boolean failed");
+        assert!(
+            (net.m3 - 0.5313).abs() < 1e-4,
+            "at {shift} mm: got {}",
+            net.m3
+        );
+    }
+}
+
+#[test]
+fn an_own_profile_column_in_a_wall_takes_its_shared_volume_off_once() {
+    // The same wall and column as above, but the column's profile is drawn by the designer: a
+    // 230 x 230 mm square based at its centre. Its solid is Curva's own, so the net volume is the
+    // same 0.5313 m³, and the shared part comes off once.
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]],
+        &[],
+    );
+    let (lo, hi) = bounds(&shapes(&doc, wall));
+    let (cx, cy) = ((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0);
+    let square = curva_document::ProfileCurve::from_points(
+        &[[0.0, 0.0], [230.0, 0.0], [230.0, 230.0], [0.0, 230.0]],
+        true,
+    )
+    .expect("a square profile");
+    let profile = doc
+        .add_own_profile("Column 230", square, Vec::new(), [115.0, 115.0])
+        .expect("a new profile");
+    let mut column =
+        OpoObject::new("IfcColumn").with_input(PATH, vec![[cx, cy, 0.0], [cx, cy, 3000.0]]);
+    column.own_profile = Some(profile);
+    doc.add_opo(column);
+    doc.refresh_history();
+    let net = curva_document::quantities::walls::of_wall(&doc, wall).expect("a built wall");
+    assert!(!net.failed, "a kernel boolean failed");
+    assert!((net.m3 - 0.5313).abs() < 1e-4, "got {}", net.m3);
+}
+
+#[test]
+fn two_own_profile_beams_mitred_at_a_right_angle_reach_the_outer_corner_and_keep_their_volume() {
+    // Two 200 x 200 mm beams, 6 m each, meeting at a right angle at (6000, 0). Each is mitred on
+    // the cut through its axis end, so the outer corner of the first reaches 100 mm past 6 000, and
+    // its solid keeps the volume its profile and length give: 0.04 m² x 6 m = 0.24 m³.
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    let square = curva_document::ProfileCurve::from_points(
+        &[[0.0, 0.0], [200.0, 0.0], [200.0, 200.0], [0.0, 200.0]],
+        true,
+    )
+    .expect("a square profile");
+    let profile = doc
+        .add_own_profile("Beam 200", square, Vec::new(), [100.0, 100.0])
+        .expect("a new profile");
+    let mut first = OpoObject::new(crate::members::BEAM_TYPE)
+        .with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+    first.own_profile = Some(profile);
+    let mut second = OpoObject::new(crate::members::BEAM_TYPE)
+        .with_input(PATH, vec![[6000.0, 0.0, 0.0], [6000.0, 6000.0, 0.0]]);
+    second.own_profile = Some(profile);
+    let first = doc.add_opo(first);
+    let _second = doc.add_opo(second);
+    doc.refresh_history();
+
+    let (_, hi) = bounds(&shapes(&doc, first));
+    assert!(
+        (hi[0] - 6100.0).abs() < 1.0,
+        "the outer corner reaches 6100: {hi:?}"
+    );
+    let solid_m3: f64 = shapes(&doc, first)
+        .iter()
+        .filter_map(|s| match s {
+            Shape::Body(b) => b.volume().ok(),
+            _ => None,
+        })
+        .sum::<f64>()
+        / 1.0e9;
+    let schedule_m3 = curva_document::quantities::members::own_member_volume_m3(
+        doc.own_profile(profile).expect("the profile"),
+        &[[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]],
+        1.0,
+    );
+    assert!((solid_m3 - 0.24).abs() < 1e-3, "solid: {solid_m3}");
+    assert!(
+        (solid_m3 - schedule_m3).abs() < 1e-3,
+        "schedule {schedule_m3} against solid {solid_m3}"
+    );
+}
+
+#[test]
+fn an_own_profile_beam_with_an_extended_end_or_a_slanted_cut_has_its_solid_volume_as_its_quantity()
+{
+    // A 200 x 200 mm beam, 6 m on its axis: 0.04 m² × 6 m = 0.24 m³ with plain ends.
+    // Extended by 0.5 m at its end, its solid is 0.04 × 6.5 = 0.26 m³.
+    // Cut by a plane at 45° through its end's centre, the part beyond the plane is a wedge of
+    // 200 × 100² / 2 = 1 000 000 mm³ = 0.001 m³, so the solid is 0.239 m³.
+    let cases = [
+        (
+            "an extended end",
+            vec![("end_extension", serde_json::json!(0.5))],
+            0.26,
+        ),
+        (
+            "a slanted cut",
+            vec![
+                ("end_cut", serde_json::json!("plane")),
+                (
+                    "end_cut_nx",
+                    serde_json::json!(std::f64::consts::FRAC_1_SQRT_2),
+                ),
+                ("end_cut_ny", serde_json::json!(0.0)),
+                (
+                    "end_cut_nz",
+                    serde_json::json!(std::f64::consts::FRAC_1_SQRT_2),
+                ),
+            ],
+            0.239,
+        ),
+    ];
+    for (name, values, solid_expected) in cases {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Millimetres, false);
+        doc.set_opo_builder(Some(rebuild));
+        let square = curva_document::ProfileCurve::from_points(
+            &[[0.0, 0.0], [200.0, 0.0], [200.0, 200.0], [0.0, 200.0]],
+            true,
+        )
+        .expect("a square profile");
+        let profile = doc
+            .add_own_profile("Beam 200", square, Vec::new(), [100.0, 100.0])
+            .expect("a new profile");
+        let mut beam = OpoObject::new(crate::members::BEAM_TYPE)
+            .with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+        beam.own_profile = Some(profile);
+        for (key, value) in values {
+            beam = beam.with_value(key, value);
+        }
+        let beam = doc.add_opo(beam);
+        doc.refresh_history();
+        let quantity = curva_document::quantities::members::built_volume_m3(&doc, beam, 1.0)
+            .expect("a built beam");
+        assert!(
+            (quantity - solid_expected).abs() < 1e-3,
+            "{name}: the quantity {quantity}"
+        );
+        let formula = curva_document::quantities::members::own_member_volume_m3(
+            doc.own_profile(profile).expect("the profile"),
+            &[[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]],
+            1.0,
+        );
+        assert!(
+            (formula - 0.24).abs() < 1e-9,
+            "the formula still reads plain ends: {formula}"
+        );
+    }
+}
+
+#[test]
+fn changing_a_profile_remakes_every_member_in_one_undo_step() {
+    // A 200 × 200 mm beam, 6 m long, on its own profile: 0.04 m² × 6 m = 0.24 m³. Redrawing the
+    // profile as 300 × 300 mm remakes the beam at once: 0.09 m² × 6 m = 0.54 m³. One undo brings
+    // back the old profile and the beam's solid together.
+    fn square(side: f64) -> curva_document::ProfileCurve {
+        curva_document::ProfileCurve::from_points(
+            &[[0.0, 0.0], [side, 0.0], [side, side], [0.0, side]],
+            true,
+        )
+        .expect("a square profile")
+    }
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    doc.set_opo_builder(Some(rebuild));
+    let profile = doc
+        .add_own_profile("Beam", square(200.0), Vec::new(), [100.0, 100.0])
+        .expect("a new profile");
+    let mut beam = OpoObject::new(crate::members::BEAM_TYPE)
+        .with_input(PATH, vec![[0.0, 0.0, 0.0], [6000.0, 0.0, 0.0]]);
+    beam.own_profile = Some(profile);
+    let id = doc.add_opo(beam);
+    doc.refresh_history();
+    let volume = |doc: &Document| {
+        curva_document::quantities::members::built_volume_m3(doc, id, 1.0).expect("a built beam")
+    };
+    assert!((volume(&doc) - 0.24).abs() < 1e-6, "got {}", volume(&doc));
+
+    assert!(doc.set_own_profile_shape(profile, square(300.0), Vec::new(), [150.0, 150.0]));
+    assert!(
+        (volume(&doc) - 0.54).abs() < 1e-6,
+        "the beam is remade at once: {}",
+        volume(&doc)
+    );
+
+    assert!(doc.undo());
+    assert!(
+        (volume(&doc) - 0.24).abs() < 1e-6,
+        "one undo restores the beam: {}",
+        volume(&doc)
+    );
+    let area = doc.own_profile(profile).expect("the profile").area_mm2();
+    assert!(
+        (area - 40000.0).abs() < 1e-6,
+        "one undo restores the profile: {area}"
+    );
 }

@@ -2,9 +2,9 @@
 //! the bar's dots open; and that sheet.
 
 use super::{
-    BAR_BUTTON, BAR_BUTTON_HEIGHT, COMMAND_ICON, CONTROL_PAD, CONTROL_RADIUS, GAP, MENU_GAP,
-    PANEL_RADIUS, ROW, SHEET_COLUMN, SHEET_ICON, SHEET_WIDEST, SLIDE_TIME, TIGHT_GAP, UNSAVED_DOT,
-    colours,
+    BAR_BUTTON, BAR_BUTTON_HEIGHT, COMMAND_BAR_RADIUS, COMMAND_ICON, COMMAND_NAME_PAD,
+    COMMAND_RADIUS, CONTROL_PAD, CONTROL_RADIUS, GAP, SHEET_COLUMN, SHEET_COLUMN_GAP, SHEET_ICON,
+    SHEET_ROW, SHEET_ROW_PAD, SHEET_SIDE, SLIDE_TIME, TIGHT_GAP, UNSAVED_DOT, colours,
 };
 use crate::icons::panels::{PanelIcon, bar_icon};
 use eframe::egui;
@@ -12,7 +12,7 @@ use eframe::egui;
 /// How wide a command's button is with its name under the icon.
 pub(crate) fn command_width(ui: &egui::Ui, name: &str) -> f32 {
     let words = super::text_width(ui, name, &super::caption_font());
-    (words + 2.0 * CONTROL_PAD).max(BAR_BUTTON)
+    (words.ceil() + 2.0 * COMMAND_NAME_PAD).max(BAR_BUTTON)
 }
 
 /// A command on the bar, in `rect`: its icon with, when `named`, its name under it. While it
@@ -28,17 +28,18 @@ pub(crate) fn command_tile(
     let response = ui.interact(rect, id, egui::Sense::click_and_drag());
     let ink = if runs {
         ui.painter()
-            .rect_filled(rect, CONTROL_RADIUS, colours::tool());
+            .rect_filled(rect, COMMAND_RADIUS, colours::tool());
         colours::tool_text()
     } else {
         if response.hovered() {
-            super::hover_wash(ui.painter(), rect);
+            ui.painter()
+                .rect_filled(rect, COMMAND_RADIUS, colours::control());
         }
         colours::text()
     };
     if response.is_pointer_button_down_on() {
         ui.painter()
-            .rect_filled(rect, CONTROL_RADIUS, colours::press());
+            .rect_filled(rect, COMMAND_RADIUS, colours::press());
     }
     paint_tile(ui, rect, name, named, ink);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
@@ -52,10 +53,8 @@ fn paint_tile(ui: &egui::Ui, rect: egui::Rect, name: &str, named: bool, ink: egu
     let has_icon = crate::icons::has(name);
     if named || !has_icon {
         let line = rect.max.y - TIGHT_GAP - words.size / 2.0 - LINE_ROOM;
-        let above = egui::pos2(
-            rect.center().x,
-            (rect.min.y + line - words.size / 2.0) / 2.0,
-        );
+        let above = line - (COMMAND_ICON + words.size) / 2.0 - TIGHT_GAP - LINE_ROOM;
+        let above = egui::pos2(rect.center().x, above);
         crate::icons::paint_in(ui.painter(), icon(above), name, ink);
         let at = egui::pos2(
             rect.center().x,
@@ -72,11 +71,12 @@ fn paint_tile(ui: &egui::Ui, rect: egui::Rect, name: &str, named: bool, ink: egu
 /// Between a name under an icon and its button's edge.
 const LINE_ROOM: f32 = super::LINE;
 
-/// The name under a group of commands, centred on it.
-pub(crate) fn command_group_name(ui: &egui::Ui, span: egui::Rangef, top: f32, name: &str) {
+/// The name under a group of commands, centred on it, in the bar's `room`.
+pub(crate) fn command_group_name(ui: &egui::Ui, span: egui::Rangef, room: egui::Rect, name: &str) {
+    let line = room.max.y - super::CAPTION_FONT / 2.0;
     ui.painter().text(
-        egui::pos2(span.center(), top),
-        egui::Align2::CENTER_TOP,
+        egui::pos2(span.center(), line),
+        egui::Align2::CENTER_CENTER,
         name,
         super::caption_font(),
         colours::quiet(),
@@ -99,7 +99,11 @@ pub(crate) fn command_dots(
         ui.painter(),
         icon,
         crate::icons::panels::dots,
-        colours::text(),
+        if open || response.hovered() {
+            colours::text()
+        } else {
+            colours::quiet()
+        },
     );
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &about.name));
     super::described(response, || about)
@@ -122,7 +126,8 @@ pub(crate) fn sheet_button(
     on: bool,
     about: super::Description,
 ) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(ROW), egui::Sense::click());
+    let (rect, response) =
+        ui.allocate_exact_size(egui::Vec2::splat(super::SHEET_BUTTON), egui::Sense::click());
     round_ground(ui, rect, on, response.hovered());
     let place = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(super::BAR_ICON));
     bar_icon(ui.painter(), place, icon, colours::text());
@@ -130,39 +135,105 @@ pub(crate) fn sheet_button(
     super::described(response, || about)
 }
 
-/// A group's name in the sheet, with room above it.
-pub(crate) fn sheet_heading(ui: &mut egui::Ui, name: String) -> egui::Response {
-    if ui.min_rect().height() > 0.0 {
-        ui.add_space(super::ITEM_GAP);
-    }
-    let size = egui::vec2(ui.available_width(), ROW);
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
-    ui.painter().text(
-        rect.left_center() + egui::vec2(CONTROL_PAD, 0.0),
-        egui::Align2::LEFT_CENTER,
-        name,
-        super::small_font(),
-        colours::quiet(),
+/// The sheet's top row: the search, what the sheet holds, then the pin and the cross.
+pub(crate) fn sheet_head(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let side = super::PAD;
+    sheet_line(ui, super::SHEET_HEAD, egui::vec2(side, side), add);
+}
+
+/// The sheet's bottom row.
+pub(crate) fn sheet_foot(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let sides = egui::vec2(super::SHEET_FOOT_PAD, super::PAD);
+    sheet_line(ui, super::SHEET_FOOT, sides, |ui| {
+        ui.spacing_mut().button_padding.x = SHEET_SIDE;
+        add(ui);
+    });
+}
+
+/// A row across the sheet, `tall`, its contents clear of the left and right edges by `sides`.
+fn sheet_line(ui: &mut egui::Ui, tall: f32, sides: egui::Vec2, add: impl FnOnce(&mut egui::Ui)) {
+    let size = egui::vec2(ui.available_width(), tall);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let inside = egui::Rect::from_min_max(
+        egui::pos2(rect.min.x + sides.x, rect.min.y),
+        egui::pos2(rect.max.x - sides.y, rect.max.y),
     );
+    let layout = egui::Layout::left_to_right(egui::Align::Center);
+    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(inside).layout(layout));
+    row.spacing_mut().item_spacing.x = super::DIALOG_BUTTON_GAP;
+    let ends = &mut row.visuals_mut().widgets;
+    for look in [
+        &mut ends.inactive,
+        &mut ends.hovered,
+        &mut ends.active,
+        &mut ends.noninteractive,
+    ] {
+        look.corner_radius = super::CHIP_RADIUS.into();
+    }
+    add(&mut row);
+}
+
+/// The box a command is searched for in, in the sheet's top row.
+pub(crate) fn sheet_search(ui: &mut egui::Ui, id: egui::Id, typed: &mut String, hint: &str) {
+    let pad = egui::Margin::symmetric(super::PANEL_SEARCH_PAD as i8, 0);
+    let field = super::field(typed).id(id).hint_text(hint).margin(pad);
+    ui.add_sized([super::SHEET_FIELD, super::PANEL_SEARCH], field);
+}
+
+/// What the sheet says beside its buttons, small and quiet.
+pub(crate) fn sheet_words(ui: &mut egui::Ui, words: &str) {
+    let at = egui::pos2(ui.cursor().min.x, ui.max_rect().center().y);
+    // After the search they stand a little further away.
+    let at = if ui.min_rect().width() > 0.0 {
+        at + egui::vec2(super::PAD, 0.0)
+    } else {
+        at
+    };
+    let left = egui::Align2::LEFT_CENTER;
+    ui.painter()
+        .text(at, left, words, super::small_font(), colours::quiet());
+}
+
+/// The groups of commands, between the sheet's top and bottom rows; it scrolls when they need
+/// more room.
+pub(crate) fn sheet_body(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let room = ui.available_height() - super::SHEET_FOOT;
+    let sides = egui::Margin::symmetric(SHEET_SIDE as i8, 0);
+    egui::Frame::NONE.inner_margin(sides).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        super::scroll_list(ui, room, add);
+    });
+}
+
+/// The name over a group of commands in the sheet.
+pub(crate) fn sheet_heading(ui: &mut egui::Ui, name: String) -> egui::Response {
+    let size = egui::vec2(ui.available_width(), super::SHEET_NAME);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let at = rect.left_center() + egui::vec2(super::MENU_LINE_ROOM + LINE_ROOM, LINE_ROOM);
+    let left = egui::Align2::LEFT_CENTER;
+    ui.painter()
+        .text(at, left, name, super::caption_font(), colours::quiet());
     response
 }
 
 /// How many columns of commands fit in a sheet `width` wide.
 pub(crate) fn sheet_columns(width: f32) -> usize {
-    ((width / SHEET_COLUMN) as usize).max(1)
+    let gap = SHEET_COLUMN_GAP;
+    (((width + gap) / (SHEET_COLUMN + gap)) as usize).max(1)
 }
 
 /// The places of a row of `columns` commands, taking the row.
 pub(crate) fn sheet_places(ui: &mut egui::Ui, columns: usize) -> Vec<egui::Rect> {
-    let size = egui::vec2(ui.available_width(), ROW);
+    let size = egui::vec2(ui.available_width(), SHEET_ROW);
     let (row, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-    let width = row.width() / columns as f32;
+    let gap = SHEET_COLUMN_GAP;
+    let width = (row.width() + gap) / columns as f32;
     (0..columns)
         .map(|index| {
             let left = row.min.x + width * index as f32;
             egui::Rect::from_min_size(
                 egui::pos2(left, row.min.y),
-                egui::vec2(width - TIGHT_GAP, row.height()),
+                egui::vec2(width - gap, row.height()),
             )
         })
         .collect()
@@ -185,18 +256,18 @@ pub(crate) fn sheet_command(
             .rect_filled(rect, CONTROL_RADIUS, colours::press());
     }
     let middle = rect.center().y;
-    let icon = egui::pos2(rect.min.x + CONTROL_PAD + SHEET_ICON / 2.0, middle);
+    let icon = egui::pos2(rect.min.x + SHEET_ROW_PAD + SHEET_ICON / 2.0, middle);
     let icon = egui::Rect::from_center_size(icon, egui::Vec2::splat(SHEET_ICON));
     crate::icons::paint_in(ui.painter(), icon, name, colours::text());
     ui.painter_at(rect).text(
-        egui::pos2(icon.max.x + CONTROL_PAD, middle),
+        egui::pos2(icon.max.x + SHEET_ROW_PAD, middle),
         egui::Align2::LEFT_CENTER,
         name,
         egui::TextStyle::Button.resolve(ui.style()),
         colours::text(),
     );
     if on_bar {
-        let at = egui::pos2(rect.max.x - CONTROL_PAD - UNSAVED_DOT, middle);
+        let at = egui::pos2(rect.max.x - SHEET_ROW_PAD - UNSAVED_DOT, middle);
         ui.painter()
             .circle_filled(at, UNSAVED_DOT, colours::quiet());
     }
@@ -233,6 +304,9 @@ pub(crate) fn carried_command(ctx: &egui::Context, at: egui::Pos2, name: &str, l
         });
 }
 
+/// Between the bar and the sheet that unrolls from it.
+const SHEET_GAP: f32 = super::MENU_GAP - super::PAD;
+
 /// A sheet that unrolls from the bar at `bar`, under it or, when the bar is low in the `window`,
 /// over it, as tall as what it holds up to the window's edge.
 pub(crate) fn sheet(
@@ -245,14 +319,14 @@ pub(crate) fn sheet(
     let id = egui::Id::NULL.with(id);
     let below = bar.center().y < window.center().y;
     let (at, pivot, room) = if below {
-        let top = bar.max.y + MENU_GAP - super::PAD;
+        let top = bar.max.y + SHEET_GAP;
         (
             egui::pos2(bar.min.x, top),
             egui::Align2::LEFT_TOP,
             window.max.y - GAP - top,
         )
     } else {
-        let bottom = bar.min.y - MENU_GAP + super::PAD;
+        let bottom = bar.min.y - SHEET_GAP;
         (
             egui::pos2(bar.min.x, bottom),
             egui::Align2::LEFT_BOTTOM,
@@ -260,7 +334,7 @@ pub(crate) fn sheet(
         )
     };
     let room = room.min(super::SHEET_TALLEST);
-    let width = bar.width().min(SHEET_WIDEST);
+    let width = bar.width();
     // It starts rolled up the first time it is seen, and what was not shown starts afresh.
     let pass = ctx.cumulative_pass_nr();
     let seen = ctx.data(|data| data.get_temp::<u64>(id));
@@ -285,19 +359,24 @@ pub(crate) fn sheet(
             ui.set_clip_rect(clip);
             ui.multiply_opacity(unrolled);
             egui::Frame::popup(ui.style())
-                .corner_radius(PANEL_RADIUS)
-                .inner_margin(super::PAD)
+                .corner_radius(COMMAND_BAR_RADIUS)
+                .inner_margin(0.0)
                 .show(ui, |ui| {
-                    ui.set_width(width - 2.0 * super::PAD);
-                    ui.set_max_height(room - 2.0 * super::PAD);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.set_width(width);
+                    ui.set_max_height(room);
                     add(ui);
                 });
         })
         .response
 }
 
-/// The height of the bar's contents: its buttons and the groups' names under them.
-pub(crate) fn command_bar_height(ui: &egui::Ui) -> f32 {
-    let name = ui.fonts_mut(|fonts| fonts.row_height(&super::caption_font()));
-    BAR_BUTTON_HEIGHT + TIGHT_GAP + name
+/// Words in place of the bar's commands, in the middle of its height. Returns the room they take.
+pub(crate) fn bar_note(ui: &mut egui::Ui, words: &str) -> egui::Rect {
+    let words = super::galley(ui, words.to_owned(), super::title_font());
+    let size = egui::vec2(words.size().x + 2.0 * SHEET_SIDE, super::COMMAND_ROOM);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let at = rect.center() - words.size() / 2.0;
+    ui.painter().galley(at, words, colours::quiet());
+    rect
 }

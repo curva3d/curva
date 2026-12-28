@@ -8,12 +8,15 @@
 use crate::convert::{self, MM};
 use crate::doors::{self, DoorSize, is_opening};
 use crate::levels::values_on_level;
+use crate::members::{BEAM_TYPE, COLUMN_TYPE};
 use crate::slabs::SLAB_TYPE;
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
 use crate::windows::{Kind, WINDOW_TYPE};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
-use curva_ifc::{Building, Faces, Footprint, Layer, Nurbs, Opening, Proxy, Slab, Wall, Window};
+use curva_ifc::{
+    Building, Faces, Footprint, Layer, Member, Nurbs, Opening, Proxy, Slab, Wall, Window,
+};
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
@@ -33,6 +36,17 @@ pub fn building(
     detail: Detail,
 ) -> Result<Building, WallError> {
     building_with_skips(name, storey, time_stamp, runs, doors, detail).map(|(built, _)| built)
+}
+
+/// Whether a wall carries load. OPO leaves the flag out at its default, which for a wall is false
+/// (its template says so), so a missing value is written as false.
+fn load_bearing_of(values: &Map<String, Value>) -> Option<bool> {
+    Some(
+        values
+            .get("load_bearing")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+    )
 }
 
 /// As [`building`], and the walls it leaves out, each named with its reason: a wall whose body
@@ -103,7 +117,7 @@ fn building_with_skips(
             footprint,
             faces,
             layers: wall_layers(values),
-            load_bearing: values.get("load_bearing").and_then(Value::as_bool),
+            load_bearing: load_bearing_of(values),
             layer_offset: layer_offset(values, thickness),
         });
     }
@@ -174,6 +188,8 @@ struct Exported {
     slabs: Vec<(Option<u64>, Slab)>,
     /// Plain solids, written as proxies (on no level, so the ground).
     proxies: Vec<Proxy>,
+    /// The columns and beams, each with the level it is on.
+    members: Vec<(Option<u64>, Member)>,
     left_out: Vec<String>,
 }
 
@@ -195,6 +211,7 @@ fn exported(doc: &Document) -> Exported {
     let mut on = Vec::new();
     let mut slabs = Vec::new();
     let mut proxies = Vec::new();
+    let mut members = Vec::new();
     // The layer sets of slabs that have their own.
     let mut slab_layers = Vec::new();
     for object in &doc.state().objects {
@@ -215,6 +232,12 @@ fn exported(doc: &Document) -> Exported {
                 match crate::ifc_slabs::slab(o, unit, slabs.len() + 1, &mut slab_layers) {
                     Ok(slab) => slabs.push((o.level.map(|l| l.id), slab)),
                     Err(e) => left_out.push(format!("slab {id}: {e}, so it is left out")),
+                }
+            }
+            Shape::Opo(o) if o.opo_type == COLUMN_TYPE || o.opo_type == BEAM_TYPE => {
+                match crate::ifc_members::member_of(o, id, unit, doc) {
+                    Ok(member) => members.push((o.level.map(|l| l.id), member)),
+                    Err(e) => left_out.push(format!("member {id}: {e}, so it is left out")),
                 }
             }
             // Doors and windows are written inside their walls below.
@@ -241,6 +264,7 @@ fn exported(doc: &Document) -> Exported {
         on,
         slabs,
         proxies,
+        members,
         left_out,
     }
 }
@@ -317,6 +341,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         on,
         slabs,
         proxies,
+        members,
         mut left_out,
     } = exported(doc);
     let (built, skipped) = building_with_skips(
@@ -330,7 +355,16 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
     left_out.extend(skipped);
     let state = doc.state();
     let unit = state.unit.millimetres();
-    let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs, proxies);
+    let file = crate::ifc_storeys::file(
+        &state.levels,
+        unit,
+        built,
+        &runs,
+        &on,
+        slabs,
+        proxies,
+        members,
+    );
     Ok(Export {
         bytes: file.into_bytes(),
         left_out,
@@ -871,6 +905,26 @@ mod tests {
             let _ = swing; // the swing does not reach the operation
             assert_eq!(hinge_left(hinge), expected, "hinge {hinge}, swing {swing}");
         }
+    }
+
+    #[test]
+    fn a_wall_that_is_not_load_bearing_says_so_in_the_file() {
+        let runs = vec![(
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+            settings(),
+            Map::new(),
+        )];
+        let b = building(
+            "Load",
+            "Ground floor",
+            "2026-12-27T00:00:00",
+            &runs,
+            &[],
+            Detail::default(),
+        )
+        .expect("the wall builds");
+        let text = curva_ifc::reference_view(&b);
+        assert!(text.contains("'LoadBearing',$,IFCBOOLEAN(.F.),$"), "{text}");
     }
 
     #[test]

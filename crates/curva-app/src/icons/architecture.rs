@@ -20,6 +20,13 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "levels" => levels(pen),
         "column" => column(pen),
         "beam" => beam(pen),
+        "renumbermarks" => renumber_marks(pen),
+        "columnextend" => column_extend(pen, true),
+        "unextendcolumns" => column_extend(pen, false),
+        "beamcut" => beam_cut(pen),
+        "joinbeams" => join_beams(pen),
+        "profilefromcurve" => profile_from_curve(pen),
+        "beamfromcurves" => beam_from_curves(pen),
         _ => return false,
     }
     true
@@ -168,6 +175,58 @@ fn beam(pen: &Pen<'_>) {
     pen.path(&[(9.0, 6.0), (13.0, 6.0), (13.0, 16.0), (9.0, 16.0)], true);
     pen.path(
         &[(4.0, 16.0), (18.0, 16.0), (18.0, 18.0), (4.0, 18.0)],
+        true,
+    );
+}
+
+/// Numbered marks: a ring with a short stroke through it, then a second ring below.
+fn renumber_marks(pen: &Pen<'_>) {
+    pen.ring(8.0, 8.0);
+    pen.ring(16.0, 16.0);
+    pen.line_in((8.0, 4.0), (8.0, 12.0), pen.stroke());
+}
+/// A closed profile, a diamond, centred.
+fn profile_from_curve(pen: &Pen<'_>) {
+    pen.path(
+        &[(11.0, 3.0), (19.0, 11.0), (11.0, 19.0), (3.0, 11.0)],
+        true,
+    );
+}
+
+/// A beam with the curves it is drawn from, one above and one below.
+fn beam_from_curves(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 9.0), (20.0, 9.0), (20.0, 13.0), (2.0, 13.0)], true);
+    pen.line((2.0, 5.0), (20.0, 5.0));
+    pen.line((2.0, 17.0), (20.0, 17.0));
+}
+
+/// A column with an arrow out of its top (`up`) or its bottom.
+fn column_extend(pen: &Pen<'_>, up: bool) {
+    pen.path(&[(7.0, 9.0), (15.0, 9.0), (15.0, 17.0), (7.0, 17.0)], true);
+    let (tip, tail) = if up { (2.0, 9.0) } else { (20.0, 17.0) };
+    pen.line((11.0, tail), (11.0, tip));
+    let arrow = if up { 4.0 } else { -4.0 };
+    pen.line((11.0, tip), (9.0, tip + arrow));
+    pen.line((11.0, tip), (13.0, tip + arrow));
+}
+
+/// A beam with its end cut at an angle.
+fn beam_cut(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 9.0), (16.0, 9.0), (20.0, 13.0), (2.0, 13.0)], true);
+    pen.line((16.0, 9.0), (20.0, 13.0));
+}
+
+/// Two beams meeting at a corner in plan.
+fn join_beams(pen: &Pen<'_>) {
+    pen.path(
+        &[
+            (2.0, 9.0),
+            (14.0, 9.0),
+            (14.0, 2.0),
+            (18.0, 2.0),
+            (18.0, 13.0),
+            (2.0, 13.0),
+        ],
         true,
     );
 }

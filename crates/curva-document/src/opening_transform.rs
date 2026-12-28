@@ -203,6 +203,26 @@ impl Document {
         }
         stayed
     }
+
+    /// Changes `ids` with `change`, and places the doors and windows in the walls among them again
+    /// after the change, as `map` moves their walls: a door keeps its place along a wall that was
+    /// stretched, and does not stay at its old distance past the new end. The openings are read
+    /// before the change, so `change` may replace the walls' shapes. Returns how many were left
+    /// where they were.
+    pub fn change_with_openings(
+        &mut self,
+        ids: &[u64],
+        map: impl Fn(Point) -> Point,
+        change: impl FnOnce(&mut Document),
+    ) -> usize {
+        let mut all: Vec<u64> = ids.to_vec();
+        for &id in ids {
+            all.extend(self.hosted_by(id));
+        }
+        let places = self.places_of(&all);
+        change(self);
+        self.rehost_places(&places, map)
+    }
 }
 
 /// `v` as a unit vector in plan; `None` for no length.
@@ -344,5 +364,29 @@ mod tests {
         assert_eq!(host.distance, 2000.0);
         assert_eq!(doc.openings_stayed(), 0);
         assert_ne!(host.wall, wall);
+    }
+
+    /// A wall stretched twice along x with its door changes the door's place with it: the door, 2000
+    /// along a 5000 wall, is 4000 along the 10000 wall, and it is still in that wall.
+    #[test]
+    fn a_door_follows_its_wall_when_the_wall_is_stretched() {
+        let (mut doc, wall, door) = wall_and_door();
+        let left = doc.change_with_openings(
+            &[wall],
+            |p| [p[0] * 2.0, p[1], p[2]],
+            |doc| {
+                doc.edit_opo(wall, |o| {
+                    o.inputs
+                        .insert(PATH.to_owned(), vec![[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0]]);
+                });
+            },
+        );
+        assert_eq!(left, 0, "the door is in the wall, so none is left behind");
+        let host = doc
+            .opo_object(door)
+            .and_then(|o| o.host)
+            .expect("still hosted");
+        assert_eq!(host.wall, wall);
+        assert!((host.distance - 4000.0).abs() < 1e-6, "{}", host.distance);
     }
 }

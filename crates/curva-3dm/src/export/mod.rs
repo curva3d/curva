@@ -517,6 +517,12 @@ fn geometry_of(
 pub fn export_document(doc: &curva_document::Document, only: Option<&[u64]>) -> (Model, Report) {
     let (mut model, report) = export(doc.state(), only);
     recipes::stamp_inputs(&mut model);
+    // The own profiles columns and beams choose (their ids are the members' links, kept with them).
+    if let Some(text) = curva_document::own_profiles_file_text(doc.own_profiles()) {
+        model
+            .document_text
+            .push((curva_document::OWN_PROFILES_FILE_KEY.to_owned(), text));
+    }
     model.document_text.extend(crate::own_record::document_text(
         &crate::own_record::encode(0, &crate::own_record::levels_body(&doc.state().levels)),
     ));

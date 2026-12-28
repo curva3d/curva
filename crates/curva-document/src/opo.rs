@@ -7,6 +7,7 @@
 
 use crate::blocks::{BlockDefinition, Instance, PLACED_AS_IS, Placement, followed_by, inverse};
 use crate::levels::OnLevel;
+pub use crate::opo_covers::Cover;
 pub use crate::opo_fit::fitted_distance;
 use crate::{Document, Object, Shape};
 use curva_kernel::Point;
@@ -16,6 +17,8 @@ use std::sync::{Arc, OnceLock};
 
 /// The slot holding a wall's path among an object's inputs.
 pub const PATH: &str = "path";
+/// The OPO type of a column: its profile, its frame and its own profile are read by it.
+pub const COLUMN_TYPE: &str = "IfcColumn";
 
 /// The input that holds a slab's outline.
 pub const BOUNDARY: &str = "boundary";
@@ -96,12 +99,30 @@ pub struct OpoObject {
     /// own sizes are in [`OpoObject::values`] either way; a changed style updates them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<StyleRef>,
+    /// For a column under a slab or roof, the link to the cover it stops under.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover: Option<Cover>,
+    /// For a column or a beam whose profile is one the designer drew, its id in the document's
+    /// own profiles; none for a library profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_profile: Option<u64>,
 }
 
 mod style_ref;
 pub use style_ref::StyleRef;
 
 impl OpoObject {
+    /// Moves every point of its path by `by`, so the member keeps its shape, length and direction.
+    pub fn move_path(&mut self, by: [f64; 3]) {
+        if let Some(path) = self.inputs.get_mut(PATH) {
+            for point in path.iter_mut() {
+                for (p, d) in point.iter_mut().zip(by) {
+                    *p += d;
+                }
+            }
+        }
+    }
+
     /// An object of a type, with no values of its own, not built yet.
     #[must_use]
     pub fn new(opo_type: impl Into<String>) -> Self {
@@ -115,6 +136,8 @@ impl OpoObject {
             placement: PLACED_AS_IS,
             built_from: 0,
             style: None,
+            cover: None,
+            own_profile: None,
         }
     }
 
@@ -221,6 +244,26 @@ pub fn host_frame(path: &[Point], host: &Host) -> Option<Placement> {
         [0.0, 0.0, 1.0, 0.0],
         [origin[0], origin[1], origin[2], 1.0],
     ])
+}
+
+/// The OPO type whose built copy the builder mirrors itself (`copy_matrix` in curva-architecture):
+/// its frame takes no flip, or the flip would mirror the door twice. Other hosted types, windows
+/// among them, are drawn with the flip in their frame.
+pub const MIRRORED_BY_BUILDER: &str = "door-single-swing";
+
+/// The host a type's frame is worked out from: for a type the builder mirrors itself, the flips
+/// are taken out (see [`MIRRORED_BY_BUILDER`]).
+#[must_use]
+pub fn frame_host(opo_type: &str, host: &Host) -> Host {
+    if opo_type == MIRRORED_BY_BUILDER {
+        Host {
+            hinge_flipped: false,
+            swing_flipped: false,
+            ..*host
+        }
+    } else {
+        *host
+    }
 }
 
 /// The point `distance` along a path from its first point, kept within the path, and the
@@ -347,6 +390,24 @@ impl Document {
         }
     }
 
+    /// As [`Self::edit_opo`], for several objects at once: `edit` is called with each id and that
+    /// object, and the whole edit, across all of them, is one undo step. Ids that are no OPO object
+    /// are skipped.
+    pub fn edit_opos(&mut self, ids: &[u64], mut edit: impl FnMut(u64, &mut OpoObject)) {
+        let before = self.state.clone();
+        for &id in ids {
+            let Some(mut object) = self.opo_object(id).cloned() else {
+                continue;
+            };
+            edit(id, &mut object);
+            self.replace_shape(id, Shape::Opo(object));
+        }
+        self.refresh_history();
+        if self.state != before {
+            self.record_change(before);
+        }
+    }
+
     /// Gives this document a builder of its own in place of the one [`set_builder`] set, as tests
     /// do; `None` goes back to that one.
     pub fn set_opo_builder(&mut self, builder: Option<Builder>) {
@@ -356,14 +417,10 @@ impl Document {
     /// The OPO object with this id.
     #[must_use]
     pub fn opo_object(&self, id: u64) -> Option<&OpoObject> {
-        self.state
-            .objects
-            .iter()
-            .find(|o| o.id == id)
-            .and_then(|o| match &o.shape {
-                Shape::Opo(object) => Some(object),
-                _ => None,
-            })
+        match &self.state.object(id)?.shape {
+            Shape::Opo(object) => Some(object),
+            _ => None,
+        }
     }
 
     /// The objects in a wall, by id, in order of making.
@@ -409,6 +466,11 @@ impl Document {
             let above = self.state.levels.above(level.id).map(|l| l.elevation);
             text.push_str(&format!("{level:?} {above:?}"));
         }
+        // A column or beam with its own profile is rebuilt when that profile's shape changes.
+        if let Some(profile) = object.own_profile.and_then(|id| self.own_profile(id)) {
+            let shape = serde_json::json!([profile.outline, profile.holes, profile.base]);
+            text.push_str(&shape.to_string());
+        }
         fingerprint(&text)
     }
 
@@ -417,6 +479,11 @@ impl Document {
     pub(crate) fn refresh_opo(&mut self) {
         self.follow_hosts();
         self.rebuild_opo();
+        // A cover's built copy only exists after the rebuild, so the columns under it follow
+        // here, and the rebuild runs again only when one of them moved.
+        if self.follow_covers() {
+            self.rebuild_opo();
+        }
         self.drop_unused_built_copies();
     }
 
@@ -448,7 +515,8 @@ impl Document {
                         distance: fitted_distance(&path, object, unit_mm, distance),
                         ..host
                     };
-                    let Some(frame) = host_frame(&path, &fitted) else {
+                    let Some(frame) = host_frame(&path, &frame_host(&object.opo_type, &fitted))
+                    else {
                         continue;
                     };
                     placed.at = Some(origin_of(&frame));
@@ -655,84 +723,6 @@ impl OpoType {
     }
 }
 
-/// An OPO object as another file keeps it, beside the instance of its built copy that the file
-/// shows: other programs see the object's solids and curves, and Curva reads the object back
-/// (#988). It holds what the object is built from, the key its copy is kept under, and its wall,
-/// named by the file's own id for it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Kept {
-    /// The key its built copy is kept under.
-    pub key: String,
-    /// Its wall's id in the file, when the wall went into the file too.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wall: Option<String>,
-    /// The object, without its built copy or its wall's number in the model. Its placement is
-    /// where the copy sat when the file was written, so a move made in another program shows
-    /// against it.
-    pub object: OpoObject,
-}
-
-impl Kept {
-    /// What a file keeps of `object`, whose built copy is kept under `key`, with its wall's id in
-    /// the file.
-    #[must_use]
-    pub fn of(object: &OpoObject, key: &str, wall: Option<String>) -> Self {
-        let mut object = object.clone();
-        object.built = None;
-        object.built_from = 0;
-        if let Some(host) = &mut object.host {
-            host.wall = 0;
-        }
-        Self {
-            key: key.to_owned(),
-            wall,
-            object,
-        }
-    }
-
-    /// As user text.
-    #[must_use]
-    pub fn to_text(&self) -> String {
-        serde_json::to_string(self).unwrap_or_default()
-    }
-
-    /// Read back from user text; `None` when the text is not one.
-    #[must_use]
-    pub fn from_text(text: &str) -> Option<Self> {
-        serde_json::from_str(text).ok()
-    }
-
-    /// The object again, shown by its built copy `definition` at `placement`, in the wall
-    /// numbered `wall` (in no wall when its wall did not come with it). Its lengths are scaled by
-    /// `scale` from the file's unit to the model's first; its values stay as written. A move made
-    /// in another program since the file was written moves what it is built from too, so a
-    /// wall's path follows its instance; a door keeps where it was when written, so one moved on
-    /// its own slides back onto its wall when the model refreshes. It is rebuilt then too, where
-    /// a builder is set.
-    #[must_use]
-    pub fn object_in(
-        &self,
-        definition: u64,
-        placement: &Placement,
-        wall: Option<u64>,
-        scale: f64,
-    ) -> OpoObject {
-        let kept = lengths_scaled(&self.object, scale);
-        let host = kept.host;
-        let mut object = match inverse(&kept.placement) {
-            Some(undo) if *placement != kept.placement => {
-                kept.placed(&followed_by(&undo, placement))
-            }
-            _ => kept,
-        };
-        object.placement = *placement;
-        object.built = Some(definition);
-        object.built_from = 0;
-        object.host = host.zip(wall).map(|(host, wall)| Host { wall, ..host });
-        object
-    }
-}
-
 /// `object` with its lengths `scale` times what they are, as when a unit changes: what it is
 /// built from, where it sits, and where it sits in its wall. Its values stay as they are.
 fn lengths_scaled(object: &OpoObject, scale: f64) -> OpoObject {
@@ -775,3 +765,24 @@ mod base64_bytes {
 #[cfg(test)]
 #[path = "opo_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod path_move_tests {
+    use super::*;
+
+    #[test]
+    fn moving_a_path_keeps_its_shape_and_height_difference() {
+        let mut column =
+            OpoObject::new("IfcColumn").with_input(PATH, vec![[0.0, 0.0, 0.0], [0.0, 0.0, 3000.0]]);
+        column.move_path([1000.0, 2000.0, 500.0]);
+        let path = &column.inputs[PATH];
+        assert_eq!(path[0], [1000.0, 2000.0, 500.0]);
+        assert_eq!(path[1], [1000.0, 2000.0, 3500.0]);
+    }
+}
+
+pub use column_ends::{ColumnEnd, with_column_extension, without_column_extensions};
+
+mod column_ends;
+mod kept;
+pub use kept::Kept;

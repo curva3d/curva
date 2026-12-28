@@ -159,8 +159,8 @@ impl Curva {
                 );
             }
             ui.label(numbers_text);
-            ui_kit::toggle(ui, &mut preview, say("ui.mesh.preview"));
-            ui_kit::toggle(ui, &mut advanced, say("ui.mesh.advanced"));
+            ui_kit::tick_row(ui, &mut preview, &say("ui.mesh.preview"));
+            ui_kit::tick_row(ui, &mut advanced, &say("ui.mesh.advanced"));
             if advanced {
                 advanced_fields(ui, &mut settings, unit, &say);
             }
@@ -200,7 +200,7 @@ fn presets(ui: &mut egui::Ui, settings: &mut MeshSettings, say: &dyn Fn(&'static
                 subd_level: settings.subd_level,
                 ..MeshSettings::preset(preset)
             };
-            if ui_kit::choice(ui, *settings == chosen, say(key)).clicked() {
+            if ui_kit::tab(ui, *settings == chosen, say(key)).clicked() {
                 *settings = chosen;
             }
         }
