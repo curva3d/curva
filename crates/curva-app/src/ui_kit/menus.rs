@@ -113,6 +113,47 @@ pub(crate) fn menu_item(
     response
 }
 
+/// [`menu_item`], lit when it is the one the arrow keys or a held button are at.
+pub(crate) fn menu_item_lit(
+    ui: &mut egui::Ui,
+    lit: bool,
+    word: &str,
+    keys: &str,
+) -> egui::Response {
+    let look = Row {
+        end: keys,
+        lit,
+        ..Row::default()
+    };
+    let response = row(ui, word, &look);
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItem, true, lit, word));
+    response
+}
+
+/// A menu that stands at `at` in the window rather than at a button, as wide as an object's menu
+/// and kept inside the window. Returns where it stands.
+pub(crate) fn menu_at(
+    ctx: &egui::Context,
+    id: egui::Id,
+    at: egui::Pos2,
+    add: impl FnOnce(&mut egui::Ui),
+) -> egui::Rect {
+    egui::Area::new(id)
+        .order(egui::Order::Foreground)
+        .fixed_pos(at + super::OBJECT_MENU_AT)
+        .constrain_to(ctx.content_rect().shrink(super::GAP))
+        .show(ctx, |ui| {
+            let frame = super::popup_frame(ui);
+            let inside = super::OBJECT_MENU - frame.total_margin().sum().x;
+            frame.show(ui, |ui| {
+                ui.set_width(inside);
+                add(ui);
+            });
+        })
+        .response
+        .rect
+}
+
 /// An item that destroys something, such as Delete Layer: its words in red, so that it never
 /// reads as the safe choice (Apple's guidelines; owner, 23 November 2026).
 pub(crate) fn menu_danger(ui: &mut egui::Ui, word: impl AsRef<str>) -> egui::Response {
