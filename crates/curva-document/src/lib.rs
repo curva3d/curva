@@ -74,6 +74,7 @@ pub use opening_flip::OpeningSide;
 mod opening_flip;
 mod opo_fit;
 mod organise;
+pub mod parameters;
 pub mod plan;
 pub mod primitive_sizes;
 mod purge;
