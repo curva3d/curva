@@ -212,6 +212,7 @@ about.SetDocumentUserText = Keep a named piece of text with the file
 about.SetLayoutUserText = Keep a named piece of text with a layout
 about.GetDocumentUserText = Read the text kept with the file
 about.Notes = Write notes that are kept with the file
+about.SetValue = Set one setting for several selected objects
 about.Purge = Remove layers, blocks and styles nothing uses
 about.Audit = Find broken geometry and select it
 about.LockSwap = Lock what is unlocked and unlock what is locked
