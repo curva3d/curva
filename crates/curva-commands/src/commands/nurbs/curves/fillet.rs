@@ -182,6 +182,31 @@ mod tests {
     use curva_document::Document;
     use curva_kernel::Curve;
 
+    /// A wall and a curve do not fillet together: the refusal says so in words, and nothing changes.
+    #[test]
+    fn a_wall_and_a_curve_are_refused_in_words_and_the_model_is_unchanged() {
+        let mut doc = Document::default();
+        crate::commands::run(&mut doc, &["wall", "height", "3000", "0,0", "6000,0", ""]);
+        crate::commands::run(&mut doc, &["line", "0,2000", "6000,2000", ""]);
+        let before: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = Processor::default();
+        for typed in ["fillet", "2"] {
+            processor.submit(&mut doc, typed);
+        }
+        processor.click(&mut doc, [3000.0, 0.0, 0.0]);
+        processor.click(&mut doc, [3000.0, 2000.0, 0.0]);
+        let after: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        assert_eq!(after, before, "the model is unchanged");
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|line| line.contains("do not fillet together")),
+            "{:?}",
+            processor.log()
+        );
+    }
+
     #[test]
     fn two_segments_of_a_drawn_polyline_and_of_a_rectangle_are_filleted() {
         for drawn in [
