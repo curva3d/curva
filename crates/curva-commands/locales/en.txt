@@ -875,6 +875,7 @@ ui.tab_group.views = Views
 ui.tab.walls = Walls and openings
 ui.tab.floors = Floors and roofs
 ui.tab.levels = Levels and stairs
+ui.tab.objects = Elements and furniture
 ui.tab.views = Views
 ui.tab.sections = Sections
 ui.tab_group.transform = Transform
