@@ -30,7 +30,7 @@ pub(super) fn sheet_index(parts: &[Option<Parts>], compared: &[bool]) -> (Vec<us
                 for (a, b) in edges_of(points) {
                     edges.push(OutlineEdge {
                         region: next + index,
-                        material: region.hatch.material.clone(),
+                        material: look_key(&region.hatch),
                         a,
                         b,
                     });
@@ -42,6 +42,15 @@ pub(super) fn sheet_index(parts: &[Option<Parts>], compared: &[bool]) -> (Vec<us
     (offsets, EdgeIndex::new(edges))
 }
 
+/// The key two regions must share for the joint between them to go: what they look like cut, not the
+/// material they are. Two materials drawn alike leave no line; one material drawn two ways keeps one.
+pub(super) fn look_key(hatch: &curva_document::plan::HatchDef) -> String {
+    match &hatch.spec {
+        None => String::from("no fill"),
+        Some(spec) => format!("{spec:?}"),
+    }
+}
+
 /// The outlines of one object's regions with the joints with the sheet's other regions left out:
 /// each region's loop, or the runs of it that lie outside the others of its material.
 pub(super) fn cut_outlines_of(part: &Parts, offset: usize, sheet_edges: &EdgeIndex) -> Vec<Curve> {
@@ -50,7 +59,12 @@ pub(super) fn cut_outlines_of(part: &Parts, offset: usize, sheet_edges: &EdgeInd
         for (outline, points) in region.loops.iter().zip(samples) {
             let searching = std::time::Instant::now();
             let runs = points.as_ref().and_then(|points| {
-                open_runs(points, offset + index, &region.hatch.material, sheet_edges)
+                open_runs(
+                    points,
+                    offset + index,
+                    &look_key(&region.hatch),
+                    sheet_edges,
+                )
             });
             add(
                 "joint search (ms)",
@@ -364,4 +378,32 @@ pub(super) fn open_runs(
         }
     }
     any_inside.then_some(runs)
+}
+
+#[cfg(test)]
+mod look_key_tests {
+    use super::look_key;
+    use curva_document::plan::HatchDef;
+    use serde_json::json;
+
+    fn hatch(material: &str, colour: Option<&str>) -> HatchDef {
+        let spec = colour.map_or(
+            serde_json::Value::Null,
+            |colour| json!({"Solid": {"colour": colour}}),
+        );
+        serde_json::from_value(json!({"material": material, "spec": spec})).expect("a hatch")
+    }
+
+    #[test]
+    fn two_materials_drawn_alike_share_a_joint_key_and_one_drawn_two_ways_does_not() {
+        assert_eq!(
+            look_key(&hatch("brick", Some("#808080"))),
+            look_key(&hatch("concrete", Some("#808080")))
+        );
+        assert_ne!(
+            look_key(&hatch("brick", Some("#808080"))),
+            look_key(&hatch("brick", Some("#ffffff")))
+        );
+        assert_eq!(look_key(&hatch("a", None)), look_key(&hatch("b", None)));
+    }
 }
