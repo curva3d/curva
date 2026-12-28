@@ -758,19 +758,29 @@ impl Document {
     }
 
     /// The detail as it draws: a copy whose projection, look (direction and lens), display and hidden
-    /// layers come from the saved view it shows, while its frame, scale, target and distance stay its
-    /// own. Nothing is stored, so a later change to the view shows on the sheet. A detail with no view,
-    /// or whose view is gone, draws as it is.
+    /// layers come from the saved view it shows, while its frame, target and distance stay its own.
+    /// A flat detail with no scale of its own (`scale` unset) follows its view's scale, or the default
+    /// when the view has none; a detail with its own scale keeps it. Nothing is stored, so a later
+    /// change to the view shows on the sheet. A detail with no view, or whose view is gone, draws as
+    /// it is.
     #[must_use]
     pub fn detail_as_drawn(&self, detail: &Detail) -> Detail {
         let Some(view) = detail.view.and_then(|id| self.view_by_id(id)) else {
             return detail.clone();
+        };
+        let scale = match detail.scale {
+            Some(own) => Some(own),
+            None if view.kind != "Perspective" => {
+                Some(view.scale.unwrap_or(crate::view_placement::DEFAULT_SCALE))
+            }
+            None => None,
         };
         Detail {
             projection: view.kind.clone(),
             look: view_look(view),
             display: view.style.clone().unwrap_or_else(|| detail.display.clone()),
             hidden_layers: view.hidden_layers.clone().unwrap_or_default(),
+            scale,
             ..detail.clone()
         }
     }

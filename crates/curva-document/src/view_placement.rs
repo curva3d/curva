@@ -8,7 +8,7 @@ use curva_kernel::{Curve, Point};
 
 /// The scale a flat view is placed at when it has none of its own: 1:100 (paper length per model length).
 /// Kept: a view with no scale still places, at 1:100, as before.
-const DEFAULT_SCALE: f64 = 0.01;
+pub(crate) const DEFAULT_SCALE: f64 = 0.01;
 
 /// The gap a placed view's frame keeps around the model's extent, in millimetres.
 const FRAME_MARGIN_MM: f64 = 5.0;

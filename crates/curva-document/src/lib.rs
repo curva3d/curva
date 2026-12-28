@@ -36,6 +36,7 @@ pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
+mod detail_scale;
 mod disk;
 mod layer_states;
 mod layout_margins;

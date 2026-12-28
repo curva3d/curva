@@ -312,9 +312,15 @@ impl Document {
         }
         let mut found = false;
         self.styles_edit(|doc| {
+            let before = doc.view_by_id(id).map(|view| view.scale);
             if let Some(held) = doc.views.iter_mut().find(|held| held.id == id) {
                 held.scale = scale;
                 found = true;
+            }
+            // A detail that follows the view's scale keeps its model extent: its frame is resized
+            // about its centre by the change of scale, so the frame stays where it was.
+            if let Some(before) = before {
+                doc.resize_following_frames(id, before, scale);
             }
             doc.follow_set_up(id);
         });
