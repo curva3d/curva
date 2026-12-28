@@ -102,8 +102,9 @@ pub struct OpoObject {
 /// How many sides a true curve is sampled into for a reader that takes points.
 pub const CURVE_SAMPLES: usize = 96;
 
-/// How far, in the model's unit, a drawn point may be from a curve before the two are taken as apart.
-pub const CURVE_TOLERANCE: f64 = 1.0;
+/// How far, in the model's unit, a drawn point may be from a curve before the two are taken as apart. Much tighter
+/// than any unit's own tolerance (`Unit::tolerance`), since the points are the curve's own samples and agree to rounding.
+pub const CURVE_TOLERANCE: f64 = 1e-6;
 
 /// One edge of a slot's loop: a straight segment, or a true curve (an arc, a circle or a spline).
 #[derive(Clone, Debug, PartialEq)]
