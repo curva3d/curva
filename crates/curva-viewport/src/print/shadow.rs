@@ -96,6 +96,18 @@ fn union_of(pieces: &[Vec<[f64; 2]>], ground: f64, pick: [f64; 2]) -> Option<Vec
     Some(out)
 }
 
+/// The union of flat closed polygons on the ground, as loops (outer loops and holes, filling
+/// even-odd), with the same union as [`shadow_on_ground`]. `None` when there is no polygon or the
+/// union cannot be made.
+#[must_use]
+pub fn union_polygons(pieces: &[Vec<[f64; 2]>]) -> Option<Vec<Vec<[f64; 2]>>> {
+    let pick = pieces
+        .iter()
+        .find(|piece| piece.len() >= 3)
+        .and_then(|piece| inside_point(piece))?;
+    union_of(pieces, 0.0, pick)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

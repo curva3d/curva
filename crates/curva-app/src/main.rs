@@ -116,6 +116,7 @@ mod shortcuts;
 mod side_dimensions;
 mod size_dimensions;
 mod sketchup_import;
+mod shadows;
 mod slab_edit;
 mod start_card;
 mod start_recovery;

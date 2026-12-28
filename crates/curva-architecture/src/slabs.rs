@@ -128,6 +128,27 @@ pub(crate) fn value(
         .map_err(failed)
 }
 
+/// A slab's total thickness in millimetres: the sum of its layers' thicknesses, which OPO keeps in
+/// metres. `unit` is the model's unit in millimetres, as for [`solids`].
+///
+/// # Errors
+///
+/// When the outline is not one OPO accepts.
+pub fn thickness(
+    outline: &[Point],
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<f64, WallError> {
+    let layers = value(outline, values, unit, "layers")?;
+    let metres: f64 = layers
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|layer| layer.get("thickness").and_then(Value::as_f64))
+        .sum();
+    Ok(metres * MM)
+}
+
 /// The solids of a slab, one for each layer, in the model's unit, where they stand. `values` are
 /// the slab's own settings and `unit` the model's unit in millimetres.
 ///
