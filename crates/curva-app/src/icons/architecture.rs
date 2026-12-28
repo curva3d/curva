@@ -8,6 +8,18 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wall" => wall(pen),
         "door" => door(pen),
         "slab" => slab(pen),
+        // A chair in plan: the seat square, the back across its far side, and the front edge.
+        "furniture" => {
+            pen.path(&[(5.0, 8.0), (17.0, 8.0), (17.0, 18.0), (5.0, 18.0)], true);
+            pen.line((5.0, 6.0), (17.0, 6.0));
+            pen.line_in((5.0, 18.0), (17.0, 18.0), pen.stroke());
+        }
+        // An element in plan: a tree's crown as a circle, with a short trunk and the turn tick.
+        "element" => {
+            pen.ellipse((5.0, 3.0, 12.0, 12.0));
+            pen.line((11.0, 15.0), (11.0, 21.0));
+            pen.line_in((11.0, 9.0), (17.0, 9.0), pen.stroke());
+        }
         "window" => window(pen),
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),

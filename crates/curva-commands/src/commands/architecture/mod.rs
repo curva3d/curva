@@ -4,9 +4,12 @@
 pub(crate) mod beam_curves;
 pub(crate) mod beam_cut;
 pub(crate) mod column_extend;
+mod curtain_from_curve;
 pub(crate) mod curtain_from_surface;
 pub(crate) mod curtain_wall;
 pub(crate) mod door;
+pub(crate) mod element;
+pub(crate) mod furniture;
 pub(crate) mod join_beams;
 pub(crate) mod levels;
 pub(crate) mod member;
@@ -28,6 +31,8 @@ pub(crate) use beam_cut::BeamCut;
 pub(crate) use column_extend::{ColumnExtend, UnextendColumns};
 pub(crate) use curtain_wall::CurtainWall;
 pub(crate) use door::Door;
+pub(crate) use element::Element;
+pub(crate) use furniture::Furniture;
 pub(crate) use join_beams::JoinBeams;
 pub(crate) use levels::Levels;
 pub(crate) use member::{Beam, Column};
@@ -65,6 +70,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Slab", [], true, Slab),
     recipe!("CurtainWall", [], true, CurtainWall),
     recipe!("Window", [], true, Window),
+    listed!("Element", [], true, true, Element),
+    listed!("Furniture", [], true, true, Furniture),
     listed!("Levels", [], false, false, Levels),
 ];
 
@@ -98,6 +105,8 @@ pub(crate) const FLOORS: &[&str] = &[
 ];
 /// Levels and stairs.
 pub(crate) const LEVELS: &[&str] = &["Levels"];
+/// Placed objects: elements and furniture.
+pub(crate) const OBJECTS: &[&str] = &["Element", "Furniture"];
 
 #[cfg(test)]
 #[path = "acceptance_tests.rs"]
