@@ -130,6 +130,7 @@ fn make(asked: Asked) -> Made {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui_kit;
 
     fn asked(doc: &Document, density: f64, edges: bool) -> Asked {
         Asked {
@@ -157,7 +158,7 @@ mod tests {
             if preview.is_current(wanted) {
                 return;
             }
-            std::thread::sleep(std::time::Duration::from_millis(10));
+            std::thread::sleep(ui_kit::POLL_SLOW);
         }
         panic!("the mesh never came");
     }

@@ -77,6 +77,7 @@ fn reading_of(object: &Object) -> Option<Reading> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui_kit;
     use curva_document::Document;
     use curva_kernel::Body;
 
@@ -85,7 +86,7 @@ mod tests {
             if let Some(reading) = measure.reading(object) {
                 return reading;
             }
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            std::thread::sleep(ui_kit::POLL_FAST);
         }
         panic!("the measurement never finished");
     }

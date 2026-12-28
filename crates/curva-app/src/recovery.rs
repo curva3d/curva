@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// How often a changed model is saved to the recovery file.
-pub const INTERVAL: Duration = Duration::from_secs(5 * 60);
+pub const INTERVAL: Duration = crate::ui_kit::RECOVERY_INTERVAL;
 const EXTENSION: &str = "curva";
 /// Beside each recovery file, the file the model was saved to, if any, so a restored model
 /// saves back to it.
@@ -161,6 +161,12 @@ mod tests {
             std::env::temp_dir().join(format!("curva-recovery-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         folder
+    }
+
+    /// Five minutes, as the autosave has always been: 5 x 60 seconds.
+    #[test]
+    fn the_recovery_copy_is_taken_every_five_minutes() {
+        assert_eq!(INTERVAL, Duration::from_secs(300));
     }
 
     #[test]
