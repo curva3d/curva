@@ -164,7 +164,7 @@ fn write_style_looks(w: &mut Writer, style: &DimStyle) {
     w.bool(false); // no text mask
     w.i32(0);
     w.color([255, 255, 255, 0]);
-    w.f64(1.0); // dimension scale
+    w.f64(style.scale); // dimension scale
     w.i32(0);
     w.uuid(Uuid::NIL);
     for _ in 0..2 {

@@ -13,8 +13,17 @@ use curva_kernel::Point;
 /// The corner picked for removal: the object and the corner's index.
 type Pick = (u64, usize);
 
-fn pick_id(ui: &egui::Ui) -> egui::Id {
-    ui.make_persistent_id("outline corner pick")
+/// The corner pick is kept for the whole app, not one panel, so that the command line can see that a
+/// picked corner holds the Delete key.
+fn pick_id() -> egui::Id {
+    egui::Id::unique("outline corner pick")
+}
+
+/// Whether a picked corner of a selected slab holds the Delete key: then Delete takes that corner,
+/// or says the slab keeps its three, and never the whole slab.
+pub(crate) fn corner_pick_holds_delete(ctx: &egui::Context, selected: &[u64]) -> bool {
+    let picked: Option<Pick> = ctx.data(|d| d.get_temp(pick_id()));
+    picked.is_some_and(|(object, _)| selected.contains(&object))
 }
 
 /// The outline's handles: the object, its slot and outline, and the view they are drawn in.
@@ -59,17 +68,21 @@ impl Curva {
         // the picked corner, unless a text field has the keys.
         let dragging = ui.input(|i| i.pointer.any_down());
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) && !dragging {
-            ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id(ui)));
+            ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id()));
         }
-        let picked: Option<Pick> = ui.ctx().data(|d| d.get_temp(pick_id(ui)));
+        let picked: Option<Pick> = ui.ctx().data(|d| d.get_temp(pick_id()));
         let picked = picked.filter(|(object, _)| *object == id);
         if let Some((_, index)) = picked
             && !ui.ctx().egui_wants_keyboard_input()
             && ui.input(|i| i.key_pressed(egui::Key::Delete))
-            && remove_corner(&mut self.doc, id, slot, index)
         {
-            ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id(ui)));
-            return;
+            if remove_corner(&mut self.doc, id, slot, index) {
+                ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id()));
+                return;
+            }
+            // The slab keeps its three corners, and the picked one stays.
+            let line = self.text.render(&Message::new("error.slab.corners_min"));
+            self.processor.note(line);
         }
 
         let painter = grips::handle_painter(ui, rect);
@@ -215,14 +228,12 @@ impl Curva {
                 });
             } else if response.double_clicked() {
                 if remove_corner(&mut self.doc, id, slot, index) {
-                    ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id(ui)));
+                    ui.ctx().data_mut(|d| d.remove::<Pick>(pick_id()));
                 } else {
-                    ui.ctx()
-                        .data_mut(|d| d.insert_temp(pick_id(ui), (id, index)));
+                    ui.ctx().data_mut(|d| d.insert_temp(pick_id(), (id, index)));
                 }
             } else if response.clicked() {
-                ui.ctx()
-                    .data_mut(|d| d.insert_temp(pick_id(ui), (id, index)));
+                ui.ctx().data_mut(|d| d.insert_temp(pick_id(), (id, index)));
             }
             if picked.is_some_and(|(_, picked)| picked == index) {
                 grips::handle_ring(painter, centre, CORNER_SIDE * 0.8);
@@ -243,3 +254,25 @@ impl Curva {
 
 /// The side of a corner grip, in pixels.
 use crate::ui_kit::GRIP_SIDE as CORNER_SIDE;
+
+#[cfg(test)]
+mod corner_pick_tests {
+    use super::{corner_pick_holds_delete, pick_id};
+    use crate::*;
+
+    #[test]
+    fn a_picked_corner_of_the_selected_slab_holds_the_delete_key() {
+        let ctx = egui::Context::default();
+        assert!(!corner_pick_holds_delete(&ctx, &[7]));
+        ctx.data_mut(|d| d.insert_temp(pick_id(), (7_u64, 2_usize)));
+        assert!(corner_pick_holds_delete(&ctx, &[7]));
+        assert!(
+            !corner_pick_holds_delete(&ctx, &[3]),
+            "a pick on another object holds nothing"
+        );
+        assert!(
+            !corner_pick_holds_delete(&ctx, &[]),
+            "with nothing selected, nothing is held"
+        );
+    }
+}

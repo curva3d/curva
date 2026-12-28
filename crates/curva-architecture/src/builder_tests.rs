@@ -1474,3 +1474,60 @@ fn a_window_in_a_metre_model_has_its_middle_at_the_host_distance() {
     let middle = window_middle_along_wall(Unit::Metres, path, 2.5);
     assert!((middle - 2.5).abs() < 1e-3, "{middle}");
 }
+
+#[test]
+fn a_wall_on_a_locked_layer_leaves_the_selection_on_redo_and_comes_back_on_undo() {
+    // A layer lock does not drop the selection when it happens, so the change that makes it is
+    // recorded with the wall still selected; redo must leave it out.
+    let (mut doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let layer = doc.add_layer("Walls".to_owned());
+    doc.move_to_layer(&[wall], layer);
+    doc.select(&[wall]);
+    let before = doc.state().clone();
+    doc.set_layer_locked(layer, true);
+    doc.record_change_with(before, &[wall]);
+    assert!(doc.undo());
+    assert_eq!(
+        doc.selection(),
+        vec![wall],
+        "undo brings the wall back, unlocked"
+    );
+    assert!(doc.redo());
+    assert!(
+        doc.selection().is_empty(),
+        "redo leaves the wall on a locked layer out"
+    );
+}
+
+#[test]
+fn a_door_on_a_locked_layer_leaves_the_selection_on_redo_and_comes_back_on_undo() {
+    let (mut doc, _, doors) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[Host::new(0, 2000.0)],
+    );
+    let door = doors[0];
+    let layer = doc.add_layer("Doors".to_owned());
+    doc.move_to_layer(&[door], layer);
+    doc.select(&[door]);
+    let before = doc.state().clone();
+    doc.set_layer_locked(layer, true);
+    doc.record_change_with(before, &[door]);
+    assert!(doc.undo());
+    assert_eq!(
+        doc.selection(),
+        vec![door],
+        "undo brings the door back, unlocked"
+    );
+    assert!(doc.redo());
+    assert!(
+        doc.selection().is_empty(),
+        "redo leaves the door on a locked layer out"
+    );
+}

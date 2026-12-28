@@ -926,3 +926,16 @@ mod empty_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod replaced_file_tests {
+    use super::failure_key;
+
+    #[test]
+    fn a_pdf_open_in_a_viewer_that_cannot_be_replaced_says_it_is_open() {
+        assert_eq!(
+            failure_key("being used by another process (os error 5)"),
+            "error.print_file_open"
+        );
+    }
+}

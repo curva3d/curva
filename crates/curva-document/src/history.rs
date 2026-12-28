@@ -586,6 +586,7 @@ impl Document {
         self.refresh_live();
         self.refresh_opo();
         self.refresh_ties();
+        self.drop_missing_selection();
     }
 
     /// Keeps the inputs of every remembered object as they are now, for a model that was just

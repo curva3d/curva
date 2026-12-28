@@ -353,12 +353,15 @@ impl Reader<'_> {
         let font = text
             .map(|t| t.true_type_font.trim().to_owned())
             .filter(|f| !f.is_empty());
+        // The dimension sizes are on paper: DIMSCALE is the drawing scale, which makes them the
+        // model's. A file without one (1) keeps its sizes as they are.
+        let factor = dim.map(|d| d.dimscale).filter(|s| *s > 0.0).unwrap_or(1.0);
         let height = dim
-            .map(|d| d.dimtxt)
+            .map(|d| d.dimtxt * factor)
             .or_else(|| text.map(|t| t.height))
             .filter(|h| *h > 0.0)
             .map_or(2.5, |h| h * per_unit);
-        let sized = |v: f64| Some(v * per_unit);
+        let sized = |v: f64| Some(v * factor * per_unit);
         let style = AnnotationStyle {
             id: 0,
             name: name.to_owned(),
