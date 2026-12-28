@@ -1,8 +1,8 @@
 //! An opening drawn from curves (VisualARQ's `FromCurves`): a door, window or opening made from a
-//! closed curve picked in the model. The curve's bounding box gives the opening's width (along its
-//! horizontal extent), its height (its vertical extent) and where it stands. The curve must be
-//! closed and upright: every point in one vertical plane, with some height. Any other curve is
-//! refused with the reason, as is one that is open, flat or tilted out of its plane.
+//! closed rectangle picked in the model. The rectangle gives the opening's width (its horizontal
+//! side), its height (its vertical side) and where it stands. It must be closed, upright (in one
+//! vertical plane, with some height) and a rectangle. Any other curve is refused with the reason:
+//! a round or arched curve waits for the library's shapes.
 
 use curva_kernel::Point;
 
@@ -28,6 +28,8 @@ pub enum CurveRefusal {
     NotClosed,
     /// The curve is not upright: it is flat, or leaves its vertical plane.
     NotUpright,
+    /// The curve is upright but not a rectangle: a round or other shape waits for the library's shapes.
+    NotRectangle,
 }
 
 /// The upright box a closed curve makes.
@@ -73,6 +75,29 @@ pub fn outline_of(points: &[Point]) -> Result<Rect, CurveRefusal> {
     if width <= TOL || height <= TOL {
         return Err(CurveRefusal::NotUpright);
     }
+    // A rectangle has four corners, each at one corner of its box, and no two at the same one.
+    let mut seen = [false; 4];
+    for p in corners {
+        let t = (p[0] - origin[0]) * along[0] + (p[1] - origin[1]) * along[1];
+        let across = if (t - t_max).abs() < TOL {
+            1
+        } else if (t - t_min).abs() < TOL {
+            0
+        } else {
+            return Err(CurveRefusal::NotRectangle);
+        };
+        let up = if (p[2] - z_max).abs() < TOL {
+            1
+        } else if (p[2] - z_min).abs() < TOL {
+            0
+        } else {
+            return Err(CurveRefusal::NotRectangle);
+        };
+        if corners.len() != 4 || seen[across * 2 + up] {
+            return Err(CurveRefusal::NotRectangle);
+        }
+        seen[across * 2 + up] = true;
+    }
     let mid = (t_min + t_max) / 2.0;
     Ok(Rect {
         width,
@@ -112,17 +137,25 @@ mod tests {
     }
 
     #[test]
-    fn any_closed_upright_curve_gives_its_bounding_box() {
-        // A triangle standing in the wall's plane: a door as wide as its base and as high as its apex.
+    fn a_round_or_arched_upright_curve_is_refused_as_not_a_rectangle() {
+        // A triangle standing in the wall's plane: closed and upright, but not a rectangle.
         let triangle = vec![
             [0.0, 0.0, 0.0],
             [900.0, 0.0, 0.0],
             [450.0, 0.0, 2100.0],
             [0.0, 0.0, 0.0],
         ];
-        let rect = outline_of(&triangle).expect("a closed upright triangle");
-        assert!((rect.width - 900.0).abs() < 1e-9);
-        assert!((rect.height - 2100.0).abs() < 1e-9);
+        assert_eq!(outline_of(&triangle), Err(CurveRefusal::NotRectangle));
+        // An arch: a rectangle with a curved top, five corners.
+        let arch = vec![
+            [0.0, 0.0, 0.0],
+            [900.0, 0.0, 0.0],
+            [900.0, 0.0, 2000.0],
+            [450.0, 0.0, 2100.0],
+            [0.0, 0.0, 2000.0],
+            [0.0, 0.0, 0.0],
+        ];
+        assert_eq!(outline_of(&arch), Err(CurveRefusal::NotRectangle));
     }
 
     #[test]
