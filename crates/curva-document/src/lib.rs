@@ -1,7 +1,6 @@
 //! The model: objects, selection, undo and redo, and saving.
 
 use curva_kernel::{Body, Curve, Point, Similarity};
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -12,6 +11,7 @@ fn id_set(ids: &[u64]) -> BTreeSet<u64> {
 
 #[cfg(test)]
 mod bulk_tests;
+mod remembered;
 
 mod edges;
 pub mod find_text;
@@ -61,7 +61,9 @@ pub mod layouts;
 pub mod levels;
 pub mod measure;
 mod outline_join;
+pub mod room_finding;
 pub mod rooms;
+mod storey_height;
 pub mod wall_faces;
 pub use measure::Measure;
 pub mod log_file;
@@ -117,24 +119,8 @@ pub use repairs::Repair;
 pub use snapshot::Snapshot;
 pub use state::*;
 
-/// Marks files of this early format, so a later Curva can recognise and convert them.
-const FORMAT: &str = "curva-first-slice";
-/// The entry inside a `.curva` package that holds the model.
-const MODEL_ENTRY: &str = "model.json";
-
-#[derive(Serialize, Deserialize)]
-struct FileContents {
-    format: String,
-    /// The version of the format, which `migrate` brings older files up to.
-    version: u64,
-    state: State,
-    views: Vec<SavedView>,
-    cplanes: Vec<SavedCPlane>,
-    /// The model's own styles, each as its `.curvastyle` text; none in files saved before
-    /// styles were kept.
-    #[serde(default, with = "style::kept::as_text")]
-    styles: Vec<style::ViewStyle>,
-}
+mod file_format;
+pub(crate) use file_format::{FORMAT, FileContents, MODEL_ENTRY};
 
 pub use file_error::FileError;
 use save_problem::save_failure;
@@ -200,6 +186,8 @@ pub struct Document {
     history_made: std::collections::BTreeMap<u64, history::Made>,
     /// Live results whose remake failed since the app last asked, so it can say so. Not saved.
     remake_failed: Vec<u64>,
+    /// Objects that became out of date since the app last asked, with why. Not saved.
+    out_of_date_new: Vec<(u64, object::OutOfDate)>,
     /// Live remakes running in the background, applied when they finish. Not saved.
     pending_remakes: Vec<live::PendingRemake>,
     /// How long a remake may take on the spot; `None` for [`live::REMAKE_WAIT`]. Not saved.
@@ -267,29 +255,6 @@ impl Document {
     pub fn work_plane(&self) -> [Point; 2] {
         self.work_plane
             .unwrap_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
-    }
-
-    /// A value a command kept from an earlier run.
-    #[must_use]
-    pub fn remembered(&self, key: &str) -> Option<f64> {
-        self.remembered.get(key).copied()
-    }
-
-    /// Keeps a value for later runs of a command.
-    pub fn remember(&mut self, key: &str, value: f64) {
-        self.remembered.insert(key.to_owned(), value);
-    }
-
-    /// A name kept for later runs of a command, such as a chosen hatch pattern.
-    #[must_use]
-    pub fn remembered_text(&self, key: &str) -> Option<&str> {
-        self.remembered_text.get(key).map(String::as_str)
-    }
-
-    /// Keeps a name for later runs of a command.
-    pub fn remember_text(&mut self, key: &str, value: &str) {
-        self.remembered_text
-            .insert(key.to_owned(), value.to_owned());
     }
 
     /// The origin and the X and Y directions that typed coordinates are measured on.
@@ -363,6 +328,7 @@ impl Document {
             space: self.space,
             section: None,
             ties: Vec::new(),
+            out_of_date: None,
         }));
         id
     }
@@ -465,66 +431,9 @@ impl Document {
         std::mem::take(&mut self.remake_failed)
     }
 
-    /// Where the undo history stands, for [`Self::squash_undo`].
-    #[must_use]
-    pub fn undo_mark(&self) -> usize {
-        self.undo_dropped + self.undo.len()
-    }
-
-    /// How much undo may keep.
-    #[must_use]
-    pub fn undo_limits(&self) -> UndoLimits {
-        self.undo_limits
-    }
-
-    /// Sets how much undo may keep, dropping the oldest steps if it now holds too much.
-    pub fn set_undo_limits(&mut self, limits: UndoLimits) {
-        self.undo_limits = limits;
-        self.trim_undo();
-    }
-
-    /// How many steps undo holds, and about how many bytes they hold together.
-    #[must_use]
-    pub fn undo_held(&self) -> (usize, usize) {
-        (self.undo.len(), self.undo.iter().map(|s| s.bytes).sum())
-    }
-
-    /// Drops the oldest undo steps while there are more than the least kept and they hold more
-    /// than allowed.
-    fn trim_undo(&mut self) {
-        let mut held: usize = self.undo.iter().map(|s| s.bytes).sum();
-        let mut drop = 0;
-        while self.undo.len() - drop > self.undo_limits.min_steps
-            && held > self.undo_limits.max_bytes
-        {
-            held -= self.undo[drop].bytes;
-            drop += 1;
-        }
-        self.undo.drain(..drop);
-        self.undo_dropped += drop;
-    }
-
-    /// Makes everything undoable since `mark` a single undo step back to `before`, so that a
-    /// group of commands can be undone as one. Does nothing if the model did not change.
-    pub fn squash_undo(&mut self, mark: usize, before: State) {
-        let mark = mark.saturating_sub(self.undo_dropped);
-        let (styles, selection, name) = match self.undo.get(mark) {
-            Some(step) => (
-                step.styles.clone(),
-                step.selection.clone(),
-                step.name.clone(),
-            ),
-            None => (self.styles.clone(), self.selection.clone(), String::new()),
-        };
-        if self.state == before && self.styles == styles {
-            self.undo.truncate(mark);
-            return;
-        }
-        self.undo.truncate(mark);
-        let mut step = self.step(before, styles, selection);
-        step.name = name;
-        self.undo.push(step);
-        self.trim_undo();
+    /// The objects that became out of date since the last call, with why (see `OutOfDate`).
+    pub fn take_out_of_date(&mut self) -> Vec<(u64, object::OutOfDate)> {
+        std::mem::take(&mut self.out_of_date_new)
     }
 
     /// Sets how feet and inches are shown.
@@ -783,23 +692,7 @@ impl Document {
 /// cores the opening does not need.
 pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// A wall that reaches the storey above keeps its height, which its storeys give: a change moves
-/// its path only. Any other shape is as `mapped` left it.
-pub fn keep_storey_height(before: &Shape, mapped: Shape) -> Shape {
-    match (before, mapped) {
-        (Shape::Opo(old), Shape::Opo(mut new))
-            if old.level.is_some_and(|level| level.reaches_above) =>
-        {
-            if let Some(height) = old.values.get("unconnected_height") {
-                new.values
-                    .insert("unconnected_height".to_owned(), height.clone());
-            }
-            Shape::Opo(new)
-        }
-        (_, mapped) => mapped,
-    }
-}
-
+pub use storey_height::keep_storey_height;
 #[cfg(test)]
 mod tests {
     use super::*;

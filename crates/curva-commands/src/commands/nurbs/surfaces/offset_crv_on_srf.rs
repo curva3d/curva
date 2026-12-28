@@ -28,7 +28,8 @@ impl Recipe for OffsetCrvOnSrf {
             );
         }
         if cx.values.len() >= 2 {
-            steps.push(StepDef::number("prompt.offset.distance").remembered("Distance", 1.0));
+            steps
+                .push(StepDef::number("prompt.offset.distance").remembered_length("Distance", 1.0));
         }
         if cx.values.len() >= 3 {
             steps.push(StepDef::point("prompt.offset.side"));

@@ -433,9 +433,14 @@ about.Wall = Walls drawn like a polyline, joined at corners
 about.WallRectangle = Four joined walls from two corners
 about.WallFromCurves = A wall along each line you pick
 about.WallSetPath = Make a wall follow another line
+about.Element = Turns chosen objects into one placed element
+about.Furniture = A library piece of furniture, or one made from objects
 about.CurtainWall = A glass wall drawn along a line, with mullions and panels
 about.Door = A door in a wall, placed where you click
 about.Slab = A floor from its outline
+about.Clash = List the pairs of objects that share solid volume
+about.ClashNext = Select the next clashing pair
+about.ClashPrevious = Select the previous clashing pair
 about.Window = A window in a wall, placed where you click
 about.Levels = Open the Levels panel
 
