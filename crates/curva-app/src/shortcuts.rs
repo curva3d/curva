@@ -52,18 +52,28 @@ impl Curva {
         if view_back || view_ahead {
             self.panes[self.active].step_view(view_ahead);
         }
+        // Ctrl+Z while a command takes back its last point, as typed Undo does; otherwise the
+        // command ends first, as its changes are not yet a step.
+        let takes_back = undo && !redo && self.processor.offers_undo();
         if undo || redo {
-            // A command in progress is ended first, as its changes are not yet a step.
-            if self.processor.is_running() {
+            if self.processor.is_running() && !takes_back {
                 self.processor.cancel(&mut self.doc);
             }
             self.processor
                 .submit(&mut self.doc, if redo { "redo" } else { "undo" });
         }
+        // The Undo Several list takes back that many steps at once.
+        if let Some(menus::EditAction::UndoTo(steps)) = wanted {
+            if self.processor.is_running() {
+                self.processor.cancel(&mut self.doc);
+            }
+            self.doc.undo_steps(steps);
+        }
     }
 
     /// The File tab's keys, also taken before the command line sees them.
     fn file_keys(&mut self, ctx: &egui::Context) {
+        self.workspace_keys(ctx);
         let keys = &self.settings.keys;
         // The fuller shortcut first: Save As (Ctrl+Shift+S) before Save (Ctrl+S).
         let file_command = ctx.input_mut(|input| {
@@ -85,6 +95,9 @@ impl Curva {
         }
         self.interface_size_keys(ctx);
         if let Some(name) = file_command {
+            if name == "New" {
+                self.new_at_once();
+            }
             self.run_from_button(name);
         }
     }

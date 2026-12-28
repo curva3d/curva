@@ -1,5 +1,6 @@
 //! The Select tab's commands: picking by kind, name or layer, and hiding and showing.
 
+pub(crate) mod clash;
 pub(crate) mod hide;
 pub(crate) mod hide_swap;
 pub(crate) mod invert;
@@ -30,6 +31,7 @@ pub(crate) mod sel_open_crv;
 pub(crate) mod sel_polyline;
 pub(crate) mod sel_prev;
 pub(crate) mod sel_pt;
+pub(crate) mod sel_same_walls;
 pub(crate) mod sel_sizes;
 pub(crate) mod sel_window;
 pub(crate) mod show;
@@ -42,6 +44,9 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Hide", ["h"], true, true, hide::Hide),
     listed!("Show", ["unisolate"], true, true, show::Show),
     recipe!("ShowSelected", [], false, show_selected::ShowSelected),
+    recipe!("Clash", [], false, clash::Clash),
+    recipe!("ClashNext", [], false, clash::ClashNext),
+    recipe!("ClashPrevious", [], false, clash::ClashPrevious),
     listed!("SelAll", ["sa"], false, false, sel_all::SelAll),
     listed!("SelNone", ["sn"], false, false, sel_none::SelNone),
     listed!("SelCrv", [], false, false, sel_crv::SelCrv),
@@ -88,6 +93,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("SelOpenCrv", [], false, false, sel_open_crv::SelOpenCrv),
     listed!("HideSwap", [], true, true, hide_swap::HideSwap),
     recipe!("SelColor", [], false, sel_color::SelColor),
+    recipe!(
+        "SelectSameWalls",
+        [],
+        false,
+        sel_same_walls::SelectSameWalls
+    ),
     recipe!("SelClosedPolysrf", [], false, sel_kinds::SelClosedPolysrf),
     recipe!("SelOpenPolysrf", [], false, sel_kinds::SelOpenPolysrf),
     recipe!("SelTrimmedSrf", [], false, sel_kinds::SelTrimmedSrf),

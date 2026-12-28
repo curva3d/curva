@@ -52,6 +52,62 @@ impl Document {
 
     /// Replaces an object's shape, keeping its id, layer and name.
     pub fn replace_shape(&mut self, id: u64, shape: Shape) {
+        if self.count_left(&[id]).is_empty() {
+            return;
+        }
+        self.replace_shape_all(id, shape);
+    }
+
+    /// Replaces several objects' shapes in one change. A hidden or locked object is left as it is
+    /// and counted. A door or window goes with its wall only when the wall really changed: a wall
+    /// skipped as locked or hidden leaves its doors and windows where they are.
+    pub fn replace_shapes(&mut self, changes: Vec<(u64, Shape)>) {
+        let batch: Vec<u64> = changes.iter().map(|(id, _)| *id).collect();
+        let (doors, others): (Vec<_>, Vec<_>) = changes
+            .into_iter()
+            .partition(|(id, _)| self.opo_object(*id).is_some_and(|opo| opo.host.is_some()));
+        let mut changed = Vec::new();
+        // A live boolean's input follows its result when the result really changed, hidden or not.
+        let (inputs, rest): (Vec<_>, Vec<_>) = others
+            .into_iter()
+            .partition(|(id, _)| self.state.object(*id).is_some_and(|o| o.input_of.is_some()));
+        for (id, shape) in rest {
+            if !self.count_left(&[id]).is_empty() {
+                changed.push(id);
+                self.replace_shape_all(id, shape);
+            }
+        }
+        for (id, shape) in inputs {
+            let follows = self
+                .state
+                .object(id)
+                .and_then(|o| o.input_of)
+                .is_some_and(|r| changed.contains(&r));
+            if follows || !self.count_left(&[id]).is_empty() {
+                changed.push(id);
+                self.replace_shape_all(id, shape);
+            }
+        }
+        for (id, shape) in doors {
+            let wall = self.opo_object(id).and_then(|opo| opo.host).map(|h| h.wall);
+            match wall {
+                // Its wall changed: the door goes with it, locked or not.
+                Some(wall) if changed.contains(&wall) => self.replace_shape_all(id, shape),
+                // Its wall is in this change but stayed: the door stays too, uncounted.
+                Some(wall) if batch.contains(&wall) => {}
+                // Its wall is not in this change: the door moves on its own if it may.
+                _ => {
+                    if !self.count_left(&[id]).is_empty() {
+                        self.replace_shape_all(id, shape);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Replaces an object's shape even when it is locked or hidden: for a wall rebuilding its own
+    /// corners, or a live input following its boolean.
+    pub(crate) fn replace_shape_all(&mut self, id: u64, shape: Shape) {
         if let Some(object) = self.state.object_mut(id) {
             let object = std::sync::Arc::make_mut(object);
             object.shape = shape;

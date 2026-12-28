@@ -49,7 +49,7 @@ impl Recipe for SectionStyle {
         OptionDef::toggle(FILL, true),
         OptionDef::toggle(HATCH, false),
         OptionDef::name(PATTERN, "Hatch1"),
-        OptionDef::distance(SCALE, 1.0, false),
+        OptionDef::number(SCALE, 1.0),
         OptionDef::number(ROTATION, 0.0),
         OptionDef::toggle(LAYERS, false),
         OptionDef::finish(BY_LAYER),

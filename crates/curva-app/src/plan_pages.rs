@@ -666,8 +666,9 @@ mod tests {
         let (wall_low, wall_high) = (low[0].as_ref().unwrap(), high[0].as_ref().unwrap());
         assert_eq!(wall_low.regions.len(), wall_high.regions.len());
         assert_eq!(wall_low.cut_outlines.len(), wall_high.cut_outlines.len());
+        // What is drawn: the lines, the cut outlines and the parts below the cut, drawn dashed.
         let drawn = |placed: &curva_viewport::print::plan::Placed| {
-            placed.lines.len() + placed.cut_outlines.len()
+            placed.lines.len() + placed.cut_outlines.len() + placed.below.len()
         };
         let (window_low, window_high) = (low[1].as_ref().unwrap(), high[1].as_ref().unwrap());
         assert!(drawn(window_high) > drawn(window_low));

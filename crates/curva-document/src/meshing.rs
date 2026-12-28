@@ -19,7 +19,7 @@ pub fn remembered_settings(doc: &Document) -> MeshSettings {
     MeshSettings {
         density: doc.remembered(DENSITY).unwrap_or(start.density),
         max_angle: limit(MAX_ANGLE),
-        max_distance: limit(MAX_DISTANCE),
+        max_distance: doc.remembered_length(MAX_DISTANCE).filter(|v| *v > 0.0),
         subd_level: doc
             .remembered(SUBD_LEVEL)
             .map_or(start.subd_level, |v| v.round().clamp(1.0, 255.0) as u8),
@@ -32,7 +32,7 @@ pub fn remember_settings(doc: &mut Document, settings: &MeshSettings) {
     let settings = settings.checked();
     doc.remember(DENSITY, settings.density);
     doc.remember(MAX_ANGLE, settings.max_angle.unwrap_or(0.0));
-    doc.remember(MAX_DISTANCE, settings.max_distance.unwrap_or(0.0));
+    doc.remember_length(MAX_DISTANCE, settings.max_distance.unwrap_or(0.0));
     doc.remember(SUBD_LEVEL, f64::from(settings.subd_level));
 }
 

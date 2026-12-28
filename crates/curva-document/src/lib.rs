@@ -1,19 +1,16 @@
 //! The model: objects, selection, undo and redo, and saving.
 
 use curva_kernel::{Body, Curve, Point, Similarity};
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The ids given, as a set, so that a long list is matched in one lookup per object (#913).
-fn id_set(ids: &[u64]) -> BTreeSet<u64> {
-    ids.iter().copied().collect()
-}
-
 #[cfg(test)]
 mod bulk_tests;
+mod remembered;
 
 mod edges;
+pub mod file_templates;
+pub mod find_text;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
 pub use mesh_picks::{MeshPart, MeshPick};
@@ -29,12 +26,13 @@ mod identity;
 mod network;
 mod patch_record;
 mod record_surfaces;
+mod revision;
 mod undo_budget;
+mod undo_steps;
 mod used_by;
 pub use drag_steps::DragSteps;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
-use undo_budget::weigh;
 pub mod blocks;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod disk;
@@ -51,16 +49,25 @@ pub mod clipping;
 pub mod cutting;
 pub mod drawing;
 pub mod fields;
+pub mod floor_area;
+pub mod follows_walls;
 pub mod formats;
 pub mod hatch;
 pub mod layout_folders;
 pub mod layouts;
 pub mod levels;
 pub mod measure;
+mod outline_join;
+pub mod room_finding;
+pub mod rooms;
+mod storey_height;
+pub mod wall_faces;
 pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
 pub mod opo;
+pub use opening_flip::OpeningSide;
+mod opening_flip;
 mod opo_fit;
 mod organise;
 pub mod plan;
@@ -68,6 +75,7 @@ pub mod primitive_sizes;
 mod purge;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
+pub mod quantities;
 mod repairs;
 pub mod section;
 pub mod section_line;
@@ -93,8 +101,10 @@ pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
 mod copying;
 mod groups;
+mod guarded;
 mod linetype;
 mod object;
+mod opening_transform;
 mod snapshot;
 mod state;
 pub use groups::numbered_group_name;
@@ -106,24 +116,8 @@ pub use repairs::Repair;
 pub use snapshot::Snapshot;
 pub use state::*;
 
-/// Marks files of this early format, so a later Curva can recognise and convert them.
-const FORMAT: &str = "curva-first-slice";
-/// The entry inside a `.curva` package that holds the model.
-const MODEL_ENTRY: &str = "model.json";
-
-#[derive(Serialize, Deserialize)]
-struct FileContents {
-    format: String,
-    /// The version of the format, which `migrate` brings older files up to.
-    version: u64,
-    state: State,
-    views: Vec<SavedView>,
-    cplanes: Vec<SavedCPlane>,
-    /// The model's own styles, each as its `.curvastyle` text; none in files saved before
-    /// styles were kept.
-    #[serde(default, with = "style::kept::as_text")]
-    styles: Vec<style::ViewStyle>,
-}
+mod file_format;
+pub(crate) use file_format::{FORMAT, FileContents, MODEL_ENTRY};
 
 pub use file_error::FileError;
 use save_problem::save_failure;
@@ -131,18 +125,29 @@ pub use save_problem::{
     SAVE_DISK_FULL, SAVE_IN_USE, SAVE_NETWORK_LOST, SAVE_READ_ONLY, save_problem_key,
 };
 
-/// One undo or redo step: the state to go back to, the selection with it, and about how many
-/// bytes it holds that the state next to it does not share.
+/// How many of the latest undo steps the undo list shows.
+const UNDO_LIST: usize = 20;
+
+/// One undo or redo step: the state to go back to, the styles and the selection with it, and about
+/// how many bytes it holds that the state next to it does not share.
 #[derive(Debug)]
 struct Step {
     state: State,
+    styles: Vec<style::ViewStyle>,
     selection: BTreeSet<u64>,
     bytes: usize,
+    /// The command that made the change, for the menu ("Undo Move"); empty when none.
+    name: String,
 }
 
 /// An open model.
 #[derive(Debug, Default)]
 pub struct Document {
+    /// How many objects the change path left alone, because they are hidden or locked, since the
+    /// command began. The command runner reads and clears it.
+    left_out: usize,
+    /// This model's revision: see [`Document::revision`].
+    revision: revision::Revision,
     /// The objects that could not be read when the file was opened, each named (kind, layer,
     /// id, and the reason). The first save asks before writing the model again.
     skipped_on_open: Vec<String>,
@@ -180,6 +185,8 @@ pub struct Document {
     history_made: std::collections::BTreeMap<u64, history::Made>,
     /// Live results whose remake failed since the app last asked, so it can say so. Not saved.
     remake_failed: Vec<u64>,
+    /// Objects that became out of date since the app last asked, with why. Not saved.
+    out_of_date_new: Vec<(u64, object::OutOfDate)>,
     /// Live remakes running in the background, applied when they finish. Not saved.
     pending_remakes: Vec<live::PendingRemake>,
     /// How long a remake may take on the spot; `None` for [`live::REMAKE_WAIT`]. Not saved.
@@ -190,6 +197,9 @@ pub struct Document {
     remembered_text: std::collections::BTreeMap<String, String>,
     /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
     last_changed: Vec<u64>,
+    /// The openings the last transform left where they were, as their new place is not along their
+    /// wall (see `opening_transform`).
+    openings_stayed: usize,
     /// The selection before it was last replaced, for `SelPrev`. Not saved.
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
@@ -244,29 +254,6 @@ impl Document {
     pub fn work_plane(&self) -> [Point; 2] {
         self.work_plane
             .unwrap_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
-    }
-
-    /// A value a command kept from an earlier run.
-    #[must_use]
-    pub fn remembered(&self, key: &str) -> Option<f64> {
-        self.remembered.get(key).copied()
-    }
-
-    /// Keeps a value for later runs of a command.
-    pub fn remember(&mut self, key: &str, value: f64) {
-        self.remembered.insert(key.to_owned(), value);
-    }
-
-    /// A name kept for later runs of a command, such as a chosen hatch pattern.
-    #[must_use]
-    pub fn remembered_text(&self, key: &str) -> Option<&str> {
-        self.remembered_text.get(key).map(String::as_str)
-    }
-
-    /// Keeps a name for later runs of a command.
-    pub fn remember_text(&mut self, key: &str, value: &str) {
-        self.remembered_text
-            .insert(key.to_owned(), value.to_owned());
     }
 
     /// The origin and the X and Y directions that typed coordinates are measured on.
@@ -340,6 +327,7 @@ impl Document {
             space: self.space,
             section: None,
             ties: Vec::new(),
+            out_of_date: None,
         }));
         id
     }
@@ -360,6 +348,9 @@ impl Document {
 
     /// Replaces an object's curve, keeping its id and layer.
     pub fn replace(&mut self, id: u64, curve: Curve) {
+        if self.count_left(&[id]).is_empty() {
+            return;
+        }
         if let Some(object) = self.state.object_mut(id) {
             let object = std::sync::Arc::make_mut(object);
             object.shape = Shape::Curve(curve);
@@ -439,75 +430,15 @@ impl Document {
         std::mem::take(&mut self.remake_failed)
     }
 
-    /// Where the undo history stands, for [`Self::squash_undo`].
-    #[must_use]
-    pub fn undo_mark(&self) -> usize {
-        self.undo_dropped + self.undo.len()
-    }
-
-    /// How much undo may keep.
-    #[must_use]
-    pub fn undo_limits(&self) -> UndoLimits {
-        self.undo_limits
-    }
-
-    /// Sets how much undo may keep, dropping the oldest steps if it now holds too much.
-    pub fn set_undo_limits(&mut self, limits: UndoLimits) {
-        self.undo_limits = limits;
-        self.trim_undo();
-    }
-
-    /// How many steps undo holds, and about how many bytes they hold together.
-    #[must_use]
-    pub fn undo_held(&self) -> (usize, usize) {
-        (self.undo.len(), self.undo.iter().map(|s| s.bytes).sum())
-    }
-
-    /// Drops the oldest undo steps while there are more than the least kept and they hold more
-    /// than allowed.
-    fn trim_undo(&mut self) {
-        let mut held: usize = self.undo.iter().map(|s| s.bytes).sum();
-        let mut drop = 0;
-        while self.undo.len() - drop > self.undo_limits.min_steps
-            && held > self.undo_limits.max_bytes
-        {
-            held -= self.undo[drop].bytes;
-            drop += 1;
-        }
-        self.undo.drain(..drop);
-        self.undo_dropped += drop;
-    }
-
-    /// `before` as an undo step, weighed against the state now.
-    fn step(&self, before: State, selection: BTreeSet<u64>) -> Step {
-        Step {
-            bytes: weigh(&before, &self.state),
-            state: before,
-            selection,
-        }
-    }
-
-    /// Makes everything undoable since `mark` a single undo step back to `before`, so that a
-    /// group of commands can be undone as one. Does nothing if the model did not change.
-    pub fn squash_undo(&mut self, mark: usize, before: State) {
-        let mark = mark.saturating_sub(self.undo_dropped);
-        if self.state == before {
-            self.undo.truncate(mark);
-            return;
-        }
-        let selection = self
-            .undo
-            .get(mark)
-            .map_or_else(|| self.selection.clone(), |step| step.selection.clone());
-        self.undo.truncate(mark);
-        let step = self.step(before, selection);
-        self.undo.push(step);
-        self.trim_undo();
+    /// The objects that became out of date since the last call, with why (see `OutOfDate`).
+    pub fn take_out_of_date(&mut self) -> Vec<(u64, object::OutOfDate)> {
+        std::mem::take(&mut self.out_of_date_new)
     }
 
     /// Sets how feet and inches are shown.
     pub fn set_length_display(&mut self, display: units::LengthDisplay) {
         self.state.length_display = display;
+        self.touch();
     }
 
     /// A length in the model's unit, as the model shows it.
@@ -525,46 +456,6 @@ impl Document {
         }
     }
 
-    /// Removes objects by id.
-    pub fn remove(&mut self, ids: &[u64]) {
-        let ids = id_set(ids);
-        self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
-        self.state
-            .objects
-            .retain(|object| !ids.contains(&object.id));
-        self.selection.retain(|id| !ids.contains(id));
-    }
-
-    /// Moves objects by a vector.
-    pub fn translate(&mut self, ids: &[u64], by: Point) {
-        let ids = id_set(ids);
-        for object in &mut self.state.objects {
-            if ids.contains(&object.id) {
-                let object = std::sync::Arc::make_mut(object);
-                object.shape = object.shape.translated(by);
-                object.recipe = None;
-            }
-        }
-    }
-
-    /// Turns, mirrors or resizes objects.
-    pub fn transform(&mut self, ids: &[u64], change: &Similarity) {
-        let ids = id_set(ids);
-        for object in &mut self.state.objects {
-            if ids.contains(&object.id) {
-                let object = std::sync::Arc::make_mut(object);
-                object.shape = object.shape.mapped(change);
-                object.recipe = None;
-            }
-        }
-    }
-
-    /// The selected ids, in order.
-    #[must_use]
-    pub fn selection(&self) -> Vec<u64> {
-        self.selection.iter().copied().collect()
-    }
-
     /// Replaces the selection, ignoring ids that do not exist.
     pub fn select(&mut self, ids: &[u64]) {
         let old = std::mem::take(&mut self.selection);
@@ -577,6 +468,18 @@ impl Document {
         if !old.is_empty() && old != self.selection {
             self.previous_selection = old.into_iter().collect();
         }
+    }
+
+    /// How many doors and windows the last transform left where they were.
+    #[must_use]
+    pub fn openings_stayed(&self) -> usize {
+        self.openings_stayed
+    }
+
+    /// How many doors and windows the last transform left where they were, and forgets it, so
+    /// that a later command does not repeat the count.
+    pub fn take_openings_stayed(&mut self) -> usize {
+        std::mem::take(&mut self.openings_stayed)
     }
 
     /// The objects the last recorded change made or altered that still exist.
@@ -609,23 +512,13 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
-        let earlier: std::collections::BTreeMap<u64, &Shape> =
-            before.objects.iter().map(|o| (o.id, &o.shape)).collect();
-        self.last_changed = self
-            .state
-            .objects
-            .iter()
-            .filter(|o| earlier.get(&o.id) != Some(&&o.shape))
-            .map(|o| o.id)
-            .collect();
-        let step = self.step(before, self.selection.clone());
-        self.undo.push(step);
-        self.redo.clear();
-        self.trim_undo();
+        let styles = self.styles.clone();
+        self.record_before(before, styles);
     }
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
     pub fn restore(&mut self, state: State) {
+        self.revision.bump();
         self.state = state;
         self.drop_missing_selection();
     }
@@ -637,15 +530,22 @@ impl Document {
 
     /// Steps back one change. Returns false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
+        self.revision.bump();
         let Some(Step {
-            state, selection, ..
+            state,
+            styles,
+            selection,
+            name,
+            ..
         }) = self.undo.pop()
         else {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
+        let now_styles = std::mem::replace(&mut self.styles, styles);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let step = self.step(now, selection);
+        let mut step = self.step(now, now_styles, selection);
+        step.name = name;
         self.redo.push(step);
         self.drop_missing_selection();
         true
@@ -653,15 +553,22 @@ impl Document {
 
     /// Repeats one undone change. Returns false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
+        self.revision.bump();
         let Some(Step {
-            state, selection, ..
+            state,
+            styles,
+            selection,
+            name,
+            ..
         }) = self.redo.pop()
         else {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
+        let now_styles = std::mem::replace(&mut self.styles, styles);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let step = self.step(now, selection);
+        let mut step = self.step(now, now_styles, selection);
+        step.name = name;
         self.undo.push(step);
         self.trim_undo();
         self.drop_missing_selection();
@@ -788,12 +695,83 @@ impl Document {
 /// cores the opening does not need.
 pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+pub use storey_height::keep_storey_height;
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn line(x: f64) -> Curve {
         Curve::line([0.0; 3], [x, 0.0, 0.0]).unwrap()
+    }
+
+    /// Undo brings back a locked and a hidden object exactly as they were, after a user's edit
+    /// that left them alone.
+    #[test]
+    fn undo_restores_hidden_and_locked_objects_as_they_were() {
+        let mut doc = Document::default();
+        let hidden = doc.add(line(1.0));
+        std::sync::Arc::make_mut(doc.state.object_mut(hidden).unwrap()).hidden = true;
+        let before = doc.state().clone();
+        doc.translate(&[hidden], [0.0, 5.0, 0.0]);
+        doc.record_change(before.clone());
+        assert!(doc.undo());
+        assert_eq!(doc.state(), &before);
+    }
+
+    /// A unit change that resizes the model resizes a hidden and a locked object too: it is the
+    /// document's own change, not an edit.
+    #[test]
+    fn a_unit_change_resizes_hidden_and_locked_objects() {
+        let mut doc = Document::default();
+        let hidden = doc.add(line(1.0));
+        std::sync::Arc::make_mut(doc.state.object_mut(hidden).unwrap()).hidden = true;
+        let layer = doc.add_layer("Locked".to_owned());
+        let locked = doc.add(line(2.0));
+        std::sync::Arc::make_mut(doc.state.object_mut(locked).unwrap()).layer = layer;
+        doc.set_layer_locked(layer, true);
+        doc.set_unit(Unit::Metres, true);
+        for id in [hidden, locked] {
+            let end = doc
+                .state()
+                .objects
+                .iter()
+                .find(|object| object.id == id)
+                .unwrap()
+                .curve()
+                .unwrap()
+                .sample()
+                .unwrap()[1];
+            assert!(end[0] != 1.0 && end[0] != 2.0, "{end:?}");
+        }
+    }
+
+    /// A hidden and a locked object: a user's move leaves both where they are, while a change the
+    /// document makes itself (a level moving, a unit change) reaches both.
+    #[test]
+    fn locked_and_hidden_objects_stay_for_an_edit_but_not_for_the_document() {
+        let mut doc = Document::default();
+        let hidden = doc.add(line(1.0));
+        let locked = doc.add(line(2.0));
+        let shown = doc.add(line(3.0));
+        std::sync::Arc::make_mut(doc.state.object_mut(hidden).unwrap()).hidden = true;
+        let layer = doc.add_layer("Locked".to_owned());
+        std::sync::Arc::make_mut(doc.state.object_mut(locked).unwrap()).layer = layer;
+        doc.set_layer_locked(layer, true);
+        let ids = [hidden, locked, shown];
+        doc.translate(&ids, [0.0, 5.0, 0.0]);
+        assert_eq!(doc.movable_of(&ids), vec![shown]);
+        doc.translate_all(&ids, [0.0, 5.0, 0.0]);
+        let moved = doc
+            .state()
+            .objects
+            .iter()
+            .find(|object| object.id == hidden)
+            .unwrap()
+            .curve()
+            .unwrap()
+            .sample()
+            .unwrap();
+        assert!((moved[0][1] - 5.0).abs() < 1e-9, "{moved:?}");
     }
 
     #[test]
@@ -1102,6 +1080,42 @@ mod tests {
         assert_eq!(doc.selection(), vec![line]);
         assert!(doc.redo());
         assert!(doc.selection().is_empty());
+    }
+
+    #[test]
+    fn the_undo_and_redo_steps_name_themselves_and_several_can_be_undone_at_once() {
+        let mut doc = Document::default();
+        let before = doc.state().clone();
+        doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.record_change(before);
+        doc.name_undo_step("Move");
+        assert_eq!(doc.undo_name(), Some("Move"));
+        assert!(doc.undo());
+        assert_eq!(doc.redo_name(), Some("Move"));
+        assert_eq!(doc.undo_steps(5), 0, "only what there was is undone");
+        assert_eq!(doc.undo_names(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_plain_change_never_leaves_undo_selecting_what_it_removed() {
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        doc.select(&[line]);
+        let before = doc.state().clone();
+        let added = doc.add(Curve::line([0.0; 3], [0.0, 1.0, 0.0]).unwrap());
+        doc.select(&[added]);
+        doc.record_change(before);
+        assert!(doc.undo());
+        assert!(
+            !doc.selection().contains(&added),
+            "an undone object is not selected"
+        );
+        assert!(doc.redo());
+        assert_eq!(
+            doc.selection(),
+            vec![added],
+            "redo selects what was there after"
+        );
     }
 
     #[test]
