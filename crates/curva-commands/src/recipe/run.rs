@@ -623,7 +623,12 @@ impl<R: Recipe> RecipeCommand<R> {
 fn apply_edit(doc: &mut Document, edit: Edit, added: &[u64], changed: &[u64]) {
     match edit {
         Edit::AddViews(views) => {
-            for view in views {
+            // Each view follows the first object added with it: the mark's circle.
+            let link = added.first().copied().unwrap_or(0);
+            for mut view in views {
+                if let Some(cut) = view.section_cut.as_mut() {
+                    cut.line = link;
+                }
                 doc.put_view(view);
             }
         }

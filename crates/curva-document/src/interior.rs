@@ -174,6 +174,20 @@ pub fn inside_outline(outline: &[Point], point: Point) -> bool {
     inside
 }
 
+/// The section cut of one side: looking into the room from its wall, reaching `depth` across it.
+/// The keep side of a cut is its left, so the cut flips when the room lies on the right.
+#[must_use]
+pub fn side_cut(side: &InteriorSide, depth: f64) -> Option<crate::section_view::SectionCut> {
+    let (dx, dy) = (side.end[0] - side.start[0], side.end[1] - side.start[1]);
+    let len = dx.hypot(dy);
+    if len <= 0.0 {
+        return None;
+    }
+    let left = [-dy / len, dx / len];
+    let flip = left[0] * side.inward[0] + left[1] * side.inward[1] < 0.0;
+    crate::section_view::SectionCut::of(&[side.start, side.end], flip, depth, 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

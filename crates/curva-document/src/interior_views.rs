@@ -114,3 +114,110 @@ mod tests {
         assert!(interior_cuts(&[[0.0, 0.0, 0.0]], None).is_empty());
     }
 }
+
+impl crate::Document {
+    /// Works out again the cut of each interior view that follows one of `ids` (a mark's circle),
+    /// after that circle moved: the room round its new centre, and the side each view's letter names.
+    pub(crate) fn refresh_interior_views(&mut self, ids: &[u64]) {
+        let updates: Vec<(usize, u64, crate::section_view::SectionCut, Point)> = self
+            .views
+            .iter()
+            .enumerate()
+            .filter_map(|(index, view)| {
+                let cut = view.section_cut.as_ref()?;
+                let link = cut.line;
+                if link == 0 || !ids.contains(&link) || !view.name.starts_with("Interior ") {
+                    return None;
+                }
+                let centre = self.circle_centre(link)?;
+                let walls = crate::rooms::level_walls(self, None);
+                let crate::room_finding::Room::Closed { outline, .. } =
+                    crate::room_finding::room_at(&walls, &[], centre)?
+                else {
+                    return None;
+                };
+                let letter = view.name.trim_start_matches("Interior ");
+                let ring: Vec<Point> = outline.iter().map(|p| [p[0], p[1], 0.0]).collect();
+                let depth = room_depth(&ring);
+                let side = crate::interior::sides_clockwise(&outline)
+                    .into_iter()
+                    .find(|side| side.reference == letter)?;
+                let mut fresh = crate::interior::side_cut(&side, depth)?;
+                fresh.line = link;
+                Some((index, link, fresh, side.middle()))
+            })
+            .collect();
+        for (index, _, cut, middle) in updates {
+            self.views[index].section_cut = Some(cut);
+            self.views[index].target = middle;
+        }
+    }
+
+    /// The middle of a circle's sampled outline: its centre, for a circle made by a mark.
+    fn circle_centre(&self, id: u64) -> Option<Point> {
+        let curve = self.state.object(id)?.shape.curve()?;
+        let points = curve.sample().ok()?;
+        let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
+        for p in &points {
+            for axis in 0..2 {
+                lo[axis] = lo[axis].min(p[axis]);
+                hi[axis] = hi[axis].max(p[axis]);
+            }
+        }
+        Some([(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, 0.0])
+    }
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::*;
+    use crate::{Document, SavedView};
+    use curva_kernel::Curve;
+
+    fn view(name: &str, line: u64) -> SavedView {
+        SavedView {
+            id: 0,
+            name: name.to_owned(),
+            kind: "Section".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: SectionCut::of(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], false, 1.0, line),
+        }
+    }
+
+    #[test]
+    fn a_view_with_no_room_round_its_mark_keeps_its_cut() {
+        let mut doc = Document::default();
+        let circle = doc.add_shape(crate::Shape::Curve(
+            Curve::circle([5000.0, 5000.0, 0.0], 300.0).unwrap(),
+        ));
+        doc.put_view(view("Interior A", circle));
+        let before = doc.views().to_vec();
+        doc.refresh_interior_views(&[circle]);
+        assert_eq!(doc.views(), before.as_slice());
+    }
+
+    #[test]
+    fn a_view_of_another_mark_is_left_alone() {
+        let mut doc = Document::default();
+        let circle = doc.add_shape(crate::Shape::Curve(
+            Curve::circle([5000.0, 5000.0, 0.0], 300.0).unwrap(),
+        ));
+        doc.put_view(view("Interior A", circle));
+        let before = doc.views().to_vec();
+        doc.refresh_interior_views(&[circle + 1000]);
+        assert_eq!(doc.views(), before.as_slice());
+    }
+}

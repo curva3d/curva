@@ -114,6 +114,7 @@ impl Document {
             object.recipe = None;
         }
         self.refresh_section_views(&[id]);
+        self.refresh_interior_views(&[id]);
     }
 }
 

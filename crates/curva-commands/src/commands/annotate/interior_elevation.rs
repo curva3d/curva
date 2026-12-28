@@ -9,12 +9,11 @@ use crate::commands::annotate::text::usual_height;
 use crate::recipe::Edit;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::annotation::{Annotation, Text, TextAlign};
-use curva_document::interior::{InteriorSide, mark_arrow, sides_clockwise};
+use curva_document::interior::{InteriorSide, mark_arrow, side_cut, sides_clockwise};
 use curva_document::interior_views::room_depth;
 use curva_document::room_finding::{Room, room_at};
 use curva_document::rooms::level_walls;
 use curva_document::section_line::{CIRCLE_MM, mark_unit};
-use curva_document::section_view::SectionCut;
 use curva_document::{SavedView, Shape};
 use curva_kernel::{Curve, Point};
 
@@ -138,15 +137,7 @@ fn views_of(outline: &[Point], sides: &[InteriorSide], unit_mm: f64, all: bool) 
         .iter()
         .filter(|side| !all || side.length() * unit_mm >= MIN_VIEW_MM)
         .filter_map(|side| {
-            let (dx, dy) = (side.end[0] - side.start[0], side.end[1] - side.start[1]);
-            let len = dx.hypot(dy);
-            if len <= 0.0 {
-                return None;
-            }
-            // The keep side of a cut is its left; flip it when the room is on the right.
-            let left = [-dy / len, dx / len];
-            let flip = left[0] * side.inward[0] + left[1] * side.inward[1] < 0.0;
-            let cut = SectionCut::of(&[side.start, side.end], flip, depth, 0)?;
+            let cut = side_cut(side, depth)?;
             Some(SavedView {
                 id: 0,
                 name: format!("Interior {}", side.reference),
