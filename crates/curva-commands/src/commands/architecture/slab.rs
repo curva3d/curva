@@ -393,7 +393,7 @@ mod tests {
 
     /// The smallest x of the slab's first hole, in the model's millimetres.
     fn hole_min_x(doc: &Document, slab: u64) -> f64 {
-        doc.opo_object(slab).expect("slab").inputs[&slabs::hole(0)]
+        doc.opo_object(slab).expect("slab").inputs[&curva_architecture::slabs::hole(0)]
             .iter()
             .map(|p| p[0])
             .fold(f64::MAX, f64::min)
@@ -415,9 +415,15 @@ mod tests {
         )
         .expect("a closed rectangle");
         doc.replace_shape(curve, curva_document::Shape::Curve(wider));
-        assert!((hole_min_x(&doc, slab) - 500.0).abs() < 1e-6, "reshaped with its curve");
+        assert!(
+            (hole_min_x(&doc, slab) - 500.0).abs() < 1e-6,
+            "reshaped with its curve"
+        );
         assert!(doc.undo(), "the reshape is one step");
-        assert!((hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6, "undo takes it back");
+        assert!(
+            (hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6,
+            "undo takes it back"
+        );
     }
 
     #[test]
@@ -427,9 +433,15 @@ mod tests {
         let (slab, curve) = slab_with_hole_curve(&mut doc);
         assert!((hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6);
         doc.translate(&[curve], [1000.0, 0.0, 0.0]);
-        assert!((hole_min_x(&doc, slab) - 2000.0).abs() < 1e-6, "moved with its curve");
+        assert!(
+            (hole_min_x(&doc, slab) - 2000.0).abs() < 1e-6,
+            "moved with its curve"
+        );
         assert!(doc.undo(), "the move is one step");
-        assert!((hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6, "undo takes it back");
+        assert!(
+            (hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6,
+            "undo takes it back"
+        );
     }
 
     #[test]
@@ -438,7 +450,10 @@ mod tests {
         let mut doc = Document::default();
         let (slab, curve) = slab_with_hole_curve(&mut doc);
         doc.remove(&[curve]);
-        assert!((hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6, "the hole stays");
+        assert!(
+            (hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6,
+            "the hole stays"
+        );
         let object = doc.opo_object(slab).expect("slab");
         assert!(object.hole_curves[0].is_none(), "and follows nothing");
         assert!(doc.undo(), "the delete is one step");
@@ -463,8 +478,14 @@ mod tests {
             .find(|id| doc.opo_object(*id).is_none())
             .expect("the copied curve");
         doc.translate(&[copy_curve], [500.0, 0.0, 0.0]);
-        assert!((hole_min_x(&doc, copy_slab) - 1500.0).abs() < 1e-6, "the copy follows its copy");
-        assert!((hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6, "the original is not moved");
+        assert!(
+            (hole_min_x(&doc, copy_slab) - 1500.0).abs() < 1e-6,
+            "the copy follows its copy"
+        );
+        assert!(
+            (hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6,
+            "the original is not moved"
+        );
         assert!(doc.undo());
         let alone = doc.copy(&[slab], [0.0, 12000.0, 0.0]);
         let alone_slab = *alone
@@ -472,7 +493,10 @@ mod tests {
             .find(|id| doc.opo_object(**id).is_some())
             .expect("the slab copy");
         doc.translate(&[curve], [1000.0, 0.0, 0.0]);
-        assert!((hole_min_x(&doc, alone_slab) - 1000.0).abs() < 1e-6, "a copy alone keeps its hole");
+        assert!(
+            (hole_min_x(&doc, alone_slab) - 1000.0).abs() < 1e-6,
+            "a copy alone keeps its hole"
+        );
         assert!(doc.undo());
     }
 
