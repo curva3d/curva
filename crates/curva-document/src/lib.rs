@@ -325,6 +325,7 @@ impl Document {
             live: None,
             input_of: None,
             colour: None,
+            colour_by_parent: false,
             linetype: Linetype::ByLayer,
             user_text: std::collections::BTreeMap::new(),
             space: self.space,

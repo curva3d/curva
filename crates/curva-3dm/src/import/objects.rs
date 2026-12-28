@@ -571,6 +571,7 @@ fn object_from(
             .copied(),
         live: None,
         input_of: None,
+        colour_by_parent: false,
         colour: (a.color_source == model::Source::Object)
             .then(|| a.color.map(|c| f32::from(c) / 255.0)),
         linetype: if a.linetype_source == model::Source::Object {

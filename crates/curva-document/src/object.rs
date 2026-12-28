@@ -37,6 +37,9 @@ pub struct Object {
     pub input_of: Option<u64>,
     /// Its own colour, red, green and blue from 0 to 1; `None` takes its layer's.
     pub colour: Option<[f32; 3]>,
+    /// Whether its colour is its parent's (the host wall of a door or window): then `colour` is not
+    /// used. Files saved before this read as false.
+    pub colour_by_parent: bool,
     /// How its lines are drawn: continuous, dashed and so on, or as its layer says.
     pub linetype: Linetype,
     /// Key–value text kept with it (`SetUserText`).
@@ -81,6 +84,7 @@ impl Object {
             live: None,
             input_of: None,
             colour: None,
+            colour_by_parent: false,
             linetype: Linetype::ByLayer,
             user_text: std::collections::BTreeMap::new(),
             space: None,
@@ -136,6 +140,8 @@ struct StoredObject {
     input_of: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     colour: Option<[f32; 3]>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    colour_by_parent: bool,
     #[serde(default, skip_serializing_if = "Linetype::is_by_layer")]
     linetype: Linetype,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -191,6 +197,7 @@ impl TryFrom<StoredObject> for Object {
             live: stored.live,
             input_of: stored.input_of,
             colour: stored.colour,
+            colour_by_parent: stored.colour_by_parent,
             linetype: stored.linetype,
             user_text: stored.user_text,
             space: stored.space,
@@ -222,6 +229,7 @@ impl From<Object> for StoredObject {
             live: object.live,
             input_of: object.input_of,
             colour: object.colour,
+            colour_by_parent: object.colour_by_parent,
             linetype: object.linetype,
             user_text: object.user_text,
             space: object.space,
@@ -258,5 +266,66 @@ impl Document {
         if let Some(reason) = reason {
             self.out_of_date_new.push((id, reason));
         }
+    }
+}
+
+impl Object {
+    /// The colour it is drawn in: its parent's when it takes it from its parent, else its own, else
+    /// its layer's. `parent` is the colour its parent is drawn in, if it has one.
+    #[must_use]
+    pub fn drawn_colour(&self, layer: [f32; 3], parent: Option<[f32; 3]>) -> [f32; 3] {
+        match (self.colour_by_parent, parent) {
+            (true, Some(parent)) => parent,
+            _ => self.colour.unwrap_or(layer),
+        }
+    }
+}
+
+#[cfg(test)]
+mod drawn_colour_tests {
+    use super::*;
+
+    fn object() -> Object {
+        let mut doc = crate::Document::default();
+        let id = doc.add(curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        (**doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .expect("the object is there"))
+        .clone()
+    }
+
+    #[test]
+    fn an_object_with_no_colour_of_its_own_takes_its_layers() {
+        let object = object();
+        assert_eq!(object.drawn_colour([0.2, 0.4, 0.6], None), [0.2, 0.4, 0.6]);
+    }
+
+    #[test]
+    fn its_own_colour_wins_over_its_layers() {
+        let mut object = object();
+        object.colour = Some([1.0, 0.0, 0.0]);
+        assert_eq!(object.drawn_colour([0.2, 0.4, 0.6], None), [1.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn one_that_takes_its_parents_colour_takes_it_over_its_own() {
+        let mut object = object();
+        object.colour = Some([1.0, 0.0, 0.0]);
+        object.colour_by_parent = true;
+        assert_eq!(
+            object.drawn_colour([0.2, 0.4, 0.6], Some([0.0, 1.0, 0.0])),
+            [0.0, 1.0, 0.0]
+        );
+    }
+
+    #[test]
+    fn with_no_parent_to_take_from_it_falls_back_to_its_own_colour() {
+        let mut object = object();
+        object.colour = Some([1.0, 0.0, 0.0]);
+        object.colour_by_parent = true;
+        assert_eq!(object.drawn_colour([0.2, 0.4, 0.6], None), [1.0, 0.0, 0.0]);
     }
 }
