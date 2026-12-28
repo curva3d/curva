@@ -768,6 +768,83 @@ mod tests {
     }
 
     #[test]
+    fn a_detail_prints_the_annotation_of_its_own_view_only() {
+        // One detail at 1:100 with two model annotations: "V" drawn in view 7, "W" in view 8.
+        // Prints the words that the detail's page carries, for a detail showing `view`.
+        let printed = |view: Option<u64>| -> Vec<String> {
+            let mut doc = Document::default();
+            let paper = curva_document::layouts::paper_size("A4").unwrap();
+            let sheet = doc.add_layout("Plan".to_owned(), paper, true);
+            doc.set_space(Some(sheet));
+            let frame = doc.add(
+                Curve::polyline(
+                    vec![
+                        [50.0, 50.0, 0.0],
+                        [150.0, 50.0, 0.0],
+                        [150.0, 150.0, 0.0],
+                        [50.0, 150.0, 0.0],
+                    ],
+                    true,
+                )
+                .unwrap(),
+            );
+            doc.add_detail(
+                sheet,
+                curva_document::layouts::Detail {
+                    frame,
+                    projection: "Top".to_owned(),
+                    target: [0.0; 3],
+                    distance: 1.0,
+                    scale: Some(0.01),
+                    display: "Wireframe".to_owned(),
+                    locked: false,
+                    hidden_layers: Vec::new(),
+                    look: None,
+                    view,
+                },
+            );
+            // The annotations are in the model, not on the sheet, at the detail's centre.
+            doc.set_space(None);
+            for (content, tagged) in [("V", 7), ("W", 8)] {
+                let first = doc.next_object_id();
+                doc.add_annotation(curva_document::annotation::Annotation::Text(
+                    curva_document::annotation::Text {
+                        columns: Vec::new(),
+                        heading_rows: 0,
+                        total_rows: 0,
+                        content: content.to_owned(),
+                        origin: [0.0; 3],
+                        x: [1.0, 0.0, 0.0],
+                        y: [0.0, 1.0, 0.0],
+                        height: 250.0,
+                        font: None,
+                        align: curva_document::annotation::TextAlign::Left,
+                        style: 0,
+                    },
+                ));
+                doc.tag_annotations_since(first, Some(tagged));
+            }
+            let page =
+                layout_page(&doc, sheet, &FieldContext::default(), PrintColour::Display).unwrap();
+            page.marks
+                .iter()
+                .filter_map(|m| match m {
+                    Mark::Text { content, .. } => Some(content.clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        // A detail showing view 7 prints V (its own) and not W (view 8's).
+        let in_seven = printed(Some(7));
+        assert!(in_seven.iter().any(|w| w == "V"), "{in_seven:?}");
+        assert!(!in_seven.iter().any(|w| w == "W"), "{in_seven:?}");
+        // A detail showing view 8 prints W and not V.
+        let in_eight = printed(Some(8));
+        assert!(in_eight.iter().any(|w| w == "W"), "{in_eight:?}");
+        assert!(!in_eight.iter().any(|w| w == "V"), "{in_eight:?}");
+    }
+
+    #[test]
     fn text_prints_filled() {
         let mut doc = Document::default();
         let paper = curva_document::layouts::paper_size("A4").unwrap();

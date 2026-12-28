@@ -9,6 +9,7 @@ use super::{Placing, PrintColour, Style, marks_of, plan, prints, shape_lines, st
 use crate::Camera;
 use crate::page_hatch::{HatchScale, MODEL_VIEW_DENOMINATOR, PageSpace};
 use curva_document::annotation::Annotation;
+use curva_document::annotation_shows_in;
 use curva_document::clipping::{ClipView, PlaneCut};
 use curva_document::cutting::{clipped_curve, sections};
 use curva_document::drawing::{Mark, PageArc};
@@ -172,6 +173,10 @@ fn cut_model<'a>(
         .filter(|o| o.space.is_none() && !is_plane(o.id))
     {
         let object: &Object = entry;
+        // An annotation drawn in another saved view does not print here, as on the sheet's screen.
+        if !annotation_shows_in(object.view, detail.view) {
+            continue;
+        }
         let Some(layer) = prints(state, object, &detail.hidden_layers) else {
             continue;
         };
@@ -685,6 +690,9 @@ fn plan_marks(
         })
         .filter_map(|entry| {
             let object: &Object = entry;
+            if !annotation_shows_in(object.view, detail.view) {
+                return None;
+            }
             prints(state, object, &detail.hidden_layers).map(|layer| (object, layer))
         })
         .collect();

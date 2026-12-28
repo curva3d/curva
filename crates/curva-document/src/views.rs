@@ -89,6 +89,15 @@ pub struct SavedView {
     pub section_cut: Option<crate::section_view::SectionCut>,
 }
 
+/// Whether an annotation drawn in a view (`object_view` set) shows where `view` is shown: only
+/// where that same view is shown. An annotation not drawn in a view (`object_view` `None`) shows
+/// everywhere. The one rule for the screen, the picks and snaps, and the printed page, so a sheet
+/// on screen and its PDF agree.
+#[must_use]
+pub fn annotation_shows_in(object_view: Option<u64>, view: Option<u64>) -> bool {
+    object_view.is_none() || object_view == view
+}
+
 /// The default for a view that does not say: its plan shows what lies above the cut.
 impl Document {
     /// The saved views, oldest first.
@@ -129,7 +138,7 @@ impl Document {
     /// in a view (`object.view` is `None`) shows everywhere. Changing a view later retags nothing.
     #[must_use]
     pub fn shows_in_view(&self, object: &crate::Object, view: Option<u64>) -> bool {
-        object.view.is_none() || object.view == view
+        annotation_shows_in(object.view, view)
     }
 
     /// The saved views grouped by the level whose plan each is, as (level id, view ids). The levels
@@ -1181,6 +1190,18 @@ mod annotation_tag_tests {
             for view in [None, Some(7), Some(8)] {
                 assert!(doc.shows_in_view(&object, view));
             }
+        }
+    }
+
+    #[test]
+    fn the_rule_shows_a_tagged_annotation_only_in_its_own_view() {
+        // (a) Drawn in view 7: shown in 7 only, never in another view (8) nor on the plain model.
+        assert!(annotation_shows_in(Some(7), Some(7)));
+        assert!(!annotation_shows_in(Some(7), Some(8)));
+        assert!(!annotation_shows_in(Some(7), None));
+        // (b) Not drawn in a view: shown everywhere.
+        for view in [None, Some(7), Some(8)] {
+            assert!(annotation_shows_in(None, view));
         }
     }
 }
