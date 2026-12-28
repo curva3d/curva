@@ -28,6 +28,8 @@ mod mesh_faces_tests;
 mod options;
 #[cfg(test)]
 mod pick_tests;
+#[cfg(test)]
+mod point_run_tests;
 mod run;
 #[cfg(test)]
 mod settings_tests;
@@ -219,14 +221,28 @@ pub fn point_run_with(
     more: &'static str,
     enough: usize,
 ) -> Vec<StepDef> {
+    point_run_after(cx, 0, first, next, more, enough)
+}
+
+/// As [`point_run_with`], for a command that asks a choice or other step of its own before the
+/// points: the first `answered` values are that step's, so each point is matched to its own step
+/// and Enter is asked at the step that can take it.
+pub fn point_run_after(
+    cx: &Context<'_>,
+    answered: usize,
+    first: &'static str,
+    next: &'static str,
+    more: &'static str,
+    enough: usize,
+) -> Vec<StepDef> {
     let points: Vec<Point> = cx.values.iter().filter_map(Value::point).collect();
-    let mut steps: Vec<StepDef> = cx
-        .values
+    let own = cx.values.get(answered..).unwrap_or(&[]);
+    let mut steps: Vec<StepDef> = own
         .iter()
         .enumerate()
         .map(|(i, _)| StepDef::point(if i == 0 { first } else { next }))
         .collect();
-    if cx.values.last() == Some(&Value::Empty) {
+    if own.last() == Some(&Value::Empty) {
         return steps;
     }
     let mut step = StepDef::point(if points.is_empty() {
