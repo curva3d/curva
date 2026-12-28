@@ -103,6 +103,7 @@ pub(crate) fn size_from_values(values: &Map<String, Value>) -> DoorSize {
         _ => Opens::TiltTurn,
     });
     DoorSize {
+        opo_type: None,
         width: length("width"),
         height: length("height"),
         kind: Kind::Window(Window {
@@ -191,6 +192,7 @@ mod in_walls {
         let window = DoorPlacement {
             at: 2500.0,
             size: DoorSize {
+                opo_type: None,
                 kind: Kind::Window(Window::default()),
                 ..DoorSize::default()
             },

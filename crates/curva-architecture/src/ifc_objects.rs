@@ -545,6 +545,8 @@ fn hosted_opening(
         width: opening.width,
         height: opening.height,
         kind,
+        // The reader draws single swing doors and windows only, so no door type of its own.
+        opo_type: None,
         choices: Default::default(),
         version: None,
     };

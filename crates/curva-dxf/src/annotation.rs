@@ -16,7 +16,7 @@ use acadrust::entities::hatch::{
 use acadrust::entities::text::{TextHorizontalAlignment, TextVerticalAlignment};
 use acadrust::entities::{AttributeEntity, EntityType, MText, Text as CadText};
 use acadrust::types::Vector2;
-use curva_document::annotation::{Hatch, LINE_SPACING, Text, TextAlign};
+use curva_document::annotation::{Annotation, Hatch, LINE_SPACING, Text, TextAlign};
 use curva_document::hatch::{Pattern, PatternLine};
 use curva_document::{State, Unit};
 use curva_kernel::Curve;
@@ -457,6 +457,30 @@ fn same_pattern(a: &Pattern, b: &Pattern) -> bool {
                 && p.dashes.len() == q.dashes.len()
                 && p.dashes.iter().zip(&q.dashes).all(|(x, y)| near(*x, *y))
         })
+}
+
+/// A level mark as plain lines and text, its filled triangle as its three edges: the parts it
+/// draws, for a file that has no dimension of its kind.
+pub(crate) fn plain_parts(
+    a: &Annotation,
+    state: &State,
+    object: &curva_document::Object,
+) -> Vec<EntityType> {
+    curva_document::shape::annotation_parts(a, state, object.space)
+        .map(|p| {
+            let edges = p
+                .arrows
+                .iter()
+                .flat_map(|[x, y, z]| [(*x, *y), (*y, *z), (*z, *x)]);
+            p.lines
+                .iter()
+                .copied()
+                .chain(edges)
+                .map(|(s, e)| EntityType::Line(acadrust::entities::Line::from_points(v3(s), v3(e))))
+                .chain(text_out(&p.text, &p.text.content))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
