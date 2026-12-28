@@ -36,6 +36,7 @@ use crate::wall_types::{WallLayer, total_thickness};
 use std::collections::BTreeMap;
 use std::fmt;
 
+pub mod actions;
 pub(crate) mod members;
 mod records;
 pub use members::{
@@ -722,4 +723,5 @@ fn check_content(kind: Kind, name: &str, content: &Content) -> Result<(), Error>
 
 #[cfg(test)]
 #[path = "style_tests.rs"]
+mod actions_tests;
 mod tests;

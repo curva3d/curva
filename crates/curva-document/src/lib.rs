@@ -211,6 +211,8 @@ pub struct Document {
     remembered_text: std::collections::BTreeMap<String, String>,
     /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
     last_changed: Vec<u64>,
+    /// Set while [`Document::one_undo_step`] runs: the changes inside it are not recorded one by one.
+    grouping: bool,
     /// The openings the last transform left where they were, as their new place is not along their
     /// wall (see `opening_transform`).
     openings_stayed: usize,
@@ -526,6 +528,9 @@ impl Document {
 
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
+        if self.grouping {
+            return;
+        }
         let styles = self.styles.clone();
         self.record_before(before, styles);
     }

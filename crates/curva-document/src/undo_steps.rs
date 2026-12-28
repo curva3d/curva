@@ -100,3 +100,23 @@ impl Document {
         (0..count).take_while(|_| self.undo()).count()
     }
 }
+
+impl Document {
+    /// Runs `edit` as one undo step: the edits it makes, however many objects and styles they touch
+    /// and whichever edit functions they call, are recorded together, and one undo takes them all
+    /// back. Nothing is recorded when nothing changed. Nested calls join the outer step.
+    pub fn one_undo_step<R>(&mut self, edit: impl FnOnce(&mut Self) -> R) -> R {
+        if self.grouping {
+            return edit(self);
+        }
+        let before = self.state.clone();
+        let styles = self.styles.clone();
+        self.grouping = true;
+        let result = edit(self);
+        self.grouping = false;
+        if self.state != before || self.styles != styles {
+            self.record_before(before, styles);
+        }
+        result
+    }
+}
