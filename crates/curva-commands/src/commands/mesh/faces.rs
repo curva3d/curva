@@ -35,7 +35,9 @@ impl Recipe for ReduceMesh {
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         vec![
             StepDef::objects("prompt.reducemesh.objects"),
-            StepDef::number("prompt.reducemesh.percent").remembered("ReductionPercentage", 50.0),
+            StepDef::number("prompt.reducemesh.percent")
+                .remembered("ReductionPercentage", 50.0)
+                .offering(&[]),
         ]
     }
 
