@@ -207,6 +207,9 @@ pub struct Document {
     pending_remakes: Vec<live::PendingRemake>,
     /// How long a remake may take on the spot; `None` for [`live::REMAKE_WAIT`]. Not saved.
     remake_wait: Option<std::time::Duration>,
+    /// Tests only: each background remake waits for a token from this gate before it finishes.
+    #[cfg(test)]
+    remake_gate: Option<std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<()>>>>,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.

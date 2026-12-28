@@ -159,7 +159,7 @@ impl Recipe for InsertEdge {
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps =
-            vec![StepDef::mesh_parts("prompt.insertedge.edges").offering(&[TYPE, MODE])];
+            vec![StepDef::mesh_edges("prompt.insertedge.edges").offering(&[TYPE, MODE])];
         if !cx.values.is_empty() {
             // Rhino offers BothSides only for a loop.
             let offered: &'static [&'static str] = if cx.name(TYPE) == "Ring" {
