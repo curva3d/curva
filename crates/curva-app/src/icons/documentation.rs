@@ -22,6 +22,11 @@ pub(super) fn documentation(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in((12.0, 12.0), (12.0, 15.0), pen.stroke());
             pen.line_in((16.0, 12.0), (16.0, 15.0), pen.stroke());
         }
+        "levelmark" => {
+            // A level mark: a level line, with a triangle pointing down to it.
+            pen.line((2.0, 6.0), (22.0, 6.0));
+            pen.path(&[(12.0, 9.0), (8.0, 17.0), (16.0, 17.0)], true);
+        }
         "findtext" => pen.magnifier(),
         "texthome" => {
             // A text "T" with a leader pulled back to its start point.

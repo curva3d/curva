@@ -15,6 +15,7 @@ pub(crate) mod hatch;
 pub(crate) mod hatch_base;
 pub(crate) mod hatch_patterns;
 pub(crate) mod leader;
+pub(crate) mod level;
 pub(crate) mod measure;
 pub(crate) mod ordinate;
 pub(crate) mod radial;
@@ -41,6 +42,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("DimDiameter", [], true, true, radial::DimDiameter),
     listed!("DimAngle", [], true, true, radial::DimAngle),
     listed!("DimOrdinate", [], true, true, ordinate::DimOrdinate),
+    listed!("LevelMark", [], true, true, level::Level),
     listed!("DimCurveLength", [], true, true, measure::DimCurveLength),
     listed!("DimArea", [], true, true, measure::DimArea),
     listed!("DimVolume", [], true, true, measure::DimVolume),

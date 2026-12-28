@@ -9,12 +9,12 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 
 ## Commands and buttons
 
-| VisualARQ | Curva Lite | Status |
-|---|---|---|
-| Door | `Door`, `DrawingTests.ADoorNearAWallGoesIntoItAndCutsIt` | **done** |
-| Door styles | `DoorStyles`, `HoleStyleTests.AFileStartsWithOneDoorStyleAndOneOpeningStyle`; core: `hole_styles.rs` | **done** for sizes, frame, stop, leaf, handle. The dialog was not tried by hand |
-| Opening array, for doors too | `OpeningArray`, `HoleStyleTests.OpeningArrayCopiesAlongTheWallInOneUndoStep`; core: `hole_styles.rs a_window_array_makes_copies` | **done** |
-| Toolbar button and menu entries | those for `Door`, `ToolbarTests.AButtonMakesItsObjectFromPoints` | **differs**: none for styles |
+| VisualARQ | Curva Lite | Curva | Status |
+|---|---|---|---|
+| Door | `Door`, `DrawingTests.ADoorNearAWallGoesIntoItAndCutsIt` | **main**: Door command | **done** |
+| Door styles | `DoorStyles`, `HoleStyleTests.AFileStartsWithOneDoorStyleAndOneOpeningStyle`; core: `hole_styles.rs` | **waiting for styles**: no door style objects on main | **done** for sizes, frame, stop, leaf, handle. The dialog was not tried by hand |
+| Opening array, for doors too | `OpeningArray`, `HoleStyleTests.OpeningArrayCopiesAlongTheWallInOneUndoStep`; core: `hole_styles.rs a_window_array_makes_copies` | **untested branch**: openings-options-main OpeningArray along the wall | **done** |
+| Toolbar button and menu entries | those for `Door`, `ToolbarTests.AButtonMakesItsObjectFromPoints` | **main**: Door button and menu; no style entries | **differs**: none for styles |
 
 ## Ways of making it
 
@@ -31,7 +31,7 @@ in a new file with its first styles. "Needs the mouse" means it could not be tri
 - The second point for a door in a wall — **differs**: ours does not ask for it
 - The click on the side also chooses the end with the hinges — **unsure**: ours does (`DoorSideTests.PlacingADoorReachesEveryWay`), the help says only the side. Needs the mouse
 - The door follows the cursor and shows its hole — **done** (the preview of `PlaceInWallCommand`; tested for openings in `OpeningTests.ThePreviewShowsTheOpeningAndTheHole`)
-- In a curtain wall — **missing**. Listed under "Later" in description 15
+- In a curtain wall — **missing**. Curtain walls exist now (#1530), so this is later work, not impossible in description 15
 - In a slab — **missing**. From a level curve it works once the style goes into slabs, which is off at first (tried). By clicking: needs the mouse. Description 29
 - In a roof — **missing**, there are no roofs. Tried with a window and an opening, from a curve in the slope. Description 29
 - Which of two walls near the cursor is taken — **unsure**. Needs the mouse
@@ -52,22 +52,22 @@ Tried: an upright rectangle in a wall gives a door in that wall, when it is at m
 
 Tried: the command line has only `FromCurves`. The help also speaks of inserting "with offset" for windows and openings; no such option was seen.
 
-| Setting | Starting value in VisualARQ | Curva Lite | Status |
-|---|---|---|---|
-| `FromCurves` | off | `Door _FromCurves`: rectangles only; core `hole_styles.rs`; other shapes wait on OPO (library 151) | **differs** |
-| Style | its template decides | "Hinged" | **done** (`HoleStyleTests`, `hole_styles.rs`): many styles |
-| Profile or size | "Default", the name of the only size of the first style: 900 x 2000 mm (tried) | 900 x 2000 mm | **done** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`). The list of sizes is missing, see "The insert dialog" |
-| Cut depth | Auto; also None or a depth (tried) | Automatic | **differs**: the same start, but the setting does nothing, see "Geometry" |
-| Alignment | Center (measured) | Centre | **done** |
-| Alignment offset | 0 (measured) | 0 | **done** |
-| Horizontal alignment | Center (measured) | Centre | **done** |
-| Vertical alignment | Bottom (measured) | Bottom | **done** |
-| Elevation | 0, from the base of the wall | same | **done** (`DrawingTests.ADoorInAWallIsMeasuredFromTheWall`) |
-| Maximum aperture | 50% (tried) | 50% | **done** |
-| Aperture | 0% (tried) | 0% | **done** (`model.rs starting_values_match_the_description`) |
-| Plan cut elevation | By level; also at the middle (tried) | none | **done** (`plan_cuts.rs`) |
-| Isocurves, plan visibility | not in the insert panel (tried) | none | isocurves **done** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
-| Last used values come back | yes | yes, until the file closes | **done** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
+| Setting | Starting value in VisualARQ | Curva Lite | Curva | Status |
+|---|---|---|---|---|
+| `FromCurves` | off | `Door _FromCurves`: rectangles only; core `hole_styles.rs`; other shapes wait on OPO (library 151) | **missing**: Door has no FromCurves option | **differs** |
+| Style | its template decides | "Hinged" | **waiting for styles**: no door style objects on main | **done** (`HoleStyleTests`, `hole_styles.rs`): many styles |
+| Profile or size | "Default", the name of the only size of the first style: 900 x 2000 mm (tried) | 900 x 2000 mm | **main**: Width and Height options; default 900 x 2100 kept | **done** (`GoingOnTests.NewObjectsStartWithTheseSizes`, `model.rs starting_values_match_the_description`). The list of sizes is missing, see "The insert dialog" |
+| Cut depth | Auto; also None or a depth (tried) | Automatic | **waiting for OPO**: door depth comes from the OPO object, no option | **differs**: the same start, but the setting does nothing, see "Geometry" |
+| Alignment | Center (measured) | Centre | **waiting for OPO**: placement across the wall is OPO's | **done** |
+| Alignment offset | 0 (measured) | 0 | **waiting for OPO**: offset is an OPO parameter, not used | **done** |
+| Horizontal alignment | Center (measured) | Centre | Left, Centre and Right, the point at the left edge, centre or right edge; the command option `Horizontal`, tested | **done** |
+| Vertical alignment | Bottom (measured) | Bottom | **waiting for OPO**: vertical alignment is OPO's, no option | **done** |
+| Elevation | 0, from the base of the wall | same | **waiting for OPO**: elevation is an OPO parameter, not used | **done** (`DrawingTests.ADoorInAWallIsMeasuredFromTheWall`) |
+| Maximum aperture | 50% (tried) | 50% | **waiting for OPO**: aperture is an OPO door parameter | **done** |
+| Aperture | 0% (tried) | 0% | **waiting for OPO**: aperture is an OPO door parameter | **done** (`model.rs starting_values_match_the_description`) |
+| Plan cut elevation | By level; also at the middle (tried) | none | **to check**: plan cut for doors not confirmed in code | **done** (`plan_cuts.rs`) |
+| Isocurves, plan visibility | not in the insert panel (tried) | none | **waiting for styles**: isocurves are a style attribute | isocurves **done** as an attribute of the style (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`); plan visibility: see its own lines |
+| Last used values come back | yes | yes, until the file closes | **to check**: remembered values not confirmed in code | **done** (`InsertWindowTests.TheValuesStayForTheNextObjectOfThatKind`) |
 
 ## The insert dialog
 
@@ -94,13 +94,13 @@ Tests: `PanelTests.EveryDoorSettingCanBeChanged`.
 
 ### Geometry
 
-- Volume and area, shown — **missing**. Not in description
-- Profile: sizes of the style, or "Other" — **missing**. Ours has width and height for each door, which is done (`PanelTests.ADoorsSizeIsTheSizeOfItsOpening`)
+- Volume and area, shown — **done**: area always, volume when the wall has a stored total thickness; none for a free-standing opening (`9eb8c0a1`, `62571edf`). Not in description
+- Profile: sizes of the style, or "Other" — **done** in the Size option and the panel: a named size list in the document, with Other for typed sizes; the list is shared, not per style (`abb107d0`, `d34e00f1`)
 - Cut depth: automatic, none or a depth — **missing**: ours is saved and does nothing (`docs/architecture.md`, "A door has no cut depth"). OPO can do it. Tried: none makes no hole; 100 cuts 100 mm deep, in the middle of the door; automatic cuts all
 
 ### Location
 
-- Position: a button to pick another point — **missing**
+- Position: a button to pick another point — **done**: it runs Move with the opening picked, so a point on its wall or another wall puts it there (`38cd14f2`)
 - Alignment: interior, center, exterior — **done**
 - Alignment offset — **done**
 - Horizontal alignment: left, center, right — **done**
@@ -138,8 +138,8 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 
 ### The style
 
-- Kind of opening: swing or sliding — **waits on OPO** (library 147)
-- Sliding leaves in one line — **waits on OPO** (library 147)
+- Kind of opening: swing or sliding — **waits on Curva wiring** (library 147 is bundled: door-double-swing-0.5.1, door-sliding-0.3.0, glass and muntins in door-single-swing-0.11.1)
+- Sliding leaves in one line — **waits on Curva wiring** (library 147 is bundled: door-double-swing-0.5.1, door-sliding-0.3.0, glass and muntins in door-single-swing-0.11.1)
 - Shape of the hole: rectangle, circle, quarter arc, pointed arch, round arch (the five that were seen) — **waits on OPO** (library 151)
 - Shape from a curve of one's own — **waits on OPO** (library 151) for doors; openings: see `04-openings.md`
 - Place of the leaves in the frame: interior, center, exterior — **missing**. Tried: starts at interior
@@ -159,7 +159,7 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 
 ### Leaves
 
-- One or more leaves — **waits on OPO** (library 147): always one
+- One or more leaves — **waits on Curva wiring** (library 147 is bundled: door-double-swing-0.5.1, door-sliding-0.3.0, glass and muntins in door-single-swing-0.11.1): always one
 - Turn the opening side of one leaf around — **missing**
 - Fixed leaf, which does not open — **waits on OPO** (library 151)
 - Width: automatic, a percentage, or a fixed width — **missing**
@@ -169,15 +169,15 @@ There is no window for door styles at all. Description 01 puts them off; no desc
 
 - One on each side of a leaf, or on one side; lever, knob or embedded — **done** (`starting_styles.rs a_door_starts_with_one_lever_and_a_plate_on_the_interior_side`). The interior side is the one the closed leaf is on
 - Plate behind it: rectangle or square, upright or level — **done** (same test). Circle — **missing**: it needs curves
-- Height: from the floor — **done**. From the top, middle or bottom, with an offset — **missing**
+- Height: from the floor — **done**. From the top, middle or bottom, with an offset — **waits on OPO**: the newest door (0.11.1) has `handle_height` only, with no reference to top, middle or bottom; handles do show in the door solids
 - Across: from the frame edge — **done** (`starting_styles.rs the_edge_offset_moves_the_handle_and_one_that_opo_cannot_make_is_still_kept`); OPO takes 40 mm at least, so a smaller distance moves the handle by hand. From the middle — **missing**
 - Stop depth, from 10 to 60 mm — **done** (`starting_styles.rs a_stop_depth_is_kept_in_the_style_and_one_that_is_too_deep_is_refused`)
 
 ### Glass
 
-- A glass in a leaf (a new leaf has none) — **waits on OPO** (library 147)
-- Frame around the glass, with a width; can be left out — **waits on OPO** (library 147)
-- Muntins: how many, and their width — **waits on OPO** (library 147)
+- A glass in a leaf (a new leaf has none) — **waits on Curva wiring** (library 147 is bundled: door-double-swing-0.5.1, door-sliding-0.3.0, glass and muntins in door-single-swing-0.11.1)
+- Frame around the glass, with a width; can be left out — **waits on Curva wiring** (library 147 is bundled: door-double-swing-0.5.1, door-sliding-0.3.0, glass and muntins in door-single-swing-0.11.1)
+- Muntins: how many, and their width — **waits on Curva wiring** (library 147 is bundled: door-double-swing-0.5.1, door-sliding-0.3.0, glass and muntins in door-single-swing-0.11.1)
 
 ## Control points and arrows
 

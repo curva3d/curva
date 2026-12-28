@@ -44,10 +44,13 @@ mod command_jobs;
 mod command_line;
 mod corner;
 mod cplane_history;
+mod curtain_ends;
+mod curtain_height;
 mod descriptions;
 mod desktop;
 mod dimension_edit;
 mod dimension_layout;
+mod door_head;
 mod dots;
 mod drawing_aids;
 mod file_dialogs;
@@ -61,6 +64,7 @@ mod grip_places;
 mod grips;
 mod gumball;
 mod gumball_relocate;
+mod handle_layout;
 mod held_preview;
 mod icons;
 mod inside_detail;
@@ -85,16 +89,21 @@ mod room_grips;
 mod pan;
 mod pane_drawing;
 mod panels;
+mod panic_text;
 mod part_picking;
 #[cfg(test)]
 mod plan_above_tests;
 mod plan_pages;
+mod plan_picks;
+mod plan_snaps;
 mod printing;
 mod recent;
 mod recovery;
+mod rotate_grip;
 mod scenes;
 mod screen_lines;
 mod scrolling;
+mod section_depth;
 mod section_grips;
 mod selection_filter;
 mod selection_menu;
@@ -129,11 +138,13 @@ mod wall_arrows;
 mod wall_dimensions;
 mod wall_edit;
 mod wall_handles;
+mod wall_rotate;
 mod window_sill_head;
 mod workspaces;
 
 #[allow(clippy::wildcard_imports)]
 use arrangement::{Shown, Split, pane_rects};
+use panic_text::payload_text;
 use {
     agent::*, assistant_panel::*, benchmark::*, clipping::*, file_dialogs::*, grid::*, gumball::*,
     mouse::*, notices::*, pane_drawing::*, panels::frames::*, settings::*, sheets::*,
@@ -531,23 +542,6 @@ impl eframe::App for Curva {
 }
 
 impl Curva {
-    /// Keys go to the command line unless another text box has them. A toggle or button clicked
-    /// last holds the focus too, and it took Space and the letters typed (owner, 22 November
-    /// 2026), so the command line takes the focus back before anything sees this frame's keys.
-    /// While a dialog asks something they are the dialog's, so Return does not also run a command.
-    fn keys_to_command_line(&mut self, ctx: &egui::Context) {
-        let focused = ctx.memory(|memory| memory.focused());
-        let another = ctx.text_edit_focused() && focused != self.command_field;
-        self.naming_layer = command_line::dialog_has_keys(ctx, self.command_field) || another;
-        if let Some(field) = self.command_field
-            && !self.naming_layer
-            && focused != Some(field)
-            && self.gumball_state.gumball_typing.is_none()
-        {
-            ctx.memory_mut(|memory| memory.request_focus(field));
-        }
-    }
-
     /// The dialogs that open over the window, in the order they are shown.
     fn dialogs(&mut self, ui: &mut egui::Ui) {
         self.approval_window(ui);
@@ -699,15 +693,6 @@ fn main() -> Result<(), String> {
         }
     }
     result
-}
-
-/// The words of a panic, as text.
-fn payload_text(payload: &(dyn std::any::Any + Send)) -> String {
-    payload
-        .downcast_ref::<&str>()
-        .map(|text| (*text).to_owned())
-        .or_else(|| payload.downcast_ref::<String>().cloned())
-        .unwrap_or_else(|| "a panic with no message".to_owned())
 }
 
 fn run() -> Result<(), String> {
