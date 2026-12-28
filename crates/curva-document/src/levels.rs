@@ -221,7 +221,7 @@ impl Document {
     /// its place, or else the lowest left. Its clone views go with it, in the same undo step; a locked
     /// view of a clone view folder refuses the removal, and the level stays.
     pub fn remove_level(&mut self, id: u64) -> bool {
-        if !self.walls_on_level(id).is_empty() || self.level_view_locked(id) {
+        if !self.walls_on_level(id).is_empty() || self.level_removal_blocker(id).is_some() {
             return false;
         }
         let levels = &mut self.state.levels;

@@ -22,6 +22,7 @@ error.chamfer_one_curve = Pick two different curves to chamfer.
 error.blend_one_curve = Pick two different curves to blend.
 error.blend_same_end = Pick the other end of the curve to blend it to itself; the same end twice cannot be blended.
 error.fillet_same_spot = Pick two different spots: both picks are at one place on the curve.
+error.level_locked_view = {0} can't be removed because the view '{1}' is locked.
 error.line_base = The base line needs two different points.
 error.line_sides = The two sides of the angle must not lie in one line.
 error.line_direction = The curve has no direction at that point, so no line can be made.

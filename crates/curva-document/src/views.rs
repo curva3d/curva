@@ -630,6 +630,26 @@ mod tests {
         assert!(!doc.undo());
     }
 
+    /// A locked view of a level's clone view folder keeps the level: its name is the blocker, and
+    /// the removal is refused with the level left in the model.
+    #[test]
+    fn a_locked_clone_view_names_the_level_it_keeps_and_the_removal_is_refused() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", 5.0));
+        let set_up = doc.saved_view("Plan").unwrap().id;
+        let ground = doc.add_level("Ground", 0.0).unwrap();
+        assert_eq!(
+            doc.add_clone_view_folder("Floors", set_up, &[ground], false),
+            Ok(())
+        );
+        let cloned = doc.clone_view_folder("Floors").unwrap().views[0].view;
+        let name = doc.view_by_id(cloned).unwrap().name.clone();
+        assert!(doc.set_view_locked(&name, true));
+        assert_eq!(doc.level_removal_blocker(ground), Some(name));
+        assert!(!doc.remove_level(ground));
+        assert!(doc.state().levels.get(ground).is_some());
+    }
+
     #[test]
     fn unlocking_lets_a_rename_through_and_a_locked_view_is_not_saved_over() {
         let mut doc = Document::default();

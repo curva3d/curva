@@ -236,16 +236,18 @@ impl Document {
         Ok(())
     }
 
-    /// Whether a locked view of a clone view folder would be removed with level `id`: a view no
-    /// sheet shows. `remove_level` refuses then, and the level stays.
+    /// The name of the first locked view of a clone view folder that would be removed with level
+    /// `id`: a view no sheet shows. `remove_level` refuses then, and the level stays. None when
+    /// there is no such view.
     #[must_use]
-    pub(crate) fn level_view_locked(&self, id: u64) -> bool {
+    pub fn level_removal_blocker(&self, id: u64) -> Option<String> {
         self.clone_view_folders()
             .iter()
             .flat_map(|folder| &folder.views)
-            .any(|cv| {
-                cv.level == id && !self.view_is_placed(cv.view) && self.view_id_locked(cv.view)
-            })
+            .filter(|cv| cv.level == id && !self.view_is_placed(cv.view))
+            .filter_map(|cv| self.view_by_id(cv.view))
+            .find(|view| view.locked)
+            .map(|view| view.name.clone())
     }
 }
 

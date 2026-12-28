@@ -101,6 +101,8 @@ impl Curva {
 
     /// Makes one change of the panel, as one undo step.
     fn change_level(&mut self, change: Change) {
+        // The level's name and the locked view that kept it, when a removal was refused.
+        let mut refused: Option<(String, String)> = None;
         self.undoable(|doc| {
             match change {
                 Change::Current(id) => {
@@ -113,12 +115,21 @@ impl Curva {
                     doc.set_level_elevation(id, height);
                 }
                 Change::Delete(id) => {
-                    doc.remove_level(id);
+                    if !doc.remove_level(id) {
+                        let name = doc.state().levels.get(id).map(|l| l.name.clone());
+                        refused = name.zip(doc.level_removal_blocker(id));
+                    }
                 }
             }
             // Walls move and stretch with their levels.
             doc.refresh_history();
         });
+        if let Some((level, view)) = refused {
+            let said = self
+                .text
+                .render(&Message::with("error.level_locked_view", vec![level, view]));
+            self.processor.note(said);
+        }
     }
 
     /// Adds the ground floor, or a level a storey above the highest.
