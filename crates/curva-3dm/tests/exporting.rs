@@ -24,6 +24,7 @@ fn object(id: u64, shape: Shape, layer: u64) -> Object {
         section: None,
         ties: Vec::new(),
         out_of_date: None,
+        view: None,
     }
 }
 

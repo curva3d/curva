@@ -348,6 +348,7 @@ impl Document {
             section: None,
             ties: Vec::new(),
             out_of_date: None,
+            view: None,
         }));
         id
     }

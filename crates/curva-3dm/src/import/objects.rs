@@ -478,6 +478,7 @@ fn detail_object_in(
                 section: None,
                 ties: Vec::new(),
                 out_of_date: None,
+                view: None,
             }));
             if let Some(sheet) = state.layouts.iter_mut().find(|l| l.id == layout) {
                 came.detail_by_viewport.insert(a.id, (layout, id));
@@ -587,6 +588,7 @@ fn object_from(
         .map(|s| crate::sections::from_rhino(s, &look.pattern_names)),
         ties: Vec::new(),
         out_of_date: None,
+        view: None,
     }
 }
 

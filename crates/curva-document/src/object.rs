@@ -53,6 +53,9 @@ pub struct Object {
     /// is up to date. The recipe stays; the shape is the last one made (saved with the file).
     #[serde(default)]
     pub out_of_date: Option<OutOfDate>,
+    /// The saved view this annotation was drawn in, by view id; `None` for a model object and for
+    /// an annotation not drawn in a view. Duplicate with annotation copies the ones of a view.
+    pub view: Option<u64>,
 }
 
 /// Why a remembered object is out of date (its recipe is kept).
@@ -87,6 +90,7 @@ impl Object {
             section: None,
             ties: Vec::new(),
             out_of_date: None,
+            view: None,
         }
     }
 
@@ -148,6 +152,8 @@ struct StoredObject {
     ties: Vec<Option<crate::tie::Tie>>,
     #[serde(default)]
     out_of_date: Option<OutOfDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    view: Option<u64>,
 }
 
 impl TryFrom<StoredObject> for Object {
@@ -197,6 +203,7 @@ impl TryFrom<StoredObject> for Object {
             section: stored.section,
             ties: stored.ties,
             out_of_date: stored.out_of_date,
+            view: stored.view,
         })
     }
 }
@@ -228,6 +235,7 @@ impl From<Object> for StoredObject {
             section: object.section,
             ties: object.ties,
             out_of_date: object.out_of_date,
+            view: object.view,
         };
         match object.shape {
             Shape::Curve(curve) => stored.curve = Some(curve),
@@ -258,5 +266,30 @@ impl Document {
         if let Some(reason) = reason {
             self.out_of_date_new.push((id, reason));
         }
+    }
+}
+
+#[cfg(test)]
+mod view_tests {
+    use super::*;
+
+    #[test]
+    fn an_object_from_before_annotation_kept_its_view_loads_with_none() {
+        let object = Object::plain(
+            7,
+            Shape::Curve(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap()),
+            0,
+        );
+        let mut json = serde_json::to_value(&object).unwrap();
+        // A model object writes no view at all.
+        assert!(json.get("view").is_none());
+        // An annotation drawn in a view keeps the view's id.
+        json["view"] = serde_json::json!(3);
+        let drawn: Object = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(drawn.view, Some(3));
+        // A file from before the field has no `view` key, and loads with none.
+        json.as_object_mut().unwrap().remove("view");
+        let old: Object = serde_json::from_value(json).unwrap();
+        assert_eq!(old.view, None);
     }
 }
