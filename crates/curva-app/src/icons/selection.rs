@@ -5,10 +5,32 @@ use super::*;
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn selection_1(pen: &Pen<'_>, key: &str) -> bool {
     match key {
-        "selall" | "selnone" | "selcrv" | "selsrf" | "selclosedpolysrf" | "selpt" | "selname"
-        | "sellayer" | "seldup" | "sellast" | "selprev" | "invert" | "selwall" | "selslab"
-        | "selbeam" | "selcolumn" | "seldoor" | "selstair" | "selwindowobject" | "onelayeroff"
-        | "onelayeron" | "onelayerlock" | "setlayertoobject" => {
+        "selall"
+        | "selnone"
+        | "selcrv"
+        | "selsrf"
+        | "selclosedpolysrf"
+        | "selpt"
+        | "selname"
+        | "sellayer"
+        | "seldup"
+        | "sellast"
+        | "selprev"
+        | "invert"
+        | "selwall"
+        | "selslab"
+        | "selbeam"
+        | "selcolumn"
+        | "seldoor"
+        | "selstair"
+        | "selwindowobject"
+        | "onelayeroff"
+        | "onelayeron"
+        | "onelayerlock"
+        | "setlayertoobject"
+        | "selconnectedwalls"
+        | "selcontaineddoors"
+        | "selcontainedwindows" => {
             pen.pointer();
             selection_1_mark(pen, key);
         }
@@ -41,6 +63,9 @@ fn selection_1_mark(pen: &Pen<'_>, key: &str) {
             | "onelayeron"
             | "onelayerlock"
             | "setlayertoobject"
+            | "selconnectedwalls"
+            | "selcontaineddoors"
+            | "selcontainedwindows"
     ) {
         return architecture_mark(pen, key);
     }
@@ -221,6 +246,7 @@ pub(super) fn selection_5(pen: &Pen<'_>, key: &str) -> bool {
             | "seldot"
             | "selclippingplane"
             | "selblockinstance"
+            | "selguides"
     ) {
         return false;
     }
@@ -237,6 +263,10 @@ pub(super) fn selection_5(pen: &Pen<'_>, key: &str) -> bool {
         "seltext" => {
             pen.line_in((12.0, 12.0), (20.0, 12.0), accent);
             pen.line_in((16.0, 12.0), (16.0, 20.0), accent);
+        }
+        "selguides" => {
+            pen.dashed_in(&[(11.0, 16.0), (20.0, 16.0)], accent);
+            pen.line_in((11.0, 12.0), (20.0, 12.0), accent);
         }
         "selleader" => {
             pen.line((17.0, 12.0), (20.0, 12.0));
@@ -536,6 +566,17 @@ fn architecture_mark(pen: &Pen<'_>, key: &str) {
             &[(11.0, 11.0), (20.0, 11.0), (20.0, 14.0), (11.0, 14.0)],
             pen.ink,
         ),
+        "selconnectedwalls" => pen.filled(
+            &[
+                (11.0, 11.0),
+                (20.0, 11.0),
+                (20.0, 14.0),
+                (14.0, 14.0),
+                (14.0, 20.0),
+                (11.0, 20.0),
+            ],
+            pen.ink,
+        ),
         "selslab" => pen.filled(
             &[(11.0, 15.0), (20.0, 15.0), (20.0, 20.0), (11.0, 20.0)],
             pen.ink,
@@ -548,7 +589,7 @@ fn architecture_mark(pen: &Pen<'_>, key: &str) {
             &[(12.0, 12.0), (19.0, 12.0), (19.0, 19.0), (12.0, 19.0)],
             pen.ink,
         ),
-        "seldoor" => pen.dashed(
+        "seldoor" | "selcontaineddoors" => pen.dashed(
             &[
                 (11.0, 11.0),
                 (20.0, 11.0),
@@ -570,7 +611,7 @@ fn architecture_mark(pen: &Pen<'_>, key: &str) {
             ],
             false,
         ),
-        "selwindowobject" => pen.dashed(
+        "selwindowobject" | "selcontainedwindows" => pen.dashed(
             &[
                 (11.0, 14.0),
                 (20.0, 14.0),
