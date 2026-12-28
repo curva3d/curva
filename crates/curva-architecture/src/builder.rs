@@ -157,18 +157,34 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     let unit = doc.state().unit.millimetres();
     let all = joins::walls(doc);
     let mut failed: Vec<(Vec<u64>, String)> = Vec::new();
-    let mut out: Vec<Rebuilt> = joins::groups(&all, &walls, &was, TOUCHING / unit)
-        .into_iter()
-        // A group that cannot be built keeps its old copies; the user is told, once.
-        .filter_map(|group| match rebuild_group(doc, &group, unit, None, &[]) {
-            Ok(made) => Some(made),
-            Err(error) => {
-                failed.push((group, error.to_string()));
-                None
-            }
+    // A door change alters only its host wall: the host is rebuilt with the walls near it, and the
+    // rest of the joined group keeps its copies.
+    // A wall that is out of date only because of its doors (its own copy is as it was) is rebuilt
+    // alone with its neighbours; a door changes nothing else.
+    let door_only = stale.iter().all(|&id| {
+        doc.opo_object(id).is_some_and(|o| {
+            o.host.is_some()
+                || (o.opo_type == WALL_TYPE
+                    && o.built_own_from != 0
+                    && o.built_own_from == doc.opo_own_fingerprint(id))
         })
-        .flatten()
-        .collect();
+    });
+    let mut out: Vec<Rebuilt> = if door_only && !FULL_GROUP_REBUILD.with(|full| full.get()) {
+        rebuild_door_hosts(doc, &walls, &all, unit, &mut failed)
+    } else {
+        joins::groups(&all, &walls, &was, TOUCHING / unit)
+            .into_iter()
+            // A group that cannot be built keeps its old copies; the user is told, once.
+            .filter_map(|group| match rebuild_group(doc, &group, unit, None, &[]) {
+                Ok(made) => Some(made),
+                Err(error) => {
+                    failed.push((group, error.to_string()));
+                    None
+                }
+            })
+            .flatten()
+            .collect()
+    };
     report_unjoined();
     rebuild_members(
         doc,
@@ -294,6 +310,70 @@ fn wall_path(doc: &Document, id: u64) -> Result<Vec<Point>, WallError> {
         .filter(|path| path.len() >= 2)
         .cloned()
         .ok_or_else(|| WallError("that is not a wall with a path. Pick a wall instead.".to_owned()))
+}
+
+thread_local! {
+    static FULL_GROUP_REBUILD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// For tests: rebuilds whole joined groups for door changes too, as before the per-host rebuild,
+/// so that the two can be compared.
+pub fn set_full_group_rebuild(on: bool) {
+    FULL_GROUP_REBUILD.with(|full| full.set(on));
+}
+
+/// Rebuilds each host wall of door changes, joined with the walls near it, and keeps only the
+/// host's copy and the copies of its doors. The walls near it are built too, so the host's ends
+/// are joined as they are in a group build; their own copies are dropped, as they did not change.
+fn rebuild_door_hosts(
+    doc: &Document,
+    hosts: &BTreeSet<u64>,
+    all: &[(u64, Vec<Point>)],
+    unit: f64,
+    failed: &mut Vec<(Vec<u64>, String)>,
+) -> Vec<Rebuilt> {
+    let mut out = Vec::new();
+    for &host in hosts {
+        let near = near_walls(all, host, TOUCHING / unit);
+        match rebuild_group(doc, &near, unit, None, &[]) {
+            Ok(made) => out.extend(made.into_iter().filter(|r| is_host_part(doc, r, host))),
+            Err(error) => failed.push((vec![host], error.to_string())),
+        }
+    }
+    out
+}
+
+/// The walls whose boxes come within `tol` of the host's box: every wall that can meet the host's
+/// ends, or touch it, is among them.
+fn near_walls(all: &[(u64, Vec<Point>)], host: u64, tol: f64) -> Vec<u64> {
+    let Some((_, path)) = all.iter().find(|(id, _)| *id == host) else {
+        return vec![host];
+    };
+    let (lo, hi) = bounds_of(path);
+    all.iter()
+        .filter(|(id, path)| {
+            let (a, b) = bounds_of(path);
+            *id == host || (0..3).all(|k| a[k] <= hi[k] + tol && lo[k] <= b[k] + tol)
+        })
+        .map(|(id, _)| *id)
+        .collect()
+}
+
+fn bounds_of(path: &[Point]) -> (Point, Point) {
+    let mut lo = [f64::MAX; 3];
+    let mut hi = [f64::MIN; 3];
+    for p in path {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    (lo, hi)
+}
+
+/// Whether a copy belongs to the host: the host's own, or one of its doors'.
+fn is_host_part(doc: &Document, r: &Rebuilt, host: u64) -> bool {
+    r.object == host || doc.opo_object(r.object).and_then(|o| o.host).is_some_and(|h| h.wall == host)
 }
 
 /// Walls that meet and the doors in them, built together so OPO joins them; with `new_door` too,

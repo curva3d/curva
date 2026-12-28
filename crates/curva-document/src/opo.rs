@@ -92,6 +92,10 @@ pub struct OpoObject {
     /// the object's own differs, the copy is out of date.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub built_from: u64,
+    /// The fingerprint of the object alone, without the doors in it, when the copy was made. A door
+    /// change moves `built_from` and not this, so the builder rebuilds only the door's host.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub built_own_from: u64,
 }
 
 impl OpoObject {
@@ -107,6 +111,7 @@ impl OpoObject {
             built: None,
             placement: PLACED_AS_IS,
             built_from: 0,
+            built_own_from: 0,
         }
     }
 
@@ -391,12 +396,22 @@ impl Document {
     /// built copy and never changes it. 0 for an id that is no OPO object.
     #[must_use]
     pub fn opo_fingerprint(&self, id: u64) -> u64 {
+        self.fingerprint_with(id, true)
+    }
+
+    /// The fingerprint of the object without the doors and windows hosted in it.
+    pub fn opo_own_fingerprint(&self, id: u64) -> u64 {
+        self.fingerprint_with(id, false)
+    }
+
+    fn fingerprint_with(&self, id: u64, with_doors: bool) -> u64 {
         let Some(object) = self.opo_object(id) else {
             return 0;
         };
         let hosted: Vec<serde_json::Value> = self
             .hosted_by(id)
             .into_iter()
+            .filter(|_| with_doors)
             .filter_map(|door| {
                 let o = self.opo_object(door)?;
                 let h = o.host?;
@@ -536,10 +551,12 @@ impl Document {
                 },
             };
             let fingerprint = self.opo_fingerprint(made.object);
+            let own = self.opo_own_fingerprint(made.object);
             let object = Arc::make_mut(&mut self.state.objects[index]);
             if let Shape::Opo(o) = &mut object.shape {
                 o.built = Some(definition);
                 o.built_from = fingerprint;
+                o.built_own_from = own;
                 if let Some(placement) = made.placement {
                     o.placement = placement;
                 }
@@ -689,6 +706,7 @@ impl Kept {
         let mut object = object.clone();
         object.built = None;
         object.built_from = 0;
+        object.built_own_from = 0;
         if let Some(host) = &mut object.host {
             host.wall = 0;
         }
@@ -737,6 +755,7 @@ impl Kept {
         object.placement = *placement;
         object.built = Some(definition);
         object.built_from = 0;
+        object.built_own_from = 0;
         object.host = host.zip(wall).map(|(host, wall)| Host { wall, ..host });
         object
     }
