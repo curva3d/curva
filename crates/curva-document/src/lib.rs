@@ -74,6 +74,7 @@ pub use opening_flip::OpeningSide;
 mod opening_flip;
 mod opo_fit;
 mod organise;
+pub mod parameters;
 pub mod plan;
 pub mod primitive_sizes;
 mod purge;
@@ -84,6 +85,7 @@ pub mod quantities;
 mod repairs;
 pub mod section;
 pub mod section_line;
+pub mod section_view;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
@@ -91,11 +93,15 @@ pub mod style;
 pub mod tie;
 pub mod units;
 pub use shape::Shape;
+pub mod clone_sheets;
 mod file_error;
 mod save_problem;
 mod unsaved;
+pub use clone_sheets::{CloneSheetError, CloneSheetFolder, ClonedSheet};
+mod view_folders;
+pub use view_folders::{DEFAULT_VIEW_FOLDERS, default_view_folder};
 mod views;
-pub use views::{SavedCPlane, SavedView, views_for_viewports};
+pub use views::{SavedCPlane, SavedView, ViewCrop, views_for_viewports};
 
 pub use history::{
     ExtrudeOptions, HatchOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe,
@@ -133,12 +139,14 @@ pub use save_problem::{
 /// How many of the latest undo steps the undo list shows.
 const UNDO_LIST: usize = 20;
 
-/// One undo or redo step: the state to go back to, the styles and the selection with it, and about
-/// how many bytes it holds that the state next to it does not share.
+/// One undo or redo step: the state to go back to, the styles and the views with it, the selection
+/// with it, and about how many bytes it holds that the state next to it does not share. The styles
+/// and the views are kept only when the step changed them; `None` leaves them as they are.
 #[derive(Debug)]
 struct Step {
     state: State,
-    styles: Vec<style::ViewStyle>,
+    styles: Option<Vec<style::ViewStyle>>,
+    views: Option<Vec<SavedView>>,
     selection: BTreeSet<u64>,
     bytes: usize,
     /// The command that made the change, for the menu ("Undo Move"); empty when none.
@@ -161,6 +169,9 @@ pub struct Document {
     unknown_on_open: Vec<String>,
     state: State,
     selection: BTreeSet<u64>,
+    /// Set by the command processor while a command that records undo runs. Then the document's own
+    /// edits record nothing, and the processor records the whole run as one step. Not saved.
+    command_running: bool,
     /// Earlier states, each with the selection that came with it, newest last.
     undo: Vec<Step>,
     /// Undone states, each with its selection, newest last.
@@ -211,6 +222,9 @@ pub struct Document {
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
     views: Vec<SavedView>,
+    /// The last view id given out this session, so a new view never takes one already used. Not
+    /// saved, and not part of undo.
+    next_view_id: u64,
     /// Construction planes saved under a name. Saved in the file, but not part of undo.
     cplanes: Vec<SavedCPlane>,
     /// The model's own styles (`style::kept`). Saved in the file, but not part of undo.
@@ -517,16 +531,77 @@ impl Document {
     /// As [`Self::record_change`], with the selection there was before the change, which an undo
     /// brings back with the model.
     pub fn record_change_with(&mut self, before: State, selection: &[u64]) {
+        if self.command_running {
+            return;
+        }
         self.record_change(before);
         if let Some(step) = self.undo.last_mut() {
             step.selection = selection.iter().copied().collect();
         }
     }
 
-    /// Records `before` as one undo step, and clears anything that could be redone.
+    /// The view styles, as a command's undo keeps them.
+    #[must_use]
+    pub fn view_styles(&self) -> &[style::ViewStyle] {
+        &self.styles
+    }
+
+    /// Whether the state, the view styles or the saved views differ from those kept at a command's start.
+    #[must_use]
+    pub fn changed_since(
+        &self,
+        state: &State,
+        styles: &[style::ViewStyle],
+        views: &[SavedView],
+    ) -> bool {
+        self.state() != state || self.styles != styles || self.views != views
+    }
+
+    /// Records `before`, with the view styles and saved views kept at its start, as one undo step, and
+    /// gives it `selection`. A command whose changes went beyond the objects undoes them all.
+    pub fn record_change_with_views(
+        &mut self,
+        before: State,
+        styles: Vec<style::ViewStyle>,
+        views: Vec<SavedView>,
+        selection: &[u64],
+    ) {
+        let styles = self.kept_styles(styles);
+        let views = self.kept_views(views);
+        self.record_before(before, styles, views);
+        if let Some(step) = self.undo.last_mut() {
+            step.selection = selection.iter().copied().collect();
+        }
+    }
+
+    /// Sets whether a command that records undo is running, and returns the value before, which the
+    /// processor puts back when the command's code is done. While it is set, the document's own
+    /// edits record nothing: the processor records the whole run as one step.
+    pub fn set_command_running(&mut self, running: bool) -> bool {
+        std::mem::replace(&mut self.command_running, running)
+    }
+
+    /// Puts the state, the view styles and the saved views back as they were at a command's start,
+    /// without touching undo.
+    pub fn restore_with_views(
+        &mut self,
+        state: State,
+        styles: Vec<style::ViewStyle>,
+        views: Vec<SavedView>,
+    ) {
+        self.styles = styles;
+        self.views = views;
+        self.restore(state);
+    }
+
+    /// Records `before` as one undo step, and clears anything that could be redone. Nothing is
+    /// recorded while a command runs: the processor records its whole run.
     pub fn record_change(&mut self, before: State) {
-        let styles = self.styles.clone();
-        self.record_before(before, styles);
+        if self.command_running {
+            return;
+        }
+        // An object change leaves the view styles and the views as they are, so neither is kept.
+        self.record_before(before, None, None);
     }
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
@@ -542,6 +617,7 @@ impl Document {
         let Some(Step {
             state,
             styles,
+            views,
             selection,
             name,
             ..
@@ -550,9 +626,9 @@ impl Document {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
-        let now_styles = std::mem::replace(&mut self.styles, styles);
+        let (now_styles, now_views) = self.swap_view_kept(styles, views);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let mut step = self.step(now, now_styles, selection);
+        let mut step = self.step(now, now_styles, now_views, selection);
         step.name = name;
         self.redo.push(step);
         self.drop_missing_selection();
@@ -565,6 +641,7 @@ impl Document {
         let Some(Step {
             state,
             styles,
+            views,
             selection,
             name,
             ..
@@ -573,9 +650,9 @@ impl Document {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
-        let now_styles = std::mem::replace(&mut self.styles, styles);
+        let (now_styles, now_views) = self.swap_view_kept(styles, views);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let mut step = self.step(now, now_styles, selection);
+        let mut step = self.step(now, now_styles, now_views, selection);
         step.name = name;
         self.undo.push(step);
         self.trim_undo();
@@ -690,6 +767,8 @@ impl Document {
             disk: disk::Stamp::of_file(path),
             ..Self::default()
         };
+        // Views saved before ids were kept are given theirs, so details and references find them.
+        doc.give_missing_view_ids();
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
         doc.refresh_opo();
