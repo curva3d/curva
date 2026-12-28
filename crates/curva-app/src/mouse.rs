@@ -485,6 +485,7 @@ impl Curva {
             || self.gumball_mouse(ui, pane, response, size, &events)
             || self.sketch_mouse(ui, pane, response, size)
             || self.frames.rotate_hot
+            || crate::grip_drag::is_hot(ui.ctx())
         {
             return;
         }
