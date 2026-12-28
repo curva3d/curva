@@ -166,6 +166,27 @@ impl Detail {
     }
 }
 
+/// The look a saved view gives a detail: its fixed axes when it has them, else the way its yaw and
+/// pitch look (the viewport's eye sits at `target + distance * (cos pitch cos yaw, cos pitch sin yaw,
+/// sin pitch)`). `None` for a standard flat view with no axes of its own, which a detail takes by its
+/// projection. The lens is the view's, for a perspective.
+fn view_look(view: &crate::SavedView) -> Option<DetailLook> {
+    let lens = (!view.parallel).then_some(view.lens).flatten();
+    if let Some([direction, _, up]) = view.axes {
+        return DetailLook::new(direction, up, lens);
+    }
+    if view.parallel && flat_view_axes(&view.kind).is_some() {
+        return None;
+    }
+    let (cos_pitch, sin_pitch) = (view.pitch.cos(), view.pitch.sin());
+    let direction = [
+        -cos_pitch * view.yaw.cos(),
+        -cos_pitch * view.yaw.sin(),
+        -sin_pitch,
+    ];
+    DetailLook::new(direction, [0.0, 0.0, 1.0], lens)
+}
+
 /// The flat standard views a detail can show, by key, each with the way it looks and the
 /// direction up on the sheet, as Rhino's are.
 pub const FLAT_VIEWS: [(&str, Point, Point); 6] = [
@@ -670,6 +691,24 @@ impl Document {
             .iter()
             .find(|d| d.frame == frame)?;
         self.view_by_id(detail.view?)
+    }
+
+    /// The detail as it draws: a copy whose projection, look (direction and lens), display and hidden
+    /// layers come from the saved view it shows, while its frame, scale, target and distance stay its
+    /// own. Nothing is stored, so a later change to the view shows on the sheet. A detail with no view,
+    /// or whose view is gone, draws as it is.
+    #[must_use]
+    pub fn detail_as_drawn(&self, detail: &Detail) -> Detail {
+        let Some(view) = detail.view.and_then(|id| self.view_by_id(id)) else {
+            return detail.clone();
+        };
+        Detail {
+            projection: view.kind.clone(),
+            look: view_look(view),
+            display: view.style.clone().unwrap_or_else(|| detail.display.clone()),
+            hidden_layers: view.hidden_layers.clone().unwrap_or_default(),
+            ..detail.clone()
+        }
     }
 
     /// The sheet id and frame id of every detail that shows the saved view `view`, in sheet order.

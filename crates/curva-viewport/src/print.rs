@@ -594,7 +594,8 @@ pub fn layout_drawing_styled(
     let model_mm = state.unit.millimetres();
     let mut marks = Vec::new();
     let mut unhatched = Vec::new();
-    for (detail, [low, high]) in doc.details_on(layout) {
+    for (stored, [low, high]) in doc.details_on(layout) {
+        let detail = doc.detail_as_drawn(&stored);
         let model_height = detail.scale.map_or(detail.distance, |scale| {
             (high[1] - low[1]) * to_mm / scale / model_mm
         });

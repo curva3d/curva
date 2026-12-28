@@ -525,3 +525,50 @@ fn a_copied_sheet_keeps_the_view_its_details_show() {
     assert_eq!(doc.sheets_showing(id), vec![sheet, copy]);
     assert_eq!(doc.details_showing(id).len(), 2);
 }
+
+#[test]
+fn a_detail_draws_the_view_it_shows_and_a_later_change_to_the_view_shows_without_changing_the_detail()
+ {
+    let mut doc = Document::default();
+    let (sheet, frame) = sheet_with_detail(&mut doc, "Sheet");
+    let mut section = saved_view("Cut");
+    section.kind = "Section".to_owned();
+    section.axes = Some([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]);
+    doc.save_view(section);
+    let id = doc.saved_view("Cut").unwrap().id;
+    assert!(doc.link_detail_to_view(sheet, frame, Some(id)));
+    let stored = doc.details_on(sheet)[0].0.clone();
+
+    let drawn = doc.detail_as_drawn(&stored);
+    assert_eq!(drawn.projection, "Section", "a section draws as itself");
+    assert_eq!(
+        drawn.look,
+        DetailLook::new([0.0, 1.0, 0.0], [0.0, 0.0, 1.0], None)
+    );
+    assert_eq!(
+        (drawn.frame, drawn.scale, drawn.target),
+        (stored.frame, stored.scale, stored.target)
+    );
+    assert_eq!(drawn.distance, stored.distance);
+
+    // The view turns to look the other way: the drawn detail follows, the stored detail does not.
+    let mut turned = saved_view("Cut");
+    turned.kind = "Section".to_owned();
+    turned.axes = Some([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
+    doc.save_view(turned);
+    let redrawn = doc.detail_as_drawn(&stored);
+    assert_eq!(
+        redrawn.look,
+        DetailLook::new([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], None)
+    );
+    assert_eq!(
+        doc.details_on(sheet)[0].0,
+        stored,
+        "the stored detail is unchanged"
+    );
+
+    // A detail with no view draws as it is.
+    doc.change_detail(frame, |d| d.view = None);
+    let plain = doc.details_on(sheet)[0].0.clone();
+    assert_eq!(doc.detail_as_drawn(&plain), plain);
+}

@@ -274,11 +274,12 @@ impl Curva {
                 continue;
             }
             // How much model the frame's height shows, at the detail's scale if it has one.
-            let model_height = self.detail_model_height(detail, high[1] - low[1]);
+            let drawn = self.doc.detail_as_drawn(detail);
+            let model_height = self.detail_model_height(&drawn, high[1] - low[1]);
             // The one worked in is drawn live over the sheet, as a pane of its own.
             if self.inside_detail() != Some(detail.frame) {
                 let slot = VIEW_SLOTS + slot;
-                let drawing = self.detail_drawing(ui, slot, detail, model_height, shown);
+                let drawing = self.detail_drawing(ui, slot, &drawn, model_height, shown);
                 ui.painter()
                     .with_clip_rect(on_screen)
                     .add(egui_wgpu_callback(shown, drawing));
