@@ -222,3 +222,43 @@ fn a_layer_change_is_one_undo_step() {
         json!(0.1)
     );
 }
+
+#[test]
+fn doors_in_a_wall_keep_their_place_when_its_layers_change() {
+    use crate::doors::DOOR_TYPE;
+    use curva_document::opo::Host;
+    let mut doc = document();
+    let source = wall(&mut doc);
+    doc.edit_opo(source, |o| {
+        o.values.insert(
+            "layers".to_owned(),
+            json!([
+                {"thickness": 0.1, "function": "structure", "core": true, "material": "concrete"},
+                {"thickness": 0.05, "function": "finish", "core": false, "material": null}
+            ]),
+        );
+    });
+    new_from_object(&mut doc, source, "Thick").unwrap();
+    let member = wall(&mut doc);
+    assign(&mut doc, &[member], "wall", "Thick", None).unwrap();
+    let door = doc.add_opo(OpoObject::new(DOOR_TYPE).hosted(Host::new(member, 1500.0)));
+    doc.refresh_history();
+    let before = doc.opo_object(door).unwrap().clone();
+    set_layer(&mut doc, "wall", "Thick", 1, 0.3, Some("brick".into())).unwrap();
+    doc.refresh_history();
+    let after = doc.opo_object(door).unwrap();
+    assert_eq!(
+        after.host.map(|h| h.distance),
+        before.host.map(|h| h.distance),
+        "same place along the wall"
+    );
+    assert_eq!(
+        after.placement, before.placement,
+        "same place in the wall's depth"
+    );
+    assert_eq!(
+        after.host.map(|h| h.wall),
+        Some(member),
+        "still in the same wall"
+    );
+}
