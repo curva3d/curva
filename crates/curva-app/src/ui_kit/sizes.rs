@@ -543,6 +543,13 @@ pub(crate) const DIMENSION_TICK: f32 = 4.0;
 /// Below this size on screen an object's handles and dimensions are hidden, in pixels.
 pub(crate) const HANDLES_MIN: f32 = 80.0;
 
+/// How far, in pixels, the gumball moves when a grip sits at its centre: right and up on the
+/// screen, the same at any zoom.
+pub(crate) const GUMBALL_SHIFT: f32 = 70.0;
+
+/// How near, in pixels, a grip's place must be to a point for the grip to count there.
+pub(crate) const GRIP_NEAR: f32 = 12.0;
+
 /// The height of a sheet's picture in a row of the Layouts panel, in points.
 pub(crate) const PICTURE_HEIGHT: f32 = 34.0;
 /// The height of a row that holds a sheet's picture.
