@@ -385,3 +385,54 @@ mod drawn_linetype_tests {
         );
     }
 }
+
+impl Object {
+    /// The print width it is drawn at, in millimetres, or `None` for the default line: its parent's
+    /// when it takes it from its parent, else its own, else its layer's. `parent` is the width its
+    /// parent is drawn at, if it has a parent.
+    #[must_use]
+    pub fn drawn_print_width(
+        &self,
+        layer: Option<&crate::Layer>,
+        parent: Option<Option<f64>>,
+    ) -> Option<f64> {
+        match (self.print_width_source, parent) {
+            (AttributeSource::Parent, Some(parent)) => parent,
+            _ => self.print_width.resolved(layer),
+        }
+    }
+}
+
+#[cfg(test)]
+mod drawn_print_width_tests {
+    use super::*;
+
+    fn object() -> Object {
+        let mut doc = crate::Document::default();
+        let id = doc.add(curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        (**doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .expect("there"))
+        .clone()
+    }
+
+    #[test]
+    fn a_colour_from_an_old_file_is_still_drawn_though_its_source_is_layer() {
+        let mut object = object();
+        object.colour = Some([1.0, 0.0, 0.0]);
+        assert_eq!(object.colour_source, AttributeSource::Layer);
+        assert_eq!(object.drawn_colour([0.2, 0.4, 0.6], None), [1.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_width_from_a_parent_is_taken_over_its_own() {
+        let mut object = object();
+        object.print_width = PrintWidth::Millimetres(0.5);
+        object.print_width_source = AttributeSource::Parent;
+        assert_eq!(object.drawn_print_width(None, Some(Some(0.9))), Some(0.9));
+        assert_eq!(object.drawn_print_width(None, None), Some(0.5));
+    }
+}
