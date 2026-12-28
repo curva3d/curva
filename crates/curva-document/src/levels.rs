@@ -65,6 +65,19 @@ pub struct Levels {
     /// The levels hidden before Isolate was used, so Show All brings back what was shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     hidden_before_isolate: Option<Vec<u64>>,
+    /// The saved level states, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    states: Vec<LevelState>,
+}
+
+/// A saved state: the hidden flag of each level by id. A level added since it was saved is not in
+/// it, so restoring keeps that level's own flag.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LevelState {
+    /// Its name. No two states share one.
+    pub name: String,
+    /// Each covered level's id and whether it was hidden.
+    pub hidden: Vec<(u64, bool)>,
 }
 
 impl Levels {
@@ -114,7 +127,7 @@ impl Levels {
     /// Whether there is no level.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.list.is_empty()
+        self.list.is_empty() && self.states.is_empty()
     }
 
     /// The level with this id.
@@ -306,6 +319,57 @@ impl Document {
     /// Hides or shows a level, as one undo step. False when there is no such level.
     pub fn set_level_hidden(&mut self, id: u64, hidden: bool) -> bool {
         self.state.levels.set_hidden(id, hidden)
+    }
+
+    /// Saves the hidden flag of every level under a name. False when the name is empty or taken.
+    pub fn save_level_state(&mut self, name: &str) -> bool {
+        let name = name.trim();
+        let levels = &mut self.state.levels;
+        if name.is_empty() || levels.states.iter().any(|s| s.name == name) {
+            return false;
+        }
+        let hidden = levels.list.iter().map(|l| (l.id, l.hidden)).collect();
+        levels.states.push(LevelState {
+            name: name.to_owned(),
+            hidden,
+        });
+        true
+    }
+
+    /// Restores a saved state's hidden flags for the levels it covers. The current level stays
+    /// shown, as it cannot be hidden. Levels it does not cover keep their flags. False when there
+    /// is no such state. The caller records the change, so one undo takes it back.
+    pub fn restore_level_state(&mut self, name: &str) -> bool {
+        let levels = &mut self.state.levels;
+        let Some(state) = levels.states.iter().find(|s| s.name == name).cloned() else {
+            return false;
+        };
+        for (id, hidden) in state.hidden {
+            let current = levels.current == Some(id);
+            if let Some(level) = levels.list.iter_mut().find(|l| l.id == id) {
+                level.hidden = hidden && !current;
+            }
+        }
+        true
+    }
+
+    /// Deletes a saved state. False when there is none by that name.
+    pub fn delete_level_state(&mut self, name: &str) -> bool {
+        let states = &mut self.state.levels.states;
+        let before = states.len();
+        states.retain(|s| s.name != name);
+        states.len() != before
+    }
+
+    /// The saved states' names, oldest first.
+    #[must_use]
+    pub fn level_state_names(&self) -> Vec<String> {
+        self.state
+            .levels
+            .states
+            .iter()
+            .map(|s| s.name.clone())
+            .collect()
     }
 
     /// Shows only this level, as one undo step. False when there is no such level.
