@@ -10,6 +10,7 @@ use curva_document::drawing::Mark;
 use curva_document::opo::{BOUNDARY, OpoObject, PATH};
 use curva_document::{Shape, State};
 use curva_kernel::Point;
+use curva_viewport::print::PLAIN_GREY;
 use curva_viewport::print::shadow::{shadow_on_ground, union_polygons};
 
 /// The shadow of object `id` on the ground at height `ground` (model units), cast by a sun in
@@ -130,16 +131,12 @@ pub fn page_shadows(state: &State, on: bool, sun: [f64; 3]) -> Vec<Mark> {
             .collect();
         marks.push(Mark::Fill {
             contours,
-            colour: SHADOW_GREY,
+            colour: PLAIN_GREY,
             source: None,
         });
     }
     marks
 }
-
-/// The shadow's light grey, #D9D9D9. It is not put through the print ink rule, which would print
-/// it black (a light colour above 0.85 brightness prints black as white does).
-const SHADOW_GREY: [f32; 3] = [217.0 / 255.0; 3];
 
 /// The direction from the ground toward a sun `compass` degrees clockwise from north and `height`
 /// degrees above the horizon (z up, north is +y, east is +x), as the shadows take it. Curva's sun

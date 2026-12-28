@@ -66,9 +66,23 @@ impl PrintColour {
     }
 }
 
+/// The colour of a plain light grey fill, such as a plan's shadow, #D9D9D9. A fill like this is not
+/// put through `PrintColour::ink`: the ink rule would print it black (its brightness, 0.851, is
+/// just above the 0.85 cutoff), and black mode prints every colour black. So it stays grey in every
+/// print mode.
+pub const PLAIN_GREY: Colour = [217.0 / 255.0; 3];
+
 #[cfg(test)]
 mod colour_tests {
-    use super::PrintColour;
+    use super::{PLAIN_GREY, PrintColour};
+
+    #[test]
+    fn plain_grey_is_above_the_ink_cutoff_so_fills_must_not_be_inked() {
+        // Inked, this grey would print black in Display mode, so fills must take PLAIN_GREY as it is.
+        assert!(0.299 * PLAIN_GREY[0] + 0.587 * PLAIN_GREY[1] + 0.114 * PLAIN_GREY[2] > 0.85);
+        assert_eq!(PrintColour::Display.ink(PLAIN_GREY), [0.0; 3]);
+        assert_eq!(PLAIN_GREY, [217.0 / 255.0; 3]);
+    }
 
     #[test]
     fn grey_keeps_each_colour_at_its_brightness_and_white_prints_black() {
