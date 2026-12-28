@@ -10,6 +10,7 @@ use curva_document::{Document, Unit};
 const PORTRAIT: &str = "Portrait";
 const LANDSCAPE: &str = "Landscape";
 const TITLE_BLOCK: &str = "TitleBlock";
+const TEMPLATE: &str = "Template";
 
 /// The paper sizes as option words: their names without spaces (`A3`, `ANSIB`, `ArchD`).
 fn size_words() -> Vec<&'static str> {
@@ -75,6 +76,8 @@ pub struct Layout {
     paper: Option<PaperSize>,
     /// Whether the new sheet gets the standard border and title block (Curva's own option).
     title_block: bool,
+    /// Whether the name of a layout marked as a template is being asked for (the Template choice).
+    template: bool,
 }
 
 impl Default for Layout {
@@ -83,6 +86,7 @@ impl Default for Layout {
             landscape: true,
             paper: None,
             title_block: false,
+            template: false,
         }
     }
 }
@@ -140,6 +144,7 @@ impl Layout {
         let mut options = size_words();
         options.push(if self.landscape { PORTRAIT } else { LANDSCAPE });
         options.push(TITLE_BLOCK);
+        options.push(TEMPLATE);
         let labels = options
             .iter()
             .map(|word| {
@@ -167,6 +172,28 @@ impl Layout {
         })
     }
 
+    /// Makes the sheet from the layout marked as a template called `name` (group b of the choice):
+    /// a copy of it, with its paper, orientation, title block and margins. Its name is made unique.
+    fn from_template(&self, doc: &mut Document, name: &str) -> Step {
+        let Some(template) = doc
+            .templates()
+            .iter()
+            .find(|l| l.name.eq_ignore_ascii_case(name))
+            .map(|l| l.id)
+        else {
+            return Step::Failed(Message::with(
+                "error.layout_template",
+                vec![name.to_owned()],
+            ));
+        };
+        let Some(id) = doc.new_from_template(template, None) else {
+            return unexpected();
+        };
+        doc.set_space(Some(id));
+        let made = doc.layout(id).map(|l| l.name.clone()).unwrap_or_default();
+        Step::Done(Some(Message::with("done.layout", vec![made])))
+    }
+
     fn make(&self, doc: &mut Document, paper: PaperSize, details: usize) -> Step {
         new_sheet(doc, paper, self.landscape, details, self.title_block);
         Step::Done(Some(Message::with(
@@ -178,6 +205,12 @@ impl Layout {
 
 impl Command for Layout {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        if self.template {
+            return match answer {
+                Some(Answer::Path(name)) => self.from_template(doc, name.trim()),
+                _ => unexpected(),
+            };
+        }
         if let Some(paper) = self.paper {
             return match answer {
                 Some(Answer::Empty) => self.make(doc, paper, 1),
@@ -198,6 +231,10 @@ impl Command for Layout {
             Some(Answer::Option(TITLE_BLOCK)) => {
                 self.title_block = !self.title_block;
                 self.ask()
+            }
+            Some(Answer::Option(TEMPLATE)) => {
+                self.template = true;
+                Step::Ask(Request::new("prompt.layout.template", Kind::Path))
             }
             Some(Answer::Option(LANDSCAPE)) => {
                 self.landscape = true;
@@ -307,5 +344,39 @@ mod drawing_on_a_sheet {
         assert_eq!(sheet.name, "Page 1");
         assert_eq!(sheet.details.len(), 2);
         assert!(sheet.size[0] < sheet.size[1], "portrait");
+    }
+
+    #[test]
+    fn a_built_in_block_gives_its_paper_orientation_and_no_margins() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "TitleBlock", "Portrait", "A2", "0"]);
+        let sheet = &doc.layouts()[0];
+        assert_eq!(sheet.size, [420.0, 594.0], "A2 portrait");
+        assert_eq!(
+            sheet.margins, [0.0; 4],
+            "a built-in block has no margins of its own"
+        );
+        assert!(
+            doc.state()
+                .objects
+                .iter()
+                .any(|o| o.space == Some(sheet.id))
+        );
+    }
+
+    #[test]
+    fn a_marked_layout_gives_its_paper_orientation_margins_and_title_block() {
+        use curva_document::layouts::paper_size;
+        let mut doc = Document::default();
+        let template = doc.add_layout("Plan".to_owned(), paper_size("A1").unwrap(), false);
+        assert!(doc.set_layout_margins(template, [20.0, 10.0, 10.0, 10.0]));
+        assert!(doc.set_template(template, true));
+        let made_from = doc.layout(template).unwrap().size;
+        run(&mut doc, &["Layout", "Template", "plan"]);
+        let made = doc.layout(doc.space().unwrap()).unwrap();
+        assert_eq!(made.name, "Plan 2");
+        assert_eq!(made.size, made_from);
+        assert_eq!(made.margins, [20.0, 10.0, 10.0, 10.0]);
+        assert!(!made.is_template());
     }
 }
