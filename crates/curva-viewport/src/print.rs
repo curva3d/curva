@@ -29,7 +29,7 @@ mod raster;
 
 pub use fit::{fit_page, fit_scale};
 
-pub use raster::{page_png, page_rgb};
+pub use raster::{page_png, page_rgb, page_rgb_mapped};
 
 /// The Paper style's line weights, in paper millimetres (spec `views-and-styles.md`, Paper). They
 /// are set here, in one place, so a view can change them later.

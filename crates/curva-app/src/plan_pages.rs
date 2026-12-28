@@ -50,6 +50,18 @@ impl PlanPages {
         self.slots[pane].page(state, identity, &[], cut, style)
     }
 
+    /// The marks of viewport `pane`'s built page, in its millimetres, and the origin they are placed
+    /// from. For the UI checks; reading them changes nothing.
+    pub(crate) fn built_page(
+        &self,
+        pane: usize,
+    ) -> Option<(Vec<curva_document::drawing::Mark>, Point)> {
+        self.slots[pane]
+            .built
+            .as_ref()
+            .map(|built| (built.marks.clone(), built.origin))
+    }
+
     /// Forgets viewport `pane`'s page and its keeper, when it no longer shows a plan.
     pub(crate) fn forget(&mut self, pane: usize) {
         self.slots[pane] = PageCache::default();
