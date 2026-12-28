@@ -39,6 +39,7 @@ mod print_steps;
 mod printing;
 mod properties;
 mod sample_sheet;
+mod plan_timing;
 mod settings_pages;
 mod sheet_tab;
 mod side_by_side;
@@ -127,6 +128,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "plan-view" => plan_view_check(),
         "plan-far" => plan_far::plan_far(),
         "grip-pictures" => slabs::grip_pictures(),
+        "plan-timing" => plan_timing::plan_timing(),
         "paper-plan-print" => paper_plan_print_check(),
         "joint-l" => joint_l_check(),
         "joint-t" => joint_t_check(),

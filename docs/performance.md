@@ -1063,3 +1063,23 @@ Dimensions and hatches now keep what they drew too, while those same settings an
 display are the same; only text with fields, scale bars and tables, which read other things, are
 drawn again after every edit. Working out that drawing again after an edit elsewhere: 0.43 s
 before, 0.043 s after (20 November 2026).
+
+## Live plan timings (spec `live-plans.md` §6, to be measured on the RTX 3060)
+
+Repeatable with `curva --check plan-timing`, which opens the window on a two-wall model, opens its
+plan from the page, and adds a wall. It prints two INFO lines: the first build of a plan never opened
+before (measured exactly, on the spot), and the time for an added wall to show on the plan (approximate:
+the check's steps run a frame apart). Run it twice on the same machine and record both runs. Nothing
+fails on a slow number; the targets are compared by hand.
+
+| What (§6) | Target | Test house | Large (1.2 m cut) |
+|---|---|---|---|
+| Switch from 3D to an open plan | under 16 ms | not yet measured | not yet measured |
+| Edit one wall, plan updated | under 50 ms (test house); under 0.1 s (Large) | not yet measured | not yet measured |
+| Edit many objects at once | under 0.2 s (test house); under 1 s (Large) | not yet measured | not yet measured |
+| Pan and zoom a plan, per frame | under 16 ms | not yet measured | not yet measured |
+| Open a plan never opened before | under 1 s (test house); under 5 s (Large) | not yet measured | not yet measured |
+
+The check measures a small two-wall model, not the test house or Large. The table's columns are filled
+when the RTX 3060 may build again, with the scene named in each row. Moving many objects and panning are
+not in the check yet.
