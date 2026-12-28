@@ -101,20 +101,11 @@ impl Curva {
                 if dot.clicked() {
                     *change = Some(Change::Current(*id));
                 }
-                // The current level cannot be hidden, so its eye is greyed. The eye is a plain checkbox here:
-                // the Layers panel's icon button is not on main yet.
-                let mut shown_now = *shown;
+                // The current level cannot be hidden, so its eye is greyed. The same eye as the Layers panel.
                 let is_current = current == Some(*id);
-                let eye = ui.add_enabled(!is_current, egui::Checkbox::new(&mut shown_now, ""));
-                if is_current {
-                    eye.on_disabled_hover_text(
-                        self.text.render(&Message::new("ui.levels.current_shown")),
-                    );
-                } else if eye
-                    .on_hover_text(self.text.render(&Message::new("ui.levels.show")))
-                    .changed()
-                {
-                    *change = Some(Change::Shown(*id, shown_now));
+                let name = self.text.render(&Message::new("ui.levels.show"));
+                if ui_kit::icon_switch(ui, !is_current, *shown, "eye", &name).clicked() {
+                    *change = Some(Change::Shown(*id, !*shown));
                 }
                 if ui
                     .small_button(self.text.render(&Message::new("ui.levels.isolate")))

@@ -62,6 +62,9 @@ pub struct Levels {
     /// The level new walls are drawn on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     current: Option<u64>,
+    /// The levels hidden before Isolate was used, so Show All brings back what was shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hidden_before_isolate: Option<Vec<u64>>,
 }
 
 impl Levels {
@@ -154,6 +157,10 @@ impl Levels {
         if self.get(id).is_none() {
             return false;
         }
+        if self.hidden_before_isolate.is_none() {
+            let hidden = self.list.iter().filter(|l| l.hidden).map(|l| l.id).collect();
+            self.hidden_before_isolate = Some(hidden);
+        }
         for level in &mut self.list {
             level.hidden = level.id != id;
         }
@@ -161,10 +168,12 @@ impl Levels {
         true
     }
 
-    /// Shows every level again.
+    /// Shows every level again. After Isolate, the levels hidden before it are hidden again,
+    /// so what was visible before Isolate comes back.
     pub fn show_all(&mut self) {
+        let before = self.hidden_before_isolate.take();
         for level in &mut self.list {
-            level.hidden = false;
+            level.hidden = before.as_ref().is_some_and(|ids| ids.contains(&level.id));
         }
     }
 
