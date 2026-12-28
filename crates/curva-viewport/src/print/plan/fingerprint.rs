@@ -54,6 +54,26 @@ impl PlanHash {
     }
 }
 
+/// An interpolated curve's points and closedness, and the tangents given (none when absent, so
+/// curves made without them hash as before).
+fn hash_interpolated(
+    hash: &mut PlanHash,
+    points: &[Point],
+    closed: bool,
+    start_tangent: Option<Point>,
+    end_tangent: Option<Point>,
+) {
+    hash.word(7);
+    hash.points(points);
+    hash.word(u64::from(closed));
+    for (word, direction) in [(8, start_tangent), (9, end_tangent)] {
+        if let Some(d) = direction {
+            hash.word(word);
+            hash.points(&[d]);
+        }
+    }
+}
+
 /// Every word of a curve, by its kind: each variant is taken apart in full.
 fn hash_curve(hash: &mut PlanHash, curve: &Curve) {
     match curve {
@@ -122,11 +142,12 @@ fn hash_curve(hash: &mut PlanHash, curve: &Curve) {
                 hash_curve(hash, segment);
             }
         }
-        Curve::Interpolated { points, closed } => {
-            hash.word(7);
-            hash.points(points);
-            hash.word(u64::from(*closed));
-        }
+        Curve::Interpolated {
+            points,
+            closed,
+            start_tangent,
+            end_tangent,
+        } => hash_interpolated(hash, points, *closed, *start_tangent, *end_tangent),
     }
 }
 

@@ -32,6 +32,7 @@ mod memory;
 mod object_menu;
 mod open_views;
 mod panels;
+mod plan_far;
 mod plan_hatch;
 mod previews;
 mod print_steps;
@@ -126,6 +127,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "plan-hatch" => plan_hatch_check(),
         "plan-print" => plan_print_check(),
         "plan-view" => plan_view_check(),
+        "plan-far" => plan_far::plan_far(),
         "grip-pictures" => slabs::grip_pictures(),
         "paper-plan-print" => paper_plan_print_check(),
         "joint-l" => joint_l_check(),

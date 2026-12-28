@@ -164,6 +164,7 @@ impl Curva {
             | Annotation::Dot(_)
             | Annotation::Hatch(_)
             | Annotation::ScaleBar(_)
+            | Annotation::NorthArrow(_)
             | Annotation::Table(_) => {
                 return;
             }

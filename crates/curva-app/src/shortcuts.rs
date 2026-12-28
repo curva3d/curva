@@ -52,22 +52,20 @@ impl Curva {
         if view_back || view_ahead {
             self.panes[self.active].step_view(view_ahead);
         }
-        // Ctrl+Z while a command takes back its last point, as typed Undo does; otherwise the
-        // command ends first, as its changes are not yet a step.
-        let takes_back = undo && !redo && self.processor.offers_undo();
+        // A running command ends on its own; the last step is left alone (see `undo_or_redo`).
         if undo || redo {
-            if self.processor.is_running() && !takes_back {
-                self.processor.cancel(&mut self.doc);
-            }
-            self.processor
-                .submit(&mut self.doc, if redo { "redo" } else { "undo" });
+            self.processor.undo_or_redo(&mut self.doc, redo);
         }
-        // The Undo Several list takes back that many steps at once.
+        // The Undo Several list takes back that many steps at once. A running command that ends
+        // keeps one more step on top (the list was shown before it ended), which the count must take
+        // back too, or the picked step is not reached.
         if let Some(menus::EditAction::UndoTo(steps)) = wanted {
+            let mark = self.doc.undo_mark();
             if self.processor.is_running() {
                 self.processor.cancel(&mut self.doc);
             }
-            self.doc.undo_steps(steps);
+            let kept = self.doc.undo_mark() - mark;
+            self.doc.undo_steps(steps + kept);
         }
     }
 

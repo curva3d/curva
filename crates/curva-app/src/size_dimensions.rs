@@ -592,7 +592,65 @@ fn wall_lines(doc: &Document, id: u64, wall: &OpoObject) -> Vec<SizeLine> {
             set: Setter::Fixed(set_wall_height),
         });
     }
+    if let Some(layers) = wall
+        .values
+        .get("layers")
+        .and_then(serde_json::Value::as_array)
+    {
+        let alignment = wall
+            .values
+            .get("location_line")
+            .and_then(serde_json::Value::as_str)
+            .and_then(curva_architecture::walls::Alignment::from_opo);
+        if let Some((left, right)) =
+            curva_architecture::wall_thickness::face_distances(alignment, layers)
+        {
+            let mm = crate::wall_dimensions::thickness_mm(layers);
+            lines.push(thickness_line(doc, a, b, left, right, mm));
+        }
+    }
     lines
+}
+
+/// A wall's thickness as a size line across it, from its right face to its left face, at the base.
+fn thickness_line(
+    doc: &Document,
+    a: Point,
+    b: Point,
+    left_mm: f64,
+    right_mm: f64,
+    mm: f64,
+) -> SizeLine {
+    let k = model_per_mm(doc);
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let len = dx.hypot(dy);
+    let normal = if len <= f64::EPSILON {
+        [0.0, 0.0]
+    } else {
+        [-dy / len, dx / len]
+    };
+    let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+    let at = |side: f64, dist: f64| -> Point {
+        [
+            mid[0] + side * normal[0] * dist * k,
+            mid[1] + side * normal[1] * dist * k,
+            a[2],
+        ]
+    };
+    SizeLine {
+        name: "Thickness".into(),
+        from: at(-1.0, right_mm),
+        to: at(1.0, left_mm),
+        prefer: egui::vec2(0.0, 1.0),
+        mm,
+        set: Setter::Fixed(set_wall_thickness),
+    }
+}
+
+/// A typed thickness sets the wall's core layer, and the left face stays where it is. Refused for a
+/// wall with no core layer, or a value that leaves no core.
+fn set_wall_thickness(doc: &mut Document, id: u64, mm: f64, _near: usize) -> bool {
+    curva_architecture::wall_thickness::set_thickness_from_face(doc, id, true, mm)
 }
 
 /// Model units per millimetre: a length in millimetres times this is the length in the model's own
