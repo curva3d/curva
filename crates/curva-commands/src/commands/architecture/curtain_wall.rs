@@ -157,9 +157,10 @@ impl Recipe for CurtainWall {
             }
             let mut wall = OpoObject::new(CURTAIN_TYPE).with_input(PATH, vec![start, end]);
             wall.values.clone_from(&values);
+            // A typed height is the wall's own, and it does not follow the level above.
             wall.level = level.map(|level| OnLevel {
                 id: level.id,
-                reaches_above: cx.toggle(TO_ABOVE),
+                reaches_above: cx.toggle(TO_ABOVE) && !cx.typed(HEIGHT),
             });
             add.push(Shape::Opo(wall));
         }

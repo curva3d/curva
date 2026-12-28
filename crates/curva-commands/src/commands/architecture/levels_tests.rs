@@ -147,3 +147,12 @@ fn a_level_moves_a_locked_wall_with_it() {
     let after = doc.opo_object(wall).unwrap().inputs[PATH][0][2];
     assert!((after - before - 500.0).abs() < 1e-6, "{before} {after}");
 }
+
+#[test]
+fn a_typed_height_keeps_the_wall_from_following_the_level_above() {
+    let mut doc = Document::default();
+    doc.add_level("Ground floor", 0.0).unwrap();
+    doc.add_level("First floor", 4000.0).unwrap();
+    run(&mut doc, &["wall", "height=2500", "0,0", "5000,0", ""]);
+    assert_one_wall(&doc, 2500.0);
+}

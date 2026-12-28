@@ -386,9 +386,11 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         Some(level) => at_height(runs, level.elevation),
         None => runs,
     };
+    // A typed height is the wall's own: it does not follow the level above, as a height the
+    // user keeps does not (the top follows the level above by default).
     let on_level = level.map(|level| OnLevel {
         id: level.id,
-        reaches_above: cx.toggle(TO_ABOVE),
+        reaches_above: cx.toggle(TO_ABOVE) && !cx.typed(HEIGHT),
     });
     // A location line the type stores that Curva does not know is kept as stored; the reply says so.
     let unknown_line = (!cx.typed(ALIGNMENT))
