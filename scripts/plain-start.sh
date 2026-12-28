@@ -10,12 +10,23 @@ OUT=${2:-${RUNNER_TEMP:-/tmp}/plain-start}
 mkdir -p "$OUT/data"
 fail() {
   echo "FAIL: $1" >&2
-  echo "--- windows on the display:" >&2
-  xdotool search --name . 2>/dev/null | while read -r w; do echo "  $w $(xdotool getwindowname "$w" 2>/dev/null)"; done >&2
-  echo "--- the app process (state, CPU, age):" >&2
-  ps -o pid,stat,pcpu,etime,args -p "${pid:-0}" >&2 2>/dev/null
-  echo "--- X windows at the end of the wait:" >&2
-  xwininfo -root -children 2>/dev/null >&2 || true
+  echo "--- tools: $(command -v xdotool xwininfo import gdb eu-stack 2>&1 | tr '\n' ' ')" >&2
+  echo "--- windows (xdotool search --name .):" >&2
+  xdotool search --name . >&2 2>&1 | head -50
+  echo "--- X window tree:" >&2
+  xwininfo -root -tree >&2 2>&1 | head -60
+  import -window root "$OUT/fail-display.png" >&2 2>&1 && echo "picture of the display: $OUT/fail-display.png" >&2
+  echo "--- the app process:" >&2
+  ps -o pid,stat,pcpu,etime,args -p "${pid:-0}" >&2 2>&1
+  if [ -n "${pid:-}" ] && kill -0 "$pid" 2>/dev/null; then
+    if command -v gdb >/dev/null; then
+      gdb -p "$pid" -batch -ex "thread apply all bt" > "$OUT/stacks.txt" 2>&1
+    elif command -v eu-stack >/dev/null; then
+      eu-stack -p "$pid" > "$OUT/stacks.txt" 2>&1
+    fi
+    echo "--- stacks ($OUT/stacks.txt), first 120 lines:" >&2
+    head -120 "$OUT/stacks.txt" >&2 2>/dev/null
+  fi
   echo "--- last lines of $OUT/app.log:" >&2
   tail -n 40 "$OUT/app.log" >&2 2>/dev/null
   kill "$pid" 2>/dev/null
