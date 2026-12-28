@@ -17,8 +17,8 @@ use curva_document::room_finding::{Room, room_at};
 use curva_document::room_spaces::{ROOM_KEY, ROOM_LEVEL_KEY, level_text, point_text};
 use curva_document::rooms::level_walls;
 use curva_document::spaces::{
-    AREA_BUILT, AREA_KEY, DEFAULT_TEMPLATE, HEIGHT_KEY, LEVEL_KEY, LabelFacts, NAME_KEY,
-    OUTLINE_KEY, TEMPLATE_KEY, hole_key, label_point, label_words,
+    DEFAULT_TEMPLATE, HEIGHT_KEY, LEVEL_KEY, LabelFacts, NAME_KEY, OUTLINE_KEY, TEMPLATE_KEY,
+    hole_key, label_point, label_words,
 };
 use curva_kernel::{Curve, Point};
 
@@ -30,10 +30,7 @@ const DEFAULT_NAME: &str = "Space";
 const DEFAULT_PATTERN: &str = "Hatch1";
 /// The `Pattern` answer that fills no hatch. An empty answer keeps the default instead.
 const NO_PATTERN: &str = "None";
-/// The option that says whether the area is Usable (to the wall faces, the default) or Built.
-const AREA_OPTION: &str = "Area";
 const TEMPLATE_OPTION: &str = "Template";
-const USABLE: &str = "Usable";
 /// The height a space starts at without a level above its own: 3 m, in millimetres.
 const DEFAULT_HEIGHT: f64 = 3000.0;
 /// The `Way` answers: the drawn outline, or a point in a room.
@@ -69,8 +66,6 @@ struct Look {
     pattern: String,
     /// The space's height.
     height: f64,
-    /// Whether the area is Built: the walls' share added to the usable one.
-    built: bool,
     /// The label's template, with `%<name>%` fields.
     template: String,
     /// The name of the level it is made on.
@@ -96,7 +91,6 @@ impl Recipe for Space {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::name(NAME_OPTION, DEFAULT_NAME),
         OptionDef::name(PATTERN_OPTION, DEFAULT_PATTERN),
-        OptionDef::name(AREA_OPTION, USABLE),
         OptionDef::name(TEMPLATE_OPTION, DEFAULT_TEMPLATE),
         OptionDef::distance(HEIGHT_OPTION, DEFAULT_HEIGHT, false),
         OptionDef::name(WAY_OPTION, OUTLINE),
@@ -134,7 +128,6 @@ impl Recipe for Space {
         let look = Look {
             name: cx.name(NAME_OPTION),
             pattern: cx.name(PATTERN_OPTION),
-            built: cx.name(AREA_OPTION).eq_ignore_ascii_case(AREA_BUILT),
             template: cx.name(TEMPLATE_OPTION).replace("\\n", "\n"),
             height: space_height(cx),
             level_name: level.map(|l| l.name.clone()).unwrap_or_default(),
@@ -251,9 +244,6 @@ fn link_pairs(look: &Look, item: &Found) -> Vec<(String, String)> {
         (HEIGHT_KEY.to_owned(), look.height.to_string()),
         (LEVEL_KEY.to_owned(), look.level_name.clone()),
     ];
-    if look.built {
-        pairs.push((AREA_KEY.to_owned(), AREA_BUILT.to_owned()));
-    }
     if look.template != DEFAULT_TEMPLATE {
         pairs.push((TEMPLATE_KEY.to_owned(), look.template.clone()));
     }
