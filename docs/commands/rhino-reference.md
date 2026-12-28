@@ -377,6 +377,9 @@ its options here.
 |---|---|---|---|---|
 | Layout | The New Layout dialog: name, initial detail count (1 to 4; a 4-view layout in first or third angle projection), printer, size, orientation, width and height, units (inches, millimetres, centimetres) | `Name` `InitialDetailCount` `Printer` `Size` `Portrait` `Landscape` `Width` `Height` `Units` | `Size` `Portrait` `Landscape` (asked at the prompt; renamed in the Layouts panel), and Curva's own `TitleBlock` (a border and title block on the new sheet) | partly |
 | CopyLayout | Copies the current layout to a new one (no prompts on the page) | none | none (not on the command framework yet) | partly |
+| DuplicateLayout | Not in Rhino. Curva's: a copy of the layout with its title block and annotation, and none of the views on it | none | none; the copy's name takes the next number, as CopyLayout's does | added; not yet run in the app |
+| UseAsTemplate | Not in Rhino. Curva's: marks the open sheet as a template, or unmarks it; a template is left out of printing all sheets and of the sheet index | none | none | added; not yet run in the app |
+| NewLayoutFromTemplate | Not in Rhino. Curva's: a new sheet from a template, by its name, or from an ISO or ANSI paper size; it joins the open sheet's folder and takes the next number of that folder's series | Path | none | added; not yet run in the app |
 | Layouts | Opens the Layouts panel: New Layout, Duplicate Layout, Delete, Move Up, Move Down (or drag), Properties, Print, Import, Search; right-click Set Current, Rename, New Detail | none | none (the panel has New, Open, Copy, Delete, Move Up/Down, drag, rename, size and orientation; Print, Import, Search and New Detail come later) | partly |
 | Detail | Manages details on a layout; the prompt order is not on the page. Add draws the rectangle; Scale asks the length on the layout, then in the model | `Add` `Center` `Projection` `Enable` `FromDetail` `FirstAngle` `ThirdAngle` `Scale` `Lock` `Unlock` `EnablePage` | `Add` (two corners) `Projection` (Top, Front, Right, Perspective) `Scale` `Size` (typed width, then height; the scale stays) `Lock` `Unlock`; `Enable` by double-clicking | partly |
 
@@ -660,6 +663,8 @@ Not in Rhino itself; the nearest are VisualARQ's `vaWall` and `vaDoor`. Spec: `d
 | Element | (VisualARQ `Element`) Select objects, then a base point and a turn | none | Turns the chosen objects into one block, placed where they were, with its base at the first click and turned to the second. Makes one element per round until Enter; it goes on the Elements layer and keeps its kind as user text. Styles, OPO library objects and the settings panel are not built yet | partly |
 | Furniture | (VisualARQ `Furniture`) Select objects, then a base point and a turn | none | As Element: turns the chosen objects into one block, placed where they were, turned to the second click. It goes on the Furniture layer and keeps its kind as user text. Styles, the OPO furniture library and the settings panel are not built yet | partly |
 | Levels | (VisualARQ `vaLevels`) Opens the levels manager | none | Opens the Levels panel: add, rename, set the height, delete, and choose the level new walls are drawn on. | partly |
+| NorthArrow | Not in Rhino. Serpentine: an arrow to the project's north, turned by the detail it sits beside | none | the arrow's place; the North angle is the `North` document text, in degrees clockwise from the model's +Y, set with `SetDocumentUserText`; it follows the angle and the detail's turn, as the scale bar follows the scale | missing |
+| NumberSheets | Not in Rhino. Serpentine: numbers every sheet in one go | none | prompts for a prefix and a first number, then numbers the sheets in the panel's order; one undo step | partly |
 
 ## Typed polar points
 
