@@ -519,10 +519,8 @@ impl eframe::App for Curva {
     }
 
     /// `--ui-checks` feeds its pointer events here, as the window's own input for the frame.
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        if let Some(checks) = self.startup.ui_checks.as_mut() {
-            raw_input.events.extend(checks.due_events());
-        }
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.sort_input(ctx, raw_input);
     }
 }
 

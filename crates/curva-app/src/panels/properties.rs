@@ -11,6 +11,7 @@ mod running;
 mod shared;
 mod view;
 
+pub(crate) use object::building_kind;
 pub(crate) use running::Brought;
 
 use crate::panels::opo_properties::Part;

@@ -91,7 +91,7 @@ fn entry_key(shape: &Shape) -> &'static str {
         Shape::Annotation(Annotation::Text(_)) => "ui.menu.text",
         Shape::Annotation(_) => "ui.menu.annotation",
         Shape::Instance(_) => "ui.menu.block",
-        Shape::Opo(_) => "ui.menu.opo",
+        Shape::Opo(opo) => crate::panels::properties::building_kind(&opo.opo_type),
     }
 }
 
