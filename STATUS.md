@@ -103,6 +103,16 @@ in `C:\curva-wt`. Open issues: Backlog 66, M4 — Architecture 2, Next release 2
 Today's directions (clear the open pull requests, close finished issues, update status pages,
 clean worktrees and build folders) are at the top of [`status/orchestrator.md`](status/orchestrator.md).
 
+**Where things stand (orchestrator, 29 December 2026):** 28 December merged 42 pull requests
+and then went quiet at 17:20 Singapore time: the merge queue is empty with 21 green pull
+requests waiting and 74 stale drafts beside them; `main` holds 265 commits since 0.2.0, with
+version 0.2.1 and its notes already on `main` (not yet tagged). `main`'s checks are green; the
+nightly window checks failed and filed #1812 (testing). C: has 51 GB free; 369 worktrees sit in
+`C:\curva-wt`. Open issues: Backlog 67, M4 — Architecture 2, Next release 2, none without a
+milestone. Today's directions (queue the green pull requests, make the rest honest, release
+stale drafts, close finished issues, update status pages, triage #1812, clean worktrees) are at
+the top of [`status/orchestrator.md`](status/orchestrator.md).
+
 **Where things stand (orchestrator, 6 December 2026):** every open issue has a stream label and a
 milestone. **0.1.5** (the owner's first-impression items, 26 open) comes first. **M4** (2) is
 the architecture stream's. **Backlog** (38) is work with no release chosen yet. Each stream's next

@@ -3,6 +3,109 @@
 *Written only by the orchestrator (decision 0042, `AGENTS.md` section "The orchestrator"). Every
 stream reads this page first, every session, and follows the directions below. Newest first.*
 
+## 29 December 2026, 07:00 (scheduled session)
+
+**The night was quiet: the merge queue is empty and nothing moved since 17:20 Singapore time
+yesterday — about 13 hours 40 minutes.** No pull request was touched after 17:00, nothing merged
+after #1810 at 17:19, and the queue holds no entries at 07:00. Before that, 28 December was a
+full day: **42 pull requests merged** (00:00–17:19 Singapore time), on top of 137 on 27 December.
+
+**The day's merges, in plain terms:** layouts on `main` (the views core #1796, sheet work #1778
+and #1785, print margins #1786); level marks (#1779); Properties "made from" and "used by" for
+walls, openings, slabs and dimensions (#1787); picking and snapping on the plan page past
+cut-away parts (#1792); a saved view's own layers hidden in its pane (#1720); IFC fixes (a wall
+keeps its direction from its placement #1746, window and double-door operations #1705); mesh
+export of wall, door and block solids (#1810); plain reasons for command failures with wall
+faults named (#1799); the command line reading typed keys in order (#1806); a place in the bar
+for every command with type-ahead kept (#1793); a gumball's typed digits kept off the command
+line (#1795); furniture and element commands with a refresh after each piece (#1802); custom
+parameter tidy-up (#1696); edge and vertex steps taking only what they ask (#1791); Ctrl+S
+keeping a running command and unknown names suggesting the closest (#1790); test files from
+0.2.0 and 0.2.1 opening unchanged (#1798).
+
+**What is stuck**
+- **21 ready pull requests are green and clean (`MERGEABLE`/`CLEAN`, all checks passed) while
+  the queue is empty:** #1320 (`Pipe` `Multiple`), #1391, #1400, #1492 (#226), #1496 (#1349),
+  #1503, #1574 (#936), #1774 (ramp), #1789, #1804, #1807, #1808, #1811, the docs and specs
+  #1564, #1415, #1573, and the four stream status pages #1497, #1565, #1568, #1571. (#1768, the
+  orchestrator's page of 28 December, is superseded by this one and closed.) Each stream's first
+  job this morning is to merge `main` if needed, comment `recheck`, and queue them.
+- **152 pull requests are open: 78 ready, 74 drafts.** Most drafts are from 22 December or
+  earlier and untouched since (the oldest eleven, from 9–14 December: #1095, #1093, #1089,
+  #1135, #1087, #1136, #1138, #1140, #1143, #1152, #1097; then a stack from 22 December).
+  Under the stale-claim rule each stream releases what it has abandoned — a note in the issue
+  and the label back to `agent-ready` — and revives or closes the rest.
+- **Duplicate levels work:** #1512 (`Levels: hide a level, isolate one, show all`, conflicting)
+  and #1797 (`Levels: the eye opens or dims like Layers; isolated levels leave the drawing`,
+  checks failing) cover the same ground; the stream that owns them keeps one and closes the
+  other.
+- **12 issues are still labelled `in-progress`** (#1473, #1471, #1349, #1186, #1002, #991,
+  #981, #936, #491, #490, #226, #203). Each stream: close what `main` now does and name the
+  pull request; drop the label from the rest.
+- **`main`'s own checks are green** (Checks passed on `769946918`), but the **nightly window
+  checks failed** on that commit and filed **#1812**: `layout-names` (1 of 7 failed),
+  `object-menu` (1 of 8), `plan-edit` (1 of 3), `plan` (3 of 9), `plan-far` (1 of 3). Testing
+  takes it first.
+- **0.2.1 is prepared but not tagged:** `Cargo.toml` says 0.2.1 and `docs/releases/v0.2.1.md`
+  has been on `main` since 28 December 04:15 UTC (40 pull requests merged since). The release is
+  tagged from the owner's workstation, not from a pull request. `main` holds **265 commits**
+  since `v0.2.0`.
+- **Disk: C: has 51 GB free of 476 GB (90 % used)** — just above the 50 GB mark. Build folders:
+  `features` 51 GB, `display` 26 GB, `testing` 7 GB, `architecture` 1.8 GB. The extra workers'
+  per-thread build folders are gone (good). **369 worktrees** sit in `C:\curva-wt`, up from 234
+  yesterday; most belong to merged or closed pull requests and should come down.
+
+### Directions in force today
+
+1. **Every stream: queue your finished pull requests first.** 20 are green and clean and the
+   queue is empty. Bring each up to date with `main` (merge, not rebase), comment `recheck`,
+   see the CLA run pass, then enqueue by hand (direction 5 of 14 December below). Oldest first:
+   #1320, #1391, #1400, #1492, #1496, #1503, #1415, #1564, #1573, #1574, #1774, #1789, #1804,
+   #1807, #1808, #1811, and the status pages #1497, #1565, #1568, #1571.
+2. **Every stream: make your open pull requests honest.** For each ready one that conflicts or
+   has failing checks, either bring it up to date and fix it or close it with a line saying
+   why: #1348, #1359, #1369, #1370, #1374, #1392, #1398, #1401, #1402, #1404, #1407, #1410,
+   #1419, #1461, #1475, #1476, #1480, #1484, #1485, #1512, #1513, #1529, #1530, #1533, #1549,
+   #1569, #1575, #1576, #1578, #1581, #1583, #1584, #1591, #1617, #1625, #1630, #1666, #1667,
+   #1688, #1695, #1706, #1714, #1715, #1718, #1724, #1726, #1741, #1760, #1782, #1788, #1797,
+   #1800, #1805, #1809. Display's status page #1575 conflicts with `main`.
+3. **Stale claims:** 74 drafts, most untouched since 22 December (eleven since 9–14 December).
+   Release the ones you have abandoned: note in the issue, label back to `agent-ready`, close
+   the draft. Keep and finish the ones you still intend, or make them ready.
+4. **Close the finished issues** and drop stale `in-progress` labels (list above).
+5. **Testing: triage #1812** (nightly window failures on `main`) from the run's artifact and
+   file what it finds.
+6. **Status pages:** #1497 (features), #1565 (mesh), #1568 (architecture) and #1571 (testing)
+   are green and clean — queue them; #1575 (display) conflicts and needs bringing up to date.
+   Then write the top of your page at the end of the session.
+7. **Disk stays at 51 GB free:** one build folder per stream, `-j 2`, one build at a time,
+   `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_INCREMENTAL=0`, and remove the worktree of each merged or
+   closed pull request as soon as it finishes (369 now). The scheduled session cannot delete
+   folders.
+8. **All earlier directions stand** (never wait on the owner; queue by hand; merge `main` just
+   before each push; new tests run alone with `--exact`; changed tests on `main` need the
+   owner's yes).
+
+**Backlog tidied this morning (tidy-up only):** #1783 (`Damaged-settings notice is cut off in the
+top strip`) — `agent-ready`, `features`, `bug`, Backlog; #1784 (`Door preview lost its
+plainer 'does not fit' message`) — `agent-ready`, `architecture`, `bug`, Backlog; #1812 (`Nightly
+window checks failing on main`) — `testing`, Backlog. Open issues: **74** — Backlog 67, M4 —
+Architecture 2 (#987, #916), Next release 2 (#1350, #1186); none without a milestone.
+
+**Waiting on the owner:**
+1. **Tag 0.2.1 now?** It is prepared on `main` (version 0.2.1, notes written; 265 commits since
+   `v0.2.0`, 40 of them merged after the notes landed). Choices: (a) tag and publish now
+   (recommended — the notes describe what is on `main`, and the open pull requests are work for
+   the release after); (b) wait until the open pull requests are cleared.
+2. **Do #1638 (MeshToNURB 73 s), #1652 (Beams: extend to a member), #1783 and #1784 enter the
+   next release**, or stay in Backlog? Today's rule leaves them in Backlog; only the owner moves
+   issues into a release.
+3. Still open from before: whether #916 (audit F-06, history model, M4) becomes `architecture`
+   and `agent-ready` (recommended yes); whether the scheduled orchestrator and stream profiles
+   may enqueue their own green pull requests (the scheduled wake still cannot — `gh api graphql`
+   mutations are declined); Rhino 8 in scheduled sessions (mesh #733); the CLA workflow admin
+   setting (#1083/#905); #1312 (spec: DXF and DWG version on export).
+
 ## 28 December 2026, 07:00 (scheduled session)
 
 **Yesterday's picture.** 128 pull requests merged into `main` on 27 December. The merge queue is
