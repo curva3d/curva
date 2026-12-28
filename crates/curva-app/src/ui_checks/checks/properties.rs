@@ -253,9 +253,18 @@ fn tall_properties(c: &mut Curva, _: &egui::Ui, _: &mut UiChecks) -> Result<Stri
 
 /// Turns the wheel over Properties until its folded groups are in view.
 fn scroll_down(_: &mut Curva, ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
-    let drawing = spot_rect(ui.ctx(), ("field", "Drawing")).ok_or("no Drawing group")?;
-    let down = drawing.center().y - 400.0;
-    let over = egui::pos2(drawing.center().x, 400.0);
+    scroll_to(ui, run, ("field", "Drawing"))
+}
+
+/// Turns the wheel over Properties until what was noted at `spot` is in view.
+pub(super) fn scroll_to(
+    ui: &egui::Ui,
+    run: &mut UiChecks,
+    spot: (&'static str, &'static str),
+) -> Result<String, String> {
+    let wanted = spot_rect(ui.ctx(), spot).ok_or("nothing there")?;
+    let down = wanted.center().y - 400.0;
+    let over = egui::pos2(wanted.center().x, 400.0);
     run.timed.push((0, egui::Event::PointerMoved(over)));
     let wheel = egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Point,

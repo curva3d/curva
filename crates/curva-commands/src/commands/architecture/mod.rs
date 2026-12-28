@@ -15,6 +15,7 @@ pub(crate) mod levels;
 pub(crate) mod member;
 #[cfg(test)]
 mod member_command_tests;
+mod opening;
 pub(crate) mod profile_from_curve;
 pub(crate) mod renumber_marks;
 pub(crate) mod slab;
@@ -36,6 +37,7 @@ pub(crate) use furniture::Furniture;
 pub(crate) use join_beams::JoinBeams;
 pub(crate) use levels::Levels;
 pub(crate) use member::{Beam, Column};
+pub(crate) use opening::Opening;
 pub(crate) use profile_from_curve::ProfileFromCurve;
 pub(crate) use renumber_marks::RenumberMarks;
 pub(crate) use slab::Slab;
@@ -70,6 +72,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Slab", [], true, Slab),
     recipe!("CurtainWall", [], true, CurtainWall),
     recipe!("Window", [], true, Window),
+    recipe!("Opening", [], true, Opening),
     listed!("Element", [], true, true, Element),
     listed!("Furniture", [], true, true, Furniture),
     listed!("Levels", [], false, false, Levels),
@@ -82,6 +85,7 @@ pub(crate) const WALLS: &[&str] = &[
     "Wall",
     "Door",
     "Window",
+    "Opening",
     "WallRectangle",
     "WallFromCurves",
     "WallSetPath",

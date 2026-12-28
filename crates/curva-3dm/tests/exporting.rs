@@ -429,6 +429,8 @@ fn named_views_and_construction_planes_come_back() {
     doc.restore(sample());
     let views = [
         SavedView {
+            shows_above: true,
+            level: None,
             name: "Corner".to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -444,6 +446,8 @@ fn named_views_and_construction_planes_come_back() {
             locked: false,
         },
         SavedView {
+            shows_above: true,
+            level: None,
             name: "Plan".to_owned(),
             kind: "Top".to_owned(),
             target: [10.0, 5.0, 0.0],
@@ -459,6 +463,8 @@ fn named_views_and_construction_planes_come_back() {
             locked: false,
         },
         SavedView {
+            shows_above: true,
+            level: None,
             name: "Elevation".to_owned(),
             kind: "Front".to_owned(),
             target: [0.0, 0.0, 4.0],
@@ -1246,7 +1252,13 @@ fn scale_bars_and_tables_go_out_as_their_plain_drawing() {
                 ..place
             },
             kind: TableKind::SheetIndex,
-            headings: vec!["No.".into(), "Sheet".into()],
+            headings: vec![
+                "No.".into(),
+                "Sheet".into(),
+                "Title".into(),
+                "Scale".into(),
+                "Date".into(),
+            ],
             title: None,
             width: None,
             unnamed: None,

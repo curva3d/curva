@@ -26,6 +26,7 @@ mod palette;
 mod patterns;
 mod pick;
 mod pilot;
+pub mod plan_pick;
 pub mod plan_screen;
 pub mod print;
 #[cfg(test)]
@@ -290,6 +291,60 @@ mod tests {
         );
         let away = camera.project([200.0, 300.0, 0.0], SIZE).unwrap();
         assert_eq!(outlines.pick_all(&camera, away, SIZE, 6.0), vec![surface]);
+    }
+
+    /// A line that climbs through a level's cut is picked where it is kept, and not where the cut
+    /// takes it away: above the plane nothing is picked.
+    #[test]
+    fn a_pick_passes_over_what_a_cut_takes_away() {
+        let mut doc = Document::default();
+        doc.add(Curve::line([-20.0, 0.0, 0.0], [20.0, 0.0, 40.0]).unwrap());
+        let mut outlines = Outlines::of(doc.state());
+        let camera = Camera::default();
+        let above = camera.project([15.0, 0.0, 35.0], SIZE).unwrap();
+        let below = camera.project([-10.0, 0.0, 10.0], SIZE).unwrap();
+        assert!(
+            outlines.pick_point(&camera, above, SIZE, 6.0).is_some(),
+            "no cut: picked"
+        );
+        outlines.set_cut(&[[0.0, 0.0, 1.0, -20.0]]);
+        assert_eq!(
+            outlines.pick_point(&camera, above, SIZE, 6.0),
+            None,
+            "cut away"
+        );
+        assert!(
+            outlines.pick_point(&camera, below, SIZE, 6.0).is_some(),
+            "kept below"
+        );
+        // A click (pick_all) passes over the cut part too, as the pick does.
+        let id = outlines.pick_all(&camera, above, SIZE, 6.0);
+        assert!(
+            id.is_empty(),
+            "click over the cut part picks nothing: {id:?}"
+        );
+    }
+
+    #[test]
+    fn a_box_counts_only_the_visible_part_of_a_line_across_a_cut() {
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0, 0.0, 0.0], [0.0, 0.0, 40.0]).unwrap());
+        let mut outlines = Outlines::of(doc.state());
+        outlines.set_cut(&[[0.0, 0.0, 1.0, -20.0]]);
+        let camera = Camera::default();
+        let style = crate::Style::shaded();
+        // Dragged leftwards, so a crossing box: it takes what it touches.
+        let crossing = |at: [f64; 2]| ([at[0] + 6.0, at[1] + 6.0], [at[0] - 6.0, at[1] - 6.0]);
+        let (from, to) = crossing(camera.project([0.0, 0.0, 10.0], SIZE).unwrap());
+        assert!(
+            !outlines.in_box(&camera, from, to, SIZE, &style).is_empty(),
+            "visible part boxed"
+        );
+        let (from, to) = crossing(camera.project([0.0, 0.0, 35.0], SIZE).unwrap());
+        assert!(
+            outlines.in_box(&camera, from, to, SIZE, &style).is_empty(),
+            "cut part boxed"
+        );
     }
 
     #[test]

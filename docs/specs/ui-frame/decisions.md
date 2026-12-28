@@ -112,3 +112,20 @@ Where the drawing and Curva still differ:
 | Print sends to PDF or Printer | Also one PDF for each sheet, all or none of the sheets, and a DXF or DWG file | Options Curva already has are not taken away |
 | No groups in the sheet of all commands | The lines between groups stay | The owner's own request of 23 November 2026 |
 | A bar with the window's own buttons | The system's title bar | It waits for the checks on the PC (step 3b) |
+
+## The menu of an object
+
+Drawn in version 33 of the working test and approved by the owner on 27 December 2026 ("Build it as drawn").
+
+- Holding the right button still for 0.35 seconds opens it. So do the middle button's click and Shift+F10.
+  A quick right click is still Enter, and a right drag still moves the view.
+- With the button still held, sliding onto an item and letting go chooses it. The arrow keys and Enter work too.
+- Over an object it is that object's menu, or the selection's when the object is part of it. Over nothing it is the
+  view's: the last command, Select all, what is hidden or locked, Zoom extents and Focus view.
+- It does not open while a command runs, or on a layout.
+- The keys beside its items are new and can be changed in Settings: Ctrl+H hides, Ctrl+Alt+H shows, Ctrl+L locks,
+  Ctrl+Alt+L unlocks, Ctrl+E zooms to extents and F3 brings Properties to the front.
+
+| In the drawing | In Curva | Why |
+|---|---|---|
+| Edit wall style, Edit door style, Edit window style, Edit slab style, Cut an opening | Each shows once Curva has its command | An item that does nothing is worse than none |

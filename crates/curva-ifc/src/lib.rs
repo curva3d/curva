@@ -158,6 +158,9 @@ pub struct Opening {
     pub hinge_left: bool,
     /// The window in it, when a window fills the opening rather than a door.
     pub window: Option<Window>,
+    /// The IFC operation of the door, when it is not a single swing (for example
+    /// `DOUBLE_DOOR_SINGLE_SWING`); `None` writes the single swing from `hinge_left`.
+    pub operation: Option<&'static str>,
 }
 
 /// How far an opening's void reaches beyond each face of the wall, in millimetres, so the cut is

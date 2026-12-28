@@ -24,6 +24,11 @@ use kinds::{above_group, kind_looks};
 /// An object and its layer, which the lines it prints come from.
 type Source<'a> = (&'a Object, Option<&'a Layer>);
 
+mod cut_style;
+mod overhead;
+
+pub use overhead::{overhead_polylines, plan_overhead};
+
 /// The solids and curves a detail shows, cut by its planes, each with the object it comes from
 /// (in the order `hidden_lines` takes its inputs: solids first). A solid that does not print still
 /// hides what is behind it.
@@ -113,6 +118,21 @@ pub(super) fn detail_marks(
         frame: placing.frame,
         cuts: &cuts,
     };
+    if let (true, Some(style)) = (
+        plan::is_plan(&cuts),
+        cut_style.or_else(CutStyle::plan_default),
+    ) {
+        let cut = cuts.first().map_or(0.0, |cut| cut.origin[2]);
+        marks.extend(plan_overhead(
+            state,
+            &detail.hidden_layers,
+            &style,
+            super::paper_weights::LAYER_MM,
+            cut,
+            placing.project,
+            colour_mode,
+        ));
+    }
     for (object, layer) in others {
         marks_of(state, object, layer, &placing, fields, colour_mode, marks);
     }
@@ -421,38 +441,7 @@ struct PlanLook<'a> {
     cut_style: Option<CutStyle>,
 }
 
-/// The cut lines' width and colour from a view's style, for a plan on screen (live-plans spec §1), so
-/// the screen and the PDF can take them from the same style. `None` keeps the paper weights.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CutStyle {
-    /// What lies above the cut draws: hidden, dashed or solid.
-    pub above: curva_document::style::Above,
-    /// The cut lines' width, in millimetres on the page.
-    pub width: f64,
-    /// The cut lines' colour, as the screen draws it.
-    pub colour: [f32; 3],
-}
-
-impl CutStyle {
-    /// The cut style of a view's style. The screen and every PDF of that view both take it from here,
-    /// so they cannot drift apart.
-    #[must_use]
-    pub fn of_view(style: &curva_document::style::ViewStyle) -> Self {
-        let [red, green, blue] = style.drawings.cut.colour.0;
-        Self {
-            above: style.drawings.above,
-            width: f64::from(style.drawings.cut.width),
-            colour: [f32::from(red), f32::from(green), f32::from(blue)].map(|part| part / 255.0),
-        }
-    }
-
-    /// The cut style of an optional view: `None` where there is no view, which keeps the paper weights.
-    /// A sheet's detail passes its view here once details have one, so connecting it is one line.
-    #[must_use]
-    pub fn for_view(view: Option<&curva_document::style::ViewStyle>) -> Option<Self> {
-        view.map(Self::of_view)
-    }
-}
+pub use cut_style::CutStyle;
 
 /// The plane a plan is cut at: its highest plane, which keeps what lies below it.
 fn plan_cut(cuts: &[PlaneCut]) -> f64 {
@@ -651,6 +640,17 @@ pub fn plan_page(
         };
         let style = style_of(state, object, layer, colour_mode);
         plan_marks_of(&look, object, &style, &plan, &mut marks);
+    }
+    if let Some(style) = cut_style {
+        marks.extend(plan_overhead(
+            state,
+            hidden_layers,
+            &style,
+            super::paper_weights::LAYER_MM,
+            cut,
+            project,
+            colour_mode,
+        ));
     }
     marks
 }

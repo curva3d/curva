@@ -140,6 +140,13 @@ impl Similarity {
         ((trace - 1.0) / 2.0).clamp(-1.0, 1.0).acos()
     }
 
+    /// Where a direction goes: a similarity has no move in it, so it is the point map's linear part.
+    #[must_use]
+    pub fn vector(&self, d: Point) -> Point {
+        let origin = self.point([0.0; 3]);
+        sub(self.point(d), origin)
+    }
+
     /// Where a point goes.
     #[must_use]
     pub fn point(&self, p: Point) -> Point {

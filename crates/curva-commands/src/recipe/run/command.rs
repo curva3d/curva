@@ -61,6 +61,22 @@ impl<R: Recipe> RecipeCommand<R> {
     }
 }
 
+/// The layer each derived object goes on: the made object's own, else the layer of its source.
+pub(super) fn derived_layers(doc: &Document, made: &Made) -> Vec<Option<u64>> {
+    let output_layer = made.output_layer;
+    made.derived
+        .iter()
+        .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
+        .collect()
+}
+
+/// Sets one setting for several objects in one step, each keeping its own default where it stores none.
+pub(super) fn set_many(doc: &mut Document, ids: &[u64], key: &str, value: &serde_json::Value) {
+    let default_of =
+        |opo: &curva_document::opo::OpoObject| curva_architecture::settings::default_of(opo, key);
+    doc.apply_many_value(ids, key, value, &default_of);
+}
+
 impl<R: Recipe> Command for RecipeCommand<R> {
     fn note_cursor(&mut self, cursor: Option<Point>) {
         self.cursor = cursor;

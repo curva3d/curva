@@ -424,6 +424,11 @@ pub(crate) const UNSAVED_ROOM: f32 = 12.0;
 pub(crate) const MENU_GAP: f32 = PAD + 6.0;
 /// How wide a menu's rows are, at least.
 pub(crate) const MENU_WIDTH: f32 = 220.0;
+/// How wide the menu of an object is, and where its corner stands from the pointer.
+pub(crate) const OBJECT_MENU: f32 = 236.0;
+pub(crate) const OBJECT_MENU_AT: egui::Vec2 = egui::vec2(2.0, 2.0);
+/// How far the pointer goes with the button held before letting go chooses what it is over.
+pub(crate) const MENU_SLIDE: f32 = 8.0;
 /// How wide Search is as a field.
 pub(crate) const SEARCH_FIELD: f32 = 180.0;
 /// How wide what opens under Search is inside, how tall the box in it is, and the room under it.
@@ -543,6 +548,13 @@ pub(crate) const DIMENSION_TICK: f32 = 4.0;
 /// Below this size on screen an object's handles and dimensions are hidden, in pixels.
 pub(crate) const HANDLES_MIN: f32 = 80.0;
 
+/// How far, in pixels, the gumball moves when a grip sits at its centre: right and up on the
+/// screen, the same at any zoom.
+pub(crate) const GUMBALL_SHIFT: f32 = 70.0;
+
+/// How near, in pixels, a grip's place must be to a point for the grip to count there.
+pub(crate) const GRIP_NEAR: f32 = 12.0;
+
 /// The height of a sheet's picture in a row of the Layouts panel, in points.
 pub(crate) const PICTURE_HEIGHT: f32 = 34.0;
 /// The height of a row that holds a sheet's picture.
@@ -567,3 +579,24 @@ pub(crate) const GUMBALL_CLEAR_PX: f32 = 24.0;
 pub(crate) const ARROW_CLEAR: f32 = 10.0;
 /// How far an arrow steps when it moves aside, in points.
 pub(crate) const ARROW_STEP: f32 = 14.0;
+
+/// How far an arrow stands beyond its curtain wall end on screen, in pixels.
+pub(crate) const ARROW_OUT: f32 = 36.0;
+
+/// How far the rotate handle stands from the insertion point on screen, in pixels.
+pub(crate) const ROTATE_RADIUS: f32 = 90.0;
+
+/// How far a movable handle steps at a time, in pixels.
+pub(crate) const HANDLE_STEP: f32 = 4.0;
+
+/// The least screen distance, in pixels, between a wall's handle and any other handle of the wall.
+pub(crate) const WALL_HANDLE_GAP: f32 = 24.0;
+
+/// The round rotate handle's radius, in pixels: 14 px across.
+pub(crate) const ROTATE_HANDLE_RADIUS: f32 = 7.0;
+
+/// How far a rotate handle keeps from the edges of the view, in pixels.
+pub(crate) const ROTATE_EDGE: f32 = 40.0;
+
+/// The band under the top of the view where a rotate handle is never placed, in pixels: the command bar.
+pub(crate) const ROTATE_BELOW_TOP: f32 = 140.0;
