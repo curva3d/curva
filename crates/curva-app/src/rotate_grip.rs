@@ -240,6 +240,17 @@ pub(crate) fn turn_drag(
     (done.now.abs() > f64::EPSILON).then_some(done.now)
 }
 
+/// The turn in degrees, written beside a rotate handle while it is dragged or typed.
+fn paint_turn_label(painter: &egui::Painter, at: egui::Pos2, degrees: f64, colour: egui::Color32) {
+    painter.text(
+        at + egui::vec2(10.0, -10.0),
+        egui::Align2::LEFT_BOTTOM,
+        format!("{degrees:.1}°"),
+        crate::ui_kit::dimension_font(),
+        colour,
+    );
+}
+
 impl Curva {
     /// Draws the rotate grip of the one selected object that turns, and runs its drag.
     pub(crate) fn paint_rotate_grip(
@@ -319,13 +330,7 @@ impl Curva {
             .as_ref()
             .filter(|d| d.is(pane, turn.id, ()))
         {
-            painter.text(
-                at + egui::vec2(10.0, -10.0),
-                egui::Align2::LEFT_BOTTOM,
-                format!("{:.1}°", drag.now),
-                crate::ui_kit::dimension_font(),
-                colour,
-            );
+            paint_turn_label(&painter, at, drag.now, colour);
         }
     }
 }

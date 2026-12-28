@@ -187,7 +187,8 @@ impl Curva {
     }
 
     /// Puts the window in the state named `name`.
-    fn set_up_picture(&mut self, name: &str) {
+    /// Sets the theme, the glass and the panels every picture starts from, and stops a running command.
+    fn clear_for_picture(&mut self, name: &str) {
         // `CURVA_PICTURES_LIGHT` takes every picture in the light theme.
         let light = name.contains("light") || std::env::var_os("CURVA_PICTURES_LIGHT").is_some();
         // `CURVA_PICTURES_SOLID` takes them with solid panels rather than frosted glass.
@@ -204,6 +205,10 @@ impl Curva {
         self.command_bar.sheet = command_bar::Sheet::default();
         self.settings_ui.unit_asked = None;
         self.startup.left_behind = None;
+    }
+
+    fn set_up_picture(&mut self, name: &str) {
+        self.clear_for_picture(name);
         match name {
             "20-search" => self.bar.search = top_bar::search::Search::typing("sa"),
             "21-command-sheet" => self.command_bar.sheet.toggle(0),
