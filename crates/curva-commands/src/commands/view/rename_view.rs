@@ -16,6 +16,9 @@ impl Command for RenameView {
         match (self.view.take(), answer) {
             (None, None) => Step::Ask(Request::new("prompt.renameview.view", Kind::Path)),
             (None, Some(Answer::Path(name))) => match doc.saved_view(name.trim()) {
+                Some(_) if doc.view_locked(name.trim()) => {
+                    Step::Failed(Message::new("error.view_locked"))
+                }
                 Some(view) => {
                     self.view = Some(view.name.clone());
                     Step::Ask(Request::new("prompt.renameview.name", Kind::Path))
@@ -90,5 +93,18 @@ mod tests {
         let processor = run(&mut doc, &["RenameView", "Garden", "Yard"]);
         assert!(processor.log().iter().any(|line| line.contains("Garden")));
         assert_eq!(doc.views().len(), 2);
+    }
+
+    #[test]
+    fn a_locked_view_is_not_renamed_and_unlocking_lets_the_rename_through() {
+        let mut doc = Document::default();
+        doc.save_view(view("Kitchen"));
+        assert!(doc.set_view_locked("Kitchen", true));
+        let processor = run(&mut doc, &["RenameView", "Kitchen", "Hall"]);
+        assert!(processor.log().last().unwrap().contains("locked"));
+        assert_eq!(doc.views()[0].name, "Kitchen");
+        assert!(doc.set_view_locked("Kitchen", false));
+        run(&mut doc, &["RenameView", "Kitchen", "Hall"]);
+        assert_eq!(doc.views()[0].name, "Hall");
     }
 }

@@ -111,6 +111,18 @@ impl Document {
         self.views.iter().find(|view| view.id == id)
     }
 
+    /// Whether the saved view with this name is locked, ignoring case. False if there is none.
+    #[must_use]
+    pub fn view_locked(&self, name: &str) -> bool {
+        self.saved_view(name).is_some_and(|view| view.locked)
+    }
+
+    /// Whether the saved view with this id is locked. False if there is none.
+    #[must_use]
+    pub fn view_id_locked(&self, id: u64) -> bool {
+        self.view_by_id(id).is_some_and(|view| view.locked)
+    }
+
     /// `base` if no saved view has that name, else `base 2`, `base 3` and so on: the first one
     /// that is free, as a copy or a new view takes its default name.
     #[must_use]
@@ -134,9 +146,30 @@ impl Document {
 
     /// Saves a view, replacing one with the same name, as one undo step. A view replaced keeps its
     /// id, so a reference to it still finds it; a new view keeps the id it carries if no other view
-    /// has that id.
-    pub fn save_view(&mut self, view: SavedView) {
+    /// has that id. A locked view is not replaced: false, and nothing changes.
+    pub fn save_view(&mut self, view: SavedView) -> bool {
+        if self.view_locked(&view.name) {
+            return false;
+        }
         self.styles_edit(|doc| doc.put_view(view));
+        true
+    }
+
+    /// Locks or unlocks the saved view with this name, as one undo step. False if there is none
+    /// with that name. Locking is not refused by the lock.
+    pub fn set_view_locked(&mut self, name: &str, locked: bool) -> bool {
+        let mut found = false;
+        self.styles_edit(|doc| {
+            if let Some(view) = doc
+                .views
+                .iter_mut()
+                .find(|view| view.name.eq_ignore_ascii_case(name))
+            {
+                view.locked = locked;
+                found = true;
+            }
+        });
+        found
     }
 
     /// Saves a view as [`Self::save_view`] does, without an undo step: for a file's views brought
@@ -160,6 +193,9 @@ impl Document {
     /// Sets or clears the crop of the saved view with this id, as one undo step. False if no view
     /// has that id.
     pub fn set_view_crop_by_id(&mut self, id: u64, crop: Option<ViewCrop>) -> bool {
+        if self.view_id_locked(id) {
+            return false;
+        }
         let mut found = false;
         self.styles_edit(|doc| {
             if let Some(held) = doc.views.iter_mut().find(|held| held.id == id) {
@@ -173,6 +209,9 @@ impl Document {
     /// Sets or clears the scale of the saved view with this id, as one undo step. False if no view
     /// has that id.
     pub fn set_view_scale(&mut self, id: u64, scale: Option<f64>) -> bool {
+        if self.view_id_locked(id) {
+            return false;
+        }
         let mut found = false;
         self.styles_edit(|doc| {
             if let Some(held) = doc.views.iter_mut().find(|held| held.id == id) {
@@ -228,6 +267,9 @@ impl Document {
 
     /// Forgets a saved view, as one undo step. Returns false if there was none with that name.
     pub fn delete_view(&mut self, name: &str) -> bool {
+        if self.view_locked(name) {
+            return false;
+        }
         let mut removed = false;
         self.styles_edit(|doc| {
             let before = doc.views.len();
@@ -310,6 +352,9 @@ impl Document {
     /// Renames a saved view, as one undo step. False if there was none called `old`, or `new` is
     /// another one's name (#776).
     pub fn rename_view(&mut self, old: &str, new: &str) -> bool {
+        if self.view_locked(old) {
+            return false;
+        }
         let mut renamed = false;
         self.styles_edit(|doc| {
             let taken = doc
@@ -509,6 +554,38 @@ mod tests {
         assert!(doc.saved_view("Ground plan").is_some());
         assert!(doc.redo());
         assert_eq!(doc.view_by_id(id).unwrap().scale, Some(0.01));
+    }
+
+    #[test]
+    fn a_locked_view_refuses_rename_delete_and_scale_and_the_undo_stack_is_unchanged() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", 5.0));
+        let id = doc.saved_view("Plan").unwrap().id;
+        assert!(doc.set_view_locked("Plan", true));
+        let locked = doc.views().to_vec();
+        assert!(!doc.rename_view("Plan", "Ground"));
+        assert!(!doc.delete_view("Plan"));
+        assert!(!doc.set_view_scale(id, Some(0.02)));
+        assert!(!doc.set_view_crop_by_id(id, None));
+        assert_eq!(doc.views(), locked.as_slice());
+        // The refusals made no undo step: undo takes back only the lock, then the view's saving.
+        assert!(doc.undo());
+        assert!(!doc.saved_view("Plan").unwrap().locked);
+        assert!(doc.undo());
+        assert!(doc.views().is_empty());
+        assert!(!doc.undo());
+    }
+
+    #[test]
+    fn unlocking_lets_a_rename_through_and_a_locked_view_is_not_saved_over() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", 5.0));
+        assert!(doc.set_view_locked("PLAN", true));
+        assert!(!doc.save_view(view("Plan", 9.0)));
+        assert_eq!(doc.saved_view("Plan").unwrap().distance, 5.0);
+        assert!(doc.set_view_locked("Plan", false));
+        assert!(doc.rename_view("Plan", "Ground"));
+        assert!(doc.saved_view("Ground").is_some());
     }
 
     fn cut() -> crate::section_view::SectionCut {

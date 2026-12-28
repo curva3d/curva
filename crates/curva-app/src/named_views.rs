@@ -17,7 +17,11 @@ impl Curva {
         view.style = Some(pane.style_name());
         // A level's plan is saved as that level's plan.
         view.level = pane.level;
-        self.doc.save_view(view);
+        if !self.doc.save_view(view) {
+            let said = self.text.render(&Message::new("error.view_locked"));
+            self.processor.note(said);
+            return;
+        }
         let said = self
             .text
             .render(&Message::with("done.namedview.save", vec![name]));

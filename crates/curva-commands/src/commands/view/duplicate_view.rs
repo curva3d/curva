@@ -114,4 +114,14 @@ mod tests {
         assert!(processor.log().last().unwrap().contains("section"));
         assert_eq!(doc.views().len(), 3);
     }
+
+    #[test]
+    fn a_locked_view_can_still_be_duplicated_and_the_original_is_unchanged() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan"));
+        assert!(doc.set_view_locked("Plan", true));
+        run(&mut doc, &["DuplicateView", "Plan", "Copy"]);
+        assert!(doc.saved_view("Copy").is_some());
+        assert!(doc.saved_view("Plan").unwrap().locked);
+    }
 }

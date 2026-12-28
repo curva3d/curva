@@ -20,6 +20,9 @@ impl Command for DeleteView {
         let Some(id) = doc.saved_view(&name).map(|view| view.id) else {
             return Step::Failed(Message::with("error.no_view", vec![name]));
         };
+        if doc.view_locked(&name) {
+            return Step::Failed(Message::new("error.view_locked"));
+        }
         let sheets = sheets_showing(doc, id);
         if !doc.delete_view(&name) {
             return unexpected();
@@ -86,6 +89,21 @@ mod tests {
         assert!(doc.undo());
         assert_eq!(doc.views()[0].name, "Plan");
         assert_eq!(doc.views().len(), 2);
+    }
+
+    #[test]
+    fn a_locked_view_is_not_deleted_and_the_undo_stack_is_unchanged() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan"));
+        assert!(doc.set_view_locked("Plan", true));
+        let processor = run(&mut doc, &["DeleteView", "Plan"]);
+        assert!(processor.log().last().unwrap().contains("locked"));
+        assert!(doc.saved_view("Plan").is_some());
+        // Only the save and the lock are undo steps: the refused delete added none.
+        assert!(doc.undo());
+        assert!(!doc.saved_view("Plan").unwrap().locked);
+        assert!(doc.undo());
+        assert!(doc.views().is_empty());
     }
 
     #[test]

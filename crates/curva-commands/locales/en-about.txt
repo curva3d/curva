@@ -441,6 +441,7 @@ about.NewView = Save the view on screen under a new name
 about.RenameView = Give a saved view another name
 about.DuplicateView = Copy a saved view under a new name
 about.DeleteView = Forget a saved view; undo brings it back
+about.ToggleViewLock = Lock a saved view, or unlock it; a locked view cannot be changed, renamed or deleted
 about.FloorPlanPerLevel = Plan views of each level, from a Top view
 about.NamedCPlane = Save a drawing plane under a name, or go to one
 about.SetDisplayMode = Wireframe, shaded, ghosted and other looks

@@ -16,6 +16,7 @@ pub(crate) mod right;
 pub(crate) mod set_display_mode;
 mod styles;
 mod support;
+pub(crate) mod toggle_view_lock;
 pub(crate) mod top;
 pub(crate) mod view_history;
 pub(crate) mod zoom;
@@ -80,6 +81,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         duplicate_view::DuplicateView
     ),
     listed!("DeleteView", [], false, false, delete_view::DeleteView),
+    listed!(
+        "ToggleViewLock",
+        [],
+        false,
+        false,
+        toggle_view_lock::ToggleViewLock
+    ),
     listed!(
         "FloorPlanPerLevel",
         [],

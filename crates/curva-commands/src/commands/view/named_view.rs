@@ -60,6 +60,7 @@ impl Command for NamedView {
         match action {
             // Rename: the view to rename, then its new name.
             RENAME => match self.renaming.take() {
+                None if doc.view_locked(&name) => Step::Failed(Message::new("error.view_locked")),
                 None if doc.saved_view(&name).is_some() => {
                     self.renaming = Some(name);
                     Step::Ask(Request::new("prompt.namedview.new_name", Kind::Path))
@@ -70,10 +71,12 @@ impl Command for NamedView {
                 ))),
                 _ => Step::Failed(Message::with("error.no_view", vec![name])),
             },
+            SAVE if doc.view_locked(&name) => Step::Failed(Message::new("error.view_locked")),
             SAVE => Step::View(ViewRequest::SaveView(name)),
             RESTORE if doc.saved_view(&name).is_some() => {
                 Step::View(ViewRequest::RestoreView(name))
             }
+            DELETE if doc.view_locked(&name) => Step::Failed(Message::new("error.view_locked")),
             DELETE if doc.delete_view(&name) => {
                 Step::Done(Some(Message::with("done.namedview.delete", vec![name])))
             }
