@@ -9,13 +9,32 @@ use super::wall::{ALIGNMENT, HEIGHT, OFFSET, TO_ABOVE, with_above};
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_architecture::curtain_walls::{self, CURTAIN_TYPE};
-use curva_document::Shape;
 use curva_document::levels::OnLevel;
-use curva_document::opo::{OpoObject, PATH};
+use curva_document::opo::{OpoObject, PATH, StyleRef};
+use curva_document::{ObjectStyle, Shape};
 use curva_kernel::Point;
 
 /// The alignments, as the command lists them.
 const ALIGNMENTS: [&str; 3] = ["Left", "Centre", "Right"];
+
+/// The kind of style a curtain wall takes, as the style list names it, and the `Style` option that
+/// names one. A style's values fill in the options the person did not type.
+const CURTAIN_STYLE: &str = "curtain_wall";
+const STYLE: &str = "Style";
+
+/// Which OPO values each option sets, so that a style fills in only the options left untyped.
+const STYLED: &[(&str, &[&str])] = &[
+    (ALIGNMENT, &["alignment", "glass_plane"]),
+    (OFFSET, &["glass_plane_offset"]),
+    (HEIGHT, &["height"]),
+    (ACROSS, &["module"]),
+    (UP, &["row_size"]),
+    (COLUMNS, &["columns_mode", "columns_count"]),
+    (ROWS, &["rows_mode", "rows_count"]),
+    (ANCHOR, &["columns_anchor", "rows_anchor"]),
+    (PANEL, &["panel_place"]),
+    (LEAN, &["lean"]),
+];
 
 /// The mode that makes curtain walls from picked surfaces, and the option that keeps or takes away the surfaces.
 pub(super) const FROM_SURFACES: &str = "FromSurfaces";
@@ -52,13 +71,24 @@ impl Recipe for CurtainWall {
         OptionDef::name(ANCHOR, "Start"),
         OptionDef::name(PANEL, "Front"),
         OptionDef::number(LEAN, 0.0),
+        OptionDef::name(STYLE, ""),
         OptionDef::toggle(TO_ABOVE, true),
         OptionDef::mode(FROM_SURFACES),
         OptionDef::toggle(DELETE_INPUT, false),
         OptionDef::undo(),
     ];
 
-    fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+    fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
+        if option == STYLE {
+            return Some(
+                cx.doc
+                    .object_styles()
+                    .iter()
+                    .filter(|s| s.kind == CURTAIN_STYLE)
+                    .map(|s| s.name.clone())
+                    .collect(),
+            );
+        }
         let listed: &[&str] = match option {
             ALIGNMENT => &ALIGNMENTS,
             ANCHOR => &ANCHORS,
@@ -95,6 +125,7 @@ impl Recipe for CurtainWall {
                     ANCHOR,
                     PANEL,
                     LEAN,
+                    STYLE,
                     FROM_SURFACES,
                     "Undo",
                 ],
@@ -130,7 +161,11 @@ impl Recipe for CurtainWall {
         if sides.is_empty() && !cx.previewing {
             return Err(Message::new("error.curtainwall.zero"));
         }
-        let values = settings(cx, unit);
+        let mut values = settings(cx, unit);
+        let style = curtain_style(cx);
+        if let Some(style) = &style {
+            apply_style(cx, style, &mut values);
+        }
         let mut add = Vec::new();
         for (start, end) in sides {
             if cx.previewing {
@@ -141,6 +176,10 @@ impl Recipe for CurtainWall {
             }
             let mut wall = OpoObject::new(CURTAIN_TYPE).with_input(PATH, vec![start, end]);
             wall.values.clone_from(&values);
+            wall.style = style.as_ref().map(|style| StyleRef {
+                name: style.name.clone(),
+                size: None,
+            });
             wall.level = level.map(|level| OnLevel {
                 id: level.id,
                 reaches_above: cx.toggle(TO_ABOVE),
@@ -152,6 +191,38 @@ impl Recipe for CurtainWall {
             message: None,
             ..Made::default()
         })
+    }
+}
+
+/// The curtain wall style the `Style` option names, if one is named and it exists.
+fn curtain_style(cx: &Context<'_>) -> Option<ObjectStyle> {
+    let name = cx.name(STYLE);
+    if name.is_empty() {
+        return None;
+    }
+    cx.doc
+        .object_styles()
+        .iter()
+        .find(|s| s.kind == CURTAIN_STYLE && s.name == name)
+        .cloned()
+}
+
+/// Fills in the values of `style` that the options the person did not type set: a typed option
+/// wins over the style, and the style wins over the command's default.
+fn apply_style(
+    cx: &Context<'_>,
+    style: &ObjectStyle,
+    values: &mut curva_architecture::slabs::Values,
+) {
+    for (option, keys) in STYLED {
+        if cx.typed(option) {
+            continue;
+        }
+        for key in *keys {
+            if let Some(value) = style.values.get(*key) {
+                values.insert((*key).to_owned(), value.clone());
+            }
+        }
     }
 }
 
@@ -274,5 +345,50 @@ mod tests {
         );
         run(&mut doc, &["CurtainWall", "0,0", "0.002,0", ""]);
         assert_eq!(doc.state().objects.len(), 1, "two millimetres is one");
+    }
+
+    #[test]
+    fn a_curtain_wall_style_fills_the_options_not_typed_and_a_typed_one_wins() {
+        let mut doc = Document::default();
+        doc.add_object_style(curva_document::ObjectStyle {
+            kind: "curtain_wall".into(),
+            name: "Glass".into(),
+            sizes: vec![],
+            layers: vec![],
+            next_layer_id: 0,
+            extra: Default::default(),
+            values: [
+                ("height".to_owned(), serde_json::json!(3200.0)),
+                ("lean".to_owned(), serde_json::json!(5.0)),
+            ]
+            .into_iter()
+            .collect(),
+        });
+        run(
+            &mut doc,
+            &["curtainwall", "Style=Glass", "0,0", "6000,0", ""],
+        );
+        let wall = walls(&doc).remove(0);
+        assert_eq!(
+            wall.values["height"], 3200.0,
+            "the style gives the untyped height"
+        );
+        assert_eq!(wall.style.as_ref().map(|s| s.name.as_str()), Some("Glass"));
+        run(
+            &mut doc,
+            &[
+                "curtainwall",
+                "Style=Glass",
+                "Height=2500",
+                "0,1000",
+                "6000,1000",
+                "",
+            ],
+        );
+        let typed = walls(&doc).pop().expect("the second wall");
+        assert_eq!(
+            typed.values["height"], 2500.0,
+            "a typed height wins over the style"
+        );
     }
 }
