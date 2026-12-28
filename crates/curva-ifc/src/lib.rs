@@ -30,7 +30,7 @@ mod walls;
 mod window;
 
 pub use member::{Member, MemberKind, Quantities, Section};
-pub use slab::Slab;
+pub use slab::{OutlineEdge, Slab};
 pub use solid::{Proxy, solids_view};
 pub use storeys::Storey;
 use storeys::spatial_tree;
