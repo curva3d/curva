@@ -308,6 +308,98 @@ mod tests {
         assert_eq!((reader.info().width, reader.info().height), (50, 40));
     }
 
+    /// The picture's pixels: width, height and RGB bytes.
+    fn decode_rgb(bytes: &[u8]) -> (usize, usize, Vec<u8>) {
+        let mut reader = png::Decoder::new(std::io::Cursor::new(bytes))
+            .read_info()
+            .expect("reads");
+        let mut buffer = vec![0_u8; reader.output_buffer_size().expect("a size")];
+        let info = reader.next_frame(&mut buffer).expect("frame");
+        (info.width as usize, info.height as usize, buffer)
+    }
+
+    #[test]
+    fn each_item_of_a_page_is_drawn_alike_in_picture_and_svg() {
+        // One filled square, one solid line and one dashed line on a 40 by 20 mm page at 25.4 dpi
+        // (one picture pixel per millimetre, rows counted down from the top). The picture must
+        // fill the square, ink the solid line along its length and leave gaps in the dashed one.
+        // The SVG of the same page must carry the same colours, widths and dash pattern. The PDF
+        // is written from the same page; its bytes are not read back here (no PDF reader in the
+        // tree), so the PDF side is checked only for writing.
+        let page = Page {
+            name: "items".to_owned(),
+            size: [40.0, 20.0],
+            marks: vec![
+                Mark::Fill {
+                    contours: vec![vec![[2.0, 12.0], [8.0, 12.0], [8.0, 18.0], [2.0, 18.0]]],
+                    colour: [0.0, 0.0, 1.0],
+                    source: None,
+                },
+                Mark::Line {
+                    points: vec![[0.0, 5.0], [40.0, 5.0]],
+                    closed: false,
+                    colour: [0.0, 0.0, 0.0],
+                    width: 0.5,
+                    dashes: Vec::new(),
+                    source: None,
+                    arc: None,
+                },
+                Mark::Line {
+                    points: vec![[0.0, 9.0], [40.0, 9.0]],
+                    closed: false,
+                    colour: [0.0, 0.0, 0.0],
+                    width: 0.5,
+                    dashes: vec![2.0, 2.0],
+                    source: None,
+                    arc: None,
+                },
+            ],
+        };
+        let bytes = page_png(&page, 25.4).expect("encodes");
+        let (width, height, pixels) = decode_rgb(&bytes);
+        assert_eq!((width, height), (40, 20));
+        let red = |x: usize, row: usize| pixels[(row * width + x) * 3];
+        let blue = |x: usize, row: usize| pixels[(row * width + x) * 3 + 2];
+
+        // The square: page y 12 to 18 is rows 2 to 8; its middle is column 5, row 5.
+        assert!(
+            red(5, 5) < 100 && blue(5, 5) > 200,
+            "the square is not filled blue"
+        );
+        // The solid line at page y 5 is row 15.
+        assert!(
+            (2..38).all(|x| red(x, 15) < 200),
+            "the solid line has a gap"
+        );
+        // The dashed line at page y 9 is row 11: two on, two off, so about half is inked.
+        let dashed = (0..width).filter(|&x| red(x, 11) < 200).count();
+        assert!(
+            (14..=28).contains(&dashed),
+            "dashed row inks {dashed} of 40 columns"
+        );
+
+        let svg = curva_pdf::write_svg(&page);
+        assert_eq!(
+            svg.matches("stroke-dasharray").count(),
+            1,
+            "one dashed line in the SVG"
+        );
+        assert!(
+            svg.contains(r#"stroke-dasharray="2 2""#),
+            "the SVG dash pattern differs"
+        );
+        assert_eq!(
+            svg.matches(r#"stroke-width="0.5""#).count(),
+            2,
+            "line widths differ"
+        );
+        assert!(svg.contains("#0000ff"), "the SVG fill colour differs");
+        assert!(
+            curva_pdf::write_pdf(std::slice::from_ref(&page)).is_ok(),
+            "no PDF"
+        );
+    }
+
     /// How many columns of the middle row of a 40 by 10 mm page at 25.4 dpi carry ink for `dashes`.
     fn inked_columns(dashes: Vec<f64>) -> usize {
         let page = Page {
