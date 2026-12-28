@@ -26,12 +26,13 @@ struct Active {
     command: Box<dyn Command>,
     request: Option<Request>,
     before: State,
+    /// The view styles and saved views at its start, which an undo of it brings back with `before`.
+    styles_before: Vec<curva_document::style::ViewStyle>,
+    views_before: Vec<curva_document::SavedView>,
     /// The selection when the command began, which an undo of it brings back.
     selection_before: Vec<u64>,
     /// The undo mark when it began: what it records after this is one step with its change.
     mark: usize,
-    /// The view styles when it began, which an undo of it brings back.
-    styles: Vec<curva_document::style::ViewStyle>,
     /// The objects picked as answers while it ran, which it lets go of when it ends.
     picked: Vec<u64>,
     /// The selection just after the last of them was given: if the command leaves another, it
@@ -438,9 +439,10 @@ impl Processor {
             command: (def.make)(),
             request: None,
             before: doc.state().clone(),
+            styles_before: doc.view_styles().to_vec(),
+            views_before: doc.views().to_vec(),
             selection_before: doc.selection(),
             mark: doc.undo_mark(),
-            styles: doc.styles().to_vec(),
             picked: Vec::new(),
             selection_at_pick: Vec::new(),
             typed: false,
@@ -568,7 +570,11 @@ impl Processor {
                     // What it placed stays, as one undo step.
                     history::keep_undo(doc, &active);
                 } else {
-                    doc.restore(active.before);
+                    doc.restore_with_views(
+                        active.before,
+                        active.styles_before,
+                        active.views_before,
+                    );
                 }
             }
             // A selection it set aside comes back.
@@ -599,7 +605,8 @@ impl Processor {
             active.picked.extend(ids.iter().copied());
             active.selection_at_pick = doc.selection();
         }
-        let step = active.command.step(doc, answer);
+        let records = active.def.records_undo;
+        let step = run_command(doc, records, |doc| active.command.step(doc, answer));
         if matches!(step, Step::Refused(_)) {
             self.last_point = before;
         }
@@ -629,8 +636,9 @@ impl Processor {
             return true;
         };
         self.working = None;
+        let records = self.active.as_ref().is_some_and(|a| a.def.records_undo);
         let step = match finished {
-            Ok(finish) => finish(doc),
+            Ok(finish) => run_command(doc, records, finish),
             Err(()) => Step::Failed(Message::new("error.work_failed")),
         };
         self.take_step(doc, step);
@@ -697,6 +705,7 @@ impl Processor {
         let Some(active) = self.active.as_mut() else {
             return;
         };
+        let records = active.def.records_undo;
         match step {
             Step::Working(working) => {
                 if self.dialogs {
@@ -707,7 +716,7 @@ impl Processor {
                 } else {
                     // Scripts and agents have no frames: they wait for it.
                     let step = match working.wait() {
-                        Ok(finish) => finish(doc),
+                        Ok(finish) => run_command(doc, records, finish),
                         Err(()) => Step::Failed(Message::new("error.work_failed")),
                     };
                     self.take_step(doc, step);
@@ -724,27 +733,7 @@ impl Processor {
                 }
                 active.request = Some(request);
             }
-            Step::Done(message) => {
-                doc.take_back_lent();
-                doc.refresh_history();
-                let active = self.active.take();
-                if let Some(active) = &active {
-                    let_go_of_picks(doc, active);
-                }
-                if let Some(active) = active {
-                    history::keep_undo(doc, &active);
-                }
-                if let Some(message) = message {
-                    self.say(&message);
-                }
-                // The lock counted the hidden and locked objects it left alone: one line says so.
-                self.say_left_out(doc);
-                self.say_openings_stayed(doc);
-                self.history.end();
-                self.show_opened(doc);
-                // Solids the file was read with quickly are healed in the background (#476).
-                self.start_repairs(doc);
-            }
+            Step::Done(message) => self.done_step(doc, message),
             Step::View(request) => {
                 // A change made before a view is asked for is one undo step, as when done.
                 if let Some(active) = self.active.take() {
@@ -755,21 +744,54 @@ impl Processor {
             }
             Step::Dropped(message) => self.drop_command(doc, &message),
             Step::Refused(message) => self.say(&message),
-            Step::Failed(message) => {
-                if let Some(active) = self.active.take() {
-                    if active.def.records_undo {
-                        doc.restore(active.before);
-                    }
-                    // A selection it set aside comes back, as on Escape.
-                    if let Some(selection) = active.command.selection_on_cancel() {
-                        doc.select(&selection);
-                    }
-                }
-                self.say(&message);
-                self.history.end();
-            }
+            Step::Failed(message) => self.failed_step(doc, &message),
         }
     }
+
+    /// A command finished: its change is one undo step, and its messages and what follows are said.
+    fn done_step(&mut self, doc: &mut Document, message: Option<Message>) {
+        doc.take_back_lent();
+        doc.refresh_history();
+        if let Some(active) = self.active.take() {
+            let_go_of_picks(doc, &active);
+            history::keep_undo(doc, &active);
+        }
+        if let Some(message) = message {
+            self.say(&message);
+        }
+        // The lock counted the hidden and locked objects it left alone: one line says so.
+        self.say_left_out(doc);
+        self.say_openings_stayed(doc);
+        self.history.end();
+        self.show_opened(doc);
+        // Solids the file was read with quickly are healed in the background (#476).
+        self.start_repairs(doc);
+    }
+
+    /// A command failed: its change is taken back, and its reason is said.
+    fn failed_step(&mut self, doc: &mut Document, message: &Message) {
+        if let Some(active) = self.active.take() {
+            if active.def.records_undo {
+                doc.restore_with_views(active.before, active.styles_before, active.views_before);
+            }
+            // A selection it set aside comes back, as on Escape.
+            if let Some(selection) = active.command.selection_on_cancel() {
+                doc.select(&selection);
+            }
+        }
+        self.say(message);
+        self.history.end();
+    }
+}
+
+/// Runs the code of a command on the model. When the command records undo, the document is told a
+/// command runs for the time, so its own edits record nothing and the whole run is one step, kept by
+/// `history::keep_undo`. The flag is put back as it was, as a command may run another inside it.
+fn run_command<R>(doc: &mut Document, records: bool, run: impl FnOnce(&mut Document) -> R) -> R {
+    let outer = doc.set_command_running(records);
+    let result = run(doc);
+    doc.set_command_running(outer);
+    result
 }
 
 #[cfg(test)]
@@ -1404,5 +1426,71 @@ mod tests {
         assert_eq!(doc.state().objects.len(), 3);
         processor.submit(&mut doc, "undo");
         assert_eq!(doc.state(), &before);
+    }
+
+    /// A command that adds a line and a saved view in one run, as the view commands add views.
+    #[derive(Default)]
+    struct LineAndView;
+
+    impl Command for LineAndView {
+        fn step(&mut self, doc: &mut Document, _answer: Option<Answer>) -> Step {
+            doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+            doc.save_view(curva_document::SavedView {
+                shows_above: false,
+                level: None,
+                name: "Plan".to_owned(),
+                kind: "Top".to_owned(),
+                target: [0.0; 3],
+                yaw: 0.0,
+                pitch: 0.0,
+                distance: 10.0,
+                axes: None,
+                parallel: true,
+                lens: None,
+                style: None,
+                hidden_layers: None,
+                sun: None,
+                locked: false,
+                id: 0,
+                crop: None,
+                folder: None,
+                scale: None,
+                section_cut: None,
+            });
+            Step::Done(None)
+        }
+    }
+
+    fn make_line_and_view() -> Box<dyn Command> {
+        Box::new(LineAndView)
+    }
+
+    static LINE_AND_VIEW: CommandDef = CommandDef {
+        name: "LineAndView",
+        aliases: &[],
+        repeatable: false,
+        records_undo: true,
+        make: make_line_and_view,
+        options: &[],
+        recipe: false,
+    };
+
+    #[test]
+    fn a_command_that_adds_a_line_and_a_view_is_one_undo_step() {
+        let mut doc = Document::default();
+        let mut processor = Processor::default();
+        processor.start(&mut doc, &LINE_AND_VIEW);
+        assert_eq!(doc.state().objects.len(), 1);
+        assert_eq!(doc.views().len(), 1);
+        assert!(doc.undo());
+        assert!(doc.state().objects.is_empty());
+        assert!(doc.views().is_empty(), "one undo takes the view away too");
+        assert!(
+            !doc.undo(),
+            "the command was one step, not one for each change"
+        );
+        assert!(doc.redo());
+        assert_eq!(doc.state().objects.len(), 1);
+        assert_eq!(doc.views().len(), 1, "one redo brings both back");
     }
 }
