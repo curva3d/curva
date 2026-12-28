@@ -1276,6 +1276,24 @@ mod tests {
     }
 
     #[test]
+    fn editing_the_child_breaks_its_history() {
+        // A real edit changes the child's own shape, so it is no longer what its maker makes.
+        let (mut doc, _source, child) = with_child();
+        let before = doc.state().clone();
+        doc.replace(
+            child,
+            Curve::line([5.0, 5.0, 0.0], [6.0, 5.0, 0.0]).unwrap(),
+        );
+        doc.record_change(before);
+        doc.refresh_history();
+        assert_eq!(
+            doc.recipe_of(child),
+            None,
+            "an edited child forgets how it was made"
+        );
+    }
+
+    #[test]
     fn moving_the_child_keeps_its_history_as_a_placement() {
         let (mut doc, source, child) = with_child();
         doc.translate(&[child], [0.0, 5.0, 0.0]);
