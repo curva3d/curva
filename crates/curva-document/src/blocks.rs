@@ -833,3 +833,156 @@ mod tests {
         assert_eq!(placed.bounds(), Some(([0.0, 10.0, 0.0], [2.0, 11.0, 1.0])));
     }
 }
+
+/// One plain part of an instance, as it is drawn inside it: its shape, the layer of the object it
+/// comes from (hidden and locked layers still apply to it), and the colour, linetype and width it
+/// resolves to. A part by parent takes these from its instance, and a nested instance passes its own
+/// values down to its parts, one level at a time.
+#[derive(Clone, Debug)]
+pub struct Part {
+    /// The shape, placed.
+    pub shape: Shape,
+    /// The layer of the object it comes from.
+    pub layer: u64,
+    /// The colour it is drawn in.
+    pub colour: [f32; 3],
+    /// The linetype it is drawn with.
+    pub linetype: crate::Linetype,
+    /// The print width it is drawn at, in millimetres; `None` for the default line.
+    pub width: Option<f64>,
+}
+
+/// The values an object is drawn with, passed down into the instance it makes.
+#[derive(Clone, Debug)]
+struct Drawn {
+    colour: [f32; 3],
+    linetype: crate::Linetype,
+    width: Option<f64>,
+}
+
+impl crate::State {
+    /// The linetype an object is drawn with, with its parent's taken into account, one step up.
+    #[must_use]
+    pub fn object_linetype(&self, object: &Object) -> crate::Linetype {
+        let layer = self
+            .layer(object.layer)
+            .map_or(crate::Linetype::Continuous, |l| l.linetype.clone());
+        let parent = self.parent_of(object).map(|parent| {
+            let parent_layer = self
+                .layer(parent.layer)
+                .map_or(crate::Linetype::Continuous, |l| l.linetype.clone());
+            parent.drawn_linetype(parent_layer, None)
+        });
+        object.drawn_linetype(layer, parent)
+    }
+
+    /// The plain parts an instance draws, placed, each with the colour, linetype and width it resolves
+    /// to inside the instance. The same parts as [`State::instance_shapes`] gives, which stays until
+    /// every reader has moved to this.
+    #[must_use]
+    pub fn instance_parts(&self, instance_object: &Object) -> Vec<Part> {
+        let Some(instance) = instance_object.shape.as_instance() else {
+            return Vec::new();
+        };
+        let drawn = Drawn {
+            colour: self.object_colour(instance_object),
+            linetype: self.object_linetype(instance_object),
+            width: self.object_width(instance_object),
+        };
+        let mut out = Vec::new();
+        self.open_parts(&instance, &drawn, 0, &mut out);
+        out
+    }
+
+    fn open_parts(&self, instance: &Instance, drawn: &Drawn, depth: usize, out: &mut Vec<Part>) {
+        if depth > DEEPEST {
+            return;
+        }
+        let Some(definition) = self.blocks.iter().find(|d| d.id == instance.definition) else {
+            return;
+        };
+        for object in &definition.objects {
+            let layer = self.layer(object.layer);
+            let member = Drawn {
+                colour: object.drawn_colour(
+                    layer.map_or(crate::STANDARD_COLOUR, |l| l.colour),
+                    Some(drawn.colour),
+                ),
+                linetype: object.drawn_linetype(
+                    layer.map_or(crate::Linetype::Continuous, |l| l.linetype.clone()),
+                    Some(drawn.linetype.clone()),
+                ),
+                width: object.drawn_print_width(layer, Some(drawn.width)),
+            };
+            match &object.shape {
+                Shape::Instance(inner) => {
+                    let placed = Instance {
+                        definition: inner.definition,
+                        placement: followed_by(&inner.placement, &instance.placement),
+                    };
+                    self.open_parts(&placed, &member, depth + 1, out);
+                }
+                Shape::Opo(inner) => {
+                    if let Some(inner) = inner.instance() {
+                        let placed = Instance {
+                            definition: inner.definition,
+                            placement: followed_by(&inner.placement, &instance.placement),
+                        };
+                        self.open_parts(&placed, &member, depth + 1, out);
+                    }
+                }
+                shape => {
+                    if let Some(placed) = shape_placed(shape, &instance.placement) {
+                        out.push(Part {
+                            shape: placed,
+                            layer: object.layer,
+                            colour: member.colour,
+                            linetype: member.linetype,
+                            width: member.width,
+                        });
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod nested_parts_tests {
+    use super::*;
+    use crate::Document;
+    use crate::attribute_source::AttributeSource;
+
+    fn copy_of(doc: &Document, id: u64) -> Object {
+        (**doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .expect("the object is there"))
+        .clone()
+    }
+
+    #[test]
+    fn a_part_by_parent_takes_its_instances_colour_through_a_block_in_a_block() {
+        let mut doc = Document::default();
+        let line = doc.add(curva_kernel::Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let mut part = copy_of(&doc, line);
+        part.colour_source = AttributeSource::Parent;
+        let inner = doc.add_definition("Inner".to_owned(), vec![part], None);
+        let nested = doc.insert_block(inner, moved_by([0.0; 3]));
+        let mut nested_member = copy_of(&doc, nested);
+        nested_member.colour_source = AttributeSource::Parent;
+        let outer = doc.add_definition("Outer".to_owned(), vec![nested_member], None);
+        let top = doc.insert_block(outer, moved_by([0.0; 3]));
+        doc.set_colour(&[top], Some([0.0, 0.0, 1.0]));
+        let state = doc.state();
+        let parts = state.instance_parts(&copy_of(&doc, top));
+        assert_eq!(parts.len(), 1);
+        assert_eq!(
+            parts[0].colour,
+            [0.0, 0.0, 1.0],
+            "the colour passes down both levels"
+        );
+    }
+}
