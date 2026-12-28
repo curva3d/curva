@@ -187,6 +187,21 @@ impl SectionLine {
                 // The line goes on the Sections layer. Its arrows and marks are drawn from its record.
                 let layer = doc.layer_at_path(LAYER);
                 doc.move_to_layer(&[object], layer);
+                // A view is made only when every piece runs parallel or square to the first; a line at
+                // another angle is kept as a line, with no view, and the person is told so.
+                if curva_document::section_view::SectionCut::of(
+                    &self.points,
+                    self.flip,
+                    depth,
+                    object,
+                )
+                .is_none()
+                {
+                    return Step::Done(Some(Message::with(
+                        "done.sectionline.angled",
+                        vec![reference],
+                    )));
+                }
                 Step::Done(Some(Message::with("done.sectionline", vec![reference])))
             }
             None => Step::Failed(Message::new("error.sectionline")),
