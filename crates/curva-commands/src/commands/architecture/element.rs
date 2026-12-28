@@ -55,6 +55,8 @@ pub struct Element {
     alignment: Option<&'static str>,
     /// How many elements this run has made.
     added: usize,
+    /// What the next prompt says about the last answer.
+    note: Option<Message>,
 }
 
 /// The layer elements go on, made the first time one is needed.
@@ -121,6 +123,7 @@ fn make(doc: &mut Document, ids: &[u64], base: Point, turn: Point) -> bool {
 
 impl Command for Element {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        self.note = None;
         let stage = self.stage.clone();
         match (stage, answer) {
             (stage, None) => self.ask(stage),
@@ -154,6 +157,12 @@ impl Command for Element {
             (Stage::Turn(ids, base), Some(Answer::Point(turn))) => {
                 if make(doc, &ids, base, turn) {
                     self.added += 1;
+                    // The run goes on after each element, so the model is refreshed here: no
+                    // refresh comes when the run ends until Enter.
+                    doc.refresh_history();
+                    self.note = Some(Message::new("prompt.element.made"));
+                } else {
+                    self.note = Some(Message::new("prompt.element.not_made"));
                 }
                 self.stage = Stage::Objects;
                 self.ask(self.stage.clone())
@@ -186,6 +195,10 @@ impl Element {
                 allow_empty: self.added > 0,
                 options: vec![ALIGNMENT],
                 option_labels: vec![format!("{ALIGNMENT}={}", self.alignment.unwrap_or("Base"))],
+                prompt: self
+                    .note
+                    .clone()
+                    .unwrap_or_else(|| Message::new("prompt.element.objects")),
                 ..Request::new("prompt.element.objects", Kind::Objects)
             },
             Stage::Alignment => Request::new("prompt.element.alignment", Kind::Path),
