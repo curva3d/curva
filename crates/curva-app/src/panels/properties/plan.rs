@@ -2,7 +2,6 @@
 
 use super::*;
 use curva_architecture::doors::is_opening;
-use curva_architecture::kinds::is_offered;
 use curva_document::Shape;
 use serde_json::Value;
 
@@ -11,8 +10,8 @@ pub(super) const PLAN_KEY: &str = "plan_visibility";
 pub(super) const PLAN_STYLE: &str = "style";
 
 /// The In plan choices that change something for every one of the given object types. Any object
-/// can be hidden or follow its style; only what is not an opening can project above the cut or lie
-/// overhead, since an opening is cut by it.
+/// can be hidden or follow the view style; only what is not an opening can project above the cut or lie
+/// overhead, since an opening is cut by it. Walls, slabs and roofs get the row like the rest.
 pub(super) fn plan_choices(kinds: &[&str]) -> Vec<&'static str> {
     let mut choices = vec![PLAN_STYLE, "hidden"];
     if kinds.iter().all(|kind| !is_opening(kind)) {
@@ -21,7 +20,7 @@ pub(super) fn plan_choices(kinds: &[&str]) -> Vec<&'static str> {
     choices
 }
 
-/// Sets how an object shows in plan: by style removes the value, the others store their key.
+/// Sets how an object shows in plan: by view style removes the value, the others store their key.
 pub(super) fn set_plan(values: &mut serde_json::Map<String, Value>, choice: &str) {
     if choice == PLAN_STYLE {
         values.remove(PLAN_KEY);
@@ -41,8 +40,8 @@ pub(super) fn plan_label(choice: &str) -> &'static str {
 }
 
 impl Curva {
-    /// In plan: how the selected architecture objects show in plan, by their style, hidden, or
-    /// projected or overhead. A mixed selection shows Varies, and a choice applies to all of them in
+    /// In plan: how the selected architecture objects show in plan: by the view style, hidden, projected or
+    /// overhead. Every architecture object has the row, not only the offered kinds. A mixed selection shows Varies, and a choice applies to all of them in
     /// one undo step. Only the choices that change something for every selected object are offered.
     pub(super) fn plan_property(&mut self, ui: &mut egui::Ui, selection: &[u64]) {
         let found: Vec<(u64, String, Option<String>)> = self
@@ -52,7 +51,7 @@ impl Curva {
             .iter()
             .filter(|object| selection.contains(&object.id))
             .filter_map(|object| match &object.shape {
-                Shape::Opo(opo) if is_offered(&opo.opo_type) => Some((
+                Shape::Opo(opo) => Some((
                     object.id,
                     opo.opo_type.clone(),
                     opo.values
@@ -109,6 +108,15 @@ mod in_plan_tests {
     use curva_architecture::doors::DOOR_TYPE;
     use curva_architecture::walls::WALL_TYPE;
     use serde_json::{Map, json};
+
+    #[test]
+    fn a_slab_and_a_roof_offer_the_same_choices_as_a_wall() {
+        use curva_architecture::slabs::SLAB_TYPE;
+        assert_eq!(
+            plan_choices(&[SLAB_TYPE]),
+            [PLAN_STYLE, "hidden", "projection", "overhead"]
+        );
+    }
 
     #[test]
     fn an_opening_offers_only_by_style_and_hidden() {
