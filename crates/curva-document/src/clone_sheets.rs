@@ -282,6 +282,7 @@ fn add_level_sheet(
             locked: false,
             hidden_layers: Vec::new(),
             look: None,
+            view: Some(view_id),
         },
     );
     Some(ClonedSheet {

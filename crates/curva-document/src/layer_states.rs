@@ -212,6 +212,7 @@ mod tests {
                 locked: false,
                 hidden_layers: Vec::new(),
                 look: None,
+                view: None,
             },
         );
         assert_eq!(doc.detail_of(7).unwrap().1.hidden_layers, [notes]);

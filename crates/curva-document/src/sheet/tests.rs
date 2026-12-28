@@ -54,6 +54,7 @@ fn a_scale_bar_follows_its_details_scale() {
             locked: false,
             hidden_layers: Vec::new(),
             look: None,
+            view: None,
         },
     );
     let bar = ScaleBar {
@@ -146,6 +147,7 @@ fn detail_at(doc: &mut Document, sheet: u64, low: f64, scale: f64) {
             locked: false,
             hidden_layers: Vec::new(),
             look: None,
+            view: None,
         },
     );
 }

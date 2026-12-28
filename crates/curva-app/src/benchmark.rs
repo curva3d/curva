@@ -994,6 +994,7 @@ mod tests {
                 locked: false,
                 hidden_layers: Vec::new(),
                 look: None,
+                view: None,
             },
         );
         doc.add_annotation(Annotation::Dimension(Dimension {

@@ -173,6 +173,7 @@ pub(crate) fn framed_detail(
                 locked: false,
                 hidden_layers: Vec::new(),
                 look: None,
+                view: None,
             },
         );
         Some(scale)

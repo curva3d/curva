@@ -174,6 +174,7 @@ pub(crate) fn viewport_in(v: &Viewport, model_mm: f64) -> Option<(Curve, Detail)
             locked: v.status.locked,
             hidden_layers: Vec::new(),
             look,
+            view: None,
         },
     ))
 }
@@ -276,6 +277,7 @@ mod tests {
                 [0.0, 0.0, 1.0],
                 None,
             ),
+            view: None,
         };
         let sent = super::viewport_out(&detail, [0.0; 3], [200.0, 150.0, 0.0], 1.0, 2);
         let (_, back) = super::viewport_in(&sent, 1.0).unwrap();
@@ -317,6 +319,7 @@ mod tests {
                 locked: true,
                 hidden_layers: vec![furniture],
                 look: None,
+                view: None,
             },
         );
         doc.set_space(None);

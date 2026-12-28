@@ -108,6 +108,7 @@ fn add_plan_sheet(
             locked: false,
             hidden_layers: Vec::new(),
             look: None,
+            view: None,
         },
     );
     c.doc.set_space(None);
@@ -362,6 +363,7 @@ fn print_notice_rule(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Resul
             locked: false,
             hidden_layers: Vec::new(),
             look: None,
+            view: None,
         },
     );
     c.doc.set_space(None);
