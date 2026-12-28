@@ -1,6 +1,7 @@
 //! `NamedView`: saves the last-used viewport's view under a name, brings one back, or forgets it.
 
 use crate::commands::unexpected;
+use crate::commands::view::delete_view::DeleteAsk;
 use crate::{Answer, Command, Kind, Message, Request, Step, ViewRequest};
 use curva_document::Document;
 
@@ -16,10 +17,15 @@ pub struct NamedView {
     action: Option<&'static str>,
     /// For Rename: the view being renamed, once named.
     renaming: Option<String>,
+    /// For Delete: the question about a placed view, as DeleteView asks it.
+    delete: DeleteAsk,
 }
 
 impl Command for NamedView {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        if self.delete.waiting() {
+            return self.delete.answer(doc, answer);
+        }
         let Some(action) = self.action else {
             return match answer {
                 None => {
@@ -77,9 +83,10 @@ impl Command for NamedView {
                 Step::View(ViewRequest::RestoreView(name))
             }
             DELETE if doc.view_locked(&name) => Step::Failed(Message::new("error.view_locked")),
-            DELETE if doc.delete_view(&name) => {
-                Step::Done(Some(Message::with("done.namedview.delete", vec![name])))
-            }
+            DELETE => match doc.saved_view(&name).map(|view| view.id) {
+                Some(id) => self.delete.start(doc, name, id, "done.namedview.delete"),
+                None => Step::Failed(Message::with("error.no_view", vec![name])),
+            },
             _ => Step::Failed(Message::with("error.no_view", vec![name])),
         }
     }
@@ -157,5 +164,23 @@ mod tests {
         assert_eq!(doc.views()[0].name, "Hall");
         let processor = run(&mut doc, &["namedview", "list"]);
         assert!(processor.log().last().unwrap().contains("Hall"));
+    }
+
+    #[test]
+    fn deleting_a_placed_named_view_asks_and_yes_deletes_it_and_undo_restores_it() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Detail", "20,20", "220,170", ""]);
+        let sheet = doc.space().expect("a sheet is open");
+        let (detail, _) = doc.details_on(sheet).remove(0);
+        let id = detail.view.expect("the detail shows a view");
+        let name = doc.view_by_id(id).expect("the view").name.clone();
+        // Without an answer the view stays: the command is asking, as DeleteView does.
+        run(&mut doc, &["namedview", "delete", name.as_str()]);
+        assert!(doc.view_by_id(id).is_some(), "not deleted before Yes");
+        run(&mut doc, &["namedview", "delete", name.as_str(), "Yes"]);
+        assert!(doc.view_by_id(id).is_none());
+        assert!(doc.undo());
+        assert_eq!(doc.view_by_id(id).expect("back").name, name);
     }
 }

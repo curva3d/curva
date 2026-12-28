@@ -13,20 +13,14 @@ const NO: &str = "No";
 /// The running command.
 #[derive(Default)]
 pub struct DeleteView {
-    /// The placed view asked about, by name and id, while the command waits for Yes or No.
-    asked: Option<(String, u64)>,
+    /// The question about a placed view, shared with NamedView's Delete.
+    ask: DeleteAsk,
 }
 
 impl Command for DeleteView {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
-        if let Some((name, id)) = self.asked.take() {
-            return match answer {
-                Some(Answer::Option(YES)) => delete(doc, &name, id),
-                Some(Answer::Option(NO)) => {
-                    Step::Done(Some(Message::with("done.deleteview_kept", vec![name])))
-                }
-                _ => unexpected(),
-            };
+        if self.ask.waiting() {
+            return self.ask.answer(doc, answer);
         }
         let name = match answer {
             None => return Step::Ask(Request::new("prompt.deleteview.view", Kind::Path)),
@@ -39,16 +33,59 @@ impl Command for DeleteView {
         if doc.view_locked(&name) {
             return Step::Failed(Message::new("error.view_locked"));
         }
+        self.ask.start(doc, name, id, "done.deleteview")
+    }
+}
+
+/// Deleting a saved view: a view no sheet shows is deleted at once; a placed one asks first, naming
+/// the sheets it is on, and Yes deletes it. Shared by DeleteView and NamedView's Delete, so both ask
+/// the same question. One undo step, which brings the view back.
+#[derive(Default)]
+pub(crate) struct DeleteAsk {
+    /// The placed view asked about, by name, id and the message of a plain delete, while the
+    /// command waits for Yes or No.
+    asked: Option<(String, u64, &'static str)>,
+}
+
+impl DeleteAsk {
+    /// Whether the question is waiting for Yes or No.
+    pub(crate) fn waiting(&self) -> bool {
+        self.asked.is_some()
+    }
+
+    /// Answers the question: Yes deletes the view, No keeps it.
+    pub(crate) fn answer(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        let Some((name, id, plain)) = self.asked.take() else {
+            return unexpected();
+        };
+        match answer {
+            Some(Answer::Option(YES)) => delete(doc, &name, id, plain),
+            Some(Answer::Option(NO)) => {
+                Step::Done(Some(Message::with("done.deleteview_kept", vec![name])))
+            }
+            _ => unexpected(),
+        }
+    }
+
+    /// Deletes the view `name` (with id `id`) with the message `plain` when no sheet shows it;
+    /// otherwise asks first.
+    pub(crate) fn start(
+        &mut self,
+        doc: &mut Document,
+        name: String,
+        id: u64,
+        plain: &'static str,
+    ) -> Step {
         let placed = placed_on(doc, id);
         if placed.sheets.is_empty() {
-            return delete(doc, &name, id);
+            return delete(doc, &name, id, plain);
         }
         let sheets = placed.sheets.join(", ");
         let prompt = Message::with(
             "prompt.deleteview.placed",
             vec![name.clone(), sheets, placed.details.to_string()],
         );
-        self.asked = Some((name, id));
+        self.asked = Some((name, id, plain));
         Step::Ask(Request {
             prompt,
             options: vec![YES, NO],
@@ -58,16 +95,13 @@ impl Command for DeleteView {
 }
 
 /// Deletes the view `name` (with id `id`) and reports the sheets it was on.
-fn delete(doc: &mut Document, name: &str, id: u64) -> Step {
+fn delete(doc: &mut Document, name: &str, id: u64, plain: &'static str) -> Step {
     let sheets = placed_on(doc, id).sheets.len();
     if !doc.delete_view(name) {
         return unexpected();
     }
     if sheets == 0 {
-        Step::Done(Some(Message::with(
-            "done.deleteview",
-            vec![name.to_owned()],
-        )))
+        Step::Done(Some(Message::with(plain, vec![name.to_owned()])))
     } else {
         Step::Done(Some(Message::with(
             "done.deleteview_on_sheets",
