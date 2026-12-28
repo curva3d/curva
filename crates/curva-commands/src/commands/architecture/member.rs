@@ -777,3 +777,34 @@ mod tests {
         );
     }
 }
+
+/// The shapes of one curved beam, from its three points: start, middle and end. Its path is the
+/// chord between the ends, and the arc is kept beside it as the beam's stored curve, so an older
+/// Curva shows a straight beam between the same ends and this one builds the arc.
+pub(super) fn beam_arc_shapes(
+    cx: &Context<'_>,
+    [start, through, end]: [Point; 3],
+) -> Result<Vec<Shape>, Message> {
+    let path = beam_path(cx, start, end);
+    // beam_path lifts every point by one shift, so the middle point takes the same shift.
+    let shift = path[0][2] - start[2];
+    let through = [through[0], through[1], through[2] + shift];
+    let mut shapes = beam_shapes(cx, path)?;
+    if !cx.previewing {
+        for shape in shapes.iter_mut() {
+            if let Shape::Opo(beam) = shape {
+                if beam.opo_type == BEAM_TYPE {
+                    beam.curves.insert(
+                        PATH.to_owned(),
+                        vec![curva_document::loops::StoredEdge::Arc {
+                            start: path[0],
+                            through,
+                            end: path[1],
+                        }],
+                    );
+                }
+            }
+        }
+    }
+    Ok(shapes)
+}
