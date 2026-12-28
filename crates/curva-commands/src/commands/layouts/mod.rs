@@ -1,6 +1,7 @@
 //! Commands for layouts: paper sheets beside the model (spec `layouts.md`).
 
 pub(crate) mod clipping_plane;
+pub(crate) mod clone_place_each_on_layout;
 pub(crate) mod copy_layout;
 pub(crate) mod delete_layout;
 pub(crate) mod detail;
@@ -25,6 +26,13 @@ pub(crate) mod use_as_template;
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Layout", [], true, true, layout::Layout),
     listed!("CopyLayout", [], false, true, copy_layout::CopyLayout),
+    listed!(
+        "ClonePlaceEachOnLayout",
+        [],
+        false,
+        true,
+        clone_place_each_on_layout::ClonePlaceEachOnLayout
+    ),
     listed!("DeleteLayout", [], false, true, delete_layout::DeleteLayout),
     listed!(
         "DuplicateLayoutWithViews",

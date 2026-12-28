@@ -22,7 +22,7 @@ pub(super) fn sheets(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((3.0, 18.0), (19.0, 18.0));
         }
         // Two sheets, the copy in front and offset, for a copy of a sheet (with its views too).
-        "duplicatelayout" | "duplicatelayoutwithviews" => {
+        "duplicatelayout" | "duplicatelayoutwithviews" | "cloneplaceeachonlayout" => {
             pen.rect(3.0, 3.0, 11.0, 14.0);
             pen.rect(7.0, 6.0, 11.0, 14.0);
         }

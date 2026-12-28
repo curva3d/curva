@@ -512,6 +512,8 @@ mod tests {
         "Detail",
         "Layout",
         "CopyLayout",
+        // Makes a sheet for each level of a clone folder, and places its view on it: no geometry.
+        "ClonePlaceEachOnLayout",
         "ChangeLayer",
         "MatchProperties",
         "Linetype",

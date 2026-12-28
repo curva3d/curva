@@ -4,12 +4,11 @@
 //! having lost its level. The title block is chosen when the folder's sheets are first made, and
 //! the folder remembers it.
 
-use curva_kernel::Curve;
 use serde::{Deserialize, Serialize};
 
 use crate::layout_folders::{FOLDER, NUMBER};
-use crate::layouts::{Detail, Layout};
-use crate::{Document, SavedView, Shape};
+use crate::layouts::Layout;
+use crate::{Document, SavedView};
 
 /// One level's sheet and the view it shows, all by id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -219,20 +218,6 @@ impl Document {
                 .unwrap_or_default(),
         }
     }
-
-    /// A rectangle on a sheet inside its margins, for a detail's frame.
-    fn sheet_frame(&mut self, sheet: u64) -> Option<u64> {
-        let [width, height] = self.layout(sheet)?.size;
-        let (x0, x1) = (0.1 * width, 0.9 * width);
-        let (y0, y1) = (0.15 * height, 0.85 * height);
-        let points = vec![[x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0]];
-        let outline = Curve::polyline(points, true).ok()?;
-        let previous = self.space();
-        self.set_space(Some(sheet));
-        let frame = self.add_shape(Shape::Curve(outline));
-        self.set_space(previous);
-        Some(frame)
-    }
 }
 
 /// Makes one level's part of a clone sheet folder: the view of `base` at the level's height, in the
@@ -273,22 +258,8 @@ fn add_level_sheet(
     let folders: Vec<&str> = series.as_deref().into_iter().chain([folder]).collect();
     let number = doc.next_sheet_number(&folders);
     doc.set_layout_text(sheet, NUMBER, &number);
-    let frame = doc.sheet_frame(sheet)?;
-    doc.add_detail(
-        sheet,
-        Detail {
-            frame,
-            projection: base.kind.clone(),
-            target: [base.target[0], base.target[1], elevation],
-            distance: base.distance,
-            scale: base.scale,
-            display: "Shaded".to_owned(),
-            locked: false,
-            hidden_layers: Vec::new(),
-            look: None,
-            view: Some(view_id),
-        },
-    );
+    // The view is placed as PlaceView places it: at its own scale, in the sheet's first free place.
+    doc.place_view(view_id, sheet)?;
     Some(ClonedSheet {
         level,
         sheet,
