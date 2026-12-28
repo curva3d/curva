@@ -436,3 +436,71 @@ fn the_unit_is_kept_in_the_file_and_scaling_keeps_real_sizes() {
     assert_eq!(Document::open(&file).unwrap().state().unit, Unit::Metres);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+
+
+#[cfg(test)]
+mod undo_with_views_tests {
+use super::*;
+
+fn a_view(name: &str) -> SavedView {
+    SavedView {
+        name: name.to_owned(),
+        kind: "Top".to_owned(),
+        target: [0.0; 3],
+        yaw: 0.0,
+        pitch: 0.0,
+        distance: 10.0,
+        axes: None,
+        parallel: true,
+        lens: None,
+        style: None,
+        hidden_layers: None,
+        sun: None,
+        locked: false,
+        id: 0,
+        crop: None,
+        folder: None,
+        scale: None,
+        section_cut: None,
+    }
+}
+
+#[test]
+fn a_step_that_only_adds_a_view_is_one_undo_step_and_redo_brings_it_back() {
+    let mut doc = Document::default();
+    let before = doc.state().clone();
+    let styles = doc.view_styles().to_vec();
+    let views = doc.views().to_vec();
+    doc.put_view(a_view("Plan"));
+    assert!(doc.changed_since(&before, &styles, &views));
+    doc.record_change_with_views(before, styles, views, &[]);
+    assert!(doc.undo());
+    assert!(doc.views().is_empty(), "undo takes the view back");
+    assert!(doc.redo());
+    assert_eq!(doc.views().len(), 1, "redo brings it back");
+}
+
+#[test]
+fn a_panel_rename_of_a_view_is_one_undo_step_and_redo_brings_the_new_name_back() {
+    let mut doc = Document::default();
+    doc.save_view(a_view("Plan"));
+    assert!(doc.rename_view("Plan", "Ground plan"));
+    assert_eq!(doc.views()[0].name, "Ground plan");
+    assert!(doc.undo());
+    assert_eq!(
+        doc.views()[0].name,
+        "Plan",
+        "one undo brings the old name back"
+    );
+    assert!(doc.undo(), "the step that saved the view is still there");
+    assert!(doc.views().is_empty());
+    assert!(doc.redo());
+    assert!(doc.redo());
+    assert_eq!(
+        doc.views()[0].name,
+        "Ground plan",
+        "redo brings the new name back"
+    );
+}
+}

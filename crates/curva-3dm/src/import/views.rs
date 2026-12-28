@@ -66,6 +66,11 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
         hidden_layers: None,
         sun: None,
         locked: false,
+        id: 0,
+        crop: None,
+        folder: None,
+        scale: None,
+        section_cut: None,
     })
 }
 
@@ -107,7 +112,7 @@ pub(super) fn add_views_and_planes(model: &Model, doc: &mut Document, report: &m
     for v in views {
         if doc.saved_view(&v.name).is_none() {
             Report::count(&mut report.brought, "named views");
-            doc.save_view(v);
+            doc.put_view(v);
         }
     }
     for p in planes {

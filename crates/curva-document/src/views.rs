@@ -1,13 +1,32 @@
-//! Views and construction planes saved under a name. They are kept in the file but are not part
-//! of undo, so undoing a change to the model never loses one.
+//! Views and construction planes saved under a name. They are kept in the file. A view's creation,
+//! deletion, rename, folder, cut and scale are undo steps, as the model's own changes are, so
+//! undo brings a deleted view back and takes a created one away. Construction planes are not yet.
+//!
+//! Turning a view's camera (orbiting in a viewport) is not an undo step: it changes only what the
+//! viewport shows, and a view keeps what it saved until the user saves it again. The camera lives
+//! in the viewport, not here, so nothing in this module is recorded for a turn.
 
 use crate::Document;
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
 
+/// A rectangle in a view's own plane, in millimetres: `min` is its lower left and `max` its upper
+/// right, as across and up.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ViewCrop {
+    /// The lower left corner, across and up.
+    pub min: [f64; 2],
+    /// The upper right corner, across and up.
+    pub max: [f64; 2],
+}
+
 /// A viewport's camera, saved under a name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedView {
+    /// Identifies it for as long as the document lasts, so a detail can refer to it. Files saved
+    /// before ids were kept have none (0) and are given one on opening.
+    #[serde(default)]
+    pub id: u64,
     /// What the user called it.
     pub name: String,
     /// The standard view it was looking from, such as `Top`, which decides its plane.
@@ -45,6 +64,21 @@ pub struct SavedView {
     /// Whether the view is locked: orbiting, panning and zooming leave it as it is (spec §1.1).
     #[serde(default)]
     pub locked: bool,
+    /// The part of the view shown, in its own plane, in millimetres; `None` shows the whole view,
+    /// as before crops were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<ViewCrop>,
+    /// The folder it is listed in on the Views panel (spec `layouts-and-views-panels.md` §2.1);
+    /// `None` puts it in the kind's default folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// For a flat view, paper length per model length, as a detail's scale is (1:50 is 0.02);
+    /// `None` for a perspective view, and for one saved before scales were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f64>,
+    /// For a section view, its cut as it was last worked out: kept for when its line has gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section_cut: Option<crate::section_view::SectionCut>,
 }
 
 impl Document {
@@ -62,24 +96,137 @@ impl Document {
             .find(|view| view.name.eq_ignore_ascii_case(name))
     }
 
-    /// Saves a view, replacing one with the same name.
+    /// The saved view with this id.
+    #[must_use]
+    pub fn view_by_id(&self, id: u64) -> Option<&SavedView> {
+        self.views.iter().find(|view| view.id == id)
+    }
+
+    /// `base` if no saved view has that name, else `base 2`, `base 3` and so on: the first one
+    /// that is free, as a copy or a new view takes its default name.
+    #[must_use]
+    pub fn unused_view_name(&self, base: &str) -> String {
+        let mut name = base.to_owned();
+        let mut number = 2;
+        while self.saved_view(&name).is_some() {
+            name = format!("{base} {number}");
+            number += 1;
+        }
+        name
+    }
+
+    /// A view id no saved view has had this session, so a reference to a view never comes to point
+    /// at another one.
+    fn new_view_id(&mut self) -> u64 {
+        let highest = self.views.iter().map(|view| view.id).max().unwrap_or(0);
+        self.next_view_id = self.next_view_id.max(highest) + 1;
+        self.next_view_id
+    }
+
+    /// Saves a view, replacing one with the same name, as one undo step. A view replaced keeps its
+    /// id, so a reference to it still finds it; a new view keeps the id it carries if no other view
+    /// has that id.
     pub fn save_view(&mut self, view: SavedView) {
-        match self
+        self.styles_edit(|doc| doc.put_view(view));
+    }
+
+    /// Saves a view as [`Self::save_view`] does, without an undo step: for a file's views brought
+    /// in with the file, and inside an edit that is already one undo step.
+    pub fn put_view(&mut self, mut view: SavedView) {
+        let held = self
             .views
-            .iter_mut()
-            .find(|held| held.name.eq_ignore_ascii_case(&view.name))
-        {
-            Some(held) => *held = view,
+            .iter()
+            .position(|held| held.name.eq_ignore_ascii_case(&view.name));
+        view.id = match held {
+            Some(at) => self.views[at].id,
+            None if view.id != 0 && !self.views.iter().any(|held| held.id == view.id) => view.id,
+            None => self.new_view_id(),
+        };
+        match held {
+            Some(at) => self.views[at] = view,
             None => self.views.push(view),
         }
     }
 
-    /// Forgets a saved view. Returns false if there was none with that name.
+    /// Sets or clears the crop of the saved view with this id, as one undo step. False if no view
+    /// has that id.
+    pub fn set_view_crop_by_id(&mut self, id: u64, crop: Option<ViewCrop>) -> bool {
+        let mut found = false;
+        self.styles_edit(|doc| {
+            if let Some(held) = doc.views.iter_mut().find(|held| held.id == id) {
+                held.crop = crop;
+                found = true;
+            }
+        });
+        found
+    }
+
+    /// Sets or clears the scale of the saved view with this id, as one undo step. False if no view
+    /// has that id.
+    pub fn set_view_scale(&mut self, id: u64, scale: Option<f64>) -> bool {
+        let mut found = false;
+        self.styles_edit(|doc| {
+            if let Some(held) = doc.views.iter_mut().find(|held| held.id == id) {
+                held.scale = scale;
+                found = true;
+            }
+        });
+        found
+    }
+
+    /// Makes a plan view for each level in `levels`, copied from the Top view `from`: the same
+    /// camera, cut, scale, style and folder, looking down at the level's cut plane, and named
+    /// `Plan, <level>` (the next free name). All of them are one undo step. `None` if no view has
+    /// the id `from`, or it is not a Top view; otherwise the new views' ids, in the order given.
+    /// A level not in the model is skipped.
+    pub fn add_plan_views(&mut self, from: u64, levels: &[u64]) -> Option<Vec<u64>> {
+        let base = self.view_by_id(from)?.clone();
+        if base.kind != "Top" {
+            return None;
+        }
+        let plans: Vec<(String, f64)> = levels
+            .iter()
+            .filter_map(|id| self.state.levels.get(*id))
+            .map(|level| (level.name.clone(), level.elevation + level.cut_height))
+            .collect();
+        let mut ids = Vec::new();
+        self.styles_edit(|doc| {
+            for (level, height) in plans {
+                let name = doc.unused_view_name(&format!("Plan, {level}"));
+                let mut view = base.clone();
+                view.id = 0;
+                view.target[2] = height;
+                view.name.clone_from(&name);
+                doc.put_view(view);
+                if let Some(id) = doc.saved_view(&name).map(|view| view.id) {
+                    ids.push(id);
+                }
+            }
+        });
+        Some(ids)
+    }
+
+    /// Gives every saved view an id, as files saved before ids were kept have none. Not an undo
+    /// step: it is done on opening, before any change.
+    pub fn give_missing_view_ids(&mut self) {
+        for index in 0..self.views.len() {
+            if self.views[index].id == 0 {
+                let id = self.new_view_id();
+                self.views[index].id = id;
+            }
+        }
+    }
+
+    /// Forgets a saved view, as one undo step. Returns false if there was none with that name.
     pub fn delete_view(&mut self, name: &str) -> bool {
-        let before = self.views.len();
-        self.views
-            .retain(|view| !view.name.eq_ignore_ascii_case(name));
-        self.views.len() != before
+        let mut removed = false;
+        self.styles_edit(|doc| {
+            let before = doc.views.len();
+            doc.views
+                .retain(|view| !view.name.eq_ignore_ascii_case(name));
+            removed = doc.views.len() != before;
+        });
+        removed
     }
 }
 
@@ -151,24 +298,26 @@ impl Document {
         }
     }
 
-    /// Renames a saved view. False if there was none called `old`, or `new` is another one's
-    /// name (#776).
+    /// Renames a saved view, as one undo step. False if there was none called `old`, or `new` is
+    /// another one's name (#776).
     pub fn rename_view(&mut self, old: &str, new: &str) -> bool {
-        let taken = self
-            .views
-            .iter()
-            .any(|v| v.name.eq_ignore_ascii_case(new) && !v.name.eq_ignore_ascii_case(old));
-        match self
-            .views
-            .iter_mut()
-            .find(|v| v.name.eq_ignore_ascii_case(old))
-        {
-            Some(view) if !taken => {
+        let mut renamed = false;
+        self.styles_edit(|doc| {
+            let taken = doc
+                .views
+                .iter()
+                .any(|v| v.name.eq_ignore_ascii_case(new) && !v.name.eq_ignore_ascii_case(old));
+            if let Some(view) = doc
+                .views
+                .iter_mut()
+                .find(|v| v.name.eq_ignore_ascii_case(old))
+                .filter(|_| !taken)
+            {
                 new.clone_into(&mut view.name);
-                true
+                renamed = true;
             }
-            _ => false,
-        }
+        });
+        renamed
     }
 }
 
@@ -202,7 +351,22 @@ mod tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         }
+    }
+
+    #[test]
+    fn an_unused_view_name_counts_up_from_the_base() {
+        let mut doc = Document::default();
+        assert_eq!(doc.unused_view_name("Top"), "Top");
+        doc.save_view(view("Top", 10.0));
+        assert_eq!(doc.unused_view_name("Top"), "Top 2");
+        doc.save_view(view("Top 2", 10.0));
+        assert_eq!(doc.unused_view_name("Top"), "Top 3");
     }
 
     #[test]
@@ -217,7 +381,7 @@ mod tests {
     }
 
     #[test]
-    fn views_survive_undo_and_are_kept_in_the_file() {
+    fn creating_a_view_is_an_undo_step_and_undo_takes_it_away_redo_brings_it_back() {
         let folder = std::env::temp_dir().join(format!("curva-views-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join("views.curva");
@@ -227,6 +391,9 @@ mod tests {
         doc.record_change(before);
         doc.save_view(view("Corner", 5.0));
         doc.undo();
+        assert!(doc.views().is_empty());
+        assert_eq!(doc.state().objects.len(), 1);
+        assert!(doc.redo());
         assert_eq!(doc.views().len(), 1);
         doc.save(&path).unwrap();
         let opened = Document::open(&path).unwrap();
@@ -255,6 +422,169 @@ mod tests {
         assert_eq!(Document::open(&path).unwrap().cplanes(), doc.cplanes());
         assert!(doc.delete_cplane("roof"));
         assert!(!doc.delete_cplane("roof"));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_new_view_is_gone_after_undo_and_a_deleted_one_comes_back_with_its_id() {
+        let mut doc = Document::default();
+        doc.save_view(view("Entrance", 10.0));
+        let id = doc.saved_view("Entrance").unwrap().id;
+        assert!(doc.delete_view("Entrance"));
+        assert!(doc.views().is_empty());
+        assert!(doc.undo());
+        assert_eq!(doc.view_by_id(id).map(|v| v.distance), Some(10.0));
+        assert!(doc.undo());
+        assert!(doc.views().is_empty());
+    }
+
+    #[test]
+    fn a_rename_is_one_undo_step_and_undo_brings_the_old_name_back() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", 5.0));
+        assert!(doc.rename_view("Plan", "Ground"));
+        assert!(doc.saved_view("Plan").is_none());
+        assert!(doc.undo());
+        assert!(doc.saved_view("Plan").is_some());
+        assert!(doc.saved_view("Ground").is_none());
+    }
+
+    #[test]
+    fn a_scale_change_is_one_undo_step_and_undo_brings_the_old_scale_back() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", 5.0));
+        let id = doc.saved_view("Plan").unwrap().id;
+        assert!(doc.set_view_scale(id, Some(0.02)));
+        assert!(doc.set_view_scale(id, Some(0.01)));
+        assert_eq!(doc.view_by_id(id).unwrap().scale, Some(0.01));
+        assert!(doc.undo());
+        assert_eq!(doc.view_by_id(id).unwrap().scale, Some(0.02));
+    }
+
+    #[test]
+    fn a_command_and_a_panel_edit_are_each_one_step_and_redo_brings_each_back() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", 5.0));
+        assert!(doc.rename_view("Plan", "Ground plan"));
+        let id = doc.saved_view("Ground plan").unwrap().id;
+        let before = doc.view_by_id(id).unwrap().scale;
+        assert!(doc.set_view_scale(id, Some(0.01)));
+        assert!(doc.undo());
+        assert_eq!(doc.view_by_id(id).unwrap().scale, before);
+        assert!(doc.undo());
+        assert!(doc.saved_view("Plan").is_some());
+        assert!(doc.redo());
+        assert!(doc.saved_view("Ground plan").is_some());
+        assert!(doc.redo());
+        assert_eq!(doc.view_by_id(id).unwrap().scale, Some(0.01));
+    }
+
+    fn cut() -> crate::section_view::SectionCut {
+        crate::section_view::SectionCut {
+            origin: [0.0, 0.0, 0.0],
+            along: [1.0, 0.0, 0.0],
+            keep: [0.0, 1.0, 0.0],
+            stretches: vec![crate::section_view::Stretch {
+                from: 0.0,
+                to: 4.0,
+                offset: 0.0,
+            }],
+            depth: 3.0,
+        }
+    }
+
+    #[test]
+    fn a_view_keeps_its_id_crop_folder_scale_and_cut_in_the_file() {
+        let folder = std::env::temp_dir().join(format!("curva-view-fields-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("fields.curva");
+        let mut doc = Document::default();
+        let mut section = view("Section A", 10.0);
+        section.kind = "Section".to_owned();
+        section.crop = Some(ViewCrop {
+            min: [-1.0, -2.0],
+            max: [3.0, 4.0],
+        });
+        section.folder = Some("Sections".to_owned());
+        section.scale = Some(0.02);
+        section.section_cut = Some(cut());
+        doc.save_view(section);
+        // The first view given out this session has id 1.
+        assert_eq!(doc.saved_view("section a").unwrap().id, 1);
+        doc.save(&path).unwrap();
+        let opened = Document::open(&path).unwrap();
+        assert_eq!(opened.views(), doc.views());
+        let back = opened.view_by_id(1).unwrap();
+        assert_eq!(back.name, "Section A");
+        assert_eq!(back.folder.as_deref(), Some("Sections"));
+        assert_eq!(back.scale, Some(0.02));
+        assert_eq!(back.section_cut, Some(cut()));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_view_saved_again_is_changed_for_every_reader_under_one_id() {
+        let mut doc = Document::default();
+        doc.save_view(view("Entrance", 10.0));
+        let id = doc.saved_view("Entrance").unwrap().id;
+        assert_eq!(id, 1);
+        // Saved again under the same name (in another case), with no id given: it keeps id 1.
+        doc.save_view(view("ENTRANCE", 20.0));
+        assert_eq!(doc.views().len(), 1);
+        assert_eq!(doc.view_by_id(id).unwrap().distance, 20.0);
+        assert_eq!(doc.saved_view("Entrance").unwrap().distance, 20.0);
+        let crop = ViewCrop {
+            min: [0.0, 0.0],
+            max: [1.0, 1.0],
+        };
+        assert!(doc.set_view_crop_by_id(id, Some(crop)));
+        assert!(doc.set_view_scale(id, Some(0.01)));
+        let seen = doc.saved_view("entrance").unwrap();
+        assert_eq!(seen.crop, Some(crop));
+        assert_eq!(seen.scale, Some(0.01));
+        assert!(!doc.set_view_scale(99, None));
+    }
+
+    #[test]
+    fn a_view_saved_before_its_new_fields_opens_with_none_of_them() {
+        let old = r#"{"name":"A","kind":"Top","target":[0,0,0],"yaw":0,"pitch":0,"distance":5,"axes":null,"parallel":true}"#;
+        let view: SavedView = serde_json::from_str(old).unwrap();
+        assert_eq!(view.id, 0);
+        assert_eq!(view.crop, None);
+        assert_eq!(view.folder, None);
+        assert_eq!(view.scale, None);
+        assert_eq!(view.section_cut, None);
+    }
+
+    #[test]
+    fn views_in_an_older_file_open_as_views_with_ids() {
+        let folder = std::env::temp_dir().join(format!("curva-old-views-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("old-views.curva");
+        let contents = crate::FileContents {
+            format: crate::FORMAT.to_owned(),
+            version: crate::migrate::CURRENT,
+            state: Document::default().state().clone(),
+            views: Vec::new(),
+            cplanes: Vec::new(),
+            styles: Vec::new(),
+        };
+        let old = r#"{"name":"Old","kind":"Top","target":[0,0,0],"yaw":0,"pitch":0,"distance":5,"axes":null,"parallel":true}"#;
+        let text = serde_json::to_string(&contents).unwrap().replace(
+            "\"views\":[],\"cplanes\":[]",
+            &format!("\"views\":[{old}],\"cplanes\":[]"),
+        );
+        assert!(text.contains("\"name\":\"Old\""));
+        std::fs::write(&path, text).unwrap();
+        let mut opened = Document::open(&path).unwrap();
+        let found = opened.saved_view("old").unwrap();
+        assert_eq!(found.id, 1);
+        assert_eq!(found.distance, 5.0);
+        assert_eq!(found.crop, None);
+        assert_eq!(opened.view_by_id(1).map(|v| v.name.as_str()), Some("Old"));
+        // A view made after opening takes the next id, not one the file's views hold.
+        opened.save_view(view("New", 2.0));
+        assert_eq!(opened.saved_view("New").unwrap().id, 2);
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }
@@ -309,6 +639,11 @@ mod opened_tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         }
     }
 

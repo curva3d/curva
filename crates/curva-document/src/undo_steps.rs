@@ -5,35 +5,84 @@ use super::undo_budget::weigh;
 use super::*;
 
 impl Document {
-    /// `before` as an undo step, weighed against the state now.
+    /// `before` as an undo step, weighed against the state now. The styles and views are kept only
+    /// when the step changed them (`None` otherwise).
     pub(crate) fn step(
         &self,
         before: State,
-        styles: Vec<style::ViewStyle>,
+        styles: Option<Vec<style::ViewStyle>>,
+        views: Option<Vec<SavedView>>,
         selection: BTreeSet<u64>,
     ) -> Step {
         Step {
             bytes: weigh(&before, &self.state),
             state: before,
             styles,
+            views,
             selection,
             name: String::new(),
         }
     }
 
-    /// Runs an edit of the model's styles as one undo step with the model, if it changed either.
+    /// The view styles as a step keeps them: only when they differ from the ones there are now.
+    pub(crate) fn kept_styles(
+        &self,
+        styles: Vec<style::ViewStyle>,
+    ) -> Option<Vec<style::ViewStyle>> {
+        (self.styles != styles).then_some(styles)
+    }
+
+    /// The saved views as a step keeps them: only when they differ from the ones there are now.
+    pub(crate) fn kept_views(&self, views: Vec<SavedView>) -> Option<Vec<SavedView>> {
+        (self.views != views).then_some(views)
+    }
+
+    /// Puts back the styles and views a step kept, and returns what they replace, as the step that
+    /// undoes or redoes this one keeps it: only where the step kept something, and only when it
+    /// differs from what is put back.
+    pub(crate) fn swap_view_kept(
+        &mut self,
+        styles: Option<Vec<style::ViewStyle>>,
+        views: Option<Vec<SavedView>>,
+    ) -> (Option<Vec<style::ViewStyle>>, Option<Vec<SavedView>>) {
+        let now_styles = styles.and_then(|kept| {
+            let now = std::mem::replace(&mut self.styles, kept);
+            self.kept_styles(now)
+        });
+        let now_views = views.and_then(|kept| {
+            let now = std::mem::replace(&mut self.views, kept);
+            self.kept_views(now)
+        });
+        (now_styles, now_views)
+    }
+
+    /// Runs an edit of the model, its styles or its views as one undo step, if it changed any of
+    /// them. Nothing is recorded while a command runs: the processor records the whole run. A
+    /// nested edit must not be run inside another: the outer one records the whole change.
     pub(crate) fn styles_edit<R>(&mut self, edit: impl FnOnce(&mut Self) -> R) -> R {
+        if self.command_running {
+            return edit(self);
+        }
         let before = self.state.clone();
         let styles = self.styles.clone();
+        let views = self.views.clone();
         let result = edit(self);
-        if self.state != before || self.styles != styles {
-            self.record_before(before, styles);
+        if self.state != before || self.styles != styles || self.views != views {
+            let styles = self.kept_styles(styles);
+            let views = self.kept_views(views);
+            self.record_before(before, styles, views);
         }
         result
     }
 
-    /// Records `before`, with the styles that were there, as one undo step.
-    pub(crate) fn record_before(&mut self, before: State, styles: Vec<style::ViewStyle>) {
+    /// Records `before`, with the styles and views kept there (`None` when unchanged), as one undo
+    /// step.
+    pub(crate) fn record_before(
+        &mut self,
+        before: State,
+        styles: Option<Vec<style::ViewStyle>>,
+        views: Option<Vec<SavedView>>,
+    ) {
         self.touch();
         let earlier: std::collections::BTreeMap<u64, &Shape> =
             before.objects.iter().map(|o| (o.id, &o.shape)).collect();
@@ -53,7 +102,7 @@ impl Document {
             .copied()
             .filter(|id| existing.contains(id))
             .collect();
-        let step = self.step(before, styles, selection);
+        let step = self.step(before, styles, views, selection);
         self.undo.push(step);
         self.redo.clear();
         self.trim_undo();

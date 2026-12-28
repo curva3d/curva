@@ -6,8 +6,15 @@ use super::{Active, Answer, Document, Message, Processor, Translations};
 
 /// Keeps what the command `active` changed in the model as one undo step, named after the command.
 pub(super) fn keep_undo(doc: &mut Document, active: Active) {
-    if active.def.records_undo && doc.state() != &active.before {
-        doc.record_change_with(active.before, &active.selection_before);
+    if active.def.records_undo
+        && doc.changed_since(&active.before, &active.styles_before, &active.views_before)
+    {
+        doc.record_change_with_views(
+            active.before,
+            active.styles_before,
+            active.views_before,
+            &active.selection_before,
+        );
         doc.name_undo_step(active.def.name);
     }
 }
