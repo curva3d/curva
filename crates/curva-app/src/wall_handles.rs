@@ -215,6 +215,7 @@ fn height_grip(
         signed: false,
         handle: true,
         label: false,
+        unit: curva_document::Unit::Millimetres,
     };
     let clamp = |mm: f64| ((mm / HEIGHT_STEP).round() * HEIGHT_STEP).max(HEIGHT_STEP);
     if let Some(now) =

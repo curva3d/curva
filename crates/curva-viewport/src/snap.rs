@@ -236,24 +236,20 @@ fn collect_near(
     (cursor, reach): ([f64; 2], f64),
     object: usize,
     points: &[Point],
+    cut: &[[f32; 4]],
 ) {
-    let mut previous: Option<(Point, Option<[f64; 2]>)> = None;
-    for point in points {
-        let screen = view.project(*point);
-        if let Some((a, Some(from))) = previous
-            && let Some(to) = screen
-        {
-            let gap = screen_gap(cursor, from, to);
-            if gap <= reach {
-                found.push(NearbySegment {
-                    object,
-                    a,
-                    b: *point,
-                    gap,
-                });
-            }
+    // Only the part of each segment a cut leaves is snapped to, as a pick takes it.
+    for pair in points.windows(2) {
+        let Some((a, b)) = crate::kept_part(cut, pair[0], pair[1]) else {
+            continue;
+        };
+        let (Some(from), Some(to)) = (view.project(a), view.project(b)) else {
+            continue;
+        };
+        let gap = screen_gap(cursor, from, to);
+        if gap <= reach {
+            found.push(NearbySegment { object, a, b, gap });
         }
-        previous = Some((*point, screen));
     }
 }
 
@@ -422,12 +418,19 @@ impl Outlines {
             .flat_map_iter(|&object| {
                 let mut found = Vec::new();
                 if let Some((_, points)) = self.objects.get(object) {
-                    collect_near(&mut found, view, (cursor, reach), object, points);
+                    collect_near(&mut found, view, (cursor, reach), object, points, &self.cut);
                 }
                 found
             })
             .collect();
-        collect_near(&mut found, view, (cursor, reach), usize::MAX, drawing);
+        collect_near(
+            &mut found,
+            view,
+            (cursor, reach),
+            usize::MAX,
+            drawing,
+            &self.cut,
+        );
         found
     }
 
@@ -461,7 +464,11 @@ impl Outlines {
         let view = camera.projector(size);
         let gap = |point: Point| point_gap(&view, cursor, point);
         // In a shaded view, a point behind a face cannot be seen and is not offered.
-        let seen = |point: Point| !set.visible_only || !self.hidden(camera, size, point);
+        // A point a cut takes away is not offered either.
+        let seen = |point: Point| {
+            !crate::cut_away(&self.cut, point)
+                && (!set.visible_only || !self.hidden(camera, size, point))
+        };
         // The nearest place seen so far (#130). A meeting point lies on both its segments and a
         // perpendicular foot on its own, so only segments nearer the cursor than that place can give
         // a nearer point: with the whole of a large scene in view, that skips almost all of them.
@@ -1723,6 +1730,38 @@ mod awkward_snaps {
     fn end_near(shapes: &Outlines, camera: &Camera, aim: Point) -> Option<SnapHit> {
         let at = camera.project(aim, SIZE).unwrap();
         shapes.snap(camera, [at[0] + 4.0, at[1] - 3.0], SIZE, &only_end(), None)
+    }
+
+    /// With a cut, an end above it is not offered; the visible part's nearest point is.
+    #[test]
+    fn a_snap_passes_over_what_a_cut_takes_away() {
+        let mut shapes = outlines(vec![
+            Curve::line([0.0, 0.0, 0.0], [0.0, 0.0, 40.0]).unwrap(),
+        ]);
+        let camera = Camera::default();
+        assert!(
+            end_near(&shapes, &camera, [0.0, 0.0, 40.0]).is_some(),
+            "no cut: end snaps"
+        );
+        shapes.set_cut(&[[0.0, 0.0, 1.0, -20.0]]);
+        assert!(
+            end_near(&shapes, &camera, [0.0, 0.0, 40.0]).is_none(),
+            "cut-away end offered"
+        );
+        let mid = shapes.snap(
+            &camera,
+            camera.project([0.0, 0.0, 20.0], SIZE).unwrap(),
+            SIZE,
+            &SnapSet {
+                end: true,
+                ..only_end()
+            },
+            None,
+        );
+        assert!(
+            mid.is_none_or(|hit| hit.point[2] <= 20.0 + 1e-6),
+            "snapped above the cut: {mid:?}"
+        );
     }
 
     /// An object a million millimetres from the origin, framed, snaps to its end by the edge.

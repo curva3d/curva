@@ -122,6 +122,7 @@ impl Curva {
             signed: false,
             handle: true,
             label: true,
+            unit: self.doc.state().unit,
         };
         let clamp = |mm: f64| clamp_height(mm);
         if let Some(now) = grip_drag::run_grip(

@@ -268,6 +268,7 @@ impl Curva {
             signed: true,
             handle: true,
             label: true,
+            unit: self.doc.state().unit,
         };
         let [start, end] = ends.points;
         let floor = MIN_LENGTH_MM - length_mm(start, end, ends.unit_mm);

@@ -286,7 +286,7 @@ fn cut_footprint(cut: &Cut, z: f64, depth: f64) -> Option<Vec<P>> {
 
 /// The object a slab plan becomes: Curva's slab, referenced to its bottom, with its outline and holes
 /// at its base and its layers.
-pub(crate) fn slab_object(plan: &SlabPlan, stack: &Stack) -> OpoObject {
+pub(crate) fn slab_object(plan: &SlabPlan, stack: &Stack, predefined: Option<&str>) -> OpoObject {
     let at = |ring: &[P]| -> Vec<P> { ring.iter().map(|p| [p[0], p[1], plan.base]).collect() };
     let mut object = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, at(&plan.outer));
     for (i, h) in plan.holes.iter().enumerate() {
@@ -294,6 +294,9 @@ pub(crate) fn slab_object(plan: &SlabPlan, stack: &Stack) -> OpoObject {
     }
     for (name, value) in slabs::values("bottom", 0.0) {
         object = object.with_value(&name, value);
+    }
+    if let Some(kind) = predefined {
+        object = object.with_value("predefined_type", json!(kind));
     }
     object.with_value("layers", layers_json(stack))
 }
@@ -463,7 +466,11 @@ pub(crate) fn build(
         if let Some(plan) = slab_of(&item.prisms[0]) {
             let stack = stack_of(plan.thickness, item.layers.as_ref(), [0.0, 0.0, -1.0]);
             count_note(simplified, &item.class, &stack);
-            let id = doc.add_opo(slab_object(&plan.in_model(per_mm), &stack));
+            let id = doc.add_opo(slab_object(
+                &plan.in_model(per_mm),
+                &stack,
+                item.predefined.as_deref(),
+            ));
             name_layers(doc, id, &stack);
             made.push((i, id));
         }

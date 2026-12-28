@@ -163,7 +163,7 @@ Afterwards every guide stands on its own.
 | Open its style: Alt, Shift or Ctrl with a double-click | **done** | `PropertiesTests.Styled` |
 | Open its style: long right-click, Guide > Style Properties | **differs** | Rhino closes its right-click menu for objects to plug-ins, so there is none to add to. The same is reached with the double-click (Properties panel), Alt, Shift or Ctrl with a double-click (style), the toolbar buttons Object properties and Style properties, the `Sel...` commands, and the Properties panel pages. |
 | Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **differs** | Rhino closes its right-click menu for objects to plug-ins, so there is none to add to. The same is reached with the double-click (Properties panel), Alt, Shift or Ctrl with a double-click (style), the toolbar buttons Object properties and Style properties, the `Sel...` commands, and the Properties panel pages. |
-| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done** | `SelGuides`. `SelectionTests.SelGuidesSelectsOnlyGuides` |
+| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done** | `SelGuides`. `sel_guides_takes_curves_on_the_guides_layer_only` |
 | Move, rotate, copy, mirror, undo as any Rhino object | **done** | `ACopyOrADraggedEndMovesNothing`, `a_copy_of_a_guide_moves_nothing_and_gets_the_next_label` |
 
 ## With other objects
