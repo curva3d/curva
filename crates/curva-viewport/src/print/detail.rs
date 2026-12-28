@@ -822,6 +822,37 @@ mod tests {
         assert!(line_sources(&printed(&doc, wireframe)).contains(&under));
     }
 
+    /// The dash lengths of each printed line that has dashes.
+    fn dash_lengths(marks: &[Mark]) -> Vec<Vec<f64>> {
+        curva_document::drawing::with_strokes(marks)
+            .iter()
+            .filter_map(|mark| match mark {
+                Mark::Line { dashes, .. } if !dashes.is_empty() => Some(dashes.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_dash_is_the_same_paper_length_at_1_50_and_1_100() {
+        let mut doc = Document::default();
+        let line = doc.add(Curve::line([100.0, 500.0, 0.0], [900.0, 500.0, 0.0]).unwrap());
+        doc.set_linetype(&[line], curva_document::Linetype::Dashed);
+        let (at_50, _) = sheet_with_detail(&mut doc, "Top", Some(0.02), "Wireframe");
+        let (at_100, _) = sheet_with_detail(&mut doc, "Top", Some(0.01), "Wireframe");
+        let fifty = dash_lengths(&printed(&doc, at_50));
+        let hundred = dash_lengths(&printed(&doc, at_100));
+        // A linetype's pattern is in paper millimetres, so the scale of a detail does not change it.
+        assert!(!fifty.is_empty(), "{fifty:?}");
+        assert_eq!(fifty, hundred);
+        for dashes in &fifty {
+            assert_eq!(
+                dashes.as_slice(),
+                curva_document::Linetype::Dashed.pattern()
+            );
+        }
+    }
+
     #[test]
     fn an_l_wall_corner_prints_no_diagonal_across_its_cut() {
         for mitred in [false, true] {
