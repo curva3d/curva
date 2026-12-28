@@ -189,10 +189,11 @@ impl State {
     /// The colour an object draws with: its own, or its layer's.
     #[must_use]
     pub fn object_colour(&self, object: &Object) -> [f32; 3] {
-        object.colour.unwrap_or_else(|| {
-            self.layer(object.layer)
-                .map_or(STANDARD_COLOUR, |l| l.colour)
-        })
+        let layer = self
+            .layer(object.layer)
+            .map_or(STANDARD_COLOUR, |l| l.colour);
+        // No parent is looked up yet, so a colour taken from a parent falls back to its own or its layer's.
+        object.drawn_colour(layer, None)
     }
 
     /// The colour an object prints in: its own, or its layer's for printing, or its layer's.
