@@ -65,6 +65,17 @@ pub enum Kind {
     MeshParts,
 }
 
+/// The one kind of mesh part a step takes, when it takes only one: Rhino's "Select mesh edges" or
+/// "Select mesh vertices". Such a step passes over the other kinds, so a click near a vertex and an
+/// edge takes the edge, and a vertex step takes no edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PartOnly {
+    /// Vertices only.
+    Points,
+    /// Edges only.
+    Edges,
+}
+
 /// One question a command asks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Request {
@@ -114,6 +125,8 @@ pub struct Request {
     /// For a mesh parts step: whether only faces can be picked, as Rhino's "Select mesh faces"
     /// (#819); points and edges are passed over.
     pub faces_only: bool,
+    /// For a mesh parts step: the one kind of part it takes, if only one (see [`PartOnly`]).
+    pub parts_only: Option<PartOnly>,
     /// For an objects step: whether typed words answer it too, as Rhino's AddToGroup takes a
     /// group's name where it asks for a group.
     pub typed_words: bool,
@@ -180,14 +193,43 @@ pub enum JobColour {
     Black,
 }
 
-/// The size a print is made at: the sheet's own, or a chosen paper that each page is drawn to fit,
-/// and whether line widths shrink with a page drawn smaller.
+/// The margin kept clear on each edge of a paper sheet when a page is printed on it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Margin {
+    /// No margin: the whole sheet prints.
+    #[default]
+    None,
+    /// A normal margin: 10 mm on each edge.
+    Normal,
+    /// The least margin a printer can print to: 5 mm on each edge.
+    PrinterMinimum,
+    /// A margin the user typed, in millimetres on each edge.
+    Own(f64),
+}
+
+impl Margin {
+    /// The margin on each edge, in millimetres.
+    #[must_use]
+    pub fn millimetres(self) -> f64 {
+        match self {
+            Self::None => 0.0,
+            Self::Normal => 10.0,
+            Self::PrinterMinimum => 5.0,
+            Self::Own(mm) => mm.max(0.0),
+        }
+    }
+}
+
+/// The size a print is made at: the sheet's own, or a chosen paper that each page is drawn to fit
+/// with the margin kept clear on it, and whether line widths shrink with a page drawn smaller.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PrintOutput {
     /// The paper each page is fitted to, or `None` for the sheet's own size.
     pub paper: Option<curva_document::layouts::PaperSize>,
     /// Whether line widths and dashes scale with the page.
     pub scale_widths: bool,
+    /// The margin kept clear on each edge of the paper.
+    pub margin: Margin,
 }
 
 impl Default for PrintOutput {
@@ -195,6 +237,7 @@ impl Default for PrintOutput {
         Self {
             paper: None,
             scale_widths: true,
+            margin: Margin::None,
         }
     }
 }
@@ -245,6 +288,7 @@ impl Request {
             hidden_only: false,
             in_box: None,
             faces_only: false,
+            parts_only: None,
             typed_words: false,
             members: false,
         }

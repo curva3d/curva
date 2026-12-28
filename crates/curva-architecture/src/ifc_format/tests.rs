@@ -543,6 +543,46 @@ fn a_sloped_half_space_cuts_a_gable_end_by_its_own_volume_both_ways() {
 }
 
 #[test]
+fn a_wall_path_keeps_its_start_and_end_through_export_and_import() {
+    for path_in in [
+        [[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+        [[5000.0, 0.0, 0.0], [0.0, 0.0, 0.0]],
+        [[0.0, 0.0, 300.0], [4000.0, 0.0, 300.0]],
+    ] {
+        let mut doc = Document::default();
+        doc.set_unit(Unit::Millimetres, false);
+        doc.set_opo_builder(Some(crate::builder::rebuild));
+        doc.add_opo(OpoObject::new(WALL_TYPE).with_input(PATH, path_in.to_vec()));
+        doc.refresh_history();
+        let exported = ifc::export(&doc, "2026-12-27T00:00:00").expect("exports");
+        let path = std::env::temp_dir().join(format!("curva-ifc-path-{}.ifc", std::process::id()));
+        std::fs::write(&path, &exported.bytes).expect("written");
+        let mut back = Document::default();
+        back.set_unit(Unit::Millimetres, false);
+        back.set_opo_builder(Some(crate::builder::rebuild));
+        let done = import(&mut back, &path, "path.ifc");
+        let _ = std::fs::remove_file(&path);
+        assert!(done.is_ok(), "{done:?}");
+        let walls: Vec<Vec<[f64; 3]>> = back
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                Shape::Opo(x) if x.opo_type == WALL_TYPE => x.inputs.get(PATH).cloned(),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(walls.len(), 1, "{path_in:?}: {walls:?}");
+        let close = |a: [f64; 3], b: [f64; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-6);
+        assert!(
+            close(walls[0][0], path_in[0]) && close(walls[0][1], path_in[1]),
+            "in {path_in:?} back {:?}",
+            walls[0]
+        );
+    }
+}
+
+#[test]
 fn a_slab_keeps_its_predefined_type_from_the_file() {
     let text = wall_file("#6", "").replace(
         "IFCWALL('2wall',$,'Wall A',$,$,#9,#8,$)",
