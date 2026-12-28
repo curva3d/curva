@@ -14,6 +14,11 @@ pub(crate) struct MouseState {
     pub(crate) resting: Option<(Point, f64, bool)>,
     /// Rhino's selection menu, while a click over several objects asks which one (#530).
     pub(crate) choosing: Option<crate::selection_menu::Choosing>,
+    /// The menu of the object or the view under the pointer, while it is open.
+    pub(crate) object_menu: Option<crate::object_menu::ObjectMenu>,
+    /// Whether the right button now held, or just let go, opened that menu: it is then not Enter
+    /// and moves no view.
+    pub(crate) held_for_menu: bool,
     /// Tab stepping through the objects under the pointer, as the last press left it (#1005).
     pub(crate) stepping: Option<crate::selection_menu::Stepping>,
     /// The viewport the pointer was over at the last frame, for keys read before the viewports.
@@ -423,6 +428,22 @@ impl Curva {
         true
     }
 
+    /// Double-clicking a note edits it in place; a detail is worked in, and beside it left; a wall
+    /// or door is selected, so its settings show in Properties. The caller lets go of the second
+    /// press, so it is not left under way for a selection box to stretch from (#1003).
+    fn object_double_click(
+        &mut self,
+        pane: usize,
+        response: &egui::Response,
+        size: [f64; 2],
+    ) -> bool {
+        if self.text_double_click(pane, response, size) {
+            self.active = pane;
+            return true;
+        }
+        self.sheet_double_click(pane, response, size) || self.opo_double_click(pane, response, size)
+    }
+
     pub(crate) fn handle_mouse(
         &mut self,
         ui: &egui::Ui,
@@ -430,25 +451,16 @@ impl Curva {
         response: &egui::Response,
         size: [f64; 2],
     ) {
-        // Double-clicking a note edits it in place; double-clicking a detail works in it, and
-        // beside it leaves it. The double-click's second press is let go here, so it is not left
-        // under way for a selection box to stretch from (#1003).
-        if self.text_double_click(pane, response, size) {
-            self.active = pane;
-            self.panes[pane].gestures.drop_press();
-            return;
-        }
-        if self.sheet_double_click(pane, response, size) {
-            self.panes[pane].gestures.drop_press();
-            return;
-        }
-        // Double-clicking a wall or door selects it, so its settings show in Properties.
-        if self.opo_double_click(pane, response, size) {
+        if self.object_double_click(pane, response, size) {
             self.panes[pane].gestures.drop_press();
             return;
         }
         // Dragging a wall corner, or clicking a door arrow, edits it in place (spec §4).
         if self.wall_edit_gesture(ui, pane, response, size) {
+            return;
+        }
+        // Held still, the right button opens the menu of what is under it.
+        if self.object_menu_press(ui, pane, response) {
             return;
         }
         // A right-click that does not move the view is Enter, as in Rhino (#697).

@@ -31,6 +31,7 @@ pub(crate) mod sel_open_crv;
 pub(crate) mod sel_polyline;
 pub(crate) mod sel_prev;
 pub(crate) mod sel_pt;
+pub(crate) mod sel_related;
 pub(crate) mod sel_same_walls;
 pub(crate) mod sel_sizes;
 pub(crate) mod sel_window;
@@ -135,6 +136,25 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SelSlab", [], false, sel_kinds::SelSlab),
     recipe!("SelBeam", [], false, sel_kinds::SelBeam),
     recipe!("SelColumn", [], false, sel_kinds::SelColumn),
+    recipe!("SelGuides", [], false, sel_kinds::SelGuides),
+    recipe!(
+        "SelConnectedWalls",
+        [],
+        false,
+        sel_related::SelConnectedWalls
+    ),
+    recipe!(
+        "SelContainedDoors",
+        [],
+        false,
+        sel_related::SelContainedDoors
+    ),
+    recipe!(
+        "SelContainedWindows",
+        [],
+        false,
+        sel_related::SelContainedWindows
+    ),
     recipe!("SelID", [], false, sel_id::SelId),
     recipe!("SelGroup", [], false, sel_group::SelGroup),
     recipe!("SelChain", [], false, sel_chain::SelChain),

@@ -40,6 +40,8 @@ const STATES: &[&str] = &[
     // Before 18, which puts a ball and a block in place of the building the details show.
     "19-detail-selected",
     "18-mesh-preview",
+    "25-section-grip",
+    "26-section-grip-wide",
     "27-door-slide",
     "34-wall-one-layer",
     "35-wall-core-style",
@@ -243,6 +245,8 @@ impl Curva {
             "23-properties-several" => self.picture_properties(false),
             "25-layers" => self.picture_layers(),
             "24-properties-command" => self.processor.submit(&mut self.doc, "Fillet"),
+            "25-section-grip" => self.picture_section_grip(false),
+            "26-section-grip-wide" => self.picture_section_grip(true),
             "27-door-slide" => self.picture_door_slide(),
             "34-wall-one-layer" => self.picture_wall_layers(false),
             "35-wall-core-style" => self.picture_wall_layers(true),
@@ -328,6 +332,20 @@ impl Curva {
         self.doc.select(&[id]);
         self.processor.submit(&mut self.doc, "ZoomSelected");
         self.gumball_on = false;
+    }
+
+    /// A section line of its own, selected, so its depth grip and flip arrow show.
+    fn picture_section_grip(&mut self, wide: bool) {
+        self.layout = layout::Layout::default();
+        let points = vec![[-6000.0, -6000.0, 0.0], [6000.0, -6000.0, 0.0]];
+        if let Some(id) = self.doc.add_section_line(points, 4000.0, "A") {
+            self.doc.select(&[id]);
+            self.processor.submit(&mut self.doc, "ZoomSelected");
+            // The wide picture frames everything, so the gumball is drawn at another scale.
+            if wide {
+                self.processor.submit(&mut self.doc, "ZoomExtents");
+            }
+        }
     }
 
     /// A door of its own in a wall, selected, so its slide grip shows.
