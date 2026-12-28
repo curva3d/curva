@@ -584,6 +584,7 @@ impl Processor {
         if let Some(answer) = &answer {
             self.keep_answer(doc, answer);
         }
+        let before = self.last_point;
         if let Some(Answer::Point(point)) = &answer {
             self.last_point = Some(*point);
         }
@@ -599,6 +600,9 @@ impl Processor {
             active.selection_at_pick = doc.selection();
         }
         let step = active.command.step(doc, answer);
+        if matches!(step, Step::Refused(_)) {
+            self.last_point = before;
+        }
         self.take_step(doc, step);
     }
 
@@ -750,6 +754,7 @@ impl Processor {
                 self.view_requests.push_back(request);
             }
             Step::Dropped(message) => self.drop_command(doc, &message),
+            Step::Refused(message) => self.say(&message),
             Step::Failed(message) => {
                 if let Some(active) = self.active.take() {
                     if active.def.records_undo {

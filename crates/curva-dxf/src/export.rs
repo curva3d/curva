@@ -1,5 +1,6 @@
 //! Writing a model to DXF or DWG.
 
+use crate::sheet::left_out_of_sheet;
 use crate::*;
 use curva_document::meshing::{mesh_of, remembered_settings};
 
@@ -242,8 +243,8 @@ impl Writer<'_> {
             let _ = self.cad.text_styles.add(text);
         }
         if self.cad.dim_styles.get(&name).is_none() {
-            let scale =
-                style.scale_to(self.doc.state().unit, None) * self.doc.state().annotation_scale;
+            // The sizes are on paper; the drawing scale goes in DIMSCALE, which scales them when drawn.
+            let scale = style.scale_to(self.doc.state().unit, None);
             let mut dim = DimStyle::new(name.clone());
             dim.dimtxt = style.text_height * scale;
             dim.dimasz = style.arrow_size() * scale;
@@ -256,7 +257,7 @@ impl Writer<'_> {
             if let Some(text) = self.cad.text_styles.get(&name) {
                 dim.dimtxsty_handle = text.handle;
             }
-            dim.dimscale = 1.0;
+            dim.dimscale = self.doc.state().annotation_scale;
             // No suffix: acadrust's "<>" means the value alone to AutoCAD, but Rhino shows it.
             dim.dimpost = String::new();
             let _ = self.cad.dim_styles.add(dim);
@@ -564,7 +565,7 @@ impl Writer<'_> {
             .state()
             .objects
             .iter()
-            .filter(|o| o.space == Some(layout.id))
+            .filter(|o| o.space == Some(layout.id) && !left_out_of_sheet(o))
         {
             let mut sheet = curva_document::Object::clone(object);
             if (mm - 1.0).abs() > 1e-12

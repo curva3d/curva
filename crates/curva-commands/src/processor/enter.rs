@@ -60,6 +60,9 @@ impl Processor {
             self.advance(doc, Some(Answer::MeshParts(parts)));
         } else if request.allow_empty {
             self.advance(doc, Some(Answer::Empty));
+        } else if request.prompt.key == crate::commands::SLAB_NEXT_CORNER {
+            // Enter at this step has fewer than three corners: the command stays, and says why.
+            self.say(&Message::new("error.slab.needs_three"));
         } else {
             // A wall's second corner needs one more point, and says so; other steps give the general reason.
             let reason = match request.prompt.key {

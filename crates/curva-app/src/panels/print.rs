@@ -472,31 +472,34 @@ impl Curva {
         let Some((_, mut job)) = self.print_panel.saving.take() else {
             return;
         };
-        if let Some(path) = answer {
-            if matches!(job.to, PrintTo::PdfEachSheet(_)) {
-                self.each_sheet_folder(job, path);
-                return;
-            }
-            let mut path = path.display().to_string();
-            job.to = match job.to {
-                PrintTo::Sheets(_) => {
-                    let lower = path.to_ascii_lowercase();
-                    if !lower.ends_with(".dxf") && !lower.ends_with(".dwg") {
-                        path.push_str(".dxf");
-                    }
-                    PrintTo::Sheets(path)
-                }
-                _ => {
-                    if !path.to_ascii_lowercase().ends_with(".pdf") {
-                        path.push_str(".pdf");
-                    }
-                    let key = model_key(&self.doc);
-                    self.print_panel.last_pdf.insert(key, PathBuf::from(&path));
-                    PrintTo::Pdf(path)
-                }
-            };
-            self.print(&job);
+        let Some(path) = answer else {
+            let line = self.text.render(&Message::new("done.print_cancelled"));
+            self.processor.note(line);
+            return;
+        };
+        if matches!(job.to, PrintTo::PdfEachSheet(_)) {
+            self.each_sheet_folder(job, path);
+            return;
         }
+        let mut path = path.display().to_string();
+        job.to = match job.to {
+            PrintTo::Sheets(_) => {
+                let lower = path.to_ascii_lowercase();
+                if !lower.ends_with(".dxf") && !lower.ends_with(".dwg") {
+                    path.push_str(".dxf");
+                }
+                PrintTo::Sheets(path)
+            }
+            _ => {
+                if !path.to_ascii_lowercase().ends_with(".pdf") {
+                    path.push_str(".pdf");
+                }
+                let key = model_key(&self.doc);
+                self.print_panel.last_pdf.insert(key, PathBuf::from(&path));
+                PrintTo::Pdf(path)
+            }
+        };
+        self.print(&job);
     }
 }
 

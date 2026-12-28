@@ -7,6 +7,39 @@ use super::*;
 use std::ops::ControlFlow;
 
 impl<R: Recipe> RecipeCommand<R> {
+    /// The answer to a number or name typed for an option: a refused value keeps the option open.
+    fn take_typed(
+        &mut self,
+        doc: &mut Document,
+        name: &'static str,
+        answer: Option<Answer>,
+    ) -> Step {
+        let option = R::OPTIONS.iter().find(|o| o.name == name);
+        if option.is_some_and(|o| matches!(o.kind, OptionKind::Distances(_))) {
+            let typed = match answer {
+                Some(Answer::Number(value)) => Some(value),
+                _ => None,
+            };
+            let step = self.take_length(doc, name, typed);
+            // A refused value leaves the option being typed, so the next answer is still its value.
+            if matches!(step, Step::Refused(_)) {
+                self.typing_option = Some(name);
+            }
+            return step;
+        }
+        match answer {
+            Some(Answer::Number(value)) => {
+                let step = self.set_option(doc, name, value);
+                if matches!(step, Step::Refused(_)) {
+                    self.typing_option = Some(name);
+                }
+                step
+            }
+            Some(Answer::Path(typed)) => self.set_name(doc, name, &typed),
+            _ => self.ask(doc),
+        }
+    }
+
     /// The answer to a pick that fills option `name`: the number the recipe gives it goes into
     /// the option, and the options come back. Nothing picked, or no value for it, asks again.
     /// The point an option that takes one was given: it is an answer, so Undo takes it back.
@@ -55,9 +88,21 @@ impl<R: Recipe> RecipeCommand<R> {
         }
         for option in options {
             let memory = self.context(doc, &self.values).memory_key(option);
+            self.pick_memory
+                .push((memory.clone(), doc.remembered(&memory)));
             doc.remember(&memory, value);
         }
         self.ask(doc)
+    }
+}
+
+/// Puts back the values a pick kept, each as it was before the pick.
+pub(super) fn undo_pick_memory(doc: &mut Document, memory: Vec<(String, Option<f64>)>) {
+    for (key, was) in memory {
+        match was {
+            Some(value) => doc.remember(&key, value),
+            None => doc.forget(&key),
+        }
     }
 }
 
@@ -93,19 +138,7 @@ impl<R: Recipe> Command for RecipeCommand<R> {
             return self.take_pick(doc, name, answer);
         }
         if let Some(name) = self.typing_option.take() {
-            let option = R::OPTIONS.iter().find(|o| o.name == name);
-            if option.is_some_and(|o| matches!(o.kind, OptionKind::Distances(_))) {
-                let typed = match answer {
-                    Some(Answer::Number(value)) => Some(value),
-                    _ => None,
-                };
-                return self.take_length(doc, name, typed);
-            }
-            return match answer {
-                Some(Answer::Number(value)) => self.set_option(doc, name, value),
-                Some(Answer::Path(typed)) => self.set_name(doc, name, &typed),
-                _ => self.ask(doc),
-            };
+            return self.take_typed(doc, name, answer);
         }
         let answer = self.snapped_to_wall(doc, answer);
         if let Some(step) = self.answered_early(doc, &answer) {
@@ -161,6 +194,8 @@ impl<R: Recipe> Command for RecipeCommand<R> {
 
     fn escape_back(&mut self, doc: &mut Document) -> Option<Step> {
         self.picking.take()?;
+        // Escape takes the pick back too: the values it kept go back as they were.
+        undo_pick_memory(doc, std::mem::take(&mut self.pick_memory));
         Some(self.ask(doc))
     }
 
@@ -235,5 +270,26 @@ impl<R: Recipe> RecipeCommand<R> {
             allow_empty: true,
             ..Request::new("prompt.option.name", Kind::Path)
         })
+    }
+}
+
+#[cfg(test)]
+mod pick_memory_tests {
+    use super::undo_pick_memory;
+    use curva_document::Document;
+
+    #[test]
+    fn escape_puts_back_what_a_pick_replaced() {
+        let mut doc = Document::default();
+        doc.remember("Width", 900.0);
+        let before = vec![
+            ("Width".to_owned(), doc.remembered("Width")),
+            ("Depth".to_owned(), doc.remembered("Depth")),
+        ];
+        doc.remember("Width", 1200.0);
+        doc.remember("Depth", 300.0);
+        undo_pick_memory(&mut doc, before);
+        assert_eq!(doc.remembered("Width"), Some(900.0));
+        assert_eq!(doc.remembered("Depth"), None);
     }
 }

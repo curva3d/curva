@@ -46,6 +46,8 @@ pub struct RecipeCommand<R: Recipe> {
     typing_option: Option<&'static str>,
     /// Waiting for the pick that fills this option (see [`OptionKind::Pick`]).
     picking: Option<&'static str>,
+    /// The remembered values the pick being answered replaced, as they were: Escape puts them back.
+    pick_memory: Vec<(String, Option<f64>)>,
     /// Whether the number being typed is the second of a two-length option's.
     typing_second: bool,
     /// What the second is offered as: the first, when one was just typed.
@@ -320,6 +322,12 @@ impl<R: Recipe> RecipeCommand<R> {
             if let Some(message) = option.refuses(value) {
                 return Step::Failed(message);
             }
+            if let Err(message) =
+                self.recipe
+                    .check_option(&self.context(doc, &self.values), name, value)
+            {
+                return Step::Refused(message);
+            }
             let memory = self.context(doc, &self.values).memory_key(option);
             let memory = if second { second_key(&memory) } else { memory };
             keep_number(doc, &memory, value, option.kind.is_length());
@@ -339,6 +347,12 @@ impl<R: Recipe> RecipeCommand<R> {
         };
         if let Some(message) = option.refuses(value) {
             return Step::Failed(message);
+        }
+        if let Err(message) =
+            self.recipe
+                .check_option(&self.context(doc, &self.values), name, value)
+        {
+            return Step::Refused(message);
         }
         let memory = self.context(doc, &self.values).memory_key(option);
         keep_for(doc, &memory, value, &option.kind);
@@ -567,6 +581,14 @@ impl<R: Recipe> RecipeCommand<R> {
                     .is_some())
         {
             return Some(self.ask(doc));
+        }
+        // A point the command cannot use is refused with its reason, and not taken.
+        if let Some(Answer::Point(at)) = *answer
+            && let Err(message) = self
+                .recipe
+                .check_point(&self.context(doc, &self.values), at)
+        {
+            return Some(Step::Refused(message));
         }
         // A word picked at a choice step sets its name option and answers the step.
         if let Some(Answer::Option(word)) = answer

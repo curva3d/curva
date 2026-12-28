@@ -95,6 +95,14 @@ impl Recipe for Door {
         }
     }
 
+    fn check_point(&self, cx: &Context<'_>, at: Point) -> Result<(), Message> {
+        let reach = REACH / cx.doc.state().unit.millimetres();
+        match wall_near(cx.doc, at, reach) {
+            Some(_) => Ok(()),
+            None => Err(Message::new("error.door.no_wall")),
+        }
+    }
+
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         let offered = &[
             KIND,
@@ -395,6 +403,22 @@ mod tests {
         let mut doc = with_wall();
         run(&mut doc, &["door", "2000,3000"]);
         assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    #[test]
+    fn a_point_away_from_walls_says_why_and_asks_again() {
+        let mut doc = with_wall();
+        let processor = run(&mut doc, &["door", "2000,3000"]);
+        assert!(processor.is_running(), "the command stays on");
+        assert!(
+            processor.log().iter().any(|l| l.contains("No wall within")),
+            "{:?}",
+            processor.log()
+        );
+        // A point by the wall then takes the door, in the same command.
+        let processor = run(&mut doc, &["door", "2000,3000", "2000,300"]);
+        assert!(!processor.is_running());
+        assert_eq!(doc.state().objects.len(), 2);
     }
 
     #[test]

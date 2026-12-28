@@ -284,6 +284,7 @@ impl Curva {
         let keys = &self.settings.keys;
         let delete = !self.naming_layer
             && !self.searching(ui.ctx())
+            && !crate::outline_handles::corner_pick_holds_delete(ui.ctx(), &self.doc.selection())
             && ui.input(|input| {
                 keymap::pressed(input, &keymap::shortcuts_for(keys, Action::Delete))
             });

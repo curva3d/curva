@@ -8,6 +8,7 @@ impl<R: Recipe> RecipeCommand<R> {
     /// Asks for the pick that fills the option `name`.
     pub(super) fn ask_pick(&mut self, name: &'static str, prompt: &'static str) -> Step {
         self.picking = Some(name);
+        self.pick_memory.clear();
         Step::Ask(Request {
             allow_empty: true,
             ..Request::new(prompt, Kind::MeshParts)

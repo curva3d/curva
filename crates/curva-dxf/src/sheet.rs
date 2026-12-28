@@ -441,6 +441,15 @@ fn layer_name(cad: &mut acadrust::CadDocument, name: &str) -> String {
     dxf
 }
 
+/// Whether a layout's DXF leaves an object out: a dot, which the layout's PDF leaves out too,
+/// because dots show on the screen only.
+pub(crate) fn left_out_of_sheet(object: &curva_document::Object) -> bool {
+    matches!(
+        object.shape,
+        curva_document::Shape::Annotation(curva_document::annotation::Annotation::Dot(_))
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

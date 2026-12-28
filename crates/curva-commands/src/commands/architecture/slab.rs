@@ -17,7 +17,7 @@ use curva_kernel::{Curve, Point};
 const REFERENCE: &str = "Reference";
 const CURVES: &str = "Curves";
 const START: &str = "prompt.slab.start";
-const NEXT: &str = "prompt.slab.next";
+pub(crate) const NEXT: &str = "prompt.slab.next";
 
 /// The `Reference` option's names, with OPO's own for each.
 const FACES: [(&str, &str); 3] = [
@@ -286,6 +286,21 @@ mod tests {
             .filter_map(|o| doc.opo_object(o.id))
             .cloned()
             .collect()
+    }
+
+    #[test]
+    fn enter_with_two_corners_says_a_slab_needs_three_and_stays() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["slab", "0,0", "6000,0", ""]);
+        assert!(processor.is_running(), "the command stays on");
+        assert!(
+            processor
+                .log()
+                .last()
+                .is_some_and(|line| line.contains("needs at least three")),
+            "the reply names the three corners, got {:?}",
+            processor.log().last()
+        );
     }
 
     #[test]

@@ -71,11 +71,77 @@ impl SaveFirst {
             return Gate::Wait(Box::new(unexpected()));
         };
         match save.step(doc, answer) {
+            // Going on is right only when the model is saved: a save that was cancelled or failed keeps
+            // the changes, so the command stops there with its message.
+            Step::Done(message) if doc.unsaved_changes() => {
+                *self = Self::Passed;
+                Gate::Wait(Box::new(Step::Done(message)))
+            }
             Step::Done(_) => {
                 *self = Self::Passed;
                 Gate::Go(None)
             }
             other => Gate::Wait(Box::new(other)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod save_first_tests {
+    use super::{Gate, SaveFirst};
+    use crate::{Answer, Step};
+    use curva_document::Document;
+    use curva_document::annotation::{Annotation, Text, TextAlign};
+
+    #[test]
+    fn the_unsaved_question_offers_yes_no_and_cancel() {
+        let mut doc = Document::default();
+        doc.add_annotation(Annotation::Text(Text {
+            content: "Kitchen".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.5,
+            font: None,
+            align: TextAlign::Left,
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            style: 0,
+        }));
+        let mut gate = SaveFirst::NotAsked;
+        match gate.gate(&mut doc, None, "kept") {
+            Gate::Wait(step) => match *step {
+                Step::Ask(request) => {
+                    assert_eq!(request.options, vec!["Yes", "No", "Cancel"])
+                }
+                _ => panic!("expected a question"),
+            },
+            Gate::Go(_) => panic!("the command went on without asking"),
+        }
+    }
+
+    #[test]
+    fn a_cancelled_save_stops_the_command_and_keeps_the_model() {
+        let mut doc = Document::default();
+        doc.add_annotation(Annotation::Text(Text {
+            content: "Kitchen".to_owned(),
+            origin: [0.0; 3],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.5,
+            font: None,
+            align: TextAlign::Left,
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
+            style: 0,
+        }));
+        assert!(doc.unsaved_changes());
+        let mut gate = SaveFirst::Saving(crate::commands::files::save::Save::default());
+        match gate.gate(&mut doc, Some(Answer::Option("Cancel")), "kept") {
+            Gate::Wait(step) => assert!(matches!(*step, Step::Done(_))),
+            Gate::Go(_) => panic!("the command went on past a save that was cancelled"),
         }
     }
 }

@@ -285,8 +285,16 @@ impl Recipe for Trim {
                     .skip(first_part(cx))
                     .filter(|v| v.point().is_some())
                     .count();
+                // Apparent intersections need a view to be seen from: without one, only real ones cut.
+                let apparent_without_view =
+                    cx.toggle(APPARENT_INTERSECTIONS) && cx.doc.view().is_none();
+                let key = if apparent_without_view {
+                    "done.trim_no_view"
+                } else {
+                    "done.trim"
+                };
                 Ok(Made {
-                    message: Some(Message::with("done.trim", vec![trimmed.to_string()])),
+                    message: Some(Message::with(key, vec![trimmed.to_string()])),
                     ..Made::default()
                 })
             }
@@ -565,6 +573,26 @@ mod tests {
             (length_of_all(&doc) - 13.0).abs() < 1e-6,
             "{}",
             length_of_all(&doc)
+        );
+    }
+
+    #[test]
+    fn apparent_intersections_without_a_view_say_only_real_ones_cut() {
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let cutter = doc.add(Curve::line([3.0, -5.0, 5.0], [3.0, 5.0, 5.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[cutter]);
+        processor.submit(&mut doc, "trim");
+        processor.submit(&mut doc, "ApparentIntersections");
+        processor.submit(&mut doc, "");
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("real intersections")),
+            "{:?}",
+            processor.log()
         );
     }
 

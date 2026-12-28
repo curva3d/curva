@@ -51,6 +51,11 @@ impl Document {
         self.remembered_text.get(key).map(String::as_str)
     }
 
+    /// Drops a value kept for later runs of a command, as if it had never been kept.
+    pub fn forget(&mut self, key: &str) {
+        self.remembered.remove(key);
+    }
+
     /// Keeps a name for later runs of a command.
     pub fn remember_text(&mut self, key: &str, value: &str) {
         self.remembered_text

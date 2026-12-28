@@ -379,7 +379,7 @@ pub fn of(opo_type: &str) -> &'static [Input] {
     }
 }
 
-/// The inputs of a slab: its edge cut, which shows only on a sloped slab. The newer slab object
+/// The inputs of a slab: its edge cut, plumb, square or level. The newer slab object
 /// declares it; until that object is the bundled one, a pick has no effect, as for any input the
 /// bundled object does not declare.
 pub const SLAB: &[Input] = &[Input {

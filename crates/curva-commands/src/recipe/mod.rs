@@ -608,6 +608,24 @@ pub trait Recipe: Default + 'static {
     ///
     /// # Errors
     /// A message saying why nothing can be made from these answers.
+    /// Whether a point picked for the current step is one the command can use. When not, the
+    /// message says why and the same step asks again. Every point is usable by default.
+    fn check_point(&self, _cx: &Context<'_>, _at: Point) -> Result<(), Message> {
+        Ok(())
+    }
+
+    /// Whether a number typed or clicked for option `name` is one the command can use now, with the
+    /// points it has. When not, the message says why, and the option keeps its value; the question
+    /// is asked again. Every value is usable by default.
+    fn check_option(&self, _cx: &Context<'_>, _name: &str, _value: f64) -> Result<(), Message> {
+        Ok(())
+    }
+
+    /// What the answers make. For the preview, `cx.values` may stop short, with the pointer or
+    /// typed number standing in for the step being asked; return what can be shown so far.
+    ///
+    /// # Errors
+    /// A message saying why nothing can be made from these answers.
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message>;
 
     /// The same work as [`Recipe::make`], for a slow recipe to run on its own thread against a

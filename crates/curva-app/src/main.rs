@@ -141,7 +141,6 @@ mod wall_rotate;
 mod window_sill_head;
 mod workspaces;
 
-#[allow(clippy::wildcard_imports)]
 use arrangement::{Shown, Split, pane_rects};
 use panic_text::payload_text;
 use {

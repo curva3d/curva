@@ -18,6 +18,8 @@ mod lost;
 mod meshes;
 mod ocs;
 pub mod sheet;
+#[cfg(test)]
+mod sheet_dot_tests;
 mod units;
 
 pub(crate) use export::*;
@@ -1134,6 +1136,53 @@ mod tests {
             assert_eq!(walls_back.linetype, wall_back, "{format:?}");
             let colours: Vec<Option<[f32; 3]>> = state.objects.iter().map(|o| o.colour).collect();
             assert_eq!(colours, [Some([1.0, 0.0, 0.0]), None], "{format:?}");
+        }
+    }
+
+    #[test]
+    fn a_dimension_at_1_100_keeps_its_size_on_paper_and_in_the_model() {
+        use curva_document::annotation::{AnnotationStyle, Dimension as Dim, DimensionKind};
+        let mut doc = Document::default();
+        doc.set_annotation_scale(100.0);
+        let plans = doc.add_annotation_style(AnnotationStyle {
+            id: 0,
+            name: "Plans".to_owned(),
+            font: None,
+            text_height: 3.5,
+            imperial: false,
+            arrow_size: Some(2.0),
+            extension_offset: Some(1.0),
+            extension_extension: Some(1.5),
+            text_gap: Some(0.8),
+            linear_resolution: Some(1),
+        });
+        doc.add_annotation(Annotation::Dimension(Dim {
+            kind: DimensionKind::Horizontal,
+            first: [0.0; 3],
+            second: [5000.0, 0.0, 0.0],
+            line: [0.0, 800.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: plans,
+            text: None,
+            text_offset: None,
+        }));
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            let dim = cad.dim_styles.get("Plans").expect("the dimension style");
+            // On paper the text is 3.5, and DIMSCALE (100) makes it 350 when drawn.
+            assert_eq!((dim.dimtxt, dim.dimscale), (3.5, 100.0), "{format:?}");
+            let mut back = Document::default();
+            import(&cad, &mut back);
+            let style = back
+                .annotation_styles()
+                .into_iter()
+                .find(|s| s.name == "Plans")
+                .expect("the style comes back");
+            // The same size in the model: 3.5 on paper at 1:100 is 350 mm, and so is the arrow's 200.
+            assert_eq!(style.text_height, 350.0, "{format:?}");
+            assert_eq!(style.arrow_size, Some(200.0), "{format:?}");
         }
     }
 

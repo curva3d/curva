@@ -291,8 +291,24 @@ impl Curva {
         if self.startup.update_download.is_some() {
             return;
         }
-        if let Some(path) = self.doc.path().map(std::path::Path::to_path_buf) {
-            let _ = self.doc.save(&path);
+        // Saving a model with parts it could not read would drop them: the update waits instead.
+        if update_waits_for_save(&self.doc) {
+            let line = self.text.render(&Message::new("warn.update.left_out"));
+            self.notices
+                .insert(0, Notice::new(line, NoticeAction::None));
+            return;
+        }
+        if let Some(path) = self.doc.path().map(std::path::Path::to_path_buf)
+            && let Err(error) = self.doc.save(&path)
+        {
+            // The update installs and closes Curva: a model that did not save is not left behind.
+            let text = vec![error.to_string()];
+            let line = self
+                .text
+                .render(&Message::with("error.update.save_failed", text));
+            self.notices
+                .insert(0, Notice::new(line, NoticeAction::None));
+            return;
         }
         let line = self.text.render(&Message::with(
             "ui.update.downloading",
@@ -318,11 +334,13 @@ impl Curva {
         let buttons = [
             ui_kit::main_choice(say("ui.recovery.restore")),
             ui_kit::other_choice(say("ui.recovery.discard")),
+            // Last, so Escape and a click outside answer with it: the file is kept.
+            ui_kit::other_choice(say("ui.recovery.later")),
         ];
         let answer = ui_kit::dialog(ui.ctx(), "recovery", &say("ui.recovery"), &buttons, |ui| {
             ui.label(say("ui.recovery.question"));
         });
-        let (restore, discard) = (answer == Some(0), answer == Some(1));
+        let (restore, discard, later) = (answer == Some(0), answer == Some(1), answer == Some(2));
         if restore {
             self.startup.left_behind = None;
             match recovery::restore(&file) {
@@ -352,6 +370,10 @@ impl Curva {
         } else if discard {
             self.startup.left_behind = None;
             recovery::discard(&file);
+        } else if later {
+            self.startup.left_behind = None;
+            let line = self.text.render(&Message::new("done.recovery_kept"));
+            self.processor.note(line);
         }
     }
 }
@@ -431,5 +453,22 @@ mod tests {
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(lines[0].contains("cork, straw"), "{lines:?}");
         assert!(said(&[], 1).is_empty());
+    }
+}
+
+/// Whether an update must wait: the model has parts that could not be read on opening, and saving it
+/// would drop them for good. The user saves it first (Save As), and then updates.
+pub(crate) fn update_waits_for_save(doc: &curva_document::Document) -> bool {
+    doc.left_out_on_open()
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::update_waits_for_save;
+    use curva_document::Document;
+
+    #[test]
+    fn a_model_with_nothing_left_out_updates_as_before() {
+        assert!(!update_waits_for_save(&Document::default()));
     }
 }

@@ -142,6 +142,9 @@ impl<'a> IntoIterator for &'a CommandList {
     }
 }
 
+/// The slab's prompt for its next corner: Enter there needs three corners, so the reply says so.
+pub(crate) const SLAB_NEXT_CORNER: &str = architecture::slab::NEXT;
+
 /// Every folder's list of commands.
 const FOLDERS: &[&[CommandDef]] = &[
     nurbs::curves::COMMANDS,

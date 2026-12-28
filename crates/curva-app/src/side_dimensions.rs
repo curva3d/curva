@@ -165,6 +165,7 @@ pub(crate) fn side_marks(
     ring: &[Point],
     thickness: f64,
     screen: &dyn Fn(Point) -> Option<egui::Pos2>,
+    unit_mm: f64,
 ) -> Vec<SideMark> {
     let n = ring.len();
     if n < 3 {
@@ -188,7 +189,7 @@ pub(crate) fn side_marks(
     let candidates: Vec<SideMark> = (0..n)
         .filter_map(|side| side_mark(ring, side, thickness, screen, &base, top_face, area2 >= 0.0))
         .collect();
-    keep_one_of_opposites(candidates, ring)
+    keep_one_of_opposites(candidates, ring, unit_mm)
 }
 
 /// The mark of one side, or None when the side is under 80 px on screen, or when its line would
@@ -256,8 +257,9 @@ fn side_mark(
     })
 }
 
-/// Of two opposite sides of equal length, only the one lower on screen keeps its number.
-fn keep_one_of_opposites(candidates: Vec<SideMark>, ring: &[Point]) -> Vec<SideMark> {
+/// Of two opposite sides of equal length (within 1 mm), only the one lower on screen keeps its number.
+/// The lengths are in the model's unit, so `unit_mm` turns the tolerance into the model's unit.
+fn keep_one_of_opposites(candidates: Vec<SideMark>, ring: &[Point], unit_mm: f64) -> Vec<SideMark> {
     let n = ring.len();
     let direction = |side: usize| {
         let (a, b) = (ring[side], ring[(side + 1) % n]);
@@ -269,7 +271,7 @@ fn keep_one_of_opposites(candidates: Vec<SideMark>, ring: &[Point]) -> Vec<SideM
         for j in i + 1..candidates.len() {
             let (di, dj) = (direction(candidates[i].side), direction(candidates[j].side));
             let parallel = (di[0] * dj[1] - di[1] * dj[0]).abs() < 1e-9;
-            let equal = (candidates[i].value - candidates[j].value).abs() < 1.0;
+            let equal = (candidates[i].value - candidates[j].value).abs() * unit_mm < 1.0;
             let opposite = di[0] * dj[0] + di[1] * dj[1] < 0.0;
             if parallel && opposite && equal && !drop[i] && !drop[j] {
                 if candidates[i].normal.y >= candidates[j].normal.y {
@@ -310,11 +312,15 @@ impl Curva {
             return None;
         };
         let id = *id;
-        let object = self
-            .doc
-            .opo_object(id)
-            .filter(|o| o.opo_type == SLAB_TYPE)?;
-        let ring = object.inputs.get(BOUNDARY).cloned()?;
+        let Some(object) = self.doc.opo_object(id).filter(|o| o.opo_type == SLAB_TYPE) else {
+            // A single object that is not a slab has no side edit: it is dropped, as with none selected.
+            self.frames.side_edit = None;
+            return None;
+        };
+        let Some(ring) = object.inputs.get(BOUNDARY).cloned() else {
+            self.frames.side_edit = None;
+            return None;
+        };
         let thickness = thickness_of(object, self.doc.state().unit);
         Some((id, ring, thickness))
     }
@@ -336,7 +342,8 @@ impl Curva {
                 .project(at, size)
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
-        let shown = side_marks(&ring, thickness, &screen);
+        let unit_mm = self.doc.state().unit.millimetres();
+        let shown = side_marks(&ring, thickness, &screen, unit_mm);
         if shown.is_empty() {
             return;
         }
@@ -569,7 +576,7 @@ mod tests {
         for yaw in [0.0, 90.0, 180.0, 270.0] {
             for pitch in [30.0, 90.0] {
                 let screen = view(yaw, pitch);
-                let marks = side_marks(&ring, 300.0, &screen);
+                let marks = side_marks(&ring, 300.0, &screen, 1.0);
                 assert_eq!(
                     marks.len(),
                     2,
@@ -589,6 +596,25 @@ mod tests {
     }
 
     #[test]
+    fn opposite_sides_in_a_metre_model_are_compared_in_millimetres() {
+        // A trapezoid in metres: its bottom is 6.0 m and its top 5.5 m, half a metre apart. The
+        // screen is drawn in millimetres, so the view scales the model's metres by 1000.
+        let ring = vec![
+            [0.0, 0.0, 0.0],
+            [6.0, 0.0, 0.0],
+            [5.75, 4.0, 0.0],
+            [0.25, 4.0, 0.0],
+        ];
+        let view_mm = view(0.0, 90.0);
+        let screen = |p: Point| view_mm([p[0] * 1000.0, p[1] * 1000.0, p[2] * 1000.0]);
+        let marks = side_marks(&ring, 0.3, &screen, 1000.0);
+        assert!(
+            marks.iter().any(|m| m.side == 0) && marks.iter().any(|m| m.side == 2),
+            "sides 6.0 m and 5.5 m differ by 500 mm, so both keep their numbers"
+        );
+    }
+
+    #[test]
     fn an_l_shape_shows_every_side_clear() {
         let l = vec![
             [0.0, 0.0, 0.0],
@@ -601,7 +627,7 @@ mod tests {
         for yaw in [0.0, 90.0, 180.0, 270.0] {
             for pitch in [30.0, 90.0] {
                 let screen = view(yaw, pitch);
-                let marks = side_marks(&l, 300.0, &screen);
+                let marks = side_marks(&l, 300.0, &screen, 1.0);
                 assert!(
                     !marks.is_empty(),
                     "yaw {yaw}, pitch {pitch}: some side shows"
@@ -625,7 +651,7 @@ mod tests {
         for yaw in [0.0, 90.0, 180.0, 270.0] {
             for pitch in [30.0, 90.0] {
                 let screen = view(yaw, pitch);
-                for mark in side_marks(&ring, 200.0, &screen) {
+                for mark in side_marks(&ring, 200.0, &screen, 1.0) {
                     let a = screen(ring[mark.side]).expect("a corner");
                     let gap = (mark.marks.line[0] - a).dot(mark.normal);
                     assert!(

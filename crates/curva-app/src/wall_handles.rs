@@ -16,7 +16,7 @@ use serde_json::json;
 
 /// The side of a grip, in pixels.
 use crate::ui_kit::GRIP_SIDE as GRIP;
-/// How far beside the wall the flip arrow sits, in the model's unit (millimetres).
+/// How far beside the wall the flip arrow sits, in millimetres.
 const FLIP_OFFSET: f64 = 400.0;
 /// The height is rounded to this step, in millimetres, as the drag goes.
 const HEIGHT_STEP: f64 = 10.0;
@@ -33,7 +33,8 @@ fn snapped_height(point: Point, a: Point, b: Point, base_z: f64, unit_mm: f64) -
         .any(|own| (point[0] - own[0]).hypot(point[1] - own[1]) < 1.0);
     // The point's height is in model units; the grip works in millimetres.
     let above = (point[2] - base_z) * unit_mm;
-    (!on_own_end && above > HEIGHT_STEP / 2.0).then_some(above)
+    // A snap is kept exactly, but never under the grip's smallest height.
+    (!on_own_end && above > HEIGHT_STEP / 2.0).then_some(above.max(HEIGHT_STEP))
 }
 
 impl Curva {
@@ -47,6 +48,15 @@ impl Curva {
 
     /// Draws the height grip and the flip arrow of the one selected wall, and runs their drags and
     /// clicks. Nothing is drawn for no selection, several objects or an object that is not a wall.
+    /// The height drag running on this wall in this pane, if there is one.
+    fn height_drag_on(&self, pane: usize, wall_id: u64) -> Option<HeightDrag> {
+        self.frames
+            .height_drag
+            .as_ref()
+            .filter(|d| d.is(pane, wall_id, ()))
+            .cloned()
+    }
+
     pub(crate) fn paint_wall_handles(
         &mut self,
         ui: &egui::Ui,
@@ -65,12 +75,7 @@ impl Curva {
             return;
         };
         self.end_drags_on_escape(ui);
-        let drag = self
-            .frames
-            .height_drag
-            .as_ref()
-            .filter(|d| d.is(pane, wall_id, ()))
-            .cloned();
+        let drag = self.height_drag_on(pane, wall_id);
         let shown_mm = drag.as_ref().map_or(spot.stored_mm, |d| d.now);
         // Millimetres in the model's own units: the wall's points are not in millimetres.
         let unit_mm = self.doc.state().unit.millimetres();
@@ -98,7 +103,7 @@ impl Curva {
             );
         }
         // The flip arrow is found now, while the screen mapping is still held.
-        let flip_at = flip_point(&spot).and_then(screen);
+        let flip_at = flip_point(&spot, unit_mm).and_then(screen);
         // The height grip, at the top of the wall. Not on a wall whose top a level sets.
         let top = [spot.mid[0], spot.mid[1], spot.base_z + shown_mm / unit_mm];
         let above = [top[0], top[1], top[2] + 1000.0 / unit_mm];
@@ -113,7 +118,10 @@ impl Curva {
                 per_metre: up - centre,
                 colour,
                 stored_mm: spot.stored_mm,
-                shown_mm,
+                label: self.text.render(&curva_commands::Message::with(
+                    "ui.wall.height",
+                    vec![self.doc.length_text(shown_mm / unit_mm)],
+                )),
                 dragging: drag.is_some(),
             };
             self.paint_height_grip(ui, &painter, rect, size, &spot, &grip);
@@ -314,13 +322,12 @@ fn flip_handle(ui: &egui::Ui, painter: &egui::Painter, at: egui::Pos2, wall_id: 
 }
 
 /// The height written beside the height grip while it is dragged.
-fn height_label(painter: &egui::Painter, centre: egui::Pos2, shown_mm: f64, colour: egui::Color32) {
-    let label = format!("Height {shown_mm:.0} mm");
+fn height_label(painter: &egui::Painter, centre: egui::Pos2, label: &str, colour: egui::Color32) {
     grips::dimension_text(
         painter,
         centre + egui::vec2(10.0, -10.0),
         egui::Align2::LEFT_BOTTOM,
-        &label,
+        label,
         &grips::dimension_font(),
         colour,
     );
@@ -346,7 +353,8 @@ struct HeightGrip {
     per_metre: egui::Vec2,
     colour: egui::Color32,
     stored_mm: f64,
-    shown_mm: f64,
+    /// The height as written beside the grip while it is dragged, in the model's unit.
+    label: String,
     dragging: bool,
 }
 
@@ -384,7 +392,7 @@ fn height_grip(
         });
     }
     if grip.dragging {
-        height_label(painter, grip.centre, grip.shown_mm, grip.colour);
+        height_label(painter, grip.centre, &grip.label, grip.colour);
     }
 }
 
@@ -452,8 +460,6 @@ fn outline_top(
     }
 }
 
-/// Where the flip arrow stands: beside the wall's middle, on the side its normal points to. None
-/// for a wall with no length.
 /// The screen points of a wall's own flip arrow and height grip, for other handles to keep clear of.
 pub(crate) fn grip_screen_points(
     doc: &Document,
@@ -464,7 +470,10 @@ pub(crate) fn grip_screen_points(
     let Some(spot) = wall_spot(doc, wall_id) else {
         return Vec::new();
     };
-    let mut points: Vec<egui::Pos2> = flip_point(&spot).and_then(screen).into_iter().collect();
+    let mut points: Vec<egui::Pos2> = flip_point(&spot, unit_mm)
+        .and_then(screen)
+        .into_iter()
+        .collect();
     if !spot.tied && spot.len > f64::EPSILON {
         let top = [
             spot.mid[0],
@@ -476,12 +485,15 @@ pub(crate) fn grip_screen_points(
     points
 }
 
-fn flip_point(spot: &WallSpot) -> Option<Point> {
+/// Where the flip arrow stands: beside the wall's middle, on the side its normal points to. None
+/// for a wall with no length.
+fn flip_point(spot: &WallSpot, unit_mm: f64) -> Option<Point> {
     (spot.len > f64::EPSILON).then(|| {
         let normal = [-spot.dy / spot.len, spot.dx / spot.len];
+        let offset = FLIP_OFFSET / unit_mm;
         [
-            spot.mid[0] + normal[0] * FLIP_OFFSET,
-            spot.mid[1] + normal[1] * FLIP_OFFSET,
+            spot.mid[0] + normal[0] * offset,
+            spot.mid[1] + normal[1] * offset,
             spot.base_z,
         ]
     })
@@ -625,5 +637,29 @@ mod tests {
             curva_architecture::wall_flip::mirror_alignment(Alignment::CoreCentre),
             Alignment::CoreCentre
         );
+    }
+}
+
+#[cfg(test)]
+mod flip_arrow_tests {
+    use super::{WallSpot, flip_point};
+
+    #[test]
+    fn the_flip_arrow_stands_400_mm_beside_a_wall_in_any_model_unit() {
+        let spot = WallSpot {
+            tied: false,
+            stored_mm: 0.0,
+            a: [0.0, 0.0, 0.0],
+            b: [4.0, 0.0, 0.0],
+            base_z: 0.0,
+            mid: [2.0, 0.0, 0.0],
+            dx: 4.0,
+            dy: 0.0,
+            len: 4.0,
+        };
+        let metres = flip_point(&spot, 1000.0).expect("a wall with length has an arrow");
+        assert!((metres[1] - 0.4).abs() < 1e-12, "{metres:?}");
+        let millimetres = flip_point(&spot, 1.0).expect("an arrow");
+        assert!((millimetres[1] - 400.0).abs() < 1e-9, "{millimetres:?}");
     }
 }
