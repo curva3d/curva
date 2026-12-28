@@ -42,6 +42,8 @@ pub struct Slab;
 struct Floor {
     outline: Vec<Point>,
     holes: Vec<Vec<Point>>,
+    /// The curve each hole was picked from, by hole number, so the hole follows it.
+    hole_curves: Vec<u64>,
 }
 
 impl Recipe for Slab {
@@ -132,6 +134,7 @@ impl Recipe for Slab {
                     floors.push(Floor {
                         outline,
                         holes: Vec::new(),
+                        hole_curves: Vec::new(),
                     });
                 } else if cx.previewing && open && i + 1 == count {
                     // Too few corners for a slab: the preview shows the side drawn so far.
@@ -177,6 +180,9 @@ impl Recipe for Slab {
             let mut slab = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, floor.outline.clone());
             for (n, hole) in floor.holes.iter().enumerate() {
                 slab = slab.with_input(&slabs::hole(n), hole.clone());
+                if let Some(&curve) = floor.hole_curves.get(n) {
+                    slab.link_hole(n, curve);
+                }
             }
             slab.values.clone_from(&values);
             if let Some(record) = &follows {
@@ -231,6 +237,7 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
                 .collect()
         })
         .collect();
+    let ids = objects(cx, 0);
     let floors = (0..rings.len())
         // Rings at an even depth are outlines; those one deeper are their holes.
         .filter(|&i| inside[i].len().is_multiple_of(2))
@@ -239,6 +246,10 @@ fn picked(cx: &Context<'_>) -> Result<Vec<Floor>, Message> {
             holes: (0..rings.len())
                 .filter(|&h| inside[h].len() == inside[i].len() + 1 && inside[h].contains(&i))
                 .map(|h| rings[h].clone())
+                .collect(),
+            hole_curves: (0..rings.len())
+                .filter(|&h| inside[h].len() == inside[i].len() + 1 && inside[h].contains(&i))
+                .map(|h| ids[h])
                 .collect(),
         })
         .collect();
@@ -390,6 +401,203 @@ mod tests {
         assert_eq!(slabs(&doc).len(), 2, "one slab for each outline");
     }
 
+    /// The slab made from a 6 m by 4 m outline with a 1 m square hole picked, and the hole's curve.
+    fn slab_with_hole_curve(doc: &mut Document) -> (u64, u64) {
+        run(doc, &["rectangle", "0,0", "6000,4000"]);
+        run(doc, &["rectangle", "1000,1000", "2000,2000"]);
+        let curve = doc.state().objects.last().expect("a hole curve").id;
+        let mut processor = crate::Processor::default();
+        processor.submit(doc, "slab");
+        processor.submit(doc, "curves");
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        doc.select(&ids);
+        processor.submit(doc, "");
+        let slab = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| doc.opo_object(o.id).is_some())
+            .expect("a slab")
+            .id;
+        (slab, curve)
+    }
+
+    /// Makes an edit the way a command ends: refreshed, then recorded as one undo step.
+    fn one_step(doc: &mut Document, edit: impl FnOnce(&mut Document)) {
+        let before = doc.state().clone();
+        edit(doc);
+        doc.refresh_history();
+        doc.record_change(before);
+    }
+
+    /// The smallest x of the slab's first hole, in the model's millimetres.
+    fn hole_min_x(doc: &Document, slab: u64) -> f64 {
+        doc.opo_object(slab).expect("slab").inputs[&curva_architecture::slabs::hole(0)]
+            .iter()
+            .map(|p| p[0])
+            .fold(f64::MAX, f64::min)
+    }
+
+    #[test]
+    fn a_hole_follows_its_curve_when_reshaped_and_undo_takes_it_back() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let (slab, curve) = slab_with_hole_curve(&mut doc);
+        let wider = curva_kernel::Curve::polyline(
+            vec![
+                [500.0, 1000.0, 0.0],
+                [2000.0, 1000.0, 0.0],
+                [2000.0, 2000.0, 0.0],
+                [500.0, 2000.0, 0.0],
+            ],
+            true,
+        )
+        .expect("a closed rectangle");
+        one_step(&mut doc, |d| {
+            d.replace_shape(curve, curva_document::Shape::Curve(wider))
+        });
+        assert!(
+            (hole_min_x(&doc, slab) - 500.0).abs() < 1e-6,
+            "reshaped with its curve"
+        );
+        assert!(doc.undo(), "the reshape is one step");
+        assert!(
+            (hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6,
+            "undo takes it back"
+        );
+    }
+
+    #[test]
+    fn a_hole_follows_its_curve_when_moved_and_undo_takes_it_back() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let (slab, curve) = slab_with_hole_curve(&mut doc);
+        assert!((hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6);
+        one_step(&mut doc, |d| d.translate(&[curve], [1000.0, 0.0, 0.0]));
+        assert!(
+            (hole_min_x(&doc, slab) - 2000.0).abs() < 1e-6,
+            "moved with its curve"
+        );
+        assert!(doc.undo(), "the move is one step");
+        assert!(
+            (hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6,
+            "undo takes it back"
+        );
+    }
+
+    #[test]
+    fn a_hole_keeps_its_last_outline_when_its_curve_is_deleted_and_undo_restores_the_link() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let (slab, curve) = slab_with_hole_curve(&mut doc);
+        one_step(&mut doc, |d| d.remove(&[curve]));
+        assert!(
+            (hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6,
+            "the hole stays"
+        );
+        let object = doc.opo_object(slab).expect("slab");
+        assert!(object.hole_curves[0].is_none(), "and follows nothing");
+        assert!(doc.undo(), "the delete is one step");
+        let object = doc.opo_object(slab).expect("slab");
+        assert_eq!(object.hole_curves[0], Some(curve), "undo links it again");
+    }
+
+    #[test]
+    fn a_copy_with_its_curve_follows_the_copied_curve_and_a_copy_alone_keeps_its_hole() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let (slab, curve) = slab_with_hole_curve(&mut doc);
+        let mut with_curve = Vec::new();
+        one_step(&mut doc, |d| {
+            with_curve = d.copy(&[slab, curve], [0.0, 6000.0, 0.0])
+        });
+        let copy_slab = with_curve
+            .iter()
+            .copied()
+            .find(|id| doc.opo_object(*id).is_some())
+            .expect("the copied slab");
+        let copy_curve = with_curve
+            .iter()
+            .copied()
+            .find(|id| doc.opo_object(*id).is_none())
+            .expect("the copied curve");
+        one_step(&mut doc, |d| d.translate(&[copy_curve], [500.0, 0.0, 0.0]));
+        assert!(
+            (hole_min_x(&doc, copy_slab) - 1500.0).abs() < 1e-6,
+            "the copy follows its copy"
+        );
+        assert!(
+            (hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6,
+            "the original is not moved"
+        );
+        assert!(doc.undo());
+        let mut alone = Vec::new();
+        one_step(&mut doc, |d| alone = d.copy(&[slab], [0.0, 12000.0, 0.0]));
+        let alone_slab = *alone
+            .iter()
+            .find(|id| doc.opo_object(**id).is_some())
+            .expect("the slab copy");
+        one_step(&mut doc, |d| d.translate(&[curve], [1000.0, 0.0, 0.0]));
+        assert!(
+            (hole_min_x(&doc, alone_slab) - 1000.0).abs() < 1e-6,
+            "a copy alone keeps its hole"
+        );
+        assert!(doc.undo());
+    }
+
+    #[test]
+    fn a_hole_moves_once_when_its_slab_and_its_curve_move_together() {
+        let mut doc = Document::default();
+        let (slab, curve) = slab_with_hole_curve(&mut doc);
+        one_step(&mut doc, |d| {
+            d.translate(&[slab, curve], [1000.0, 0.0, 0.0])
+        });
+        assert!((hole_min_x(&doc, slab) - 2000.0).abs() < 1e-6, "moved once");
+        assert!(doc.undo(), "the move is one step");
+        assert!(
+            (hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6,
+            "undo takes it back"
+        );
+    }
+
+    #[test]
+    fn a_hole_follows_its_slab_and_then_a_change_to_its_curve_and_undo_takes_both_back() {
+        let mut doc = Document::default();
+        let (slab, curve) = slab_with_hole_curve(&mut doc);
+        one_step(&mut doc, |d| d.translate(&[slab], [1000.0, 0.0, 0.0]));
+        assert!(
+            (hole_min_x(&doc, slab) - 2000.0).abs() < 1e-6,
+            "the slab takes its hole"
+        );
+        let wider = curva_kernel::Curve::polyline(
+            vec![
+                [500.0, 1000.0, 0.0],
+                [2000.0, 1000.0, 0.0],
+                [2000.0, 2000.0, 0.0],
+                [500.0, 2000.0, 0.0],
+            ],
+            true,
+        )
+        .expect("a closed rectangle");
+        one_step(&mut doc, |d| {
+            d.replace_shape(curve, curva_document::Shape::Curve(wider))
+        });
+        assert!(
+            (hole_min_x(&doc, slab) - 1500.0).abs() < 1e-6,
+            "the curve's change is kept"
+        );
+        assert!(doc.undo());
+        assert!(
+            (hole_min_x(&doc, slab) - 2000.0).abs() < 1e-6,
+            "undo the curve"
+        );
+        assert!(doc.undo());
+        assert!(
+            (hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6,
+            "undo the slab"
+        );
+    }
+
     #[test]
     fn a_curve_inside_another_is_its_hole() {
         let mut doc = Document::default();
@@ -431,7 +639,7 @@ mod tests {
             })
             .unwrap()
             .id;
-        doc.translate(&[slab], [1000.0, 0.0, 0.0]);
+        one_step(&mut doc, |d| d.translate(&[slab], [1000.0, 0.0, 0.0]));
         let after = slabs(&doc)[0].inputs["hole 0"][0];
         assert!(
             (after[0] - before[0] - 1000.0).abs() < 1e-9,

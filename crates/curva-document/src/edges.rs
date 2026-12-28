@@ -55,7 +55,11 @@ impl Document {
         if self.count_left(&[id]).is_empty() {
             return;
         }
+        let had_memory = self.state.object(id).is_some_and(|o| o.recipe.is_some());
         self.replace_shape_all(id, shape);
+        if had_memory && self.state.object(id).is_some_and(|o| o.recipe.is_none()) {
+            self.memory_forgotten += 1;
+        }
     }
 
     /// Replaces several objects' shapes in one change. A hidden or locked object is left as it is

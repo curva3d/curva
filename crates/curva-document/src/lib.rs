@@ -23,6 +23,8 @@ mod extrude;
 mod extrude_height;
 mod grips;
 pub mod history;
+mod hole_links;
+pub use hole_links::HOLE_OUT_OF_DATE;
 mod identity;
 mod network;
 mod patch_record;
@@ -215,6 +217,8 @@ pub struct Document {
     /// The openings the last transform left where they were, as their new place is not along their
     /// wall (see `opening_transform`).
     openings_stayed: usize,
+    /// The objects the last command changed that forgot how they were made (see `take_memory_forgotten`).
+    memory_forgotten: usize,
     /// The selection before it was last replaced, for `SelPrev`. Not saved.
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
@@ -366,10 +370,15 @@ impl Document {
         if self.count_left(&[id]).is_empty() {
             return;
         }
-        if let Some(object) = self.state.object_mut(id) {
+        let forgot = if let Some(object) = self.state.object_mut(id) {
             let object = std::sync::Arc::make_mut(object);
             object.shape = Shape::Curve(curve);
-            object.recipe = None;
+            object.recipe.take().is_some()
+        } else {
+            false
+        };
+        if forgot {
+            self.memory_forgotten += 1;
         }
     }
 
@@ -489,6 +498,13 @@ impl Document {
     /// that a later command does not repeat the count.
     pub fn take_openings_stayed(&mut self) -> usize {
         std::mem::take(&mut self.openings_stayed)
+    }
+
+    /// How many objects the last changes made forgot how they were made, and forgets the count, so
+    /// that the command line says it once. A move of a result with an old mirror record, or a flip,
+    /// makes a plain object of one.
+    pub fn take_memory_forgotten(&mut self) -> usize {
+        std::mem::take(&mut self.memory_forgotten)
     }
 
     /// The objects the last recorded change made or altered that still exist.
