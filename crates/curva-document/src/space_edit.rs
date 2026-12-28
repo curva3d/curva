@@ -494,6 +494,16 @@ impl Document {
         self.checked_plans(plans)
     }
 
+    /// Moves the corner of room `label` that is at `from` to `to`, as one undo step; false when no corner is there or
+    /// the change is refused. The corner drag of a room uses this, as it does a slab's corner.
+    pub fn move_room_corner_from(&mut self, label: u64, from: Point, to: Point) -> bool {
+        let Some(index) = self.room_outline(label).and_then(|o| o.iter().position(|p| *p == from)) else {
+            return false;
+        };
+        let reach = crate::follows_walls::reach_for(self.state.unit.millimetres());
+        self.move_room_corner(label, index, to, reach).is_ok()
+    }
+
     /// Moves corner `index` of room `label` to `to`, and the corner of every other room that is at the same place
     /// (a corner common to three rooms), as one undo step. Refused when any of the outlines would cross itself.
     pub fn move_room_corner(

@@ -81,6 +81,7 @@ mod opening_slide;
 mod opening_slide_grip;
 mod opo_select;
 mod outline_handles;
+mod room_grips;
 mod pan;
 mod pane_drawing;
 mod panels;
@@ -238,6 +239,8 @@ struct Curva {
     outlines: Outlines,
     /// A wall corner being dragged, until it is committed or cancelled (spec §4).
     corner_drag: Option<wall_edit::CornerDrag>,
+    /// The room grip being dragged, if any.
+    room_drag: Option<grip_drag::Drag<room_grips::RoomGrip>>,
     scene: Arc<Vec<curva_viewport::Vertex>>,
     /// The selected solid or surface measured for the properties panel, on its own thread.
     measured: panels::measure::Measure,
@@ -346,6 +349,7 @@ impl Curva {
             filter_row: false,
             outlines: Outlines::default(),
             corner_drag: None,
+            room_drag: None,
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,

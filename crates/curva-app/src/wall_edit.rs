@@ -119,6 +119,9 @@ pub(crate) fn drag_preview(doc: &Document, drag: Option<&CornerDrag>) -> (Vec<Cu
         return (Vec::new(), Vec::new());
     };
     if let Some(owner) = drag.owner {
+        if doc.opo_object(owner).is_none() {
+            return crate::room_grips::preview(doc, owner, drag);
+        }
         return slab_edit::preview(doc, owner, drag.from, drag.to);
     }
     let mut lines = Vec::new();
@@ -190,6 +193,9 @@ impl CornerDrag {
     /// Ends the drag: the corner moves in the model, as one undo step.
     pub(crate) fn commit(self, doc: &mut Document) -> usize {
         match self.owner {
+            Some(owner) if doc.opo_object(owner).is_none() => {
+                usize::from(doc.move_room_corner_from(owner, self.from, self.to))
+            }
             Some(owner) => usize::from(slab_edit::move_corner(doc, owner, self.from, self.to)),
             None => move_corner_in_doc(doc, self.from, self.to),
         }
@@ -743,10 +749,10 @@ fn distance_to_segment(at: Point, a: Point, b: Point) -> f64 {
 /// walls joined at the corner. The drag takes no snap from these.
 fn dragged_lines(doc: &Document, drag: &CornerDrag) -> Vec<Vec<Point>> {
     match drag.owner {
-        Some(owner) => doc
-            .opo_object(owner)
-            .map(|object| object.inputs.values().cloned().collect())
-            .unwrap_or_default(),
+        Some(owner) => match doc.opo_object(owner) {
+            Some(object) => object.inputs.values().cloned().collect(),
+            None => doc.room_outline(owner).into_iter().collect(),
+        },
         None => joined_walls(doc, drag.from)
             .into_iter()
             .filter_map(|wall| doc.opo_object(wall)?.inputs.get(PATH).cloned())
