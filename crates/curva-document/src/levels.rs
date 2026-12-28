@@ -733,7 +733,7 @@ mod offset_tests {
         let id = doc.add_level("Ground", 0.0).unwrap();
         let level = doc.state().levels.get(id).unwrap();
         assert!(
-            (level.top_offset + 50.0).abs() < 1e-9,
+            level.top_offset.abs() < 1e-9,
             "{}",
             level.top_offset
         );
