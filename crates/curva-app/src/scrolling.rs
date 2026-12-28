@@ -83,6 +83,16 @@ impl Curva {
             let offset = at - response.rect.min;
             [f64::from(offset.x), f64::from(offset.y)]
         });
+        let scroll = if trackpad { fingers } else { wheel };
+        let locked = self.pane_view_locked(pane);
+        self.say_view_locked_once(
+            ui,
+            pane,
+            locked && (pinch != 1.0 || scroll != egui::Vec2::ZERO),
+        );
+        if !crate::navigation::pane_camera_may_change(locked) {
+            return;
+        }
         let camera = &mut self.panes[pane].camera;
         let zoom = |camera: &mut Camera, factor: f64| match screen {
             Some(screen) => camera.zoom_at(factor, screen, size),
@@ -92,7 +102,6 @@ impl Curva {
         if pinch != 1.0 {
             zoom(camera, 1.0 / f64::from(pinch));
         }
-        let scroll = if trackpad { fingers } else { wheel };
         let (dx, dy) = (f64::from(scroll.x), f64::from(scroll.y));
         if dx == 0.0 && dy == 0.0 {
             return;

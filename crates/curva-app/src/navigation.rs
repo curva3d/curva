@@ -4,7 +4,7 @@
 //! cursor, and a middle drag pans. The wheel zooms, as before (`scrolling`). The rules are kept in
 //! Settings, so a profile can move these drags to other buttons and keys.
 
-use crate::{Curva, ZOOM_DRAG_SPEED};
+use crate::*;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
@@ -113,7 +113,37 @@ pub fn move_for(
         .map(|rule| rule.what)
 }
 
+/// Whether a viewport's camera may change: not while the saved view it shows is locked, so an
+/// orbit, pan or zoom leaves a locked view as it is (spec `layouts-and-views-panels.md` §2.2).
+pub(crate) fn pane_camera_may_change(locked: bool) -> bool {
+    !locked
+}
+
 impl Curva {
+    /// Whether the saved view a viewport shows is locked.
+    pub(crate) fn pane_view_locked(&self, pane: usize) -> bool {
+        self.panes[pane]
+            .saved_view
+            .and_then(|id| self.doc.view_by_id(id))
+            .is_some_and(|view| view.locked)
+    }
+
+    /// Says on the command line why a locked view did not move: once for each gesture, as
+    /// `say_locked_once` does for a detail.
+    pub(crate) fn say_view_locked_once(&mut self, ui: &egui::Ui, pane: usize, moved: bool) {
+        let key = ui.scope_id().with(("locked view said", pane));
+        if !moved {
+            ui.data_mut(|data| data.remove::<bool>(key));
+            return;
+        }
+        if ui.data(|data| data.get_temp::<bool>(key)).unwrap_or(false) {
+            return;
+        }
+        ui.data_mut(|data| data.insert_temp(key, true));
+        let line = self.text.render(&Message::new("error.view_locked"));
+        self.processor.note(line);
+    }
+
     /// Moves the view by the drag rules in Settings. Curva's own rules, by default: Ctrl +
     /// right-drag zooms about where the drag began (dragging up comes closer), a middle drag or
     /// Shift + right-drag pans (a right drag too in a parallel view), and a right drag orbits. The
@@ -152,6 +182,9 @@ impl Curva {
             });
             let parallel = self.panes[pane].camera.is_parallel();
             let movement = move_for(&self.settings.navigation, pressed, shift, ctrl, parallel);
+            let locked = self.pane_view_locked(pane);
+            self.say_view_locked_once(ui, pane, locked && delta != egui::Vec2::ZERO);
+            let movement = movement.filter(|_| pane_camera_may_change(locked));
             let camera = &mut self.panes[pane].camera;
             match movement {
                 Some(Move::Zoom) => {
@@ -173,6 +206,12 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_locked_view_does_not_change_its_camera_and_an_unlocked_one_does() {
+        assert!(pane_camera_may_change(false));
+        assert!(!pane_camera_may_change(true));
+    }
 
     /// The drags as the code fixed them before there were profiles (#489): the reference that
     /// Curva's rules must match. Primary is not among them, as navigation never used it.

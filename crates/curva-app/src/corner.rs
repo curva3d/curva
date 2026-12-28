@@ -153,7 +153,11 @@ impl Curva {
             return;
         };
         let turned = orbit.drag_delta();
-        if orbit.dragged() && turned != egui::Vec2::ZERO {
+        let locked = self.pane_view_locked(self.active);
+        if orbit.dragged()
+            && turned != egui::Vec2::ZERO
+            && crate::navigation::pane_camera_may_change(locked)
+        {
             let (dx, dy) = (f64::from(turned.x), f64::from(turned.y));
             self.panes[self.active].camera.orbit(dx, dy);
         }
