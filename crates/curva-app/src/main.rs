@@ -649,6 +649,7 @@ impl Curva {
 }
 
 fn main() -> Result<(), String> {
+    curva_document::set_follower_hook(curva_architecture::followers::update);
     // Lines a format writes for the log, such as a DWG's type codes, go to `curva.log` too.
     curva_document::log_file::set_log(notices::append_to_log);
     // Print files left by earlier runs are removed; a file a viewer still uses stays.

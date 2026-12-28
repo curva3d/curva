@@ -63,6 +63,7 @@ prompt.door.place = Point by a wall, or a distance from its nearer end
 prompt.slab.start = First corner of the slab
 prompt.slab.next = Next corner. Press Enter when done
 prompt.slab.curves = Pick closed polylines; one inside another is a hole
+prompt.slab.walls = Pick the walls the slab follows; Enter takes every wall on the level
 prompt.curtain.start = Start of the curtain wall
 prompt.curtain.next = Next point of the curtain wall. Press Enter when done
 prompt.window.place = Point by a wall, or a distance from its nearer end
