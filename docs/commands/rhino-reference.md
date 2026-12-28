@@ -661,6 +661,13 @@ Not in Rhino itself; the nearest are VisualARQ's `vaWall` and `vaDoor`. Spec: `d
 | WallJoin | (Curva only) Pick two or more walls | none | Joins two walls at a corner, mitred or butted | partly |
 | WallTrim | (Curva only) Pick the part of a wall to remove; pick the wall or line to cut it at | none | Trims a wall at another wall or line, keeping the part picked | partly |
 | WallExtendTo | (Curva only) Pick the wall; pick the wall or line it reaches | none | Extends a wall to another wall or line from the end nearer the pick | partly |
+| Roof | (Curva only) Pick the outline: a rectangle or a closed curve | Type, Slope, Overhang, Ridge, Link to levels, Name | Makes a roof over the outline, built by the pitched roof object | partly |
+| RoofOpening | (Curva only) Pick the roof; pick the opening's points or a curve | Cut (Vertical, Square, Skylight) | Cuts an opening through the roof | partly |
+| RoofChangeSlopeAngle | (Curva only) Pick the roofs; type the slope | none | Changes the slope of the picked roofs | partly |
+| RoofExplode | (Curva only) Pick the roofs | none | Splits each roof into its roof slabs | partly |
+| RoofSubtract | (Curva only) Pick the roof; pick the boundaries to take out | none | Takes a boundary out of the roof | partly |
+| RoofAdd | (Curva only) Pick the roof; pick the boundaries to add | none | Adds a boundary to the roof | partly |
+| RoofEdge | (Curva only) Pick the roof and its edges | none | Changes how the roof's edge is cut | partly |
 | SelectSameWalls | (Curva only) Pick a wall | none | Selects the walls of the same style as the picked one | partly |
 | Door | (VisualARQ `vaDoor`) Pick a wall and a point on it | (VisualARQ) `Style` `Width` `Height` `Flip` | `Width` (900 mm) `Height` (2100 mm) `Size` (a named size) `Horizontal` (Left, Centre, Right) `Kind` (Curva's own: double, sliding, folding, pocket, garage) `Hinge` (Left, Right) `Opens` (In: towards the pointer's side; Out) `Top` (Flat, Arch, Pointed, Slanted) `Frame` (Wrap around, Block, Lining, Hollow metal) `Glazing` (None, Full, Vision). Follows the pointer along the nearest wall, cut in, swing showing; a typed number is the distance from the nearer end. The door belongs to its wall and slides along it. One door type so far  `Leaf edge` (Rebated, Flush) `Handle height` (1000 mm) `Backset` (55 mm) `Plan angle` (90°)| partly |
 | Slab | (VisualARQ `vaSlab`) Pick closed curves | (VisualARQ) `Style` `Thickness` `Alignment` | Click the corners and press Enter, or `Curves` to pick closed polylines (one inside another is a hole). `Offset` up or down from the height drawn on, `Reference` (Top, CoreTop, Bottom), `Undo`. OPO's 290 mm build-up | partly |

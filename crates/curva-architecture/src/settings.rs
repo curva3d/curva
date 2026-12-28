@@ -62,6 +62,8 @@ pub fn parameters(opo_type: &str) -> Vec<Parameter> {
         SLAB_TYPE => slab_type(),
         DOOR_TYPE => door_type(),
         WINDOW_TYPE => window_type(),
+        // A roof's settings are the built-in pitched roof's parameters (slope, overhang and so on).
+        crate::roofs::ROOF_TYPE => crate::roofs::roof_type(&Default::default()),
         _ => return Vec::new(),
     };
     loaded.map_or_else(|_| Vec::new(), |(_, object)| object.parameters())

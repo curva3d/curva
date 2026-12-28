@@ -443,6 +443,19 @@ mod reopen_tests {
         (doc, id)
     }
 
+    /// The volume of a roof as the builder makes it now, from its built solids.
+    fn built_volume(doc: &Document, id: u64) -> f64 {
+        crate::builder::rebuild(doc, &[id])
+            .iter()
+            .filter(|made| made.object == id)
+            .flat_map(|made| made.shapes.iter().flatten())
+            .filter_map(|shape| match shape {
+                Shape::Body(body) => body.volume().ok(),
+                _ => None,
+            })
+            .sum()
+    }
+
     fn assert_reopens(values: Option<Map<String, Value>>, name: &str) {
         let (doc, id) = roof_doc(values);
         let before = doc.opo_object(id).cloned().expect("the roof");
@@ -450,10 +463,19 @@ mod reopen_tests {
             before.built.is_some(),
             "the roof is built before it is saved"
         );
-        let opened = saved_and_opened(doc, name);
+        let volume = built_volume(&doc, id);
+        assert!(volume > 0.0, "the roof has a volume before it is saved");
+        let mut opened = saved_and_opened(doc, name);
         let after = opened.opo_object(id).cloned().expect("the roof, reopened");
         assert_eq!(after.values, before.values, "its values come back");
         assert_eq!(after.inputs, before.inputs, "its boundary comes back");
+        // Opening does not build, so the roof is built again here, and must come out the same.
+        opened.set_opo_builder(Some(crate::builder::rebuild));
+        let reopened = built_volume(&opened, id);
+        assert!(
+            (reopened - volume).abs() <= 1e-6 * volume,
+            "the reopened roof has volume {reopened}, the saved one {volume}"
+        );
     }
 
     #[test]
