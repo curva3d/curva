@@ -1405,7 +1405,7 @@ mod tests {
         // A few pixels off the horizontal guideline through the held point, far along it.
         let at = camera.project([7.0, 0.0, 0.0], SIZE).unwrap();
         let hit = shapes
-            .guide_snap(&camera, [at[0], at[1] - 3.0], SIZE, &guides)
+            .guide_snap(&camera, [at[0], at[1] - 3.0], SIZE, &guides, &[])
             .expect("snaps onto the guideline");
         assert_eq!(
             hit.kind,
@@ -1416,7 +1416,11 @@ mod tests {
         assert!((hit.point[0] - 7.0).abs() < 0.5, "{:?}", hit.point);
         // Far from every guideline, nothing.
         let away = camera.project([20.0, 8.0, 0.0], SIZE).unwrap();
-        assert!(shapes.guide_snap(&camera, away, SIZE, &guides).is_none());
+        assert!(
+            shapes
+                .guide_snap(&camera, away, SIZE, &guides, &[])
+                .is_none()
+        );
     }
 
     #[test]
@@ -1432,7 +1436,7 @@ mod tests {
         let camera = Camera::default();
         let near = |p: Point| {
             let at = camera.project(p, SIZE).unwrap();
-            shapes.guide_snap(&camera, [at[0] + 3.0, at[1] - 2.0], SIZE, &guides)
+            shapes.guide_snap(&camera, [at[0] + 3.0, at[1] - 2.0], SIZE, &guides, &[])
         };
         let crossing = near([10.0, 0.0, 0.0]).unwrap();
         assert_eq!(crossing.kind, SnapKind::Intersection);
@@ -1444,6 +1448,29 @@ mod tests {
         // Resting on a held point again lets it go.
         guides.toggle([10.0, 10.0, 0.0]);
         assert_eq!(guides.held.len(), 1);
+    }
+
+    /// A guideline that crosses an object snaps there as an intersection; once that object is
+    /// hidden in the pane, the crossing is not offered, as the pane's own list says.
+    #[test]
+    fn a_guide_snap_does_not_cross_a_hidden_object() {
+        let shapes = outlines(vec![line([20.0, -5.0, 0.0], [20.0, 5.0, 0.0])]);
+        let id = shapes.objects[0].0;
+        let mut guides = Guides {
+            held: Vec::new(),
+            axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            diagonals: true,
+        };
+        guides.toggle([0.0; 3]);
+        let camera = Camera::default();
+        let at = camera.project([20.0, 0.0, 0.0], SIZE).unwrap();
+        let cursor = [at[0] + 3.0, at[1] - 2.0];
+        let shown = shapes
+            .guide_snap(&camera, cursor, SIZE, &guides, &[])
+            .expect("snaps where the guideline crosses the object");
+        assert_eq!(shown.kind, SnapKind::Intersection);
+        let hidden = shapes.guide_snap(&camera, cursor, SIZE, &guides, &[id]);
+        assert!(hidden.is_none_or(|hit| hit.kind != SnapKind::Intersection));
     }
 
     #[test]

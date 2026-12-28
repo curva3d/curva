@@ -159,7 +159,7 @@ pub(crate) fn aim_at(aiming: &Aiming<'_>) -> Option<(Point, Option<SnapHit>)> {
             .snap_hiding(camera, screen, size, &set, base, drawing, hidden)
             .or_else(|| {
                 guides
-                    .then(|| outlines.guide_snap(camera, screen, size, &aiming.guides))
+                    .then(|| outlines.guide_snap(camera, screen, size, &aiming.guides, hidden))
                     .flatten()
             });
         if let Some(mut hit) = hit {
@@ -667,7 +667,7 @@ impl Curva {
             }
             under
         };
-        let hits = self.picked_with_groups(&self.filtered_picks(hits, &p.hidden));
+        let hits = self.visible_picks_with_groups(hits, &p.hidden);
         let before = self.doc.selection();
         let chosen = combined_selection(before.clone(), hits, p.shift, p.remove);
         self.doc.select(&chosen);

@@ -55,7 +55,8 @@ impl Guides {
 impl Outlines {
     /// The snap the held points' guidelines give near the cursor, if one is in reach: where two
     /// guidelines cross, where a guideline crosses an object (both shown as intersections), and
-    /// midway between two held points.
+    /// midway between two held points. The objects whose ids are in `hidden` (sorted, the pane's
+    /// own hidden list) are not crossed, so a guideline does not snap where a hidden object is.
     #[must_use]
     pub fn guide_snap(
         &self,
@@ -63,6 +64,7 @@ impl Outlines {
         cursor: [f64; 2],
         size: [f64; 2],
         guides: &Guides,
+        hidden: &[u64],
     ) -> Option<SnapHit> {
         if guides.held.is_empty() {
             return None;
@@ -96,7 +98,7 @@ impl Outlines {
                 );
             }
         }
-        for segment in self.segments_near(&view, (cursor, SNAP_REACH), &[], &[]) {
+        for segment in self.segments_near(&view, (cursor, SNAP_REACH), &[], hidden) {
             for line in &lines {
                 candidates.extend(
                     meeting(span(*line), (segment.a, segment.b))

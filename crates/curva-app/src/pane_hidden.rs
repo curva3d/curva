@@ -32,6 +32,13 @@ impl Curva {
         Arc::clone(&held.hidden)
     }
 
+    /// What a pick takes in a pane that hides `hidden`: the visible objects found, with their
+    /// groups, and no hidden object, even one that belongs to a group that was picked.
+    pub(crate) fn visible_picks_with_groups(&self, ids: Vec<u64>, hidden: &[u64]) -> Vec<u64> {
+        let visible = self.filtered_picks(ids, hidden);
+        without_hidden(self.picked_with_groups(&visible), hidden)
+    }
+
     /// The ids of the objects `pane` hides, sorted: those on the layers of the saved view it shows,
     /// and the annotation drawn in another view (`hidden_objects`). The saved view is found by its
     /// name, the one place a pane names its view; a pane showing no saved view (or one that no
@@ -153,6 +160,19 @@ mod tests {
     fn a_note_drawn_in_a_view_shows_in_that_view() {
         let (doc, _, _, _) = annotated();
         assert!(hidden_objects(&doc.state().objects, &[], Some(7)).is_empty());
+    }
+
+    /// What a typed box, Select Visible or a boundary takes in a view that hides the note: the
+    /// note is taken out of what they found, and the rest stays, as `visible_picks_with_groups`
+    /// does after the groups are added.
+    #[test]
+    fn a_note_of_another_view_is_not_taken_by_a_box_in_the_plain_model() {
+        let (doc, drawn, plain, line) = annotated();
+        let hidden = hidden_objects(&doc.state().objects, &[], None);
+        assert_eq!(
+            without_hidden(vec![drawn, plain, line], &hidden),
+            vec![plain, line]
+        );
     }
 
     #[test]
