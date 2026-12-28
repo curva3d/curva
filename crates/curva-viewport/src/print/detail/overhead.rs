@@ -88,8 +88,8 @@ pub fn overhead_polylines(
     walls: bool,
 ) -> Vec<Vec<Point>> {
     let top = storey_top(state, cut);
-    let boxes = if walls {
-        cut_wall_boxes(state, cut)
+    let outlines = if walls {
+        cut_wall_footprints(state, cut)
     } else {
         Vec::new()
     };
@@ -114,7 +114,7 @@ pub fn overhead_polylines(
                 if edge.len() < 2 {
                     continue;
                 }
-                if is_wall && lies_over_a_wall(edge, &boxes) {
+                if is_wall && lies_over_a_wall(edge, &outlines) {
                     continue;
                 }
                 lines.push(edge.clone());
@@ -124,10 +124,11 @@ pub fn overhead_polylines(
     lines
 }
 
-/// The plan boxes, as (low, high) corners, of the walls that straddle the cut: a wall line over one
-/// of them is left out. Boxes are rough, so a diagonal wall's line may be left out near its corners.
-fn cut_wall_boxes(state: &State, cut: f64) -> Vec<(Point, Point)> {
-    let mut boxes = Vec::new();
+/// The plan outlines of the walls that straddle the cut: each the convex hull of a wall solid's
+/// corners in plan. A straight wall is a box, so its hull is its exact plan outline; a curved wall's
+/// hull is a little larger than the wall.
+fn cut_wall_footprints(state: &State, cut: f64) -> Vec<Vec<[f64; 2]>> {
+    let mut outlines = Vec::new();
     for object in state.objects.iter().filter(|o| o.space.is_none()) {
         if !matches!(&object.shape, Shape::Opo(opo) if opo.opo_type == WALL_OPO) {
             continue;
@@ -136,27 +137,74 @@ fn cut_wall_boxes(state: &State, cut: f64) -> Vec<(Point, Point)> {
             continue;
         };
         for (shape, _) in state.instance_shapes(&instance) {
-            if let Shape::Body(body) = shape
-                && let Ok((low, high)) = body.bounds()
-                && low[2] < cut
-                && high[2] > cut
-            {
-                boxes.push((low, high));
+            let Shape::Body(body) = shape else {
+                continue;
+            };
+            let Ok((low, high)) = body.bounds() else {
+                continue;
+            };
+            if low[2] >= cut || high[2] <= cut {
+                continue;
+            }
+            let Ok(mesh) = body.mesh() else {
+                continue;
+            };
+            let points: Vec<[f64; 2]> = mesh.positions.iter().map(|p| [p[0], p[1]]).collect();
+            let hull = convex_hull(points);
+            if hull.len() >= 3 {
+                outlines.push(hull);
             }
         }
     }
-    boxes
+    outlines
 }
 
-/// Whether a line's middle lies inside one of the plan boxes.
-fn lies_over_a_wall(line: &[Point], boxes: &[(Point, Point)]) -> bool {
+/// The convex hull of plan points, counter-clockwise (the monotone chain).
+fn convex_hull(mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
+    points.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    points.dedup();
+    if points.len() < 3 {
+        return points;
+    }
+    let cross = |o: [f64; 2], a: [f64; 2], b: [f64; 2]| {
+        (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    };
+    let mut lower: Vec<[f64; 2]> = Vec::new();
+    for &p in &points {
+        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0.0 {
+            lower.pop();
+        }
+        lower.push(p);
+    }
+    let mut upper: Vec<[f64; 2]> = Vec::new();
+    for &p in points.iter().rev() {
+        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], p) <= 0.0 {
+            upper.pop();
+        }
+        upper.push(p);
+    }
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
+}
+
+/// Whether a plan point lies inside or on a convex counter-clockwise outline.
+fn inside_convex(outline: &[[f64; 2]], p: [f64; 2]) -> bool {
+    let n = outline.len();
+    (0..n).all(|i| {
+        let (a, b) = (outline[i], outline[(i + 1) % n]);
+        (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) >= 0.0
+    })
+}
+
+/// Whether a line's middle lies over one of the wall outlines.
+fn lies_over_a_wall(line: &[Point], outlines: &[Vec<[f64; 2]>]) -> bool {
     let (Some(first), Some(last)) = (line.first(), line.last()) else {
         return false;
     };
     let mid = [(first[0] + last[0]) / 2.0, (first[1] + last[1]) / 2.0];
-    boxes.iter().any(|(low, high)| {
-        low[0] <= mid[0] && mid[0] <= high[0] && low[1] <= mid[1] && mid[1] <= high[1]
-    })
+    outlines.iter().any(|outline| inside_convex(outline, mid))
 }
 
 /// The overhead lines of a plan on paper: `overhead_polylines` through `project`, in the style's
@@ -212,6 +260,42 @@ mod tests {
     }
 
     /// An object shows overhead only when its lowest point is above the cut and below the storey top.
+    #[test]
+    fn a_diagonal_wall_covers_its_own_plan_outline_and_not_its_bounding_box() {
+        // A band 140 mm wide along the diagonal from (0, 0) to (4000, 4000).
+        let wall = convex_hull(vec![
+            [-71.0, 71.0],
+            [71.0, -71.0],
+            [4071.0, 3929.0],
+            [3929.0, 4071.0],
+        ]);
+        let outlines = vec![wall];
+        // Its middle is over the wall, and so is a line lying along it.
+        let on = [[1990.0, 1990.0, 0.0], [2010.0, 2010.0, 0.0]];
+        assert!(
+            lies_over_a_wall(&on, &outlines),
+            "a line on the wall is over it"
+        );
+        // Inside the wall's bounding box but well off the diagonal: not over the wall.
+        let off = [[1900.0, 100.0, 0.0], [1900.0, 100.0, 0.0]];
+        assert!(
+            !lies_over_a_wall(&off, &outlines),
+            "the box corner is not the wall"
+        );
+        // The hull is the four corners, counter-clockwise.
+        assert_eq!(
+            convex_hull(vec![
+                [0.0, 0.0],
+                [1.0, 0.0],
+                [1.0, 1.0],
+                [0.0, 1.0],
+                [0.5, 0.5]
+            ])
+            .len(),
+            4
+        );
+    }
+
     #[test]
     fn an_object_shows_overhead_within_the_storey_above_the_cut() {
         assert!(
