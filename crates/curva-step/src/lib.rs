@@ -93,6 +93,8 @@ pub fn write_step_file(
     path: &Path,
     schema: StepSchema,
 ) -> Result<String, String> {
+    // The built solids of walls, doors and block instances, owned here so the parts can borrow them.
+    let mut built: Vec<(curva_kernel::Body, Option<String>)> = Vec::new();
     let mut parts = Vec::new();
     let mut other: BTreeMap<&'static str, usize> = BTreeMap::new();
     let mut layers_kept = false;
@@ -103,19 +105,49 @@ pub fn write_step_file(
             continue;
         }
         match &object.shape {
-            Shape::Body(body) => {
-                layers_kept |= doc.state().layer_path(object.layer) != "Default";
-                parts.push(StepPart {
-                    body,
-                    name: (!object.name.is_empty()).then_some(object.name.as_str()),
-                });
-            }
+            Shape::Body(_) => {}
             Shape::Curve(_) => count(&mut other, "curves"),
-            Shape::Instance(_) | Shape::Opo(_) => count(&mut other, "blocks and OPO objects"),
+            Shape::Instance(_) | Shape::Opo(_) => {
+                let instance = match &object.shape {
+                    Shape::Instance(instance) => Some(*instance),
+                    _ => doc.opo_object(object.id).and_then(|o| o.instance()),
+                };
+                let name = (!object.name.is_empty()).then(|| object.name.clone());
+                let mut found = 0;
+                for (shape, _) in instance.iter().flat_map(|i| doc.instance_shapes(i)) {
+                    if let Some(body) = shape.body() {
+                        built.push((body.clone(), name.clone()));
+                        found += 1;
+                    }
+                }
+                if found == 0 {
+                    count(&mut other, "blocks and OPO objects without solids");
+                }
+            }
             Shape::Annotation(_) => count(&mut other, "annotation"),
             Shape::Mesh(_) => count(&mut other, "meshes"),
             Shape::SubD(_) => count(&mut other, "SubDs"),
         }
+    }
+    for object in &doc.state().objects {
+        if only.is_some_and(|ids| !ids.contains(&object.id))
+            || (only.is_none() && (object.space.is_some() || object.hidden))
+        {
+            continue;
+        }
+        if let Shape::Body(body) = &object.shape {
+            layers_kept |= doc.state().layer_path(object.layer) != "Default";
+            parts.push(StepPart {
+                body,
+                name: (!object.name.is_empty()).then_some(object.name.as_str()),
+            });
+        }
+    }
+    for (body, name) in &built {
+        parts.push(StepPart {
+            body,
+            name: name.as_deref(),
+        });
     }
     if parts.is_empty() {
         return Err("there are no surfaces or solids to write".to_owned());
@@ -200,6 +232,28 @@ mod tests {
         assert_eq!(
             summary,
             "1 surfaces and solids; left out: layers (not written to STEP)"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_block_instance_is_written_as_its_solids_not_left_out() {
+        let mut doc = Document::default();
+        let id = doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        let (definition, _) = doc.define_block("Seat".to_owned(), [0.0; 3], &[id]);
+        doc.insert_block(
+            definition,
+            curva_document::blocks::moved_by([50.0, 0.0, 0.0]),
+        );
+        let dir = std::env::temp_dir().join(format!("curva-step-block-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("block.stp");
+        let summary = write_step_file(&doc, None, &path, StepSchema::Ap214).unwrap();
+        assert!(!summary.contains("left out"), "{summary}");
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            text.matches("MANIFOLD_SOLID_BREP(").count() >= 1,
+            "{summary}"
         );
         std::fs::remove_dir_all(&dir).ok();
     }
