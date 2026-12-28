@@ -85,8 +85,6 @@ pub(crate) const WALLS: &[&str] = &[
     "WallRectangle",
     "WallFromCurves",
     "WallSetPath",
-    "Column",
-    "Beam",
     "WallSplit",
     "WallJoin",
     "WallTrim",
