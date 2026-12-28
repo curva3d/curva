@@ -589,6 +589,7 @@ mod tests {
         "Plan",
         "Lock",
         "Unlock",
+        "SetValue",
         "Group",
         "Ungroup",
         "SetGroupName",
