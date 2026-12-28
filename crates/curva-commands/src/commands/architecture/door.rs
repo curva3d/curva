@@ -13,9 +13,11 @@
 
 use super::opening::aligned_distance;
 use crate::Message;
+use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{WallPick, door_preview, wall_near};
 use curva_architecture::doors::{DOOR_TYPE, DoorSize};
+use curva_architecture::opening_curves::{CurveRefusal, rectangle_of};
 use curva_architecture::kinds;
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
@@ -50,6 +52,8 @@ const HANDLE_HEIGHT: &str = "Handle height";
 const BACKSET: &str = "Backset";
 /// The plan opening angle, in degrees (the table's `opening_angle`).
 const PLAN_ANGLE: &str = "Plan angle";
+/// The door made from a closed upright rectangle picked in a wall.
+const FROM_CURVES: &str = "FromCurves";
 
 /// The door type's own nominal size, in millimetres: a door this size keeps no values of its own.
 const TYPE_SIZE: [f64; 2] = [900.0, 2100.0];
@@ -78,6 +82,7 @@ impl Recipe for Door {
         OptionDef::size(HANDLE_HEIGHT, 1000.0, false),
         OptionDef::size(BACKSET, 55.0, false),
         OptionDef::number(PLAN_ANGLE, 90.0),
+        OptionDef::mode(FROM_CURVES),
     ];
 
     fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -95,7 +100,10 @@ impl Recipe for Door {
         }
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(FROM_CURVES) {
+            return vec![StepDef::objects("prompt.door.curves").curves()];
+        }
         let offered = &[
             KIND,
             SIZE,
@@ -116,6 +124,9 @@ impl Recipe for Door {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.mode == Some(FROM_CURVES) {
+            return from_curve(cx);
+        }
         let size = size(cx);
         let Some(host) = host(cx, &size) else {
             return if cx.previewing || cx.values.is_empty() {
@@ -141,6 +152,82 @@ impl Recipe for Door {
             ..Made::default()
         })
     }
+}
+
+/// The door made from a closed upright rectangle picked in a wall (`FromCurves`): its width and
+/// height are the rectangle's, and it stands where the rectangle's middle is along the wall. A door
+/// stands on its wall's base, so a rectangle whose bottom is above it is refused.
+fn from_curve(cx: &Context<'_>) -> Result<Made, Message> {
+    let unit = cx.doc.state().unit.millimetres();
+    let Some(&id) = objects(cx, 0).first() else {
+        return if cx.previewing || cx.values.is_empty() {
+            Ok(Made::default())
+        } else {
+            Err(Message::new("error.door.curve.none"))
+        };
+    };
+    let curve = cx
+        .doc
+        .state()
+        .objects
+        .iter()
+        .find(|o| o.id == id)
+        .and_then(|o| o.shape.curve())
+        .ok_or_else(|| Message::new("error.door.curve.none"))?;
+    let points = match (curve.control_points(), curve.is_closed()) {
+        (Ok(points), Ok(true)) => points,
+        _ => return Err(Message::new("error.door.curve.open")),
+    };
+    let rect = rectangle_of(&points).map_err(|refusal| {
+        Message::new(match refusal {
+            CurveRefusal::NotClosed => "error.door.curve.open",
+            CurveRefusal::NotRectangle => "error.door.curve.shape",
+            CurveRefusal::NotUpright => "error.door.curve.upright",
+        })
+    })?;
+    let pick = wall_near(
+        cx.doc,
+        [rect.centre[0], rect.centre[1], rect.base],
+        REACH / unit,
+    )
+    .ok_or_else(|| Message::new("error.door.no_wall"))?;
+    let wall_base = cx
+        .doc
+        .opo_object(pick.wall)
+        .and_then(|o| o.inputs.get(PATH))
+        .and_then(|path| path.first())
+        .map_or(0.0, |p| p[2]);
+    if (rect.base - wall_base).abs() * unit > 1.0 {
+        return Err(Message::new("error.door.curve.sill"));
+    }
+    let length = wall_length(cx, pick.wall).ok_or_else(|| Message::new("error.door.no_wall"))?;
+    let width_mm = rect.width * unit;
+    let mut size = size(cx);
+    size.width = Some(width_mm);
+    size.height = Some(rect.height * unit);
+    // Half its width from either end, so it stays whole in the wall, as the pointer placement does.
+    let margin = ((width_mm / 2.0 + 50.0) / unit).min(length / 2.0);
+    let host = Host {
+        hinge_flipped: cx.name(HINGE).eq_ignore_ascii_case("Right"),
+        swing_flipped: swing_flipped(&pick, cx.name(OPENS).eq_ignore_ascii_case("In")),
+        ..Host::new(pick.wall, pick.distance.clamp(margin, length - margin))
+    };
+    if cx.previewing {
+        let add = door_preview(cx.doc, host.wall, host, size)
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        return Ok(Made {
+            add,
+            ..Made::default()
+        });
+    }
+    let opo_type = size.opo_type.as_deref().unwrap_or(DOOR_TYPE);
+    let mut door = OpoObject::new(opo_type).hosted(host);
+    door.values = size.values();
+    Ok(Made {
+        add: vec![Shape::Opo(door)],
+        message: Some(Message::new("done.door")),
+        ..Made::default()
+    })
 }
 
 /// The choices the options make, as the library's inputs name them.
