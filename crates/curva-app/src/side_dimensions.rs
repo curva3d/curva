@@ -117,6 +117,7 @@ pub(crate) fn set_side_length(doc: &mut Document, id: u64, side: usize, length: 
         return false;
     }
     doc.edit_opo(id, |slab| {
+        slab.curves.clear();
         for p in slab.inputs.values_mut().flatten() {
             if *p == b {
                 *p = b2;
