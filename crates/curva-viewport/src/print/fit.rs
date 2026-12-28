@@ -23,6 +23,28 @@ pub fn fit_scale(page: [f64; 2], paper: [f64; 2]) -> f64 {
     (paper[0] / page[0]).min(paper[1] / page[1])
 }
 
+/// The page at its own size, centred on `paper` and not scaled: a sheet drawn at a fixed scale
+/// keeps that scale on the paper. The page takes the paper's size.
+#[must_use]
+pub fn place_at_size(page: &Page, paper: [f64; 2]) -> Page {
+    let paper = oriented(page.size, paper);
+    let shift = [
+        (paper[0] - page.size[0]) / 2.0,
+        (paper[1] - page.size[1]) / 2.0,
+    ];
+    let at = |p: [f64; 2]| [shift[0] + p[0], shift[1] + p[1]];
+    let marks = page
+        .marks
+        .iter()
+        .map(|mark| fit_mark(mark, &at, 1.0, false))
+        .collect();
+    Page {
+        name: page.name.clone(),
+        size: paper,
+        marks,
+    }
+}
+
 /// The same page drawn at `fit_scale` on the paper, centred, with lines' widths and dashes scaled
 /// as well when `scale_widths` is set. The page takes the paper's size.
 #[must_use]
@@ -229,5 +251,39 @@ mod margin_fit_tests {
                 .unwrap(),
         );
         assert!((k - 1.385).abs() < 1e-3, "scale {k}");
+    }
+}
+
+#[cfg(test)]
+mod true_size_tests {
+    use super::*;
+    use curva_document::drawing::{Mark, Page};
+
+    #[test]
+    fn a_line_of_100_mm_stays_100_mm_when_placed_at_size() {
+        let page = Page {
+            name: "Plan".to_owned(),
+            size: [200.0, 100.0],
+            marks: vec![Mark::Line {
+                points: vec![[0.0, 0.0], [100.0, 0.0]],
+                closed: false,
+                colour: [0.0; 3],
+                width: 0.25,
+                dashes: Vec::new(),
+                source: None,
+                arc: None,
+            }],
+        };
+        let placed = place_at_size(&page, [297.0, 210.0]);
+        assert_eq!(placed.size, [297.0, 210.0]);
+        match &placed.marks[0] {
+            Mark::Line { points, .. } => {
+                assert!(
+                    ((points[1][0] - points[0][0]) - 100.0).abs() < 1e-9,
+                    "length kept"
+                );
+            }
+            _ => unreachable!(),
+        }
     }
 }

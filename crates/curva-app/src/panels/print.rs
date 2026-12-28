@@ -117,8 +117,9 @@ fn print_choices(
     panel: &mut PrintPanel,
     say: &dyn Fn(&'static str) -> String,
     scale: Option<f64>,
+    too_big: Option<(String, Option<usize>)>,
 ) {
-    output_choices(ui, panel, say, scale);
+    output_choices(ui, panel, say, scale, too_big);
     ui_kit::setting(ui, &say("ui.print.colour"), None, |ui| {
         let words = [
             say("ui.print.display"),
@@ -209,8 +210,10 @@ fn sheets_and_page(
             all_or_none(ui, chosen, layouts, say);
             ui.add_space(ui_kit::ITEM_GAP);
             let chosen = panel.chosen.clone().unwrap_or_default();
-            let scale = first_scale(doc, &chosen, panel.paper);
-            ui_kit::setting_rows(ui, |ui| print_choices(ui, panel, say, scale));
+            let margin = panel.margin.millimetres();
+            let scale = first_scale(doc, &chosen, panel.paper, margin);
+            let too_big = too_big_sheet(doc, &chosen, panel.paper, margin);
+            ui_kit::setting_rows(ui, |ui| print_choices(ui, panel, say, scale, too_big));
             if let Some(key) = print_notice(doc, &chosen) {
                 ui_kit::setting_note(ui, say(key));
             }
@@ -545,17 +548,74 @@ impl PrintPanel {
     }
 }
 
+/// A paper's size in millimetres, as it lies.
+fn paper_mm(paper: &curva_document::layouts::PaperSize) -> [f64; 2] {
+    paper.size.map(|side| side * paper.unit.millimetres())
+}
+
+/// Whether a sheet has a fixed scale on any of its details, so that it keeps that scale on paper.
+fn sheet_is_fixed(doc: &Document, id: u64) -> bool {
+    doc.layouts()
+        .iter()
+        .any(|l| l.id == id && l.details.iter().any(|d| d.scale.is_some()))
+}
+
+/// Whether a sheet of `size` millimetres fits the printable area of `paper` with `margin`, in
+/// either orientation.
+fn fits_paper(size: [f64; 2], paper: [f64; 2], margin: f64) -> bool {
+    let area = curva_viewport::print::margin::printable_area(paper, margin);
+    let fits = |a: [f64; 2]| size[0] <= a[0] && size[1] <= a[1];
+    fits(area) || fits([area[1], area[0]])
+}
+
+/// The first ticked sheet with a fixed scale that is too big for the chosen paper, with the index
+/// of the smallest paper it fits (`None` when no paper in the list does).
+fn too_big_sheet(
+    doc: &Document,
+    chosen: &[u64],
+    paper: Option<usize>,
+    margin: f64,
+) -> Option<(String, Option<usize>)> {
+    let chosen_paper = PAPER_SIZES.get(paper?)?;
+    let sheet = doc.layouts().iter().find(|l| {
+        chosen.contains(&l.id)
+            && sheet_is_fixed(doc, l.id)
+            && !fits_paper(
+                l.size.map(|s| s * l.unit.millimetres()),
+                paper_mm(chosen_paper),
+                margin,
+            )
+    })?;
+    let size = sheet.size.map(|s| s * sheet.unit.millimetres());
+    let suggested = PAPER_SIZES
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| fits_paper(size, paper_mm(p), margin))
+        .min_by(|(_, a), (_, b)| {
+            let area = |p: &curva_document::layouts::PaperSize| {
+                let [w, h] = paper_mm(p);
+                w * h
+            };
+            area(a).total_cmp(&area(b))
+        })
+        .map(|(index, _)| index);
+    Some((sheet.name.clone(), suggested))
+}
+
 /// The scale the first ticked sheet is drawn at on the chosen paper, as a fraction (0.5 is half
-/// size); `None` when the sheets keep their own size.
-fn first_scale(doc: &Document, chosen: &[u64], paper: Option<usize>) -> Option<f64> {
+/// size); `None` when the sheets keep their own size. A sheet with a fixed scale keeps it.
+fn first_scale(doc: &Document, chosen: &[u64], paper: Option<usize>, margin: f64) -> Option<f64> {
     let paper = PAPER_SIZES.get(paper?)?;
     let sheet = doc
         .layouts()
         .iter()
         .find(|l| chosen.first() == Some(&l.id))?;
+    if sheet_is_fixed(doc, sheet.id) {
+        return Some(1.0);
+    }
     let page = sheet.size.map(|side| side * sheet.unit.millimetres());
-    let paper = paper.size.map(|side| side * paper.unit.millimetres());
-    Some(curva_viewport::print::fit_scale(page, paper))
+    let area = curva_viewport::print::margin::printable_area(paper_mm(paper), margin);
+    Some(curva_viewport::print::fit_scale(page, area))
 }
 
 /// The output size: a paper to fit each page to, or the sheet's own, and whether line widths
@@ -565,12 +625,34 @@ fn output_choices(
     panel: &mut PrintPanel,
     say: &dyn Fn(&'static str) -> String,
     scale: Option<f64>,
+    too_big: Option<(String, Option<usize>)>,
 ) {
     ui_kit::setting(ui, &say("ui.print.output_size"), None, |ui| {
         // Before the list, so that the list stays where it is as the scale comes and goes.
         if let Some(scale) = scale {
-            let percent = format!("{} {:.0} %", say("ui.print.scale"), scale * 100.0);
+            let percent = if (scale - 1.0).abs() < 1e-9 {
+                format!("{} 100 %", say("ui.print.scale"))
+            } else {
+                format!(
+                    "{} {:.0} %, {}",
+                    say("ui.print.prints_at"),
+                    scale * 100.0,
+                    say("ui.print.not_to_scale")
+                )
+            };
             ui.label(ui_kit::quiet(percent));
+        }
+        if let Some((name, suggested)) = too_big {
+            ui.label(ui_kit::quiet(format!(
+                "{}: {name}",
+                say("ui.print.too_big")
+            )));
+            if let Some(index) = suggested {
+                let label = format!("{} {}", say("ui.print.use_paper"), PAPER_SIZES[index].name);
+                if ui.button(label).clicked() {
+                    panel.paper = Some(index);
+                }
+            }
         }
         let current = match panel.paper.and_then(|index| PAPER_SIZES.get(index)) {
             Some(paper) => paper.name.to_owned(),

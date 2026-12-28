@@ -25,7 +25,7 @@ pub mod margin;
 pub mod plan;
 mod raster;
 
-pub use fit::{fit_page, fit_scale};
+pub use fit::{fit_page, fit_scale, place_at_size};
 
 pub use raster::{page_png, page_rgb};
 
