@@ -480,6 +480,35 @@ mod tests {
     }
 
     #[test]
+    fn a_room_space_grows_when_its_walls_move_with_their_corners_joined() {
+        let mut doc = Document::default();
+        let walls = box_of_walls(&mut doc);
+        run(&mut doc, &["Space", "Point", "3000,2000", ""]);
+        let label = room_label(&doc);
+        let before = outline_of(&doc, label)
+            .iter()
+            .fold(f64::MIN, |m, p| m.max(p[0]));
+        // The east side moves a metre out, and the top and bottom walls reach it, so the four
+        // walls still close the room.
+        doc.remove(&walls.to_vec());
+        wall(&mut doc, [0.0, 0.0], [7000.0, 0.0]);
+        wall(&mut doc, [7000.0, 0.0], [7000.0, 4000.0]);
+        wall(&mut doc, [7000.0, 4000.0], [0.0, 4000.0]);
+        wall(&mut doc, [0.0, 4000.0], [0.0, 0.0]);
+        doc.refresh_history();
+        let open = doc
+            .state()
+            .objects
+            .iter()
+            .any(|o| o.id == label && o.user_text.contains_key(ROOM_OPEN_KEY));
+        assert!(!open, "the walls close the room");
+        let after = outline_of(&doc, label)
+            .iter()
+            .fold(f64::MIN, |m, p| m.max(p[0]));
+        assert!(after > before + 500.0, "{before} {after}");
+    }
+
+    #[test]
     fn a_point_in_a_room_makes_a_space_that_keeps_its_room_point() {
         let mut doc = Document::default();
         box_of_walls(&mut doc);
