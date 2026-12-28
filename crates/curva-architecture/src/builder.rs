@@ -134,6 +134,8 @@ fn rebuild_members(
 /// cannot be built, or one of a type the builder does not know, keeps its copy.
 #[must_use]
 pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
+    #[cfg(test)]
+    REBUILT.with(|log| log.borrow_mut().extend_from_slice(stale));
     // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
     // The beams whose corner cuts changed since they were built: a neighbour moved, was deleted or
     // came back. Their cuts come from the geometry, so they are built again here.
@@ -697,3 +699,16 @@ mod join_tests;
 mod groups;
 pub use groups::preview_moved;
 use groups::{group_inputs, wall_hatches};
+
+/// Test builds only: the ids each builder call was asked to rebuild, since the last
+/// [`take_rebuilt`], so a test can count the rebuilds of each object.
+#[cfg(test)]
+thread_local! {
+    static REBUILT: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The ids rebuilt since the last call, in the order they were asked for.
+#[cfg(test)]
+pub fn take_rebuilt() -> Vec<u64> {
+    REBUILT.with(|log| std::mem::take(&mut *log.borrow_mut()))
+}
