@@ -580,6 +580,7 @@ fn picture_drawing(
         mesh_wires: Arc::default(),
         objects: Arc::new(objects),
         selection: Arc::default(),
+        hidden: Arc::default(),
         overlay: Arc::default(),
         preview_faces: Arc::default(),
         matrix: picture.matrix,
@@ -837,6 +838,7 @@ mod tests {
             mesh_wires: Arc::default(),
             objects: Arc::new(vec![7]),
             selection: Arc::default(),
+            hidden: Arc::default(),
             overlay: Arc::default(),
             preview_faces: Arc::default(),
             matrix: camera.matrix(f64::from(SIZE[0]) / f64::from(SIZE[1])),
@@ -1253,6 +1255,39 @@ mod tests {
         assert_eq!(middle(&mut pilot, &device, &queue, &view), picked);
         view.selection = Arc::default();
         assert_eq!(middle(&mut pilot, &device, &queue, &view), plain);
+    }
+
+    /// An object the view hides by its own layers leaves the picture, stays out of it when its
+    /// copies are made again, and comes back when the view shows it again.
+    #[test]
+    fn an_object_the_view_hides_is_not_drawn() {
+        let _turn = one_at_a_time();
+        let Some((mut pilot, device, queue)) = pilot() else {
+            return;
+        };
+        let slab = curva_kernel::Body::cuboid([-5.0e4, -5.0e4, -1.0], [1.0e5, 1.0e5, 2.0]).unwrap();
+        let copy = |colour: [f32; 3]| crate::PlacedShape {
+            object: 0,
+            colour,
+            mesh: slab.shared_mesh().unwrap(),
+            placement: slab.placement(),
+            colours: None,
+            kind: crate::FaceKind::Nurbs,
+            closed: true,
+        };
+        let mut view = drawing(StandardView::Top, Vec::new());
+        view.objects = Arc::new(vec![7]);
+        let empty = middle(&mut pilot, &device, &queue, &view);
+        view.shapes = Arc::new(vec![copy([0.6; 3])]);
+        let shown = middle(&mut pilot, &device, &queue, &view);
+        assert_ne!(shown, empty);
+        view.hidden = Arc::new(vec![7]);
+        assert_eq!(middle(&mut pilot, &device, &queue, &view), empty);
+        view.shapes = Arc::new(vec![copy([0.9, 0.1, 0.1])]);
+        assert_eq!(middle(&mut pilot, &device, &queue, &view), empty);
+        view.shapes = Arc::new(vec![copy([0.6; 3])]);
+        view.hidden = Arc::default();
+        assert_eq!(middle(&mut pilot, &device, &queue, &view), shown);
     }
 
     /// Every `// CUSTOM BEVY PART:` mark has a row in `docs/bevy/custom-parts.md`, and every row a

@@ -100,7 +100,9 @@ mod unsaved;
 pub use clone_sheets::{CloneSheetError, CloneSheetFolder, ClonedSheet};
 mod view_folders;
 pub use view_folders::{DEFAULT_VIEW_FOLDERS, default_view_folder};
+mod view_layers;
 mod views;
+pub use view_layers::{ViewLayer, view_layer};
 pub use views::{SavedCPlane, SavedView, ViewCrop, views_for_viewports};
 
 pub use history::{

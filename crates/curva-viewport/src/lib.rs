@@ -23,6 +23,7 @@ pub use outline::set_supported as set_outline_support;
 mod outlines;
 pub mod page_hatch;
 mod palette;
+mod pane_layers;
 mod patterns;
 mod pick;
 mod pilot;
@@ -71,6 +72,7 @@ pub use views::StandardView;
 pub use lines::*;
 pub use outlines::*;
 pub use palette::*;
+pub use pane_layers::{hidden_layer_ids, is_hidden_on};
 pub use pick::*;
 pub use pilot::{
     Lighting, Look, PilotSeed, PilotStarting, bevy_failure, bevy_picture, save_bevy_picture,
