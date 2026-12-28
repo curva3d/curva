@@ -449,6 +449,7 @@ pub(super) const ORDER: &[&str] = &[
     "DeleteView",
     "ToggleViewLock",
     "FloorPlanPerLevel",
+    "NewCloneViewFolder",
     "NamedCPlane",
     "SetDisplayMode",
     "Styles",

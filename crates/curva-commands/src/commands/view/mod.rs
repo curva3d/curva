@@ -8,6 +8,7 @@ pub(crate) mod four_view;
 pub(crate) mod front;
 pub(crate) mod named_cplane;
 pub(crate) mod named_view;
+pub(crate) mod new_clone_view_folder;
 pub(crate) mod new_view;
 pub(crate) mod pan;
 pub(crate) mod perspective;
@@ -94,6 +95,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         false,
         false,
         floor_plan_per_level::FloorPlanPerLevel
+    ),
+    listed!(
+        "NewCloneViewFolder",
+        [],
+        false,
+        false,
+        new_clone_view_folder::NewCloneViewFolder
     ),
     listed!(
         "NamedCPlane",

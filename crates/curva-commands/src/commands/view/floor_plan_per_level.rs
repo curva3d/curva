@@ -56,7 +56,7 @@ impl Command for FloorPlanPerLevel {
 
 /// The ids of the levels named in `typed`, separated by commas; every level if none is named. The
 /// failure is the message for a model with no levels, or for the first name that is no level.
-fn level_ids(doc: &Document, typed: &str) -> Result<Vec<u64>, Message> {
+pub(super) fn level_ids(doc: &Document, typed: &str) -> Result<Vec<u64>, Message> {
     let levels = &doc.state().levels;
     if levels.list().is_empty() {
         return Err(Message::new("error.floorplan_no_levels"));

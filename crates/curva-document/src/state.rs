@@ -52,6 +52,9 @@ pub struct State {
     /// The clone sheet folders, oldest first ([`crate::clone_sheets`]); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clone_sheet_folders: Vec<crate::clone_sheets::CloneSheetFolder>,
+    /// The clone view folders, oldest first ([`crate::clone_views`]); files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clone_view_folders: Vec<crate::clone_views::CloneViewFolder>,
     /// The clipping planes (spec `layouts.md` §3); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clipping_planes: Vec<clipping::ClippingPlane>,
@@ -365,6 +368,7 @@ impl State {
             layout_folders,
             view_folders,
             clone_sheet_folders,
+            clone_view_folders,
             clipping_planes,
             annotation_styles,
             current_annotation_style,
@@ -399,6 +403,7 @@ impl State {
             && *layout_folders == other.layout_folders
             && *view_folders == other.view_folders
             && *clone_sheet_folders == other.clone_sheet_folders
+            && *clone_view_folders == other.clone_view_folders
             && *clipping_planes == other.clipping_planes
             && *section_lines == other.section_lines
             && *annotation_styles == other.annotation_styles
@@ -486,6 +491,7 @@ impl Default for State {
             layout_folders: Vec::new(),
             view_folders: Vec::new(),
             clone_sheet_folders: Vec::new(),
+            clone_view_folders: Vec::new(),
             clipping_planes: Vec::new(),
             annotation_styles: Vec::new(),
             current_annotation_style: 0,

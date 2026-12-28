@@ -95,6 +95,8 @@ mod file_error;
 mod save_problem;
 mod unsaved;
 pub use clone_sheets::{CloneSheetError, CloneSheetFolder, ClonedSheet};
+pub mod clone_views;
+pub use clone_views::{CloneViewError, CloneViewFolder, ClonedView};
 mod view_folders;
 pub use view_folders::{DEFAULT_VIEW_FOLDERS, default_view_folder};
 mod views;
