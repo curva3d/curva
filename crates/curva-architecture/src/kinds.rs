@@ -216,7 +216,10 @@ pub(crate) fn kind_object(opo_type: &str) -> Result<&'static (Library, Object), 
 /// The parameters of a bundled kind, in the library's order; empty for any other type.
 #[must_use]
 pub fn kind_parameters(opo_type: &str) -> Vec<Parameter> {
-    kind_object(opo_type).map_or_else(|_| Vec::new(), |(_, object)| settings::declared(object))
+    kind_object(opo_type).map_or_else(
+        |_| Vec::new(),
+        |(_, object)| settings::engine_settings(object),
+    )
 }
 
 /// The values every object keeps when its kind changes: its size, its sill and its style.

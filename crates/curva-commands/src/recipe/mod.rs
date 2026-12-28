@@ -139,6 +139,8 @@ impl Made {
 /// A change to objects' state rather than their shapes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
+    /// Sets a value under this key on these OPO objects, in one undo step.
+    SetValues(Vec<u64>, String, serde_json::Value),
     /// Locks these objects.
     Lock(Vec<u64>),
     /// Unlocks every locked object.

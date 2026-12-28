@@ -101,7 +101,10 @@ fn object(key: &str) -> Result<(opo_engine::Library, opo_engine::Object), WallEr
 /// The settings of a library type, for Properties.
 #[must_use]
 pub fn parameters_of(key: &str) -> Vec<Parameter> {
-    object(key).map_or_else(|_| Vec::new(), |(_, o)| crate::settings::declared(&o))
+    object(key).map_or_else(
+        |_| Vec::new(),
+        |(_, o)| crate::settings::engine_settings(&o),
+    )
 }
 
 /// The solids of a library type with `values` (its own, or none for its defaults), in the model's
