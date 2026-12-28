@@ -407,10 +407,16 @@ impl Outlines {
         view: &Projector,
         (cursor, reach): ([f64; 2], f64),
         drawing: &[Point],
+        hidden: &[u64],
     ) -> Vec<NearbySegment> {
         // A box inside a box out of reach is out of reach too (`box_beyond` tests the box's
         // projected outline), so the tree skips only what testing each object would skip.
-        let near = self.within(view, (cursor, reach));
+        // A hidden object is left out before its segments are looked at, not after.
+        let near: Vec<usize> = self
+            .within(view, (cursor, reach))
+            .into_iter()
+            .filter(|&object| self.object_open(object, hidden))
+            .collect();
         // On all cores, as a big mesh has thousands of wires near; in the objects' order all the same.
         let mut found: Vec<NearbySegment> = near
             .par_iter()
@@ -445,7 +451,7 @@ impl Outlines {
         set: &SnapSet,
         from: Option<Point>,
     ) -> Option<SnapHit> {
-        self.snap_while_drawing(camera, cursor, size, set, from, &[])
+        self.snap_hiding(camera, cursor, size, set, from, &[], &[])
     }
 
     /// As [`Self::snap`], also snapping to the points of the curve still being drawn, so that a
@@ -461,6 +467,25 @@ impl Outlines {
         from: Option<Point>,
         drawing: &[Point],
     ) -> Option<SnapHit> {
+        self.snap_hiding(camera, cursor, size, set, from, drawing, &[])
+    }
+
+    /// As [`Self::snap_while_drawing`], for one pane: the objects whose ids are in `hidden` (the
+    /// pane's own hidden layers) are skipped during the search, so they never mask a visible
+    /// point nearby. `hidden` should be sorted, as the pane keeps it. The outlines are shared by
+    /// all panes; only this query differs.
+    #[must_use]
+    #[allow(clippy::too_many_arguments)]
+    pub fn snap_hiding(
+        &self,
+        camera: &Camera,
+        cursor: [f64; 2],
+        size: [f64; 2],
+        set: &SnapSet,
+        from: Option<Point>,
+        drawing: &[Point],
+        hidden: &[u64],
+    ) -> Option<SnapHit> {
         let view = camera.projector(size);
         let gap = |point: Point| point_gap(&view, cursor, point);
         // In a shaded view, a point behind a face cannot be seen and is not offered.
@@ -472,7 +497,7 @@ impl Outlines {
         // The nearest place seen so far (#130). A meeting point lies on both its segments and a
         // perpendicular foot on its own, so only segments nearer the cursor than that place can give
         // a nearer point: with the whole of a large scene in view, that skips almost all of them.
-        let mut best = self.nearest_place(&view, cursor, set, drawing, &seen);
+        let mut best = self.nearest_place(&view, cursor, set, drawing, hidden, &seen);
         let reach = best
             .as_ref()
             .map_or(SNAP_REACH, |(distance, _)| distance + SEGMENT_MARGIN);
@@ -484,7 +509,7 @@ impl Outlines {
                 break;
             }
             let close = (cursor, first + SEGMENT_MARGIN);
-            let segments = self.segments_near(&view, close, drawing);
+            let segments = self.segments_near(&view, close, drawing, hidden);
             let nearest = nearest_on((&segments, first), set, from, &gap, &seen);
             if let Some((distance, hit)) = nearest
                 && distance <= first
@@ -493,7 +518,7 @@ impl Outlines {
             }
         }
         let segments = if set.intersection || set.perpendicular || set.tangent || set.near {
-            self.segments_near(&view, (cursor, reach), drawing)
+            self.segments_near(&view, (cursor, reach), drawing, hidden)
         } else {
             Vec::new()
         };
@@ -524,6 +549,23 @@ impl Outlines {
             .filter(|hit| seen(hit.point))
     }
 
+    /// Whether the object at `object` (an index into `objects`) is not hidden by the pane.
+    /// `hidden` is sorted.
+    fn object_open(&self, object: usize, hidden: &[u64]) -> bool {
+        self.objects
+            .get(object)
+            .is_some_and(|(id, _)| hidden.binary_search(id).is_err())
+    }
+
+    /// Whether the place at `at` (an index into `sites`) belongs to no hidden object.
+    fn site_open(&self, at: usize, hidden: &[u64]) -> bool {
+        hidden.is_empty()
+            || self
+                .ties
+                .get(self.sites[at].tie as usize)
+                .is_none_or(|tie| hidden.binary_search(&tie.object).is_err())
+    }
+
     /// The nearest place that `seen` lets through, an end, middle or centre of an object or a
     /// point of the curve being drawn, with its distance from the cursor on screen. The tree of
     /// places is searched outwards from the cursor and stops there (#130): with a whole large
@@ -536,17 +578,20 @@ impl Outlines {
         cursor: [f64; 2],
         set: &SnapSet,
         drawing: &[Point],
+        hidden: &[u64],
         seen: &dyn Fn(Point) -> bool,
     ) -> Option<(f64, SnapHit)> {
+        // A place of a hidden object is passed over while searching, as `seen` does.
+        let open = |at: usize| self.site_open(at, hidden) && seen(self.sites[at].point);
         let found = match self.place_trees() {
             Some(trees) => trees.nearest(
                 SNAP_REACH,
                 |kind| set.has(kind),
                 |bounds| box_gap(view, bounds, cursor),
                 |at| point_gap(view, cursor, self.sites[at].point),
-                |at| seen(self.sites[at].point),
+                open,
             ),
-            None => self.nearest_site_one_by_one(view, cursor, set, seen),
+            None => self.nearest_site_one_by_one(view, cursor, set, &open),
         };
         let place = found.map(|(at, distance)| {
             let place = &self.sites[at];
@@ -804,7 +849,7 @@ mod tests {
                 shapes.ties.get(place.tie as usize).copied(),
             );
         }
-        let segments = shapes.segments_near(&view, (cursor, SNAP_REACH), &[]);
+        let segments = shapes.segments_near(&view, (cursor, SNAP_REACH), &[], &[]);
         if set.intersection {
             for point in meeting_points(&segments, f64::INFINITY) {
                 offer(SnapKind::Intersection, point, None);
@@ -1730,6 +1775,28 @@ mod awkward_snaps {
     fn end_near(shapes: &Outlines, camera: &Camera, aim: Point) -> Option<SnapHit> {
         let at = camera.project(aim, SIZE).unwrap();
         shapes.snap(camera, [at[0] + 4.0, at[1] - 3.0], SIZE, &only_end(), None)
+    }
+
+    /// A hidden object's end is passed over while searching, so a visible end nearby still snaps;
+    /// with nothing hidden the first object in the model wins the tie.
+    #[test]
+    fn a_hidden_object_is_skipped_while_searching() {
+        let shapes = outlines(vec![
+            Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap(),
+            Curve::line([0.0; 3], [0.0, 1000.0, 0.0]).unwrap(),
+        ]);
+        let (first, second) = (shapes.objects[0].0, shapes.objects[1].0);
+        let camera = Camera::default();
+        let at = camera.project([0.0; 3], SIZE).unwrap();
+        let cursor = [at[0] + 4.0, at[1] - 3.0];
+        let snap = |hidden: &[u64]| {
+            shapes
+                .snap_hiding(&camera, cursor, SIZE, &only_end(), None, &[], hidden)
+                .and_then(|hit| hit.tie.map(|tie| tie.object))
+        };
+        assert_eq!(snap(&[]), Some(first));
+        assert_eq!(snap(&[first]), Some(second));
+        assert_eq!(snap(&[first, second]), None);
     }
 
     /// With a cut, an end above it is not offered; the visible part's nearest point is.

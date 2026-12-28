@@ -146,12 +146,15 @@ impl Curva {
             return;
         }
         let local = pointer - rect.min;
-        let under = self.filtered_picks(self.outlines.pick_all(
-            &self.panes[pane].camera,
-            [f64::from(local.x), f64::from(local.y)],
-            pane_size(rect),
-            PICK_REACH,
-        ));
+        let under = self.filtered_picks(
+            self.outlines.pick_all(
+                &self.panes[pane].camera,
+                [f64::from(local.x), f64::from(local.y)],
+                pane_size(rect),
+                PICK_REACH,
+            ),
+            &self.panes[pane].hidden,
+        );
         if under.len() < 2 {
             return;
         }

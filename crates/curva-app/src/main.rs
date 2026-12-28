@@ -87,6 +87,7 @@ mod opo_select;
 mod outline_handles;
 mod pan;
 mod pane_drawing;
+mod pane_hidden;
 mod panels;
 mod panic_text;
 mod part_picking;
