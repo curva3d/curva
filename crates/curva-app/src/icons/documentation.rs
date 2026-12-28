@@ -27,6 +27,11 @@ pub(super) fn documentation(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((2.0, 6.0), (22.0, 6.0));
             pen.path(&[(12.0, 9.0), (8.0, 17.0), (16.0, 17.0)], true);
         }
+        "slopemark" => {
+            // A slope mark: a sloping line, with an arrow down to it.
+            pen.line((2.0, 8.0), (22.0, 18.0));
+            pen.arrow((12.0, 2.0), (12.0, 12.5));
+        }
         "findtext" => pen.magnifier(),
         "texthome" => {
             // A text "T" with a leader pulled back to its start point.
