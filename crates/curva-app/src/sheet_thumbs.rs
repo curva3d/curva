@@ -181,7 +181,7 @@ impl Thumbnails {
 
     /// Paints the sheet's picture in the row, or its outline until the picture is ready. Paints nothing while pictures
     /// are hidden.
-    pub(crate) fn paint(&self, ui: &mut egui::Ui, doc: &Document, layout: &Layout) {
+    pub(crate) fn paint(&self, ui: &mut egui::Ui, layout: &Layout) {
         if !self.shows() {
             return;
         }

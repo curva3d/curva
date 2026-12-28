@@ -290,7 +290,7 @@ impl Curva {
             if ui_kit::tree_arrow(ui, ui_kit::SHEET_ARROW, height, shut, holds).clicked() && holds {
                 asked = Some(Asked::Unfold(layout.id));
             }
-            self.frames.layouts_ui.thumbs.paint(ui, &self.doc, layout);
+            self.frames.layouts_ui.thumbs.paint(ui, layout);
             if let Some(done) = self.rename_fields(ui, &row) {
                 asked = done.then_some(Asked::Renamed);
                 return;
