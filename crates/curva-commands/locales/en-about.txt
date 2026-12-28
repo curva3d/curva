@@ -440,6 +440,7 @@ about.NamedView = Save a view under a name, or go to one
 about.NewView = Save the view on screen under a new name
 about.RenameView = Give a saved view another name
 about.DuplicateView = Copy a saved view under a new name
+about.DuplicateViewWithAnnotation = Copy a saved view under a new name, with the dimensions, texts and tags drawn in it
 about.DeleteView = Forget a saved view; undo brings it back
 about.ToggleViewLock = Lock a saved view, or unlock it; a locked view cannot be changed, renamed or deleted
 about.FloorPlanPerLevel = Plan views of each level, from a Top view

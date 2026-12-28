@@ -447,6 +447,7 @@ pub(super) const ORDER: &[&str] = &[
     "ViewFromViewpoint",
     "RenameView",
     "DuplicateView",
+    "DuplicateViewWithAnnotation",
     "DeleteView",
     "ToggleViewLock",
     "FloorPlanPerLevel",

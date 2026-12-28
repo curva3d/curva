@@ -191,6 +191,44 @@ impl Document {
         true
     }
 
+    /// Copies the saved view with this id under `name`, as `DuplicateView` does, and copies with it
+    /// the annotation drawn in that view (the objects whose `view` is it): each copy gets an id of
+    /// its own, the same shape and layer, and is drawn in the copy. Model objects are not copied.
+    /// One undo step. `None` if there is no view with that id or the name is in use.
+    pub fn duplicate_view_with_annotation(&mut self, view: u64, name: &str) -> Option<u64> {
+        let source = self.view_by_id(view)?.clone();
+        if self.saved_view(name).is_some() {
+            return None;
+        }
+        self.styles_edit(|doc| {
+            let mut copy = source;
+            copy.id = 0;
+            copy.name = name.to_owned();
+            doc.put_view(copy);
+            let new_view = doc.saved_view(name)?.id;
+            let drawn: Vec<crate::Object> = doc
+                .state
+                .objects
+                .iter()
+                .filter(|object| object.view == Some(view))
+                .map(|object| crate::Object {
+                    group: None,
+                    recipe: None,
+                    live: None,
+                    input_of: None,
+                    view: Some(new_view),
+                    ..(**object).clone()
+                })
+                .collect();
+            for mut object in drawn {
+                object.id = doc.state.next_id;
+                doc.state.next_id += 1;
+                doc.state.objects.push(std::sync::Arc::new(object));
+            }
+            Some(new_view)
+        })
+    }
+
     /// Locks or unlocks the saved view with this name, as one undo step. False if there is none
     /// with that name. Locking is not refused by the lock.
     pub fn set_view_locked(&mut self, name: &str, locked: bool) -> bool {
@@ -853,6 +891,138 @@ pub fn views_for_viewports<'a>(
         .into_iter()
         .map(|at| at.map(|i| &opened[i]))
         .collect()
+}
+
+#[cfg(test)]
+mod annotation_copy_tests {
+    use super::*;
+    use crate::annotation::{Annotation, Dimension, DimensionKind};
+    use curva_kernel::Curve;
+
+    fn plan() -> SavedView {
+        SavedView {
+            shows_above: false,
+            level: None,
+            name: "Plan".to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
+        }
+    }
+
+    fn dimension(x: f64) -> Annotation {
+        Annotation::Dimension(Dimension {
+            kind: DimensionKind::Horizontal,
+            first: [x, 0.0, 0.0],
+            second: [x + 1000.0, 0.0, 0.0],
+            line: [0.0, 300.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: 0,
+            text: None,
+            text_offset: None,
+        })
+    }
+
+    /// Draws the object in the view (not an undo step: the tests set up the file, not an edit).
+    fn draw_in(doc: &mut Document, id: u64, view: u64) {
+        let object = doc.state.objects.iter_mut().find(|o| o.id == id).unwrap();
+        std::sync::Arc::make_mut(object).view = Some(view);
+    }
+
+    /// The ids of the objects drawn in the view, in file order.
+    fn drawn_in(doc: &Document, view: u64) -> Vec<u64> {
+        doc.state
+            .objects
+            .iter()
+            .filter(|o| o.view == Some(view))
+            .map(|o| o.id)
+            .collect()
+    }
+
+    fn shape_of(doc: &Document, id: u64) -> crate::Shape {
+        doc.state
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .unwrap()
+            .shape
+            .clone()
+    }
+
+    /// A plan with two dimensions drawn in it and one model curve.
+    fn setup() -> (Document, u64, u64, u64, u64) {
+        let mut doc = Document::default();
+        doc.save_view(plan());
+        let plan_id = doc.saved_view("Plan").unwrap().id;
+        let a = doc.add_annotation(dimension(0.0));
+        let b = doc.add_annotation(dimension(2000.0));
+        let model = doc.add(Curve::line([0.0; 3], [5000.0, 0.0, 0.0]).unwrap());
+        draw_in(&mut doc, a, plan_id);
+        draw_in(&mut doc, b, plan_id);
+        (doc, plan_id, a, b, model)
+    }
+
+    #[test]
+    fn a_plain_duplicate_copies_no_annotation_and_the_duplicate_with_annotation_copies_the_two() {
+        let (mut doc, plan_id, a, b, _model) = setup();
+        let objects = doc.state.objects.len();
+        // A plain Duplicate saves a copy of the view as `DuplicateView` does, and no object.
+        let mut plain = doc.saved_view("Plan").unwrap().clone();
+        plain.id = 0;
+        plain.name = "Plain".to_owned();
+        doc.save_view(plain);
+        let plain_id = doc.saved_view("Plain").unwrap().id;
+        assert!(drawn_in(&doc, plain_id).is_empty());
+        assert_eq!(doc.state.objects.len(), objects);
+
+        let with = doc.duplicate_view_with_annotation(plan_id, "Copy").unwrap();
+        assert_eq!(doc.saved_view("Copy").unwrap().id, with);
+        let copies = drawn_in(&doc, with);
+        assert_eq!(copies.len(), 2);
+        assert!(!copies.contains(&a) && !copies.contains(&b));
+        // The copies have the same shapes; the model curve is not copied.
+        assert_eq!(shape_of(&doc, copies[0]), shape_of(&doc, a));
+        assert_eq!(shape_of(&doc, copies[1]), shape_of(&doc, b));
+        assert_eq!(doc.state.objects.len(), objects + 2);
+    }
+
+    #[test]
+    fn one_undo_removes_the_duplicate_view_and_its_copies_together() {
+        let (mut doc, plan_id, _, _, _) = setup();
+        let objects = doc.state.objects.len();
+        let before = doc.views().len();
+        let with = doc.duplicate_view_with_annotation(plan_id, "Copy").unwrap();
+        assert_eq!(drawn_in(&doc, with).len(), 2);
+        assert!(doc.undo());
+        assert!(doc.saved_view("Copy").is_none());
+        assert_eq!(doc.views().len(), before);
+        assert_eq!(doc.state.objects.len(), objects);
+        assert!(drawn_in(&doc, with).is_empty());
+    }
+
+    #[test]
+    fn the_original_view_and_its_annotation_are_unchanged() {
+        let (mut doc, plan_id, a, b, _) = setup();
+        let original = doc.saved_view("Plan").unwrap().clone();
+        doc.duplicate_view_with_annotation(plan_id, "Copy").unwrap();
+        assert_eq!(doc.saved_view("Plan").unwrap(), &original);
+        assert_eq!(drawn_in(&doc, plan_id), vec![a, b]);
+    }
 }
 
 #[cfg(test)]
