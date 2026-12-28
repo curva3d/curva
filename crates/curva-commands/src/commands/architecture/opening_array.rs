@@ -31,9 +31,8 @@ pub struct OpeningArray;
 
 /// Whether an object is a door or a window in a wall.
 fn is_opening(doc: &Document, id: u64) -> bool {
-    doc.opo_object(id).is_some_and(|o| {
-        o.host.is_some() && (o.opo_type == DOOR_TYPE || o.opo_type == WINDOW_TYPE)
-    })
+    doc.opo_object(id)
+        .is_some_and(|o| o.host.is_some() && (o.opo_type == DOOR_TYPE || o.opo_type == WINDOW_TYPE))
 }
 
 /// The width of a door or window in model units. Doors keep `nominal_width` and windows `width`,
@@ -188,7 +187,10 @@ mod tests {
         doc.state()
             .objects
             .iter()
-            .filter(|o| doc.opo_object(o.id).is_some_and(|d| d.opo_type == DOOR_TYPE))
+            .filter(|o| {
+                doc.opo_object(o.id)
+                    .is_some_and(|d| d.opo_type == DOOR_TYPE)
+            })
             .count()
     }
 
