@@ -1,6 +1,7 @@
 //! One object in the model, and how it is saved.
 
 #[allow(clippy::wildcard_imports)]
+use crate::attribute_source::AttributeSource;
 use crate::*;
 #[allow(unused_imports)]
 use serde::{Deserialize, Serialize};
@@ -37,9 +38,13 @@ pub struct Object {
     pub input_of: Option<u64>,
     /// Its own colour, red, green and blue from 0 to 1; `None` takes its layer's.
     pub colour: Option<[f32; 3]>,
-    /// Whether its colour is its parent's (the host wall of a door or window): then `colour` is not
-    /// used. Files saved before this read as false.
-    pub colour_by_parent: bool,
+    /// Where its colour comes from: its layer, its own (`colour`), or its parent (the host wall of a
+    /// door or window, or the block instance of a block member). Files saved before read as layer.
+    pub colour_source: AttributeSource,
+    /// Where its linetype comes from, as `colour_source`.
+    pub linetype_source: AttributeSource,
+    /// Where its print width comes from, as `colour_source`.
+    pub print_width_source: AttributeSource,
     /// How its lines are drawn: continuous, dashed and so on, or as its layer says.
     pub linetype: Linetype,
     /// Key–value text kept with it (`SetUserText`).
@@ -84,7 +89,9 @@ impl Object {
             live: None,
             input_of: None,
             colour: None,
-            colour_by_parent: false,
+            colour_source: AttributeSource::Layer,
+            linetype_source: AttributeSource::Layer,
+            print_width_source: AttributeSource::Layer,
             linetype: Linetype::ByLayer,
             user_text: std::collections::BTreeMap::new(),
             space: None,
@@ -140,8 +147,12 @@ struct StoredObject {
     input_of: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     colour: Option<[f32; 3]>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    colour_by_parent: bool,
+    #[serde(default, skip_serializing_if = "AttributeSource::is_layer")]
+    colour_source: AttributeSource,
+    #[serde(default, skip_serializing_if = "AttributeSource::is_layer")]
+    linetype_source: AttributeSource,
+    #[serde(default, skip_serializing_if = "AttributeSource::is_layer")]
+    print_width_source: AttributeSource,
     #[serde(default, skip_serializing_if = "Linetype::is_by_layer")]
     linetype: Linetype,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -197,7 +208,9 @@ impl TryFrom<StoredObject> for Object {
             live: stored.live,
             input_of: stored.input_of,
             colour: stored.colour,
-            colour_by_parent: stored.colour_by_parent,
+            colour_source: stored.colour_source,
+            linetype_source: stored.linetype_source,
+            print_width_source: stored.print_width_source,
             linetype: stored.linetype,
             user_text: stored.user_text,
             space: stored.space,
@@ -229,7 +242,9 @@ impl From<Object> for StoredObject {
             live: object.live,
             input_of: object.input_of,
             colour: object.colour,
-            colour_by_parent: object.colour_by_parent,
+            colour_source: object.colour_source,
+            linetype_source: object.linetype_source,
+            print_width_source: object.print_width_source,
             linetype: object.linetype,
             user_text: object.user_text,
             space: object.space,
@@ -274,8 +289,8 @@ impl Object {
     /// its layer's. `parent` is the colour its parent is drawn in, if it has one.
     #[must_use]
     pub fn drawn_colour(&self, layer: [f32; 3], parent: Option<[f32; 3]>) -> [f32; 3] {
-        match (self.colour_by_parent, parent) {
-            (true, Some(parent)) => parent,
+        match (self.colour_source, parent) {
+            (AttributeSource::Parent, Some(parent)) => parent,
             _ => self.colour.unwrap_or(layer),
         }
     }
@@ -314,7 +329,7 @@ mod drawn_colour_tests {
     fn one_that_takes_its_parents_colour_takes_it_over_its_own() {
         let mut object = object();
         object.colour = Some([1.0, 0.0, 0.0]);
-        object.colour_by_parent = true;
+        object.colour_source = AttributeSource::Parent;
         assert_eq!(
             object.drawn_colour([0.2, 0.4, 0.6], Some([0.0, 1.0, 0.0])),
             [0.0, 1.0, 0.0]
@@ -325,7 +340,48 @@ mod drawn_colour_tests {
     fn with_no_parent_to_take_from_it_falls_back_to_its_own_colour() {
         let mut object = object();
         object.colour = Some([1.0, 0.0, 0.0]);
-        object.colour_by_parent = true;
+        object.colour_source = AttributeSource::Parent;
         assert_eq!(object.drawn_colour([0.2, 0.4, 0.6], None), [1.0, 0.0, 0.0]);
+    }
+}
+
+impl Object {
+    /// The linetype it is drawn with: its parent's when it takes it from its parent, else its own
+    /// when it has one, else its layer's. `parent` is the linetype its parent is drawn with, if any.
+    #[must_use]
+    pub fn drawn_linetype(&self, layer: Linetype, parent: Option<Linetype>) -> Linetype {
+        match (self.linetype_source, parent) {
+            (AttributeSource::Parent, Some(parent)) => parent,
+            _ if self.linetype.is_by_layer() => layer,
+            _ => self.linetype.clone(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod drawn_linetype_tests {
+    use super::*;
+
+    #[test]
+    fn a_parent_source_takes_the_parents_linetype() {
+        let mut doc = crate::Document::default();
+        let id = doc.add(curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        let mut object = (**doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .expect("there"))
+        .clone();
+        object.linetype = Linetype::Continuous;
+        object.linetype_source = AttributeSource::Parent;
+        assert_eq!(
+            object.drawn_linetype(Linetype::ByLayer, Some(Linetype::Continuous)),
+            Linetype::Continuous
+        );
+        assert_eq!(
+            object.drawn_linetype(Linetype::Continuous, None),
+            Linetype::Continuous
+        );
     }
 }

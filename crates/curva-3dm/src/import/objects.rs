@@ -571,7 +571,9 @@ fn object_from(
             .copied(),
         live: None,
         input_of: None,
-        colour_by_parent: false,
+        colour_source: source_of(a.color_source),
+        linetype_source: source_of(a.linetype_source),
+        print_width_source: curva_document::attribute_source::AttributeSource::Layer,
         colour: (a.color_source == model::Source::Object)
             .then(|| a.color.map(|c| f32::from(c) / 255.0)),
         linetype: if a.linetype_source == model::Source::Object {
@@ -790,5 +792,15 @@ fn blocks_in(
             opo: None,
             plan: None,
         });
+    }
+}
+
+/// Where an attribute comes from, as the 3dm file says it does.
+fn source_of(source: model::Source) -> curva_document::attribute_source::AttributeSource {
+    use curva_document::attribute_source::AttributeSource as A;
+    match source {
+        model::Source::Layer => A::Layer,
+        model::Source::Object => A::Object,
+        model::Source::Parent => A::Parent,
     }
 }

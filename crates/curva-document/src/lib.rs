@@ -85,6 +85,7 @@ pub mod section_line;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
+pub mod attribute_source;
 pub mod style;
 pub mod tie;
 pub mod units;
@@ -325,7 +326,9 @@ impl Document {
             live: None,
             input_of: None,
             colour: None,
-            colour_by_parent: false,
+            colour_source: AttributeSource::Layer,
+            linetype_source: AttributeSource::Layer,
+            print_width_source: AttributeSource::Layer,
             linetype: Linetype::ByLayer,
             user_text: std::collections::BTreeMap::new(),
             space: self.space,
