@@ -284,3 +284,59 @@ fn a_revision_table_stretches_to_its_width_and_grows_upwards() {
     assert!((top(&one) - (20.0 + 10.0)).abs() < 1e-6, "two rows of 5 mm");
     assert!(top(&empty) < top(&one));
 }
+
+#[test]
+fn a_scale_bar_reads_the_sheet_as_it_draws_when_its_detail_follows_a_view() {
+    let mut doc = Document::default();
+    let saved = serde_json::from_value(serde_json::json!({
+        "name": "Plan", "kind": "Top", "target": [0.0, 0.0, 0.0], "yaw": 0.0, "pitch": 0.0,
+        "distance": 10.0, "parallel": true,
+    }))
+    .unwrap();
+    doc.save_view(saved);
+    let plan = doc.saved_view("Plan").unwrap().id;
+    assert!(doc.set_view_scale(plan, Some(0.02)));
+    let sheet = doc.add_layout("Sheet".to_owned(), paper_size("A3").unwrap(), true);
+    let frame = 7;
+    doc.add_detail(
+        sheet,
+        crate::layouts::Detail {
+            frame,
+            projection: "Top".to_owned(),
+            target: [0.0; 3],
+            distance: 100.0,
+            scale: None,
+            display: "Wireframe".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look: None,
+            view: Some(plan),
+        },
+    );
+    let bar = ScaleBar {
+        at: place(2.5),
+        detail: frame,
+        length: None,
+        divisions: 0,
+    };
+    let shown = |parts: &SheetParts| -> Vec<String> {
+        parts.texts.iter().map(|t| t.content.clone()).collect()
+    };
+    let drawn = doc.layout_as_drawn(doc.layout(sheet).unwrap());
+    let parts = scale_bar_parts_on(&bar, doc.state(), Some(sheet), Some(drawn.as_layout()));
+    assert!(
+        shown(&parts).contains(&"1:50".to_owned()),
+        "{:?}",
+        shown(&parts)
+    );
+    assert!(doc.set_view_scale(plan, Some(0.01)));
+    let drawn = doc.layout_as_drawn(doc.layout(sheet).unwrap());
+    let parts = scale_bar_parts_on(&bar, doc.state(), Some(sheet), Some(drawn.as_layout()));
+    assert!(
+        shown(&parts).contains(&"1:100".to_owned()),
+        "{:?}",
+        shown(&parts)
+    );
+    // The stored sheet still has no scale of its own on the detail.
+    assert_eq!(doc.layout(sheet).unwrap().details[0].scale, None);
+}

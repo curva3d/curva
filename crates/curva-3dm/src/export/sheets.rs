@@ -137,26 +137,29 @@ fn outline(frame: &Curve) -> Result<model::NurbsCurve, String> {
 pub(super) fn plain_parts(
     o: &Object,
     state: &State,
+    sheets: &[curva_document::layouts::Layout],
     group: u64,
     before: usize,
 ) -> Option<Vec<Object>> {
     use curva_document::annotation::Annotation;
     use curva_document::sheet::SheetParts;
+    // The sheet the object is on, as it draws, so its scale bar and north arrow read its details.
+    let sheet = o.space.and_then(|id| sheets.iter().find(|l| l.id == id));
     let (parts, origin, x, y) = match &o.shape {
         Shape::Annotation(Annotation::ScaleBar(bar)) => (
-            curva_document::sheet::scale_bar_parts(bar, state, o.space),
+            curva_document::sheet::scale_bar_parts_on(bar, state, o.space, sheet),
             bar.at.origin,
             bar.at.x,
             bar.at.y,
         ),
         Shape::Annotation(Annotation::NorthArrow(arrow)) => (
-            curva_document::sheet::north_arrow_parts(arrow, state),
+            curva_document::sheet::north_arrow_parts_on(arrow, state, sheet),
             arrow.at.origin,
             arrow.at.x,
             arrow.at.y,
         ),
         Shape::Annotation(Annotation::Table(table)) => (
-            curva_document::sheet::table_parts(table, state),
+            curva_document::sheet::table_parts_on(table, state, &sheets.iter().collect::<Vec<_>>()),
             table.at.origin,
             table.at.x,
             table.at.y,

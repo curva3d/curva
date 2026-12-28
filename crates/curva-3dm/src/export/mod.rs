@@ -38,6 +38,18 @@ mod trim_kind {
 /// report of what could not be written.
 #[must_use]
 pub fn export(state: &State, only: Option<&[u64]>) -> (Model, Report) {
+    export_sheets(state, only, &state.layouts)
+}
+
+/// [`export`], with each sheet as it draws (`sheets`, the layouts with their details resolved; see
+/// `Document::layout_as_drawn`), so a sheet's scale bars, north arrows and tables and its details'
+/// scales, cameras and locks are the drawing's.
+#[must_use]
+pub fn export_sheets(
+    state: &State,
+    only: Option<&[u64]>,
+    sheets: &[curva_document::layouts::Layout],
+) -> (Model, Report) {
     let mut ids = Ids::default();
     let mut model = new_model(state);
     // The model's standard views' ids, which clipping planes name the views they cut by.
@@ -55,7 +67,7 @@ pub fn export(state: &State, only: Option<&[u64]>) -> (Model, Report) {
     let layer_index = layers_out(&mut model, &mut ids, state, &detail_ids);
     // Each layout's page id, which objects on it and fields naming it carry.
     let page_ids: BTreeMap<u64, Uuid> = state.layouts.iter().map(|l| (l.id, ids.next())).collect();
-    let (expanded, object_ids) = chosen_objects(state, only, &mut ids, &page_ids);
+    let (expanded, object_ids) = chosen_objects(state, sheets, only, &mut ids, &page_ids);
     let chosen: Vec<&Object> = expanded.iter().collect();
     // The OPO types the objects use, in the document user text (#988).
     for opo_type in opo_types_used(state, &chosen) {
@@ -76,6 +88,7 @@ pub fn export(state: &State, only: Option<&[u64]>) -> (Model, Report) {
     pages_out(&mut model, state, &page_ids);
     let tables = objects::Tables {
         state,
+        sheets,
         object_uuids: object_ids.clone(),
         detail_ids,
         page_ids,
@@ -225,6 +238,7 @@ fn layers_out(
 /// make: lines, solid hatches for their filled blocks, and notes, grouped.
 fn chosen_objects(
     state: &State,
+    sheets: &[curva_document::layouts::Layout],
     only: Option<&[u64]>,
     ids: &mut Ids,
     page_ids: &BTreeMap<u64, Uuid>,
@@ -243,7 +257,7 @@ fn chosen_objects(
         .iter()
         .filter(|o| only.is_none_or(|ids| ids.contains(&o.id)))
     {
-        match plain_parts(o, state, next_group, expanded.len()) {
+        match plain_parts(o, state, sheets, next_group, expanded.len()) {
             Some(parts) => {
                 next_group += 1;
                 expanded.extend(parts);
@@ -515,7 +529,13 @@ fn geometry_of(
 /// planes.
 #[must_use]
 pub fn export_document(doc: &curva_document::Document, only: Option<&[u64]>) -> (Model, Report) {
-    let (mut model, report) = export(doc.state(), only);
+    // Each sheet as it draws, so its details and the scale bars and north arrows on it agree with the drawing.
+    let sheets: Vec<curva_document::layouts::Layout> = doc
+        .layouts()
+        .iter()
+        .map(|layout| doc.layout_as_drawn(layout).as_layout().clone())
+        .collect();
+    let (mut model, report) = export_sheets(doc.state(), only, &sheets);
     recipes::stamp_inputs(&mut model);
     model.document_text.extend(crate::own_record::document_text(
         &crate::own_record::encode(0, &crate::own_record::levels_body(&doc.state().levels)),

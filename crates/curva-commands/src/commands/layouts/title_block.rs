@@ -111,13 +111,7 @@ impl TitleBlock {
         // The block's lower left corner, in the border's lower right corner.
         let corner = self.at.unwrap_or([w - other - WIDE * k, other]);
         let lines = sheet_lines([w, h], left, other, corner, k);
-        let scale = main_detail(doc, layout).map_or_else(
-            || "-".to_owned(),
-            |frame| {
-                let format = if ansi { "#=1" } else { "1:#" };
-                format!("%<DetailScale(\"{frame}\",\"{format}\")>%")
-            },
-        );
+        let scale = scale_text(layout, main_detail(doc, layout), ansi);
         let date = if ansi { "M/d/yyyy" } else { "yyyy-MM-dd" };
         let style = doc.current_annotation_style();
         let text = |content: String, u: f64, v: f64, height: f64| Text {
@@ -242,6 +236,26 @@ fn sheet_lines(size: [f64; 2], left: f64, other: f64, corner: [f64; 2], k: f64) 
     line([110.0, 0.0], [110.0, 27.0]);
     line([145.0, 0.0], [145.0, 27.0]);
     lines
+}
+
+/// The scale the block writes for the main detail `main`: its effective scale on the sheet as it
+/// draws (`layout` must be resolved, see `Document::layout_as_drawn`), in the block's format; `-`
+/// when there is no such detail or it has no scale.
+fn scale_text(layout: &curva_document::layouts::Layout, main: Option<u64>, ansi: bool) -> String {
+    let scale = main.and_then(|frame| {
+        layout
+            .details
+            .iter()
+            .find(|d| d.frame == frame)
+            .and_then(|d| d.scale)
+    });
+    match scale {
+        Some(scale) => {
+            let format = if ansi { "#=1" } else { "1:#" };
+            curva_document::fields::scale_in_format(scale, format)
+        }
+        None => "-".to_owned(),
+    }
 }
 
 /// The main detail on the sheet: the largest scaled one, by its frame.
@@ -629,5 +643,48 @@ mod tests {
         let mut doc = Document::default();
         run(&mut doc, &["TitleBlock", "1,1"]);
         assert!(doc.state().objects.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod scale_text_tests {
+    use super::scale_text;
+    use curva_document::Document;
+    use curva_document::layouts::{Detail, paper_size};
+
+    #[test]
+    fn the_title_block_scale_follows_the_view_on_the_resolved_sheet() {
+        let mut doc = Document::default();
+        let saved = serde_json::from_value(serde_json::json!({
+            "name": "Plan", "kind": "Top", "target": [0.0, 0.0, 0.0], "yaw": 0.0, "pitch": 0.0,
+            "distance": 10.0, "parallel": true,
+        }))
+        .unwrap();
+        doc.save_view(saved);
+        let plan = doc.saved_view("Plan").unwrap().id;
+        assert!(doc.set_view_scale(plan, Some(0.02)));
+        let sheet = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+        let frame = 7;
+        doc.add_detail(
+            sheet,
+            Detail {
+                frame,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 100.0,
+                scale: None,
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+                view: Some(plan),
+            },
+        );
+        let drawn = doc.layout_as_drawn(doc.layout(sheet).unwrap());
+        assert_eq!(scale_text(drawn.as_layout(), Some(frame), false), "1:50");
+        assert!(doc.set_view_scale(plan, Some(0.01)));
+        let drawn = doc.layout_as_drawn(doc.layout(sheet).unwrap());
+        assert_eq!(scale_text(drawn.as_layout(), Some(frame), false), "1:100");
+        assert_eq!(scale_text(drawn.as_layout(), None, false), "-");
     }
 }

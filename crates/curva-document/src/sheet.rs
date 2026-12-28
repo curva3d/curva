@@ -253,17 +253,15 @@ fn dot3(a: Point, b: Point) -> f64 {
 
 /// The arrow's direction on the sheet, a unit `[x, y]`: model north seen through the detail it sits beside, or the
 /// sheet's own axes when there is none.
-fn north_on_sheet(state: &State, detail: Option<u64>) -> [f64; 2] {
+fn north_on_sheet(
+    state: &State,
+    sheet: Option<&crate::layouts::Layout>,
+    detail: Option<u64>,
+) -> [f64; 2] {
     let radians = north_angle(state).to_radians();
     let north: Point = [radians.sin(), radians.cos(), 0.0];
     let look = detail
-        .and_then(|frame| {
-            state
-                .layouts
-                .iter()
-                .flat_map(|l| &l.details)
-                .find(|d| d.frame == frame)
-        })
+        .and_then(|frame| detail_on(state, sheet, frame))
         .map(|d| d.line_of_sight());
     let (x, y) = match look {
         Some((direction, up)) => {
@@ -286,15 +284,44 @@ fn north_on_sheet(state: &State, detail: Option<u64>) -> [f64; 2] {
     }
 }
 
-/// A north arrow as plain parts: its shaft and head in the placement's own directions, and an N beyond its tip. Its
-/// length is four text heights, so it is the same size on paper at any scale.
+/// The detail framed by `frame`: as its sheet draws it when the caller has that sheet resolved
+/// (see [`crate::Document::layout_as_drawn`]), else as it is stored.
+fn detail_on<'a>(
+    state: &'a State,
+    sheet: Option<&'a crate::layouts::Layout>,
+    frame: u64,
+) -> Option<&'a crate::layouts::Detail> {
+    sheet
+        .and_then(|l| l.details.iter().find(|d| d.frame == frame))
+        .or_else(|| {
+            state
+                .layouts
+                .iter()
+                .flat_map(|l| &l.details)
+                .find(|d| d.frame == frame)
+        })
+}
+
+/// A north arrow as plain parts, read from the detail as stored.
 #[must_use]
 pub fn north_arrow_parts(arrow: &NorthArrow, state: &State) -> SheetParts {
+    north_arrow_parts_on(arrow, state, None)
+}
+
+/// A north arrow as plain parts, its detail read from `sheet` as it draws: its shaft and head in
+/// the placement's own directions, and an N beyond its tip. Its length is four text heights, so it
+/// is the same size on paper at any scale.
+#[must_use]
+pub fn north_arrow_parts_on(
+    arrow: &NorthArrow,
+    state: &State,
+    sheet: Option<&crate::layouts::Layout>,
+) -> SheetParts {
     let mut drawing = SheetParts::default();
     let place = &arrow.at;
     let h = place.height;
     let length = 4.0 * h;
-    let [dx, dy] = north_on_sheet(state, arrow.detail);
+    let [dx, dy] = north_on_sheet(state, sheet, arrow.detail);
     let tip = [dx * length, dy * length];
     let head = length / 3.0;
     let back = [tip[0] - dx * head, tip[1] - dy * head];
@@ -325,29 +352,37 @@ pub fn north_arrow_parts(arrow: &NorthArrow, state: &State) -> SheetParts {
     drawing
 }
 
-/// What a north arrow draws.
+/// What a north arrow draws, its detail read as stored.
 #[must_use]
 pub fn north_arrow_drawing(arrow: &NorthArrow, state: &State) -> AnnotationDrawing {
     north_arrow_parts(arrow, state).drawing()
 }
 
-/// What a scale bar draws.
+/// What a scale bar draws, its detail read as stored.
 #[must_use]
 pub fn scale_bar_drawing(bar: &ScaleBar, state: &State, space: Option<u64>) -> AnnotationDrawing {
     scale_bar_parts(bar, state, space).drawing()
 }
 
-/// A scale bar as plain parts: its blocks' outlines, the filled ones, and its numbers as notes.
+/// A scale bar as plain parts, its detail read as stored.
 #[must_use]
 pub fn scale_bar_parts(bar: &ScaleBar, state: &State, space: Option<u64>) -> SheetParts {
+    scale_bar_parts_on(bar, state, space, None)
+}
+
+/// A scale bar as plain parts: its blocks' outlines, the filled ones, and its numbers as notes. Its
+/// detail is read from `sheet` as it draws when given (the scale is the drawn one), else as stored.
+#[must_use]
+pub fn scale_bar_parts_on(
+    bar: &ScaleBar,
+    state: &State,
+    space: Option<u64>,
+    sheet: Option<&crate::layouts::Layout>,
+) -> SheetParts {
     let mut drawing = SheetParts::default();
     let place = &bar.at;
     let h = place.height;
-    let detail = state
-        .layouts
-        .iter()
-        .flat_map(|l| &l.details)
-        .find(|d| d.frame == bar.detail);
+    let detail = detail_on(state, sheet, bar.detail);
     let Some(scale) = detail.and_then(|d| d.scale) else {
         add_text(
             &mut drawing,
@@ -463,12 +498,23 @@ fn sheet_scale(layout: &crate::layouts::Layout) -> String {
     }
 }
 
-/// The rows a table lists now, without its headings.
+/// The rows a table lists now, without its headings, with each sheet's scale as stored.
 #[must_use]
 pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
+    let stored: Vec<&crate::layouts::Layout> = state.layouts.iter().collect();
+    table_rows_on(table, state, &stored)
+}
+
+/// The rows a table lists now, without its headings. A sheet index reads each sheet's scale from
+/// `layouts`, the sheets as they draw (see [`crate::Document::layout_as_drawn`]).
+#[must_use]
+pub fn table_rows_on(
+    table: &Table,
+    state: &State,
+    layouts: &[&crate::layouts::Layout],
+) -> Vec<Vec<String>> {
     match table.kind {
-        TableKind::SheetIndex => state
-            .layouts
+        TableKind::SheetIndex => layouts
             .iter()
             .filter(|layout| !layout.is_template())
             .enumerate()
@@ -522,15 +568,27 @@ pub fn table_drawing(table: &Table, state: &State) -> AnnotationDrawing {
     table_parts(table, state).drawing()
 }
 
-/// A table as plain parts: its grid lines and its words as notes.
+/// A table as plain parts, its sheet scales as stored: its grid lines and its words as notes.
 #[must_use]
 pub fn table_parts(table: &Table, state: &State) -> SheetParts {
+    let stored: Vec<&crate::layouts::Layout> = state.layouts.iter().collect();
+    table_parts_on(table, state, &stored)
+}
+
+/// A table as plain parts: its grid lines and its words as notes. A sheet index reads its sheets'
+/// scales from `layouts`, the sheets as they draw.
+#[must_use]
+pub fn table_parts_on(
+    table: &Table,
+    state: &State,
+    layouts: &[&crate::layouts::Layout],
+) -> SheetParts {
     let mut drawing = SheetParts::default();
     let place = &table.at;
     let h = place.height;
     let pad = 0.6 * h;
     let row_height = 2.0 * h;
-    let rows = table_rows(table, state);
+    let rows = table_rows_on(table, state, layouts);
     let columns = table
         .headings
         .len()

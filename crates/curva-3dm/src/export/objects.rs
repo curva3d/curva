@@ -7,6 +7,8 @@ use super::*;
 /// What the objects look up as they go out: the tables already written, by Curva's ids.
 pub(super) struct Tables<'a> {
     pub(super) state: &'a State,
+    /// The layouts as they draw (details resolved), by which sheet objects are written.
+    pub(super) sheets: &'a [curva_document::layouts::Layout],
     /// Each detail's viewport id, by its frame.
     pub(super) detail_ids: BTreeMap<u64, Uuid>,
     /// Each layout's page id.
@@ -38,9 +40,7 @@ impl Out {
     /// One object into the model (`in_block` for a block definition's), returning its id, or
     /// `None` when it cannot be written, which the report counts.
     pub(super) fn add(&mut self, t: &Tables<'_>, o: &Object, in_block: bool) -> Option<Uuid> {
-        let sheet = o
-            .space
-            .and_then(|id| t.state.layouts.iter().find(|l| l.id == id));
+        let sheet = o.space.and_then(|id| t.sheets.iter().find(|l| l.id == id));
         let geometry = match self.geometry(t, o, sheet) {
             Ok(g) => g,
             Err(why) => {
