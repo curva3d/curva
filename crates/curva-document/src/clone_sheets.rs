@@ -95,6 +95,10 @@ impl Document {
         self.clone_sheet_folders()
             .iter()
             .any(|f| f.lost_level_views.contains(&view))
+            || self
+                .clone_view_folders()
+                .iter()
+                .any(|f| f.lost_level_views.contains(&view))
     }
 
     /// Makes a clone sheet folder: one sheet per level in `levels`, each a copy of the title block

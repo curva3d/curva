@@ -169,11 +169,120 @@ impl Document {
         });
         Ok(())
     }
+
+    /// Brings every clone view folder into step with the levels in the model: it makes a view for a
+    /// level it has none for (a folder that follows new levels takes every level), and removes the
+    /// view of a level that is gone. A view a sheet shows is kept and marked as having lost its
+    /// level. A locked view that would be removed refuses the whole change, with nothing changed.
+    /// Not an undo step of its own: call it inside one (the level methods below do).
+    pub fn sync_clone_view_folders(&mut self) -> Result<(), CloneViewError> {
+        let in_model: Vec<u64> = self.state.levels.list().iter().map(|l| l.id).collect();
+        let refused = self
+            .clone_view_folders()
+            .iter()
+            .flat_map(|folder| &folder.views)
+            .any(|cv| {
+                !in_model.contains(&cv.level)
+                    && !self.view_is_placed(cv.view)
+                    && self.view_id_locked(cv.view)
+            });
+        if refused {
+            return Err(CloneViewError::ViewLocked);
+        }
+        let levels: Vec<Level> = self
+            .state
+            .levels
+            .highest_first()
+            .into_iter()
+            .cloned()
+            .collect();
+        let mut folders = std::mem::take(&mut self.state.clone_view_folders);
+        let mut dropped: Vec<u64> = Vec::new();
+        for folder in &mut folders {
+            if folder.follows_new_levels {
+                folder.levels = levels.iter().map(|level| level.id).collect();
+            } else {
+                folder.levels.retain(|id| in_model.contains(id));
+            }
+            let (current, gone): (Vec<ClonedView>, Vec<ClonedView>) = folder
+                .views
+                .iter()
+                .copied()
+                .partition(|cv| in_model.contains(&cv.level));
+            folder.views = current;
+            for cv in gone {
+                if self.view_is_placed(cv.view) {
+                    if !folder.lost_level_views.contains(&cv.view) {
+                        folder.lost_level_views.push(cv.view);
+                    }
+                } else {
+                    dropped.push(cv.view);
+                }
+            }
+            let Some(base) = self.view_by_id(folder.set_up).cloned() else {
+                continue;
+            };
+            for level in &levels {
+                let wanted = folder.levels.contains(&level.id);
+                let has = folder.views.iter().any(|cv| cv.level == level.id);
+                if wanted && !has {
+                    if let Some(view) = make_view(self, &base, &folder.folder, level) {
+                        folder.views.push(ClonedView {
+                            level: level.id,
+                            view,
+                        });
+                    }
+                }
+            }
+        }
+        self.state.clone_view_folders = folders;
+        self.views.retain(|view| !dropped.contains(&view.id));
+        Ok(())
+    }
+
+    /// Adds a level as `add_level` does, and makes the views the clone view folders need for it.
+    /// One undo step. `None` when `add_level` refuses the name or height.
+    pub fn add_level_with_views(&mut self, name: &str, elevation: f64) -> Option<u64> {
+        self.styles_edit(|doc| {
+            let id = doc.add_level(name, elevation)?;
+            // Adding a level never refuses: only a removal can be refused.
+            doc.sync_clone_view_folders().ok();
+            Some(id)
+        })
+    }
+
+    /// Removes a level as `remove_level` does, and brings the clone view folders into step, as one
+    /// undo step. `Ok(false)` when the level cannot be removed (no such level, or walls on it).
+    /// `Err(ViewLocked)` when a locked view of a clone view folder would be removed with it: the
+    /// level stays.
+    pub fn remove_level_with_views(&mut self, id: u64) -> Result<bool, CloneViewError> {
+        if self.state.levels.get(id).is_none() || !self.walls_on_level(id).is_empty() {
+            return Ok(false);
+        }
+        let refused = self
+            .clone_view_folders()
+            .iter()
+            .flat_map(|folder| &folder.views)
+            .any(|cv| {
+                cv.level == id && !self.view_is_placed(cv.view) && self.view_id_locked(cv.view)
+            });
+        if refused {
+            return Err(CloneViewError::ViewLocked);
+        }
+        Ok(self.styles_edit(|doc| {
+            let removed = doc.remove_level(id);
+            if removed {
+                doc.sync_clone_view_folders().ok();
+            }
+            removed
+        }))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clone_sheets::{CloneSheetFolder, ClonedSheet};
 
     /// A model with a set-up view (a Top view at scale 1:50 with layer 7 hidden) and three levels.
     fn model() -> (Document, u64, [u64; 3]) {
@@ -189,6 +298,30 @@ mod tests {
         let first = doc.add_level("Level 1", 3000.0).unwrap();
         let roof = doc.add_level("Roof", 6000.0).unwrap();
         (doc, set_up, [ground, first, roof])
+    }
+
+    /// Makes a clone sheet folder whose one sheet shows `view`, so the view is placed.
+    fn place(doc: &mut Document, view: u64) {
+        doc.state.clone_sheet_folders.push(CloneSheetFolder {
+            folder: "Placed".to_owned(),
+            title_block: 0,
+            sheets: vec![ClonedSheet {
+                level: 0,
+                sheet: 0,
+                view,
+            }],
+            lost_level_views: Vec::new(),
+        });
+    }
+
+    fn view_of_level(doc: &Document, level: u64) -> u64 {
+        doc.clone_view_folder("Floors")
+            .unwrap()
+            .views
+            .iter()
+            .find(|cv| cv.level == level)
+            .unwrap()
+            .view
     }
 
     #[test]
@@ -230,5 +363,58 @@ mod tests {
         );
         assert!(doc.clone_view_folder("Floors").is_none());
         assert_eq!(doc.views().len(), 1);
+    }
+
+    #[test]
+    fn a_new_level_adds_one_view_when_the_folder_follows_new_levels() {
+        let (mut doc, set_up, [ground, first, _]) = model();
+        doc.add_clone_view_folder("Floors", set_up, &[ground, first], true)
+            .unwrap();
+        assert_eq!(doc.views_in_folder("Floors").len(), 2);
+        assert!(doc.add_level_with_views("Attic", 9000.0).is_some());
+        assert_eq!(doc.views_in_folder("Floors").len(), 3);
+        assert!(doc.saved_view("Floors, Attic").is_some());
+    }
+
+    #[test]
+    fn a_removed_level_with_a_placed_view_keeps_the_view_and_marks_it() {
+        let (mut doc, set_up, [ground, first, _]) = model();
+        doc.add_clone_view_folder("Floors", set_up, &[ground, first], false)
+            .unwrap();
+        let kept = view_of_level(&doc, first);
+        place(&mut doc, kept);
+        assert_eq!(doc.remove_level_with_views(first), Ok(true));
+        assert!(doc.view_by_id(kept).is_some());
+        assert!(doc.view_lost_its_level(kept));
+        assert_eq!(doc.view_by_id(kept).unwrap().level, Some(first));
+        assert_eq!(doc.views_in_folder("Floors").len(), 2);
+    }
+
+    #[test]
+    fn a_removed_level_without_a_placed_view_removes_the_view() {
+        let (mut doc, set_up, [ground, first, _]) = model();
+        doc.add_clone_view_folder("Floors", set_up, &[ground, first], false)
+            .unwrap();
+        let gone = view_of_level(&doc, ground);
+        assert_eq!(doc.remove_level_with_views(ground), Ok(true));
+        assert!(doc.view_by_id(gone).is_none());
+        assert!(!doc.view_lost_its_level(gone));
+        assert_eq!(doc.clone_view_folder("Floors").unwrap().views.len(), 1);
+        assert!(doc.undo());
+        assert!(doc.view_by_id(gone).is_some(), "one undo brings it back");
+    }
+
+    #[test]
+    fn a_locked_view_refuses_the_removal_of_its_level() {
+        let (mut doc, set_up, [ground, first, _]) = model();
+        doc.add_clone_view_folder("Floors", set_up, &[ground, first], false)
+            .unwrap();
+        assert!(doc.set_view_locked("Floors, Ground", true));
+        assert_eq!(
+            doc.remove_level_with_views(ground),
+            Err(CloneViewError::ViewLocked)
+        );
+        assert!(doc.state().levels.get(ground).is_some());
+        assert!(doc.saved_view("Floors, Ground").is_some());
     }
 }
