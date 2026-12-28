@@ -14,6 +14,7 @@ pub(crate) mod measure;
 pub(crate) mod mesh;
 pub(crate) mod new_sheet;
 pub(crate) mod notes;
+pub(crate) mod opening_elevation_row;
 pub(crate) mod opening_sizes;
 pub(crate) mod opo_properties;
 pub(crate) mod print;

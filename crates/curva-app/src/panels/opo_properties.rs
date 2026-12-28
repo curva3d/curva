@@ -321,6 +321,7 @@ impl Curva {
             let (id, opo) = (chosen.ids[0], chosen.objects[0].clone());
             self.kind_row(ui, id, &opo);
             self.opening_size_row(ui, id, &opo);
+            self.opening_elevation_row(ui, id, &opo);
         }
         let settings = chosen.parameters();
         let library = library_groups(&chosen, &settings);

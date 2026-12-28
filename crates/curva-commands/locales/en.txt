@@ -2551,6 +2551,7 @@ ui.style.boxes = Boxes while moving
 ui.style.used_for = Used for
 ui.style.views = 3D views
 ui.style.plans = Plans
+ui.opo.elevation = Elevation
 ui.style.sections = Sections and elevations
 ui.style.sheets = Sheets
 ui.style.kind.nurbs = NURBS
