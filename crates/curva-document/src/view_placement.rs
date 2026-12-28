@@ -25,6 +25,29 @@ fn overlaps(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> bool {
 }
 
 impl Document {
+    /// The sheets the saved view `view` is placed on, in sheet order, each with its number as the
+    /// sheet has it (empty when it has none). Empty for a view that is not placed.
+    #[must_use]
+    pub fn view_placement(&self, view: u64) -> Vec<(u64, String)> {
+        self.sheets_showing(view)
+            .into_iter()
+            .filter_map(|sheet| {
+                let layout = self.layout(sheet)?;
+                Some((sheet, layout.number().unwrap_or_default().to_owned()))
+            })
+            .collect()
+    }
+
+    /// Every saved view's placements in one call, as (view id, placements), oldest view first. The
+    /// Views panel reads its rows from this, as it reads `view_folder_list`.
+    #[must_use]
+    pub fn view_placement_list(&self) -> Vec<(u64, Vec<(u64, String)>)> {
+        self.views
+            .iter()
+            .map(|view| (view.id, self.view_placement(view.id)))
+            .collect()
+    }
+
     /// The first free slot on `sheet`: one not overlapping the frame of any detail on it. `None`
     /// when the sheet is missing or every slot is taken.
     fn first_free_slot(&self, sheet: u64) -> Option<[[f64; 2]; 2]> {
@@ -73,5 +96,77 @@ impl Document {
             },
         );
         Some(frame)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::layouts::paper_size;
+    use crate::{Document, SavedView};
+
+    fn view(name: &str) -> SavedView {
+        SavedView {
+            shows_above: false,
+            level: None,
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: [1_000.0, 2_000.0, 0.0],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10_000.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: Some(0.02),
+            section_cut: None,
+        }
+    }
+
+    #[test]
+    fn a_view_on_a_sheet_gives_its_number_and_an_unplaced_view_gives_none() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan"));
+        doc.save_view(view("Loose"));
+        let plan = doc.saved_view("Plan").unwrap().id;
+        let loose = doc.saved_view("Loose").unwrap().id;
+        let sheet = doc.add_layout("Ground".to_owned(), paper_size("A3").unwrap(), true);
+        doc.set_layout_text(sheet, crate::layout_folders::NUMBER, "A-101");
+        doc.place_view(plan, sheet).expect("the view is placed");
+        assert_eq!(doc.view_placement(plan), vec![(sheet, "A-101".to_owned())]);
+        assert!(doc.view_placement(loose).is_empty());
+        let listed = doc.view_placement_list();
+        assert!(listed.contains(&(plan, vec![(sheet, "A-101".to_owned())])));
+        assert!(listed.contains(&(loose, Vec::new())));
+    }
+
+    #[test]
+    fn a_view_on_two_sheets_lists_both_and_each_placement_takes_a_free_slot() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan"));
+        let plan = doc.saved_view("Plan").unwrap().id;
+        let first = doc.add_layout("One".to_owned(), paper_size("A3").unwrap(), true);
+        let second = doc.add_layout("Two".to_owned(), paper_size("A3").unwrap(), true);
+        doc.place_view(plan, first).unwrap();
+        doc.place_view(plan, second).unwrap();
+        doc.place_view(plan, first).unwrap();
+        let sheets: Vec<u64> = doc
+            .view_placement(plan)
+            .into_iter()
+            .map(|(s, _)| s)
+            .collect();
+        assert_eq!(sheets, vec![first, second]);
+        let on_first = doc.details_on(first);
+        assert_eq!(on_first.len(), 2);
+        let (a, b) = (on_first[0].1, on_first[1].1);
+        assert!(
+            a[1][0] <= b[0][0] || b[1][0] <= a[0][0] || a[1][1] <= b[0][1] || b[1][1] <= a[0][1]
+        );
     }
 }
