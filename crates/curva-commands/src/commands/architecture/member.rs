@@ -8,6 +8,7 @@ use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::member_cuts;
 use curva_architecture::members::{self, BEAM_TYPE, COLUMN_TYPE, Kind, PROFILES, Section};
+use curva_architecture::roofs::ROOF_TYPE;
 use curva_architecture::slabs::SLAB_TYPE;
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
@@ -166,7 +167,7 @@ fn cover_of(cx: &Context<'_>) -> Result<Option<Cover>, Message> {
     let covers = cx
         .doc
         .opo_object(object)
-        .is_some_and(|o| o.opo_type == SLAB_TYPE);
+        .is_some_and(|o| o.opo_type == SLAB_TYPE || o.opo_type == ROOF_TYPE);
     if !covers {
         return Err(Message::new("error.column.notslab"));
     }

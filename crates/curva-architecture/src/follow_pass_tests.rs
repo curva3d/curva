@@ -150,3 +150,29 @@ fn moving_one_wall_among_500_rebuilds_only_that_wall() {
     });
     assert_eq!(take_rebuilt(), vec![moved]);
 }
+
+#[test]
+fn a_column_covered_by_a_roof_stops_under_it() {
+    curva_document::set_follower_hook(crate::followers::update);
+    let mut doc = Document::default();
+    doc.set_opo_builder(Some(rebuild));
+    let roof =
+        doc.add_opo(OpoObject::new(crate::roofs::ROOF_TYPE).with_input(BOUNDARY, rectangle()));
+    doc.refresh_history();
+    let mut column = OpoObject::new(crate::members::COLUMN_TYPE)
+        .with_input(PATH, vec![[2500.0, 1500.0, 0.0], [2500.0, 1500.0, 3000.0]]);
+    column.cover = Some(curva_document::opo::Cover {
+        object: roof,
+        extension: 0.0,
+    });
+    let column = doc.add_opo(column);
+    doc.refresh_history();
+    let under = doc
+        .cover_underside(roof, 2500.0, 1500.0)
+        .expect("the roof is built over the column");
+    let top = doc.opo_object(column).unwrap().inputs[PATH][1][2];
+    assert!(
+        (top - under).abs() < 1e-6,
+        "the column's top is the roof's underside: {top} against {under}"
+    );
+}
