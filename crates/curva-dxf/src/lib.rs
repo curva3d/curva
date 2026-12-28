@@ -1232,3 +1232,31 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod nothing_by_parent_tests {
+    use super::*;
+    use curva_document::Document;
+    use curva_kernel::Curve;
+
+    #[test]
+    fn nothing_set_to_by_parent_comes_back_as_it_went_out() {
+        // One object with its own colour and one by layer: DXF and DWG each give the own colour back
+        // to that object alone, and the other comes back by layer.
+        let mut doc = Document::default();
+        let own = doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        doc.add(Curve::line([0.0, 5.0, 0.0], [10.0, 5.0, 0.0]).unwrap());
+        doc.set_colour(&[own], Some([1.0, 0.0, 0.0]));
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            let mut back = Document::default();
+            import(&cad, &mut back);
+            let objects = &back.state().objects;
+            assert_eq!(objects.len(), 2, "{format:?}");
+            let coloured: Vec<_> = objects.iter().filter(|o| o.colour.is_some()).collect();
+            assert_eq!(coloured.len(), 1, "{format:?}: only the own colour is kept");
+            assert_eq!(coloured[0].colour, Some([1.0, 0.0, 0.0]), "{format:?}");
+        }
+    }
+}
