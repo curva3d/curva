@@ -106,3 +106,10 @@ mod tests {
         assert!(parameters("SomeOtherType").is_empty());
     }
 }
+
+/// The parameters of the built-in flat roof, which a flat roof is built with: its fall, its
+/// parapet and their sizes, not the pitched roof's slope and overhang.
+#[must_use]
+pub fn flat_roof_parameters() -> Vec<Parameter> {
+    crate::flat_roofs::flat_type().map_or_else(|_| Vec::new(), |(_, object)| object.parameters())
+}

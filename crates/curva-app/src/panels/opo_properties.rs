@@ -112,6 +112,10 @@ fn is_current(opo: &OpoObject) -> bool {
 /// The parameters an object declares: the newest version's for an object built with it, the
 /// bundled (older) version's for any other.
 fn declared(opo: &OpoObject) -> Vec<Parameter> {
+    // A flat roof is built with the flat roof object, so its rows are that object's, not the pitched roof's.
+    if curva_architecture::flat_roofs::is_flat(&opo.values) {
+        return curva_architecture::settings::flat_roof_parameters();
+    }
     if curva_architecture::slabs::is_newer(&opo.values) {
         return curva_architecture::settings::newer_slab_parameters();
     }
