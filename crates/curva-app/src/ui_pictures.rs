@@ -363,6 +363,7 @@ impl Curva {
                     locked: false,
                     hidden_layers: Vec::new(),
                     look: None,
+                    view: None,
                 },
             );
         }

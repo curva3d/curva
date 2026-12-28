@@ -188,6 +188,7 @@ pub(super) fn detail_in(
             locked: d.locked,
             hidden_layers: Vec::new(),
             look,
+            view: None,
         },
     ))
 }

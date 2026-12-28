@@ -104,6 +104,10 @@ pub struct Detail {
     /// file (#873). Files saved before this was kept have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub look: Option<DetailLook>,
+    /// The id of the saved view it shows (see [`crate::SavedView::id`]); `None` for a detail that
+    /// shows no view. Files saved before this was kept have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<u64>,
 }
 
 /// The way a detail looks, when not its standard view's. It is flat when the detail has a scale.
@@ -656,6 +660,69 @@ impl Document {
         true
     }
 
+    /// The saved view that the detail framed by `frame` on sheet `sheet` shows. `None` when that
+    /// detail is not on the sheet, shows no view, or its view has been deleted.
+    #[must_use]
+    pub fn detail_view(&self, sheet: u64, frame: u64) -> Option<&crate::SavedView> {
+        let detail = self
+            .layout(sheet)?
+            .details
+            .iter()
+            .find(|d| d.frame == frame)?;
+        self.view_by_id(detail.view?)
+    }
+
+    /// The sheet id and frame id of every detail that shows the saved view `view`, in sheet order.
+    #[must_use]
+    pub fn details_showing(&self, view: u64) -> Vec<(u64, u64)> {
+        self.state
+            .layouts
+            .iter()
+            .flat_map(|layout| {
+                layout
+                    .details
+                    .iter()
+                    .filter(move |d| d.view == Some(view))
+                    .map(move |d| (layout.id, d.frame))
+            })
+            .collect()
+    }
+
+    /// The distinct sheets with a detail that shows the saved view `view`, in sheet order.
+    #[must_use]
+    pub fn sheets_showing(&self, view: u64) -> Vec<u64> {
+        let mut sheets: Vec<u64> = self
+            .details_showing(view)
+            .into_iter()
+            .map(|(sheet, _)| sheet)
+            .collect();
+        sheets.dedup();
+        sheets
+    }
+
+    /// Makes the detail framed by `frame` on sheet `sheet` show the saved view `view`, or no view
+    /// when `None`, as one undo step. False, and nothing changes, when that sheet has no detail
+    /// framed by `frame`, or `view` names no saved view.
+    pub fn link_detail_to_view(&mut self, sheet: u64, frame: u64, view: Option<u64>) -> bool {
+        if view.is_some_and(|id| self.view_by_id(id).is_none()) {
+            return false;
+        }
+        let mut linked = false;
+        self.styles_edit(|doc| {
+            let detail = doc
+                .state
+                .layouts
+                .iter_mut()
+                .find(|l| l.id == sheet)
+                .and_then(|l| l.details.iter_mut().find(|d| d.frame == frame));
+            if let Some(detail) = detail {
+                detail.view = view;
+                linked = true;
+            }
+        });
+        linked
+    }
+
     /// Where new objects go and what can be picked: `None` for the model, or a layout's id.
     #[must_use]
     pub fn space(&self) -> Option<u64> {
@@ -701,6 +768,7 @@ mod flat_view_tests {
             locked: false,
             hidden_layers: Vec::new(),
             look,
+            view: None,
         };
         let look = DetailLook::new([1.0, 1.0, -1.0], [0.0, 0.0, 1.0], Some(35.0));
         assert!(detail("Top", None, None).is_flat());

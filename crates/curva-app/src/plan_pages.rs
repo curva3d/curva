@@ -884,6 +884,7 @@ mod tests {
                     locked: false,
                     hidden_layers: Vec::new(),
                     look: None,
+                    view: None,
                 },
             );
             let level = doc.add(

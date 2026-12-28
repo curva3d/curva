@@ -128,6 +128,7 @@ fn a_copied_frame_gets_its_detail_view_on_its_sheet() {
             locked: true,
             hidden_layers: vec![7],
             look: None,
+            view: None,
         },
     );
     let copy = doc.add(rectangle(200.0));
@@ -230,6 +231,7 @@ fn a_copied_layout_keeps_its_details_on_the_copied_frames() {
             locked: false,
             hidden_layers: Vec::new(),
             look: None,
+            view: None,
         },
     );
     assert_eq!(doc.details_on(sheet).len(), 1);
@@ -330,6 +332,7 @@ fn a_detail_with_no_height_is_left_out_and_the_others_still_count() {
                 locked: false,
                 hidden_layers: Vec::new(),
                 look: None,
+                view: None,
             },
         );
     }
@@ -349,6 +352,7 @@ fn a_detail_is_flat_by_its_scale_once_it_looks_its_own_way() {
         locked: false,
         hidden_layers: Vec::new(),
         look,
+        view: None,
     };
     let look = DetailLook::new([1.0, 1.0, -1.0], [0.0, 0.0, 1.0], Some(35.0));
     assert!(detail("Top", None, None).is_flat());
@@ -370,4 +374,112 @@ fn a_way_of_looking_finds_its_flat_view_within_a_degree() {
         assert_eq!(flat_view_axes(key), Some((way, up)));
         assert_eq!(flat_view_looking(way), Some(key));
     }
+}
+
+/// A saved view named `name`, as a file gives one: its id is set when it is saved.
+fn saved_view(name: &str) -> crate::SavedView {
+    serde_json::from_str(&format!(
+        r#"{{"name":"{name}","kind":"Top","target":[0,0,0],"yaw":0,"pitch":0,"distance":5,"axes":null,"parallel":true}}"#
+    ))
+    .unwrap()
+}
+
+/// A sheet with one detail framed by a rectangle on it; returns the sheet and the frame.
+fn sheet_with_detail(doc: &mut Document, name: &str) -> (u64, u64) {
+    let sheet = doc.add_layout(name.to_owned(), paper_size("A3").unwrap(), true);
+    doc.set_space(Some(sheet));
+    let frame = doc.add(
+        Curve::polyline(
+            vec![
+                [10.0, 10.0, 0.0],
+                [100.0, 10.0, 0.0],
+                [100.0, 80.0, 0.0],
+                [10.0, 80.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap(),
+    );
+    doc.set_space(None);
+    doc.add_detail(
+        sheet,
+        Detail {
+            frame,
+            projection: "Top".to_owned(),
+            target: [0.0; 3],
+            distance: 100.0,
+            scale: Some(0.02),
+            display: "Wireframe".to_owned(),
+            locked: false,
+            hidden_layers: Vec::new(),
+            look: None,
+            view: None,
+        },
+    );
+    (sheet, frame)
+}
+
+#[test]
+fn a_detail_shows_the_saved_view_its_id_names_and_none_when_that_view_is_gone() {
+    let mut doc = Document::default();
+    let (sheet, frame) = sheet_with_detail(&mut doc, "Sheet");
+    assert!(doc.detail_view(sheet, frame).is_none(), "no view yet");
+    doc.save_view(saved_view("Kitchen"));
+    let id = doc.saved_view("Kitchen").unwrap().id;
+    assert!(doc.link_detail_to_view(sheet, frame, Some(id)));
+    assert_eq!(
+        doc.detail_view(sheet, frame).map(|v| v.name.as_str()),
+        Some("Kitchen")
+    );
+    // An id that no saved view has gives none.
+    doc.change_detail(frame, |d| d.view = Some(id + 100));
+    assert!(doc.detail_view(sheet, frame).is_none());
+    // A frame that frames no detail on that sheet gives none either.
+    assert!(doc.detail_view(sheet + 100, frame).is_none());
+    assert!(!doc.link_detail_to_view(sheet, frame + 100, Some(id)));
+    assert!(!doc.link_detail_to_view(sheet, frame, Some(id + 100)));
+}
+
+#[test]
+fn linking_a_detail_to_a_view_is_one_undo_step() {
+    let mut doc = Document::default();
+    let (sheet, frame) = sheet_with_detail(&mut doc, "Sheet");
+    doc.save_view(saved_view("Lobby"));
+    let id = doc.saved_view("Lobby").unwrap().id;
+    assert!(doc.link_detail_to_view(sheet, frame, Some(id)));
+    assert!(doc.undo());
+    assert_eq!(doc.detail_of(frame).unwrap().1.view, None);
+}
+
+#[test]
+fn a_view_shown_on_two_sheets_is_listed_for_each_sheet_in_order() {
+    let mut doc = Document::default();
+    let (first, first_frame) = sheet_with_detail(&mut doc, "A");
+    let (second, second_frame) = sheet_with_detail(&mut doc, "B");
+    let (_, other_frame) = sheet_with_detail(&mut doc, "C");
+    doc.save_view(saved_view("Lobby"));
+    let id = doc.saved_view("Lobby").unwrap().id;
+    assert!(doc.link_detail_to_view(second, second_frame, Some(id)));
+    assert!(doc.link_detail_to_view(first, first_frame, Some(id)));
+    assert_eq!(doc.sheets_showing(id), vec![first, second]);
+    assert_eq!(
+        doc.details_showing(id),
+        vec![(first, first_frame), (second, second_frame)]
+    );
+    assert!(doc.sheets_showing(id + 100).is_empty());
+    assert!(doc.detail_of(other_frame).unwrap().1.view.is_none());
+}
+
+#[test]
+fn a_detail_saved_before_views_were_linked_loads_with_no_view() {
+    let old = r#"{"frame":3,"projection":"Top","target":[0,0,0],"distance":100.0,"scale":0.02,"display":"Wireframe","locked":false}"#;
+    let detail: Detail = serde_json::from_str(old).unwrap();
+    assert_eq!(detail.view, None);
+    assert_eq!(detail.frame, 3);
+    let linked = Detail {
+        view: Some(4),
+        ..detail
+    };
+    let back: Detail = serde_json::from_str(&serde_json::to_string(&linked).unwrap()).unwrap();
+    assert_eq!(back.view, Some(4));
 }

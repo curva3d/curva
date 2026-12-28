@@ -40,6 +40,7 @@ fn sheet_with_detail_as(doc: &mut Document, display: &str) -> (u64, u64) {
             locked: false,
             hidden_layers: Vec::new(),
             look: None,
+            view: None,
         },
     );
     doc.set_space(None);

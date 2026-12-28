@@ -57,6 +57,7 @@ fn synthetic_drawing(denominator: f64) -> Result<(LayoutDrawing, u64), String> {
             locked: false,
             hidden_layers: Vec::new(),
             look: None,
+            view: None,
         },
     );
     doc.set_space(None);
