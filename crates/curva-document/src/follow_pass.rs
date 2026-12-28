@@ -29,14 +29,17 @@ use std::collections::BTreeMap;
 /// The user text key an object carries when it follows an object that follows it back.
 pub const CYCLE_KEY: &str = ".curva.follow.cycle";
 
+/// The objects of the state as they were when followers were last brought up to date.
+pub type FollowSnapshot = BTreeMap<u64, std::sync::Arc<crate::Object>>;
+
 impl Document {
-    /// The fingerprint of every OPO object now, by id.
-    pub(crate) fn follow_fingerprints(&self) -> BTreeMap<u64, u64> {
+    /// Every object now, by id, as the state holds it. An object a change touched is a new value in
+    /// the state (its `Arc` is new), so comparing these is a pointer check, not a read of geometry.
+    pub(crate) fn follow_snapshot(&self) -> FollowSnapshot {
         self.state
             .objects
             .iter()
-            .filter(|o| matches!(o.shape, Shape::Opo(_)))
-            .map(|o| (o.id, self.opo_fingerprint(o.id)))
+            .map(|o| (o.id, o.clone()))
             .collect()
     }
 
@@ -44,15 +47,18 @@ impl Document {
     /// following anything. Used when a file is opened, and after undo and redo, which restore
     /// followers as they were.
     pub(crate) fn seed_followers(&mut self) {
-        self.follow_seen = Some(self.follow_fingerprints());
+        self.follow_seen = Some(self.follow_snapshot());
     }
 
-    /// The ids whose fingerprint differs from `seen`, and those `seen` has that are gone now.
-    fn followers_touched(&self, seen: &BTreeMap<u64, u64>) -> Vec<u64> {
-        let now = self.follow_fingerprints();
+    /// The ids whose object is not the same value as in `seen`, and those `seen` has that are gone.
+    fn followers_touched(&self, seen: &FollowSnapshot) -> Vec<u64> {
+        let now = self.follow_snapshot();
         let mut touched: Vec<u64> = now
             .iter()
-            .filter(|(id, fingerprint)| seen.get(id) != Some(fingerprint))
+            .filter(|(id, object)| {
+                seen.get(id)
+                    .is_none_or(|before| !std::sync::Arc::ptr_eq(before, object))
+            })
             .map(|(id, _)| *id)
             .collect();
         touched.extend(seen.keys().filter(|id| !now.contains_key(id)));
@@ -101,6 +107,15 @@ impl Document {
             return;
         }
         self.break_follow_cycles(&touched);
+        // An object that follows another has its geometry from the rebuild, not from its inputs, so
+        // what it follows is rebuilt first when it changed: a roof made from such a wall then reads
+        // the wall as it now is. Each object is rebuilt once here and once after the hook, at most.
+        if touched
+            .iter()
+            .any(|id| self.opo_object(*id).is_some_and(|o| o.follows.is_some()))
+        {
+            self.rebuild_opo();
+        }
         if let Some(hook) = crate::FOLLOWER_HOOK.get() {
             hook(self, &touched);
         }

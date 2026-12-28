@@ -25,6 +25,7 @@ mod grips;
 pub mod history;
 mod hole_links;
 pub use hole_links::HOLE_OUT_OF_DATE;
+mod follow_pass;
 mod identity;
 mod network;
 mod patch_record;
@@ -32,7 +33,6 @@ mod record_surfaces;
 mod revision;
 mod selection_prune;
 mod undo_budget;
-mod follow_pass;
 mod undo_steps;
 mod used_by;
 pub use drag_steps::DragSteps;
@@ -217,7 +217,7 @@ pub struct Document {
     last_changed: Vec<u64>,
     /// The fingerprints of every OPO object when followers were last brought up to date (see
     /// follow_pass.rs); `None` before the first refresh, which then follows nothing.
-    follow_seen: Option<std::collections::BTreeMap<u64, u64>>,
+    follow_seen: Option<follow_pass::FollowSnapshot>,
     /// The openings the last transform left where they were, as their new place is not along their
     /// wall (see `opening_transform`).
     openings_stayed: usize,
