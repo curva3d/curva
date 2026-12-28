@@ -27,7 +27,7 @@ pub struct Level {
     #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
     /// The top offset of the level, in the model's unit, added to its elevation for the level's
-    /// top. A file from before it has zero; a new level starts at -50 mm.
+    /// top. A file from before it has zero; a new level starts at 0 mm, so nothing moves for slabs or walls until it is typed.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub top_offset: f64,
     /// The bottom offset of the level, in the model's unit, added to its elevation for its
@@ -54,7 +54,7 @@ fn is_zero(value: &f64) -> bool {
 pub const CUT_HEIGHT_MM: f64 = 1400.0;
 
 /// The top offset a new level starts with, in millimetres.
-pub const TOP_OFFSET_MM: f64 = -50.0;
+pub const TOP_OFFSET_MM: f64 = 0.0;
 
 /// The bottom offset a new level starts with, in millimetres: minus the built-in slab's thickness
 /// (60 + 30 + 200), so one number decides where a wall below stops and where the slab above starts.
@@ -329,6 +329,12 @@ impl Document {
 
     /// Changes a level's height and moves the walls and slabs on it; doors follow at the next
     /// refresh. False when there is no such level or the height is not a number.
+    /// Sets the top and bottom offsets of a level, in the model's unit. Refuses a value that is not a
+    /// number, and an unknown level, and changes nothing then.
+    pub fn set_level_offsets(&mut self, id: u64, top: f64, bottom: f64) -> bool {
+        self.state.levels.set_offsets(id, top, bottom)
+    }
+
     pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
         if !elevation.is_finite() {
             return false;

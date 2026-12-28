@@ -135,7 +135,7 @@ impl Recipe for Slab {
                     .iter_mut()
                     .chain(floor.holes.iter_mut().flatten())
             });
-            points.for_each(|p| p[2] = level.elevation);
+            points.for_each(|p| p[2] = level.elevation + level.top_offset);
         }
         let unit = cx.doc.state().unit.millimetres();
         let values = settings(cx, unit);
@@ -425,6 +425,16 @@ mod tests {
         assert!(doc.put_on_level(id, Some(ground)));
         assert_eq!(slabs(&doc)[0].inputs["boundary"][1][2], 0.0);
         assert!(!slabs(&doc)[0].values.contains_key("elevation_offset"));
+    }
+
+    #[test]
+    fn a_typed_top_offset_puts_a_new_slab_top_at_the_levels_top_offset() {
+        let mut doc = Document::default();
+        let first = doc.add_level("First floor", 3000.0).expect("a level");
+        doc.set_current_level(first);
+        assert!(doc.set_level_offsets(first, -50.0, -290.0));
+        run(&mut doc, &["slab", "0,0", "6000,0", "6000,4000", "", ""]);
+        assert_eq!(slabs(&doc)[0].inputs["boundary"][0][2], 2950.0);
     }
 
     #[test]
