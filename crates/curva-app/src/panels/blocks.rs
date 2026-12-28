@@ -11,78 +11,59 @@ impl Curva {
             ui.label(self.text.render(&Message::new("ui.blocks.none")));
             return;
         }
-        let mut run: Option<(String, String)> = None;
         for definition in &definitions {
-            let count = self.doc.instances_of(definition.id).len();
-            ui.group(|ui| {
-                ui.horizontal(|ui| {
-                    let mut name = definition.name.clone();
-                    let edit = ui.add(ui_kit::field(&mut name).desired_width(ui_kit::NAME_BOX));
-                    if edit.lost_focus()
-                        && name.trim() != definition.name
-                        && !name.trim().is_empty()
-                    {
-                        let id = definition.id;
-                        let name = name.trim().to_owned();
-                        self.undoable(|doc| doc.rename_definition(id, name));
-                    }
-                    ui.label(
-                        self.text
-                            .render(&Message::with("ui.blocks.count", vec![count.to_string()])),
-                    );
-                });
-                if let Some(path) = &definition.linked {
-                    ui.label(
-                        self.text
-                            .render(&Message::with("ui.blocks.linked", vec![path.clone()])),
-                    );
+            self.block_card(ui, definition);
+            ui.add_space(ui_kit::CHIP_GAP);
+        }
+    }
+
+    /// One block: its name and how many are placed, its file if it is linked, and its buttons.
+    fn block_card(&mut self, ui: &mut egui::Ui, definition: &curva_document::BlockDefinition) {
+        let id = definition.id;
+        let count = self.doc.instances_of(id).len();
+        let placed = Message::with("ui.blocks.count", vec![count.to_string()]);
+        let placed = self.text.render(&placed);
+        let key = ui.make_persistent_id(("block", id));
+        let row = ui_kit::named_row(ui, key, None, &definition.name, |ui| {
+            ui.label(placed);
+        });
+        if let Some(name) = row.renamed {
+            self.undoable(|doc| doc.rename_definition(id, name));
+        }
+        if let Some(path) = &definition.linked {
+            let name = self.text.render(&Message::new("ui.blocks.linked"));
+            ui_kit::fact_row(ui, &name, path);
+        }
+        let mut chosen = None;
+        ui.horizontal_wrapped(|ui| {
+            let mut button = |key: &'static str, enabled: bool| {
+                let word = self.text.render(&Message::new(key));
+                if ui.add_enabled(enabled, egui::Button::new(word)).clicked() {
+                    chosen = Some(key);
                 }
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .button(self.text.render(&Message::new("ui.blocks.insert")))
-                        .clicked()
-                    {
-                        run = Some(("insert".to_owned(), definition.name.clone()));
-                    }
-                    if ui
-                        .button(self.text.render(&Message::new("ui.blocks.select")))
-                        .clicked()
-                    {
-                        run = Some(("selblockinstancenamed".to_owned(), definition.name.clone()));
-                    }
-                    if definition.linked.is_some() {
-                        if ui
-                            .button(self.text.render(&Message::new("ui.blocks.update")))
-                            .clicked()
-                        {
-                            self.reload_linked(true);
-                        }
-                        if ui
-                            .button(self.text.render(&Message::new("ui.blocks.embed")))
-                            .clicked()
-                        {
-                            let id = definition.id;
-                            self.undoable(|doc| doc.embed_definition(id));
-                        }
-                    }
-                    let unused = count == 0;
-                    let delete = ui.add_enabled(
-                        unused,
-                        egui::Button::new(self.text.render(&Message::new("ui.blocks.delete"))),
-                    );
-                    if delete.clicked() {
-                        let id = definition.id;
-                        self.undoable(|doc| {
-                            doc.delete_definition(id);
-                        });
-                    }
+            };
+            button("ui.blocks.insert", true);
+            button("ui.blocks.select", true);
+            if definition.linked.is_some() {
+                button("ui.blocks.update", true);
+                button("ui.blocks.embed", true);
+            }
+            button("ui.blocks.delete", count == 0);
+        });
+        let command = match chosen {
+            Some("ui.blocks.insert") => "insert",
+            Some("ui.blocks.select") => "selblockinstancenamed",
+            Some("ui.blocks.update") => return self.reload_linked(true),
+            Some("ui.blocks.embed") => return self.undoable(|doc| doc.embed_definition(id)),
+            Some("ui.blocks.delete") => {
+                return self.undoable(|doc| {
+                    doc.delete_definition(id);
                 });
-            });
-        }
-        if let Some((command, name)) = run {
-            self.run_from_button(&command);
-            self.processor.submit(&mut self.doc, &name);
-        }
+            }
+            _ => return,
+        };
+        self.run_from_button(command);
+        self.processor.submit(&mut self.doc, &definition.name);
     }
 
     /// Reads linked block definitions again from their files: those whose file changed since it

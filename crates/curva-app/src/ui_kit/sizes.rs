@@ -448,12 +448,6 @@ pub(crate) const BESIDE_POINTER: egui::Vec2 = egui::vec2(12.0, 12.0);
 
 /// A value beside the pointer, as the gumball's.
 pub(crate) const VALUE_BOX: f32 = 90.0;
-/// A font's name.
-pub(crate) const FONT_BOX: f32 = 110.0;
-/// A name in a list, as a block's or a level's.
-pub(crate) const NAME_BOX: f32 = 120.0;
-/// A longer name or a value in Properties.
-pub(crate) const LONG_BOX: f32 = 140.0;
 /// Text edited in place in the model.
 pub(crate) const TEXT_BOX: f32 = 260.0;
 
