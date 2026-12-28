@@ -26,6 +26,7 @@ pub mod library_versions;
 pub mod links;
 pub mod settings;
 pub mod slabs;
+pub(crate) mod slab_loops;
 pub mod wall_flip;
 pub mod wall_thickness;
 pub mod wall_types;

@@ -5,9 +5,9 @@ use crate::convert::MM;
 use crate::slabs::{self, BOUNDARY};
 use crate::walls::WallError;
 use curva_document::Shape;
-use curva_document::opo::OpoObject;
-use curva_ifc::{Layer, Slab};
+use curva_document::opo::{Edge, OpoObject};
 use curva_kernel::Point;
+use curva_ifc::{Layer, Slab};
 use serde_json::{Map, Value};
 
 /// The name of the slab type the model starts with.
@@ -26,10 +26,11 @@ pub(crate) fn slab(
         .slot_points(BOUNDARY)
         .filter(|outline| outline.len() >= 3)
         .ok_or_else(|| WallError("it has no outline".into()))?;
-    let holes: Vec<Vec<Point>> = (0..)
-        .map_while(|n| object.slot_points(&slabs::hole(n)))
+    let loops = object.slot_edges(BOUNDARY, true);
+    let inner: Vec<Vec<Edge>> = (0..)
+        .map_while(|n| Some(object.slot_edges(&slabs::hole(n), true)).filter(|e| !e.is_empty()))
         .collect();
-    let solids = slabs::solids(&outline, &holes, &object.values, unit_mm)?;
+    let solids = slabs::solids_of_loops(&loops, &inner, &object.values, unit_mm)?;
     let bottom = solids
         .into_iter()
         .filter_map(|body| Shape::Body(body).bounds())
