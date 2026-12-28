@@ -51,7 +51,8 @@ pub(super) fn editing(pen: &Pen<'_>, key: &str) -> bool {
             pen.dot(18.0, 11.0);
             pen.arrow_head((16.0, 6.1), (17.7, 9.0), pen.stroke());
         }
-        "delete" => {
+        // The cross that Delete shares with DeleteLayout, which deletes a sheet.
+        "delete" | "deletelayout" => {
             let taken = pen.faint();
             pen.line_in((6.0, 6.0), (16.0, 16.0), taken);
             pen.line_in((16.0, 6.0), (6.0, 16.0), taken);
