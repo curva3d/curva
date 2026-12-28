@@ -9,7 +9,7 @@ use crate::blocks::{BlockDefinition, Instance, PLACED_AS_IS, Placement, followed
 use crate::levels::OnLevel;
 pub use crate::opo_fit::fitted_distance;
 use crate::{Document, Object, Shape};
-use curva_kernel::Point;
+use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
@@ -77,6 +77,11 @@ pub struct OpoObject {
     /// and moved, turned and resized with the object.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub inputs: BTreeMap<String, Vec<Point>>,
+    /// The true curve a slot was drawn with, where it has arcs or curves (a slab's outline or hole
+    /// from a circle, say). The point list in `inputs` is then its sampled outline, for the readers
+    /// that take points; a slot with straight lines only has none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub curves: BTreeMap<String, Curve>,
     /// For a door or a window, the wall it is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<Host>,
@@ -94,7 +99,34 @@ pub struct OpoObject {
     pub built_from: u64,
 }
 
+/// One edge of a slot's loop: a straight segment, or a true curve (an arc, a circle or a spline).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Edge {
+    /// A straight segment, from its start to its end.
+    Line(Point, Point),
+    /// A true curve, from its start to its end.
+    Curve(Curve),
+}
+
 impl OpoObject {
+    /// The edges of a slot's loop, the one place a reader takes a slab's outline or hole from. A slot
+    /// with a true curve gives that curve as one edge; otherwise the straight segments between its
+    /// points, closed back to the first point when `closed`.
+    #[must_use]
+    pub fn slot_edges(&self, slot: &str, closed: bool) -> Vec<Edge> {
+        if let Some(curve) = self.curves.get(slot) {
+            return vec![Edge::Curve(curve.clone())];
+        }
+        let Some(points) = self.inputs.get(slot) else {
+            return Vec::new();
+        };
+        let mut edges: Vec<Edge> = points.windows(2).map(|w| Edge::Line(w[0], w[1])).collect();
+        if closed && points.len() >= 3 {
+            edges.push(Edge::Line(points[points.len() - 1], points[0]));
+        }
+        edges
+    }
+
     /// An object of a type, with no values of its own, not built yet.
     #[must_use]
     pub fn new(opo_type: impl Into<String>) -> Self {
@@ -102,6 +134,7 @@ impl OpoObject {
             opo_type: opo_type.into(),
             values: serde_json::Map::new(),
             inputs: BTreeMap::new(),
+            curves: BTreeMap::new(),
             host: None,
             level: None,
             built: None,
@@ -784,3 +817,34 @@ mod base64_bytes {
 #[cfg(test)]
 #[path = "opo_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod slot_edges_tests {
+    use super::*;
+
+    #[test]
+    fn a_straight_slot_gives_its_segments_and_a_closed_one_its_last_side() {
+        let square = OpoObject::new("IfcSlab").with_input(
+            "boundary",
+            vec![[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 3.0, 0.0]],
+        );
+        assert_eq!(square.slot_edges("boundary", false).len(), 2);
+        assert_eq!(square.slot_edges("boundary", true).len(), 3);
+        assert!(square.slot_edges("missing", true).is_empty());
+    }
+
+    #[test]
+    fn a_slot_with_a_true_curve_gives_that_curve_as_one_edge() {
+        let mut object = OpoObject::new("IfcSlab");
+        object.inputs.insert(
+            "boundary".to_owned(),
+            vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+        );
+        let circle = Curve::circle([0.0, 0.0, 0.0], 1000.0).expect("a circle");
+        object.curves.insert("boundary".to_owned(), circle.clone());
+        assert_eq!(
+            object.slot_edges("boundary", true),
+            vec![Edge::Curve(circle)]
+        );
+    }
+}
