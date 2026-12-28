@@ -768,20 +768,30 @@ impl Document {
         let Some(view) = detail.view.and_then(|id| self.view_by_id(id)) else {
             return detail.clone();
         };
-        let scale = match detail.scale {
-            Some(own) => Some(own),
-            None if view.kind != "Perspective" => {
-                Some(view.scale.unwrap_or(crate::view_placement::DEFAULT_SCALE))
-            }
-            None => None,
-        };
         Detail {
             projection: view.kind.clone(),
             look: view_look(view),
             display: view.style.clone().unwrap_or_else(|| detail.display.clone()),
             hidden_layers: view.hidden_layers.clone().unwrap_or_default(),
-            scale,
+            scale: self.detail_scale(detail),
             ..detail.clone()
+        }
+    }
+
+    /// The scale a detail draws at, the one place it is decided: its own scale when it has one; else
+    /// its view's scale (the default when the view has none) for a flat view; None for a perspective
+    /// view with no scale. A detail with no view draws at its own scale, or none.
+    #[must_use]
+    pub fn detail_scale(&self, detail: &Detail) -> Option<f64> {
+        let Some(view) = detail.view.and_then(|id| self.view_by_id(id)) else {
+            return detail.scale;
+        };
+        match detail.scale {
+            Some(own) => Some(own),
+            None if view.kind != "Perspective" => {
+                Some(view.scale.unwrap_or(crate::view_placement::DEFAULT_SCALE))
+            }
+            None => None,
         }
     }
 

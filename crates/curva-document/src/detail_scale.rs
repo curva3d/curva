@@ -206,6 +206,29 @@ mod tests {
     }
 
     #[test]
+    fn the_effective_scale_is_the_details_own_or_its_views() {
+        let mut doc = Document::default();
+        doc.save_view(view("Plan", Some(0.02)));
+        let plan = doc.saved_view("Plan").unwrap().id;
+        let (_, follower) = sheet_with_detail(&mut doc, plan, None);
+        let (_, own) = sheet_with_detail(&mut doc, plan, Some(0.01));
+        let detail = |doc: &Document, frame: u64| doc.detail_of(frame).unwrap().1.clone();
+        assert_eq!(doc.detail_scale(&detail(&doc, follower)), Some(0.02));
+        assert_eq!(doc.detail_scale(&detail(&doc, own)), Some(0.01));
+        assert!(doc.set_view_scale(plan, Some(0.05)));
+        assert_eq!(
+            doc.detail_scale(&detail(&doc, follower)),
+            Some(0.05),
+            "the follower takes the view's new scale"
+        );
+        assert_eq!(
+            doc.detail_scale(&detail(&doc, own)),
+            Some(0.01),
+            "an own scale does not change with the view"
+        );
+    }
+
+    #[test]
     fn from_view_gives_a_hand_set_scale_back_to_the_view() {
         let mut doc = Document::default();
         doc.save_view(view("Plan", Some(0.02)));
