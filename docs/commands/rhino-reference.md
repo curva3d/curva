@@ -670,6 +670,8 @@ Not in Rhino itself; the nearest are VisualARQ's `vaWall` and `vaDoor`. Spec: `d
 | Levels | (VisualARQ `vaLevels`) Opens the levels manager | none | Opens the Levels panel: add, rename, set the height, delete, and choose the level new walls are drawn on. | partly |
 | NorthArrow | Not in Rhino. Serpentine: an arrow to the project's north, turned by the detail it sits beside | none | the arrow's place; the North angle is the `North` document text, in degrees clockwise from the model's +Y, set with `SetDocumentUserText`; it follows the angle and the detail's turn, as the scale bar follows the scale | missing |
 | NumberSheets | Not in Rhino. Serpentine: numbers every sheet in one go | none | prompts for a prefix and a first number, then numbers the sheets in the panel's order; one undo step | partly |
+| AddInterferences | (VisualARQ, Edit tools) Pick the walls; then the solids that cross them | none | none | Each solid cuts the volume it shares with a wall, as SubtractSolids does, but stays in the model where it is. Walls only; slabs, columns and beams need their own solids record | partly |
+| RemoveInterferences | (VisualARQ, Edit tools) Pick the walls; then the interfering solids | none | none | Takes back the cuts that AddInterferences made for the picked solids; a cut from SubtractSolids stays. Walls only | partly |
 
 ## Typed polar points
 

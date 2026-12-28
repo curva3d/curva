@@ -41,7 +41,7 @@ impl Document {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = object.shape.translated(by);
-                object.recipe = None;
+                object.recipe = kept_after(object.recipe.take(), &|body: &Body| body.translated(by));
             }
         }
         self.openings_stayed =
@@ -63,7 +63,7 @@ impl Document {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = keep_storey_height(&object.shape, object.shape.mapped(change));
-                object.recipe = None;
+                object.recipe = kept_after(object.recipe.take(), &|body: &Body| body.mapped(change));
             }
         }
         self.openings_stayed = self.rehost_places(&places, |p| change.point(p));

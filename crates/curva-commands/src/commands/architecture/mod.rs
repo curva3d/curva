@@ -3,9 +3,14 @@
 
 mod curtain_from_curve;
 pub(crate) mod curtain_from_surface;
+pub(crate) mod add_solids;
+pub(crate) mod solid_plan;
+pub(crate) mod subtract_solids;
+pub(crate) mod interferences;
 pub(crate) mod curtain_wall;
 pub(crate) mod door;
 pub(crate) mod element;
+pub(crate) mod extract_solids;
 pub(crate) mod furniture;
 pub(crate) mod levels;
 pub(crate) mod slab;
@@ -34,6 +39,11 @@ pub(crate) use window::Window;
 /// place in it.
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("Wall", [], true, Wall),
+    recipe!("AddSolids", [], true, add_solids::AddSolids),
+    recipe!("SubtractSolids", [], true, subtract_solids::SubtractSolids),
+    recipe!("ExtractSolids", [], true, extract_solids::ExtractSolids),
+    recipe!("AddInterferences", [], true, interferences::AddInterferences),
+    recipe!("RemoveInterferences", [], true, interferences::RemoveInterferences),
     recipe!("WallRectangle", [], true, WallRectangle),
     recipe!("WallSetPath", [], true, WallSetPath),
     recipe!("WallSplit", [], true, WallSplit),
@@ -76,6 +86,8 @@ pub(crate) const OBJECTS: &[&str] = &["Element", "Furniture"];
 #[cfg(test)]
 #[path = "acceptance_tests.rs"]
 mod acceptance_tests;
+#[cfg(test)]
+mod solids_tests;
 #[cfg(test)]
 #[path = "levels_tests.rs"]
 mod levels_tests;

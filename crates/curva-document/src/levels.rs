@@ -428,4 +428,31 @@ mod tests {
         let old: Level = serde_json::from_str(r#"{"id":3,"name":"Old","elevation":0.0}"#).unwrap();
         assert_eq!(old.cut_height, 0.0);
     }
+
+    #[test]
+    fn a_level_move_carries_the_solids_of_its_walls_up() {
+        use crate::{LoftInput, Recipe, SolidRole};
+        use curva_kernel::Body;
+        let (mut doc, _ground, first, _) = house();
+        let wall = doc.add_opo(
+            OpoObject::new("wall").with_input(PATH, vec![[0.0, 0.0, 200.0], [5.0, 0.0, 200.0]]),
+        );
+        assert!(doc.put_on_level(wall, Some(first)));
+        doc.set_recording_history(true);
+        let solid = Body::cuboid([1.0, 0.0, 0.0], [1.0, 1.0, 1.0]).unwrap();
+        doc.record_recipe(
+            wall,
+            Recipe::solids(vec![LoftInput::Solid {
+                role: SolidRole::Cut,
+                body: solid,
+            }]),
+        );
+        assert!(doc.set_level_elevation(first, 3500.0));
+        let kept = doc.recipe_of(wall).expect("the wall keeps its solids");
+        let LoftInput::Solid { body, .. } = &kept.inputs()[0] else {
+            panic!("a solid");
+        };
+        let (lo, _) = body.bounds().unwrap();
+        assert!((lo[2] - 500.0).abs() < 1e-9, "{lo:?}");
+    }
 }

@@ -97,7 +97,7 @@ pub use views::{SavedCPlane, SavedView, views_for_viewports};
 
 pub use history::{
     ExtrudeOptions, HatchOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe,
-    RevolveOptions, SweepOptions,
+    RevolveOptions, SolidRole, SweepOptions,
 };
 pub use network::network_families;
 pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
@@ -695,3 +695,11 @@ pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::Ato
 pub use storey_height::keep_storey_height;
 #[cfg(test)]
 mod tests;
+
+/// What an object keeps after a move, turn or mirror of it: a solids record with its solids
+/// mapped the same way (`map`); any other record is forgotten, as before.
+fn kept_after(recipe: Option<history::Recipe>, map: &dyn Fn(&Body) -> Body) -> Option<history::Recipe> {
+    recipe
+        .filter(history::Recipe::is_solids)
+        .map(|recipe| recipe.with_solids_mapped(map))
+}

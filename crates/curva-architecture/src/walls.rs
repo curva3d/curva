@@ -197,6 +197,9 @@ pub struct Built {
     pub hatches: Vec<LayerHatch>,
     /// The doors' solids (frame, leaf, handles…).
     pub doors: Vec<Body>,
+    /// Each door's opening, the void OPO cut from its wall, in the scene's frame. Kept so that a
+    /// solid added to a wall is cut by them before it joins the wall, and so the door stays open.
+    pub openings: Vec<Body>,
     /// The doors' plan symbols (swing, open leaf), lying at each wall's base height.
     pub symbols: Vec<Curve>,
     /// What the kernel did, and any cut it could not make.

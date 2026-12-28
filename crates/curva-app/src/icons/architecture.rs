@@ -5,6 +5,8 @@ use super::*;
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
     match key {
+        "addinterferences" => add_interferences(pen),
+        "removeinterferences" => remove_interferences(pen),
         "wall" => wall(pen),
         "door" => door(pen),
         "slab" => slab(pen),
@@ -159,4 +161,19 @@ fn slab(pen: &Pen<'_>) {
         false,
     );
     pen.line_in((12.0, 15.0), (12.0, 18.0), pen.stroke());
+}
+
+/// Two solids that overlap: the one cut is drawn with its overlap taken out.
+fn add_interferences(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 4.0), (14.0, 4.0), (14.0, 16.0), (2.0, 16.0)], true);
+    pen.path(&[(8.0, 8.0), (20.0, 8.0), (20.0, 20.0), (8.0, 20.0)], true);
+    pen.line_in((8.0, 8.0), (14.0, 8.0), pen.accent());
+    pen.line_in((14.0, 8.0), (14.0, 16.0), pen.accent());
+}
+
+/// The same pair with the overlap struck through: the interference is taken back out.
+fn remove_interferences(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 4.0), (14.0, 4.0), (14.0, 16.0), (2.0, 16.0)], true);
+    pen.path(&[(8.0, 8.0), (20.0, 8.0), (20.0, 20.0), (8.0, 20.0)], true);
+    pen.line((4.0, 4.0), (18.0, 18.0));
 }
