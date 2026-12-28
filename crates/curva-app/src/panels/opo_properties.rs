@@ -322,6 +322,9 @@ impl Curva {
             self.kind_row(ui, id, &opo);
             self.opening_size_row(ui, id, &opo);
         }
+        if shapes && chosen.any(|o| o.opo_type == curva_architecture::members::BEAM_TYPE) {
+            self.member_end_cuts(ui, ids);
+        }
         let settings = chosen.parameters();
         let library = library_groups(&chosen, &settings);
         let grouped = |name: &str| {
@@ -365,6 +368,45 @@ impl Curva {
         if shapes {
             let say = self.text.render(&Message::new("ui.properties.appearance"));
             ui_kit::field_group(ui, &say);
+        }
+    }
+
+    /// The end cut of the selected beams, one row for each end: the kind shared by the beams, or
+    /// that they vary. Choosing one sets it for every selected beam, as one undo step. Only square
+    /// and vertical are offered here; an angle is set in the beam's own rows.
+    fn member_end_cuts(&mut self, ui: &mut egui::Ui, ids: &[u64]) {
+        use curva_architecture::member_cuts::EndCut;
+        use curva_architecture::member_rows::{member_rows, set_many_end_cut};
+        use curva_document::multi_edit::Shared;
+        let Some(rows) = member_rows(&self.doc, ids) else {
+            return;
+        };
+        for (end, row) in rows.cuts.iter().enumerate() {
+            let Some(row) = row else {
+                continue;
+            };
+            let (current, shown) = match row {
+                Shared::Same(word) => (word.clone(), plain(word)),
+                Shared::Varies => (String::new(), self.varies()),
+            };
+            let label = if end == 0 { "Start cut" } else { "End cut" };
+            let mut chosen = current.clone();
+            ui_kit::field_row(ui, label, |ui| {
+                ui_kit::dropdown(ui, ("member-cut", end), shown, |ui| {
+                    for word in ["none", "square", "vertical"] {
+                        ui_kit::pick(ui, &mut chosen, word.to_owned(), plain(word));
+                    }
+                });
+            });
+            if chosen == current {
+                continue;
+            }
+            let cut = match chosen.as_str() {
+                "square" => Some(EndCut::Square),
+                "vertical" => Some(EndCut::Vertical),
+                _ => None,
+            };
+            set_many_end_cut(&mut self.doc, ids, end, cut);
         }
     }
 
