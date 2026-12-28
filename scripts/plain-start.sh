@@ -5,6 +5,11 @@
 # Needs xvfb-run (run this under it), xdotool, ImageMagick (import, compare) and bash.
 # Fails with a message for each check that does not hold; pictures are kept in the output folder.
 set -u
+# The tools the check needs: a missing one fails at once, rather than looking like a window that
+# never appears.
+for tool in xdotool import; do
+  command -v "$tool" >/dev/null || { echo "FAIL: $tool is missing on this machine" >&2; exit 1; }
+done
 APP=${1:?usage: plain-start.sh <curva-app binary> [output folder]}
 OUT=${2:-${RUNNER_TEMP:-/tmp}/plain-start}
 mkdir -p "$OUT/data"
