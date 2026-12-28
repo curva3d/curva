@@ -35,6 +35,7 @@ pub mod settings;
 pub mod slabs;
 pub mod steel_sections;
 pub mod steel_sections_he;
+pub(crate) mod slab_loops;
 pub mod wall_flip;
 pub mod wall_thickness;
 pub mod wall_types;

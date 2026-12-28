@@ -12,6 +12,27 @@ use crate::{
     type_object,
 };
 
+/// One edge of a slab's outline or hole with its arcs: a straight side, or an arc through a point.
+#[derive(Clone, Debug, PartialEq)]
+pub enum OutlineEdge {
+    /// A straight side.
+    Line {
+        /// Where it starts, in millimetres in plan.
+        start: [f64; 2],
+        /// Where it ends.
+        end: [f64; 2],
+    },
+    /// An arc from `start` through `through` to `end`.
+    Arc {
+        /// Where it starts, in millimetres in plan.
+        start: [f64; 2],
+        /// A point it passes through.
+        through: [f64; 2],
+        /// Where it ends.
+        end: [f64; 2],
+    },
+}
+
 /// A floor or roof slab, flat.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slab {
@@ -23,6 +44,10 @@ pub struct Slab {
     pub outline: Vec<[f64; 2]>,
     /// The corners of each hole through it.
     pub holes: Vec<Vec<[f64; 2]>>,
+    /// The outline with its arcs, where it has any: written as curves in place of the corners.
+    pub outline_curve: Option<Vec<OutlineEdge>>,
+    /// Each hole with its arcs, where it has any, in the order of `holes`.
+    pub hole_curves: Vec<Option<Vec<OutlineEdge>>>,
     /// The height of its underside above the storey.
     pub bottom: f64,
     /// Its layers, from the top down; it is as thick as they are together.
@@ -90,7 +115,10 @@ fn write_slab(
 ) -> u32 {
     let frame = axis3(w, [0.0, 0.0, slab.bottom], [1.0, 0.0, 0.0]);
     let placement = local_placement(w, Some(storey_placement), frame);
-    let outer = closed(w, &slab.outline);
+    let outer = match &slab.outline_curve {
+        Some(edges) => composite(w, edges),
+        None => closed(w, &slab.outline),
+    };
     let profile = if slab.holes.is_empty() {
         w.add(
             "IFCARBITRARYCLOSEDPROFILEDEF",
@@ -100,7 +128,13 @@ fn write_slab(
         let inner: Vec<Arg> = slab
             .holes
             .iter()
-            .map(|hole| Arg::Ref(closed(w, hole)))
+            .enumerate()
+            .map(|(n, hole)| {
+                Arg::Ref(match slab.hole_curves.get(n) {
+                    Some(Some(edges)) => composite(w, edges),
+                    _ => closed(w, hole),
+                })
+            })
             .collect();
         w.add(
             "IFCARBITRARYPROFILEDEFWITHVOIDS",
@@ -150,6 +184,84 @@ fn predefined(name: &str) -> &'static str {
         .unwrap_or("FLOOR")
 }
 
+/// A closed curve of arcs and straight sides, each arc as a trimmed circle in a composite curve; an arc
+/// that turns clockwise is written as the same arc from its other end, reversed.
+fn composite(w: &mut Writer, edges: &[OutlineEdge]) -> u32 {
+    let mut segments = Vec::new();
+    for edge in edges {
+        let (basis, from, to, same) = match *edge {
+            OutlineEdge::Line { start, end } => {
+                let len = ((end[0] - start[0]).powi(2) + (end[1] - start[1]).powi(2)).sqrt();
+                let dir = [(end[0] - start[0]) / len, (end[1] - start[1]) / len];
+                let at = point(w, &start);
+                let along = direction(w, &dir);
+                let vector = w.add("IFCVECTOR", &[Arg::Ref(along), Arg::Real(1.0)]);
+                let line = w.add("IFCLINE", &[Arg::Ref(at), Arg::Ref(vector)]);
+                (line, start, end, true)
+            }
+            OutlineEdge::Arc {
+                start,
+                through,
+                end,
+            } => {
+                let (centre, radius, ccw) = arc_circle(start, through, end);
+                let (from, to) = if ccw { (start, end) } else { (end, start) };
+                let ref_dir = [from[0] - centre[0], from[1] - centre[1]];
+                let axis = axis3(
+                    w,
+                    [centre[0], centre[1], 0.0],
+                    [ref_dir[0], ref_dir[1], 0.0],
+                );
+                let circle = w.add("IFCCIRCLE", &[Arg::Ref(axis), Arg::Real(radius)]);
+                (circle, from, to, ccw)
+            }
+        };
+        let p = point(w, &from);
+        let q = point(w, &to);
+        let trimmed = w.add(
+            "IFCTRIMMEDCURVE",
+            &[
+                Arg::Ref(basis),
+                Arg::List(vec![Arg::Ref(p)]),
+                Arg::List(vec![Arg::Ref(q)]),
+                Arg::Enum("T"),
+                Arg::Enum("CARTESIAN"),
+            ],
+        );
+        segments.push(w.add(
+            "IFCCOMPOSITECURVESEGMENT",
+            &[
+                Arg::Enum("CONTINUOUS"),
+                Arg::Enum(if same { "T" } else { "F" }),
+                Arg::Ref(trimmed),
+            ],
+        ));
+    }
+    w.add(
+        "IFCCOMPOSITECURVE",
+        &[
+            Arg::List(segments.into_iter().map(Arg::Ref).collect()),
+            Arg::Enum("F"),
+        ],
+    )
+}
+
+/// The circle through an arc's three plan points, its radius, and whether the arc turns anticlockwise
+/// from its start.
+fn arc_circle(start: [f64; 2], through: [f64; 2], end: [f64; 2]) -> ([f64; 2], f64, bool) {
+    let (a, b, c) = (start, through, end);
+    let d = 2.0 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+    let sq = |p: [f64; 2]| p[0] * p[0] + p[1] * p[1];
+    let x = (sq(a) * (b[1] - c[1]) + sq(b) * (c[1] - a[1]) + sq(c) * (a[1] - b[1])) / d;
+    let y = (sq(a) * (c[0] - b[0]) + sq(b) * (a[0] - c[0]) + sq(c) * (b[0] - a[0])) / d;
+    let centre = [x, y];
+    let radius = ((a[0] - x).powi(2) + (a[1] - y).powi(2)).sqrt();
+    let angle = |p: [f64; 2]| (p[1] - y).atan2(p[0] - x);
+    let turn = |from: f64, to: f64| (to - from).rem_euclid(std::f64::consts::TAU);
+    let ccw = turn(angle(a), angle(b)) < turn(angle(a), angle(c));
+    (centre, radius, ccw)
+}
+
 /// A closed polyline through the corners.
 fn closed(w: &mut Writer, corners: &[[f64; 2]]) -> u32 {
     let mut points: Vec<Arg> = corners.iter().map(|p| Arg::Ref(point(w, p))).collect();
@@ -181,9 +293,61 @@ mod tests {
     use crate::{Storey, storeys_view_with_slabs};
 
     #[test]
+    fn a_slab_with_an_arc_in_its_outline_is_written_as_a_composite_of_trimmed_curves() {
+        let slab = Slab {
+            outline_curve: Some(vec![
+                OutlineEdge::Line {
+                    start: [0.0, 0.0],
+                    end: [1000.0, 0.0],
+                },
+                OutlineEdge::Line {
+                    start: [1000.0, 0.0],
+                    end: [1000.0, 1000.0],
+                },
+                OutlineEdge::Arc {
+                    start: [1000.0, 1000.0],
+                    through: [500.0, 1200.0],
+                    end: [0.0, 1000.0],
+                },
+                OutlineEdge::Line {
+                    start: [0.0, 1000.0],
+                    end: [0.0, 0.0],
+                },
+            ]),
+            hole_curves: Vec::new(),
+            name: "Slab 1".into(),
+            type_name: "Slab".into(),
+            outline: vec![[0.0, 0.0], [1000.0, 0.0], [1000.0, 1000.0], [0.0, 1000.0]],
+            holes: Vec::new(),
+            bottom: 0.0,
+            layers: Vec::new(),
+            predefined: "floor".into(),
+            is_external: None,
+            load_bearing: None,
+        };
+        let storey = Storey {
+            name: "Ground floor",
+            elevation: 0.0,
+            walls: &[],
+        };
+        let text =
+            storeys_view_with_slabs("House", "2026-12-15T00:00:00", &[storey], &[vec![slab]]);
+        for (entity, count) in [
+            ("=IFCCOMPOSITECURVE(", 1),
+            ("=IFCCIRCLE(", 1),
+            ("=IFCTRIMMEDCURVE(", 4),
+            ("=IFCCOMPOSITECURVESEGMENT(", 4),
+        ] {
+            assert_eq!(text.matches(entity).count(), count, "{entity}\n{text}");
+        }
+    }
+
+    #[test]
     fn a_slab_is_written_with_its_hole_layers_and_properties() {
         let square = |a: f64, b: f64| vec![[a, a], [b, a], [b, b], [a, b]];
         let slab = Slab {
+            outline_curve: None,
+            hole_curves: Vec::new(),
             name: "Slab 1".into(),
             type_name: "Slab".into(),
             outline: square(0.0, 4000.0),
@@ -227,6 +391,8 @@ mod tests {
             ("baseslab", "BASESLAB"),
         ] {
             let slab = Slab {
+                outline_curve: None,
+                hole_curves: Vec::new(),
                 name: "Slab 1".into(),
                 type_name: "Slab".into(),
                 outline: square(0.0, 4000.0),

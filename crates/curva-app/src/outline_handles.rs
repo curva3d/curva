@@ -47,7 +47,7 @@ impl Curva {
         let Some(slot) = outline_slot(&object.opo_type) else {
             return;
         };
-        let Some(ring) = object.inputs.get(slot).cloned() else {
+        let Some(ring) = object.slot_points(slot) else {
             return;
         };
         let n = ring.len();

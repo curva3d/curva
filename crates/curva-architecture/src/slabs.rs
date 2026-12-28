@@ -6,11 +6,12 @@
 //! are lifted to the height of the outline's first point.
 
 use crate::convert::{self, MM, Report};
+use crate::slab_loops;
 use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::blocks::PLACED_AS_IS;
-use curva_document::opo::{OpoObject, Rebuilt};
+use curva_document::opo::{Edge, OpoObject, Rebuilt};
 use curva_document::{Document, Shape};
-use curva_kernel::{Body, Point};
+use curva_kernel::{Body, Curve, Point};
 use opo_engine::{Evaluated, Library, Object};
 use serde_json::{Map, Value, json};
 
@@ -158,12 +159,76 @@ pub fn solids(
     unit: f64,
 ) -> Result<Vec<Body>, WallError> {
     let evaluated = evaluate(outline, holes, values, unit)?;
+    bodies(evaluated, outline.first().map_or(0.0, |p| p[2]), unit)
+}
+
+/// The solids of a slab whose outline or holes may have true curves, as `solids` does for points.
+/// A curved loop goes to OPO as a curve value of the `IfcSlab-newer` object, so its sides are the
+/// true curves; a slab without curves, or an older object, is solved from its sampled points.
+///
+/// # Errors
+///
+/// As [`solids`].
+pub fn solids_of_loops(
+    outline: &[Edge],
+    holes: &[Vec<Edge>],
+    values: &Map<String, Value>,
+    unit: f64,
+) -> Result<Vec<Body>, WallError> {
+    let curved = outline
+        .iter()
+        .chain(holes.iter().flatten())
+        .any(|edge| matches!(edge, Edge::Curve(_)));
+    if curved && is_newer(values) {
+        let boundary = slab_loops::loop_value(outline, unit);
+        let inner: Option<Vec<Value>> = holes
+            .iter()
+            .map(|hole| slab_loops::loop_value(hole, unit))
+            .collect();
+        if let (Some(boundary), Some(inner)) = (boundary, inner) {
+            let (library, slab) = slab_type_newer()?;
+            let mut inputs = Map::new();
+            inputs.insert(BOUNDARY.to_owned(), boundary);
+            inputs.insert("holes".to_owned(), Value::Array(inner));
+            let evaluated = slab
+                .evaluate(library, values, &inputs, None)
+                .map_err(failed)?;
+            let z0 = outline.first().map_or(0.0, |edge| edge_start(edge)[2]);
+            return bodies(evaluated, z0, unit);
+        }
+    }
+    let points: Vec<Point> = slab_loops::edge_points(outline);
+    let inner: Vec<Vec<Point>> = holes
+        .iter()
+        .map(|hole| slab_loops::edge_points(hole))
+        .collect();
+    solids(&points, &inner, values, unit)
+}
+
+/// Where an edge starts.
+fn edge_start(edge: &Edge) -> Point {
+    match edge {
+        Edge::Line(a, _) | Edge::Curve(Curve::Line { start: a, .. }) => *a,
+        Edge::Curve(
+            Curve::Arc {
+                centre, radius, x, ..
+            }
+            | Curve::Circle {
+                centre, radius, x, ..
+            },
+        ) => std::array::from_fn(|i| centre[i] + radius * x[i]),
+        Edge::Curve(_) => [0.0; 3],
+    }
+}
+
+/// The solids of an evaluated slab, in the model's unit, at height `z0`.
+fn bodies(evaluated: Evaluated<'static>, z0: f64, unit: f64) -> Result<Vec<Body>, WallError> {
     // OPO's solids come in millimetres here, at height zero.
     let mut to_model = [[0.0; 4]; 4];
     for (i, row) in to_model.iter_mut().enumerate().take(3) {
         row[i] = 1.0 / unit;
     }
-    to_model[3] = [0.0, 0.0, outline.first().map_or(0.0, |p| p[2]), 1.0];
+    to_model[3] = [0.0, 0.0, z0, 1.0];
     let mut report = Report::default();
     let mut solids = Vec::new();
     for part in evaluated.model(Detail::Medium.lod()).map_err(failed)? {
@@ -199,15 +264,17 @@ pub(crate) fn rebuild_each(
 ///
 /// When the object has no outline, or as [`solids`].
 fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError> {
-    let outline = object
-        .inputs
-        .get(BOUNDARY)
-        .filter(|outline| outline.len() >= 3)
-        .ok_or_else(|| WallError(format!("slab {id} has no outline")))?;
-    let holes: Vec<Vec<Point>> = (0..)
-        .map_while(|n| object.inputs.get(&hole(n)).cloned())
+    if object
+        .slot_points(BOUNDARY)
+        .is_none_or(|outline| outline.len() < 3)
+    {
+        return Err(WallError(format!("slab {id} has no outline")));
+    }
+    let loops = object.slot_edges(BOUNDARY, true);
+    let inner: Vec<Vec<Edge>> = (0..)
+        .map_while(|n| Some(object.slot_edges(&hole(n), true)).filter(|e| !e.is_empty()))
         .collect();
-    let shapes = solids(outline, &holes, &object.values, unit)?
+    let shapes = solids_of_loops(&loops, &inner, &object.values, unit)?
         .into_iter()
         .map(Shape::Body)
         .collect();
@@ -325,5 +392,92 @@ mod tests {
         let id = doc.add_opo(OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline(0.0)));
         doc.refresh_history();
         assert!(doc.opo_object(id).and_then(|o| o.built).is_some());
+    }
+}
+
+#[cfg(test)]
+mod curved_tests {
+    use super::*;
+    use curva_kernel::Curve;
+
+    fn newer() -> Map<String, Value> {
+        let mut values = Map::new();
+        values.insert(NEWER_KEY.to_owned(), json!(NEWER));
+        values
+    }
+
+    #[test]
+    fn a_round_slab_is_solved_from_its_true_circle_and_is_as_wide_as_the_circle() {
+        let circle = Curve::circle([0.0, 0.0, 0.0], 1000.0).expect("a circle");
+        let bodies = solids_of_loops(&[Edge::Curve(circle)], &[], &newer(), MM)
+            .expect("a round slab solves");
+        let (low, high) = bodies.iter().filter_map(|body| body.bounds().ok()).fold(
+            ([f64::MAX; 3], [f64::MIN; 3]),
+            |(lo, hi), (l, h)| {
+                (
+                    std::array::from_fn(|i| lo[i].min(l[i])),
+                    std::array::from_fn(|i| hi[i].max(h[i])),
+                )
+            },
+        );
+        assert!(
+            (high[0] - low[0] - 2000.0).abs() < 1.0,
+            "as wide as the circle"
+        );
+    }
+
+    #[test]
+    fn a_round_slab_has_one_curved_side_and_the_volume_of_its_disc() {
+        let circle = Curve::circle([0.0, 0.0, 0.0], 1000.0).expect("a circle");
+        let bodies = solids_of_loops(&[Edge::Curve(circle)], &[], &newer(), MM)
+            .expect("a round slab solves");
+        let body = &bodies[0];
+        let (low, high) = body.bounds().expect("bounds");
+        let thickness = high[2] - low[2];
+        let volume = body.volume().expect("a volume");
+        let disc = std::f64::consts::PI * 1000.0 * 1000.0 * thickness;
+        assert!(
+            (volume - disc).abs() / disc < 1e-4,
+            "volume {volume} is the disc {disc}"
+        );
+        let faces = body.face_count().expect("faces");
+        assert!(
+            faces <= 4,
+            "a round slab is top, bottom and one curved side, not {faces} faces"
+        );
+    }
+
+    #[test]
+    fn a_straight_slab_solves_to_the_same_volume_either_way() {
+        let square = vec![
+            Edge::Line([0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]),
+            Edge::Line([4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0]),
+            Edge::Line([4000.0, 3000.0, 0.0], [0.0, 3000.0, 0.0]),
+            Edge::Line([0.0, 3000.0, 0.0], [0.0, 0.0, 0.0]),
+        ];
+        let volume = |values: &Map<String, Value>| {
+            solids_of_loops(&square, &[], values, MM)
+                .expect("a straight slab solves")
+                .iter()
+                .map(|body| body.volume().expect("a volume"))
+                .sum::<f64>()
+        };
+        let library = volume(&Map::new());
+        let newer = volume(&newer());
+        assert!(
+            (library - newer).abs() / library < 1e-6,
+            "{library} against {newer}"
+        );
+    }
+
+    #[test]
+    fn a_slab_without_curves_still_solves_from_its_points() {
+        let square = vec![
+            Edge::Line([0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]),
+            Edge::Line([1000.0, 0.0, 0.0], [1000.0, 1000.0, 0.0]),
+            Edge::Line([1000.0, 1000.0, 0.0], [0.0, 1000.0, 0.0]),
+            Edge::Line([0.0, 1000.0, 0.0], [0.0, 0.0, 0.0]),
+        ];
+        assert!(solids_of_loops(&square, &[], &newer(), MM).is_ok());
     }
 }

@@ -22,10 +22,15 @@ pub(crate) fn outline_slot(opo_type: &str) -> Option<&'static str> {
 /// The slab with the corner at `from` moved to `to`.
 fn moved(slab: &OpoObject, from: Point, to: Point) -> OpoObject {
     let mut slab = slab.clone();
+    let mut hit = false;
     for p in slab.inputs.values_mut().flatten() {
         if *p == from {
             *p = to;
+            hit = true;
         }
+    }
+    if hit {
+        slab.curves.clear();
     }
     slab
 }
@@ -88,6 +93,7 @@ pub(crate) fn move_edge(
     let shift = |p: Point| [p[0] + offset[0], p[1] + offset[1], p[2]];
     let (first, second) = (shift(ring[edge]), shift(ring[(edge + 1) % n]));
     doc.edit_opo(id, |slab| {
+        slab.curves.remove(slot);
         if let Some(points) = slab.inputs.get_mut(slot) {
             points[edge] = first;
             points[(edge + 1) % n] = second;
@@ -112,6 +118,7 @@ pub(crate) fn add_corner(doc: &mut Document, id: u64, slot: &str, after: usize, 
         return false;
     }
     doc.edit_opo(id, |slab| {
+        slab.curves.remove(slot);
         if let Some(points) = slab.inputs.get_mut(slot) {
             points.insert(after + 1, at);
         }
@@ -135,6 +142,7 @@ pub(crate) fn remove_corner(doc: &mut Document, id: u64, slot: &str, index: usiz
         return false;
     }
     doc.edit_opo(id, |slab| {
+        slab.curves.remove(slot);
         if let Some(points) = slab.inputs.get_mut(slot) {
             points.remove(index);
         }

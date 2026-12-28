@@ -98,7 +98,7 @@ pub(crate) fn set_side_length(doc: &mut Document, id: u64, side: usize, length: 
     }
     let Some(ring) = doc
         .opo_object(id)
-        .and_then(|o| o.inputs.get(BOUNDARY).cloned())
+        .and_then(|o| o.slot_points(BOUNDARY))
     else {
         return false;
     };
@@ -117,6 +117,7 @@ pub(crate) fn set_side_length(doc: &mut Document, id: u64, side: usize, length: 
         return false;
     }
     doc.edit_opo(id, |slab| {
+        slab.curves.clear();
         for p in slab.inputs.values_mut().flatten() {
             if *p == b {
                 *p = b2;
@@ -314,7 +315,7 @@ impl Curva {
             .doc
             .opo_object(id)
             .filter(|o| o.opo_type == SLAB_TYPE)?;
-        let ring = object.inputs.get(BOUNDARY).cloned()?;
+        let ring = object.slot_points(BOUNDARY)?;
         let thickness = thickness_of(object, self.doc.state().unit);
         Some((id, ring, thickness))
     }
