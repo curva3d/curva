@@ -215,6 +215,7 @@ pub(crate) const TAB: &[&str] = &[
     "SelConnectedWalls",
     "SelContainedDoors",
     "SelContainedWindows",
+    "SelOpenings",
     "SelSlab",
     "SelColumn",
     "SelBeam",
