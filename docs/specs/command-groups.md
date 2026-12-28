@@ -39,7 +39,7 @@ Surfaces and Solids; Mesh and SubD beside them. The rest are shared by every kin
 | **SubD** *(new)* | None yet: `SubDLevel` turned out to be an option of `Mesh`, not a command. The tab stays hidden until the mesh stream adds SubD commands |
 | **Edit** | From Modify: Trim, Split, Join, Explode; Move, Copy, Rotate, Scale, Mirror, Array, ArrayLinear, Align, Distribute; Shear, Twist, Bend, Taper, Flow, CageEdit |
 | **Organise** | From Modify: Group, Ungroup, Block, Insert, BlockManager, BlockEdit, ExplodeBlock; ChangeLayer, MatchProperties, Linetype, PrintWidth, SetUserText, GetUserText, Purge; Lock, Unlock, LockSwap, BringToFront, SendToBack |
-| **Annotate** *(new)* | Text, Dim, DimAligned, DimRotated, DimRadius, DimDiameter, DimAngle, DimOrdinate, Leader, Dot, Hatch, DimCurveLength, DimArea, DimVolume |
+| **Annotate** *(new)* | Text, Dim, DimAligned, DimRotated, DimRadius, DimDiameter, DimAngle, DimOrdinate, Leader, Dot, Hatch, DimCurveLength, DimArea, DimVolume, RevisionCloud |
 | **Layouts** *(new)* | Layout, Detail, TitleBlock, ScaleBar, SheetIndex, Revision, CopyLayout, Make2D, Print, ExportPDF |
 | **Analyze** | As today |
 | **Select** | As today |

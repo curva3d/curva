@@ -128,4 +128,5 @@ pub(crate) const TAB: &[&str] = &[
     "DimCurveLength",
     "DimArea",
     "DimVolume",
+    "RevisionCloud",
 ];

@@ -14,6 +14,26 @@ pub(super) fn sheets(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((8.0, 2.0), (11.0, 5.0));
             pen.line((11.0, 5.0), (11.0, 2.0));
         }
+        // A closed run of bumps, as a revision cloud's outline is drawn.
+        "revisioncloud" => {
+            pen.path(
+                &[
+                    (3.0, 8.0),
+                    (5.0, 4.0),
+                    (9.0, 4.0),
+                    (11.0, 2.0),
+                    (15.0, 4.0),
+                    (19.0, 6.0),
+                    (19.0, 12.0),
+                    (16.0, 14.0),
+                    (12.0, 14.0),
+                    (9.0, 17.0),
+                    (5.0, 14.0),
+                    (3.0, 12.0),
+                ],
+                true,
+            );
+        }
         // Sheets in a row, each with its number under it.
         "numbersheets" => {
             pen.rect(3.0, 6.0, 5.0, 10.0);
