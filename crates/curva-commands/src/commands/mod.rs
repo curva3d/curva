@@ -368,6 +368,9 @@ mod tests {
     /// A new command must be added here, which is how the preview rule in AGENTS.md is enforced.
     const PREVIEW_STEPS: &[(&str, &[&str])] = &[
         ("GuideGrid", &["0,0", "0", "2 1000"]),
+        // Each waits for its next click, which is where the preview is taken.
+        ("Column", &[]),
+        ("Beam", &["0,0"]),
         ("SubDBox", &["0,0"]),
         ("SubDPlane", &["0,0"]),
         ("SubDSphere", &["0,0"]),
@@ -459,6 +462,13 @@ mod tests {
 
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
+        // A typed length or an end chosen at Enter: nothing is drawn before it is given.
+        "ColumnExtend",
+        "UnextendColumns",
+        // A beam picked and cut square or at an angle the Enter gives: no pointer step to show.
+        "BeamCut",
+        // Two beams picked and joined at the Enter: the joint is made, nothing is drawn before it.
+        "JoinBeams",
         // Clash checks only select the pairs it finds; no geometry is made.
         "Clash",
         "ClashNext",
@@ -685,6 +695,9 @@ mod tests {
         "CurtainWall",
         // Needs a wall to place the window in.
         "Window",
+        // Needs a curve picked for the profile or the beam, tested in its own files.
+        "ProfileFromCurve",
+        "BeamFromCurves",
         // Makes no preview: a niche is a hole, drawn once it is placed.
         "Opening",
         "SelChain",
@@ -1413,6 +1426,8 @@ mod tests {
                 "ClippingPlane",
                 "CPlane",
                 "Curve",
+                "Column",
+                "ColumnExtend",
                 "CurtainWall"
             ]
         );
@@ -1431,7 +1446,9 @@ mod tests {
                 "CollapseMeshFacesByArea",
                 "CollapseMeshFacesByAspectRatio",
                 "CollapseMeshFacesByEdgeLength",
-                "CopyLayout"
+                "CopyLayout",
+                "Column",
+                "ColumnExtend"
             ]
         );
     }

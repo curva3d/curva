@@ -38,6 +38,9 @@ fn lengths(doc: &Document) -> Context<'_> {
         set_aside: &[],
         flipped: &[],
         default_number: |_, _, _| None,
+        names: &[],
+        remembers_names: false,
+        default_name: |_, _| None,
     }
 }
 
@@ -115,6 +118,9 @@ fn areas(doc: &Document) -> Context<'_> {
         set_aside: &[],
         flipped: &[],
         default_number: |_, _, _| None,
+        names: &[],
+        remembers_names: false,
+        default_name: |_, _| None,
     }
 }
 

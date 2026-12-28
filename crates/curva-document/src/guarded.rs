@@ -24,6 +24,8 @@ impl Document {
             .objects
             .retain(|object| !ids.contains(&object.id));
         self.selection.retain(|id| !ids.contains(id));
+        self.forget_joints(&ids);
+        self.follow_covers();
     }
 
     /// Moves objects by a vector. Hidden objects and those on a locked layer do not move.
@@ -59,11 +61,55 @@ impl Document {
     pub(crate) fn transform_all(&mut self, ids: &[u64], change: &Similarity) {
         let places = self.places_of(ids);
         let ids = id_set(ids);
+        let reflects = change.reflects();
+        // A member with an own profile, mirrored, gets the profile's mirror image (a copy, or the
+        // profile itself when it is its own mirror), and its roll turns the other way.
+        let mut mirrors: std::collections::BTreeMap<u64, u64> = std::collections::BTreeMap::new();
+        if reflects {
+            let own: Vec<(u64, u64)> = self
+                .state
+                .objects
+                .iter()
+                .filter(|o| ids.contains(&o.id))
+                .filter_map(|o| match &o.shape {
+                    Shape::Opo(opo) => opo.own_profile.map(|p| (o.id, p)),
+                    _ => None,
+                })
+                .collect();
+            for (object, profile) in own {
+                if let Some(mirror) = self.mirrored_profile(profile) {
+                    mirrors.insert(object, mirror);
+                }
+            }
+        }
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
+                let id = object.id;
                 object.shape = keep_storey_height(&object.shape, object.shape.mapped(change));
                 object.recipe = None;
+                if reflects && let Shape::Opo(opo) = &mut object.shape {
+                    if let Some(roll) = opo.values.get("roll").and_then(|v| v.as_f64()) {
+                        opo.values.insert("roll".into(), (-roll).into());
+                    }
+                    if let Some(&profile) = mirrors.get(&id) {
+                        opo.own_profile = Some(profile);
+                    }
+                    // Across a vertical plane, a member's left is its right; its centre and its top
+                    // and bottom stay.
+                    if change.mirrors_vertically()
+                        && let Some(h) = opo.values.get("justification_h").and_then(|v| v.as_str())
+                    {
+                        let flipped = match h {
+                            "left" => Some("right"),
+                            "right" => Some("left"),
+                            _ => None,
+                        };
+                        if let Some(flipped) = flipped {
+                            opo.values.insert("justification_h".into(), flipped.into());
+                        }
+                    }
+                }
             }
         }
         self.openings_stayed = self.rehost_places(&places, |p| change.point(p));

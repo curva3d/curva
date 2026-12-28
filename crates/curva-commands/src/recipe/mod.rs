@@ -19,6 +19,7 @@ mod choice_tests;
 mod cursor_tests;
 #[cfg(test)]
 mod default_tests;
+mod edits;
 #[cfg(test)]
 mod last_line_tests;
 #[cfg(test)]
@@ -189,6 +190,23 @@ pub enum Edit {
     RenameParameter(String, String, String),
     /// Deletes a custom parameter of a class (class, name), and the values of it.
     DeleteParameter(String, String),
+    /// Makes the document's own profile from this draft, or changes the shape of the profile
+    /// that has its name (a re-pick), as one step.
+    OwnProfile(OwnProfileDraft),
+}
+
+/// A profile's name, outline, holes and base point, in millimetres in its plane, as an [`Edit`]
+/// carries it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OwnProfileDraft {
+    /// The name the profile has in the lists.
+    pub name: String,
+    /// The outline, as the curve was picked.
+    pub outline: curva_document::ProfileCurve,
+    /// The holes, each as its curve was picked.
+    pub holes: Vec<curva_document::ProfileCurve>,
+    /// The base point, placed at a column's or beam's first point.
+    pub base: [f64; 2],
 }
 
 /// A new object made from an existing one, such as an offset.
@@ -298,9 +316,16 @@ pub struct Context<'a> {
     set_aside: &'a [u64],
     /// The options for this run only ([`OptionKind::ThisRun`]) flipped so far in it.
     flipped: &'a [&'static str],
+    /// The names typed or chosen in this run only, for a recipe that does not remember them
+    /// ([`Recipe::REMEMBER_NAME`]).
+    names: &'a [(&'static str, String)],
+    /// Whether the recipe keeps names for the document's later runs ([`Recipe::REMEMBER_NAME`]).
+    remembers_names: bool,
     /// The recipe's starting value for a number option, from the model and the answers so far
     /// ([`Recipe::default_number`]).
     default_number: fn(&Document, &[Value], &str) -> Option<f64>,
+    /// The recipe's starting name for a name option, from the model ([`Recipe::default_name`]).
+    default_name: fn(&Document, &str) -> Option<String>,
     /// The recipe's starting value for a toggle ([`Recipe::default_toggle`]).
     default_toggle: fn(&Document, &str) -> Option<bool>,
 }
@@ -341,12 +366,30 @@ impl Context<'_> {
     pub fn name(&self, name: &str) -> String {
         match self.options.iter().find(|o| o.name == name).map(|o| o.kind) {
             Some(OptionKind::Name(default) | OptionKind::Flip(default, _)) => self
-                .doc
-                .remembered_text(&key(self.command, name))
-                .unwrap_or(default)
-                .to_owned(),
+                .typed_this_run(name)
+                .or_else(|| self.remembered_name(name))
+                .or_else(|| (self.default_name)(self.doc, name))
+                .unwrap_or_else(|| default.to_owned()),
             _ => String::new(),
         }
+    }
+
+    /// The name typed or chosen for `name` in this run, when the recipe does not remember names.
+    fn typed_this_run(&self, name: &str) -> Option<String> {
+        self.names
+            .iter()
+            .find(|(option, _)| *option == name)
+            .map(|(_, value)| value.clone())
+    }
+
+    /// The name kept for `name` in the document by an earlier run, if the recipe keeps names.
+    fn remembered_name(&self, name: &str) -> Option<String> {
+        if !self.remembers_names {
+            return None;
+        }
+        self.doc
+            .remembered_text(&key(self.command, name))
+            .map(str::to_owned)
     }
 
     /// Whether a name option has been typed or chosen before, so its value is not the default.
@@ -361,8 +404,21 @@ impl Context<'_> {
 
     /// Whether the option `name` was typed for this recipe and remembered.
     pub fn typed(&self, name: &str) -> bool {
-        let key = key(self.command, name);
-        self.doc.remembered_text(&key).is_some() || self.doc.remembered(&key).is_some()
+        self.typed_now(name) || self.kept(name)
+    }
+
+    /// Whether the option was typed or picked in this run, and not only kept from an earlier one.
+    /// The order a value wins in is: typed now, then a style picked, then a value kept, then the
+    /// default; a style is checked by the command that has one.
+    #[must_use]
+    pub fn typed_now(&self, name: &str) -> bool {
+        self.typed_this_run(name).is_some()
+    }
+
+    /// Whether a name or a number for the option was kept in the document by an earlier run.
+    fn kept(&self, name: &str) -> bool {
+        self.remembered_name(name).is_some()
+            || self.doc.remembered(&key(self.command, name)).is_some()
     }
 
     /// An option's value as it stood when answer `index` was given: `Yes`/`No` for a toggle, the
@@ -541,6 +597,10 @@ pub trait Recipe: Default + 'static {
     /// the model as it now is; the run stays one undo step and Escape keeps what was done. Off by
     /// default.
     const APPLIES_EACH_ANSWER: bool = false;
+    /// Whether a name typed or chosen for a name option is kept for the document's later runs, as
+    /// a number is. Off, the name holds for this run only, and the next run starts from
+    /// [`Recipe::default_name`] again.
+    const REMEMBER_NAME: bool = true;
 
     /// The steps to ask, given the answers and mode so far. The list may change as they come in,
     /// and the command finishes once every step in it is answered.
@@ -593,12 +653,26 @@ pub trait Recipe: Default + 'static {
         Ok(())
     }
 
+    /// Why the answer just given cannot be taken, when `accepts` refuses it: the step is asked
+    /// again with this message as its prompt, so the user sees the reason. `None` (the default)
+    /// keeps the step's own prompt.
+    fn refusal(&self, _cx: &Context<'_>) -> Option<Message> {
+        None
+    }
+
     /// A number option's starting value, taken from the model and the answers so far, which it
     /// has until a value is typed: as Rhino starts ExtractMeshFacesByArea's limits from the mesh's
     /// faces. A value remembered for the document still wins over it, as a typed value wins in
     /// Rhino (Rhino keeps typed values for the profile, across documents). `None` (the default)
     /// keeps the option's own starting value.
     fn default_number(_doc: &Document, _values: &[Value], _option: &str) -> Option<f64> {
+        None
+    }
+
+    /// A name option's starting value, computed from the model when the prompt is shown, so it
+    /// can be the next free name of a kind. A name typed before still wins over it. `None` (the
+    /// default) keeps the option's own starting value.
+    fn default_name(_doc: &Document, _option: &str) -> Option<String> {
         None
     }
 
@@ -632,8 +706,19 @@ pub trait Recipe: Default + 'static {
 pub type Background =
     Box<dyn FnOnce(&Context<'_>, &dyn Fn() -> bool) -> Result<Made, Message> + Send>;
 
+/// What a run carries from one answer to the next, for its context: the selection set aside, the
+/// options flipped for this run, and the names typed for this run.
+#[derive(Clone, Copy)]
+pub(crate) struct Carried<'a> {
+    /// The selection set aside ([`Context::set_aside`]).
+    pub(crate) set_aside: &'a [u64],
+    /// The options for this run only flipped so far.
+    pub(crate) flipped: &'a [&'static str],
+    /// The names typed for this run only, when the recipe does not remember them.
+    pub(crate) names: &'a [(&'static str, String)],
+}
+
 /// The context a recipe makes from, for the answers and the run's settings.
-#[allow(clippy::too_many_arguments)]
 fn context_of<'a, R: Recipe>(
     doc: &'a Document,
     values: &'a [Value],
@@ -641,8 +726,7 @@ fn context_of<'a, R: Recipe>(
     mode: Option<&'static str>,
     plane: Option<[Point; 2]>,
     cursor: Option<Point>,
-    set_aside: &'a [u64],
-    flipped: &'a [&'static str],
+    carried: Carried<'a>,
 ) -> Context<'a> {
     Context {
         doc,
@@ -656,9 +740,12 @@ fn context_of<'a, R: Recipe>(
         previewing: false,
         answered: values.len(),
         cursor,
-        set_aside,
-        flipped,
+        set_aside: carried.set_aside,
+        flipped: carried.flipped,
+        names: carried.names,
+        remembers_names: R::REMEMBER_NAME,
         default_number: R::default_number,
+        default_name: R::default_name,
         default_toggle: R::default_toggle,
     }
 }

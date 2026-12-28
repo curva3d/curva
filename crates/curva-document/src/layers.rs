@@ -466,6 +466,20 @@ impl Document {
     }
 }
 
+impl Document {
+    /// Adds a layer named and styled like `source`: its colour, line type and print width, which a
+    /// layer brought in from another file keeps. Returns its id.
+    pub fn add_layer_like(&mut self, source: &Layer) -> u64 {
+        let id = self.add_layer(source.name.clone());
+        if let Some(made) = self.state.layers.iter_mut().find(|l| l.id == id) {
+            made.colour = source.colour;
+            made.linetype = source.linetype;
+            made.print_width = source.print_width;
+        }
+        id
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

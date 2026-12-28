@@ -9,18 +9,24 @@
 //!
 //! So far the builder knows the built-in wall and door types; other types are left as they are.
 
-use crate::curtain_walls::{self, CURTAIN_TYPE};
+use super::builder_steps::keep_first_copies;
+use crate::curtain_walls;
+use crate::curtain_walls::CURTAIN_TYPE;
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
-use crate::joins::{self, Bounds};
-use crate::slabs::{self, SLAB_TYPE};
+use crate::joins;
+use crate::joins::Bounds;
+use crate::member_cuts;
+use crate::members;
+use crate::slabs;
+use crate::slabs::SLAB_TYPE;
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Host, PATH, Rebuilt, fitted_distance, host_frame};
 use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, PlanPart};
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 
 /// How near, in millimetres, the end of a wall must come to another wall to meet it.
 pub(crate) const TOUCHING: f64 = 1.0;
@@ -113,7 +119,7 @@ fn where_walls_stood(doc: &Document, walls: &BTreeSet<u64>) -> Vec<Bounds> {
 /// Slabs, furniture and curtain walls, each by its own builder.
 fn rebuild_members(
     doc: &Document,
-    (floors, furniture, curtains): (&[u64], &[u64], &[u64]),
+    (floors, furniture, curtains, beams): (&[u64], &[u64], &[u64], &[u64]),
     unit: f64,
     out: &mut Vec<Rebuilt>,
     failed: &mut Vec<(Vec<u64>, String)>,
@@ -121,13 +127,17 @@ fn rebuild_members(
     slabs::rebuild_each(doc, floors, unit, out, failed);
     crate::furniture::rebuild_each(doc, furniture, unit, out, failed);
     curtain_walls::rebuild_each(doc, curtains, unit, out, failed);
+    members::rebuild_each(doc, beams, unit, out, failed);
 }
 
 /// cannot be built, or one of a type the builder does not know, keeps its copy.
 #[must_use]
 pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
-    if stale.is_empty() {
+    // The beams whose corner cuts changed since they were built: a neighbour moved, was deleted or
+    // came back. Their cuts come from the geometry, so they are built again here.
+    let corner_beams = member_cuts::corner_changes(doc);
+    if stale.is_empty() && corner_beams.is_empty() {
         FAILING.with(|failing| failing.borrow_mut().clear());
         UNJOINED_BEFORE.with(|before| before.borrow_mut().clear());
         return Vec::new();
@@ -135,6 +145,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     UNJOINED_NOW.with(|now| now.borrow_mut().clear());
     let mut walls = BTreeSet::new();
     let (mut floors, mut furniture, mut curtains) = (Vec::new(), Vec::new(), Vec::new());
+    let mut column_beams = corner_beams;
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
             continue;
@@ -150,6 +161,12 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
             None if object.opo_type == SLAB_TYPE => floors.push(id),
             None if crate::furniture::is_furniture(&object.opo_type) => furniture.push(id),
             None if object.opo_type == CURTAIN_TYPE => curtains.push(id),
+            None if (object.opo_type == members::COLUMN_TYPE
+                || object.opo_type == members::BEAM_TYPE)
+                && !column_beams.contains(&id) =>
+            {
+                column_beams.push(id);
+            }
             None => {}
         }
     }
@@ -172,26 +189,13 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     report_unjoined();
     rebuild_members(
         doc,
-        (&floors, &furniture, &curtains),
+        (&floors, &furniture, &curtains, &column_beams),
         unit,
         &mut out,
         &mut failed,
     );
     report(&failed);
-    // A door's copy is made once: later doors of the same key, and doors whose copy the
-    // document already keeps, take that one.
-    // A copy kept without its plan data (from before #987) is made again, not taken as it is.
-    let mut given = HashSet::new();
-    for made in &mut out {
-        let kept_with_plan = doc
-            .definitions()
-            .iter()
-            .any(|d| d.opo.as_deref() == Some(made.key.as_str()) && d.plan.is_some());
-        if made.placement.is_none() && (!given.insert(made.key.clone()) || kept_with_plan) {
-            made.shapes = None;
-            made.plan = None;
-        }
-    }
+    keep_first_copies(doc, &mut out);
     out
 }
 

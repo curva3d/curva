@@ -2108,6 +2108,7 @@ dependencies = [
  "curva-mesh",
  "egui-wgpu",
  "epaint",
+ "geo",
  "lyon_tessellation",
  "png",
  "pollster 0.4.0",

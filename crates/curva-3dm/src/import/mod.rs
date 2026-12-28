@@ -4,7 +4,8 @@ use crate::model::{self, Brep, Geometry, Model, P3};
 use crate::notes::note_in;
 use curva_document::blocks::{BlockDefinition, Instance};
 use curva_document::{
-    Document, Layer, Linetype, Object, PrintWidth, SavedCPlane, SavedView, Shape, State, Unit,
+    Document, Layer, Linetype, Object, OwnProfile, PrintWidth, SavedCPlane, SavedView, Shape,
+    State, Unit,
 };
 use curva_kernel::record::{
     Brep as Record, Curve as RecordCurve, Curve2, Edge, Face, Loop, OrientedEdge, OrientedFace,
@@ -140,6 +141,7 @@ pub fn open(model: &Model) -> (Document, Report) {
         _ => Unit::Millimetres,
     };
     let repairs = bring_in(model, &mut state, &mut report, false);
+    own_profiles_in(model, &mut state);
     if state.layers.is_empty() {
         state.layers = State::default().layers;
         state.next_layer = State::default().next_layer;
@@ -166,8 +168,10 @@ pub fn open(model: &Model) -> (Document, Report) {
 pub fn import(model: &Model, doc: &mut Document) -> Report {
     let mut report = Report::default();
     let mut state = doc.state().clone();
+    let before: std::collections::BTreeSet<u64> = state.objects.iter().map(|o| o.id).collect();
     let repairs = bring_in(model, &mut state, &mut report, true);
     doc.restore(state);
+    adopt_profiles_of_new(doc, &file_profiles(model), &before);
     for (quick, repair) in repairs {
         doc.queue_repair(&quick, repair);
     }
@@ -339,4 +343,66 @@ fn fraction(d: [f64; 2], s: f64) -> f64 {
     } else {
         (s - d[0]) / (d[1] - d[0])
     }
+}
+
+/// The own profiles a file keeps as document text, read without taking them out (an import keeps
+/// none of its own ids: see [`adopt_profiles_of_new`]).
+fn file_profiles(model: &Model) -> Vec<OwnProfile> {
+    model
+        .document_text
+        .iter()
+        .find(|(key, _)| key.as_str() == curva_document::OWN_PROFILES_FILE_KEY)
+        .and_then(|(_, text)| curva_document::own_profiles_from_file_text(text))
+        .unwrap_or_default()
+}
+
+/// Brings the profiles the imported members name into the open document by the paste rule (see
+/// `Document::adopt_own_profiles`), and names each member by the id it now has. A member whose
+/// profile the file does not keep stands with none. The members are those not in `before`.
+fn adopt_profiles_of_new(
+    doc: &mut Document,
+    from: &[OwnProfile],
+    before: &std::collections::BTreeSet<u64>,
+) {
+    let imported: Vec<(u64, u64)> = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| !before.contains(&o.id))
+        .filter_map(|o| match &o.shape {
+            Shape::Opo(opo) => opo.own_profile.map(|old| (o.id, old)),
+            _ => None,
+        })
+        .collect();
+    let used: Vec<u64> = imported.iter().map(|(_, old)| *old).collect();
+    let map = doc.adopt_own_profiles(from, &used);
+    // Written straight into the document, without a change of its own: the import is one undo
+    // step, recorded by the caller.
+    for (object, old) in imported {
+        if let Some(mut opo) = doc.opo_object(object).cloned() {
+            opo.own_profile = map.get(&old).copied();
+            doc.replace_shape(object, Shape::Opo(opo));
+        }
+    }
+    doc.refresh_history();
+}
+
+/// The own profiles a file keeps as document text, restored with their ids, so that the members
+/// that name them still do. The text is taken out of the document's own text.
+fn own_profiles_in(model: &Model, state: &mut State) {
+    let found = model
+        .document_text
+        .iter()
+        .find(|(key, _)| key.as_str() == curva_document::OWN_PROFILES_FILE_KEY);
+    let Some((_, text)) = found else {
+        return;
+    };
+    let Some(profiles) = curva_document::own_profiles_from_file_text(text) else {
+        return;
+    };
+    state.next_own_profile = profiles.iter().map(|p| p.id).max().unwrap_or(0);
+    state.own_profiles = profiles;
+    state
+        .document_text
+        .remove(curva_document::OWN_PROFILES_FILE_KEY);
 }

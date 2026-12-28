@@ -13,6 +13,8 @@ workspace = true
 [dependencies]
 curva-document = { path = "../curva-document" }
 curva-kernel = { path = "../curva-kernel" }
+# Joins cut faces of one material into one outline (the same geo the architecture crate uses).
+geo = "0.33"
 curva-mesh = { path = "../curva-mesh" }
 # Fills annotations' letters and arrowheads with triangles (decision 0030).
 lyon_tessellation = "1.0"
