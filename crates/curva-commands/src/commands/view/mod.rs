@@ -18,6 +18,7 @@ mod styles;
 mod support;
 pub(crate) mod top;
 pub(crate) mod view_history;
+pub(crate) mod views_panel;
 pub(crate) mod zoom;
 pub(crate) mod zoom_extents;
 pub(crate) mod zoom_selected;
@@ -30,6 +31,7 @@ pub(crate) const TAB: &[&str] = &[
     "Right",
     "4View",
     "NamedView",
+    "Views",
     "ZoomExtents",
     "ZoomSelected",
     "Zoom",
@@ -70,6 +72,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Zoom", [], false, false, zoom::Zoom),
     listed!("Pan", [], false, false, pan::Pan),
     listed!("NamedView", ["nv"], false, false, named_view::NamedView),
+    listed!("Views", [], false, false, views_panel::Views),
     listed!("NewView", [], false, false, new_view::NewView),
     listed!("RenameView", [], false, false, rename_view::RenameView),
     listed!(

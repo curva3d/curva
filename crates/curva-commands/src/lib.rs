@@ -526,6 +526,8 @@ pub enum ViewRequest {
     ShowBlocks,
     /// Open the Layouts panel.
     ShowLayouts,
+    /// Open the Views panel.
+    ShowViews,
     /// Open the Annotation Styles panel.
     ShowAnnotationStyles,
     /// Open the Style panel.

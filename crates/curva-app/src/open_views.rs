@@ -286,6 +286,43 @@ impl Curva {
         self.open_views.add(Shows::Model(Some(Box::new(views))))
     }
 
+    /// Goes to the tab that shows the saved view called `name` by itself. False if none does.
+    pub(crate) fn go_to_named(&mut self, name: &str) -> bool {
+        let open = self.open_views.tabs.iter().find(|tab| {
+            matches!(self.views_of(tab), Some((panes, Shown::One(slot)))
+                if panes[slot].named.as_deref() == Some(name))
+        });
+        let id = open.map(|tab| tab.id);
+        id.inspect(|id| self.show_tab(*id)).is_some()
+    }
+
+    /// Opens a new tab on `view`, whatever tabs show it already.
+    pub(crate) fn open_beside(&mut self, view: StandardView) {
+        let id = self.add_model_views(Wanted::View(view));
+        self.show_tab(id);
+        self.open_views.unframed = false;
+    }
+
+    /// Every viewport of the model, those in tabs that are not on screen too.
+    pub(crate) fn every_pane(&mut self) -> impl Iterator<Item = &mut Pane> {
+        let kept = self
+            .open_views
+            .tabs
+            .iter_mut()
+            .filter_map(|tab| match &mut tab.shows {
+                Shows::Model(Some(views)) => Some(&mut views.panes),
+                _ => None,
+            });
+        let under = self
+            .sheets
+            .open
+            .as_mut()
+            .and_then(|open| open.model.as_mut());
+        kept.chain(under.map(|views| &mut views.panes))
+            .flatten()
+            .chain(&mut self.panes)
+    }
+
     /// Opens another tab on the view in use, looking as it does.
     pub(crate) fn duplicate_view(&mut self) {
         let from = &self.panes[self.active];

@@ -293,6 +293,7 @@ impl Curva {
             ViewRequest::Show(name) => self.look_from(name),
             ViewRequest::ShowBlocks => self.open_piece(layout::Piece::Blocks),
             ViewRequest::ShowLayouts => self.open_piece(layout::Piece::Layouts),
+            ViewRequest::ShowViews => self.open_piece(layout::Piece::Views),
             ViewRequest::ShowAnnotationStyles => self.open_piece(layout::Piece::AnnotationStyles),
             ViewRequest::ShowStyles => self.open_piece(layout::Piece::Styles),
             ViewRequest::Print(job) => self.print(&job),

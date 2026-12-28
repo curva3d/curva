@@ -15,6 +15,16 @@ impl Curva {
         };
         let mut view = pane.camera.saved(name.clone(), pane.view);
         view.style = Some(pane.style_name());
+        // Saved again, a view keeps its folder, its scale and all else the camera doesn't say.
+        if let Some(held) = self.doc.saved_view(&name).cloned() {
+            view.folder = held.folder;
+            view.scale = held.scale;
+            view.locked = held.locked;
+            view.crop = held.crop;
+            view.hidden_layers = held.hidden_layers;
+            view.sun = held.sun;
+            view.section_cut = held.section_cut;
+        }
         self.doc.save_view(view);
         let said = self
             .text

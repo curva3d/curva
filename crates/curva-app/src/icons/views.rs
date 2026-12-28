@@ -172,6 +172,13 @@ pub(super) fn views_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.rect(7.0, 3.0, 12.0, 12.0);
             pen.rect(3.0, 7.0, 12.0, 12.0);
         }
+        // Two pictures, each with its name beside it: the Views panel.
+        "views" => {
+            pen.rect(3.0, 3.0, 6.0, 6.0);
+            pen.rect(3.0, 13.0, 6.0, 6.0);
+            pen.line_in((12.0, 6.0), (19.0, 6.0), pen.stroke());
+            pen.line_in((12.0, 16.0), (19.0, 16.0), pen.stroke());
+        }
         // A plan with its levels, one stripe each, as FloorPlanPerLevel draws one plan each.
         "floorplanperlevel" => {
             pen.rect(3.0, 3.0, 16.0, 16.0);

@@ -3,7 +3,7 @@
 //! saved. Three come with Curva.
 
 use crate::command_bar::BarChoices;
-use crate::layout::{Dock, Layout, Piece};
+use crate::layout::{Layout, Piece};
 use crate::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -41,30 +41,23 @@ impl Standard {
         }
     }
 
-    /// Its panels: Layers and Properties at the right; with them the Layouts at the left; or
-    /// neither. The bar is the standard one in all three.
+    /// Its panels: Views and Layouts at the left with Layers and Properties at the right; the same
+    /// turned to Layouts; or neither. The bar is the standard one in all three.
     fn arranged(self) -> Arranged {
         let modeling = Layout::default();
         let layout = match self {
             Self::Modeling => modeling,
-            Self::Documentation => {
-                let size = egui::vec2(ui_kit::LAYOUTS_WIDTH, 0.0);
-                let window = egui::Rect::from_min_size(egui::Pos2::ZERO, ui_kit::LEAST_WINDOW);
-                let mut layout = modeling.restored(Piece::Layouts, window).moved(
-                    Piece::Layouts,
-                    Dock::Left,
-                    size,
-                );
-                if let Some(place) = layout.places.iter_mut().find(|p| p.dock == Dock::Left) {
-                    place.align = layout::Align::Fill;
-                    place.size[0] = ui_kit::LAYOUTS_WIDTH;
-                }
-                layout
-            }
-            Self::Presentation => match modeling.panel_of(Piece::Layers) {
-                Some(side) => modeling.closing(side),
+            Self::Documentation => match modeling.panel_of(Piece::Layouts) {
+                Some(side) => modeling.with_active(side, 1),
                 None => modeling,
             },
+            Self::Presentation => {
+                let sides = [Piece::Layers, Piece::Views].map(|piece| modeling.panel_of(piece));
+                sides
+                    .into_iter()
+                    .flatten()
+                    .fold(modeling, |layout, side| layout.closing(side))
+            }
         };
         Arranged {
             layout,
@@ -437,6 +430,7 @@ impl Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout::Dock;
 
     fn moved() -> Arranged {
         Arranged {

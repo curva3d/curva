@@ -19,11 +19,22 @@ pub(crate) fn drop_outline<T: std::any::Any + Send + Sync>(
     if response.dnd_hover_payload::<T>().is_some() {
         ui.painter().rect_stroke(
             rect,
-            2.0,
+            super::CONTROL_RADIUS,
             colours::strong_line(super::MARK),
             egui::StrokeKind::Inside,
         );
     }
+}
+
+/// What was let go on `response`, when it is a `T`: something else dragged there is left for
+/// whoever takes it.
+pub(crate) fn dropped<T: std::any::Any + Send + Sync>(
+    response: &egui::Response,
+) -> Option<std::sync::Arc<T>> {
+    if !egui::DragAndDrop::has_payload_of_type::<T>(&response.ctx) {
+        return None;
+    }
+    response.dnd_release_payload::<T>()
 }
 
 /// The line of a column divider being dragged or pointed at.
