@@ -1722,6 +1722,7 @@ done.copylayout = Layout copied.
 done.duplicatelayout = Layout duplicated without its details; place the new ones on it.
 done.deletelayout = Deleted the layout "{0}". Undo brings it back with its details.
 done.deletelayout_kept = The layout is kept.
+done.duplicatelayoutwithviews = Layout duplicated with copies of its views; the new details show them.
 error.deletelayout_no_layout = Open the layout to delete first.
 prompt.deletelayout.none = Delete the layout "{0}" and its {1} detail(s)? Type Yes or No
 prompt.deletelayout.views = Delete the layout "{0}" and its {1} detail(s)? It holds the view(s) {2}; the views stay in the Views panel. Type Yes or No

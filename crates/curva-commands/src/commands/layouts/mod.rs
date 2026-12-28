@@ -5,6 +5,7 @@ pub(crate) mod copy_layout;
 pub(crate) mod delete_layout;
 pub(crate) mod detail;
 pub(crate) mod duplicate_layout;
+pub(crate) mod duplicate_layout_with_views;
 pub(crate) mod layout;
 pub(crate) mod layouts_panel;
 pub(crate) mod make2d;
@@ -25,6 +26,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Layout", [], true, true, layout::Layout),
     listed!("CopyLayout", [], false, true, copy_layout::CopyLayout),
     listed!("DeleteLayout", [], false, true, delete_layout::DeleteLayout),
+    listed!(
+        "DuplicateLayoutWithViews",
+        [],
+        false,
+        true,
+        duplicate_layout_with_views::DuplicateLayoutWithViews
+    ),
     listed!(
         "DuplicateLayout",
         [],
@@ -97,6 +105,7 @@ pub(crate) const TAB: &[&str] = &[
     "Revision",
     "CopyLayout",
     "DeleteLayout",
+    "DuplicateLayoutWithViews",
     "NumberSheets",
     "Make2D",
     "Print",

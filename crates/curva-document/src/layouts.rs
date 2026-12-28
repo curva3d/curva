@@ -536,6 +536,48 @@ impl Document {
         Some(copy)
     }
 
+    /// A copy of layout `id` as `copy_layout` makes it, with its details, and with a copy of each view
+    /// those details show: the copy's details show the copies, which have the original's camera, style,
+    /// scale and folder, a new id and no lock, so the copy can be changed on its own (spec
+    /// `layouts-and-views-panels.md` §3). The originals are not changed. Made as one undo step by the
+    /// command that calls it. `None` if no layout has the id.
+    pub fn duplicate_layout_with_views(&mut self, id: u64, name: String) -> Option<u64> {
+        let copy = self.copy_layout(id, name)?;
+        let shown: Vec<(u64, u64)> = self
+            .state
+            .layouts
+            .iter()
+            .find(|l| l.id == copy)?
+            .details
+            .iter()
+            .filter_map(|detail| Some((detail.frame, detail.view?)))
+            .collect();
+        for (frame, view) in shown {
+            let Some(original) = self.view_by_id(view).cloned() else {
+                continue;
+            };
+            let name = self.unused_view_name(&original.name);
+            let mut made = original;
+            made.id = 0;
+            made.locked = false;
+            made.name.clone_from(&name);
+            self.put_view(made);
+            let Some(new_view) = self.saved_view(&name).map(|saved| saved.id) else {
+                continue;
+            };
+            if let Some(detail) = self
+                .state
+                .layouts
+                .iter_mut()
+                .find(|l| l.id == copy)
+                .and_then(|l| l.details.iter_mut().find(|d| d.frame == frame))
+            {
+                detail.view = Some(new_view);
+            }
+        }
+        Some(copy)
+    }
+
     /// Removes a layout and forgets its id.
     pub fn delete_layout(&mut self, id: u64) {
         self.state.layouts.retain(|l| l.id != id);
