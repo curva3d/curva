@@ -47,6 +47,7 @@ mod smoke;
 mod snapping;
 mod solids;
 mod start_card;
+mod start_plain;
 mod top_row;
 mod typing;
 mod walls;
@@ -84,6 +85,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "smoke" => startup_smoke(),
         "print-steps" => print_steps::print_steps(),
         "typing" => typing(),
+        "start-plain" => start_plain::start_plain(),
         "corner" => corner::corner(),
         "open-views" => open_views::open_views(),
         "focus" => focus::focus(),
