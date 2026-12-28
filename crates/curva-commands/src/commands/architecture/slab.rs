@@ -400,6 +400,27 @@ mod tests {
     }
 
     #[test]
+    fn a_hole_follows_its_curve_when_reshaped_and_undo_takes_it_back() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let (slab, curve) = slab_with_hole_curve(&mut doc);
+        let wider = curva_kernel::Curve::polyline(
+            vec![
+                [500.0, 1000.0, 0.0],
+                [2000.0, 1000.0, 0.0],
+                [2000.0, 2000.0, 0.0],
+                [500.0, 2000.0, 0.0],
+            ],
+            true,
+        )
+        .expect("a closed rectangle");
+        doc.replace_shape(curve, curva_document::Shape::Curve(wider));
+        assert!((hole_min_x(&doc, slab) - 500.0).abs() < 1e-6, "reshaped with its curve");
+        assert!(doc.undo(), "the reshape is one step");
+        assert!((hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6, "undo takes it back");
+    }
+
+    #[test]
     fn a_hole_follows_its_curve_when_moved_and_undo_takes_it_back() {
         // Untested in the cloud until the run: written without a build on this PC.
         let mut doc = Document::default();
