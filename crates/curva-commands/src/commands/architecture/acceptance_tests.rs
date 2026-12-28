@@ -226,3 +226,46 @@ fn the_hand_cut_plan_matches_the_table() {
     let plan = draw_plan(false);
     check_against(&plan.doc, &plan.walls, HAND_CUT_TABLE, HAND_CUT_TOTAL);
 }
+
+#[cfg(test)]
+mod quantity_tests {
+    use super::*;
+    use curva_document::opo::PATH;
+    use curva_document::quantities::walls::{opening_area_m2, openings_area_m2, wall_figures};
+
+    #[test]
+    fn a_walls_net_area_takes_away_its_door_and_its_window() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "3000", "0,0", "6000,0", ""]);
+        run(&mut doc, &["door", "1500,0"]);
+        run(&mut doc, &["window", "3500,300"]);
+        let wall = walls_of(&doc)[0];
+        let openings: Vec<f64> = doc
+            .hosted_by(wall)
+            .into_iter()
+            .filter_map(|id| doc.opo_object(id))
+            .filter_map(opening_area_m2)
+            .collect();
+        assert_eq!(openings.len(), 2, "a door and a window, both sized");
+        let taken: f64 = openings.iter().sum();
+        assert!(taken > 0.0);
+        assert!((openings_area_m2(&doc, wall) - taken).abs() < 1e-9);
+
+        let path = doc
+            .opo_object(wall)
+            .and_then(|o| o.inputs.get(PATH))
+            .expect("the wall's path")
+            .clone();
+        let millimetres = doc.state().unit.millimetres();
+        let figures = wall_figures(&path, 3.0, millimetres, openings_area_m2(&doc, wall));
+        assert!(
+            (figures.gross_m2 - 18.0).abs() < 1e-6,
+            "6 m by 3 m, {figures:?}"
+        );
+        assert!(
+            (figures.net_m2 - (18.0 - taken)).abs() < 1e-6,
+            "{figures:?}"
+        );
+        assert!(figures.net_m2 < figures.gross_m2);
+    }
+}

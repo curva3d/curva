@@ -321,6 +321,11 @@ impl Curva {
             let (id, opo) = (chosen.ids[0], chosen.objects[0].clone());
             self.kind_row(ui, id, &opo);
             self.opening_size_row(ui, id, &opo);
+            self.opening_figures_rows(ui, &opo);
+        }
+        if shapes && chosen.ids.len() == 1 && chosen.objects[0].opo_type == WALL_TYPE {
+            let (id, opo) = (chosen.ids[0], chosen.objects[0].clone());
+            self.wall_figures_rows(ui, id, &opo);
         }
         let settings = chosen.parameters();
         let library = library_groups(&chosen, &settings);

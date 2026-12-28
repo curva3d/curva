@@ -79,7 +79,8 @@ Tests: `PanelTests.EveryOpeningSettingCanBeChanged`, `PanelTests.AnOpeningHasNoS
 - Isocurves — **done** as an attribute of the style, in its group Display: off as it starts, or on with a density from 0 (`AttributeTests.IsocurvesAreOffAsTheyStartAndAStyleCanTurnThemOnWithADensity`, `attributes.rs`). Not one for each object
 - Plan visibility — **done** (`plan_visibility.rs`). Starts as projection (tried). Description 31
 - Plan cut elevation: at the cut of the level, at the middle, or a height — **done** (`plan_cuts.rs`). Not in description
-- Volume and area, shown — **missing**. Not in description
+- Volume and area, shown — **done on check/quantities-main**, not yet on main: area of the opening always; volume in the thickness of the wall it is in, when that wall has layers of its own (none otherwise). The wall's net area takes away its doors and windows (test: `acceptance_tests.rs a_walls_net_area_takes_away_its_door_and_its_window`). Schedules have no wall or opening columns on main, since the schedule module is not on main. Not in description
+
 - Profile: sizes of the style, or "Other" — **missing**. Ours has width and height
 - Cut depth — **done** (`OpeningTests.ACutDepthLeavesTheRestOfTheWall`)
 - Position: a button to pick another point — **missing**

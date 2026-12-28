@@ -1,6 +1,8 @@
 //! A wall's length, gross area and net area, worked out in one place so that the schedules and
 //! Properties show the same numbers.
 
+use crate::Document;
+use crate::opo::OpoObject;
 use curva_kernel::Point;
 
 /// A wall's length in metres, and its gross and net areas in square metres.
@@ -39,6 +41,32 @@ pub fn wall_figures(
         gross_m2,
         net_m2: (gross_m2 - openings_m2).max(0.0),
     }
+}
+
+/// The first of an object's numbers that is set, under any of `names`.
+fn number_of(opo: &OpoObject, names: &[&str]) -> Option<f64> {
+    names
+        .iter()
+        .find_map(|name| opo.values.get(*name)?.as_f64())
+}
+
+/// An opening's area in square metres, from its width and height in metres, when both are given.
+#[must_use]
+pub fn opening_area_m2(opening: &OpoObject) -> Option<f64> {
+    let width = number_of(opening, &["nominal_width", "width"])?;
+    let height = number_of(opening, &["nominal_height", "height"])?;
+    Some(width * height)
+}
+
+/// The area in square metres of the openings a wall hosts that have both sizes given: what its net
+/// area takes away.
+#[must_use]
+pub fn openings_area_m2(doc: &Document, wall: u64) -> f64 {
+    doc.hosted_by(wall)
+        .into_iter()
+        .filter_map(|id| doc.opo_object(id))
+        .filter_map(opening_area_m2)
+        .sum()
 }
 
 #[cfg(test)]

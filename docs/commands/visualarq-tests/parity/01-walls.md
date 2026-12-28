@@ -126,7 +126,7 @@ Tests for what is there: `PanelTests.EveryWallSettingCanBeChanged`, `PanelTests.
 ### Geometry
 
 - Volume, shown — **done** as the net area times the layers' thickness, in the panel. The solid's own volume waits for check/solid-volume, not yet on main — Curva: branch check/walls-options-main
-- Area, shown: upright, along the middle of the wall — **done**, gross and net of the openings (`quantities/walls.rs`, Properties). Tried: length times height without the holes; with several walls the sum, and so for length and volume. Description 03 — Curva: branch check/walls-options-main
+- Area, shown: upright, along the middle of the wall — **done on check/quantities-main**, not yet on main: gross and net of the openings (`quantities/walls.rs`, `quantity_rows.rs`, Properties). Schedules: none on main. Tried: length times height without the holes; with several walls the sum, and so for length and volume. Description 03 — Curva: branch check/walls-options-main
 - Length, shown — **done** (`quantities/walls.rs`, Properties). Not in description — Curva: branch check/walls-options-main
 - Thickness, shown — **done**: the sum of the wall's own layers; a dash for a wall with none — Curva: branch check/walls-options-main
 - Height of this wall — **done**
