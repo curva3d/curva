@@ -410,7 +410,9 @@ impl Document {
         &self.unshown
     }
 
-    /// The objects that can be selected: not hidden, and not on a hidden or locked layer.
+    /// The objects that can be selected: not hidden, not on a hidden or locked layer, and shown by
+    /// an open pane (not in [`Self::unshown`]). Select All, Invert, the by-type selectors and their
+    /// counts all take what this gives.
     #[must_use]
     pub fn selectable(&self) -> Vec<u64> {
         // Through the layer's parents (spec `sublayers.md` §1).
@@ -419,7 +421,11 @@ impl Document {
             .objects
             .iter()
             .filter(|object| {
-                !object.hidden && !object.locked && object.space == self.space && open(object.layer)
+                !object.hidden
+                    && !object.locked
+                    && object.space == self.space
+                    && open(object.layer)
+                    && !self.unshown.contains(&object.id)
             })
             .map(|object| object.id)
             .collect()
