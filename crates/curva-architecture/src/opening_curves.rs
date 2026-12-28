@@ -75,28 +75,8 @@ pub fn outline_of(points: &[Point]) -> Result<Rect, CurveRefusal> {
     if width <= TOL || height <= TOL {
         return Err(CurveRefusal::NotUpright);
     }
-    // A rectangle has four corners, each at one corner of its box, and no two at the same one.
-    let mut seen = [false; 4];
-    for p in corners {
-        let t = (p[0] - origin[0]) * along[0] + (p[1] - origin[1]) * along[1];
-        let across = if (t - t_max).abs() < TOL {
-            1
-        } else if (t - t_min).abs() < TOL {
-            0
-        } else {
-            return Err(CurveRefusal::NotRectangle);
-        };
-        let up = if (p[2] - z_max).abs() < TOL {
-            1
-        } else if (p[2] - z_min).abs() < TOL {
-            0
-        } else {
-            return Err(CurveRefusal::NotRectangle);
-        };
-        if corners.len() != 4 || seen[across * 2 + up] {
-            return Err(CurveRefusal::NotRectangle);
-        }
-        seen[across * 2 + up] = true;
+    if !at_box_corners(corners, origin, along, [t_min, t_max, z_min, z_max]) {
+        return Err(CurveRefusal::NotRectangle);
     }
     let mid = (t_min + t_max) / 2.0;
     Ok(Rect {
@@ -106,6 +86,39 @@ pub fn outline_of(points: &[Point]) -> Result<Rect, CurveRefusal> {
         base: z_min,
         along,
     })
+}
+
+/// Whether the corners are the four corners of the box `bounds` (`[t_min, t_max, z_min, z_max]`,
+/// along `along` from `origin`), each one once.
+fn at_box_corners(corners: &[Point], origin: Point, along: [f64; 2], bounds: [f64; 4]) -> bool {
+    const TOL: f64 = 1e-6;
+    let [t_min, t_max, z_min, z_max] = bounds;
+    if corners.len() != 4 {
+        return false;
+    }
+    let mut seen = [false; 4];
+    for p in corners {
+        let t = (p[0] - origin[0]) * along[0] + (p[1] - origin[1]) * along[1];
+        let across = if (t - t_max).abs() < TOL {
+            1
+        } else if (t - t_min).abs() < TOL {
+            0
+        } else {
+            return false;
+        };
+        let up = if (p[2] - z_max).abs() < TOL {
+            1
+        } else if (p[2] - z_min).abs() < TOL {
+            0
+        } else {
+            return false;
+        };
+        if seen[across * 2 + up] {
+            return false;
+        }
+        seen[across * 2 + up] = true;
+    }
+    true
 }
 
 /// The distance between two points in plan, ignoring height.
