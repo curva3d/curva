@@ -40,6 +40,7 @@ mod documentation;
 mod edit;
 mod files;
 mod layouts;
+pub use files::save::save_beside_command;
 pub use layouts::layout::{new_sheet, usual_paper};
 pub mod mesh;
 #[cfg(test)]
@@ -182,6 +183,40 @@ pub fn resolve(typed: &str) -> Option<&'static CommandDef> {
         def.name.eq_ignore_ascii_case(typed)
             || def.aliases.iter().any(|a| a.eq_ignore_ascii_case(typed))
     })
+}
+
+/// The command name closest to a typed name that is not a command, when it is only a letter or
+/// two out: `Extrud` gives `ExtrudeCrv`. Names and aliases are both checked.
+#[must_use]
+pub fn closest_command(typed: &str) -> Option<&'static str> {
+    let typed = typed.trim().to_lowercase();
+    if typed.is_empty() {
+        return None;
+    }
+    let limit = (typed.chars().count() / 3).clamp(1, 3);
+    COMMANDS
+        .iter()
+        .flat_map(|def| std::iter::once(def.name).chain(def.aliases.iter().copied()))
+        .map(|name| (edit_distance(&typed, &name.to_lowercase()), name))
+        .filter(|&(distance, _)| distance <= limit)
+        .min_by_key(|&(distance, _)| distance)
+        .map(|(_, name)| name)
+}
+
+/// The number of single-letter changes that turn one word into the other.
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut previous = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let substitute = previous + usize::from(ca != *cb);
+            previous = row[j + 1];
+            row[j + 1] = substitute.min(row[j] + 1).min(previous + 1);
+        }
+    }
+    row[b.len()]
 }
 
 /// Commands whose name or alias starts with the typed text, ignoring case.
@@ -637,6 +672,9 @@ mod tests {
         // Two picks on walls or lines: the preview after the first pick is tested in wall_corner.rs.
         "WallTrim",
         "WallExtendTo",
+        // Each picked point places its mark at once, so the model changes as points are picked; its
+        // preview at the cursor is tested in level.rs.
+        "LevelMark",
         // The block's curves and solids follow the pointer; tested in insert.rs.
         "Insert",
         // Needs a wall to place the door in.
@@ -647,6 +685,8 @@ mod tests {
         "CurtainWall",
         // Needs a wall to place the window in.
         "Window",
+        // Makes no preview: a niche is a hole, drawn once it is placed.
+        "Opening",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",

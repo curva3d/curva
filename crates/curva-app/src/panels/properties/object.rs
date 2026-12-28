@@ -162,6 +162,7 @@ fn annotation_kind(annotation: &Annotation) -> &'static str {
         Annotation::Hatch(_) => "ui.hatch",
         Annotation::ScaleBar(_) => "ui.kind.scale_bar",
         Annotation::Table(_) => "ui.kind.table",
+        Annotation::Level(_) => "ui.kind.level",
         _ => "ui.dimension",
     }
 }
