@@ -606,7 +606,15 @@ impl Document {
             }
             let mut moved = wall.clone();
             if let Some(top) = top_of(&self.state, wall, unit) {
-                moved.inputs.insert("top_line".to_owned(), top);
+                if wall.opo_type == COLUMN_TYPE {
+                    // A column keeps its last top as its height: the line's one point.
+                    let metres = top.first().map_or(0.0, |p| p[1]);
+                    moved
+                        .values
+                        .insert("height".to_owned(), serde_json::json!(metres));
+                } else {
+                    moved.inputs.insert("top_line".to_owned(), top);
+                }
             }
             moved.follows = None;
             kept.push((index, moved));

@@ -8,6 +8,7 @@ use crate::convert::MM;
 use crate::top_line::top_line_under;
 use crate::wall_follow::solids_of;
 use curva_document::State;
+use curva_document::opo::PATH;
 use curva_kernel::Point;
 
 /// The height, in millimetres above the column's foot, of the top of a column that follows the
@@ -30,3 +31,69 @@ pub fn column_top(state: &State, target: u64, foot: Point, section: f64, own: f6
             Some(lowest.map_or(h, |l| l.min(h)))
         })
 }
+
+/// The height in millimetres above a column's foot of the top of the column when it follows the
+/// object `target`: its foot and section come from the column's own path and values, its own
+/// height is the fallback. None where the object does not cover it (the caller keeps the column's
+/// own height). `unit` is millimetres per model unit.
+#[must_use]
+pub fn column_follow_height(
+    state: &State,
+    target: u64,
+    column: &curva_document::opo::OpoObject,
+    unit: f64,
+) -> Option<f64> {
+    let foot = *column.inputs.get(PATH)?.first()?;
+    let metres = |key: &str| {
+        column
+            .values
+            .get(key)
+            .and_then(serde_json::Value::as_f64)
+            .unwrap_or(0.0)
+    };
+    let section = metres("width").max(metres("depth")) * MM;
+    let own = metres("height") * MM;
+    column_top(state, target, foot.map(|c| c * unit), section, own)
+}
+
+/// The path of a beam that follows `target`, in model units: each end is raised or lowered so that
+/// the beam's top sits under the object's underside at that end, the axis being half the beam's
+/// depth below it. Each end is worked out on its own, from the underside under its own foot. An
+/// end the object does not cover keeps its height. Justification is not used yet: a beam with a
+/// different justification is placed by this same rule.
+#[must_use]
+pub fn beam_follow_path(
+    state: &State,
+    target: u64,
+    beam: &curva_document::opo::OpoObject,
+    unit: f64,
+) -> Option<Vec<Point>> {
+    let path = beam.inputs.get(PATH)?;
+    if path.len() != 2 {
+        return None;
+    }
+    let metres = |key: &str| {
+        beam.values
+            .get(key)
+            .and_then(serde_json::Value::as_f64)
+            .unwrap_or(0.0)
+    };
+    let width = metres("width") * MM;
+    let depth = metres("depth") * MM;
+    let mut out = path.clone();
+    for (end, point) in path.iter().enumerate() {
+        let foot = point.map(|c| c * unit);
+        // An end the object does not cover gets a height far above any object: it is kept.
+        if let Some(top) =
+            column_top(state, target, foot, width, COVERED_NONE).filter(|t| *t < COVERED_NONE / 2.0)
+        {
+            let axis = foot[2] + top - depth / 2.0;
+            out[end][2] = axis / unit;
+        }
+    }
+    Some(out)
+}
+
+/// The own height given to the solver for a run the object does not cover: a height no object
+/// reaches, so an uncovered run is told apart from a covered one.
+const COVERED_NONE: f64 = 1.0e9;

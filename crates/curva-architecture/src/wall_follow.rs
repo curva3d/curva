@@ -69,7 +69,13 @@ pub fn top_line_from(
 /// The top line a wall takes from the object it follows, if it follows one that is still there.
 #[must_use]
 pub fn top_line_of_wall(state: &State, wall: &OpoObject, unit: f64) -> Option<Vec<Point>> {
-    top_line_from(state, wall.follows?, wall, unit)
+    let target = wall.follows?;
+    if wall.opo_type == crate::members::COLUMN_TYPE {
+        // A column is kept as a single height at its foot: its top, as a line of one point.
+        let top = crate::column_follow::column_follow_height(state, target, wall, unit)?;
+        return Some(vec![[0.0, top / MM, 0.0]]);
+    }
+    top_line_from(state, target, wall, unit)
 }
 
 /// Whether a top line differs from the wall's own height anywhere: the object above it covers part
