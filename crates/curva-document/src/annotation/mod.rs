@@ -225,8 +225,8 @@ impl Annotation {
             | Self::Hatch(_)
             | Self::ScaleBar(_)
             | Self::NorthArrow(_)
-            | Self::Table(_) => None,
-            Self::Table(_) | Self::Level(_) => None,
+            | Self::Table(_)
+            | Self::Level(_) => None,
             Self::Dimension(d) => Some(&d.text),
             Self::Radial(r) => Some(&r.text),
             Self::Angle(a) => Some(&a.text),
@@ -246,8 +246,8 @@ impl Annotation {
             | Self::Hatch(_)
             | Self::ScaleBar(_)
             | Self::NorthArrow(_)
-            | Self::Table(_) => {}
-            Self::Table(_) | Self::Level(_) => {}
+            | Self::Table(_)
+            | Self::Level(_) => {}
             Self::Dimension(d) => d.text = text,
             Self::Radial(r) => r.text = text,
             Self::Angle(a) => a.text = text,
