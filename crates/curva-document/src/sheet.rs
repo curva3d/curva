@@ -12,6 +12,10 @@ use crate::{State, Unit};
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 
+mod revision_cloud;
+
+pub use revision_cloud::{RevisionCloud, revision_cloud_drawing, revision_cloud_parts, tag_origin};
+
 /// A scale bar for a detail view: alternate filled and empty blocks with the model lengths they
 /// stand for, and the detail's scale beneath.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

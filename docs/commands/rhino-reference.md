@@ -521,6 +521,7 @@ Rhino users build title blocks from curves and text with fields, which is what T
 | ScaleBar | Not in Rhino. Serpentine: the bar's place, for the detail there or the first one | none | `Length` `Divisions`; the detail is asked only when the sheet has more than one scaled detail; the bar follows the detail's scale, a round length when not typed, in metres for millimetre models | partly |
 | SheetIndex | Not in Rhino. Serpentine: where the index goes | none | a table of every sheet's number, name and `Title` layout user text, which follows the layouts | partly |
 | Revision | Not in Rhino. Serpentine: the revision mark, then the description; dated today | none | the mark (Enter takes the next: B after A, P02 after P01), what changed, who (Enter takes the `DrawnBy` document text); the row shows in the sheet's revision table and the mark in its title block | partly |
+| RevisionCloud | Not in Rhino. Serpentine: a revision cloud on a sheet around a closed curve or a rectangle, tagged with its revision's mark | none | the outline (a closed curve, or `Rectangle` and two corners), the revision (Enter takes the latest), the arc size in paper millimetres (Enter takes 5); the cloud and its triangle tag are one sheet object | partly |
 
 ## Mesh and SubD (mesh stream)
 

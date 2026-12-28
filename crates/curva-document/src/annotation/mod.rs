@@ -59,6 +59,8 @@ pub enum Annotation {
     NorthArrow(crate::sheet::NorthArrow),
     /// A table on a sheet: the sheet index or a revision table (spec `layouts.md` §4).
     Table(crate::sheet::Table),
+    /// A revision cloud on a sheet, around a closed outline, tagged with its revision's mark.
+    RevisionCloud(crate::sheet::RevisionCloud),
 }
 
 impl Annotation {
@@ -86,6 +88,10 @@ impl Annotation {
             Self::ScaleBar(b) => Self::ScaleBar(b.with_at(b.at.translated(by), 1.0)),
             Self::NorthArrow(b) => Self::NorthArrow(b.with_at(b.at.translated(by), 1.0)),
             Self::Table(t) => Self::Table(t.with_at(t.at.translated(by), 1.0)),
+            Self::RevisionCloud(c) => Self::RevisionCloud(c.with_points(
+                c.outline.iter().map(|p| plus(*p, by, 1.0)).collect(),
+                c.tag.translated(by),
+            )),
         }
     }
 
@@ -120,6 +126,10 @@ impl Annotation {
                 Self::NorthArrow(b.with_at(b.at.mapped(change), change.factor()))
             }
             Self::Table(t) => Self::Table(t.with_at(t.at.mapped(change), change.factor())),
+            Self::RevisionCloud(c) => Self::RevisionCloud(c.with_points(
+                c.outline.iter().map(|p| point(*p)).collect(),
+                c.tag.mapped(change),
+            )),
         }
     }
 
@@ -175,6 +185,12 @@ impl Annotation {
                 let stretch = at.height / t.at.height.max(1e-12);
                 Self::Table(t.with_at(at, stretch))
             }
+            Self::RevisionCloud(c) => {
+                let tag = c.tag.placed(m);
+                Self::RevisionCloud(
+                    c.with_points(c.outline.iter().map(|p| point(*p)).collect(), tag),
+                )
+            }
         }
     }
 
@@ -193,6 +209,7 @@ impl Annotation {
             Self::ScaleBar(b) => b.at.style,
             Self::NorthArrow(b) => b.at.style,
             Self::Table(t) => t.at.style,
+            Self::RevisionCloud(c) => c.tag.style,
             Self::Dot(_) | Self::Hatch(_) => 0,
         }
     }
@@ -211,6 +228,7 @@ impl Annotation {
             Self::ScaleBar(b) => b.at.style = style,
             Self::NorthArrow(b) => b.at.style = style,
             Self::Table(t) => t.at.style = style,
+            Self::RevisionCloud(c) => c.tag.style = style,
             Self::Dot(_) | Self::Hatch(_) => {}
         }
     }
@@ -226,6 +244,7 @@ impl Annotation {
             | Self::ScaleBar(_)
             | Self::NorthArrow(_)
             | Self::Table(_)
+            | Self::RevisionCloud(_)
             | Self::Level(_) => None,
             Self::Dimension(d) => Some(&d.text),
             Self::Radial(r) => Some(&r.text),
@@ -247,6 +266,7 @@ impl Annotation {
             | Self::ScaleBar(_)
             | Self::NorthArrow(_)
             | Self::Table(_)
+            | Self::RevisionCloud(_)
             | Self::Level(_) => {}
             Self::Dimension(d) => d.text = text,
             Self::Radial(r) => r.text = text,

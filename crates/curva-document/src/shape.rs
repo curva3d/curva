@@ -270,6 +270,9 @@ pub fn annotation_curves(annotation: &crate::annotation::Annotation) -> Vec<Curv
         crate::annotation::Annotation::Hatch(h) => h.loops.clone(),
         crate::annotation::Annotation::ScaleBar(b) => crate::sheet::outline(&b.at, 25.0, 2.0),
         crate::annotation::Annotation::NorthArrow(a) => crate::sheet::outline(&a.at, 25.0, 2.0),
+        crate::annotation::Annotation::RevisionCloud(c) => Curve::polyline(c.outline.clone(), true)
+            .into_iter()
+            .collect(),
         crate::annotation::Annotation::Table(t) => {
             let wide = t.width.map_or(30.0, |w| w / t.at.height.max(1e-12));
             crate::sheet::outline(
@@ -345,6 +348,9 @@ fn drawing_at(
         Annotation::ScaleBar(b) => return crate::sheet::scale_bar_drawing(b, state, space),
         Annotation::NorthArrow(a) => return crate::sheet::north_arrow_drawing(a, state),
         Annotation::Table(t) => return crate::sheet::table_drawing(t, state),
+        Annotation::RevisionCloud(c) => {
+            return crate::sheet::revision_cloud_drawing(c, state, space);
+        }
         _ => {}
     }
     let Some(parts) = annotation_parts_at(annotation, state, space, page) else {
@@ -425,7 +431,8 @@ fn annotation_parts_at(
         | Annotation::Hatch(_)
         | Annotation::ScaleBar(_)
         | Annotation::NorthArrow(_)
-        | Annotation::Table(_) => {
+        | Annotation::Table(_)
+        | Annotation::RevisionCloud(_) => {
             return None;
         }
         Annotation::Dimension(d) => d.parts(&style, scale, typed(&d.text, length(d.value()))),

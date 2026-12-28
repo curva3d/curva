@@ -146,6 +146,7 @@ fn annotation_described(a: &Annotation, doc: &curva_document::Document) -> Strin
         }
         Annotation::ScaleBar(_) => "scale bar".to_owned(),
         Annotation::NorthArrow(_) => "north arrow".to_owned(),
+        Annotation::RevisionCloud(c) => format!("revision cloud for revision {}", c.mark),
         Annotation::Table(t) => match t.kind {
             curva_document::sheet::TableKind::SheetIndex => "sheet index".to_owned(),
             curva_document::sheet::TableKind::Revisions(_) => "revision table".to_owned(),

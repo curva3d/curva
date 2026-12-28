@@ -666,6 +666,8 @@ mod tests {
 
     /// Commands whose preview needs its own setup, tested in their own files.
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
+        // The rectangle from its first corner to the pointer is tested in revision_cloud.rs.
+        "RevisionCloud",
         // Two picks on walls or lines: the preview after the first pick is tested in wall_corner.rs.
         "WallTrim",
         "WallExtendTo",

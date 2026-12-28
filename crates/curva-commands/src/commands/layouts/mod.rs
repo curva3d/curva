@@ -12,6 +12,7 @@ pub(crate) mod north_arrow;
 pub(crate) mod number_sheets;
 pub(crate) mod print;
 pub(crate) mod revision;
+pub(crate) mod revision_cloud;
 pub(crate) mod scale_bar;
 pub(crate) mod section_style;
 pub(crate) mod sheet_index;
@@ -55,6 +56,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("SheetIndex", [], false, true, sheet_index::SheetIndex),
     listed!("NumberSheets", [], false, true, number_sheets::NumberSheets),
     listed!("Revision", [], false, true, revision::Revision),
+    listed!(
+        "RevisionCloud",
+        [],
+        false,
+        true,
+        revision_cloud::RevisionCloud
+    ),
     listed!(
         "ClippingPlane",
         [],

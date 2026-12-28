@@ -166,6 +166,7 @@ impl Curva {
             | Annotation::ScaleBar(_)
             | Annotation::NorthArrow(_)
             | Annotation::Table(_)
+            | Annotation::RevisionCloud(_)
             | Annotation::Level(_) => {
                 return;
             }

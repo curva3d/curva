@@ -155,6 +155,12 @@ pub(super) fn plain_parts(
             arrow.at.x,
             arrow.at.y,
         ),
+        Shape::Annotation(Annotation::RevisionCloud(cloud)) => (
+            curva_document::sheet::revision_cloud_parts(cloud, state, o.space),
+            cloud.tag.origin,
+            cloud.tag.x,
+            cloud.tag.y,
+        ),
         Shape::Annotation(Annotation::Table(table)) => (
             curva_document::sheet::table_parts(table, state),
             table.at.origin,

@@ -394,6 +394,7 @@ about.NewLayoutFromTemplate = A new sheet from a template, or from an ISO size
 about.NumberSheets = Number every sheet from a prefix and a first number
 about.NorthArrow = A north arrow that turns with the detail beside it
 about.Revision = Add a row to the sheet's revision table
+about.RevisionCloud = A revision cloud around a closed curve or rectangle
 about.Text = Write text in the model or on a sheet
 about.Dim = A dimension across or up
 about.Guide = A labelled line to line things up with
