@@ -39,6 +39,7 @@ about.SelOpenPolysrf = Select polysurfaces with open edges
 about.SelClosedSrf = Select single surfaces with no open edges
 about.SelOpenSrf = Select single surfaces with open edges
 about.SelTrimmedSrf = Select surfaces that have been trimmed
+about.SelOpenings = Selects doors, windows and openings
 about.SelUntrimmedSrf = Select surfaces that have not been trimmed
 about.SelPlanarSrf = Select flat surfaces
 about.SelPt = Select every point
@@ -453,6 +454,7 @@ about.Clash = List the pairs of objects that share solid volume
 about.ClashNext = Select the next clashing pair
 about.ClashPrevious = Select the previous clashing pair
 about.Window = A window in a wall, placed where you click
+ about.Opening = Cuts a hole in a wall, with no door or window
 about.Levels = Open the Levels panel
 
 # The controls, by their name's key.
