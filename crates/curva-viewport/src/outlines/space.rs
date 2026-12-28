@@ -46,10 +46,14 @@ impl Outlines {
                     .into_iter()
                     .cloned()
                     .collect();
+                // Its level's hidden state is part of what it drew as: Isolate or Show All change
+                // objects on other levels without changing them.
+                let level_hidden = state.on_hidden_level(object);
                 let part = match earlier.remove(&object.id) {
-                    Some((was, was_chain, part))
+                    Some((was, was_chain, was_hidden, part))
                         if Arc::ptr_eq(&was, object)
                             && was_chain == chain
+                            && was_hidden == level_hidden
                             && !has_fields(&object.shape)
                             && match &object.shape {
                                 Shape::Instance(instance) => {
@@ -74,9 +78,10 @@ impl Outlines {
                 .or(drawn)
                 .unwrap_or_else(|| Self::of_object(state, object, layer_of(object), cache));
             outlines.append(&part);
+            let level_hidden = state.on_hidden_level(object);
             cache
                 .drawn
-                .insert(object.id, (Arc::clone(object), chain, part));
+                .insert(object.id, (Arc::clone(object), chain, level_hidden, part));
         }
         if !context_same {
             cache.context = Some(State {

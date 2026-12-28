@@ -101,10 +101,11 @@ impl Curva {
                 if dot.clicked() {
                     *change = Some(Change::Current(*id));
                 }
-                // The current level cannot be hidden, so its eye is greyed. The same eye as the Layers panel.
-                let is_current = current == Some(*id);
-                let name = self.text.render(&Message::new("ui.levels.show"));
-                if ui_kit::icon_switch(ui, !is_current, *shown, "eye", &name).clicked() {
+                // The same eye as the Layers panel: open when shown, dimmed when hidden. The current
+                // level is marked by its row, not its eye; the document refuses to hide it, so its
+                // eye stays open.
+                let eye_name = self.text.render(&Message::new("ui.levels.show"));
+                if ui_kit::icon_switch(ui, true, *shown, "eye", &eye_name).clicked() {
                     *change = Some(Change::Shown(*id, !*shown));
                 }
                 if ui

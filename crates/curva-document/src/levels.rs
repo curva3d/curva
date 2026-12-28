@@ -172,7 +172,12 @@ impl Levels {
             return false;
         }
         if self.hidden_before_isolate.is_none() {
-            let hidden = self.list.iter().filter(|l| l.hidden).map(|l| l.id).collect();
+            let hidden = self
+                .list
+                .iter()
+                .filter(|l| l.hidden)
+                .map(|l| l.id)
+                .collect();
             self.hidden_before_isolate = Some(hidden);
         }
         for level in &mut self.list {
