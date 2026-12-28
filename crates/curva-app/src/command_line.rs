@@ -197,7 +197,10 @@ impl Curva {
     /// 2026), so the command line takes the focus back before anything sees this frame's keys.
     /// While a dialog asks something they are the dialog's, so Return does not also run a command.
     pub(crate) fn keys_to_command_line(&mut self, ctx: &egui::Context) {
-        self.frames.grip_owns_keys = self.frames.grip_dragging();
+        // A grip or gumball being dragged or typed over, or a gumball value box open, owns the keys.
+        self.frames.grip_owns_keys = self.frames.grip_dragging()
+            || self.gumball_state.gumball_typing.is_some()
+            || self.gumball_state.gumball_drag.is_some();
         let focused = ctx.memory(|memory| memory.focused());
         let another = ctx.text_edit_focused() && focused != self.command_field;
         // While a grip is dragged or typed over, Enter is the grip's too, not a command repeated.
@@ -284,6 +287,7 @@ impl Curva {
         let keys = &self.settings.keys;
         let delete = !self.naming_layer
             && !self.searching(ui.ctx())
+            && !crate::outline_handles::corner_pick_holds_delete(ui.ctx(), &self.doc.selection())
             && ui.input(|input| {
                 keymap::pressed(input, &keymap::shortcuts_for(keys, Action::Delete))
             });

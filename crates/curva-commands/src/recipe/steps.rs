@@ -50,6 +50,8 @@ pub struct StepDef {
     pub parts: bool,
     /// For mesh parts: whether only faces are taken, as Rhino's "Select mesh faces" (#819).
     pub faces_only: bool,
+    /// For mesh parts: the one kind taken, if only one (see [`crate::PartOnly`]).
+    pub parts_only: Option<crate::PartOnly>,
     /// For objects: whether typed words answer it too, given as [`crate::recipe::Value::Text`].
     pub words: bool,
     /// For objects: whether a pick takes one member of a group, not the whole group.
@@ -107,6 +109,7 @@ impl StepDef {
             choice: None,
             parts: false,
             faces_only: false,
+            parts_only: None,
             words: false,
             members: false,
             aside: false,
@@ -210,6 +213,26 @@ impl StepDef {
     #[must_use]
     pub fn mesh_parts(prompt: &'static str) -> Self {
         Self::new(prompt, Kind::MeshParts)
+    }
+
+    /// Asks for edges of meshes and SubDs only: a click takes the edge nearest the pointer, even
+    /// where a vertex is as near, and a window the edges inside it.
+    #[must_use]
+    pub fn mesh_edges(prompt: &'static str) -> Self {
+        Self {
+            parts_only: Some(crate::PartOnly::Edges),
+            ..Self::new(prompt, Kind::MeshParts)
+        }
+    }
+
+    /// Asks for vertices of meshes and SubDs only: a click takes the vertex nearest the pointer,
+    /// and no edge or face.
+    #[must_use]
+    pub fn mesh_points(prompt: &'static str) -> Self {
+        Self {
+            parts_only: Some(crate::PartOnly::Points),
+            ..Self::new(prompt, Kind::MeshParts)
+        }
     }
 
     /// Asks for faces of meshes and SubDs only: a click takes the face under the pointer and a
