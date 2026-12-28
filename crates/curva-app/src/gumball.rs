@@ -195,7 +195,15 @@ impl Curva {
         let alt = self.alt_held;
         let Some(hit) = self
             .outlines
-            .snap(camera, drag.now, drag.size, &self.snaps, None)
+            .snap_hiding(
+                camera,
+                drag.now,
+                drag.size,
+                &self.snaps,
+                None,
+                &[],
+                &self.panes[drag.pane].hidden,
+            )
             .filter(|_| !alt)
         else {
             return Some(change);

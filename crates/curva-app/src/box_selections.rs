@@ -56,6 +56,7 @@ impl Curva {
         let camera = self.panes[self.active].camera;
         let style = self.pane_style(self.active);
         let taken = self.outlines.in_box(&camera, from, to, size, &style);
+        let taken = self.filtered_picks(taken, &self.panes[self.active].hidden);
         self.add_taken(taken);
     }
 

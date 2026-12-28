@@ -138,7 +138,15 @@ impl Curva {
                 return None;
             }
             let local = [cursor.x - rect.min.x, cursor.y - rect.min.y].map(f64::from);
-            let hit = self.outlines.snap(camera, local, size, &self.snaps, None)?;
+            let hit = self.outlines.snap_hiding(
+                camera,
+                local,
+                size,
+                &self.snaps,
+                None,
+                &[],
+                &self.panes[grip.pane].hidden,
+            )?;
             snapped_height(hit.point, wall.a, wall.b, wall.base_z, unit_mm)
         };
         height_grip(
