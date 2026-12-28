@@ -132,6 +132,12 @@ pub enum Panel {
     /// SketchUp's import options. OK keeps them in the model, as the format reads them, and
     /// answers the step with Enter; Cancel ends the command.
     Format(curva_document::formats::Panel),
+    /// The file templates `New` starts from. Its answer is the name of one, or Enter for an empty
+    /// model; Cancel ends the command.
+    FileTemplates,
+    /// The name of a new file template and whether its objects go along, answered one after the
+    /// other; Cancel ends the command.
+    SaveTemplate,
 }
 
 /// A kind of file, as a file dialog lists it: the key of its name in `locales/en.txt`, and its
@@ -161,13 +167,46 @@ pub enum PrintTo {
     Printer,
 }
 
+/// The colours a print or export uses: as the sheet shows them, in shades of grey, or all black.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum JobColour {
+    /// As shown, with white lines printing black.
+    #[default]
+    Colour,
+    /// Shades of grey, each colour at its brightness.
+    Grey,
+    /// Everything black.
+    Black,
+}
+
+/// The size a print is made at: the sheet's own, or a chosen paper that each page is drawn to fit,
+/// and whether line widths shrink with a page drawn smaller.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PrintOutput {
+    /// The paper each page is fitted to, or `None` for the sheet's own size.
+    pub paper: Option<curva_document::layouts::PaperSize>,
+    /// Whether line widths and dashes scale with the page.
+    pub scale_widths: bool,
+}
+
+impl Default for PrintOutput {
+    fn default() -> Self {
+        Self {
+            paper: None,
+            scale_widths: true,
+        }
+    }
+}
+
 /// What to print and how (spec `drawing-output.md` §1).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PrintJob {
     /// The layouts, in order, one page each.
     pub layouts: Vec<u64>,
-    /// Whether everything prints black, rather than in its colours.
-    pub black: bool,
+    /// The colours the lines and fills print in.
+    pub colour: JobColour,
+    /// The size the pages print at.
+    pub output: PrintOutput,
     /// Where it goes.
     pub to: PrintTo,
 }
@@ -553,6 +592,13 @@ pub trait Command {
     /// construction lines. It must not change anything.
     fn preview(&self, _doc: &Document, _live: &Live) -> Vec<Curve> {
         Vec::new()
+    }
+
+    /// What Escape does while the command asks for a pick that answers one of its options: goes
+    /// back to the options, changing nothing, and gives the step that asks for them. `None` (the
+    /// default) when Escape ends the command instead.
+    fn escape_back(&mut self, _doc: &mut Document) -> Option<Step> {
+        None
     }
 
     /// Whether, when the command is ended with Escape, what it has already put in the model

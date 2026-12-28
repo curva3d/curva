@@ -43,7 +43,7 @@ pub(crate) fn usual_height(doc: &Document) -> f64 {
             };
             millimetres / layout.unit.millimetres()
         }
-        None => style.height_in(doc.state().unit),
+        None => style.height_in(doc.state().unit) * doc.annotation_scale(),
     }
 }
 
@@ -133,6 +133,9 @@ impl Command for Text {
                 let [x, y] = doc.work_plane();
                 let height = self.height.unwrap_or_else(|| usual_height(doc));
                 doc.add_annotation(Annotation::Text(Note {
+                    columns: Vec::new(),
+                    heading_rows: 0,
+                    total_rows: 0,
                     content,
                     origin: at,
                     x,
@@ -169,7 +172,8 @@ mod tests {
         let text = only_text(&doc);
         assert_eq!(text.content, "Hall\nKitchen");
         assert_eq!(text.origin, [10.0, 20.0, 0.0]);
-        assert!((text.height - 3.5).abs() < 1e-12);
+        // 3.5 mm on paper at the document's 1:100 is 350 mm in the model.
+        assert!((text.height - 350.0).abs() < 1e-9);
         assert_eq!(text.x, [1.0, 0.0, 0.0]);
         // Its letters have a size: two lines, the second below the first.
         let (low, high) = doc.state().objects[0].shape.bounds().unwrap();

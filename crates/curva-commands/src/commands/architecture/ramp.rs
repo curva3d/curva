@@ -165,8 +165,12 @@ impl Recipe for Ramp {
         steps
     }
 
-    fn accepts(&self, cx: &Context<'_>) -> bool {
-        ramp_path::corners_fit(&path_of(cx.values), cx.number(WIDTH))
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
+        if ramp_path::corners_fit(&path_of(cx.values), cx.number(WIDTH)) {
+            Ok(())
+        } else {
+            Err(Message::new("error.ramp.corner"))
+        }
     }
 
     fn check(&self, cx: &Context<'_>) -> Result<(), Message> {

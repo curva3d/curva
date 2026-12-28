@@ -176,7 +176,8 @@ fn pdf_of(c: &mut Curva, run: &UiChecks, name: &str, layouts: Vec<u64>) -> Resul
     let path = run.folder.join(name);
     c.print(&curva_commands::PrintJob {
         layouts,
-        black: false,
+        colour: curva_commands::JobColour::Colour,
+        output: Default::default(),
         to: curva_commands::PrintTo::Pdf(path.display().to_string()),
     });
     let pdf = std::fs::read(&path).map_err(debug_text)?;
@@ -490,12 +491,55 @@ fn wall_on_both_plans(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Resu
 /// the wall's cut does not have, and print them again to the PDF.
 fn door_on_the_plan(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
     let door = c.doc.state().objects.last().ok_or("no door was made")?.id;
-    let (lines, fills) = wall_marks(&plan_drawing(c, run, 0)?, Some(&door));
-    let (far, _) = wall_marks(&plan_drawing(c, run, 1)?, Some(&door));
+    let (leaf, swing) = door_leaf_and_swing(&plan_drawing(c, run, 0)?, door, 50.0);
+    let (far_leaf, far_swing) = door_leaf_and_swing(&plan_drawing(c, run, 1)?, door, 100.0);
     verdict(
-        lines >= 3 && far >= 3,
-        format!("door {door}: 1:50 {lines} lines and {fills} fills; 1:100 {far} lines"),
+        leaf && swing && far_leaf && far_swing,
+        format!(
+            "door {door}: 1:50 leaf {leaf}, swing {swing}; 1:100 leaf {far_leaf}, swing {far_swing}"
+        ),
     )
+}
+
+/// Whether a door's plan prints its closed leaf and its swing, in paper millimetres. A leaf 900 mm
+/// wide is `900 / denominator` across on paper: its outline must close on itself and be about that
+/// wide. Its swing is a quarter turn of that radius, so its line must be most of that arc long.
+fn door_leaf_and_swing(drawing: &LayoutDrawing, door: u64, denominator: f64) -> (bool, bool) {
+    let width = 900.0 / denominator;
+    let mut leaf = false;
+    let mut swing = false;
+    for mark in &drawing.page.marks {
+        let Mark::Line { points, source, .. } = mark else {
+            continue;
+        };
+        if *source != Some(door) || points.len() < 2 {
+            continue;
+        }
+        let length: f64 = points
+            .windows(2)
+            .map(|w| ((w[1][0] - w[0][0]).powi(2) + (w[1][1] - w[0][1]).powi(2)).sqrt())
+            .sum();
+        let first = points[0];
+        let last = points[points.len() - 1];
+        let closes = (first[0] - last[0]).abs() < 0.01 && (first[1] - last[1]).abs() < 0.01;
+        let (lo, hi) = points.iter().fold(
+            ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]),
+            |(lo, hi), p| {
+                (
+                    [lo[0].min(p[0]), lo[1].min(p[1])],
+                    [hi[0].max(p[0]), hi[1].max(p[1])],
+                )
+            },
+        );
+        let across = (hi[0] - lo[0]).max(hi[1] - lo[1]);
+        if closes && (0.6 * width..=1.2 * width).contains(&across) {
+            leaf = true;
+        }
+        if length >= 0.8 * std::f64::consts::FRAC_PI_2 * width {
+            swing = true;
+        }
+    }
+    (leaf, swing)
 }
 
 fn all_hatched(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {

@@ -2,7 +2,15 @@
 //! command that said it, and the answers given so far to the one running
 //! (`docs/specs/ui-frame.md`, step 5). A command that ends without a word still leaves its name.
 
-use super::{Answer, Document, Message, Processor, Translations};
+use super::{Active, Answer, Document, Message, Processor, Translations};
+
+/// Keeps what the command `active` changed in the model as one undo step, named after the command.
+pub(super) fn keep_undo(doc: &mut Document, active: Active) {
+    if active.def.records_undo && doc.state() != &active.before {
+        doc.record_change_with(active.before, &active.selection_before);
+        doc.name_undo_step(active.def.name);
+    }
+}
 
 /// One line of the history.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

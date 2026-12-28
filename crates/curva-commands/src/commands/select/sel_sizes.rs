@@ -23,7 +23,10 @@ impl Recipe for SelShortCrv {
     const NAME: &'static str = "SelShortCrv";
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::number("prompt.selshortcrv.length").remembered("MaximumLength", STARTING)]
+        vec![
+            StepDef::number("prompt.selshortcrv.length")
+                .remembered_length("MaximumLength", STARTING),
+        ]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -68,7 +71,7 @@ impl Recipe for SelSmall {
     const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(OMIT_POINTS, true)];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::number("prompt.selsmall.size").remembered("MaximumSize", STARTING)]
+        vec![StepDef::number("prompt.selsmall.size").remembered_length("MaximumSize", STARTING)]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {

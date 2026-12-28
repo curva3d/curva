@@ -124,7 +124,7 @@ impl Curva {
             places.push((GripKind::Width(Side::Left), leg));
         }
         places.push((GripKind::Rise, path.len().saturating_sub(1)));
-        let held = self.ramp_drag.filter(|d| d.ramp == id);
+        let held = self.mouse.ramp_drag.filter(|d| d.ramp == id);
         places
             .into_iter()
             .filter_map(|(kind, index)| {
@@ -256,7 +256,7 @@ impl Curva {
         response: &egui::Response,
         size: [f64; 2],
     ) -> bool {
-        if let Some(mut held) = self.ramp_drag.take() {
+        if let Some(mut held) = self.mouse.ramp_drag.take() {
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 return true;
             }
@@ -271,7 +271,7 @@ impl Curva {
             if response.drag_stopped() {
                 self.finish_ramp_drag(held);
             } else {
-                self.ramp_drag = Some(held);
+                self.mouse.ramp_drag = Some(held);
             }
             return true;
         }
@@ -283,7 +283,7 @@ impl Curva {
         if response.drag_started()
             && let Some(held) = press.and_then(|p| self.ramp_grip_at(pane, size, local(p)))
         {
-            self.ramp_drag = Some(held);
+            self.mouse.ramp_drag = Some(held);
             return true;
         }
         false

@@ -142,6 +142,19 @@ impl Shape {
                 if let Some(host) = moved.host.as_mut() {
                     host.distance *= change.factor();
                 }
+                // A wall's height grows with it; its path has already grown. Its thickness belongs
+                // to its type, so it stays.
+                if moved.opo_type.starts_with("IfcWall")
+                    && let Some(height) = moved
+                        .values
+                        .get("unconnected_height")
+                        .and_then(serde_json::Value::as_f64)
+                {
+                    moved.values.insert(
+                        "unconnected_height".to_owned(),
+                        serde_json::json!(height * change.factor()),
+                    );
+                }
                 Self::Opo(moved)
             }
         }
@@ -173,6 +186,28 @@ pub fn mesh_edges(mesh: &curva_mesh::Mesh) -> Vec<Curve> {
         .into_iter()
         .filter_map(|[a, b]| Curve::line(*points.get(a as usize)?, *points.get(b as usize)?).ok())
         .collect()
+}
+
+/// The points along an annotation's text as drawn in `space`: the sampled outlines of its letters.
+/// Picking takes a click inside them as a click on the annotation; snapping never reads them.
+/// `None` when it has no text.
+#[must_use]
+pub fn annotation_text_points(
+    annotation: &crate::annotation::Annotation,
+    state: &crate::State,
+    space: Option<u64>,
+) -> Option<Vec<Point>> {
+    let text = match annotation {
+        crate::annotation::Annotation::Text(text) => text.clone(),
+        other => annotation_parts(other, state, space)?.text,
+    };
+    let points: Vec<Point> = text_glyphs(&text)
+        .into_iter()
+        .flatten()
+        .filter_map(|curve| curve.sample().ok())
+        .flatten()
+        .collect();
+    (!points.is_empty()).then_some(points)
 }
 
 /// The outlines of an annotation, for its extent: a text's letters; for a dimension, the lines
@@ -261,6 +296,28 @@ pub fn annotation_drawing(
     state: &crate::State,
     space: Option<u64>,
 ) -> AnnotationDrawing {
+    drawing_at(annotation, state, space, None)
+}
+
+/// What a model annotation draws on a page at `denominator` (1 to `denominator`). Its text and arrows
+/// take the style's sizes in paper millimetres, so they print the same size at any scale. A sheet's
+/// annotation is not changed by this; use [`annotation_drawing`] for that.
+#[must_use]
+pub fn annotation_drawing_on_page(
+    annotation: &crate::annotation::Annotation,
+    state: &crate::State,
+    denominator: f64,
+) -> AnnotationDrawing {
+    drawing_at(annotation, state, None, Some(denominator))
+}
+
+/// `annotation_drawing`, with the page's denominator when the annotation is drawn at a scale.
+fn drawing_at(
+    annotation: &crate::annotation::Annotation,
+    state: &crate::State,
+    space: Option<u64>,
+    page: Option<f64>,
+) -> AnnotationDrawing {
     let text_drawing = |text: &crate::annotation::Text| {
         let fills = text_glyphs(text);
         AnnotationDrawing {
@@ -283,7 +340,7 @@ pub fn annotation_drawing(
         Annotation::Table(t) => return crate::sheet::table_drawing(t, state),
         _ => {}
     }
-    let Some(parts) = annotation_parts(annotation, state, space) else {
+    let Some(parts) = annotation_parts_at(annotation, state, space, page) else {
         return AnnotationDrawing::default();
     };
     let mut drawing = text_drawing(&parts.text);
@@ -309,6 +366,17 @@ pub fn annotation_parts(
     state: &crate::State,
     space: Option<u64>,
 ) -> Option<crate::annotation::DimensionParts> {
+    annotation_parts_at(annotation, state, space, None)
+}
+
+/// `annotation_parts`, with the page's denominator when the annotation is drawn at a scale. At a
+/// denominator the style's paper sizes are scaled to the model by it, so the paper size stays the same.
+fn annotation_parts_at(
+    annotation: &crate::annotation::Annotation,
+    state: &crate::State,
+    space: Option<u64>,
+    page: Option<f64>,
+) -> Option<crate::annotation::DimensionParts> {
     use crate::annotation::Annotation;
     let styles = if state.annotation_styles.is_empty() {
         crate::annotation::standard_styles(matches!(
@@ -326,7 +394,13 @@ pub fn annotation_parts(
     let paper = space
         .and_then(|id| state.layouts.iter().find(|l| l.id == id))
         .map(|l| l.unit);
-    let scale = style.scale_to(state.unit, paper);
+    // A page at a scale sizes its annotation by that scale; a model annotation by the document's
+    // drawing scale; a sheet's own annotation by its paper.
+    let scale = match (page, space) {
+        (Some(denominator), _) => style.scale_to(state.unit, None) * denominator,
+        (None, None) => style.scale_to(state.unit, None) * state.annotation_scale,
+        (None, Some(_)) => style.scale_to(state.unit, paper),
+    };
     let length = |value: f64| match (state.unit, space) {
         (crate::Unit::Feet | crate::Unit::Inches, None) => {
             crate::units::format_length(value, state.unit, state.length_display)
@@ -397,40 +471,86 @@ fn hatch_drawing(
 }
 
 /// Each glyph of a text with its closed contours, set line by line and aligned.
+///
+/// A table text (one with columns) splits each line at its tabs: cell `i` of a line is set in
+/// column `i`, starting at the columns' offsets and lined up by that column's alignment.
 #[must_use]
 pub fn text_glyphs(text: &crate::annotation::Text) -> Vec<Vec<Curve>> {
-    use crate::annotation::{LINE_SPACING, TextAlign};
+    use crate::annotation::LINE_SPACING;
     let font = curva_kernel::font_bytes(text.font.as_deref());
     let mut glyphs = Vec::new();
     for (row, line) in text.content.lines().enumerate() {
         #[allow(clippy::cast_precision_loss)]
         let down = row as f64 * text.height * LINE_SPACING;
-        let start: Point = std::array::from_fn(|i| text.origin[i] - text.y[i] * down);
-        let Ok(set) = curva_kernel::text_outlines(line, &font, text.height, start, text.x, text.y)
-        else {
+        let line_start: Point = std::array::from_fn(|i| text.origin[i] - text.y[i] * down);
+        if text.columns.is_empty() {
+            glyphs.extend(set_aligned(
+                line,
+                &font,
+                text,
+                line_start,
+                text.align,
+                f64::INFINITY,
+            ));
             continue;
-        };
-        // The line's width along its direction, for centring or right alignment.
-        let along = |p: Point| (0..3).map(|i| (p[i] - start[i]) * text.x[i]).sum::<f64>();
-        let width = set
+        }
+        // Each cell starts at its column's offset along the line's direction.
+        let mut offset = 0.0_f64;
+        for (column, cell) in text
+            .columns
             .iter()
-            .flatten()
-            .filter_map(|c| c.sample().ok())
-            .flatten()
-            .map(along)
-            .fold(0.0_f64, f64::max);
-        let shift = match text.align {
-            TextAlign::Left => 0.0,
-            TextAlign::Centre => -width / 2.0,
-            TextAlign::Right => -width,
-        };
-        let by: Point = text.x.map(|v| v * shift);
-        glyphs.extend(
-            set.into_iter()
-                .map(|glyph| glyph.iter().map(|c| c.translated(by)).collect::<Vec<_>>()),
-        );
+            .zip(line.split('\t').chain(std::iter::repeat("")))
+        {
+            let start: Point = std::array::from_fn(|i| line_start[i] + text.x[i] * offset);
+            glyphs.extend(set_aligned(
+                cell,
+                &font,
+                text,
+                start,
+                column.align,
+                column.width,
+            ));
+            offset += column.width;
+        }
     }
     glyphs
+}
+
+/// One line of a text set from `start` along the text's direction, shifted by its alignment
+/// within `room` (the column's width, or no limit for a plain line).
+fn set_aligned(
+    line: &str,
+    font: &[u8],
+    text: &crate::annotation::Text,
+    start: Point,
+    align: crate::annotation::TextAlign,
+    room: f64,
+) -> Vec<Vec<Curve>> {
+    use crate::annotation::TextAlign;
+    let Ok(set) = curva_kernel::text_outlines(line, font, text.height, start, text.x, text.y)
+    else {
+        return Vec::new();
+    };
+    // The line's width along its direction, for centring or right alignment.
+    let along = |p: Point| (0..3).map(|i| (p[i] - start[i]) * text.x[i]).sum::<f64>();
+    let width = set
+        .iter()
+        .flatten()
+        .filter_map(|c| c.sample().ok())
+        .flatten()
+        .map(along)
+        .fold(0.0_f64, f64::max);
+    let shift = match align {
+        TextAlign::Left => 0.0,
+        TextAlign::Centre if room.is_finite() => (room - width) / 2.0,
+        TextAlign::Right if room.is_finite() => room - width,
+        TextAlign::Centre => -width / 2.0,
+        TextAlign::Right => -width,
+    };
+    let by: Point = text.x.map(|v| v * shift);
+    set.into_iter()
+        .map(|glyph| glyph.iter().map(|c| c.translated(by)).collect::<Vec<_>>())
+        .collect()
 }
 
 /// The box around an annotation's letters.
@@ -487,5 +607,84 @@ mod mesh_tests {
         // A box mesh's twelve edges are its outline, each once.
         assert_eq!(shape.outlines().len(), 12);
         assert!(shape.curve().is_none() && shape.body().is_none() && shape.mesh().is_some());
+    }
+}
+
+#[cfg(test)]
+mod table_text_tests {
+    use super::*;
+    use crate::annotation::{Column, TextAlign};
+
+    fn table(content: &str, columns: Vec<Column>) -> crate::annotation::Text {
+        crate::annotation::Text {
+            content: content.to_owned(),
+            origin: [0.0, 0.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            height: 3.5,
+            font: None,
+            align: TextAlign::Left,
+            columns,
+            heading_rows: 0,
+            total_rows: 0,
+            style: 0,
+        }
+    }
+
+    fn min_x(glyphs: &[Vec<Curve>]) -> f64 {
+        glyphs
+            .iter()
+            .flatten()
+            .filter_map(|c| c.sample().ok())
+            .flatten()
+            .map(|p| p[0])
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    #[test]
+    fn each_cell_of_a_table_line_starts_in_its_own_column() {
+        let columns = vec![
+            Column {
+                width: 40.0,
+                align: TextAlign::Left,
+            },
+            Column {
+                width: 40.0,
+                align: TextAlign::Left,
+            },
+        ];
+        let first_only = text_glyphs(&table("a", columns.clone())).len();
+        let both = text_glyphs(&table("a\tb", columns.clone()));
+        assert!(both.len() > first_only, "the second cell is set too");
+        // The second cell's letters start at the second column, 40 units along.
+        assert!(min_x(&both[first_only..]) >= 40.0 - 1e-6);
+        assert!(min_x(&both[..first_only]) < 40.0);
+    }
+
+    #[test]
+    fn a_right_aligned_cell_ends_at_its_column_edge() {
+        let columns = vec![Column {
+            width: 60.0,
+            align: TextAlign::Right,
+        }];
+        let one = text_glyphs(&table("12", columns));
+        let max_x = one
+            .iter()
+            .flatten()
+            .filter_map(|c| c.sample().ok())
+            .flatten()
+            .map(|p| p[0])
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            max_x <= 60.0 + 1e-6 && max_x > 50.0,
+            "ends near the edge, got {max_x}"
+        );
+    }
+
+    #[test]
+    fn a_plain_text_is_set_as_before() {
+        let plain = text_glyphs(&table("ab", Vec::new()));
+        assert!(!plain.is_empty());
+        assert!(min_x(&plain) >= -1e-6);
     }
 }

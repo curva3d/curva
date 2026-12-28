@@ -694,7 +694,6 @@ impl crate::Curva {
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
         let font = grips::dimension_font();
-        let panel = crate::ui_kit::colours::panel();
         for (index, (line, ends)) in lines.iter().zip(ends).enumerate() {
             let Some((start, end)) = ends else {
                 continue;
@@ -727,7 +726,6 @@ impl crate::Curva {
                 &format!("{:.0}", line.mm),
                 &font,
                 colour,
-                panel,
             );
             let response = ui.interact(
                 label_rect,
@@ -761,10 +759,11 @@ impl crate::Curva {
             Typing::Pending => {}
             Typing::Cancel => self.frames.size_edit = None,
             Typing::Apply => {
-                if let Some(edit) = self.frames.size_edit.take()
-                    && let Some(mm) = typed_value(&edit.text)
-                {
-                    self.apply_size(edit.object, edit.index, edit.near, mm);
+                if let Some(edit) = self.frames.size_edit.take() {
+                    match typed_value(&edit.text) {
+                        Some(mm) => self.apply_size(edit.object, edit.index, edit.near, mm),
+                        None => self.refuse_typed_length(),
+                    }
                 }
             }
         }

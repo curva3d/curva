@@ -302,6 +302,33 @@ impl Document {
             .map(|tie| Tie { at, ..tie })
     }
 
+    /// Replaces object `id`'s shape after its picked points were moved by hand. A tied point that
+    /// moved loses its tie, unless it now sits on an object (a snap, `pick_tie_at`), so a later
+    /// change to the object does not pull it back to the old place.
+    pub fn replace_moved_shape(&mut self, id: u64, shape: Shape) {
+        let before = match self.state.object(id).map(|o| &o.shape) {
+            Some(Shape::Annotation(annotation)) => tied_points(annotation),
+            _ => Vec::new(),
+        };
+        let after = match &shape {
+            Shape::Annotation(annotation) => tied_points(annotation),
+            _ => Vec::new(),
+        };
+        if before.is_empty() {
+            self.replace_shape(id, shape);
+            return;
+        }
+        let mut ties = self.ties_of(id);
+        ties.resize(after.len(), None);
+        for (i, (old, new)) in before.iter().zip(&after).enumerate() {
+            if !same(*old, *new) {
+                ties[i] = self.pick_tie_at(*new);
+            }
+        }
+        self.replace_shape(id, shape);
+        self.set_ties(id, ties);
+    }
+
     /// Ties object `id`'s points, in `tied_points` order.
     pub fn set_ties(&mut self, id: u64, ties: Vec<Option<Tie>>) {
         let ties = if ties.iter().all(Option::is_none) {
@@ -463,6 +490,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         let tie = |i: usize, at: Point| {
             ends[i].then_some(Tie {
@@ -578,6 +606,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         let tie = |i: usize, at: Point| {
             Some(Tie {
@@ -616,6 +645,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         let tie = |place, at| Tie {
             object: solid,
@@ -704,6 +734,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         doc.set_ties(id, vec![Some(first), Some(second)]);
         id
@@ -881,5 +912,45 @@ mod tests {
         doc.refresh_history();
         assert!(doc.ties_of(dimension).iter().all(Option::is_some));
         assert_eq!(dimension_of(&doc, dimension).line[1], 1200.0);
+    }
+}
+
+#[cfg(test)]
+mod moved_tie_tests {
+    use super::{Place, Tie};
+    use crate::Document;
+    use crate::Shape;
+    use crate::annotation::{Annotation, Dimension, DimensionKind};
+
+    fn dimension(first: [f64; 3], style: u64) -> Annotation {
+        Annotation::Dimension(Dimension {
+            kind: DimensionKind::Horizontal,
+            first,
+            second: [30.0, 0.0, 0.0],
+            line: [15.0, 10.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style,
+            text: None,
+            text_offset: None,
+        })
+    }
+
+    #[test]
+    fn a_tied_point_moved_by_hand_loses_its_tie_and_the_other_keeps_it() {
+        let mut doc = Document::default();
+        let style = doc.current_annotation_style();
+        let id = doc.add_annotation(dimension([0.0, 0.0, 0.0], style));
+        let tie = Tie {
+            object: 99,
+            part: None,
+            place: Place::Start,
+            at: [0.0, 0.0, 0.0],
+        };
+        doc.set_ties(id, vec![Some(tie), Some(tie)]);
+        doc.replace_moved_shape(id, Shape::Annotation(dimension([0.0, 5.0, 0.0], style)));
+        let ties = doc.ties_of(id);
+        assert!(ties[0].is_none(), "the moved point must lose its tie");
+        assert!(ties[1].is_some(), "the unmoved point keeps its tie");
     }
 }

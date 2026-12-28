@@ -1,7 +1,7 @@
 //! The Finish layer as a view is copied to the screen (#226).
 
 use crate::FinishLook;
-use crate::glass::Compositor;
+use crate::compositor::Compositor;
 use egui_wgpu::wgpu;
 
 const SIZE: [u32; 2] = [64, 48];

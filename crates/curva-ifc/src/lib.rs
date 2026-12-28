@@ -8,9 +8,16 @@
 //! Not yet written: property sets (`Pset_WallCommon`, `Pset_DoorCommon`), exact curved geometry,
 //! and wall types. Those are the later steps of #1064.
 
+pub mod attributes;
+pub mod body;
 mod contexts;
 mod guid;
+pub mod import;
 mod layers;
+pub mod levels;
+pub mod materials;
+pub mod model;
+pub mod place;
 mod profile;
 mod psets;
 pub mod read;
@@ -47,6 +54,17 @@ pub struct Building {
     pub time_stamp: String,
 }
 
+/// A wall's body as triangles, for a wall that is not one extrusion (a mitred corner, say): its
+/// corners in the wall's own frame, in millimetres (x along the wall from its start, y to its left,
+/// z up from its base).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Faces {
+    /// The corners.
+    pub points: Vec<[f64; 3]>,
+    /// The triangles, as three indices into `points`.
+    pub triangles: Vec<[u32; 3]>,
+}
+
 /// A straight wall, drawn as a line in plan and extruded up.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wall {
@@ -74,6 +92,10 @@ pub struct Wall {
     /// The wall's outline in plan, joined at its corners as the drawing joins it, when the wall is
     /// not a plain box (see [`Footprint`]). None writes the box from `start` to `end`.
     pub footprint: Option<Footprint>,
+    /// The wall's body as faces, for a wall that is not one extrusion (see [`Faces`]); the wall is
+    /// then written with them, and `footprint` and `height` are not used for its body. None for a
+    /// plain extrusion.
+    pub faces: Option<Faces>,
     /// The layers of its wall type, in the order the type gives them (see [`Layer`]); empty when
     /// the wall has none. Walls of one type have the same layers.
     pub layers: Vec<Layer>,

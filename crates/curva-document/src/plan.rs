@@ -101,6 +101,8 @@ pub enum PlanRole {
     Projected,
     /// A symbol the object draws in plan, such as a stair's walkline and its arrow.
     Symbol,
+    /// A part wholly below the plan's cut height, drawn in full as its outline seen from above.
+    Below,
 }
 
 /// One line of a plan.

@@ -70,7 +70,6 @@ impl Curva {
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
         let font = grips::dimension_font();
-        let panel = crate::ui_kit::colours::panel();
         // A wall too small on screen shows neither its dimensions nor its handles.
         if !crate::dimension_layout::shows_handles(crate::dimension_layout::screen_extent(&[
             start, end,
@@ -86,7 +85,6 @@ impl Curva {
             &format!("{thickness:.0}"),
             &font,
             colour,
-            panel,
         );
         let id = ui.scope_id().with(("wall thickness", wall_id));
         let response = ui.interact(galley, id, egui::Sense::click());

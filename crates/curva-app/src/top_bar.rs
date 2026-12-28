@@ -76,7 +76,9 @@ impl Curva {
     /// The row along the top, always there and fixed; only focus mode hides it.
     pub(crate) fn top_bar(&mut self, ctx: &egui::Context, rect: egui::Rect) {
         let glass = self.settings.glass;
-        let frame = ui_kit::panel_frame_for(glass, 0.0).corner_radius(ui_kit::BAR_RADIUS);
+        let frame = ui_kit::panel_frame_for(glass, 0.0)
+            .corner_radius(ui_kit::TOP_RADIUS)
+            .inner_margin(ui_kit::TOP_PAD);
         let mut chosen = None;
         egui::Area::new(egui::Id::NULL.with("top bar"))
             .fixed_pos(rect.min)
@@ -84,18 +86,14 @@ impl Curva {
             .constrain(false)
             .show(ctx, |ui| {
                 ui.set_clip_rect(rect.expand(SHADOW_ROOM));
-                if glass {
-                    ui_kit::glass_backdrop(ui, rect, ui_kit::BAR_RADIUS);
-                }
                 frame.show(ui, |ui| {
-                    let inner = rect.shrink(PANEL_MARGIN);
+                    let inner = rect.shrink(ui_kit::TOP_PAD);
                     ui.set_min_size(inner.size());
                     ui.set_max_size(inner.size());
-                    chosen = self.top_row(ui, inner);
+                    // What stands in it does not make the bar any bigger.
+                    let mut row = ui.new_child(egui::UiBuilder::new().max_rect(inner));
+                    chosen = self.top_row(&mut row, inner);
                 });
-                if glass {
-                    ui_kit::glass_edge_light(ui, rect, ui_kit::BAR_RADIUS);
-                }
             });
         if let Some(name) = chosen {
             self.run_from_button(name);
@@ -105,15 +103,20 @@ impl Curva {
     /// What is in the row. Returns a command to run.
     fn top_row(&mut self, ui: &mut egui::Ui, inner: egui::Rect) -> Option<&'static str> {
         let mut chosen = None;
+        let now = ui.input(|input| input.time);
+        let sheet = self.open_layout().is_some();
+        self.command_bar.follow_sheet(sheet, now);
         let left = ui
             .horizontal_centered(|ui| {
                 if let Some(mark) = self.top_mark(ui.ctx()) {
+                    ui_kit::top_gaps(ui);
                     let size = egui::Vec2::splat(ui_kit::BRAND_MARK);
-                    ui.add(egui::Image::new(&mark).fit_to_exact_size(size));
+                    let mark = egui::Image::new(&mark).fit_to_exact_size(size);
+                    ui.add_sized(egui::Vec2::splat(ui_kit::BRAND_ROOM), mark);
                 }
                 ui.scope(|ui| {
-                    ui_kit::quiet_buttons(ui);
-                    ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| chosen = self.menus(ui));
+                    ui_kit::menu_names(ui);
+                    ui_kit::with_gap(ui, ui_kit::TOP_GAP, |ui| chosen = self.menus(ui));
                 });
             })
             .response
@@ -144,9 +147,10 @@ impl Curva {
                 ui_kit::text_width(ui, text, &font) <= ui_kit::FOLDER_WIDEST
             })
         });
-        let groups = command_bar::tab_groups(self.settings.specialization);
+        let on_sheet = self.command_bar.on_sheet();
+        let groups = command_bar::tab_groups(self.settings.specialization, on_sheet);
         Words {
-            tabs: groups.iter().map(|group| say(group.name)).collect(),
+            tabs: groups.map(|group| say(group.name)).collect(),
             specialization: say(SPECIALIZATIONS[self.settings.specialization]),
             workspaces: say("ui.workspaces"),
             name,
@@ -156,10 +160,10 @@ impl Curva {
     }
 
     /// Curva's mark for the theme in use, read once for each.
-    fn top_mark(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    pub(crate) fn top_mark(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
         let dark = ui_kit::colours::dark();
         if self.bar.mark.as_ref().is_none_or(|(of, _)| *of != dark) {
-            let icon = read_icon(if dark { MARK_DARK } else { MARK_LIGHT })?;
+            let icon = crate::app_window::read_icon(if dark { MARK_DARK } else { MARK_LIGHT })?;
             let size = [icon.width as usize, icon.height as usize];
             let image = egui::ColorImage::from_rgba_unmultiplied(size, &icon.rgba);
             let texture = ctx.load_texture("curva mark", image, egui::TextureOptions::LINEAR);
@@ -177,8 +181,9 @@ impl Curva {
             ui.ctx().request_repaint();
         }
         let group = self.command_bar.group();
-        let tabs: Vec<ui_kit::Description> = command_bar::tab_groups(self.settings.specialization)
-            .iter()
+        let on_sheet = self.command_bar.on_sheet();
+        let specialization = self.settings.specialization;
+        let tabs: Vec<ui_kit::Description> = command_bar::tab_groups(specialization, on_sheet)
             .map(|group| self.about(group.name))
             .collect();
         let mut clicked = ui
@@ -304,7 +309,7 @@ impl Curva {
         });
     }
 
-    /// Workspaces: for now, back to the standard arrangement.
+    /// Workspaces, which opens the list of them.
     fn workspaces_menu(&mut self, ui: &egui::Ui, places: &places::Places, name: &str) {
         let face = workspaces_face(places.shown.workspaces_name.then_some(name));
         let button = ui_kit::bar_button(
@@ -315,11 +320,7 @@ impl Curva {
             self.about("ui.workspaces"),
         );
         ui_kit::bar_menu(&button, |ui| {
-            let reset = self.text.render(&Message::new("ui.layout.reset"));
-            if ui_kit::menu_item(ui, true, reset, None).clicked() {
-                self.reset_layout();
-                ui.close();
-            }
+            self.workspaces_list(ui);
         });
     }
 
@@ -336,6 +337,7 @@ impl Curva {
 
     /// Brings a closed or hidden panel piece out, as Settings is.
     pub(crate) fn open_piece(&mut self, piece: layout::Piece) {
+        self.show_panels_again();
         let window = self.window_rect;
         self.layout = self.layout.restored(piece, window);
         if let Some(panel) = self.layout.panel_of(piece)
@@ -347,7 +349,8 @@ impl Curva {
             self.layout = self
                 .layout
                 .with_active(panel, index)
-                .with_hidden(panel, false);
+                .with_hidden(panel, false)
+                .with_opened(piece);
         }
         self.save_layout();
     }
@@ -474,19 +477,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_specialization_pill_sits_its_names_side_by_side_centred() {
-        let segments = ui_kit::pill_segments(&[60.0, 90.0, 70.0, 56.0], 500.0);
-        assert_eq!(segments.len(), 4);
-        for pair in segments.windows(2) {
-            assert!((pair[0].1 - pair[1].0).abs() < 1e-4, "touching, in order");
+    fn the_tabs_stand_in_a_row_with_the_same_room_in_each() {
+        let widths = [60.0, 90.0, 70.0, 56.0];
+        let tabs = ui_kit::tab_segments(&widths, 500.0);
+        assert_eq!(tabs.len(), 4);
+        assert_eq!(tabs[0].0, 500.0);
+        for pair in tabs.windows(2) {
+            assert_eq!(pair[1].0 - pair[0].1, ui_kit::TOP_GAP);
         }
-        let (left, right) = (segments[0].0, segments[3].1);
-        assert!(((left + right) / 2.0 - 500.0).abs() < 1e-4, "centred");
-        assert!((segments[1].1 - segments[1].0 - (90.0 + 2.0 * ui_kit::PILL_PAD.x)).abs() < 1e-4);
-        let names_and_room = 60.0 + 90.0 + 70.0 + 56.0 + 8.0 * ui_kit::PILL_PAD.x;
-        assert!(
-            (right - left - names_and_room).abs() < 1e-4,
-            "no wider than its names and the room round them"
-        );
+        for ((left, right), name) in tabs.iter().zip(widths) {
+            assert_eq!(right - left, name + 2.0 * ui_kit::TAB_PAD);
+        }
     }
 }

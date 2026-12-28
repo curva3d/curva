@@ -401,7 +401,7 @@ impl Curva {
             match self.doc.picked_parts_reshaped(|p| change.moved_point(p)) {
                 Ok(made) => {
                     for (id, shape) in made {
-                        self.doc.replace_shape(id, shape);
+                        self.doc.replace_moved_shape(id, shape);
                     }
                     self.doc.refresh_history();
                     self.doc.record_change(before);
@@ -410,7 +410,8 @@ impl Curva {
             }
             return;
         }
-        let selection = self.doc.selection();
+        // Hidden objects and those on locked layers never move.
+        let selection = self.doc.movable_selection();
         match change {
             // Live booleans' inputs move with them, so they stay live.
             GumballChange::Move(by) => self
@@ -455,7 +456,7 @@ impl Curva {
 
     /// The selected objects and their shapes.
     pub(crate) fn selected_shapes(&self) -> Vec<(u64, Shape)> {
-        let selection = self.doc.selection();
+        let selection = self.doc.movable_selection();
         self.doc
             .state()
             .objects
@@ -514,7 +515,7 @@ impl Curva {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.label(self.text.render(&Message::new(key)));
                     let field = ui.add(ui_kit::field(&mut typed).desired_width(ui_kit::VALUE_BOX));
-                    field.request_focus();
+                    ui_kit::keep_keys(&field);
                     if ui.input_mut(|input| {
                         input.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
                     }) {

@@ -55,6 +55,7 @@ fn dimension_of(doc: &Document, line: Line, z: f64) -> Option<Dimension> {
         y: [0.0, 1.0, 0.0],
         style: doc.current_annotation_style(),
         text: None,
+        text_offset: None,
     })
 }
 
@@ -549,7 +550,6 @@ impl Curva {
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
         let font = grips::dimension_font();
-        let panel = crate::ui_kit::colours::panel();
         let ctx = ui.ctx().clone();
         for (line, ends) in placed {
             let Some((start, end)) = ends else {
@@ -578,7 +578,6 @@ impl Curva {
                 &format!("{:.0}", line.mm),
                 &font,
                 colour,
-                panel,
             );
             if dimension_button(ui, &painter, label, colour, key.with("dimension")) {
                 self.add_dimension(id, line, z);
@@ -662,8 +661,9 @@ impl Curva {
             Typing::Cancel => set_typed(&ctx, None),
             Typing::Apply => {
                 set_typed(&ctx, None);
-                if let Some(mm) = typed_value(&text) {
-                    self.apply_neighbour(typed.object, typed.slot, mm);
+                match typed_value(&text) {
+                    Some(mm) => self.apply_neighbour(typed.object, typed.slot, mm),
+                    None => self.refuse_typed_length(),
                 }
             }
         }

@@ -5,6 +5,24 @@ use crate::{Document, Object};
 use curva_kernel::Point;
 use serde::{Deserialize, Serialize};
 
+/// The shortest and longest a sheet's side may be, in millimetres.
+pub const SHEET_SIDE_MM: (f64, f64) = (10.0, 5000.0);
+
+/// Why a sheet of `size` in `unit` is refused, or None when it is fine: each side must be a finite number from 10 mm to
+/// 5 m. Inches are counted at 25.4 mm.
+#[must_use]
+pub fn size_problem(size: [f64; 2], unit: PaperUnit) -> Option<String> {
+    let scale = match unit {
+        PaperUnit::Millimetres => 1.0,
+        PaperUnit::Inches => 25.4,
+    };
+    let (least, most) = SHEET_SIDE_MM;
+    let fine = size
+        .iter()
+        .all(|side| side.is_finite() && (least..=most).contains(&(side * scale)));
+    (!fine).then(|| "A sheet's sides must be between 10 mm and 5 m.".to_owned())
+}
+
 /// The unit a sheet is measured in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PaperUnit {
@@ -249,13 +267,14 @@ const fn inch(name: &'static str, w: f64, h: f64) -> PaperSize {
     }
 }
 
-/// The standard sheets: ISO A0 to A4, ANSI A to E and Arch A to E (spec `layouts.md` §1).
-pub const PAPER_SIZES: [PaperSize; 15] = [
+/// The standard sheets: ISO A0 to A5, ANSI A to E and Arch A to E (spec `layouts.md` §1).
+pub const PAPER_SIZES: [PaperSize; 16] = [
     iso("A4", 210.0, 297.0),
     iso("A3", 297.0, 420.0),
     iso("A2", 420.0, 594.0),
     iso("A1", 594.0, 841.0),
     iso("A0", 841.0, 1189.0),
+    iso("A5", 148.0, 210.0),
     inch("ANSI A", 8.5, 11.0),
     inch("ANSI B", 11.0, 17.0),
     inch("ANSI C", 17.0, 22.0),
@@ -424,11 +443,21 @@ impl Document {
     }
 
     /// Changes a layout's sheet.
-    pub fn resize_layout(&mut self, id: u64, size: [f64; 2], unit: PaperUnit) {
+    /// Resizes a sheet. A size outside the limits is refused, with the reason, and nothing changes.
+    pub fn resize_layout(
+        &mut self,
+        id: u64,
+        size: [f64; 2],
+        unit: PaperUnit,
+    ) -> Result<(), String> {
+        if let Some(problem) = size_problem(size, unit) {
+            return Err(problem);
+        }
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == id) {
             layout.size = size;
             layout.unit = unit;
         }
+        Ok(())
     }
 
     /// Moves a layout to `to` in the order.
@@ -508,8 +537,14 @@ impl Document {
         })
     }
 
-    /// Adds a detail on `layout`, framed by the rectangle `frame` already on its sheet.
-    pub fn add_detail(&mut self, layout: u64, detail: Detail) {
+    /// Adds a detail on `layout`, framed by the rectangle `frame` already on its sheet. The
+    /// layers that are off in new details are hidden in it.
+    pub fn add_detail(&mut self, layout: u64, mut detail: Detail) {
+        for layer in self.state.layers.iter().filter(|l| l.off_in_new_details) {
+            if !detail.hidden_layers.contains(&layer.id) {
+                detail.hidden_layers.push(layer.id);
+            }
+        }
         if let Some(layout) = self.state.layouts.iter_mut().find(|l| l.id == layout) {
             layout.details.push(detail);
         }
@@ -517,6 +552,7 @@ impl Document {
 
     /// Changes the detail framed by `frame`.
     pub fn change_detail(&mut self, frame: u64, change: impl FnOnce(&mut Detail)) {
+        self.touch();
         for layout in &mut self.state.layouts {
             if let Some(detail) = layout.details.iter_mut().find(|d| d.frame == frame) {
                 change(detail);
@@ -530,6 +566,10 @@ impl Document {
     /// size is not positive.
     pub fn resize_detail(&mut self, frame: u64, width: f64, height: f64) -> bool {
         if !(width > 0.0 && height > 0.0) {
+            return false;
+        }
+        // A locked layout frame is not resized: the function returns false, and it is counted.
+        if self.count_left(&[frame]).is_empty() {
             return false;
         }
         let Some((layout, _)) = self.detail_of(frame) else {
@@ -582,6 +622,7 @@ impl Document {
 
     /// Works on the model, or on a layout's sheet. Not saved, and not part of undo.
     pub fn set_space(&mut self, space: Option<u64>) {
+        self.touch();
         let space = space.filter(|id| self.layout(*id).is_some());
         if space != self.space {
             self.space = space;
@@ -928,5 +969,37 @@ mod flat_view_tests {
             assert_eq!(flat_view_axes(key), Some((way, up)));
             assert_eq!(flat_view_looking(way), Some(key));
         }
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    #[test]
+    fn a_sheet_side_must_be_a_finite_length_from_ten_millimetres_to_five_metres() {
+        assert!(size_problem([297.0, 210.0], PaperUnit::Millimetres).is_none());
+        assert!(size_problem([11.69, 8.27], PaperUnit::Inches).is_none());
+        assert!(size_problem([9.0, 210.0], PaperUnit::Millimetres).is_some());
+        assert!(size_problem([5001.0, 210.0], PaperUnit::Millimetres).is_some());
+        assert!(size_problem([f64::NAN, 210.0], PaperUnit::Millimetres).is_some());
+        assert!(size_problem([f64::INFINITY, 210.0], PaperUnit::Millimetres).is_some());
+        assert!(size_problem([200.0, 210.0], PaperUnit::Inches).is_some());
+    }
+
+    #[test]
+    fn a_refused_resize_changes_nothing() {
+        let mut doc = Document::default();
+        let id = doc.add_layout_sized("A".to_owned(), [297.0, 210.0], PaperUnit::Millimetres);
+        assert!(
+            doc.resize_layout(id, [f64::NAN, 1.0], PaperUnit::Millimetres)
+                .is_err()
+        );
+        assert_eq!(doc.layout(id).unwrap().size, [297.0, 210.0]);
+        assert!(
+            doc.resize_layout(id, [420.0, 297.0], PaperUnit::Millimetres)
+                .is_ok()
+        );
+        assert_eq!(doc.layout(id).unwrap().size, [420.0, 297.0]);
     }
 }
