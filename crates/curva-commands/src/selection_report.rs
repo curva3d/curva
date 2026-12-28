@@ -104,6 +104,36 @@ pub fn kinds_among(doc: &Document, ids: &[u64]) -> Vec<(Message, Vec<u64>)> {
         .collect()
 }
 
+/// The kind `ids` all are, named for several with no number: "walls". `None` when they are of more
+/// than one kind, or there are none.
+#[must_use]
+pub fn one_kind(doc: &Document, ids: &[u64]) -> Option<Message> {
+    let kind = |id: &u64| doc.state().object(*id).map(|object| kind_of(&object.shape));
+    let first = kind(ids.first()?)?;
+    ids.iter()
+        .all(|id| kind(id) == Some(first))
+        .then(|| Message::with(KINDS[first].1, vec![String::new()]))
+}
+
+/// Every object that can be selected and is of a kind found among `ids`.
+#[must_use]
+pub fn of_the_same_kinds(doc: &Document, ids: &[u64]) -> Vec<u64> {
+    let state = doc.state();
+    let kinds: HashSet<usize> = ids
+        .iter()
+        .filter_map(|id| state.object(*id))
+        .map(|object| kind_of(&object.shape))
+        .collect();
+    doc.selectable()
+        .into_iter()
+        .filter(|id| {
+            state
+                .object(*id)
+                .is_some_and(|object| kinds.contains(&kind_of(&object.shape)))
+        })
+        .collect()
+}
+
 /// The line the command bar shows when objects are added to or removed from the selection, as
 /// Rhino does; `None` when nothing changed.
 #[must_use]

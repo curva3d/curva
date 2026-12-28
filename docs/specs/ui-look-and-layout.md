@@ -7,6 +7,8 @@ panel system (`panel-system.md`), which it builds on.
 
 ## 1. Colours, font, light and dark (items 12, 14, 16)
 
+*Its colours and the blur are replaced by `ui-frame.md` §3; the blur is gone since 27 December 2026.*
+
 - **Two themes**, chosen by the system at start, with Light or Dark forced from Settings (decision 0016).
   Each covers the panels, text, controls, the 3D background, the grid and the previews.
 - **Greys and text in the Claude app's manner:** warm, soft greys rather than blue-greys.

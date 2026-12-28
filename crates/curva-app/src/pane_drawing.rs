@@ -46,7 +46,7 @@ impl Curva {
             // No grid on a layout's paper, as in Rhino 8, whose page shows none even with its grid
             // on (#830); a detail being worked in shows the model's, as Rhino's active one does
             // (#1003).
-            grid: if self.settings.grid && !self.shows_sheet(pane) {
+            grid: if self.shows_grid() && !self.shows_sheet(pane) {
                 Arc::clone(&self.panes[pane].grid)
             } else {
                 Arc::default()
@@ -87,6 +87,7 @@ impl Curva {
         let size = pane_size(rect);
         self.paint_sheet_over_details(ui, pane, rect, frame);
         self.paint_page(ui, pane, rect);
+        self.paint_overhead(ui, pane, rect, size);
         self.paint_points(ui, pane, rect, size, &frame.previewed);
         self.paint_grips(ui, pane, rect, size);
         self.paint_neighbour_dimensions(ui, pane, rect, size);
@@ -96,6 +97,7 @@ impl Curva {
         self.paint_side_dimensions(ui, pane, rect, size);
         self.paint_wall_edit(ui, pane, rect, size);
         self.paint_sill_head(ui, pane, rect, size);
+        self.paint_section_grips(ui, pane, rect, size);
         self.paint_opening_slide(ui, pane, rect, size);
         self.paint_wall_arrows(ui, pane, rect, size);
         self.paint_wall_handles(ui, pane, rect, size);
@@ -149,4 +151,74 @@ pub(crate) struct PaneFrame {
     pub(crate) shapes: Arc<Vec<curva_viewport::PlacedShape>>,
     pub(crate) hovered: Hovered,
     pub(crate) aimed: Aimed,
+}
+
+/// What the overhead lines were worked out for: the model, the cut, the undo mark and the object
+/// count. An edit moves the undo mark or the count, so the lines are worked out again.
+type OverheadKey = (u64, u64, usize, usize);
+
+/// The overhead lines of the plan the screen draws over the model, kept until the model, the cut or
+/// the switch changes, so they are not worked out each frame.
+#[derive(Default)]
+pub(crate) struct OverheadOverlay {
+    key: Option<OverheadKey>,
+    lines: Arc<Vec<Vec<Point>>>,
+}
+
+impl Curva {
+    /// Paints what lies above a plan's cut (slabs, beams and roofs of the storey above) as dashed lines
+    /// over the model, in a top view with the switch on. The vector page draws these itself when the
+    /// `plan_pages` setting is on, so they are not drawn twice then. Painted before grips and
+    /// dimensions, so those lie over them; egui draws them, so they cannot be picked or snapped.
+    pub(crate) fn paint_overhead(
+        &self,
+        ui: &egui::Ui,
+        pane: usize,
+        rect: egui::Rect,
+        size: [f64; 2],
+    ) {
+        if self.shows_sheet(pane)
+            || self.panes[pane].view != StandardView::Top
+            || self.settings.plan_pages
+            || !self.pane_shows_above(pane)
+        {
+            return;
+        }
+        let style = self.pane_view_style(pane);
+        if style.drawings.above == curva_document::style::Above::Hide {
+            return;
+        }
+        let state = self.doc.state();
+        let cut = curva_viewport::plan_screen::pane_plan_cut(
+            state.levels.current(),
+            style.drawings.cut.plan_height,
+            state.unit.millimetres(),
+        );
+        let key: OverheadKey = (
+            self.doc.identity(),
+            cut.to_bits(),
+            self.doc.undo_mark(),
+            state.objects.len(),
+        );
+        let lines = {
+            let mut plans = self.plan_pages.borrow_mut();
+            let overlay = &mut plans.overhead;
+            if overlay.key != Some(key) {
+                overlay.key = Some(key);
+                // Layers that are off are left out by the same rule as the printed plan.
+                overlay.lines =
+                    Arc::new(curva_viewport::print::overhead_polylines(state, &[], cut));
+            }
+            Arc::clone(&overlay.lines)
+        };
+        let camera = &self.panes[pane].camera;
+        let project = |at| camera.project(at, size);
+        crate::ui_kit::overhead_lines::dashed(
+            ui,
+            rect,
+            &lines,
+            &project,
+            style.drawings.above_colour.to_f32(),
+        );
+    }
 }

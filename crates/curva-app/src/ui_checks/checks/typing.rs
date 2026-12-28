@@ -68,6 +68,7 @@ pub(super) fn options_check() -> Vec<Step> {
         Step::Wait(3),
         Step::Picture("options-circle-chips.png"),
         Step::Click(Spot::Option("2Point"), false),
+        Step::Picture("options-circle-clicked.png"),
         Step::Check(
             "2b clicking 2Point moves on to the diameter",
             moved_to_diameter,

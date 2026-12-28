@@ -2,7 +2,7 @@ name: Release
 
 # Pushing a tag such as v0.1.1 builds Curva as a Windows installer (.exe), a
 # Linux AppImage and a macOS disk image (.dmg), and publishes them as a GitHub
-# release marked Latest, so it shows on the repository's front page (pre-releases,
+# release as a draft, so the owner publishes it as the latest release by hand (pre-releases,
 # used up to 0.4.2, never do). Releases are the owner's call (AGENTS.md), so a tag is only
 # pushed once the owner has asked for one.
 #
@@ -176,5 +176,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           notes="docs/releases/${GITHUB_REF_NAME}.md"
-          gh release create "$GITHUB_REF_NAME" dist/* --latest \
+          # A draft: nobody sees it, and the update check does not, until someone publishes it
+          # as the latest release by hand.
+          gh release create "$GITHUB_REF_NAME" dist/* --draft \
             --title "Curva ${GITHUB_REF_NAME#v} (preview)" --notes-file "$notes"

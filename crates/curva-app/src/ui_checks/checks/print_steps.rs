@@ -101,7 +101,7 @@ fn files() -> Vec<Step> {
         }),
         PRINT_EACH,
         Step::Wait(SETTLE),
-        Step::Click(Spot::Noted("dialog", "first", 0.0, 0.0), false),
+        Step::Click(Spot::Noted("replace files", "first", 0.0, 0.0), false),
         Step::Wait(SETTLE),
         Step::Check("P9 Replace writes them again", |_, _, run| {
             let written = written(run)?;

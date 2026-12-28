@@ -18,9 +18,16 @@ use curva_document::shape_store::{ShapeKeeper, Viewpoint};
 use curva_document::{Document, Layer, Object, Shape, State};
 use curva_kernel::hidden::{DrawnLine, Options, View, hidden_lines};
 use curva_kernel::{Body, Curve, Point};
+mod kinds;
+use kinds::{above_group, kind_looks};
 
 /// An object and its layer, which the lines it prints come from.
 type Source<'a> = (&'a Object, Option<&'a Layer>);
+
+mod cut_style;
+mod overhead;
+
+pub use overhead::{overhead_polylines, plan_overhead};
 
 /// The solids and curves a detail shows, cut by its planes, each with the object it comes from
 /// (in the order `hidden_lines` takes its inputs: solids first). A solid that does not print still
@@ -111,6 +118,21 @@ pub(super) fn detail_marks(
         frame: placing.frame,
         cuts: &cuts,
     };
+    if let (true, Some(style)) = (
+        plan::is_plan(&cuts),
+        cut_style.or_else(CutStyle::plan_default),
+    ) {
+        let cut = cuts.first().map_or(0.0, |cut| cut.origin[2]);
+        marks.extend(plan_overhead(
+            state,
+            &detail.hidden_layers,
+            &style,
+            super::paper_weights::LAYER_MM,
+            cut,
+            placing.project,
+            colour_mode,
+        ));
+    }
     for (object, layer) in others {
         marks_of(state, object, layer, &placing, fields, colour_mode, marks);
     }
@@ -419,35 +441,7 @@ struct PlanLook<'a> {
     cut_style: Option<CutStyle>,
 }
 
-/// The cut lines' width and colour from a view's style, for a plan on screen (live-plans spec §1), so
-/// the screen and the PDF can take them from the same style. `None` keeps the paper weights.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CutStyle {
-    /// The cut lines' width, in millimetres on the page.
-    pub width: f64,
-    /// The cut lines' colour, as the screen draws it.
-    pub colour: [f32; 3],
-}
-
-impl CutStyle {
-    /// The cut style of a view's style. The screen and every PDF of that view both take it from here,
-    /// so they cannot drift apart.
-    #[must_use]
-    pub fn of_view(style: &curva_document::style::ViewStyle) -> Self {
-        let [red, green, blue] = style.drawings.cut.colour.0;
-        Self {
-            width: f64::from(style.drawings.cut.width),
-            colour: [f32::from(red), f32::from(green), f32::from(blue)].map(|part| part / 255.0),
-        }
-    }
-
-    /// The cut style of an optional view: `None` where there is no view, which keeps the paper weights.
-    /// A sheet's detail passes its view here once details have one, so connecting it is one line.
-    #[must_use]
-    pub fn for_view(view: Option<&curva_document::style::ViewStyle>) -> Option<Self> {
-        view.map(Self::of_view)
-    }
-}
+pub use cut_style::CutStyle;
 
 /// The plane a plan is cut at: its highest plane, which keeps what lies below it.
 fn plan_cut(cuts: &[PlaneCut]) -> f64 {
@@ -504,28 +498,6 @@ fn placed_plans_kept(
     )
 }
 
-/// The marks of one object's placed plan, each with the object as its source.
-/// The looks of a plan's lines below the cut (half a cut's width) and above it (dashed).
-fn kind_looks(style: &Style, cut_width: f64, layer_width: f64) -> (Style, Style) {
-    let below = Style {
-        colour: style.colour,
-        width: cut_width * BELOW_WIDTH,
-        dashes: style.dashes.clone(),
-    };
-    let above = Style {
-        colour: style.colour,
-        width: layer_width,
-        dashes: ABOVE_DASHES.to_vec(),
-    };
-    (below, above)
-}
-
-/// The share of a cut's width a line seen below the cut prints at.
-const BELOW_WIDTH: f64 = 0.5;
-
-/// The dashes of a line above the cut, in millimetres on the page: a dash, then a gap.
-const ABOVE_DASHES: [f64; 2] = [2.0, 1.0];
-
 fn plan_marks_of(
     look: &PlanLook<'_>,
     object: &Object,
@@ -561,13 +533,17 @@ fn plan_marks_of(
         },
     };
     // A line seen below the cut is thinner than a cut; one above it is dashed (`LineKind`).
-    let (below_look, above_look) = kind_looks(style, cut_look.width, layer_look.width);
-    for (curves, line_look) in [
+    let (below_look, _) = kind_looks(style, cut_look.width, layer_look.width);
+    let above_group = above_group(plan.above_choice, look.cut_style, style, &layer_look);
+    let mut groups: Vec<(&Vec<Curve>, &Style)> = vec![
         (&plan.lines, &layer_look),
         (&plan.cut_outlines, &cut_look),
         (&plan.below, &below_look),
-        (&plan.above, &above_look),
-    ] {
+    ];
+    if let Some(look_above) = &above_group {
+        groups.push((&plan.above, look_above));
+    }
+    for (curves, line_look) in groups {
         for line in curves {
             for piece in clipped_curve(line, look.cuts, None) {
                 // A curve a cut has trimmed is sampled, as it was before; only a whole one keeps its arc.
@@ -664,6 +640,17 @@ pub fn plan_page(
         };
         let style = style_of(state, object, layer, colour_mode);
         plan_marks_of(&look, object, &style, &plan, &mut marks);
+    }
+    if let Some(style) = cut_style {
+        marks.extend(plan_overhead(
+            state,
+            hidden_layers,
+            &style,
+            super::paper_weights::LAYER_MM,
+            cut,
+            project,
+            colour_mode,
+        ));
     }
     marks
 }

@@ -258,7 +258,7 @@ They leave out what is hidden, locked or in a block (`SelectionTests.HiddenAndLo
 
 - All objects of the plug-in — **done** (`SelCurvaLite`; `SelectionTests.SelCurvaLiteSelectsEveryObjectOfCurvaLite`)
 - One command for each kind, also for openings (tried) — **done** (`SelectionTests`, one test for each kind; `SelOpenings` too)
-- For walls also: connected walls, and the doors or windows in them (tried) — **done** (`SelectionTests.ConnectedWallsSelectsTheWallsThatJoinThePickedOne`, `ContainedDoorsSelectsTheDoorsInThePickedWall`, `ScriptContainedWindowsSelectsTheWindowsInThePickedWall`)
+- For walls also: connected walls, and the doors or windows in them (tried) — **done** (`connected_walls_takes_the_walls_that_join_the_picked_one`, `contained_takes_the_doors_and_windows_hosted_by_the_picked_walls`, which covers the windows with the doors)
 - Same kind as the selected one — **done** (`SelSameKind`; `SelectionTests.SameKindUsesTheSelectedObject`, `SameKindWithNothingSelectedAsksForObjectsUntilEnter`). The Sel… commands add to what is selected (`ASelectCommandAddsToWhatIsSelectedAndKeepsThePickedObject`)
 - Same style as the selected one — **done** (`SelSameStyle`; `SelectionTests.SameStyleLeavesOutAnotherStyle`, `SameStyleSelectsTheSlabsOfThatStyleOnly`)
 
