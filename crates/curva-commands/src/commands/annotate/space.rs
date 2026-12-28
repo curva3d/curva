@@ -355,7 +355,7 @@ mod tests {
     use curva_kernel::Curve;
 
     /// One wall of a box, 200 mm thick with its finish on the right, from `from` to `to`.
-    fn wall(doc: &mut Document, from: [f64; 2], to: [f64; 2]) {
+    fn wall(doc: &mut Document, from: [f64; 2], to: [f64; 2]) -> u64 {
         let mut object = OpoObject::new("IfcWall")
             .with_input(PATH, vec![[from[0], from[1], 0.0], [to[0], to[1], 0.0]]);
         object
@@ -369,15 +369,44 @@ mod tests {
                 {"thickness": 0.03}
             ]),
         );
-        doc.add_opo(object);
+        doc.add_opo(object)
     }
 
     /// Four walls around a 6 m by 4 m room.
-    fn box_of_walls(doc: &mut Document) {
-        wall(doc, [0.0, 0.0], [6000.0, 0.0]);
-        wall(doc, [6000.0, 0.0], [6000.0, 4000.0]);
-        wall(doc, [6000.0, 4000.0], [0.0, 4000.0]);
-        wall(doc, [0.0, 4000.0], [0.0, 0.0]);
+    fn box_of_walls(doc: &mut Document) -> [u64; 4] {
+        [
+            wall(doc, [0.0, 0.0], [6000.0, 0.0]),
+            wall(doc, [6000.0, 0.0], [6000.0, 4000.0]),
+            wall(doc, [6000.0, 4000.0], [0.0, 4000.0]),
+            wall(doc, [0.0, 4000.0], [0.0, 0.0]),
+        ]
+    }
+
+    fn room_label(doc: &Document) -> u64 {
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| o.user_text.contains_key(ROOM_KEY))
+            .map(|o| o.id)
+            .expect("a room space")
+    }
+
+    fn outline_of(doc: &Document, label: u64) -> Vec<curva_kernel::Point> {
+        let outline: u64 = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == label)
+            .and_then(|o| o.user_text.get(OUTLINE_KEY))
+            .and_then(|t| t.parse().ok())
+            .expect("an outline");
+        doc.state()
+            .objects
+            .iter()
+            .find(|o| o.id == outline)
+            .and_then(|o| o.shape.curve())
+            .and_then(|c| c.sample().ok())
+            .expect("a curve")
     }
 
     fn room(doc: &mut Document) -> u64 {
@@ -412,6 +441,24 @@ mod tests {
         assert!(label.starts_with("Space\n"), "{label}");
         assert!(label.contains("24.00 m2"), "{label}");
         assert!(label.contains("20.00 m"), "{label}");
+    }
+
+    #[test]
+    fn a_room_space_finds_its_outline_again_when_a_wall_moves() {
+        let mut doc = Document::default();
+        let walls = box_of_walls(&mut doc);
+        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        let label = room_label(&doc);
+        let before = outline_of(&doc, label)
+            .iter()
+            .fold(f64::MIN, |m, p| m.max(p[0]));
+        // The east wall is the second one drawn.
+        doc.translate(&[walls[1]], [1000.0, 0.0, 0.0]);
+        doc.refresh_history();
+        let after = outline_of(&doc, label)
+            .iter()
+            .fold(f64::MIN, |m, p| m.max(p[0]));
+        assert!(after > before + 500.0, "{before} {after}");
     }
 
     #[test]

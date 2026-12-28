@@ -175,6 +175,9 @@ pub struct Document {
     saved: Option<Box<unsaved::Saved>>,
     /// How much undo may keep. Not saved: the app sets it from the user's settings.
     undo_limits: UndoLimits,
+    /// The walls each room space's outline was last found from, so that it is found again only when
+    /// they change. Not saved.
+    room_signatures: std::collections::BTreeMap<u64, u64>,
     path: Option<PathBuf>,
     /// Tells this model from every other made in the run: a new or opened file gets a new one. Not saved.
     identity: identity::Identity,
