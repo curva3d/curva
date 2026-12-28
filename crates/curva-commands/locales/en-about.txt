@@ -542,3 +542,4 @@ about.ui.divider = Drag to share the room; double-click for halves
 about.AddParameter = Add a named value that objects of one kind carry
 about.RenameParameter = Rename a parameter on every object that has it
 about.DeleteParameter = Delete a parameter from every object that has it
+about.NorthArrow = An arrow to the project's north, turned by its detail
