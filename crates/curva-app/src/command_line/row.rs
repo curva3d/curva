@@ -2,7 +2,7 @@
 //! cancel and done. A command's options go in the row when they fit beside the typing, and in rows
 //! of their own above it when they do not, so they never crowd what is typed (#515).
 
-use super::{COMMAND_KEYS, past};
+use super::{COMMAND_KEYS, past, typed_lines};
 use crate::ui_kit::{
     CONTROL_PAD, ITEM_GAP, OPTION_HEIGHT, OPTION_ROW, PAST_GAP, PAST_LINE, ROW, TYPING_ROOM,
 };
@@ -75,9 +75,9 @@ impl Curva {
         let alone = above.height() < PAST_LINE;
         // These keys must be taken before the text box, which would otherwise act on them.
         let filled = self.completion_keys(ui);
-        let typed_now = self.take_typed_lines(ui);
+        self.take_typed_lines(ui);
         let mut done = Done::default();
-        self.typing_row(ui, row, (above, alone), filled || typed_now, &mut done);
+        self.typing_row(ui, row, (above, alone), filled, &mut done);
         self.command_line_done(ui, done);
         ui.allocate_rect(bar, egui::Sense::hover());
         // Long jobs over the panel: a progress line and a chip that can stop them (#480).
@@ -86,29 +86,48 @@ impl Curva {
         }
     }
 
-    /// Reads this frame's typed keys onto the line in their order. Each Enter answers the running
-    /// command with the line before it, so two lines typed in one frame are both taken. Returns
-    /// whether any key was taken.
-    fn take_typed_lines(&mut self, ui: &egui::Ui) -> bool {
+    /// The frames with an Enter (or a line break pasted) are read here, in their order: each Enter
+    /// answers the running command with the line before it, and the text after it starts the next
+    /// line in the same frame. The caret is kept where the text field has it, and the field keeps
+    /// its focus. Other frames are left to the text field.
+    fn take_typed_lines(&mut self, ui: &egui::Ui) {
         let Some(field) = self.command_field else {
-            return false;
+            return;
         };
-        if !self.command_line_takes_keys(ui.ctx(), field) {
-            return false;
+        if !self.command_line_takes_keys(ui.ctx(), field)
+            || !ui.input(|input| typed_lines::takes(&input.events))
+        {
+            return;
         }
-        let before = self.typed.clone();
-        let mut lines = Vec::new();
+        let state = egui::TextEdit::load_state(ui.ctx(), field).unwrap_or_default();
+        let (start, end) = state.cursor.char_range().map_or_else(
+            || {
+                let n = self.typed.chars().count();
+                (n, n)
+            },
+            |range| (range.primary.index.into(), range.secondary.index.into()),
+        );
+        let line = typed_lines::Line::new(&self.typed, start, end);
+        let mut typing = None;
         ui.input_mut(|input| {
-            lines = super::typed_lines::read_lines(&mut input.events, &mut self.typed);
+            typing = Some(typed_lines::read(&mut input.events, line));
         });
-        let took = !lines.is_empty() || self.typed != before;
-        let rest = std::mem::take(&mut self.typed);
-        for line in lines {
+        let Some(typing) = typing else {
+            return;
+        };
+        for line in typing.lines {
             self.typed = line;
             self.answer_line(None, true);
         }
-        self.typed = rest;
-        took
+        self.typed = typing.line.text.clone();
+        let mut state = state;
+        state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::two(
+                egui::text::CCursor::new(typing.line.start),
+                egui::text::CCursor::new(typing.line.end),
+            )));
+        state.store(ui.ctx(), field);
     }
 
     /// Carries out what was done in the row, and the keys that act without it.
