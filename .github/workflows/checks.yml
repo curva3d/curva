@@ -153,6 +153,16 @@ jobs:
             VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json LIBGL_ALWAYS_SOFTWARE=1 \
             target/ci/curva-app --ui-checks "$RUNNER_TEMP/smoke" --check smoke
 
+      - name: Plain start with real input (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          # No flags: the app starts, typed keys reach the command line, it rests when idle, and
+          # it has no panic. See scripts/plain-start.sh.
+          mkdir -p "$RUNNER_TEMP/plain-start"
+          timeout 170 xvfb-run -a -s "-screen 0 1280x800x24" env \
+            VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json LIBGL_ALWAYS_SOFTWARE=1 \
+            bash scripts/plain-start.sh target/ci/curva-app "$RUNNER_TEMP/plain-start"
+
       - name: Window checks (Linux)
         if: runner.os == 'Linux'
         run: |
