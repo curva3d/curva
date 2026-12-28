@@ -10,13 +10,17 @@
 use crate::dimension_edit::{Typing, typed_value, typing_field};
 use crate::dimension_layout;
 use crate::grips;
+use crate::ramp_edit;
 use crate::*;
+use curva_architecture::ramp_object::RAMP_TYPE;
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Document;
 use curva_document::Shape;
 use curva_document::opo::OpoObject;
 use curva_kernel::Point;
 use serde_json::json;
+
+mod ramp;
 
 /// A typed size for one dimension of a selected object, in the pane it was clicked in.
 #[derive(Clone, Debug, PartialEq)]
@@ -39,6 +43,8 @@ pub(crate) type SizeSetter = fn(&mut Document, u64, f64, usize) -> bool;
 pub(crate) enum Setter {
     Fixed(SizeSetter),
     Segment(usize),
+    /// A flight of a ramp, by its place in the path.
+    RampFlight(usize),
 }
 
 impl Setter {
@@ -47,6 +53,10 @@ impl Setter {
         match self {
             Setter::Fixed(set) => set(doc, id, mm, near),
             Setter::Segment(index) => set_segment(doc, id, index, mm, near),
+            Setter::RampFlight(leg) => {
+                let length = mm * model_per_mm(doc);
+                ramp_edit::set_flight_length(doc, id, leg, length, near).is_ok()
+            }
         }
     }
 }
@@ -88,6 +98,7 @@ pub(crate) fn size_lines(doc: &Document, id: u64) -> Vec<SizeLine> {
     };
     match object.opo_type.as_str() {
         WALL_TYPE => wall_lines(doc, id, object),
+        RAMP_TYPE => ramp::ramp_lines(doc, id),
         _ => Vec::new(),
     }
 }
@@ -759,7 +770,8 @@ impl crate::Curva {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use curva_document::opo::{OpoObject, PATH};
+    use curva_document::opo::OpoObject;
+    use curva_document::opo::PATH;
 
     #[test]
     fn a_plain_line_has_a_length_and_a_typed_length_sets_it_from_the_end_nearer_the_click() {

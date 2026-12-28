@@ -8,6 +8,7 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wall" => wall(pen),
         "door" => door(pen),
         "slab" => slab(pen),
+        "ramp" => ramp(pen),
         // A chair in plan: the seat square, the back across its far side, and the front edge.
         "furniture" => {
             pen.path(&[(5.0, 8.0), (17.0, 8.0), (17.0, 18.0), (5.0, 18.0)], true);
@@ -162,6 +163,14 @@ fn levels(pen: &Pen<'_>) {
     pen.line_in((2.0, 11.0), (20.0, 11.0), pen.stroke());
     pen.line((2.0, 17.0), (20.0, 17.0));
     pen.dot(2.0, 11.0);
+}
+
+/// A ramp from the side, with the arrow that points up it in plan.
+fn ramp(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 18.0), (20.0, 9.0), (20.0, 12.0), (2.0, 21.0)], true);
+    pen.line_in((5.0, 5.0), (5.0, 14.0), pen.stroke());
+    pen.line_in((5.0, 5.0), (3.0, 7.0), pen.stroke());
+    pen.line_in((5.0, 5.0), (7.0, 7.0), pen.stroke());
 }
 
 /// A floor seen from above and to one side: its top and the edge of its thickness.

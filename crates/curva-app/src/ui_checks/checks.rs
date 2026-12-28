@@ -40,6 +40,7 @@ mod previews;
 mod print_steps;
 mod printing;
 mod properties;
+mod ramps;
 mod sample_sheet;
 mod settings_pages;
 mod sheet_tab;
@@ -119,6 +120,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "closing-changed" => closing_changed(),
         "architecture" => architecture(),
         "slabs" => slabs(),
+        "ramps" => ramps::ramps(),
         "levels" => levels(),
         "windows" => windows(),
         "house" => house::house(),
@@ -152,7 +154,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "sample-sheet" => sample_sheet::sample_sheet(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, workspaces, settings, sheet, empty-file, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, object-menu, pane-layers, print, plan-hatch, plan-print, plan-view and gumball"
+                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, workspaces, settings, sheet, empty-file, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, object-menu, pane-layers, ramps, print, plan-hatch, plan-print, plan-view and gumball"
             ));
         }
     })

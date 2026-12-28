@@ -14,6 +14,8 @@ pub(crate) struct MouseState {
     pub(crate) resting: Option<(Point, f64, bool)>,
     /// Rhino's selection menu, while a click over several objects asks which one (#530).
     pub(crate) choosing: Option<crate::selection_menu::Choosing>,
+    /// A ramp's grip being dragged, until it is committed or cancelled.
+    pub(crate) ramp_drag: Option<crate::ramp_grips::RampDrag>,
     /// The menu of the object or the view under the pointer, while it is open.
     pub(crate) object_menu: Option<crate::object_menu::ObjectMenu>,
     /// Whether the right button now held, or just let go, opened that menu: it is then not Enter
@@ -475,8 +477,11 @@ impl Curva {
             self.panes[pane].gestures.drop_press();
             return;
         }
-        // Dragging a wall corner, or clicking a door arrow, edits it in place (spec §4).
-        if self.wall_edit_gesture(ui, pane, response, size) {
+        // Dragging a wall corner or a ramp's handle, or clicking a door arrow, edits it in place
+        // (spec §4).
+        if self.ramp_grip_gesture(ui, pane, response, size)
+            || self.wall_edit_gesture(ui, pane, response, size)
+        {
             return;
         }
         // Held still, the right button opens the menu of what is under it.

@@ -59,7 +59,7 @@ pub(super) struct Parts {
     pub(super) below: Vec<Curve>,
     pub(super) above: Vec<Curve>,
     pub(super) above_choice: AboveChoice,
-    pub(super) texts: Vec<Text>,
+    pub(super) texts: Vec<PlacedText>,
 }
 
 /// The level an OPO object stands on, by id, if it has one.
@@ -252,14 +252,17 @@ pub(super) fn parts_of(
     };
     let (lines, below, above) = sort_by_band(placed, band_cut, object_projection(object), storey)?;
     let above_choice = above_choice_of(object);
-    let texts: Vec<Text> = set
+    let texts: Vec<PlacedText> = set
         .texts
         .iter()
         .filter(|text| text.level == Level::Medium)
         .filter_map(|text| {
             let shape = Shape::Annotation(Annotation::Text(text.text.clone()));
             match shape_placed(&shape, &instance.placement) {
-                Some(Shape::Annotation(Annotation::Text(placed))) => Some(placed),
+                Some(Shape::Annotation(Annotation::Text(placed))) => Some(PlacedText {
+                    text: placed,
+                    room: text.room,
+                }),
                 _ => None,
             }
         })

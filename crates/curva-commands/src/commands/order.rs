@@ -463,6 +463,7 @@ pub(super) const ORDER: &[&str] = &[
     "WallJoin",
     "Door",
     "Slab",
+    "Ramp",
     "AddParameter",
     "RenameParameter",
     "DeleteParameter",

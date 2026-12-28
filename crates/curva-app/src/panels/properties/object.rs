@@ -11,6 +11,7 @@ pub(crate) fn building_kind(opo_type: &str) -> &'static str {
         curva_architecture::walls::WALL_TYPE => "ui.kind.wall",
         curva_architecture::curtain_walls::CURTAIN_TYPE => "ui.kind.curtain_wall",
         curva_architecture::slabs::SLAB_TYPE => "ui.kind.slab",
+        curva_architecture::ramp_object::RAMP_TYPE => "ui.kind.ramp",
         curva_architecture::doors::DOOR_TYPE => "ui.kind.door",
         curva_architecture::windows::WINDOW_TYPE => "ui.kind.window",
         _ => "ui.kind.opo",

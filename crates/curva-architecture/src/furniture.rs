@@ -5,6 +5,7 @@
 //! library's default sizes, which are illustrative and not yet checked.
 
 use crate::convert::{self, Report};
+use crate::settings::Parameter;
 use crate::walls::{Detail, WallError, built_in, failed};
 use curva_document::Document;
 use curva_document::Shape;
@@ -12,7 +13,6 @@ use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{OpoObject, Rebuilt};
 use curva_document::plan::{Level, PlanCurve, PlanData, PlanRole};
 use curva_kernel::{Body, Point};
-use opo_engine::Parameter;
 use serde_json::{Map, Value};
 
 /// The input that holds where a piece stands: its base point, in the model's unit.
@@ -101,7 +101,10 @@ fn object(key: &str) -> Result<(opo_engine::Library, opo_engine::Object), WallEr
 /// The settings of a library type, for Properties.
 #[must_use]
 pub fn parameters_of(key: &str) -> Vec<Parameter> {
-    object(key).map_or_else(|_| Vec::new(), |(_, o)| o.parameters())
+    object(key).map_or_else(
+        |_| Vec::new(),
+        |(_, o)| crate::settings::engine_settings(&o),
+    )
 }
 
 /// The solids of a library type with `values` (its own, or none for its defaults), in the model's

@@ -294,6 +294,19 @@ pub struct AnnotationDrawing {
     pub fills: Vec<Vec<Curve>>,
 }
 
+impl AnnotationDrawing {
+    /// How long the drawing is along a unit direction.
+    #[must_use]
+    pub fn width_along(&self, direction: Point) -> f64 {
+        let points = self.lines.iter().filter_map(|c| c.sample().ok()).flatten();
+        let along = points.map(|p| (0..3).map(|i| p[i] * direction[i]).sum::<f64>());
+        let (low, high) = along.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
+            (low.min(v), high.max(v))
+        });
+        (high - low).max(0.0)
+    }
+}
+
 /// What an annotation in `space` draws, with its style's sizes: paper sizes on a layout, in the
 /// model's unit in the model. A dimension's value shows in the model's unit and display.
 #[must_use]

@@ -75,7 +75,16 @@ pub struct Placed {
     /// Its hatched regions, with their outlines placed.
     pub regions: Vec<PlanHatch>,
     /// Its text, placed; each one's height is its height on paper, in millimetres.
-    pub texts: Vec<Text>,
+    pub texts: Vec<PlacedText>,
+}
+
+/// One placed piece of a plan's text.
+#[derive(Clone, Debug)]
+pub struct PlacedText {
+    /// The text, its height the height on paper, in millimetres.
+    pub text: Text,
+    /// The length it must fit in to be drawn, in the model's unit (`None` to draw it always).
+    pub room: Option<f64>,
 }
 
 /// The height a plan text takes in the model, in the model's units, so that it is `paper_mm` tall

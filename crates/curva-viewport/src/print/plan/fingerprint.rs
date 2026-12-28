@@ -226,8 +226,9 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
         }
     }
     hash.count(texts.len());
-    for text in texts {
+    for PlacedText { text, room } in texts {
         hash_text(&mut hash, text);
+        hash.word(room.map_or(u64::MAX, f64::to_bits));
     }
     hash.finish()
 }
