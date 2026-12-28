@@ -778,3 +778,20 @@ mod offset_tests {
         assert_eq!(levels.get(id).unwrap().top_offset, 0.0);
     }
 }
+
+#[cfg(test)]
+mod offset_undo_tests {
+    use crate::Document;
+
+    #[test]
+    fn undo_brings_the_offsets_of_a_level_back_in_one_step() {
+        let mut doc = Document::default();
+        let first = doc.add_level("First", 3.0).expect("a level");
+        let before = doc.state().clone();
+        assert!(doc.set_level_offsets(first, -0.05, -0.29));
+        doc.record_change(before);
+        assert!(doc.undo());
+        let level = doc.state().levels.get(first).expect("the level");
+        assert_eq!((level.top_offset, level.bottom_offset), (0.0, -0.29));
+    }
+}
