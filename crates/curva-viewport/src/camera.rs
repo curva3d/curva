@@ -479,6 +479,8 @@ impl Camera {
             hidden_layers: None,
             sun: None,
             locked: false,
+            folder: None,
+            scale: None,
         }
     }
 

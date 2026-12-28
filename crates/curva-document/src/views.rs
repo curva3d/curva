@@ -45,6 +45,14 @@ pub struct SavedView {
     /// Whether the view is locked: orbiting, panning and zooming leave it as it is (spec §1.1).
     #[serde(default)]
     pub locked: bool,
+    /// The folder it is listed in on the Views panel (spec `layouts-and-views-panels.md` §2.1);
+    /// `None` puts it in the kind's default folder. Files leave out none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
+    /// For a flat view, paper length per model length, as a detail's scale is (1:50 is 0.02);
+    /// `None` for a perspective view, and for one saved before scales were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale: Option<f64>,
 }
 
 impl Document {
@@ -202,6 +210,8 @@ mod tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            folder: None,
+            scale: None,
         }
     }
 
@@ -309,6 +319,8 @@ mod opened_tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            folder: None,
+            scale: None,
         }
     }
 

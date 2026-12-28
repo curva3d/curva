@@ -66,6 +66,8 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
         hidden_layers: None,
         sun: None,
         locked: false,
+        folder: None,
+        scale: None,
     })
 }
 
