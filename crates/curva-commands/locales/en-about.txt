@@ -388,6 +388,7 @@ about.TitleBlock = A border and title block on the open sheet
 about.ScaleBar = A scale bar that follows its detail's scale
 about.SheetIndex = A table of every sheet that keeps itself current
 about.DuplicateLayout = A copy of the sheet's title block and notes, without views
+about.DeleteLayout = Deletes the sheet with its details; asks first, and names the views its details show (they stay in the Views panel)
 about.UseAsTemplate = Marks a sheet as a template, or unmarks it
 about.NewLayoutFromTemplate = A new sheet from a template, or from an ISO size
 about.NumberSheets = Number every sheet from a prefix and a first number

@@ -501,10 +501,10 @@ impl Curva {
                 self.processor.submit(&mut self.doc, "DuplicateLayout");
             }
             Asked::Delete(Row::Layout(id)) => {
-                if self.open_layout() == Some(id) {
-                    self.go_to_space(None);
-                }
-                self.undoable(|doc| doc.delete_layout(id));
+                // DeleteLayout asks, naming the views the sheet holds, and deletes on Yes.
+                self.stop_command();
+                self.go_to_space(Some(id));
+                self.processor.submit(&mut self.doc, "DeleteLayout");
             }
             Asked::Delete(Row::Folder(name)) => {
                 self.undoable(|doc| doc.delete_layout_folder(&name));
