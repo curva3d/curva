@@ -254,12 +254,13 @@ impl Curva {
     /// view's menu, leaving the selection as it is.
     fn menu_under(&mut self, ui: &egui::Ui, pane: usize, at: egui::Pos2, rect: egui::Rect) {
         let local = at - rect.min;
-        let under = self.filtered_picks(self.outlines.pick_all(
+        let picks = self.outlines.pick_all(
             &self.panes[pane].camera,
             [f64::from(local.x), f64::from(local.y)],
             viewports::pane_size(rect),
             PICK_REACH,
-        ));
+        );
+        let under = self.filtered_picks(picks, &self.panes[pane].hidden);
         self.active = pane;
         let nearest = under.first().copied();
         if let Some(id) = nearest

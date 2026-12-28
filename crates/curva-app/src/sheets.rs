@@ -330,6 +330,7 @@ impl Curva {
             preview_faces: Arc::default(),
             objects: Arc::default(),
             selection: Arc::default(),
+            hidden: Arc::default(),
             matrix: camera.matrix(f64::from(shown.width() / shown.height())),
             light: camera.forward().map(|value| value as f32),
             style,
