@@ -222,8 +222,6 @@ struct Curva {
     grid_snap: bool,
     /// Each viewport's plan drawn from its page, kept while what it reads is unchanged (live-plans spec §2).
     plan_pages: std::cell::RefCell<plan_pages::PlanPages>,
-    /// The overhead lines of the plan drawn over the model, kept until the model or the cut changes.
-    overhead_overlay: std::cell::RefCell<pane_drawing::OverheadOverlay>,
     /// The last frame's objects, to find what an edit changed (live-plans spec §3).
     prev_objects: Vec<Arc<curva_document::Object>>,
     /// The last frame that had a preview, which an edit holds over the plans.
@@ -338,7 +336,6 @@ impl Curva {
             planar: false,
             grid_snap: false,
             plan_pages: Default::default(),
-            overhead_overlay: Default::default(),
             prev_objects: Vec::new(),
             last_preview: None,
             held_previews: Vec::new(),

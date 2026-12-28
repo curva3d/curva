@@ -24,6 +24,8 @@ pub(crate) struct PlanPages {
     /// The document the slots were built for.
     identity: Option<u64>,
     slots: [PageCache; VIEW_SLOTS],
+    /// The overhead lines of the plan drawn over the model, kept until the model or the cut changes.
+    pub(crate) overhead: crate::pane_drawing::OverheadOverlay,
 }
 
 impl PlanPages {
@@ -41,6 +43,7 @@ impl PlanPages {
             *self = Self {
                 identity: Some(identity),
                 slots: Default::default(),
+                overhead: Default::default(),
             };
         }
         // Layer hiding is not drawn from this view yet, so no layer is left out.

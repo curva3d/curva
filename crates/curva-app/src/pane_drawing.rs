@@ -200,7 +200,8 @@ impl Curva {
             state.objects.len(),
         );
         let lines = {
-            let mut overlay = self.overhead_overlay.borrow_mut();
+            let mut plans = self.plan_pages.borrow_mut();
+            let overlay = &mut plans.overhead;
             if overlay.key != Some(key) {
                 overlay.key = Some(key);
                 // Layers that are off are left out by the same rule as the printed plan.
@@ -210,24 +211,13 @@ impl Curva {
             Arc::clone(&overlay.lines)
         };
         let camera = &self.panes[pane].camera;
-        let [red, green, blue] = style.drawings.above_colour.to_f32();
-        let colour = egui::Color32::from_rgba_unmultiplied(
-            (red * 255.0) as u8,
-            (green * 255.0) as u8,
-            (blue * 255.0) as u8,
-            170,
+        let project = |at| camera.project(at, size);
+        crate::ui_kit::overhead_lines::dashed(
+            ui,
+            rect,
+            &lines,
+            &project,
+            style.drawings.above_colour.to_f32(),
         );
-        let stroke = egui::Stroke::new(1.0, colour);
-        let painter = ui.painter_at(rect);
-        for line in lines.iter() {
-            let path: Vec<egui::Pos2> = line
-                .iter()
-                .filter_map(|at| camera.project(*at, size))
-                .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
-                .collect();
-            if path.len() >= 2 {
-                painter.extend(egui::Shape::dashed_line(&path, stroke, 9.0, 6.0));
-            }
-        }
     }
 }
