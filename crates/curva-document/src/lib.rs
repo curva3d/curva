@@ -780,6 +780,9 @@ impl Document {
         };
         // Views saved before ids were kept are given theirs, so details and references find them.
         doc.give_missing_view_ids();
+        // A detail from before views were kept gets a view of its own camera, and shows it, so it
+        // draws as before (spec layouts-and-views-panels.md §4). Not an undo step, as above.
+        doc.give_details_views();
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
         doc.refresh_opo();

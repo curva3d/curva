@@ -399,6 +399,29 @@ impl Document {
         }
     }
 
+    /// Gives each detail that shows no saved view one made from its own camera, in a folder named
+    /// after its layout, and makes the detail show it (spec `layouts-and-views-panels.md` §4), so an
+    /// older file keeps its sheets as they were. Not an undo step: it is done on opening, before any
+    /// change, and the file is not marked changed. A detail that shows a view is left as it is.
+    pub fn give_details_views(&mut self) {
+        for layout_index in 0..self.state.layouts.len() {
+            let layout_name = self.state.layouts[layout_index].name.clone();
+            for detail_index in 0..self.state.layouts[layout_index].details.len() {
+                let detail = self.state.layouts[layout_index].details[detail_index].clone();
+                if detail.view.is_some() {
+                    continue;
+                }
+                let name =
+                    self.unused_view_name(&format!("{layout_name}, detail {}", detail_index + 1));
+                let mut view = view_from_detail(&detail, &name, &layout_name);
+                view.id = self.new_view_id();
+                let id = view.id;
+                self.views.push(view);
+                self.state.layouts[layout_index].details[detail_index].view = Some(id);
+            }
+        }
+    }
+
     /// Forgets a saved view, as one undo step. Returns false if there was none with that name. A
     /// detail that shows it keeps its picture (frame, target, scale, display, look and hidden
     /// layers) and loses the link.
@@ -922,6 +945,48 @@ mod tests {
     }
 }
 
+/// The saved view that draws a detail exactly as the detail draws itself (see
+/// [`Document::give_details_views`]): its kind and look, its style (the detail's display), its hidden
+/// layers, its scale and its lock. Its camera (target, distance and direction) is the detail's own.
+/// A flat detail with no look of its own gets no axes, as a standard flat view has none.
+#[must_use]
+pub fn view_from_detail(detail: &crate::layouts::Detail, name: &str, folder: &str) -> SavedView {
+    let (direction, up) = detail.line_of_sight();
+    let axes =
+        if detail.look.is_none() && crate::layouts::flat_view_axes(&detail.projection).is_some() {
+            None
+        } else {
+            let right = [
+                direction[1] * up[2] - direction[2] * up[1],
+                direction[2] * up[0] - direction[0] * up[2],
+                direction[0] * up[1] - direction[1] * up[0],
+            ];
+            Some([direction, right, up])
+        };
+    SavedView {
+        id: 0,
+        name: name.to_owned(),
+        kind: detail.projection.clone(),
+        target: detail.target,
+        yaw: (-direction[1]).atan2(-direction[0]),
+        pitch: (-direction[2]).clamp(-1.0, 1.0).asin(),
+        distance: detail.distance,
+        axes,
+        parallel: detail.is_flat(),
+        lens: detail.look.and_then(|look| look.lens),
+        style: Some(detail.display.clone()),
+        hidden_layers: Some(detail.hidden_layers.clone()),
+        sun: None,
+        locked: detail.locked,
+        shows_above: false,
+        level: None,
+        crop: None,
+        folder: Some(folder.to_owned()),
+        scale: detail.scale,
+        section_cut: None,
+    }
+}
+
 /// For each viewport, by its standard view's key (`Top`, `Perspective`...), the view a file was
 /// saved with that it should show (#479): the one of its name, else one looking the same way
 /// that no other viewport has taken, as Rhino's viewports can be renamed ("Top - Floor 1").
@@ -1245,5 +1310,144 @@ mod annotation_tag_tests {
         for view in [None, Some(7), Some(8)] {
             assert!(annotation_shows_in(None, view));
         }
+    }
+}
+
+#[cfg(test)]
+mod detail_view_conversion_tests {
+    use super::*;
+    use crate::layouts::{Detail, DetailLook, paper_size};
+
+    fn same_look(a: Option<DetailLook>, b: Option<DetailLook>) -> bool {
+        match (a, b) {
+            (None, None) => true,
+            (Some(a), Some(b)) => {
+                let close = |p: Point, q: Point| (0..3).all(|k| (p[k] - q[k]).abs() < 1e-9);
+                let lens_close = match (a.lens, b.lens) {
+                    (None, None) => true,
+                    (Some(x), Some(y)) => (x - y).abs() < 1e-9,
+                    _ => false,
+                };
+                close(a.direction, b.direction) && close(a.up, b.up) && lens_close
+            }
+            _ => false,
+        }
+    }
+
+    /// A sheet named "Plan" with three details that show no view: a flat Top with the standard
+    /// look, a perspective with a lens and hidden layers, and a scaled Front turned a little.
+    fn sheet_with_details() -> (Document, u64, Vec<Detail>) {
+        let mut doc = Document::default();
+        let sheet = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
+        let frame = |doc: &mut Document, x: f64| {
+            doc.add(
+                curva_kernel::Curve::polyline(
+                    vec![
+                        [x, 10.0, 0.0],
+                        [x + 90.0, 10.0, 0.0],
+                        [x + 90.0, 80.0, 0.0],
+                        [x, 80.0, 0.0],
+                    ],
+                    true,
+                )
+                .unwrap(),
+            )
+        };
+        let details = vec![
+            Detail {
+                frame: frame(&mut doc, 10.0),
+                projection: "Top".to_owned(),
+                target: [1.0, 2.0, 3.0],
+                distance: 100.0,
+                scale: Some(0.02),
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+                view: None,
+            },
+            Detail {
+                frame: frame(&mut doc, 120.0),
+                projection: "Perspective".to_owned(),
+                target: [4.0, 5.0, 6.0],
+                distance: 40.0,
+                scale: None,
+                display: "Shaded".to_owned(),
+                locked: true,
+                hidden_layers: vec![7],
+                look: DetailLook::new([-1.0, -0.5, -0.4], [0.0, 0.0, 1.0], Some(35.0)),
+                view: None,
+            },
+            Detail {
+                frame: frame(&mut doc, 230.0),
+                projection: "Front".to_owned(),
+                target: [0.5, 0.0, 2.0],
+                distance: 10.0,
+                scale: Some(0.05),
+                display: "Ghosted".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: DetailLook::new([0.0, 1.0, -0.2], [0.0, 0.0, 1.0], None),
+                view: None,
+            },
+        ];
+        for detail in &details {
+            doc.add_detail(sheet, detail.clone());
+        }
+        (doc, sheet, details)
+    }
+
+    fn assert_draws_as_before(doc: &Document, sheet: u64, before: &[Detail]) {
+        let after = doc.layout(sheet).unwrap().details.clone();
+        assert_eq!(after.len(), before.len());
+        for (old, new) in before.iter().zip(&after) {
+            let view = doc
+                .view_by_id(new.view.expect("the detail shows a view"))
+                .unwrap();
+            assert_eq!(view.folder.as_deref(), Some("Plan"));
+            assert_eq!(new.frame, old.frame);
+            assert_eq!(new.scale, old.scale);
+            assert_eq!(new.target, old.target);
+            assert_eq!(new.distance, old.distance);
+            let drawn = doc.detail_as_drawn(new);
+            assert_eq!(drawn.projection, old.projection);
+            assert!(
+                same_look(drawn.look, old.look),
+                "look {:?} vs {:?}",
+                drawn.look,
+                old.look
+            );
+            assert_eq!(drawn.display, old.display);
+            assert_eq!(drawn.hidden_layers, old.hidden_layers);
+        }
+    }
+
+    #[test]
+    fn an_old_detail_gets_a_view_of_its_own_camera_and_draws_the_same() {
+        let (mut doc, sheet, before) = sheet_with_details();
+        doc.give_details_views();
+        assert_eq!(doc.views().len(), 3);
+        assert_draws_as_before(&doc, sheet, &before);
+        // Done again, nothing more is made: each detail already shows a view.
+        doc.give_details_views();
+        assert_eq!(doc.views().len(), 3);
+        assert_draws_as_before(&doc, sheet, &before);
+    }
+
+    #[test]
+    fn a_file_whose_details_show_no_view_opens_with_a_view_each_and_is_not_rewritten() {
+        let folder =
+            std::env::temp_dir().join(format!("curva-detail-views-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("old.curva");
+        let (mut doc, sheet, before) = sheet_with_details();
+        doc.save(&path).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let opened = Document::open(&path).unwrap();
+        // Opening writes nothing: the file keeps its bytes until the user saves.
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert_eq!(opened.views().len(), 3);
+        assert_draws_as_before(&opened, sheet, &before);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }
