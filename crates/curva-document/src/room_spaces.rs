@@ -99,7 +99,8 @@ impl Document {
             .filter_map(|o| {
                 let point = point_of(o.user_text.get(ROOM_KEY)?)?;
                 let outline = o.user_text.get(OUTLINE_KEY)?.parse().ok()?;
-                let level = level_of(o.user_text.get(ROOM_LEVEL_KEY)?)?;
+                // An empty level is not stored, so a room made where there are no levels has none.
+                let level = level_of(o.user_text.get(ROOM_LEVEL_KEY).map_or("", String::as_str))?;
                 Some(RoomSpace {
                     label: o.id,
                     outline,

@@ -10,7 +10,7 @@ use crate::Message;
 use crate::commands::annotate::text::usual_height;
 use crate::commands::architecture::slab::ring;
 use crate::commands::arguments::objects;
-use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use crate::recipe::{Context, Edit, Made, OptionDef, Recipe, StepDef, point_run_after, run_points};
 use curva_document::Shape;
 use curva_document::annotation::{Annotation, Hatch as Fill, Text, TextAlign};
 use curva_document::room_finding::{Room, room_at};
@@ -107,10 +107,13 @@ impl Recipe for Space {
         let way = StepDef::choice("prompt.space.way", WAY_OPTION, &WAY_WORDS);
         match cx.name(WAY_OPTION).as_str() {
             POINT => {
+                // The way choice is the first value; the points are matched after it.
                 let mut steps = vec![way];
-                steps.extend(point_run(
+                steps.extend(point_run_after(
                     cx,
+                    1,
                     "prompt.space.point",
+                    "prompt.space.point_more",
                     "prompt.space.point_more",
                     1,
                 ));
@@ -343,7 +346,7 @@ mod tests {
     use crate::commands::run;
     use curva_document::annotation::Annotation;
     use curva_document::opo::{OpoObject, PATH};
-    use curva_document::room_spaces::ROOM_KEY;
+    use curva_document::room_spaces::{ROOM_KEY, ROOM_OPEN_KEY};
     use curva_document::spaces::OUTLINE_KEY;
     use curva_document::{Document, Shape};
     use curva_kernel::Curve;
@@ -441,25 +444,46 @@ mod tests {
     fn a_room_space_finds_its_outline_again_when_a_wall_moves() {
         let mut doc = Document::default();
         let walls = box_of_walls(&mut doc);
-        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        run(&mut doc, &["Space", "Point", "3000,2000", ""]);
         let label = room_label(&doc);
         let before = outline_of(&doc, label)
             .iter()
             .fold(f64::MIN, |m, p| m.max(p[0]));
-        // The east wall is the second one drawn.
+        // The east wall is the second one drawn. Moved alone, its ends no longer meet the others,
+        // so the room is open: it keeps its last outline and is marked open.
         doc.translate(&[walls[1]], [1000.0, 0.0, 0.0]);
         doc.refresh_history();
-        let after = outline_of(&doc, label)
+        let open = doc
+            .state()
+            .objects
+            .iter()
+            .any(|o| o.id == label && o.user_text.contains_key(ROOM_OPEN_KEY));
+        assert!(
+            open,
+            "a room the moved wall no longer closes is marked open"
+        );
+        assert!(
+            (outline_of(&doc, label)
+                .iter()
+                .fold(f64::MIN, |m, p| m.max(p[0]))
+                - before)
+                .abs()
+                < 1e-6
+        );
+        // Moved back, the walls close the room again and its outline is found again.
+        doc.translate(&[walls[1]], [-1000.0, 0.0, 0.0]);
+        doc.refresh_history();
+        let again = outline_of(&doc, label)
             .iter()
             .fold(f64::MIN, |m, p| m.max(p[0]));
-        assert!(after > before + 500.0, "{before} {after}");
+        assert!((again - before).abs() < 1e-6, "{before} {again}");
     }
 
     #[test]
     fn a_point_in_a_room_makes_a_space_that_keeps_its_room_point() {
         let mut doc = Document::default();
         box_of_walls(&mut doc);
-        run(&mut doc, &["Space", "Point", "3000,2000"]);
+        run(&mut doc, &["Space", "Point", "3000,2000", ""]);
         let labels: Vec<String> = doc
             .state()
             .objects
