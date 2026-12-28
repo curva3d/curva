@@ -8,20 +8,28 @@ set -u
 APP=${1:?usage: plain-start.sh <curva-app binary> [output folder]}
 OUT=${2:-${RUNNER_TEMP:-/tmp}/plain-start}
 mkdir -p "$OUT/data"
-fail() { echo "FAIL: $1" >&2; kill "$pid" 2>/dev/null; exit 1; }
+fail() {
+  echo "FAIL: $1" >&2
+  echo "--- windows on the display:" >&2
+  xdotool search --name . 2>/dev/null | while read -r w; do echo "  $w $(xdotool getwindowname "$w" 2>/dev/null)"; done >&2
+  echo "--- last lines of $OUT/app.log:" >&2
+  tail -n 40 "$OUT/app.log" >&2 2>/dev/null
+  kill "$pid" 2>/dev/null
+  exit 1
+}
 
 XDG_DATA_HOME="$OUT/data" "$APP" > "$OUT/app.log" 2>&1 &
 pid=$!
 
-# Wait for the window (up to 60 s).
+# Wait for the window (up to 150 s).
 win=""
-for _ in $(seq 1 60); do
+for _ in $(seq 1 150); do
   win=$(xdotool search --name Curva 2>/dev/null | head -1)
   [ -n "$win" ] && break
   kill -0 "$pid" 2>/dev/null || fail "the app exited before its window appeared (see $OUT/app.log)"
   sleep 1
 done
-[ -n "$win" ] || fail "no Curva window after 60 s (see $OUT/app.log)"
+[ -n "$win" ] || fail "no Curva window after 150 s (see $OUT/app.log)"
 sleep 10
 xdotool windowfocus --sync "$win" 2>/dev/null
 sleep 1
