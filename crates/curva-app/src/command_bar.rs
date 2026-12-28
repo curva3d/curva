@@ -91,7 +91,7 @@ pub(crate) const TAB_GROUPS: &[TabGroup] = &[
                     "Offset",
                     "Fillet",
                 ],
-                lines_before: &["Circle", "Helix", "Point", "Offset", "Extend"],
+                lines_before: &["Circle", "Helix", "Point", "Offset", "Extend", "PointsOn"],
             },
             CommandTab {
                 name: "ui.tab.surfaces",
@@ -159,7 +159,7 @@ pub(crate) const TAB_GROUPS: &[TabGroup] = &[
                 name: "ui.tab.edit",
                 commands: tabs::EDIT,
                 first: &["Split", "Join", "Explode", "Mirror", "Array"],
-                lines_before: &["Move", "Array", "Shear"],
+                lines_before: &["Move", "Array", "Align", "Shear", "SetValue"],
             },
             CommandTab {
                 name: "ui.tab.organise",
@@ -171,13 +171,22 @@ pub(crate) const TAB_GROUPS: &[TabGroup] = &[
                 name: "ui.tab.select",
                 commands: tabs::SELECT,
                 first: &["SelAll", "SelNone", "Invert", "Hide", "Show"],
-                lines_before: &["SelCrv", "SelSrf", "Hide"],
+                lines_before: &[
+                    "SelLast", "SelCrv", "SelSrf", "SelWall", "SelText", "SelPt", "Hide",
+                ],
             },
             CommandTab {
                 name: "ui.tab.analyze",
                 commands: tabs::ANALYZE,
                 first: &["Distance", "Length", "Area", "Volume"],
-                lines_before: &["EvaluatePt", "ShowEdges", "Count"],
+                lines_before: &[
+                    "EvaluatePt",
+                    "ShowEdges",
+                    "Section",
+                    "Intersect",
+                    "Clash",
+                    "Count",
+                ],
             },
         ],
     },
@@ -207,7 +216,7 @@ const ANNOTATE: CommandTab = CommandTab {
     name: "ui.tab.annotate",
     commands: tabs::ANNOTATE,
     first: &["Text", "Dim", "DimRadius", "DimAngle", "Leader", "Hatch"],
-    lines_before: &["Leader", "DimCurveLength"],
+    lines_before: &["Leader", "DimCurveLength", "AnnotationStyle", "Guide"],
 };
 
 /// The Sheet tab, which stands in the place of [`GIVES_WAY`] while a sheet is open.
@@ -635,5 +644,17 @@ mod tests {
         for name in TRANSFORM {
             assert!(curva_commands::commands::resolve(name).is_some(), "{name}");
         }
+    }
+
+    /// Every command can be found by looking: in a group of the bar and its sheet, or in a menu.
+    /// Only those that wait for the display's move to Bevy are left out, as they do nothing yet.
+    #[test]
+    fn every_command_has_a_place() {
+        let homeless: Vec<&str> = curva_commands::commands::COMMANDS
+            .iter()
+            .map(|def| def.name)
+            .filter(|name| tab_name(name).is_none() && !["Zebra", "DraftAnalysis"].contains(name))
+            .collect();
+        assert!(homeless.is_empty(), "in no group or menu: {homeless:?}");
     }
 }

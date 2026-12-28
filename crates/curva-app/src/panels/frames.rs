@@ -12,6 +12,8 @@ pub(crate) struct Frames {
     /// The Focus view, while only the model shows, and whether it was asked for or asked to end.
     pub(crate) focus: Option<crate::focus_view::FocusView>,
     pub(crate) focus_asked: Option<bool>,
+    /// Keys typed faster than the frames come.
+    pub(crate) typed_ahead: crate::gestures::typed_ahead::TypedAhead,
     /// The command line's own state.
     pub(crate) command: crate::command_line::CommandLook,
     /// The command whose settings Properties shows.

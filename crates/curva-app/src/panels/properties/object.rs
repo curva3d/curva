@@ -5,6 +5,18 @@ use crate::*;
 use curva_document::annotation::Annotation;
 use curva_document::units;
 
+/// The name of a building element's kind, by its type.
+pub(crate) fn building_kind(opo_type: &str) -> &'static str {
+    match opo_type {
+        curva_architecture::walls::WALL_TYPE => "ui.kind.wall",
+        curva_architecture::curtain_walls::CURTAIN_TYPE => "ui.kind.curtain_wall",
+        curva_architecture::slabs::SLAB_TYPE => "ui.kind.slab",
+        curva_architecture::doors::DOOR_TYPE => "ui.kind.door",
+        curva_architecture::windows::WINDOW_TYPE => "ui.kind.window",
+        _ => "ui.kind.opo",
+    }
+}
+
 impl Curva {
     /// The icon of what the object is, beside its name in a list.
     pub(super) fn object_icon(&self, id: u64) -> &'static str {
@@ -36,13 +48,7 @@ impl Curva {
             Shape::SubD(_) => "ui.properties.subd",
             Shape::Instance(_) => "ui.properties.instance",
             Shape::Annotation(annotation) => annotation_kind(annotation),
-            Shape::Opo(opo) => match opo.opo_type.as_str() {
-                curva_architecture::walls::WALL_TYPE => "ui.kind.wall",
-                curva_architecture::slabs::SLAB_TYPE => "ui.kind.slab",
-                curva_architecture::doors::DOOR_TYPE => "ui.kind.door",
-                curva_architecture::windows::WINDOW_TYPE => "ui.kind.window",
-                _ => "ui.kind.opo",
-            },
+            Shape::Opo(opo) => building_kind(&opo.opo_type),
         };
         // A detail and a clipping plane are frames of their own kind; a section line is a curve
         // with settings.
