@@ -23,17 +23,13 @@ impl Command for NumberSheets {
                 allow_empty: true,
                 ..Request::new("prompt.numbersheets.prefix", Kind::Path)
             }),
+            // Enter alone is an empty prefix: the sheets get the plain numbers.
             Some(Answer::Empty) if self.prefix.is_none() => {
                 self.prefix = Some(String::new());
                 Step::Ask(Request::new("prompt.numbersheets.start", Kind::Number))
             }
             Some(Answer::Path(prefix)) if self.prefix.is_none() => {
                 self.prefix = Some(prefix);
-                Step::Ask(Request::new("prompt.numbersheets.start", Kind::Number))
-            }
-            // Enter alone is an empty prefix: the sheets get the plain numbers.
-            Some(Answer::Empty) if self.prefix.is_none() => {
-                self.prefix = Some(String::new());
                 Step::Ask(Request::new("prompt.numbersheets.start", Kind::Number))
             }
             Some(Answer::Number(start)) => {
