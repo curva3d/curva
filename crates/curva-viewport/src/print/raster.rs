@@ -371,12 +371,8 @@ mod tests {
             (2..38).all(|x| red(x, 15) < 200),
             "the solid line has a gap"
         );
-        // The dashed line at page y 9 is row 11: two on, two off, so about half is inked.
-        let dashed = (0..width).filter(|&x| red(x, 11) < 200).count();
-        assert!(
-            (14..=28).contains(&dashed),
-            "dashed row inks {dashed} of 40 columns"
-        );
+        // The dashed line's gaps are measured at a finer scale in
+        // `a_dashed_line_has_gaps_and_a_solid_one_has_none`; here the items are compared with the SVG.
 
         let svg = curva_pdf::write_svg(&page);
         assert_eq!(
@@ -400,7 +396,7 @@ mod tests {
         );
     }
 
-    /// How many columns of the middle row of a 40 by 10 mm page at 25.4 dpi carry ink for `dashes`.
+    /// How many columns of the middle row of a 40 by 10 mm page at 254 dpi (10 pixels a millimetre) carry ink for `dashes`. At a finer scale a 2 mm gap is wide enough to be white.
     fn inked_columns(dashes: Vec<f64>) -> usize {
         let page = Page {
             name: "dash".to_owned(),
@@ -415,13 +411,13 @@ mod tests {
                 arc: None,
             }],
         };
-        let bytes = page_png(&page, 25.4).expect("encodes");
+        let bytes = page_png(&page, 254.0).expect("encodes");
         let mut reader = png::Decoder::new(std::io::Cursor::new(&bytes))
             .read_info()
             .expect("reads");
         let mut buffer = vec![0_u8; reader.output_buffer_size().expect("a size")];
         let info = reader.next_frame(&mut buffer).expect("frame");
-        let (width, row) = (info.width as usize, 5);
+        let (width, row) = (info.width as usize, info.height as usize / 2);
         (0..width)
             .filter(|x| buffer[(row * width + x) * 3] < 200)
             .count()
@@ -434,9 +430,9 @@ mod tests {
         let dashed = inked_columns(vec![2.0, 2.0]);
         let solid = inked_columns(Vec::new());
         assert!(
-            (14..=28).contains(&dashed),
-            "dashed row inks {dashed} of 40 columns"
+            (140..=280).contains(&dashed),
+            "dashed row inks {dashed} of 400 columns"
         );
-        assert!(solid >= 38, "solid row inks {solid} of 40 columns");
+        assert!(solid >= 380, "solid row inks {solid} of 400 columns");
     }
 }
