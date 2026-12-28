@@ -402,6 +402,7 @@ mod tests {
             width: 0.25,
             dashes: Vec::new(),
             source,
+            arc: None,
         }
     }
 
