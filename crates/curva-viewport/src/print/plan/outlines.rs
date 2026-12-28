@@ -339,6 +339,7 @@ fn split_edge(
 
 /// The runs of a region's outline that lie outside every other region of its material. `None` when
 /// no part of the outline lies inside one: it is then drawn whole.
+#[cfg(test)]
 pub(super) fn open_runs(
     points: &[Point],
     region: usize,
