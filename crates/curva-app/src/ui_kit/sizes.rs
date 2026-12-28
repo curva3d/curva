@@ -424,6 +424,11 @@ pub(crate) const UNSAVED_ROOM: f32 = 12.0;
 pub(crate) const MENU_GAP: f32 = PAD + 6.0;
 /// How wide a menu's rows are, at least.
 pub(crate) const MENU_WIDTH: f32 = 220.0;
+/// How wide the menu of an object is, and where its corner stands from the pointer.
+pub(crate) const OBJECT_MENU: f32 = 236.0;
+pub(crate) const OBJECT_MENU_AT: egui::Vec2 = egui::vec2(2.0, 2.0);
+/// How far the pointer goes with the button held before letting go chooses what it is over.
+pub(crate) const MENU_SLIDE: f32 = 8.0;
 /// How wide Search is as a field.
 pub(crate) const SEARCH_FIELD: f32 = 180.0;
 /// How wide what opens under Search is inside, how tall the box in it is, and the room under it.

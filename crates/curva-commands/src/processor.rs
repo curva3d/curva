@@ -153,6 +153,17 @@ impl Processor {
         self.active.is_some()
     }
 
+    /// Ctrl+Z, Ctrl+Y and the Edit menu's Undo and Redo. A running command that offers to take
+    /// back its last point answers Undo itself; any other running command is only ended, and the
+    /// last step stays. Nothing running: the last step goes back, or forward for Redo.
+    pub fn undo_or_redo(&mut self, doc: &mut Document, redo: bool) {
+        if self.is_running() && !(!redo && self.offers_undo()) {
+            self.cancel(doc);
+            return;
+        }
+        self.submit(doc, if redo { "redo" } else { "undo" });
+    }
+
     /// Whether the running command offers to take back its last point (its Undo option), so that
     /// Ctrl+Z can answer it rather than end the command.
     #[must_use]
@@ -161,6 +172,12 @@ impl Processor {
             .as_ref()
             .and_then(|active| active.request.as_ref())
             .is_some_and(|request| request.options.contains(&"Undo"))
+    }
+
+    /// The name of the command that Enter on an empty line runs again, if any.
+    #[must_use]
+    pub fn repeats(&self) -> Option<&'static str> {
+        self.last.map(|def| def.name)
     }
 
     /// The name of the command running, if any.
@@ -1324,6 +1341,27 @@ mod tests {
         // One undo takes the copy away.
         assert!(doc.undo());
         assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    #[test]
+    fn undo_during_a_command_only_ends_it_and_keeps_the_last_step() {
+        let mut doc = Document::default();
+        let mut processor = Processor::default();
+        for typed in ["line", "0,0", "1,0"] {
+            processor.submit(&mut doc, typed);
+        }
+        let drawn = doc.state().clone();
+        // ReduceMesh waits for its meshes, and offers no Undo of its own.
+        processor.submit(&mut doc, "reducemesh");
+        assert!(processor.is_running());
+        processor.undo_or_redo(&mut doc, false);
+        assert!(!processor.is_running());
+        assert_eq!(doc.state(), &drawn);
+        processor.undo_or_redo(&mut doc, false);
+        assert!(
+            doc.state().objects.is_empty(),
+            "the next undo takes back the line"
+        );
     }
 
     #[test]

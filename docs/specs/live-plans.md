@@ -42,6 +42,7 @@ Anything that goes into a PDF as lines comes from the vector page. Nothing in a 
   - the edit's preview stays on screen over the old plan until the updated page arrives, so the edited object never jumps back to where it was;
   - only if an update takes longer than 0.3 s does a small marker in the status line say the plan is updating.
 - Printing and export always use the exact page.
+- **What lies above the cut (amendment of 27 December 2026, replaces the earlier rule that it is not drawn):** the outlines of slabs, beams and roofs in the storey directly above the cut show on the plan below, dashed (the style's *Above* setting, dashed by default; solid or hidden as the style says). Only that storey: an object whose lowest point lies between the cut and the next level's elevation, so a tall building does not pile up lines; on the top level there is no limit, and the roof shows. Outlines only: no hatch and no fill. Walls, columns, doors and windows show nothing extra. A line over a cut wall is not drawn over it. The switch "Show what is above" belongs to each plan view, on by default: it shows or hides these lines and does not change how they look. It is kept on the saved view (renames with it, copied with a duplicate). A plan that is not a saved view keeps it on its pane, in memory only. Views are outside undo, so the switch is not an undo step; one click turns it back. The plan on screen and the printed plan use the same rule.
 
 ## 4. How it stays fast
 
