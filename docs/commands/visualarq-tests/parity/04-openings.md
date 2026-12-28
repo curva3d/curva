@@ -128,7 +128,7 @@ Nothing here exists. Description 02 names only a frame that comes later, so the 
 
 - Move, mirror, scale, delete, explode — **done** (`OpeningTests`)
 - Flip, solids, interferences — **missing**
-- Select all openings — **missing**. VisualARQ has the command, though its help does not name it (tried)
+- Select all openings — **done** (`SelOpenings`, `sel_openings.rs`, test `select_openings_adds_the_doors_in_walls_and_no_walls`). **Not confirmed in VisualARQ**: it takes doors and windows, as Curva has no opening objects of its own yet. VisualARQ has the command, though its help does not name it (tried)
 
 ## With other objects
 

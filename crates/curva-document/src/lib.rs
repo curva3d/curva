@@ -28,6 +28,7 @@ mod network;
 mod patch_record;
 mod record_surfaces;
 mod revision;
+mod selection_prune;
 mod undo_budget;
 mod undo_steps;
 mod used_by;
@@ -35,6 +36,7 @@ pub use drag_steps::DragSteps;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 pub mod blocks;
+pub mod named_sizes;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 mod disk;
 mod layer_states;
@@ -518,11 +520,6 @@ impl Document {
         self.revision.bump();
         self.state = state;
         self.drop_missing_selection();
-    }
-
-    fn drop_missing_selection(&mut self) {
-        let existing: BTreeSet<u64> = self.state.objects.iter().map(|o| o.id).collect();
-        self.selection.retain(|id| existing.contains(id));
     }
 
     /// Steps back one change. Returns false when there is nothing to undo.
