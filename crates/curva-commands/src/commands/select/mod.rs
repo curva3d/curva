@@ -1,5 +1,6 @@
 //! The Select tab's commands: picking by kind, name or layer, and hiding and showing.
 
+pub(crate) mod clash;
 pub(crate) mod hide;
 pub(crate) mod hide_swap;
 pub(crate) mod invert;
@@ -44,6 +45,9 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Hide", ["h"], true, true, hide::Hide),
     listed!("Show", ["unisolate"], true, true, show::Show),
     recipe!("ShowSelected", [], false, show_selected::ShowSelected),
+    recipe!("Clash", [], false, clash::Clash),
+    recipe!("ClashNext", [], false, clash::ClashNext),
+    recipe!("ClashPrevious", [], false, clash::ClashPrevious),
     listed!("SelAll", ["sa"], false, false, sel_all::SelAll),
     listed!("SelNone", ["sn"], false, false, sel_none::SelNone),
     listed!("SelCrv", [], false, false, sel_crv::SelCrv),

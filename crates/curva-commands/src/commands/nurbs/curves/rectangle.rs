@@ -210,7 +210,9 @@ impl Recipe for Rectangle {
                 }
             }
             if cx.mode == Some(ROUNDED) && point(cx, 1).is_some() {
-                steps.push(StepDef::number("prompt.rectangle.radius").remembered("Radius", 1.0));
+                steps.push(
+                    StepDef::number("prompt.rectangle.radius").remembered_length("Radius", 1.0),
+                );
             }
         }
         steps

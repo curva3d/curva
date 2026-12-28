@@ -94,8 +94,8 @@ pub struct LineRenderer {
     overlay: Option<Uploaded<Vertex>>,
     /// The ghosted faces of a command's preview.
     preview_faces: Option<Uploaded<MeshVertex>>,
-    /// Draws the viewports through a texture, which glass panels blur.
-    pub(crate) compositor: crate::glass::Compositor,
+    /// Draws the viewports through a texture of the window's size.
+    pub(crate) compositor: crate::compositor::Compositor,
     /// The graphics card's timer for the benchmark, once asked for and if the card has one.
     timer: Option<crate::timer::GpuTimer>,
     /// Draws outlines of curved shapes from the depth picture (#182).
@@ -265,7 +265,7 @@ impl LineRenderer {
             mesh_wires,
             overlay: None,
             preview_faces: None,
-            compositor: crate::glass::Compositor::new(device, format),
+            compositor: crate::compositor::Compositor::new(device, format),
         }
     }
 
@@ -404,12 +404,6 @@ impl LineRenderer {
                 behind: false,
             },
         )
-    }
-
-    /// Turns the glass blur on or off; off where the graphics card is a software one, so glass
-    /// panels show their tint alone.
-    pub fn set_blur(&mut self, on: bool) {
-        self.compositor.blur = on;
     }
 
     /// Starts or stops timing the viewports on the graphics card, for the benchmark. Returns
