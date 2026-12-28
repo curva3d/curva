@@ -622,6 +622,8 @@ mod tests {
 
     /// Commands whose preview needs its own setup, tested in their own files.
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
+        // Moves a detail picked on one sheet to another: the detail moves with the pointer's sheet, tested in move_detail.rs.
+        "MoveDetail",
         // Two picks on walls or lines: the preview after the first pick is tested in wall_corner.rs.
         "WallTrim",
         "WallExtendTo",

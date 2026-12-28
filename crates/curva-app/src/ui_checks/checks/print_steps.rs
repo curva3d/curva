@@ -117,6 +117,7 @@ fn files() -> Vec<Step> {
 const PRINT_EACH: Step = Step::Do("print one file per sheet", |c, _, run| {
     let folder = run.folder.join(SHEETS);
     let job = curva_commands::PrintJob {
+        changed_only: false,
         layouts: c.doc.layouts().iter().map(|sheet| sheet.id).collect(),
         colour: curva_commands::JobColour::Colour,
         output: Default::default(),

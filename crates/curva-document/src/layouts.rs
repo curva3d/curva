@@ -63,6 +63,19 @@ pub struct Layout {
     /// Its revision table's rows, oldest first (spec `layouts.md` §4); files leave out none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub revisions: Vec<crate::sheet::Revision>,
+    /// Its drawing margins in millimetres, as left, top, right and bottom (spec
+    /// `layouts-and-views-panels.md` §3); they do not touch the print margin. Files leave out zeros.
+    #[serde(default, skip_serializing_if = "no_margins")]
+    pub margins: [f64; 4],
+    /// The fingerprint of the page as its last print wrote it (spec `drawing-output.md` §1, Changed
+    /// only); a sheet never printed has none, and files leave out none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub print_fingerprint: Option<u64>,
+}
+
+/// Whether a sheet has no drawing margins, which files leave out.
+fn no_margins(margins: &[f64; 4]) -> bool {
+    margins.iter().all(|margin| *margin == 0.0)
 }
 
 impl PaperUnit {
@@ -385,12 +398,16 @@ impl Document {
             details: Vec::new(),
             user_text: std::collections::BTreeMap::new(),
             revisions: Vec::new(),
+            margins: [0.0; 4],
+            print_fingerprint: None,
         });
         // Beside the sheet being worked on.
         let open = self.space.and_then(|open| self.layout(open));
         if let Some(folder) = open.and_then(Layout::folder).map(str::to_owned) {
             self.place_layout(id, Some(&folder), None);
         }
+        // A folder with a number series gives its new sheet the next free number of it.
+        self.number_new_sheet(id);
         id
     }
 

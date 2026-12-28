@@ -66,4 +66,41 @@ mod tests {
         assert!(doc.layouts().is_empty());
         assert!(!processor.log().is_empty());
     }
+
+    /// A model with two lines, and an A3 sheet open with one detail framing them.
+    fn sheet_with_detail() -> Document {
+        use curva_kernel::Curve;
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0; 3], [10_000.0, 0.0, 0.0]).unwrap());
+        doc.add(Curve::line([0.0; 3], [0.0, 5_000.0, 0.0]).unwrap());
+        run(&mut doc, &["Layout", "", "0"]);
+        run(&mut doc, &["Detail", "20,20", "220,170"]);
+        doc
+    }
+
+    #[test]
+    fn duplicate_keeps_the_details_and_their_views_on_the_copy_and_one_undo_takes_it_back() {
+        let mut doc = sheet_with_detail();
+        let original = doc.space().unwrap();
+        let (_, original_corners) = doc.details_on(original)[0].clone();
+        run(&mut doc, &["CopyLayout"]);
+        let copy = doc.space().unwrap();
+        assert_ne!(copy, original);
+        let copied = doc.details_on(copy);
+        assert_eq!(copied.len(), 1, "the copy has the detail");
+        assert_eq!(
+            copied[0].1, original_corners,
+            "at the same place on the sheet"
+        );
+        assert_eq!(
+            copied[0].0.target,
+            doc.details_on(original)[0].0.target,
+            "looking at the same part of the model"
+        );
+        let frame = doc.layout(copy).unwrap().details[0].frame;
+        assert_eq!(doc.state().object(frame).and_then(|o| o.space), Some(copy));
+        assert!(doc.undo());
+        assert_eq!(doc.layouts().len(), 1);
+        assert_eq!(doc.details_on(original).len(), 1);
+    }
 }

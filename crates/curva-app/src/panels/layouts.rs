@@ -5,7 +5,7 @@
 
 use super::layer_tools::name_matches;
 use crate::*;
-use curva_document::layout_folders::NUMBER;
+use curva_document::layout_folders::{NUMBER, NumberScope};
 use curva_document::layouts::{Layout, NameProblem, PAPER_SIZES, PaperUnit};
 use std::collections::BTreeSet;
 
@@ -29,6 +29,9 @@ pub(crate) struct LayoutsUi {
     picked: Option<Row>,
     /// The row being renamed.
     renaming: Option<Renaming>,
+    /// The sheets about to be numbered again, with each sheet's old and new number,
+    /// until the dialog is answered.
+    renumbering: Option<Renumbering>,
     /// A layout clicked while it was picked, and when: it is renamed once that can no longer be
     /// the start of a double-click.
     clicked_again: Option<(u64, f64)>,
@@ -40,6 +43,9 @@ pub(crate) struct LayoutsUi {
 
 /// A row being renamed: its number and name so far, and whether its name was given the keyboard
 /// and Enter was pressed.
+/// The sheets to number again, with each one's old and new number.
+type Renumbering = (NumberScope, Vec<(u64, String, String)>);
+
 struct Renaming {
     row: Row,
     number: String,
@@ -67,6 +73,10 @@ enum Asked {
     Resize(u64, [f64; 2], PaperUnit),
     Fold(String),
     NewFolder,
+    /// A folder's number series, typed on the command line as FolderSeries asks.
+    Series(String),
+    /// Sheets numbered again, once the old and new numbers are shown.
+    Renumber(NumberScope),
 }
 
 impl LayoutsUi {
@@ -82,6 +92,7 @@ impl Curva {
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
         self.frames.layouts_ui.thumbs.update(ui.ctx(), &self.doc);
         self.new_sheet_window(ui.ctx());
+        self.renumber_dialog(ui.ctx());
         let mut asked = self.layouts_toolbar(ui);
         asked = asked.or_else(|| self.rename_asked(ui));
         ui_kit::with_gap(ui, 0.0, |ui| {
@@ -222,9 +233,20 @@ impl Curva {
             asked = Some(Asked::Fold(name.to_owned()));
         }
         let say = |key: &'static str| self.text.render(&Message::new(key));
+        let scope = NumberScope::Folder(name.to_owned());
+        let offered = self.doc.renumber_offered(&scope);
         response.context_menu(|ui| {
             if ui_kit::menu_item(ui, true, say("ui.layouts.rename"), None).clicked() {
                 asked = Some(Asked::Rename(row.clone()));
+                ui.close();
+            }
+            if ui.button(say("ui.layouts.folder_series")).clicked() {
+                asked = Some(Asked::Series(name.to_owned()));
+                ui.close();
+            }
+            let renumber = egui::Button::new(say("ui.layouts.renumber_folder"));
+            if ui.add_enabled(offered, renumber).clicked() {
+                asked = Some(Asked::Renumber(scope.clone()));
                 ui.close();
             }
             ui_kit::menu_line(ui);
@@ -381,6 +403,12 @@ impl Curva {
                     asked = Some(Asked::Move(id, down));
                 }
             }
+            // Offered once the order and the numbers part ways, for the series this sheet is in.
+            if let Some(scope) = self.doc.renumber_offer(id)
+                && ui.button(say("ui.layouts.renumber")).clicked()
+            {
+                asked = Some(Asked::Renumber(scope));
+            }
             ui_kit::menu_line(ui);
             ui_kit::submenu(ui, say("ui.layouts.paper"), |ui| {
                 asked = paper_choices(ui, layout).or(asked.take());
@@ -440,9 +468,13 @@ impl Curva {
                 self.print_panel.choose(layouts_of(&self.doc, &row));
                 self.open_piece(crate::layout::Piece::Print);
             }
-            Asked::Move(id, down) => self.undoable(|doc| {
-                doc.step_layout(id, down);
-            }),
+            Asked::Move(id, down) => {
+                self.undoable(|doc| {
+                    doc.step_layout(id, down);
+                });
+                let said = self.text.render(&Message::new("done.layout_moved"));
+                self.processor.note(said);
+            }
             Asked::Rename(row) => self.rename_row(row),
             Asked::Renamed => self.renamed_row(),
             Asked::Place(id, folder, before) => {
@@ -470,6 +502,53 @@ impl Curva {
                 self.undoable(|doc| name = doc.add_layout_folder(&word));
                 self.rename_row(Row::Folder(name));
             }
+            Asked::Series(name) => {
+                // The command asks for the prefix, first number and digits on the command line; the
+                // folder's name is its first answer, as NewSheet gives the name of the new sheet.
+                self.stop_command();
+                self.processor.submit(&mut self.doc, "FolderSeries");
+                self.processor.submit(&mut self.doc, &name);
+            }
+            Asked::Renumber(scope) => {
+                let plan = self.doc.renumbering(&scope);
+                self.frames.layouts_ui.renumbering = Some((scope, plan));
+            }
+        }
+    }
+
+    /// Asks before sheets are numbered again in order, listing each sheet's old and new number
+    /// first. Renumbering is one undo step.
+    fn renumber_dialog(&mut self, ctx: &egui::Context) {
+        let Some((scope, plan)) = self.frames.layouts_ui.renumbering.clone() else {
+            return;
+        };
+        let title = match &scope {
+            NumberScope::Folder(folder) => self.text.render(&Message::with(
+                "ui.layouts.renumber_ask",
+                vec![folder.clone()],
+            )),
+            NumberScope::Whole => self
+                .text
+                .render(&Message::new("ui.layouts.renumber_all_ask")),
+        };
+        let choices = [
+            ui_kit::main_choice(self.text.render(&Message::new("ui.layouts.renumber_now"))),
+            ui_kit::other_choice(self.text.render(&Message::new("ui.layouts.cancel"))),
+        ];
+        let answer = ui_kit::dialog(ctx, "renumber folder", &title, &choices, |ui| {
+            for (_, old, new) in &plan {
+                let old = if old.is_empty() { "-" } else { old.as_str() };
+                ui.label(format!("{old} → {new}"));
+            }
+        });
+        let Some(answer) = answer else {
+            return;
+        };
+        self.frames.layouts_ui.renumbering = None;
+        if answer == 0 {
+            self.undoable(|doc| {
+                doc.renumber(&scope);
+            });
         }
     }
 

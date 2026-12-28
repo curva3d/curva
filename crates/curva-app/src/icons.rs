@@ -388,6 +388,7 @@ fn draw(pen: &Pen<'_>, name: &str) -> bool {
         curves::curves_9,
         curves::curves_10,
         curves::curves_11,
+        curves::curves_12,
         surfaces::surfaces_1,
         surfaces::surfaces_2,
         surfaces::surfaces_3,

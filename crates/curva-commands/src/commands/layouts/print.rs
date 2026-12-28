@@ -9,6 +9,7 @@ use curva_document::Document;
 const LAYOUTS: &str = "Layouts";
 const COLOUR: &str = "Colour";
 const OUTPUT: &str = "Output";
+const CHANGED: &str = "Changed";
 
 /// The word the Colour option shows for a colour choice.
 fn colour_word(colour: crate::JobColour) -> &'static str {
@@ -50,6 +51,7 @@ pub struct ExportPdf {
     all: bool,
     colour: crate::JobColour,
     printer: bool,
+    changed_only: bool,
     asking_file: bool,
 }
 
@@ -64,9 +66,17 @@ impl ExportPdf {
     }
 
     fn ask(&self, doc: &Document) -> Step {
-        let options = vec![LAYOUTS, COLOUR, OUTPUT];
+        let options = vec![LAYOUTS, CHANGED, COLOUR, OUTPUT];
         let labels = vec![
             format!("{LAYOUTS}={}", if self.all { "All" } else { "Current" }),
+            format!(
+                "{CHANGED}={}",
+                if self.changed_only {
+                    "Changed only"
+                } else {
+                    "All"
+                }
+            ),
             format!("{COLOUR}={}", colour_word(self.colour)),
             format!("{OUTPUT}={}", if self.printer { "Printer" } else { "PDF" }),
         ];
@@ -99,6 +109,7 @@ impl ExportPdf {
             layouts,
             colour: self.colour,
             output: Default::default(),
+            changed_only: self.changed_only,
             to,
         }))
     }
@@ -113,6 +124,10 @@ impl Command for ExportPdf {
             None => self.ask(doc),
             Some(Answer::Option(LAYOUTS)) => {
                 self.all = !self.all;
+                self.ask(doc)
+            }
+            Some(Answer::Option(CHANGED)) => {
+                self.changed_only = !self.changed_only;
                 self.ask(doc)
             }
             Some(Answer::Option(COLOUR)) => {
@@ -194,6 +209,7 @@ mod tests {
                 layouts: vec![b],
                 colour: crate::JobColour::Colour,
                 output: Default::default(),
+                changed_only: false,
                 to: PrintTo::Pdf("drawings/set.pdf".to_owned()),
             }))
         );
@@ -204,7 +220,27 @@ mod tests {
                 layouts: vec![a, b],
                 colour: crate::JobColour::Grey,
                 output: Default::default(),
+                changed_only: false,
                 to: PrintTo::Printer,
+            }))
+        );
+    }
+
+    #[test]
+    fn changed_only_hands_the_sheets_over_with_the_flag() {
+        let mut doc = Document::default();
+        let (a, b) = sheets(&mut doc);
+        // Which sheets changed is for the app to find as it makes each page, so the job lists them
+        // all and says Changed only.
+        let mut processor = run(&mut doc, &["ExportPDF", "Changed", "", "drawings/first"]);
+        assert_eq!(
+            processor.take_view_request(),
+            Some(ViewRequest::Print(PrintJob {
+                layouts: vec![a, b],
+                colour: crate::JobColour::Colour,
+                output: Default::default(),
+                changed_only: true,
+                to: PrintTo::Pdf("drawings/first.pdf".to_owned()),
             }))
         );
     }

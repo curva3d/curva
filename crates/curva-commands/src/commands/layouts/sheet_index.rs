@@ -114,6 +114,59 @@ mod tests {
     }
 
     #[test]
+    fn after_a_move_the_index_rows_follow_the_new_order_and_keep_the_numbers() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["Layout", "", "0", "Layout", "", "0", "Layout", "", "0"],
+        );
+        let ids: Vec<u64> = doc.layouts().iter().map(|l| l.id).collect();
+        for ((id, name), number) in ids
+            .iter()
+            .zip(["Cover", "Plan", "Section"])
+            .zip(["A-101", "A-102", "A-103"])
+        {
+            doc.rename_layout(*id, name.to_owned());
+            doc.set_layout_text(*id, curva_document::layout_folders::NUMBER, number);
+        }
+        run(&mut doc, &["SheetIndex", "20,280"]);
+        let index = |doc: &Document| {
+            let table = doc
+                .state()
+                .objects
+                .iter()
+                .find_map(|o| match &o.shape {
+                    Shape::Annotation(Annotation::Table(t)) if t.kind == TableKind::SheetIndex => {
+                        Some(t.clone())
+                    }
+                    _ => None,
+                })
+                .expect("a sheet index");
+            table_rows(&table, doc.state())
+        };
+        let row =
+            |number: &str, name: &str| vec![number.to_owned(), name.to_owned(), String::new()];
+        assert_eq!(
+            index(&doc),
+            vec![
+                row("A-101", "Cover"),
+                row("A-102", "Plan"),
+                row("A-103", "Section")
+            ]
+        );
+        // The section moves up past the plan: the index lists it there, with its number.
+        assert!(doc.step_layout(ids[2], false));
+        assert_eq!(
+            index(&doc),
+            vec![
+                row("A-101", "Cover"),
+                row("A-103", "Section"),
+                row("A-102", "Plan")
+            ]
+        );
+    }
+
+    #[test]
     fn the_index_goes_on_a_sheet() {
         let mut doc = Document::default();
         run(&mut doc, &["SheetIndex", "0,0"]);
