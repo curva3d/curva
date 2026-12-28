@@ -47,22 +47,27 @@ fn inside(at: [f64; 2], corners: &[[f64; 2]]) -> bool {
 
 /// The part a click at `at` takes, and how far it is: points first, then edges, within `reach`
 /// on screen; otherwise the face under the pointer nearest the viewer (`depth` grows away).
+/// With `only`, a step that takes one kind of part gets the nearest part of that kind, and no
+/// other kind is taken, so a vertex is not picked where edges are asked (Rhino's edge steps).
 pub(crate) fn part_at(
     meshes: &[Pickable<'_>],
     project: &dyn Fn(Point) -> Option<[f64; 2]>,
     depth: &dyn Fn(Point) -> f64,
     at: [f64; 2],
     reach: f64,
+    only: Option<curva_commands::PartOnly>,
 ) -> Option<MeshPick> {
     let mut point: Option<(f64, MeshPick)> = None;
     let mut edge: Option<(f64, MeshPick)> = None;
     let mut face: Option<(f64, MeshPick)> = None;
     let better = |held: &Option<(f64, MeshPick)>, d: f64| held.is_none_or(|(h, _)| d < h);
+    let wants_points = only != Some(curva_commands::PartOnly::Edges);
+    let wants_edges = only != Some(curva_commands::PartOnly::Points);
     for mesh in meshes {
         let screen: Vec<Option<[f64; 2]>> = mesh.points.iter().map(|p| project(*p)).collect();
         for (k, s) in screen.iter().enumerate() {
-            if let Some(s) = s {
-                let d = gap(*s, at);
+            if let Some(s) = s.filter(|_| wants_points) {
+                let d = gap(s, at);
                 if d <= reach && better(&point, d) {
                     point = Some((d, (mesh.id, MeshPart::Point(k as u32))));
                 }
@@ -79,11 +84,11 @@ pub(crate) fn part_at(
             for k in 0..corners.len() {
                 let (a, b) = (corners[k], corners[(k + 1) % corners.len()]);
                 let d = to_segment(at, on_screen[k], on_screen[(k + 1) % corners.len()]);
-                if d <= reach && better(&edge, d) {
+                if wants_edges && d <= reach && better(&edge, d) {
                     edge = Some((d, (mesh.id, MeshPart::edge(a, b))));
                 }
             }
-            if inside(at, &on_screen) {
+            if only.is_none() && inside(at, &on_screen) {
                 let middle: Point = std::array::from_fn(|i| {
                     corners
                         .iter()
@@ -154,7 +159,7 @@ fn faces_under(
 ) -> Vec<MeshPick> {
     let mut parts: Vec<MeshPick> = if click {
         // No reach, so no point or edge is ever near enough to come before the face.
-        part_at(meshes, project, depth, a, -1.0)
+        part_at(meshes, project, depth, a, -1.0, None)
             .into_iter()
             .collect()
     } else {
@@ -307,7 +312,14 @@ impl crate::Curva {
         }
         let (camera, size) = (p.camera, p.size);
         let project = |q: Point| camera.project(q, size);
-        let Some(hit) = part_at(&cages, &project, &|_| 0.0, p.local(at), crate::PICK_REACH) else {
+        let Some(hit) = part_at(
+            &cages,
+            &project,
+            &|_| 0.0,
+            p.local(at),
+            crate::PICK_REACH,
+            None,
+        ) else {
             return false;
         };
         let mut parts = if p.shift || p.remove {
@@ -345,6 +357,14 @@ impl crate::Curva {
         self.processor
             .current_request()
             .is_some_and(|r| r.kind == curva_commands::Kind::MeshParts && r.faces_only)
+    }
+
+    /// The one kind of mesh part the step takes, if it takes only one.
+    fn parts_only_asked(&self) -> Option<curva_commands::PartOnly> {
+        self.processor
+            .current_request()
+            .filter(|r| r.kind == curva_commands::Kind::MeshParts)
+            .and_then(|r| r.parts_only)
     }
 
     fn parts_under(
@@ -386,8 +406,17 @@ impl crate::Curva {
             let lo = [a[0].min(b[0]), a[1].min(b[1])];
             let hi = [a[0].max(b[0]), a[1].max(b[1])];
             picked.parts = parts_in_box(&meshes, &project, (lo, hi), b[0] < a[0]);
+            let only = self.parts_only_asked();
+            picked.parts.retain(|(_, part)| match only {
+                Some(curva_commands::PartOnly::Edges) => matches!(part, MeshPart::Edge(..)),
+                Some(curva_commands::PartOnly::Points) => matches!(part, MeshPart::Point(_)),
+                None => true,
+            });
             picked.edges = self.outlines.edges_in_box(&camera, a, b, size);
             picked.faces = self.outlines.faces_in_box(&camera, a, b, size);
+            if only.is_some() {
+                picked.faces.clear();
+            }
             picked.corners = self
                 .body_corners()
                 .into_iter()
@@ -408,7 +437,19 @@ impl crate::Curva {
             .filter_map(|(pick, at)| Some((pick, gap(project(at)?, a))))
             .filter(|(_, d)| *d <= crate::PICK_REACH)
             .min_by(|x, y| x.1.total_cmp(&y.1));
-        let part = part_at(&meshes, &project, &depth, a, crate::PICK_REACH);
+        // A step that takes one kind of part takes the nearest of that kind, and nothing else.
+        if let Some(only) = self.parts_only_asked() {
+            if let Some(part) = part_at(&meshes, &project, &depth, a, crate::PICK_REACH, Some(only))
+            {
+                picked.parts.push(part);
+            } else if only == curva_commands::PartOnly::Edges
+                && let Some(edge) = self.outlines.pick_edge(&camera, a, size, crate::PICK_REACH)
+            {
+                picked.edges.push(edge);
+            }
+            return picked;
+        }
+        let part = part_at(&meshes, &project, &depth, a, crate::PICK_REACH, None);
         let edge = self.outlines.pick_edge(&camera, a, size, crate::PICK_REACH);
         let mesh_point = part.is_some_and(|(_, p)| matches!(p, MeshPart::Point(_)));
         if let Some((pick, _)) = corner.filter(|_| !mesh_point) {
@@ -570,11 +611,53 @@ mod tests {
             points: &points,
             faces: vec![&face],
         }];
-        let at = |x: f64, y: f64| part_at(&meshes, &project, &depth, [x, y], 2.0);
+        let at = |x: f64, y: f64| part_at(&meshes, &project, &depth, [x, y], 2.0, None);
         assert_eq!(at(0.5, 0.5), Some((7, MeshPart::Point(0))));
         assert_eq!(at(5.0, 0.5), Some((7, MeshPart::Edge(0, 1))));
         assert_eq!(at(5.0, 5.0), Some((7, MeshPart::Face(0))));
         assert_eq!(at(30.0, 30.0), None);
+    }
+
+    #[test]
+    fn an_edge_step_takes_the_edge_even_where_a_vertex_is_as_near() {
+        // Bevel asks for edges (#Rhino): a click a pixel from the corner and an edge takes the
+        // edge, where a plain click takes the vertex.
+        let (points, face) = square();
+        let meshes = [Pickable {
+            id: 7,
+            points: &points,
+            faces: vec![&face],
+        }];
+        let at = |x: f64, y: f64, only| part_at(&meshes, &project, &depth, [x, y], 2.0, only);
+        assert_eq!(at(0.1, 0.1, None), Some((7, MeshPart::Point(0))));
+        let edges = Some(curva_commands::PartOnly::Edges);
+        assert_eq!(at(0.1, 0.1, edges), Some((7, MeshPart::edge(0, 1))));
+        assert_eq!(at(5.0, 0.5, edges), Some((7, MeshPart::Edge(0, 1))));
+        // An edge step takes no face, even one the click is inside.
+        assert_eq!(at(5.0, 5.0, edges), None);
+    }
+
+    #[test]
+    fn a_vertex_step_takes_no_edge_and_no_face() {
+        let (points, face) = square();
+        let meshes = [Pickable {
+            id: 7,
+            points: &points,
+            faces: vec![&face],
+        }];
+        let at = |x: f64, y: f64| {
+            part_at(
+                &meshes,
+                &project,
+                &depth,
+                [x, y],
+                2.0,
+                Some(curva_commands::PartOnly::Points),
+            )
+        };
+        assert_eq!(at(0.1, 0.1), Some((7, MeshPart::Point(0))));
+        assert_eq!(at(5.0, 0.5), None);
+        assert_eq!(at(5.0, 5.0), None);
     }
 
     #[test]

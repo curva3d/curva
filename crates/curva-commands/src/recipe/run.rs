@@ -222,6 +222,7 @@ impl<R: Recipe> RecipeCommand<R> {
             corner: step.corner,
             panel: step.panel,
             faces_only: step.faces_only,
+            parts_only: step.parts_only,
             typed_words: step.words,
             members: step.members,
             hidden_only: step.only == Only::Hidden,
