@@ -85,19 +85,22 @@ pub(crate) struct PageCache {
 }
 
 /// What a plan page is built from besides the document, the view and the objects: the cut's height,
-/// and whether the objects' shadows are drawn under the lines (the plan's switch "Show shadows").
+/// whether the objects' shadows are drawn under the lines (the plan's switch "Show shadows"), and the
+/// sun the shadows are cast by (the direction from the ground toward the sun).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct PlanSetup {
     pub(crate) cut: f64,
     pub(crate) shadows: bool,
+    pub(crate) sun: [f64; 3],
 }
 
 impl PlanSetup {
-    /// A page cut at `cut`, with no shadows.
+    /// A page cut at `cut`, with no shadows, and the built-in style's sun (150 degrees, 40 up).
     pub(crate) fn at(cut: f64) -> Self {
         Self {
             cut,
             shadows: false,
+            sun: crate::shadows::sun_direction(150.0, 40.0),
         }
     }
 }
@@ -137,7 +140,7 @@ impl Built {
         let unit_mm = state.unit.millimetres();
         let project = |point: Point| Some([point[0] * unit_mm, point[1] * unit_mm]);
         // The shadows come first, so the plan's lines are drawn over them.
-        let mut marks = crate::shadows::page_shadows(&state, setup.shadows);
+        let mut marks = crate::shadows::page_shadows(&state, setup.shadows, setup.sun);
         marks.extend(plan_page(
             &mut keeper,
             &state,
@@ -412,8 +415,22 @@ impl Curva {
         let setup = PlanSetup {
             cut,
             shadows: self.pane_shows_shadows(pane),
+            sun: self.pane_sun(pane, &style),
         };
         Some(pages.page(pane, state, self.doc.identity(), setup, &style, origin))
+    }
+
+    /// The sun plan pane `pane`'s shadows are cast by: its saved view's own sun when it shows one, else
+    /// the sun of its style (compass and height, in degrees).
+    fn pane_sun(&self, pane: usize, style: &ViewStyle) -> [f64; 3] {
+        let view_sun = self.panes[pane]
+            .named
+            .as_deref()
+            .and_then(|name| self.doc.saved_view(name))
+            .and_then(|view| view.sun);
+        let [compass, height] =
+            view_sun.unwrap_or([f64::from(style.sun.compass), f64::from(style.sun.height)]);
+        crate::shadows::sun_direction(compass, height)
     }
 }
 

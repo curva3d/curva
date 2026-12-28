@@ -113,9 +113,9 @@ pub fn flat_faces_shadow(
 
 /// The shadows of a plan's objects as page marks, under the plan's lines: one fill per object's
 /// shadow, in page millimetres, the light grey of the plan's shadows. Empty when `on` is false.
-/// The ground is the current level's elevation, the sun the plan's fixed sun ([`PLAN_SUN`]).
+/// The ground is the current level's elevation, the sun the plan's sun (see [`sun_direction`]).
 #[must_use]
-pub fn page_shadows(state: &State, on: bool) -> Vec<Mark> {
+pub fn page_shadows(state: &State, on: bool, sun: [f64; 3]) -> Vec<Mark> {
     if !on {
         return Vec::new();
     }
@@ -123,7 +123,7 @@ pub fn page_shadows(state: &State, on: bool) -> Vec<Mark> {
     let ground = state.levels.current().map_or(0.0, |level| level.elevation);
     let mut marks = Vec::new();
     for object in state.objects.iter().filter(|o| o.space.is_none()) {
-        let Some(loops) = object_shadow(state, object.id, ground, PLAN_SUN) else {
+        let Some(loops) = object_shadow(state, object.id, ground, sun) else {
             continue;
         };
         let contours = loops
@@ -143,9 +143,14 @@ pub fn page_shadows(state: &State, on: bool) -> Vec<Mark> {
 /// it black (a light colour above 0.85 brightness prints black as white does).
 const SHADOW_GREY: [f32; 3] = [217.0 / 255.0; 3];
 
-/// The plan's sun, from the ground toward the sun (z up): 45 degrees up, from the south-west. A
-/// placeholder until the sun comes from the view (spec `live-plans.md` §11).
-pub const PLAN_SUN: [f64; 3] = [-0.5, -0.5, 0.707_106_781];
+/// The direction from the ground toward a sun `compass` degrees clockwise from north and `height`
+/// degrees above the horizon (z up, north is +y, east is +x), as the shadows take it. Curva's sun
+/// settings are these two angles, on the view or on its style (spec `views-and-styles.md` §1.5).
+#[must_use]
+pub fn sun_direction(compass: f64, height: f64) -> [f64; 3] {
+    let (bearing, up) = (compass.to_radians(), height.to_radians());
+    [bearing.sin() * up.cos(), bearing.cos() * up.cos(), up.sin()]
+}
 
 /// The shadow of rings standing from `base` to `top`, where `base` is the height of the rings
 /// (not necessarily the ground). `shadow_on_ground` works from the rings' own height, so its loops
@@ -365,5 +370,16 @@ mod tests {
     fn no_sun_above_the_ground_casts_no_flat_faces_shadow() {
         let (vertices, faces) = gable();
         assert!(flat_faces_shadow(&vertices, &faces, 0.0, [1.0, 0.0, 0.0]).is_none());
+    }
+
+    #[test]
+    fn a_sun_angle_gives_its_direction_north_is_plus_y() {
+        let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9);
+        assert!(near(sun_direction(0.0, 90.0), [0.0, 0.0, 1.0]));
+        assert!(near(sun_direction(0.0, 0.0), [0.0, 1.0, 0.0]));
+        assert!(near(sun_direction(90.0, 0.0), [1.0, 0.0, 0.0]));
+        // The view's sun at 150 degrees is from the south-south-east: east and south of it.
+        let sse = sun_direction(150.0, 40.0);
+        assert!(sse[0] > 0.0 && sse[1] < 0.0 && sse[2] > 0.0, "{sse:?}");
     }
 }
