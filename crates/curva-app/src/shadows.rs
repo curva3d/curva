@@ -6,8 +6,9 @@
 
 use curva_architecture::walls::{self, Detail, WALL_TYPE, WallSettings};
 use curva_architecture::{levels, slabs};
+use curva_document::drawing::Mark;
 use curva_document::opo::{BOUNDARY, OpoObject, PATH};
-use curva_document::{Document, Object, Shape};
+use curva_document::{Object, Shape, State};
 use curva_kernel::Point;
 use curva_viewport::print::shadow::{shadow_on_ground, union_polygons};
 use std::collections::HashMap;
@@ -18,15 +19,15 @@ use std::sync::Arc;
 /// object casts no shadow, or is not a kind this reads (instances, doors and furniture for now).
 #[must_use]
 pub fn object_shadow(
-    doc: &Document,
+    state: &State,
     id: u64,
     ground: f64,
     sun: [f64; 3],
 ) -> Option<Vec<Vec<[f64; 2]>>> {
-    let object = doc.state().object(id)?;
+    let object = state.object(id)?;
     match &object.shape {
-        Shape::Opo(opo) if opo.opo_type == WALL_TYPE => wall_shadow(doc, opo, ground, sun),
-        Shape::Opo(opo) if opo.opo_type == slabs::SLAB_TYPE => slab_shadow(doc, opo, ground, sun),
+        Shape::Opo(opo) if opo.opo_type == WALL_TYPE => wall_shadow(state, opo, ground, sun),
+        Shape::Opo(opo) if opo.opo_type == slabs::SLAB_TYPE => slab_shadow(state, opo, ground, sun),
         Shape::Opo(_) | Shape::Instance(_) => None,
         other => {
             let mesh = other.mesh()?;
@@ -39,22 +40,16 @@ pub fn object_shadow(
 /// A wall's shadow: its layers' outlines as the build draws them, from its path, standing from
 /// its base to its height (its level's, where it reaches the level above).
 fn wall_shadow(
-    doc: &Document,
+    state: &State,
     opo: &OpoObject,
     ground: f64,
     sun: [f64; 3],
 ) -> Option<Vec<Vec<[f64; 2]>>> {
-    let unit = doc.state().unit.millimetres();
+    let unit = state.unit.millimetres();
     let path = opo.inputs.get(PATH)?;
     let base = path.first()?[2];
     let path_mm: Vec<Point> = path.iter().map(|p| scale(*p, unit)).collect();
-    let values = levels::values_on_level(
-        &doc.state().levels,
-        unit,
-        opo.level,
-        &opo.values,
-        base * unit,
-    );
+    let values = levels::values_on_level(&state.levels, unit, opo.level, &opo.values, base * unit);
     let settings = WallSettings::from_values(&values);
     let built = walls::build_walls(&[path_mm], &settings, Detail::Medium).ok()?;
     let rings: Vec<Vec<[f64; 2]>> = built
@@ -71,12 +66,12 @@ fn wall_shadow(
 
 /// A slab's shadow: its outline and holes, standing from its outline's height up its thickness.
 fn slab_shadow(
-    doc: &Document,
+    state: &State,
     opo: &OpoObject,
     ground: f64,
     sun: [f64; 3],
 ) -> Option<Vec<Vec<[f64; 2]>>> {
-    let unit = doc.state().unit.millimetres();
+    let unit = state.unit.millimetres();
     let boundary = opo.inputs.get(BOUNDARY)?;
     let base = boundary.first()?[2];
     let mut rings = vec![flat(boundary, unit)];
@@ -115,6 +110,42 @@ pub fn flat_faces_shadow(
     }
     union_polygons(&pieces)
 }
+
+/// The shadows of a plan's objects as page marks, under the plan's lines: one fill per object's
+/// shadow, in page millimetres, the light grey of the plan's shadows. Empty when `on` is false.
+/// The ground is the current level's elevation, the sun the plan's fixed sun ([`PLAN_SUN`]).
+#[must_use]
+pub fn page_shadows(state: &State, on: bool) -> Vec<Mark> {
+    if !on {
+        return Vec::new();
+    }
+    let unit = state.unit.millimetres();
+    let ground = state.levels.current().map_or(0.0, |level| level.elevation);
+    let mut marks = Vec::new();
+    for object in state.objects.iter().filter(|o| o.space.is_none()) {
+        let Some(loops) = object_shadow(state, object.id, ground, PLAN_SUN) else {
+            continue;
+        };
+        let contours = loops
+            .iter()
+            .map(|ring| ring.iter().map(|p| [p[0] * unit, p[1] * unit]).collect())
+            .collect();
+        marks.push(Mark::Fill {
+            contours,
+            colour: SHADOW_GREY,
+            source: None,
+        });
+    }
+    marks
+}
+
+/// The shadow's light grey, #D9D9D9. It is not put through the print ink rule, which would print
+/// it black (a light colour above 0.85 brightness prints black as white does).
+const SHADOW_GREY: [f32; 3] = [217.0 / 255.0; 3];
+
+/// The plan's sun, from the ground toward the sun (z up): 45 degrees up, from the south-west. A
+/// placeholder until the sun comes from the view (spec `live-plans.md` §11).
+pub const PLAN_SUN: [f64; 3] = [-0.5, -0.5, 0.707_106_781];
 
 /// The shadow of rings standing from `base` to `top`, where `base` is the height of the rings
 /// (not necessarily the ground). `shadow_on_ground` works from the rings' own height, so its loops
@@ -192,18 +223,18 @@ impl ShadowCache {
     /// The shadow loops of object `id`, from the cache when it is still current.
     pub fn loops(
         &mut self,
-        doc: &Document,
+        state: &State,
         id: u64,
         ground: f64,
         sun: [f64; 3],
     ) -> Option<Vec<Vec<[f64; 2]>>> {
-        let object = doc.state().object(id)?;
+        let object = state.object(id)?;
         if let Some(entry) = self.entries.get(&id) {
             if Arc::ptr_eq(&entry.object, object) && entry.ground == ground && entry.sun == sun {
                 return entry.loops.clone();
             }
         }
-        let loops = object_shadow(doc, id, ground, sun);
+        let loops = object_shadow(state, id, ground, sun);
         let entry = Entry {
             object: Arc::clone(object),
             ground,

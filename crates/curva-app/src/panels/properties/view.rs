@@ -67,10 +67,17 @@ impl Curva {
         let plan = view == StandardView::Top;
         let above_toggled =
             plan && self.switch_row(ui, &say("ui.properties.show_above"), &mut above);
+        // A plan's shadows of its objects, under its lines: off by default, kept per pane.
+        let mut shadows = self.pane_shows_shadows(self.active);
+        let shadows_toggled =
+            plan && self.switch_row(ui, &say("ui.properties.show_shadows"), &mut shadows);
         let names = ["ui.properties.save_view", "ui.properties.duplicate_view"].map(say);
         let clicked = ui_kit::foot_buttons(ui, names.each_ref().map(String::as_str), false);
         if above_toggled {
             self.set_pane_shows_above(self.active, above);
+        }
+        if shadows_toggled {
+            self.set_pane_shows_shadows(self.active, shadows);
         }
         if mode != display {
             self.panes[self.active].set_display(mode);

@@ -508,6 +508,7 @@ ui.properties.this_view = this view
 ui.properties.display = Display
 ui.properties.looks_from = Looks from
 ui.properties.show_above = Show what is above
+ui.properties.show_shadows = Show shadows
 ui.properties.save_view = Save view
 ui.properties.duplicate_view = Duplicate
 ui.properties.isolate = Isolate

@@ -36,7 +36,7 @@ impl PlanPages {
         pane: usize,
         state: &State,
         identity: u64,
-        cut: f64,
+        setup: PlanSetup,
         style: &ViewStyle,
         origin: Point,
     ) -> (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>) {
@@ -48,7 +48,7 @@ impl PlanPages {
             };
         }
         // Layer hiding is not drawn from this view yet, so no layer is left out.
-        self.slots[pane].page(state, identity, &[], cut, style, origin)
+        self.slots[pane].page(state, identity, &[], setup, style, origin)
     }
 
     /// Forgets viewport `pane`'s page and its keeper, when it no longer shows a plan.
@@ -84,13 +84,31 @@ pub(crate) struct PageCache {
     keeper: Option<PlanKeeper>,
 }
 
+/// What a plan page is built from besides the document, the view and the objects: the cut's height,
+/// and whether the objects' shadows are drawn under the lines (the plan's switch "Show shadows").
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PlanSetup {
+    pub(crate) cut: f64,
+    pub(crate) shadows: bool,
+}
+
+impl PlanSetup {
+    /// A page cut at `cut`, with no shadows.
+    pub(crate) fn at(cut: f64) -> Self {
+        Self {
+            cut,
+            shadows: false,
+        }
+    }
+}
+
 /// A page with the inputs it was built from. Objects are kept as the same `Arc`s, so an object that
 /// is edited (or undone or redone) is a new one, which shows by one pointer comparison.
 struct Built {
     identity: u64,
     state: State,
     hidden: Vec<u64>,
-    cut: f64,
+    setup: PlanSetup,
     style: ViewStyle,
     /// The page itself, in its millimetres; the lines and faces are these, placed on the screen.
     marks: Vec<curva_document::drawing::Mark>,
@@ -110,7 +128,7 @@ impl Built {
         state: State,
         identity: u64,
         hidden: Vec<u64>,
-        cut: f64,
+        setup: PlanSetup,
         style: ViewStyle,
         origin: Point,
         keeper: Option<PlanKeeper>,
@@ -118,10 +136,12 @@ impl Built {
         let mut keeper = keeper.unwrap_or_else(|| plan_keeper(&state));
         let unit_mm = state.unit.millimetres();
         let project = |point: Point| Some([point[0] * unit_mm, point[1] * unit_mm]);
-        let marks = plan_page(
+        // The shadows come first, so the plan's lines are drawn over them.
+        let mut marks = crate::shadows::page_shadows(&state, setup.shadows);
+        marks.extend(plan_page(
             &mut keeper,
             &state,
-            cut,
+            setup.cut,
             &hidden,
             &project,
             None,
@@ -129,12 +149,12 @@ impl Built {
             MODEL_VIEW_DENOMINATOR,
             PrintColour::Display,
             Some(CutStyle::of_view(&style)),
-        );
+        ));
         let mut built = Self {
             identity,
             state,
             hidden,
-            cut,
+            setup,
             style,
             marks,
             origin,
@@ -168,11 +188,11 @@ impl Built {
         state: &State,
         identity: u64,
         hidden: &[u64],
-        cut: f64,
+        setup: PlanSetup,
         style: &ViewStyle,
     ) -> bool {
         self.identity == identity
-            && self.cut.to_bits() == cut.to_bits()
+            && self.setup == setup
             && self.hidden == hidden
             && self.style == *style
             && same_setting(&self.state, state)
@@ -184,10 +204,10 @@ impl Built {
         state: &State,
         identity: u64,
         hidden: &[u64],
-        cut: f64,
+        setup: PlanSetup,
         style: &ViewStyle,
     ) -> bool {
-        self.same_setup(state, identity, hidden, cut, style) && same_objects(&self.state, state)
+        self.same_setup(state, identity, hidden, setup, style) && same_objects(&self.state, state)
     }
 }
 
@@ -220,15 +240,15 @@ impl PageCache {
         state: &State,
         identity: u64,
         hidden: &[u64],
-        cut: f64,
+        setup: PlanSetup,
         style: &ViewStyle,
         origin: Point,
     ) -> (Arc<Vec<Vertex>>, Arc<Vec<MeshVertex>>) {
-        self.take_finished(state, identity, hidden, cut, style);
+        self.take_finished(state, identity, hidden, setup, style);
         let same_setup = self
             .built
             .as_ref()
-            .is_some_and(|built| built.same_setup(state, identity, hidden, cut, style));
+            .is_some_and(|built| built.same_setup(state, identity, hidden, setup, style));
         if !same_setup {
             // The cut, view, style or document setting changed, so the kept results were made for
             // other inputs and go; the next build starts from an empty keeper.
@@ -240,7 +260,7 @@ impl PageCache {
                 state.clone(),
                 identity,
                 hidden.to_vec(),
-                cut,
+                setup,
                 style.clone(),
                 origin,
                 self.keeper.take(),
@@ -253,14 +273,14 @@ impl PageCache {
         let current = self
             .built
             .as_ref()
-            .is_some_and(|built| built.matches(state, identity, hidden, cut, style));
+            .is_some_and(|built| built.matches(state, identity, hidden, setup, style));
         if !current && self.pending.is_none() {
             // The old page stays on screen while the new one is built.
             self.pending = Some(spawn(
                 state.clone(),
                 identity,
                 hidden.to_vec(),
-                cut,
+                setup,
                 style.clone(),
                 origin,
                 self.keeper.take(),
@@ -286,7 +306,7 @@ impl PageCache {
         state: &State,
         identity: u64,
         hidden: &[u64],
-        cut: f64,
+        setup: PlanSetup,
         style: &ViewStyle,
     ) {
         let Some(receiver) = &self.pending else {
@@ -295,7 +315,7 @@ impl PageCache {
         match receiver.try_recv() {
             Ok(mut built) => {
                 self.pending = None;
-                if built.same_setup(state, identity, hidden, cut, style) {
+                if built.same_setup(state, identity, hidden, setup, style) {
                     self.keeper = built.keeper.take();
                     self.built = Some(built);
                 }
@@ -312,7 +332,7 @@ fn spawn(
     state: State,
     identity: u64,
     hidden: Vec<u64>,
-    cut: f64,
+    setup: PlanSetup,
     style: ViewStyle,
     origin: Point,
     keeper: Option<PlanKeeper>,
@@ -321,7 +341,7 @@ fn spawn(
     std::thread::spawn(move || {
         // If the pane has gone, nobody waits for the page, so it is dropped.
         let _ = sender.send(Built::build(
-            state, identity, hidden, cut, style, origin, keeper,
+            state, identity, hidden, setup, style, origin, keeper,
         ));
     });
     receiver
@@ -338,6 +358,17 @@ impl Curva {
             Some(name) if self.doc.saved_view(name).is_some() => self.doc.shows_above(name),
             _ => !self.panes[pane].plan_above_off,
         }
+    }
+
+    /// Whether plan pane `pane` draws the shadows of its objects under its lines. Off by default; kept
+    /// in memory per pane, not in the document (saved views get it later).
+    pub(crate) fn pane_shows_shadows(&self, pane: usize) -> bool {
+        self.panes[pane].plan_shadows
+    }
+
+    /// Sets the plan switch "Show shadows" of plan pane `pane`.
+    pub(crate) fn set_pane_shows_shadows(&mut self, pane: usize, shown: bool) {
+        self.panes[pane].plan_shadows = shown;
     }
 
     /// Sets the plan switch "Show what is above" of plan pane `pane`: kept on its saved view when it
@@ -378,7 +409,11 @@ impl Curva {
             unit_mm,
         );
         let origin = self.drawing.origin;
-        Some(pages.page(pane, state, self.doc.identity(), cut, &style, origin))
+        let setup = PlanSetup {
+            cut,
+            shadows: self.pane_shows_shadows(pane),
+        };
+        Some(pages.page(pane, state, self.doc.identity(), setup, &style, origin))
     }
 }
 
@@ -399,7 +434,7 @@ mod tests {
             doc.state().clone(),
             doc.identity(),
             Vec::new(),
-            1200.0,
+            PlanSetup::at(1200.0),
             style.clone(),
             [0.0; 3],
             None,
@@ -414,7 +449,13 @@ mod tests {
     fn nothing_changed_keeps_the_page() {
         let doc = sample();
         let style = ViewStyle::default();
-        assert!(built(&doc, &style).matches(doc.state(), doc.identity(), &[], 1200.0, &style));
+        assert!(built(&doc, &style).matches(
+            doc.state(),
+            doc.identity(),
+            &[],
+            PlanSetup::at(1200.0),
+            &style
+        ));
     }
 
     #[test]
@@ -423,7 +464,13 @@ mod tests {
         let style = ViewStyle::default();
         let page = built(&doc, &style);
         a_line(&mut doc, 1000.0);
-        assert!(!page.matches(doc.state(), doc.identity(), &[], 1200.0, &style));
+        assert!(!page.matches(
+            doc.state(),
+            doc.identity(),
+            &[],
+            PlanSetup::at(1200.0),
+            &style
+        ));
     }
 
     #[test]
@@ -433,7 +480,13 @@ mod tests {
         let page = built(&doc, &style);
         let layer = doc.state().current_layer;
         doc.set_layer_colour(layer, [1.0, 0.0, 0.0]);
-        assert!(!page.matches(doc.state(), doc.identity(), &[], 1200.0, &style));
+        assert!(!page.matches(
+            doc.state(),
+            doc.identity(),
+            &[],
+            PlanSetup::at(1200.0),
+            &style
+        ));
     }
 
     #[test]
@@ -448,7 +501,13 @@ mod tests {
             .map(|level| level.id)
             .unwrap_or_default();
         doc.set_level_elevation(level, 300.0);
-        assert!(!page.matches(doc.state(), doc.identity(), &[], 1200.0, &style));
+        assert!(!page.matches(
+            doc.state(),
+            doc.identity(),
+            &[],
+            PlanSetup::at(1200.0),
+            &style
+        ));
     }
 
     #[test]
@@ -456,8 +515,20 @@ mod tests {
         let doc = sample();
         let style = ViewStyle::default();
         let page = built(&doc, &style);
-        assert!(!page.matches(doc.state(), doc.identity(), &[], 1300.0, &style));
-        assert!(!page.matches(doc.state(), doc.identity(), &[3], 1200.0, &style));
+        assert!(!page.matches(
+            doc.state(),
+            doc.identity(),
+            &[],
+            PlanSetup::at(1300.0),
+            &style
+        ));
+        assert!(!page.matches(
+            doc.state(),
+            doc.identity(),
+            &[3],
+            PlanSetup::at(1200.0),
+            &style
+        ));
     }
 
     #[test]
@@ -467,7 +538,13 @@ mod tests {
         let page = built(&doc, &style);
         let mut taller = style.clone();
         taller.drawings.cut.plan_height += 0.3;
-        assert!(!page.matches(doc.state(), doc.identity(), &[], 1200.0, &taller));
+        assert!(!page.matches(
+            doc.state(),
+            doc.identity(),
+            &[],
+            PlanSetup::at(1200.0),
+            &taller
+        ));
     }
 
     #[test]
@@ -477,7 +554,13 @@ mod tests {
         let page = built(&doc, &style);
         let mut thicker = style.clone();
         thicker.drawings.cut.width += 0.5;
-        assert!(!page.matches(doc.state(), doc.identity(), &[], 1200.0, &thicker));
+        assert!(!page.matches(
+            doc.state(),
+            doc.identity(),
+            &[],
+            PlanSetup::at(1200.0),
+            &thicker
+        ));
     }
 
     #[test]
@@ -487,7 +570,13 @@ mod tests {
         let page = built(&doc, &style);
         let mut scaled = style.clone();
         scaled.drawings.cut.hatch_scale += 1.0;
-        assert!(!page.matches(doc.state(), doc.identity(), &[], 1200.0, &scaled));
+        assert!(!page.matches(
+            doc.state(),
+            doc.identity(),
+            &[],
+            PlanSetup::at(1200.0),
+            &scaled
+        ));
     }
 
     #[test]
@@ -496,7 +585,13 @@ mod tests {
         let other = sample();
         let style = ViewStyle::default();
         let page = built(&doc, &style);
-        assert!(!page.matches(other.state(), other.identity(), &[], 1200.0, &style));
+        assert!(!page.matches(
+            other.state(),
+            other.identity(),
+            &[],
+            PlanSetup::at(1200.0),
+            &style
+        ));
     }
 
     #[test]
@@ -504,9 +599,30 @@ mod tests {
         let doc = sample();
         let style = ViewStyle::default();
         let mut pages = PlanPages::default();
-        let (first, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style, [0.0; 3]);
-        pages.page(1, doc.state(), doc.identity(), 1300.0, &style, [0.0; 3]);
-        let (again, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style, [0.0; 3]);
+        let (first, _) = pages.page(
+            0,
+            doc.state(),
+            doc.identity(),
+            PlanSetup::at(1200.0),
+            &style,
+            [0.0; 3],
+        );
+        pages.page(
+            1,
+            doc.state(),
+            doc.identity(),
+            PlanSetup::at(1300.0),
+            &style,
+            [0.0; 3],
+        );
+        let (again, _) = pages.page(
+            0,
+            doc.state(),
+            doc.identity(),
+            PlanSetup::at(1200.0),
+            &style,
+            [0.0; 3],
+        );
         assert!(
             Arc::ptr_eq(&first, &again),
             "pane 0 keeps its page while pane 1 shows another"
@@ -519,12 +635,19 @@ mod tests {
         let second = sample();
         let style = ViewStyle::default();
         let mut pages = PlanPages::default();
-        let (old, _) = pages.page(0, first.state(), first.identity(), 1200.0, &style, [0.0; 3]);
+        let (old, _) = pages.page(
+            0,
+            first.state(),
+            first.identity(),
+            PlanSetup::at(1200.0),
+            &style,
+            [0.0; 3],
+        );
         let (new, _) = pages.page(
             0,
             second.state(),
             second.identity(),
-            1200.0,
+            PlanSetup::at(1200.0),
             &style,
             [0.0; 3],
         );
@@ -540,14 +663,21 @@ mod tests {
         let other = sample();
         let style = ViewStyle::default();
         let mut cache = PageCache::default();
-        let (current, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style, [0.0; 3]);
+        let (current, _) = cache.page(
+            doc.state(),
+            doc.identity(),
+            &[],
+            PlanSetup::at(1200.0),
+            &style,
+            [0.0; 3],
+        );
         // A build begun for another cut, and one begun for another document, both finish now.
         let stale = [
             Built::build(
                 doc.state().clone(),
                 doc.identity(),
                 Vec::new(),
-                1300.0,
+                PlanSetup::at(1300.0),
                 style.clone(),
                 [0.0; 3],
                 None,
@@ -556,7 +686,7 @@ mod tests {
                 other.state().clone(),
                 other.identity(),
                 Vec::new(),
-                1200.0,
+                PlanSetup::at(1200.0),
                 style.clone(),
                 [0.0; 3],
                 None,
@@ -566,7 +696,14 @@ mod tests {
             let (sender, receiver) = mpsc::channel();
             let _ = sender.send(finished);
             cache.pending = Some(receiver);
-            let (again, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style, [0.0; 3]);
+            let (again, _) = cache.page(
+                doc.state(),
+                doc.identity(),
+                &[],
+                PlanSetup::at(1200.0),
+                &style,
+                [0.0; 3],
+            );
             assert!(Arc::ptr_eq(&current, &again), "the stale page is not shown");
             assert!(cache.pending.is_none(), "and is not kept");
         }
@@ -577,14 +714,21 @@ mod tests {
         let mut doc = sample();
         let style = ViewStyle::default();
         let mut cache = PageCache::default();
-        let (first, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style, [0.0; 3]);
+        let (first, _) = cache.page(
+            doc.state(),
+            doc.identity(),
+            &[],
+            PlanSetup::at(1200.0),
+            &style,
+            [0.0; 3],
+        );
         // A build for the state after one edit finishes, but a second edit has arrived since it began.
         a_line(&mut doc, 1000.0);
         let finished = Built::build(
             doc.state().clone(),
             doc.identity(),
             Vec::new(),
-            1200.0,
+            PlanSetup::at(1200.0),
             style.clone(),
             [0.0; 3],
             None,
@@ -594,7 +738,14 @@ mod tests {
         let (sender, receiver) = mpsc::channel();
         let _ = sender.send(finished);
         cache.pending = Some(receiver);
-        let (shown, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style, [0.0; 3]);
+        let (shown, _) = cache.page(
+            doc.state(),
+            doc.identity(),
+            &[],
+            PlanSetup::at(1200.0),
+            &style,
+            [0.0; 3],
+        );
         assert!(
             Arc::ptr_eq(&shown, &expected),
             "the finished page is shown, one edit behind"
@@ -614,12 +765,26 @@ mod tests {
         let doc = sample();
         let style = ViewStyle::default();
         let mut cache = PageCache::default();
-        cache.page(doc.state(), doc.identity(), &[], 1200.0, &style, [0.0; 3]);
+        cache.page(
+            doc.state(),
+            doc.identity(),
+            &[],
+            PlanSetup::at(1200.0),
+            &style,
+            [0.0; 3],
+        );
         assert!(
             cache.keeper.is_some(),
             "the first build leaves its keeper behind"
         );
-        cache.page(doc.state(), doc.identity(), &[], 1300.0, &style, [0.0; 3]);
+        cache.page(
+            doc.state(),
+            doc.identity(),
+            &[],
+            PlanSetup::at(1300.0),
+            &style,
+            [0.0; 3],
+        );
         assert!(
             cache.keeper.is_none(),
             "a new cut starts from an empty keeper"
@@ -703,9 +868,23 @@ mod tests {
         let doc = sample();
         let style = ViewStyle::default();
         let mut pages = PlanPages::default();
-        let (first, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style, [0.0; 3]);
+        let (first, _) = pages.page(
+            0,
+            doc.state(),
+            doc.identity(),
+            PlanSetup::at(1200.0),
+            &style,
+            [0.0; 3],
+        );
         pages.forget(0);
-        let (again, _) = pages.page(0, doc.state(), doc.identity(), 1200.0, &style, [0.0; 3]);
+        let (again, _) = pages.page(
+            0,
+            doc.state(),
+            doc.identity(),
+            PlanSetup::at(1200.0),
+            &style,
+            [0.0; 3],
+        );
         assert!(!Arc::ptr_eq(&first, &again));
     }
 
@@ -723,7 +902,14 @@ mod tests {
         // The low and high corners of what is drawn; the wall's hatch lines keep their place in the
         // model, so they fall differently in the two walls.
         let drawn = |cache: &mut PageCache, doc: &Document, origin: Point| {
-            let (lines, _) = cache.page(doc.state(), doc.identity(), &[], 1200.0, &style, origin);
+            let (lines, _) = cache.page(
+                doc.state(),
+                doc.identity(),
+                &[],
+                PlanSetup::at(1200.0),
+                &style,
+                origin,
+            );
             assert!(cache.pending.is_none(), "nothing is built again");
             assert!(!lines.is_empty(), "the wall is drawn");
             let ends = |k: usize| lines.iter().map(move |vertex| vertex.position[k]);

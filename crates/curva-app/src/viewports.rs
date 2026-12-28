@@ -60,6 +60,9 @@ pub(crate) struct Pane {
     /// The plan switch "Show what is above", when the pane is not a saved view: kept in memory only.
     /// A saved view keeps its own in the model.
     pub(crate) plan_above_off: bool,
+    /// The plan switch "Show shadows": the shadows of the objects drawn under the plan's lines. Off
+    /// by default; kept in memory only, not in the document.
+    pub(crate) plan_shadows: bool,
     /// The level whose plan this pane shows, when it shows one: the plane cuts at that level.
     pub(crate) level: Option<u64>,
     /// Views to step back to with `UndoView`, newest last, and the view they were left from.
@@ -136,6 +139,7 @@ impl Pane {
             named: None,
             style: None,
             plan_above_off: false,
+            plan_shadows: false,
             level: None,
             // As in Rhino, the perspective view starts shaded and the flat views in wireframe.
             display: if view == StandardView::Perspective {
