@@ -424,6 +424,11 @@ pub(crate) const UNSAVED_ROOM: f32 = 12.0;
 pub(crate) const MENU_GAP: f32 = PAD + 6.0;
 /// How wide a menu's rows are, at least.
 pub(crate) const MENU_WIDTH: f32 = 220.0;
+/// How wide the menu of an object is, and where its corner stands from the pointer.
+pub(crate) const OBJECT_MENU: f32 = 236.0;
+pub(crate) const OBJECT_MENU_AT: egui::Vec2 = egui::vec2(2.0, 2.0);
+/// How far the pointer goes with the button held before letting go chooses what it is over.
+pub(crate) const MENU_SLIDE: f32 = 8.0;
 /// How wide Search is as a field.
 pub(crate) const SEARCH_FIELD: f32 = 180.0;
 /// How wide what opens under Search is inside, how tall the box in it is, and the room under it.
@@ -542,6 +547,13 @@ pub(crate) const DIMENSION_OFFSET: f32 = 24.0;
 pub(crate) const DIMENSION_TICK: f32 = 4.0;
 /// Below this size on screen an object's handles and dimensions are hidden, in pixels.
 pub(crate) const HANDLES_MIN: f32 = 80.0;
+
+/// How far, in pixels, the gumball moves when a grip sits at its centre: right and up on the
+/// screen, the same at any zoom.
+pub(crate) const GUMBALL_SHIFT: f32 = 70.0;
+
+/// How near, in pixels, a grip's place must be to a point for the grip to count there.
+pub(crate) const GRIP_NEAR: f32 = 12.0;
 
 /// The height of a sheet's picture in a row of the Layouts panel, in points.
 pub(crate) const PICTURE_HEIGHT: f32 = 34.0;
