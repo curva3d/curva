@@ -230,6 +230,35 @@ struct Picked {
     corners: Vec<curva_document::CornerPick>,
 }
 
+/// Whether a step that takes one kind of part (or any kind, for `None`) takes `part`.
+fn kind_kept(only: Option<curva_commands::PartOnly>, part: &MeshPart) -> bool {
+    match only {
+        Some(curva_commands::PartOnly::Edges) => matches!(part, MeshPart::Edge(..)),
+        Some(curva_commands::PartOnly::Points) => matches!(part, MeshPart::Point(_)),
+        None => true,
+    }
+}
+
+/// The meshes and SubDs' cages a pick can take: their points and faces.
+fn pickable_meshes(doc: &curva_document::Document) -> Vec<Pickable<'_>> {
+    doc.state()
+        .objects
+        .iter()
+        .filter_map(|o| {
+            let mesh = match &o.shape {
+                curva_document::Shape::Mesh(mesh) => mesh,
+                curva_document::Shape::SubD(subd) => subd.cage(),
+                _ => return None,
+            };
+            Some(Pickable {
+                id: o.id,
+                points: mesh.vertices(),
+                faces: mesh.faces().collect(),
+            })
+        })
+        .collect()
+}
+
 impl crate::Curva {
     /// Ctrl+Shift with a click or a window, or any pick while a command asks for parts of
     /// meshes: parts of objects, as Rhino picks sub-objects (#485, #333). A click takes the
@@ -374,24 +403,7 @@ impl crate::Curva {
         to: egui::Pos2,
         click: bool,
     ) -> Picked {
-        let meshes: Vec<Pickable<'_>> = self
-            .doc
-            .state()
-            .objects
-            .iter()
-            .filter_map(|o| {
-                let mesh = match &o.shape {
-                    curva_document::Shape::Mesh(mesh) => mesh,
-                    curva_document::Shape::SubD(subd) => subd.cage(),
-                    _ => return None,
-                };
-                Some(Pickable {
-                    id: o.id,
-                    points: mesh.vertices(),
-                    faces: mesh.faces().collect(),
-                })
-            })
-            .collect();
+        let meshes = pickable_meshes(&self.doc);
         let (camera, size) = (p.camera, p.size);
         let project = |q: Point| camera.project(q, size);
         let forward = camera.forward();
@@ -407,11 +419,7 @@ impl crate::Curva {
             let hi = [a[0].max(b[0]), a[1].max(b[1])];
             picked.parts = parts_in_box(&meshes, &project, (lo, hi), b[0] < a[0]);
             let only = self.parts_only_asked();
-            picked.parts.retain(|(_, part)| match only {
-                Some(curva_commands::PartOnly::Edges) => matches!(part, MeshPart::Edge(..)),
-                Some(curva_commands::PartOnly::Points) => matches!(part, MeshPart::Point(_)),
-                None => true,
-            });
+            picked.parts.retain(|(_, part)| kind_kept(only, part));
             picked.edges = self.outlines.edges_in_box(&camera, a, b, size);
             picked.faces = self.outlines.faces_in_box(&camera, a, b, size);
             if only.is_some() {
