@@ -92,7 +92,10 @@ fn closing_drops_the_tangents() {
 fn a_curve_without_tangents_is_saved_as_before() {
     let plain = Curve::interpolated(points(), false).unwrap();
     let text = serde_json::to_string(&plain).unwrap();
-    assert!(!text.contains("start_tangent") && !text.contains("end_tangent"), "{text}");
+    assert!(
+        !text.contains("start_tangent") && !text.contains("end_tangent"),
+        "{text}"
+    );
     let old = r#"{"Interpolated":{"points":[[0.0,0.0,0.0],[1000.0,0.0,0.0],[2000.0,1000.0,0.0]],"closed":false}}"#;
     let read: Curve = serde_json::from_str(old).unwrap();
     assert_eq!(read, plain);

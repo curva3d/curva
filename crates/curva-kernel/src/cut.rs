@@ -320,11 +320,18 @@ impl Curve {
                 closed,
                 start_tangent,
                 end_tangent,
-            } => engine_closest(
-                &crate::engine_curves::spline_with(points, *closed, *start_tangent, *end_tangent)?,
-                p,
-            )?
-            .0,
+            } => {
+                engine_closest(
+                    &crate::engine_curves::spline_with(
+                        points,
+                        *closed,
+                        *start_tangent,
+                        *end_tangent,
+                    )?,
+                    p,
+                )?
+                .0
+            }
             Self::Compound { segments } => {
                 let mut best: Option<Point> = None;
                 for segment in segments {

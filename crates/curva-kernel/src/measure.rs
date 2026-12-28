@@ -73,7 +73,12 @@ impl Curve {
                 }
                 total
             }
-            Self::Interpolated { points, closed, start_tangent, end_tangent } => {
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => {
                 let kernel = Kernel::default();
                 let curve = spline_with(points, *closed, *start_tangent, *end_tangent)?;
                 curve
@@ -86,7 +91,13 @@ impl Curve {
     /// The first and last points of an interpolated curve, without sampling it all. Other curves
     /// are sampled, as [`Self::sample`] does.
     pub(crate) fn end_points(&self) -> Result<Option<(Point, Point)>, KernelError> {
-        let Self::Interpolated { points, closed, start_tangent, end_tangent } = self else {
+        let Self::Interpolated {
+            points,
+            closed,
+            start_tangent,
+            end_tangent,
+        } = self
+        else {
             return Ok(None);
         };
         let kernel = Kernel::default();
@@ -159,7 +170,12 @@ impl Curve {
                 }
                 out
             }
-            Self::Interpolated { points, closed, start_tangent, end_tangent } => {
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => {
                 let kernel = Kernel::default();
                 let curve = spline_with(points, *closed, *start_tangent, *end_tangent)?;
                 let interval = curve.natural_interval();
@@ -178,7 +194,13 @@ impl Curve {
     /// The shortest distance from a point to an interpolated curve, measured exactly by the
     /// engine. Other curve kinds return `None`.
     pub fn distance_to(&self, point: Point) -> Result<Option<f64>, KernelError> {
-        let Self::Interpolated { points, closed, start_tangent, end_tangent } = self else {
+        let Self::Interpolated {
+            points,
+            closed,
+            start_tangent,
+            end_tangent,
+        } = self
+        else {
             return Ok(None);
         };
         let kernel = Kernel::default();
@@ -243,7 +265,12 @@ impl Curve {
             Self::Compound { segments } => Self::Compound {
                 segments: segments.iter().map(|s| s.translated(by)).collect(),
             },
-            Self::Interpolated { points, closed, start_tangent, end_tangent } => Self::Interpolated {
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => Self::Interpolated {
                 points: moved(points),
                 closed: *closed,
                 start_tangent: *start_tangent,

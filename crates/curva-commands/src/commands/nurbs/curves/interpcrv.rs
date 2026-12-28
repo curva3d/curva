@@ -108,7 +108,8 @@ impl Recipe for InterpCrv {
         }
         let (start, end) = (
             cx.aim(START_TANGENT).map(|at| toward(points[0], at)),
-            cx.aim(END_TANGENT).map(|at| toward(points[points.len() - 1], at)),
+            cx.aim(END_TANGENT)
+                .map(|at| toward(points[points.len() - 1], at)),
         );
         let curve = match spacing(cx) {
             Spacing::Chord => Curve::interpolated_with(points, closed, start, end),
@@ -226,17 +227,31 @@ mod finish_tests {
         let mut doc = Document::default();
         run(
             &mut doc,
-            &["interpcrv", "0,0", "1000,0", "2000,1000", "StartTangent", "0,1000", ""],
+            &[
+                "interpcrv",
+                "0,0",
+                "1000,0",
+                "2000,1000",
+                "StartTangent",
+                "0,1000",
+                "",
+            ],
         );
         let drawn = doc.state().objects[0].curve().unwrap().sample().unwrap();
         let (dx, dy) = (drawn[1][0] - drawn[0][0], drawn[1][1] - drawn[0][1]);
-        assert!(dy > 0.0 && dx.abs() < 0.2 * dy, "leaves toward +Y, got ({dx}, {dy})");
+        assert!(
+            dy > 0.0 && dx.abs() < 0.2 * dy,
+            "leaves toward +Y, got ({dx}, {dy})"
+        );
     }
 
     #[test]
     fn a_tangent_with_two_points_makes_nothing() {
         let mut doc = Document::default();
-        run(&mut doc, &["interpcrv", "0,0", "1000,0", "StartTangent", "0,1000", ""]);
+        run(
+            &mut doc,
+            &["interpcrv", "0,0", "1000,0", "StartTangent", "0,1000", ""],
+        );
         assert!(doc.state().objects.is_empty());
     }
 }
