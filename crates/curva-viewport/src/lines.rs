@@ -78,6 +78,22 @@ pub(crate) const WIRE_MM: f64 = -1.0;
 /// The [`Vertex::width`] of a mesh's wires ([`WIRE_MM`]): a pixel, told apart from the grid's.
 pub(crate) const WIRE_WIDTH: f32 = -1.001;
 
+/// The least width, in logical pixels, a line of `mm` millimetres is drawn at on a screen: one
+/// pixel up to 0.18 mm, rising evenly to two pixels at 0.5 mm and above, so a heavier line stays
+/// heavier at every zoom. The screen multiplies it by the scale factor.
+#[must_use]
+pub fn min_pixels_for_mm(mm: f64) -> f32 {
+    const THIN_MM: f64 = 0.18;
+    const HEAVY_MM: f64 = 0.5;
+    if mm <= THIN_MM {
+        1.0
+    } else if mm >= HEAVY_MM {
+        2.0
+    } else {
+        1.0 + ((mm - THIN_MM) / (HEAVY_MM - THIN_MM)) as f32
+    }
+}
+
 /// The [`Vertex::width`] of a line: millimetres, or the default line when `None`. Selected lines
 /// draw a pixel thicker, so they stand out.
 #[must_use]
@@ -783,5 +799,29 @@ mod tests {
             outlines.dashes.first().copied(),
             Some(&[6.0, 1.5, 0.5, 1.5][..])
         );
+    }
+}
+
+#[cfg(test)]
+mod min_pixels_tests {
+    use super::min_pixels_for_mm;
+
+    #[test]
+    fn a_thin_line_is_one_pixel_and_a_heavy_one_two() {
+        assert_eq!(min_pixels_for_mm(0.0), 1.0);
+        assert_eq!(min_pixels_for_mm(0.18), 1.0);
+        assert_eq!(min_pixels_for_mm(0.5), 2.0);
+        assert_eq!(min_pixels_for_mm(0.7), 2.0);
+    }
+
+    #[test]
+    fn heavier_lines_never_draw_thinner() {
+        let mut last = 0.0;
+        for step in 0..=100 {
+            let mm = f64::from(step) * 0.01;
+            let px = min_pixels_for_mm(mm);
+            assert!(px >= last, "{mm} mm is {px} px, thinner than {last} px");
+            last = px;
+        }
     }
 }
