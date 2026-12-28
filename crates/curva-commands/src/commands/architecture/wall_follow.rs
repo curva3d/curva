@@ -7,10 +7,12 @@
 use crate::Message;
 use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef};
+use curva_architecture::curtain_walls::{CURTAIN_TYPE, HEIGHT, HEIGHT_BEFORE, follow_height};
 use curva_architecture::wall_follow::{TOP_LINE, top_line_from};
 use curva_architecture::walls::WALL_TYPE;
 use curva_document::Shape;
 use curva_document::opo::PATH;
+use serde_json::json;
 
 /// `WallExtend`: the walls reach the underside of the picked object.
 #[derive(Default)]
@@ -45,11 +47,28 @@ impl Recipe for WallExtend {
         let unit = cx.doc.state().unit.millimetres();
         let mut replace = Vec::new();
         for &id in walls {
-            let Some(wall) = cx.doc.opo_object(id).filter(|o| o.opo_type == WALL_TYPE) else {
+            let Some(wall) = cx
+                .doc
+                .opo_object(id)
+                .filter(|o| o.opo_type == WALL_TYPE || o.opo_type == CURTAIN_TYPE)
+            else {
                 return Err(Message::new("error.wallextend.notwall"));
             };
             if wall.inputs.get(PATH).is_none_or(|path| path.len() != 2) {
                 return Err(Message::new("error.wallextend.straight"));
+            }
+            if wall.opo_type == CURTAIN_TYPE {
+                // A curtain wall takes one flat height from the object, and keeps its own to go back to.
+                let mut moved = wall.clone();
+                moved.follows = Some(target);
+                let height = follow_height(cx.doc, &moved, unit)
+                    .ok_or_else(|| Message::new("error.wallextend.not_flat"))?;
+                if let Some(before) = moved.values.get(HEIGHT).cloned() {
+                    moved.values.entry(HEIGHT_BEFORE.to_owned()).or_insert(before);
+                }
+                moved.values.insert(HEIGHT.to_owned(), json!(height));
+                replace.push((id, Shape::Opo(moved)));
+                continue;
             }
             let Some(top) = top_line_from(cx.doc.state(), target, wall, unit) else {
                 return Err(Message::new("error.wallextend.none"));
@@ -82,10 +101,23 @@ impl Recipe for WallUnextend {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut replace = Vec::new();
         for &id in objects(cx, 0) {
-            let Some(wall) = cx.doc.opo_object(id).filter(|o| o.opo_type == WALL_TYPE) else {
+            let Some(wall) = cx
+                .doc
+                .opo_object(id)
+                .filter(|o| o.opo_type == WALL_TYPE || o.opo_type == CURTAIN_TYPE)
+            else {
                 continue;
             };
             if wall.follows.is_none() && !wall.inputs.contains_key(TOP_LINE) {
+                continue;
+            }
+            if wall.opo_type == CURTAIN_TYPE {
+                let mut moved = wall.clone();
+                moved.follows = None;
+                if let Some(before) = moved.values.remove(HEIGHT_BEFORE) {
+                    moved.values.insert(HEIGHT.to_owned(), before);
+                }
+                replace.push((id, Shape::Opo(moved)));
                 continue;
             }
             let mut moved = wall.clone();

@@ -2639,6 +2639,7 @@ error.wallextend.notwall = Pick walls to extend: one of the objects picked is no
 error.wallextend.solid = The walls reach an object above them, not another wall: pick a slab, roof or other object.
 error.wallextend.straight = A wall must be one straight piece to reach an object above it: bent walls are not extended yet.
 error.wallextend.none = No solid of that object is above this wall, so it is left as it is.
+error.wallextend.not_flat = The object above a curtain wall must be flat over the whole of it: this one is sloped or covers only part of it.
 done.wallextend = The walls now reach the object above them, and follow it.
 prompt.wallunextend.walls = Pick the walls to stop following the object above them
 done.wallunextend = The walls stopped following; each is back at its own height.

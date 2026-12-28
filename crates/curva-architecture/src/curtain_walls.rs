@@ -385,6 +385,20 @@ pub fn solids_along(
 /// wall's is (see [`crate::levels::values_on_level`]), in mm above its base. None when it does not
 /// reach above, or there is no level above.
 #[must_use]
+/// The height a curtain wall takes from the object it follows: that object's flat underside over
+/// the wall's whole path, in mm. None when it follows nothing, the object is gone, or the underside
+/// is not flat over the whole path, so the height it keeps stands.
+#[must_use]
+pub fn follow_height(doc: &Document, object: &OpoObject, unit: f64) -> Option<f64> {
+    let target = object.follows?;
+    let line = crate::wall_follow::top_line_from(doc.state(), target, object, unit)?;
+    let heights: Vec<f64> = line.iter().map(|p| p[1] * MM).collect();
+    let first = *heights.first()?;
+    let lowest = heights.iter().copied().fold(f64::MAX, f64::min);
+    let highest = heights.iter().copied().fold(f64::MIN, f64::max);
+    (lowest >= 0.0 && highest - lowest <= 1.0).then_some(first)
+}
+
 pub fn on_level_height(doc: &Document, object: &OpoObject, unit: f64) -> Option<f64> {
     let base = object.inputs.get(PATH)?.first()?[2] * unit;
     let values = crate::levels::values_on_level(
@@ -411,10 +425,12 @@ pub(crate) fn rebuild_each(
         let Some(stored) = doc.opo_object(id) else {
             continue;
         };
-        // On a level with one above, a curtain wall reaches it as a wall does. Following an object's
-        // flat underside waits for the walls-2 lineage (crate::follow), so it is not taken here.
+        // A curtain wall that follows an object takes that object's flat underside; otherwise, on a
+        // level with one above, it reaches that level as a wall does.
         let mut object = stored.clone();
-        if let Some(height) = on_level_height(doc, &object, unit) {
+        if let Some(height) =
+            follow_height(doc, &object, unit).or_else(|| on_level_height(doc, &object, unit))
+        {
             object.values.insert(HEIGHT.to_owned(), json!(height));
         }
         match rebuild(id, &object, unit) {
