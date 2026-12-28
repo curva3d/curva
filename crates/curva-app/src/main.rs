@@ -74,6 +74,7 @@ mod navigation;
 mod neighbour_dimensions;
 mod neighbours;
 mod notices;
+mod object_menu;
 mod open_views;
 mod opening_dimensions;
 mod opening_slide;
@@ -602,6 +603,7 @@ impl Curva {
         self.gumball_value_box(ui.ctx());
         // Before the panels too, so their Tab, Enter and Space are not taken by the command line.
         self.selection_menu(ui.ctx());
+        self.object_menu(ui.ctx());
         self.tab_through_objects(ui.ctx());
         self.share_work_plane();
         // The panels float over the viewports, which take the area they leave free.
