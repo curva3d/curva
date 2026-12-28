@@ -75,6 +75,10 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Levels", [], false, false, Levels),
     listed!("StyleNew", [], false, true, style_commands::StyleNew),
     listed!("StyleAssign", [], false, true, style_commands::StyleAssign),
+    listed!("StyleBack", [], false, true, style_commands::StyleBack),
+    listed!("StyleDuplicate", [], false, true, style_commands::StyleDuplicate),
+    listed!("StyleRename", [], false, true, style_commands::StyleRename),
+    listed!("StyleDelete", [], false, true, style_commands::StyleDelete),
 ];
 
 /// The buttons of the Architecture tab, a list for each group (spec `ui-frame.md`, step 4). A new

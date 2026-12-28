@@ -84,3 +84,119 @@ impl Command for StyleAssign {
         }
     }
 }
+
+/// The style an object chosen takes, as its kind and name; `None` when it takes none.
+fn style_of_pick(doc: &Document, answer: &Option<Answer>) -> Option<(&'static str, String)> {
+    chosen(doc, answer).iter().find_map(|id| {
+        let object = doc.opo_object(*id)?;
+        let kind = actions::member_kind(&object.opo_type)?;
+        let style = object.style.as_ref()?;
+        Some((kind, style.name.clone()))
+    })
+}
+
+/// `StyleBack`: takes what the objects chosen hold by hand off them, so they show their style again.
+#[derive(Default)]
+pub struct StyleBack;
+
+impl Command for StyleBack {
+    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        let objects = chosen(doc, &answer);
+        if objects.is_empty() {
+            return ask_objects("prompt.styleback.objects");
+        }
+        actions::back_to_style(doc, &objects);
+        Step::Done(None)
+    }
+}
+
+/// `StyleDuplicate`: picks an object of a style, then copies that style under a name typed.
+#[derive(Default)]
+pub struct StyleDuplicate {
+    from: Option<(&'static str, String)>,
+}
+
+impl Command for StyleDuplicate {
+    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        match self.from.clone() {
+            None => {
+                let Some(from) = style_of_pick(doc, &answer) else {
+                    return ask_objects("prompt.stylecopy.object");
+                };
+                self.from = Some(from);
+                Step::Ask(Request::new("prompt.styleduplicate.name", Kind::Path))
+            }
+            Some((kind, from)) => match answer {
+                Some(Answer::Path(to)) => match actions::duplicate(doc, kind, &from, &to) {
+                    Ok(()) => Step::Done(None),
+                    Err(error) => refused(error),
+                },
+                _ => unexpected(),
+            },
+        }
+    }
+}
+
+/// `StyleRename`: picks an object of a style, then renames that style, and every object in it.
+#[derive(Default)]
+pub struct StyleRename {
+    from: Option<(&'static str, String)>,
+}
+
+impl Command for StyleRename {
+    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        match self.from.clone() {
+            None => {
+                let Some(from) = style_of_pick(doc, &answer) else {
+                    return ask_objects("prompt.stylecopy.object");
+                };
+                self.from = Some(from);
+                Step::Ask(Request::new("prompt.stylerename.name", Kind::Path))
+            }
+            Some((kind, from)) => match answer {
+                Some(Answer::Path(to)) => match actions::rename(doc, kind, &from, &to) {
+                    Ok(_) => Step::Done(None),
+                    Err(error) => refused(error),
+                },
+                _ => unexpected(),
+            },
+        }
+    }
+}
+
+/// `StyleDelete`: picks an object of a style, then deletes the style. While objects use it the
+/// delete is refused, unless a replacement style is named; the objects then take that one.
+#[derive(Default)]
+pub struct StyleDelete {
+    of: Option<(&'static str, String)>,
+}
+
+impl Command for StyleDelete {
+    fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        match self.of.clone() {
+            None => {
+                let Some(of) = style_of_pick(doc, &answer) else {
+                    return ask_objects("prompt.stylecopy.object");
+                };
+                self.of = Some(of);
+                Step::Ask(Request {
+                    allow_empty: true,
+                    ..Request::new("prompt.styledelete.replace", Kind::Path)
+                })
+            }
+            Some((kind, name)) => match answer {
+                Some(Answer::Empty) => match actions::delete(doc, kind, &name, None) {
+                    Ok(_) => Step::Done(None),
+                    Err(error) => refused(error),
+                },
+                Some(Answer::Path(replace)) => {
+                    match actions::delete(doc, kind, &name, Some(replace.trim())) {
+                        Ok(_) => Step::Done(None),
+                        Err(error) => refused(error),
+                    }
+                }
+                _ => unexpected(),
+            },
+        }
+    }
+}

@@ -542,3 +542,7 @@ about.ui.open_views.next = The open view after this one
 about.ui.divider = Drag to share the room; double-click for halves
 about.StyleNew = Make a style from the object you choose: its size, or its layers and line
 about.StyleAssign = Give the objects you choose the style of a name you type
+about.StyleBack = Take the own size or layers of the objects you choose, so they show their style again
+about.StyleDuplicate = Copy the style of an object you choose under a new name
+about.StyleRename = Rename the style of an object you choose, and every object in it
+about.StyleDelete = Delete the style of an object you choose, moving its objects to another style if you name one

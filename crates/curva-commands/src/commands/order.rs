@@ -462,6 +462,10 @@ pub(super) const ORDER: &[&str] = &[
     "Levels",
     "StyleNew",
     "StyleAssign",
+    "StyleBack",
+    "StyleDuplicate",
+    "StyleRename",
+    "StyleDelete",
     "SectionLine",
     "SectionDraw",
 ];
