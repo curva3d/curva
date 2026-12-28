@@ -119,9 +119,28 @@ fn body_with(
         OpoBody::Face { .. } => Err(KernelError(
             "a flat face with no thickness is not built".to_owned(),
         )),
-        OpoBody::Revolution { .. } => Err(KernelError(
-            "a revolution is not built by this version of Curva".to_owned(),
-        )),
+        OpoBody::Revolution {
+            outer,
+            holes,
+            center,
+            axis,
+            angle,
+            rise,
+        } => {
+            if *rise != 0.0 {
+                return Err(KernelError(
+                    "a revolution that rises along its axis is not built yet".to_owned(),
+                ));
+            }
+            // The section is spun about the axis through `center`, `angle` degrees (a curved
+            // beam's arc). OPO's metres become the model's millimetres.
+            let mut curves = vec![loop_curve(outer)?];
+            for h in holes {
+                curves.push(loop_curve(h)?);
+            }
+            let origin = center.map(|c| c * MM);
+            Body::revolved(&curves, origin, *axis, angle.to_radians(), true).map(Some)
+        }
         // Named by its kind, so the message says what was refused and never returns an empty
         // object in its place.
         other => {
@@ -886,5 +905,39 @@ mod refusal_tests {
         };
         let err = body(&face, &mut Report::default()).expect_err("a flat face is refused");
         assert!(err.to_string().contains("flat face"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod revolve_tests {
+    use super::*;
+
+    #[test]
+    fn a_section_turned_a_quarter_turn_has_its_area_times_the_arc_at_its_centroid() {
+        // A 2 m by 0.2 m section whose centroid is 5 m from the axis, turned 90 degrees: its
+        // volume is area x arc length at the centroid = 0.4 x 5 x pi/2 cubic metres.
+        let section = Loop::polygon(&[
+            [4.0, 0.0, -0.1],
+            [6.0, 0.0, -0.1],
+            [6.0, 0.0, 0.1],
+            [4.0, 0.0, 0.1],
+        ]);
+        let turned = OpoBody::Revolution {
+            outer: section,
+            holes: vec![],
+            center: [0.0, 0.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            angle: 90.0,
+            rise: 0.0,
+        };
+        let body = body(&turned, &mut Report::default())
+            .expect("a revolution is built")
+            .expect("it is a solid");
+        let expected = 0.4 * 5.0 * std::f64::consts::FRAC_PI_2 * MM.powi(3);
+        let volume = body.volume().expect("a volume");
+        assert!(
+            (volume - expected).abs() / expected < 1e-4,
+            "volume {volume} against {expected}"
+        );
     }
 }
