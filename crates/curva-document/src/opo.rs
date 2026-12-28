@@ -154,6 +154,17 @@ impl OpoObject {
         same.then_some(edges)
     }
 
+    /// Sets a slot to a loop: its stored edges, and its points as those edges sample. A loop of straight
+    /// sides only is kept as its points alone.
+    pub fn set_slot_loop(&mut self, slot: &str, edges: Vec<StoredEdge>) {
+        self.inputs.insert(slot.to_owned(), loop_points(&edges));
+        if crate::loops::is_curved(&edges) {
+            self.curves.insert(slot.to_owned(), edges);
+        } else {
+            self.curves.remove(slot);
+        }
+    }
+
     /// A slot as points, for the readers that take a ring: a stored loop's points while it matches,
     /// otherwise the drawn points as they are.
     #[must_use]

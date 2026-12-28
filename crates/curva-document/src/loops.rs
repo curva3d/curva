@@ -100,7 +100,7 @@ fn turn(from: f64, to: f64) -> f64 {
 }
 
 /// The circle through three plan points: its centre (at the first point's height) and radius.
-fn circle_through(a: Point, b: Point, c: Point) -> Option<(Point, f64)> {
+pub(crate) fn circle_through(a: Point, b: Point, c: Point) -> Option<(Point, f64)> {
     let d = 2.0 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
     if d.abs() < 1e-12 {
         return None;
@@ -118,13 +118,13 @@ fn circle_through(a: Point, b: Point, c: Point) -> Option<(Point, f64)> {
 }
 
 /// The point at `t` radians round a circle in the plane of `x` and `y`.
-fn on(centre: Point, radius: f64, x: Point, y: Point, t: f64) -> Point {
+pub(crate) fn on(centre: Point, radius: f64, x: Point, y: Point, t: f64) -> Point {
     let (c, s) = (t.cos() * radius, t.sin() * radius);
     std::array::from_fn(|i| centre[i] + c * x[i] + s * y[i])
 }
 
 /// An arc's frame and sweep from its three points: it starts along `x`, turns `sweep` towards `y`.
-fn arc_frame(start: Point, through: Point, end: Point) -> Option<(Point, f64, Point, Point, f64)> {
+pub(crate) fn arc_frame(start: Point, through: Point, end: Point) -> Option<(Point, f64, Point, Point, f64)> {
     let (centre, radius) = circle_through(start, through, end)?;
     let unit = |p: Point| {
         let v = [p[0] - centre[0], p[1] - centre[1]];
