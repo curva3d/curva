@@ -394,6 +394,44 @@ impl Document {
         Some(ids)
     }
 
+    /// Makes an elevation view looking at the model from one of the four flat directions (`Front`,
+    /// `Right`, `Back`, `Left`), in the Elevation folder, under a name made unique from the
+    /// direction. Its kind is the direction, as a flat view's is. One undo step. None for any other
+    /// direction.
+    pub fn add_elevation_view(&mut self, direction: &str) -> Option<u64> {
+        let (_, looking, _) = *crate::layouts::FLAT_VIEWS
+            .iter()
+            .find(|(key, _, _)| *key == direction && *key != "Top" && *key != "Bottom")?;
+        let name = self.unused_view_name(direction);
+        let mut id = None;
+        self.styles_edit(|doc| {
+            doc.put_view(SavedView {
+                id: 0,
+                name: name.clone(),
+                kind: direction.to_owned(),
+                target: [0.0; 3],
+                yaw: (-looking[1]).atan2(-looking[0]),
+                pitch: (-looking[2]).clamp(-1.0, 1.0).asin(),
+                distance: 10.0,
+                axes: None,
+                parallel: true,
+                lens: None,
+                style: None,
+                hidden_layers: None,
+                sun: None,
+                locked: false,
+                crop: None,
+                folder: Some("Elevation".to_owned()),
+                scale: None,
+                section_cut: None,
+                shows_above: false,
+                level: None,
+            });
+            id = doc.saved_view(&name).map(|view| view.id);
+        });
+        id
+    }
+
     /// Gives every saved view an id, as files saved before ids were kept have none. Not an undo
     /// step: it is done on opening, before any change.
     pub fn give_missing_view_ids(&mut self) {
@@ -884,6 +922,7 @@ mod tests {
                 offset: 0.0,
             }],
             depth: 3.0,
+            line: 0,
         }
     }
 

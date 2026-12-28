@@ -5,7 +5,7 @@ use super::*;
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn documentation(pen: &Pen<'_>, key: &str) -> bool {
     match key {
-        "sectionline" => {
+        "sectionline" | "newsection" => {
             // A section line in plan: a cut across the middle, an arrow-head at each end
             // showing the side the view looks towards.
             pen.line((2.0, 12.0), (22.0, 12.0));

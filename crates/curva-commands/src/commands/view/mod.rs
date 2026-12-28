@@ -10,6 +10,8 @@ pub(crate) mod front;
 pub(crate) mod named_cplane;
 pub(crate) mod named_view;
 pub(crate) mod new_clone_view_folder;
+pub(crate) mod new_elevation;
+pub(crate) mod new_section;
 pub(crate) mod new_view;
 pub(crate) mod pan;
 pub(crate) mod perspective;
@@ -78,6 +80,14 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Pan", [], false, false, pan::Pan),
     listed!("NamedView", ["nv"], false, false, named_view::NamedView),
     listed!("NewView", [], false, false, new_view::NewView),
+    listed!("NewSection", [], false, false, new_section::NewSection),
+    listed!(
+        "NewElevation",
+        [],
+        false,
+        false,
+        new_elevation::NewElevation
+    ),
     listed!(
         "ViewFromViewpoint",
         [],

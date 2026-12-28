@@ -33,11 +33,11 @@ pub(super) fn views_1(pen: &Pen<'_>, key: &str) -> bool {
                 pen.rect(x, y, 7.0, 7.0);
             }
         }
-        "top" | "front" | "right" => {
+        "top" | "front" | "right" | "newelevation" => {
             pen.rect(3.0, 3.0, 16.0, 16.0);
             match key {
                 "top" => pen.dot(11.0, 11.0),
-                "front" => pen.line_in((3.0, 14.0), (19.0, 14.0), pen.stroke()),
+                "front" | "newelevation" => pen.line_in((3.0, 14.0), (19.0, 14.0), pen.stroke()),
                 _ => pen.line_in((14.0, 3.0), (14.0, 19.0), pen.stroke()),
             }
         }

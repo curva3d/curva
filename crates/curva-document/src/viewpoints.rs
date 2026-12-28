@@ -139,6 +139,7 @@ impl Document {
                 // The pieces a line cuts are not worked out yet, so the cut carries the line only.
                 stretches: Vec::new(),
                 depth: line.depth,
+                line: line.object,
             }),
         })
     }
