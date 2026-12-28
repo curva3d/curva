@@ -24,6 +24,7 @@ pub mod levels;
 pub mod library_inputs;
 pub mod library_versions;
 pub mod links;
+pub mod opening_elevation;
 pub mod settings;
 pub mod slabs;
 pub mod wall_flip;
