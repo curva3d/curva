@@ -226,10 +226,28 @@ impl Document {
         }
     }
 
-    /// Forgets a saved view, as one undo step. Returns false if there was none with that name.
+    /// Forgets a saved view, as one undo step. Returns false if there was none with that name. A
+    /// detail that shows it keeps its picture (frame, target, scale, display, look and hidden
+    /// layers) and loses the link.
     pub fn delete_view(&mut self, name: &str) -> bool {
         let mut removed = false;
         self.styles_edit(|doc| {
+            let gone: Vec<u64> = doc
+                .views
+                .iter()
+                .filter(|view| view.name.eq_ignore_ascii_case(name))
+                .map(|view| view.id)
+                .collect();
+            for detail in doc
+                .state
+                .layouts
+                .iter_mut()
+                .flat_map(|l| l.details.iter_mut())
+            {
+                if detail.view.is_some_and(|id| gone.contains(&id)) {
+                    detail.view = None;
+                }
+            }
             let before = doc.views.len();
             doc.views
                 .retain(|view| !view.name.eq_ignore_ascii_case(name));
