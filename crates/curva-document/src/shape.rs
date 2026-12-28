@@ -245,6 +245,24 @@ pub fn annotation_curves(annotation: &crate::annotation::Annotation) -> Vec<Curv
                 .into_iter()
                 .collect()
         }
+        crate::annotation::Annotation::Level(l) => {
+            let parts = l.parts(
+                &crate::annotation::standard_styles(false)[1],
+                1.0,
+                String::new(),
+            );
+            parts
+                .lines
+                .into_iter()
+                .filter_map(|(a, b)| Curve::line(a, b).ok())
+                .chain(
+                    parts
+                        .arrows
+                        .iter()
+                        .filter_map(|t| Curve::polyline(t.to_vec(), true).ok()),
+                )
+                .collect()
+        }
         crate::annotation::Annotation::Leader(l) => Curve::polyline(l.points.clone(), false)
             .into_iter()
             .collect(),
@@ -418,6 +436,14 @@ fn annotation_parts_at(
             a.parts(&style, scale, typed(&a.text, shown))
         }
         Annotation::Ordinate(o) => o.parts(&style, scale, typed(&o.text, length(o.value()))),
+        Annotation::Level(l) => {
+            let places = crate::annotation::level_places(state.unit, &style);
+            l.parts(
+                &style,
+                scale,
+                crate::annotation::level_text(l.height(), places),
+            )
+        }
         Annotation::ArcLength(a) => a.parts(&style, scale, typed(&a.text, length(a.value()))),
         Annotation::Leader(l) => l.parts(&style, scale, l.content.clone()),
     };

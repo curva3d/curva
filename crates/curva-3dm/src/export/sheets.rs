@@ -155,7 +155,7 @@ pub(super) fn plain_parts(
             table.at.x,
             table.at.y,
         ),
-        Shape::Annotation(a @ Annotation::ArcLength(d)) => {
+        Shape::Annotation(a @ (Annotation::ArcLength(_) | Annotation::Level(_))) => {
             let drawn = curva_document::shape::annotation_parts(a, state, o.space)?;
             let parts = SheetParts {
                 lines: drawn
@@ -171,7 +171,12 @@ pub(super) fn plain_parts(
                     .collect(),
                 texts: vec![drawn.text],
             };
-            (parts, d.centre, d.x, d.y)
+            let (origin, x, y) = match a {
+                Annotation::Level(l) => (l.point, l.x, l.y),
+                Annotation::ArcLength(d) => (d.centre, d.x, d.y),
+                _ => return None,
+            };
+            (parts, origin, x, y)
         }
         _ => return None,
     };
