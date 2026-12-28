@@ -45,6 +45,7 @@ mod menus;
 #[cfg(test)]
 mod mockup;
 mod motion;
+pub(crate) mod overhead_lines;
 mod panel_parts;
 mod pill;
 mod settings_page;

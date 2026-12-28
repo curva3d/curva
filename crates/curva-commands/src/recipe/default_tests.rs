@@ -40,6 +40,7 @@ fn context<'a>(doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         set_aside: &[],
         flipped: &[],
         default_number: Starts::default_number,
+        default_toggle: Starts::default_toggle,
     }
 }
 

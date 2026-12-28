@@ -2,13 +2,14 @@
 //! are three; `Undo` takes back the last point. `AutoClose` closes it when the last point is picked
 //! back on the first, and `Sharp` closes it with a corner there (not periodic), from three points.
 //! `Knots` spaces the points `Uniform`, by `Chord` (the default), or by `SqrtChord`; not confirmed in
-//! Rhino. Rhino's `Degree`, tangents and `PersistentClose` are still to come
-//! (`docs/commands/rhino-reference.md`).
+//! Rhino. `StartTangent` and `EndTangent` take a point the curve points toward at that end (Chord
+//! knots only; an open curve through three points or more). Rhino's `Degree` and `PersistentClose`
+//! are still to come (`docs/commands/rhino-reference.md`).
 
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
 use curva_document::Shape;
-use curva_kernel::{Curve, Spacing};
+use curva_kernel::{Curve, Point, Spacing};
 
 const CLOSE: &str = "Close";
 const SHARP: &str = "Sharp";
@@ -17,6 +18,13 @@ const KNOTS: &str = "Knots";
 const UNIFORM: &str = "Uniform";
 const CHORD: &str = "Chord";
 const SQRT_CHORD: &str = "SqrtChord";
+const START_TANGENT: &str = "StartTangent";
+const END_TANGENT: &str = "EndTangent";
+
+/// The direction from `from` toward `to`, as the tangent at that end is given.
+fn toward(from: Point, to: Point) -> Point {
+    [to[0] - from[0], to[1] - from[1], to[2] - from[2]]
+}
 
 /// The spacing the typed `Knots` choice gives the points.
 fn spacing(cx: &Context<'_>) -> Spacing {
@@ -39,6 +47,8 @@ impl Recipe for InterpCrv {
         OptionDef::undo(),
         OptionDef::toggle(AUTO_CLOSE, false),
         OptionDef::name(KNOTS, CHORD),
+        OptionDef::aim(START_TANGENT, "prompt.interpcrv.start_tangent"),
+        OptionDef::aim(END_TANGENT, "prompt.interpcrv.end_tangent"),
     ];
 
     fn choices(&self, _cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -47,13 +57,21 @@ impl Recipe for InterpCrv {
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = point_run(cx, "prompt.interpcrv.start", "prompt.interpcrv.next", 2);
-        let offered: &[&'static str] = match run_points(cx).len() {
-            0 => &[KNOTS],
-            1 | 2 => &[KNOTS, "Undo"],
-            _ => &[KNOTS, CLOSE, SHARP, AUTO_CLOSE, "Undo"],
+        let mut offered: Vec<&'static str> = match run_points(cx).len() {
+            0 => vec![KNOTS],
+            1 | 2 => vec![KNOTS, "Undo"],
+            _ => vec![KNOTS, CLOSE, SHARP, AUTO_CLOSE, "Undo"],
         };
+        // A tangent is offered until it is given; at least two points are needed first.
+        if run_points(cx).len() >= 2 {
+            for name in [START_TANGENT, END_TANGENT] {
+                if cx.aim(name).is_none() {
+                    offered.push(name);
+                }
+            }
+        }
         if let Some(last) = steps.last_mut() {
-            *last = last.clone().offering(offered);
+            *last = last.clone().offering(&offered);
         }
         steps
     }
@@ -88,8 +106,16 @@ impl Recipe for InterpCrv {
             }
             points.push(points[0]);
         }
+        let (start, end) = (
+            cx.aim(START_TANGENT).map(|at| toward(points[0], at)),
+            cx.aim(END_TANGENT)
+                .map(|at| toward(points[points.len() - 1], at)),
+        );
         let curve = match spacing(cx) {
-            Spacing::Chord => Curve::interpolated(points, closed),
+            Spacing::Chord => Curve::interpolated_with(points, closed, start, end),
+            _ if start.is_some() || end.is_some() => Err(curva_kernel::KernelError(
+                "tangents go with Chord knots".to_owned(),
+            )),
             knots => Curve::fitted(points, closed, None, None, knots),
         }
         .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
@@ -193,6 +219,39 @@ mod finish_tests {
         let processor = run(&mut doc, &["interpcrv", ""]);
         assert!(processor.prompt().is_none());
         assert!(processor.log().last().is_some());
+        assert!(doc.state().objects.is_empty());
+    }
+
+    #[test]
+    fn starttangent_makes_the_curve_leave_toward_the_point_given() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &[
+                "interpcrv",
+                "0,0",
+                "1000,0",
+                "2000,1000",
+                "StartTangent",
+                "0,1000",
+                "",
+            ],
+        );
+        let drawn = doc.state().objects[0].curve().unwrap().sample().unwrap();
+        let (dx, dy) = (drawn[1][0] - drawn[0][0], drawn[1][1] - drawn[0][1]);
+        assert!(
+            dy > 0.0 && dx.abs() < 0.2 * dy,
+            "leaves toward +Y, got ({dx}, {dy})"
+        );
+    }
+
+    #[test]
+    fn a_tangent_with_two_points_makes_nothing() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["interpcrv", "0,0", "1000,0", "StartTangent", "0,1000", ""],
+        );
         assert!(doc.state().objects.is_empty());
     }
 }

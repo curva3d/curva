@@ -6,6 +6,8 @@ use curva_document::{Document, SavedView};
 
 fn saved_view(name: &str, style: Option<&str>) -> SavedView {
     SavedView {
+        shows_above: true,
+        level: None,
         name: name.to_owned(),
         kind: "Top".to_owned(),
         target: [0.0; 3],
