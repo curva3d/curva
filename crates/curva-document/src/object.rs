@@ -353,7 +353,7 @@ impl Object {
         match (self.linetype_source, parent) {
             (AttributeSource::Parent, Some(parent)) => parent,
             _ if self.linetype.is_by_layer() => layer,
-            _ => self.linetype.clone(),
+            _ => self.linetype,
         }
     }
 }

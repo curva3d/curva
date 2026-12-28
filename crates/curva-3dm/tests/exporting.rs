@@ -1,5 +1,6 @@
 //! Curva models written as `.3dm` and read back (spec `docs/specs/3dm-files.md` §4, round trips).
 
+use curva_document::attribute_source::AttributeSource;
 use curva_document::blocks::{BlockDefinition, Instance};
 use curva_document::{Layer, Linetype, Object, PrintWidth, Shape, State};
 use curva_kernel::{Body, Curve};
@@ -20,6 +21,9 @@ fn object(id: u64, shape: Shape, layer: u64) -> Object {
         input_of: None,
         colour: None,
         linetype: Linetype::ByLayer,
+        colour_source: AttributeSource::Layer,
+        linetype_source: AttributeSource::Layer,
+        print_width_source: AttributeSource::Layer,
         user_text: Default::default(),
         section: None,
         ties: Vec::new(),

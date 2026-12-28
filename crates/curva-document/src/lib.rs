@@ -1,5 +1,6 @@
 //! The model: objects, selection, undo and redo, and saving.
 
+use attribute_source::AttributeSource;
 use curva_kernel::{Body, Curve, Point, Similarity};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -77,6 +78,7 @@ pub mod primitive_sizes;
 mod purge;
 pub mod templates;
 pub use purge::{PurgeWhat, Purged};
+pub mod attribute_source;
 pub mod progress;
 pub mod quantities;
 mod repairs;
@@ -85,7 +87,6 @@ pub mod section_line;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
-pub mod attribute_source;
 pub mod style;
 pub mod tie;
 pub mod units;
