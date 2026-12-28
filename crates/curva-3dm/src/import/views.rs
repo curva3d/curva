@@ -76,6 +76,9 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
     })
 }
 
+/// The folder a file's named views are put in on the Views panel (spec `layouts-and-views-panels.md` §4).
+const NAMED_VIEWS_FOLDER: &str = "Named views";
+
 /// A file's named views and construction planes for a Curva model of `unit`; views Curva cannot
 /// use (no name, a broken camera) are counted in the report.
 fn views_and_planes(
@@ -87,7 +90,10 @@ fn views_and_planes(
     let mut views = Vec::new();
     for v in &model.views {
         match saved_view(v, scale).filter(|s| !s.name.trim().is_empty()) {
-            Some(saved) => views.push(saved),
+            Some(mut saved) => {
+                saved.folder = Some(NAMED_VIEWS_FOLDER.to_owned());
+                views.push(saved);
+            }
             None => Report::count(&mut report.skipped, "unusable named views"),
         }
     }

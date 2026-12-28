@@ -154,6 +154,8 @@ pub fn open(model: &Model) -> (Document, Report) {
         doc.queue_repair(&quick, repair);
     }
     add_views_and_planes(model, &mut doc, &mut report);
+    // Each detail shows a view of its own camera, in a folder named after its layout.
+    doc.give_details_views();
     crate::styles::text_in(model, &mut doc);
     let opened = opened_views(model, doc.state().unit);
     doc.set_opened_views(opened);
@@ -171,6 +173,8 @@ pub fn import(model: &Model, doc: &mut Document) -> Report {
         doc.queue_repair(&quick, repair);
     }
     add_views_and_planes(model, doc, &mut report);
+    // Each detail brought in shows a view of its own camera, in a folder named after its layout.
+    doc.give_details_views();
     crate::styles::text_in(model, doc);
     report
 }

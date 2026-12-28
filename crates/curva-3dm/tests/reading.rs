@@ -910,3 +910,26 @@ fn block_definitions_without_instances_are_kept() {
     let (again, _) = curva_3dm::import::open(&back);
     assert_eq!(again.definitions().len(), 3);
 }
+
+#[test]
+fn a_rhino_detail_shows_a_view_in_its_layouts_folder_and_named_views_go_to_named_views() {
+    // Made in Rhino 8: the layout "Plan" with one Top detail (see rhinos_layouts_come_in_...).
+    let (doc, report) = open("v8_layout.3dm");
+    let sheet = &doc.state().layouts[0];
+    let detail = &sheet.details[0];
+    let view = doc
+        .view_by_id(detail.view.expect("the detail shows a view"))
+        .expect("the view is saved");
+    assert_eq!(view.folder.as_deref(), Some("Plan"));
+    assert_eq!(view.kind, detail.projection);
+    let path = format!("{}/tests/files/v8_layout.3dm", env!("CARGO_MANIFEST_DIR"));
+    let model = curva_3dm::read::read(&std::fs::read(path).unwrap()).unwrap();
+    let named = doc
+        .views()
+        .iter()
+        .filter(|v| v.folder.as_deref() == Some("Named views"))
+        .count();
+    if model.views.iter().any(|v| !v.name.trim().is_empty()) {
+        assert!(named > 0, "{}", report.summary());
+    }
+}
