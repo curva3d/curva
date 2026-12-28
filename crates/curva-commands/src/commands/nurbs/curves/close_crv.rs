@@ -15,9 +15,11 @@ fn closed(curve: &Curve) -> Option<Curve> {
             points,
             closed: false,
         } if points.len() >= 3 => Curve::polyline(points.clone(), true).ok(),
+        // Closing it drops the tangents: a closed curve has no ends to leave in a direction.
         Curve::Interpolated {
             points,
             closed: false,
+            ..
         } if points.len() >= 3 => Curve::interpolated(points.clone(), true).ok(),
         _ => None,
     }
