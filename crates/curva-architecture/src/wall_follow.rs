@@ -70,6 +70,10 @@ pub fn top_line_from(
 #[must_use]
 pub fn top_line_of_wall(state: &State, wall: &OpoObject, unit: f64) -> Option<Vec<Point>> {
     let target = wall.follows?;
+    if wall.opo_type == crate::members::BEAM_TYPE {
+        // A beam is kept as its followed path: the two ends in model units.
+        return crate::column_follow::beam_follow_path(state, target, wall, unit);
+    }
     if wall.opo_type == crate::members::COLUMN_TYPE {
         // A column is kept as a single height at its foot: its top, as a line of one point.
         let top = crate::column_follow::column_follow_height(state, target, wall, unit)?;

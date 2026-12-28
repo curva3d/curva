@@ -87,7 +87,18 @@ pub fn beam_follow_path(
         if let Some(top) =
             column_top(state, target, foot, width, COVERED_NONE).filter(|t| *t < COVERED_NONE / 2.0)
         {
-            let axis = foot[2] + top - depth / 2.0;
+            // The beam hangs from the underside by its justification: its top at the underside, its
+            // centre half its depth below, or its bottom its depth below.
+            let hang = match beam
+                .values
+                .get("justification_v")
+                .and_then(serde_json::Value::as_str)
+            {
+                Some("top") => 0.0,
+                Some("bottom") => depth,
+                _ => depth / 2.0,
+            };
+            let axis = foot[2] + top - hang;
             out[end][2] = axis / unit;
         }
     }

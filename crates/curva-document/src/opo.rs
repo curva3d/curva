@@ -612,6 +612,9 @@ impl Document {
                     moved
                         .values
                         .insert("height".to_owned(), serde_json::json!(metres));
+                } else if wall.opo_type == "IfcBeam" {
+                    // A beam keeps its last followed path: its two ends, in model units.
+                    moved.inputs.insert("path".to_owned(), top);
                 } else {
                     moved.inputs.insert("top_line".to_owned(), top);
                 }
