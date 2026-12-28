@@ -543,7 +543,7 @@ pub(super) fn plan_view_check() -> Vec<Step> {
     ]
 }
 
-fn show_plan_page(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+pub(super) fn show_plan_page(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
     c.settings.plan_pages = true;
     let pane = c.active;
     let plane = c.panes[pane].plane;
