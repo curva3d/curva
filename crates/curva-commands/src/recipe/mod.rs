@@ -190,6 +190,8 @@ pub enum Edit {
     /// place in `add`, the key, and the place of the object whose id is written. A space's link to
     /// the outline it makes with it.
     UserTextLink(Vec<(usize, String, usize)>),
+    /// Makes a closed curve the outline of a room, as SpaceSetContour does; a refused one changes nothing.
+    RoomContour(u64, u64),
 }
 
 /// A new object made from an existing one, such as an offset.

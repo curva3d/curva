@@ -426,6 +426,8 @@ mod tests {
     const NOTHING_TO_PREVIEW: &[&str] = &[
         // Needs walls or an outline to pick, tested in its own file.
         "Space",
+        // Changes a room's outline, not shapes made; tested in its own file.
+        "SpaceSetContour",
         // Clash checks only select the pairs it finds; no geometry is made.
         "Clash",
         "ClashNext",

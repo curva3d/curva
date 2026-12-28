@@ -213,3 +213,13 @@ mod tests {
         assert_eq!(chain(&open, 1.0), Err(Gap(1)));
     }
 }
+
+/// The distance within which two points count as one, in model units: a millimetre, whatever the unit.
+
+#[must_use]
+
+pub fn reach_for(millimetres_per_unit: f64) -> f64 {
+
+    1.0 / millimetres_per_unit
+
+}

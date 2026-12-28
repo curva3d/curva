@@ -516,6 +516,9 @@ impl<R: Recipe> RecipeCommand<R> {
                         }
                     }
                 }
+                Edit::RoomContour(room, curve) => {
+                    let _ = doc.set_room_outline_from_curve(room, curve);
+                }
                 Edit::UserTextLink(links) => {
                     for (index, key, target) in links {
                         if let (Some(&id), Some(&to)) = (added.get(index), added.get(target)) {
