@@ -437,6 +437,7 @@ mod tests {
         "WallJoin",
         "WallExtend",
         "WallUnextend",
+        "RoofReach",
         "SelectSameWalls",
         "ApplyMesh",
         "DupMeshEdge",

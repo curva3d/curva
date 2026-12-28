@@ -3,6 +3,7 @@
 //! again on each build, so a change to the object moves the wall's top with it. A wall whose object
 //! is gone keeps the top line it was last given, stored under `top_line` in its inputs.
 
+use crate::convert::MM;
 use crate::top_line::top_line_under;
 use crate::walls::WallSettings;
 use curva_document::blocks::shape_placed;
@@ -69,6 +70,13 @@ pub fn top_line_from(
 #[must_use]
 pub fn top_line_of_wall(state: &State, wall: &OpoObject, unit: f64) -> Option<Vec<Point>> {
     top_line_from(state, wall.follows?, wall, unit)
+}
+
+/// Whether a top line differs from the wall's own height anywhere: the object above it covers part
+/// of the wall, so the wall reaches it there. `own` is the wall's own height, in millimetres.
+#[must_use]
+pub fn covers(top: &[Point], own: f64) -> bool {
+    top.iter().any(|p| (p[1] * MM - own).abs() > 1.0)
 }
 
 #[cfg(test)]
