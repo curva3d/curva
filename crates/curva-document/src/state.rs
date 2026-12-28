@@ -192,8 +192,33 @@ impl State {
         let layer = self
             .layer(object.layer)
             .map_or(STANDARD_COLOUR, |l| l.colour);
-        // No parent is looked up yet, so a colour taken from a parent falls back to its own or its layer's.
-        object.drawn_colour(layer, None)
+        let parent = self.parent_of(object).map(|parent| {
+            let parent_layer = self
+                .layer(parent.layer)
+                .map_or(STANDARD_COLOUR, |l| l.colour);
+            parent.drawn_colour(parent_layer, None)
+        });
+        object.drawn_colour(layer, parent)
+    }
+
+    /// The print width an object is drawn at, in millimetres, or `None` for the default line, with its
+    /// parent's taken into account, one step up.
+    #[must_use]
+    pub fn object_width(&self, object: &Object) -> Option<f64> {
+        let parent = self
+            .parent_of(object)
+            .map(|parent| parent.drawn_print_width(self.layer(parent.layer), None));
+        object.drawn_print_width(self.layer(object.layer), parent)
+    }
+
+    /// The object an object takes its attributes from, if it has one: the host wall of a door or window.
+    #[must_use]
+    pub fn parent_of(&self, object: &Object) -> Option<&Object> {
+        let Shape::Opo(opo) = &object.shape else {
+            return None;
+        };
+        let wall = opo.host?.wall;
+        self.object(wall).map(|arc| &**arc)
     }
 
     /// The colour an object prints in: its own, or its layer's for printing, or its layer's.
@@ -511,5 +536,25 @@ mod index_tests {
             assert_eq!(doc.state().object(id).map(|o| o.id), Some(id));
         }
         assert!(doc.state().object(9999).is_none());
+    }
+}
+
+#[cfg(test)]
+mod parent_lookup_tests {
+    use crate::Document;
+    use crate::opo::{Host, OpoObject, PATH};
+
+    #[test]
+    fn a_door_or_window_finds_its_host_wall_as_its_parent_and_a_wall_has_none() {
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new("IfcWall").with_input(PATH, vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]]),
+        );
+        let door = doc.add_opo(OpoObject::new("door-single-swing").hosted(Host::new(wall, 500.0)));
+        let state = doc.state();
+        let door_object = state.object(door).expect("the door is there");
+        let wall_object = state.object(wall).expect("the wall is there");
+        assert_eq!(state.parent_of(door_object).map(|p| p.id), Some(wall));
+        assert!(state.parent_of(wall_object).is_none());
     }
 }

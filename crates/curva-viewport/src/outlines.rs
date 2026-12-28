@@ -652,7 +652,7 @@ impl Look {
                 CURVE_COLOUR
             },
             locked: object.locked || state.layer_locked(object.layer),
-            width: object.drawn_print_width(layer, None),
+            width: state.object_width(object),
             dashes: crate::lines::kept_pattern(state.object_pattern(object)),
             coarse: false,
             line: crate::LineKind::Curve,
