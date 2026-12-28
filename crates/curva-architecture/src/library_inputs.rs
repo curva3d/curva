@@ -180,7 +180,10 @@ pub const DOOR: &[Input] = &[
         name: "handle_height",
         group: Group::More,
         label: "Handle height",
-        kind: Kind::Length { min: 0.8, max: 1.25 },
+        kind: Kind::Length {
+            min: 0.8,
+            max: 1.25,
+        },
     },
     Input {
         name: "backset",
