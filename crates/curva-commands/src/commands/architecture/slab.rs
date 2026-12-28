@@ -515,6 +515,59 @@ mod tests {
     }
 
     #[test]
+    fn a_hole_moves_once_when_its_slab_and_its_curve_move_together() {
+        let mut doc = Document::default();
+        let (slab, curve) = slab_with_hole_curve(&mut doc);
+        one_step(&mut doc, |d| {
+            d.translate(&[slab, curve], [1000.0, 0.0, 0.0])
+        });
+        assert!((hole_min_x(&doc, slab) - 2000.0).abs() < 1e-6, "moved once");
+        assert!(doc.undo(), "the move is one step");
+        assert!(
+            (hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6,
+            "undo takes it back"
+        );
+    }
+
+    #[test]
+    fn a_hole_follows_its_slab_and_then_a_change_to_its_curve_and_undo_takes_both_back() {
+        let mut doc = Document::default();
+        let (slab, curve) = slab_with_hole_curve(&mut doc);
+        one_step(&mut doc, |d| d.translate(&[slab], [1000.0, 0.0, 0.0]));
+        assert!(
+            (hole_min_x(&doc, slab) - 2000.0).abs() < 1e-6,
+            "the slab takes its hole"
+        );
+        let wider = curva_kernel::Curve::polyline(
+            vec![
+                [500.0, 1000.0, 0.0],
+                [2000.0, 1000.0, 0.0],
+                [2000.0, 2000.0, 0.0],
+                [500.0, 2000.0, 0.0],
+            ],
+            true,
+        )
+        .expect("a closed rectangle");
+        one_step(&mut doc, |d| {
+            d.replace_shape(curve, curva_document::Shape::Curve(wider))
+        });
+        assert!(
+            (hole_min_x(&doc, slab) - 1500.0).abs() < 1e-6,
+            "the curve's change is kept"
+        );
+        assert!(doc.undo());
+        assert!(
+            (hole_min_x(&doc, slab) - 2000.0).abs() < 1e-6,
+            "undo the curve"
+        );
+        assert!(doc.undo());
+        assert!(
+            (hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6,
+            "undo the slab"
+        );
+    }
+
+    #[test]
     fn a_curve_inside_another_is_its_hole() {
         let mut doc = Document::default();
         run(&mut doc, &["rectangle", "0,0", "6000,4000"]);

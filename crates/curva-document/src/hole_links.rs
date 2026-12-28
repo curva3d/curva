@@ -5,6 +5,7 @@
 //! back inside, the hole follows again. A hole whose curve is gone keeps its outline and loses its
 //! link. A copy made with its curve links to the copied curve; a copy made alone has none.
 
+use crate::blocks::{PLACED_AS_IS, Placement, followed_by, placed};
 use crate::opo::{BOUNDARY, OpoObject};
 use crate::{Document, Shape};
 use curva_kernel::Point;
@@ -78,6 +79,14 @@ impl OpoObject {
             self.hole_curves.resize(hole + 1, None);
         }
         self.hole_curves[hole] = Some(curve);
+        if let Some(moved) = self.hole_moves.get_mut(hole) {
+            *moved = PLACED_AS_IS;
+        }
+    }
+
+    /// The move of hole number `hole` since it was linked to its curve: no move when it has none.
+    fn hole_move(&self, hole: usize) -> Placement {
+        self.hole_moves.get(hole).copied().unwrap_or(PLACED_AS_IS)
     }
 }
 
@@ -101,10 +110,13 @@ impl Document {
                 let Some(curve) = *link else {
                     continue;
                 };
+                let moved = slab.hole_move(hole);
                 let ring = self.state.object(curve).and_then(|o| match &o.shape {
                     Shape::Curve(c) => closed_corners(c),
                     _ => None,
                 });
+                let ring: Option<Vec<Point>> =
+                    ring.map(|pts| pts.into_iter().map(|p| placed(p, &moved)).collect());
                 match ring {
                     Some(ring) if fits(&outline, &ring) => {
                         updated.inputs.insert(hole_key(hole), ring);
@@ -128,6 +140,39 @@ impl Document {
                     .insert(HOLE_OUT_OF_DATE.to_owned(), "1".to_owned());
             } else {
                 object.user_text.remove(HOLE_OUT_OF_DATE);
+            }
+        }
+    }
+
+    /// Records that the slabs in `moved` have moved by `change`: a hole whose curve is not in
+    /// `moved` keeps following its curve, now moved by the same change. A curve moved with its slab
+    /// is already where it should be, so its hole is not moved twice.
+    pub(crate) fn follow_holes(&mut self, moved: &dyn Fn(u64) -> bool, change: &Placement) {
+        for object in &mut self.state.objects {
+            if !moved(object.id) {
+                continue;
+            }
+            let Shape::Opo(slab) = &object.shape else {
+                continue;
+            };
+            let links = slab.hole_curves.clone();
+            if links.iter().all(|link| link.is_none_or(moved)) {
+                continue;
+            }
+            let Shape::Opo(slab) = &mut Arc::make_mut(object).shape else {
+                continue;
+            };
+            for (hole, link) in links.iter().enumerate() {
+                let Some(curve) = *link else {
+                    continue;
+                };
+                if moved(curve) {
+                    continue;
+                }
+                if slab.hole_moves.len() <= hole {
+                    slab.hole_moves.resize(hole + 1, PLACED_AS_IS);
+                }
+                slab.hole_moves[hole] = followed_by(&slab.hole_moves[hole], change);
             }
         }
     }

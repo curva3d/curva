@@ -90,6 +90,11 @@ pub struct OpoObject {
     /// no curve or whose curve is gone. A hole with a curve is remade when the curve changes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hole_curves: Vec<Option<u64>>,
+    /// For each hole with a curve, how the slab has moved since the hole was linked to that curve.
+    /// The hole is its curve moved by this, so a slab moved alone takes its holes with it. Empty or
+    /// missing entries are no move.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hole_moves: Vec<Placement>,
     /// Where its built copy is placed.
     pub placement: Placement,
     /// A fingerprint of what its built copy was built from ([`Document::opo_fingerprint`]): when
@@ -110,6 +115,7 @@ impl OpoObject {
             level: None,
             built: None,
             hole_curves: Vec::new(),
+            hole_moves: Vec::new(),
             placement: PLACED_AS_IS,
             built_from: 0,
         }

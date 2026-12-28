@@ -49,6 +49,7 @@ impl Document {
             }
         }
         self.memory_forgotten += forgot;
+        self.follow_holes(&|id| ids.contains(&id), &crate::blocks::moved_by(by));
         self.openings_stayed =
             self.rehost_places(&places, |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]]);
     }
@@ -76,6 +77,10 @@ impl Document {
             }
         }
         self.memory_forgotten += forgot;
+        self.follow_holes(
+            &|id| ids.contains(&id),
+            &crate::blocks::of_similarity(change),
+        );
         self.openings_stayed = self.rehost_places(&places, |p| change.point(p));
     }
 
