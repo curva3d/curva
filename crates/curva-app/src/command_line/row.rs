@@ -75,14 +75,40 @@ impl Curva {
         let alone = above.height() < PAST_LINE;
         // These keys must be taken before the text box, which would otherwise act on them.
         let filled = self.completion_keys(ui);
+        let typed_now = self.take_typed_lines(ui);
         let mut done = Done::default();
-        self.typing_row(ui, row, (above, alone), filled, &mut done);
+        self.typing_row(ui, row, (above, alone), filled || typed_now, &mut done);
         self.command_line_done(ui, done);
         ui.allocate_rect(bar, egui::Sense::hover());
         // Long jobs over the panel: a progress line and a chip that can stop them (#480).
         if self.command_jobs(ui, bar.expand(ui_kit::PAD)) {
             self.processor.stop_background(&mut self.doc);
         }
+    }
+
+    /// Reads this frame's typed keys onto the line in their order. Each Enter answers the running
+    /// command with the line before it, so two lines typed in one frame are both taken. Returns
+    /// whether any key was taken.
+    fn take_typed_lines(&mut self, ui: &egui::Ui) -> bool {
+        let Some(field) = self.command_field else {
+            return false;
+        };
+        if !self.command_line_takes_keys(ui.ctx(), field) {
+            return false;
+        }
+        let before = self.typed.clone();
+        let mut lines = Vec::new();
+        ui.input_mut(|input| {
+            lines = super::typed_lines::read_lines(&mut input.events, &mut self.typed);
+        });
+        let took = !lines.is_empty() || self.typed != before;
+        let rest = std::mem::take(&mut self.typed);
+        for line in lines {
+            self.typed = line;
+            self.answer_line(None, true);
+        }
+        self.typed = rest;
+        took
     }
 
     /// Carries out what was done in the row, and the keys that act without it.

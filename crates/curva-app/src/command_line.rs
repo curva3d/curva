@@ -6,6 +6,7 @@ use crate::*;
 
 mod past;
 mod row;
+mod typed_lines;
 
 pub(crate) use row::CommandLook;
 
