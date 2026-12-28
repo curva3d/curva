@@ -21,22 +21,37 @@ const JOIN: f64 = 1e-6;
 #[serde(from = "Value", into = "Value")]
 pub enum StoredEdge {
     /// A straight side.
-    Line { start: Point, end: Point },
+    Line {
+        /// Where it starts.
+        start: Point,
+        /// Where it ends.
+        end: Point,
+    },
     /// An arc, through `through`, from `start` to `end`.
     Arc {
+        /// Where it starts.
         start: Point,
+        /// A point it passes through.
         through: Point,
+        /// Where it ends.
         end: Point,
     },
     /// A whole circle in the plane of `x` and `y`.
     Circle {
+        /// The centre.
         centre: Point,
+        /// The radius.
         radius: f64,
+        /// The direction of its first point from the centre.
         x: Point,
+        /// The direction in its plane at a right angle to `x`.
         y: Point,
     },
     /// A general curve, as the points it was sampled to, in order, its end last.
-    Curve { points: Vec<Point> },
+    Curve {
+        /// The sampled points.
+        points: Vec<Point>,
+    },
     /// An edge kind this version does not know, kept as it was read and written back unchanged.
     Other(Value),
 }
@@ -119,12 +134,19 @@ pub(crate) fn circle_through(a: Point, b: Point, c: Point) -> Option<(Point, f64
 
 /// The point at `t` radians round a circle in the plane of `x` and `y`.
 pub(crate) fn on(centre: Point, radius: f64, x: Point, y: Point, t: f64) -> Point {
-    let (c, s) = (t.cos() * radius, t.sin() * radius);
+    // A point on an axis is exact: cos and sin leave dust of about 1e-13 there, which
+    // would make a circle's ends miss each other by that much.
+    let snap = |v: f64| if v.abs() < radius * 1e-12 { 0.0 } else { v };
+    let (c, s) = (snap(t.cos() * radius), snap(t.sin() * radius));
     std::array::from_fn(|i| centre[i] + c * x[i] + s * y[i])
 }
 
 /// An arc's frame and sweep from its three points: it starts along `x`, turns `sweep` towards `y`.
-pub(crate) fn arc_frame(start: Point, through: Point, end: Point) -> Option<(Point, f64, Point, Point, f64)> {
+pub(crate) fn arc_frame(
+    start: Point,
+    through: Point,
+    end: Point,
+) -> Option<(Point, f64, Point, Point, f64)> {
     let (centre, radius) = circle_through(start, through, end)?;
     let unit = |p: Point| {
         let v = [p[0] - centre[0], p[1] - centre[1]];
@@ -446,14 +468,9 @@ pub fn join(mut pieces: Vec<StoredEdge>) -> Option<Vec<Vec<StoredEdge>>> {
             let forward = piece
                 .start()
                 .is_some_and(|s| (0..3).all(|i| (s[i] - end[i]).abs() <= JOIN));
-            edges.push(if forward {
-                piece
-            } else {
-                piece.reversed()?
-            });
+            edges.push(if forward { piece } else { piece.reversed()? });
         }
         loops.push(edges);
     }
     Some(loops)
 }
-

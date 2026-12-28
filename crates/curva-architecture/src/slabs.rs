@@ -6,6 +6,7 @@
 //! are lifted to the height of the outline's first point.
 
 use crate::convert::{self, MM, Report};
+use crate::slab_loops;
 use crate::walls::{Detail, WallError, built_in, cached, failed};
 use curva_document::blocks::PLACED_AS_IS;
 use curva_document::opo::{Edge, OpoObject, Rebuilt};
