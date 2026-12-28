@@ -11,14 +11,35 @@ pub fn page_rgb(page: &Page, dpi: f64) -> (usize, usize, Vec<u8>) {
     let scale = dpi / 25.4;
     let width = (page.size[0] * scale).ceil().max(1.0) as usize;
     let height = (page.size[1] * scale).ceil().max(1.0) as usize;
+    let flip = height as f64;
+    let pixels = page_rgb_mapped(&page.marks, width, height, scale, &|p| {
+        [p[0] * scale, flip - p[1] * scale]
+    });
+    (width, height, pixels)
+}
+
+/// The marks drawn into a `width` by `height` picture of red, green and blue bytes, rows from the
+/// top. Each page millimetre is `pixels_per_mm` pixels, and `to_picture` places a page point in
+/// picture pixels. The page itself uses its own scale; the UI checks use the screen's scale.
+#[must_use]
+pub fn page_rgb_mapped(
+    marks: &[Mark],
+    width: usize,
+    height: usize,
+    pixels_per_mm: f64,
+    to_picture: &dyn Fn([f64; 2]) -> [f64; 2],
+) -> Vec<u8> {
     // The page is drawn SUPERSAMPLE times finer and averaged down, so edges are smoothed, and a
     // line keeps at least one output pixel wherever it falls.
     let wide = width * SUPERSAMPLE;
     let tall = height * SUPERSAMPLE;
-    let fine = scale * SUPERSAMPLE as f64;
+    let fine = pixels_per_mm * SUPERSAMPLE as f64;
     let mut pixels = vec![255_u8; wide * tall * 3];
-    let to_px = |p: [f64; 2]| [p[0] * fine, tall as f64 - p[1] * fine];
-    for mark in &with_strokes(&page.marks) {
+    let to_px = |p: [f64; 2]| {
+        let q = to_picture(p);
+        [q[0] * SUPERSAMPLE as f64, q[1] * SUPERSAMPLE as f64]
+    };
+    for mark in &with_strokes(marks) {
         match mark {
             Mark::Hatch { .. } | Mark::Text { .. } => {}
             Mark::Fill {
@@ -54,7 +75,7 @@ pub fn page_rgb(page: &Page, dpi: f64) -> (usize, usize, Vec<u8>) {
             }
         }
     }
-    (width, height, downsample(&pixels, wide, width, height))
+    downsample(&pixels, wide, width, height)
 }
 
 /// The page as PNG bytes at `dpi`: white paper, the marks drawn in order.

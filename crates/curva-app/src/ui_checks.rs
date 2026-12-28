@@ -16,7 +16,6 @@
 
 mod checks;
 mod held;
-#[cfg(test)]
 mod picture_compare;
 
 use crate::*;
