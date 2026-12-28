@@ -67,29 +67,45 @@ impl Curva {
             .into_iter()
             .map(|(_, drawing)| fit_output(drawing.page, job.output))
             .collect();
+        let report = self.send_pages(job, &fields, &pages, &names, &stamps);
+        let line = self.text.render(&report);
+        self.processor.note(line);
+        self.note_dots_left_out();
+    }
+
+    /// Sends the pages where the job asks, and says what happened: to the printer, a PDF, a DXF or
+    /// SVG file, or a sheets file.
+    fn send_pages(
+        &mut self,
+        job: &PrintJob,
+        fields: &curva_document::fields::FieldContext,
+        pages: &[Page],
+        names: &[String],
+        stamps: &[(u64, u64)],
+    ) -> Message {
+        let colour = print_colour(job.colour);
         let info = self.doc.page_info();
         let formats = std::sync::Arc::clone(self.doc.formats());
         let printer = formats.all().iter().find_map(|f| f.print);
-        let report = match &job.to {
+        match &job.to {
             PrintTo::Svg(path) => match formats.all().iter().find_map(|f| f.drawing) {
-                Some(write) => done_message(save(write, &pages, path, &info)),
+                Some(write) => done_message(save(write, pages, path, &info)),
                 None => Message::new("error.print_no_format"),
             },
-            PrintTo::Sheets(path) => match self.write_sheets_file(job, path, &fields, colour) {
+            PrintTo::Sheets(path) => match self.write_sheets_file(job, path, fields, colour) {
                 Ok(message) => message,
                 Err(error) => failed(error),
             },
             PrintTo::Pdf(path) => match printer {
                 Some(write) => {
-                    done_message(save_pdf(&mut self.doc, write, &pages, path, &info, &stamps))
+                    done_message(save_pdf(&mut self.doc, write, pages, path, &info, stamps))
                 }
                 None => Message::new("error.print_no_format"),
             },
             PrintTo::PdfEachSheet(folder) => match printer {
                 Some(write) => {
                     let mut written = Vec::new();
-                    let result =
-                        write_each_sheet(write, &names, &pages, folder, &info, &mut written);
+                    let result = write_each_sheet(write, names, pages, folder, &info, &mut written);
                     // Only the sheets whose PDFs were written are recorded, even when a later one failed.
                     let picked: Vec<(u64, u64)> = written
                         .iter()
@@ -107,19 +123,16 @@ impl Curva {
                 None => Message::new("error.print_no_format"),
             },
             PrintTo::Printer => match printer {
-                Some(write) => match print_to_printer(write, &pages, &info) {
+                Some(write) => match print_to_printer(write, pages, &info) {
                     Ok(message) => {
-                        record_printed(&mut self.doc, &stamps);
+                        record_printed(&mut self.doc, stamps);
                         message
                     }
                     Err(message) => message,
                 },
                 None => Message::new("error.print_no_format"),
             },
-        };
-        let line = self.text.render(&report);
-        self.processor.note(line);
-        self.note_dots_left_out();
+        }
     }
 
     /// Says how many sheets a print left out, when any.

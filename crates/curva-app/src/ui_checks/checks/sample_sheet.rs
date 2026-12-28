@@ -207,6 +207,13 @@ fn write_outputs(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<St
         )
         .map_err(debug_text)?;
     }
+    write_listing(c, run)?;
+    curva_formats::write_3dm(&c.doc, &run.folder.join("sample-sheet.3dm"))?;
+    verdict(true, format!("{} pictures", sheets.len()))
+}
+
+/// Writes each object's id and what hosts it, to read the wall and door links from a file.
+fn write_listing(c: &Curva, run: &UiChecks) -> Result<(), String> {
     let mut listing = String::new();
     for object in &c.doc.state().objects {
         let host = match &object.shape {
@@ -219,9 +226,7 @@ fn write_outputs(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<St
         };
         listing.push_str(&format!("{} {}\n", object.id, host));
     }
-    std::fs::write(run.folder.join("objects.txt"), listing).map_err(debug_text)?;
-    curva_formats::write_3dm(&c.doc, &run.folder.join("sample-sheet.3dm"))?;
-    verdict(true, format!("{} pictures", sheets.len()))
+    std::fs::write(run.folder.join("objects.txt"), listing).map_err(debug_text)
 }
 
 fn written(_c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {

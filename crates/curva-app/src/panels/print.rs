@@ -163,6 +163,37 @@ fn print_choices(
     });
 }
 
+/// Shows how many of the ticked sheets changed since they were printed. Counted again only when
+/// the choices or the undo history change.
+fn show_changed_count(
+    ui: &mut egui::Ui,
+    doc: &Document,
+    panel: &mut PrintPanel,
+    text: &Translations,
+    chosen: &[u64],
+) {
+    let output = panel.output();
+    let at = (
+        chosen.to_vec(),
+        panel.colour,
+        panel.paper,
+        panel.keep_widths,
+        panel.changed_only,
+        doc.undo_mark(),
+    );
+    if panel.changed.as_ref().is_none_or(|known| known.at != at) {
+        let colour = crate::printing::print_colour(panel.colour);
+        let count = crate::printing::changed_sheets(doc, chosen, colour, output).len();
+        panel.changed = Some(ChangedCount { at, count });
+    }
+    let count = panel.changed.as_ref().map_or(0, |known| known.count);
+    let shown = text.render(&Message::with(
+        "ui.print.changed_count",
+        vec![count.to_string()],
+    ));
+    ui.weak(shown);
+}
+
 /// The preview, one ticked layout at a time, drawn in the paper's own shape, no taller than the
 /// room there is, with arrows to step through them under it.
 fn page_preview(
@@ -307,32 +338,12 @@ impl Curva {
         chosen.retain(|id| layouts.iter().any(|(l, _)| l == id));
         let doc = &self.doc;
         sheets_and_page(ui, doc, panel, &layouts, &say);
-        let panel = &mut self.print_panel;
-        let chosen = panel.chosen.clone().unwrap_or_default();
-        let output = panel.output();
-        if panel.changed_only {
-            // Counted once, and again only when the choices or the undo history change.
-            let at = (
-                chosen.clone(),
-                panel.colour,
-                panel.paper,
-                panel.keep_widths,
-                panel.changed_only,
-                self.doc.undo_mark(),
-            );
-            if panel.changed.as_ref().is_none_or(|known| known.at != at) {
-                let colour = crate::printing::print_colour(panel.colour);
-                let count =
-                    crate::printing::changed_sheets(&self.doc, &chosen, colour, output).len();
-                panel.changed = Some(ChangedCount { at, count });
-            }
-            let count = panel.changed.as_ref().map_or(0, |known| known.count);
-            let shown = self.text.render(&Message::with(
-                "ui.print.changed_count",
-                vec![count.to_string()],
-            ));
-            ui.weak(shown);
+        let chosen = self.print_panel.chosen.clone().unwrap_or_default();
+        let output = self.print_panel.output();
+        if self.print_panel.changed_only {
+            show_changed_count(ui, &self.doc, &mut self.print_panel, &self.text, &chosen);
         }
+        let panel = &mut self.print_panel;
         let ready = !chosen.is_empty() && panel.saving.is_none();
         let words = go_words(&self.text, panel.printer, chosen.len());
         // The ticked sheets as one drawing file, beside the paper ones.
