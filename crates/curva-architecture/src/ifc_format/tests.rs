@@ -680,3 +680,109 @@ fn an_unreadable_product_is_left_out_and_named_and_the_rest_of_the_file_comes_in
     let walls = doc.state().objects.len() + doc.state().blocks.len();
     assert!(walls >= 1, "the wall still comes in");
 }
+
+#[test]
+fn a_round_slab_and_a_slab_with_a_round_hole_come_back_with_their_areas() {
+    use crate::slabs::{BOUNDARY, SLAB_TYPE, hole};
+    use curva_document::levels::OnLevel;
+    use curva_document::loops::{StoredEdge, loop_points};
+    use curva_document::opo::OpoObject;
+
+    let circle = |cx: f64, cy: f64, r: f64| {
+        vec![StoredEdge::Circle {
+            centre: [cx, cy, 0.0],
+            radius: r,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+        }]
+    };
+    let square = [[0.0, 0.0], [6000.0, 0.0], [6000.0, 6000.0], [0.0, 6000.0]]
+        .map(|[x, y]| [x, y, 0.0])
+        .to_vec();
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    let ground = doc.add_level("Ground floor", 0.0).expect("a level");
+    let round = circle(0.0, 0.0, 1000.0);
+    let mut round_slab = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, loop_points(&round));
+    round_slab.curves.insert(BOUNDARY.to_owned(), round);
+    round_slab.level = Some(OnLevel {
+        id: ground,
+        reaches_above: false,
+    });
+    doc.add_opo(round_slab);
+    let hole_edges = circle(3000.0, 3000.0, 1000.0);
+    let mut holed = OpoObject::new(SLAB_TYPE)
+        .with_input(BOUNDARY, square)
+        .with_input(&hole(0), loop_points(&hole_edges));
+    holed.curves.insert(hole(0), hole_edges);
+    holed.level = Some(OnLevel {
+        id: ground,
+        reaches_above: false,
+    });
+    doc.add_opo(holed);
+
+    let out = std::env::temp_dir().join(format!("curva-ifc-round-{}.ifc", std::process::id()));
+    export(&doc, None, &out, "round.ifc").expect("exports");
+    let written = std::fs::read_to_string(&out).expect("written");
+    assert_eq!(written.matches("=IFCSLAB(").count(), 2, "{written}");
+
+    let mut back = Document::default();
+    back.set_unit(Unit::Millimetres, false);
+    let done = import(&mut back, &out, "round.ifc");
+    let _ = std::fs::remove_file(&out);
+    assert!(done.is_ok(), "{done:?}");
+
+    let shoelace = |pts: &[[f64; 2]]| {
+        let n = pts.len();
+        (0..n)
+            .map(|i| {
+                let (a, b) = (pts[i], pts[(i + 1) % n]);
+                a[0] * b[1] - b[0] * a[1]
+            })
+            .sum::<f64>()
+            .abs()
+            / 2.0
+    };
+    let planar = |edges: &[StoredEdge]| -> Vec<[f64; 2]> {
+        loop_points(edges).iter().map(|p| [p[0], p[1]]).collect()
+    };
+    let mut areas: Vec<(f64, usize)> = back
+        .state()
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            Shape::Opo(x) if x.opo_type == SLAB_TYPE => {
+                let outline = x.curves.get(BOUNDARY)?;
+                let mut net = shoelace(&planar(outline));
+                let mut curved = outline.len();
+                for n in 0.. {
+                    let Some(edges) = x.curves.get(&hole(n)) else {
+                        break;
+                    };
+                    net -= shoelace(&planar(edges));
+                    curved += edges.len();
+                }
+                Some((net, curved))
+            }
+            _ => None,
+        })
+        .collect();
+    areas.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let disc = std::f64::consts::PI * 1000.0 * 1000.0;
+    assert_eq!(areas.len(), 2, "{areas:?}");
+    let (round_area, round_curves) = areas[0];
+    let (holed_area, holed_curves) = areas[1];
+    assert!(
+        (round_area - disc).abs() / disc < 1e-4,
+        "round {round_area} against {disc}"
+    );
+    let holed_exact = 36.0e6 - disc;
+    assert!(
+        (holed_area - holed_exact).abs() / holed_exact < 1e-4,
+        "holed {holed_area} against {holed_exact}"
+    );
+    assert!(
+        round_curves >= 1 && holed_curves >= 2,
+        "the arcs come back: {round_curves} and {holed_curves}"
+    );
+}
