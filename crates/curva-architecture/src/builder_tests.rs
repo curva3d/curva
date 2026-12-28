@@ -509,6 +509,141 @@ fn a_file_saved_by_0_1_8_gets_its_wall_plan_on_open_and_is_left_unchanged() {
     );
 }
 
+/// Files saved by 0.2.0 and by 0.2.1, with layouts and details, as fixtures. Their details are listed in the
+/// `.details.txt` files beside them.
+const SAVED_BY_0_2_0: &[u8] = include_bytes!("../tests/fixtures/v0.2.0-layouts.curva");
+const SAVED_BY_0_2_1: &[u8] = include_bytes!("../tests/fixtures/v0.2.1-layouts.curva");
+
+/// One detail of a listed file: its sheet, its index on the sheet, and what it draws.
+struct ListedDetail {
+    sheet: &'static str,
+    index: usize,
+    projection: &'static str,
+    scale: Option<f64>,
+    target: [f64; 3],
+    distance: f64,
+    locked: bool,
+    /// Direction, up and lens of the camera, when the detail has a look of its own.
+    look: Option<([f64; 3], [f64; 3], Option<f64>)>,
+}
+
+const LISTED_DETAILS: &[ListedDetail] = &[
+    ListedDetail {
+        sheet: "Plan",
+        index: 0,
+        projection: "Top",
+        scale: Some(0.02),
+        target: [2500.0, 2000.0, 0.0],
+        distance: 12000.0,
+        locked: true,
+        look: None,
+    },
+    ListedDetail {
+        sheet: "Elevation",
+        index: 0,
+        projection: "Front",
+        scale: Some(0.01),
+        target: [2500.0, 0.0, 1500.0],
+        distance: 9000.0,
+        locked: false,
+        look: None,
+    },
+    ListedDetail {
+        sheet: "Elevation",
+        index: 1,
+        projection: "Perspective",
+        scale: None,
+        target: [2500.0, 2000.0, 1000.0],
+        distance: 15000.0,
+        locked: false,
+        look: Some((
+            [-0.6666666666666666, 0.6666666666666666, -0.3333333333333333],
+            [
+                -0.014060818020319872,
+                0.43588535862991773,
+                0.8998923533004752,
+            ],
+            Some(50.0),
+        )),
+    },
+];
+
+fn close_value(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
+}
+
+fn close_point(a: [f64; 3], b: [f64; 3]) -> bool {
+    a.iter().zip(b.iter()).all(|(x, y)| close_value(*x, *y))
+}
+
+fn close_option(a: Option<f64>, b: Option<f64>) -> bool {
+    match (a, b) {
+        (Some(x), Some(y)) => close_value(x, y),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+#[test]
+fn a_0_2_0_and_0_2_1_layouts_open_with_their_views() {
+    curva_document::opo::set_builder(rebuild);
+    for (version, bytes) in [("0.2.0", SAVED_BY_0_2_0), ("0.2.1", SAVED_BY_0_2_1)] {
+        // Open a copy, so the fixture in the repository stays as it is.
+        let path = std::env::temp_dir().join(format!("curva-layouts-{version}.curva"));
+        std::fs::write(&path, bytes).expect("writes the copy");
+        let opened = Document::open(&path).expect("the file opens");
+        assert!(
+            !opened.unsaved_changes(),
+            "{version}: opening does not mark the document as changed"
+        );
+        for listed in LISTED_DETAILS {
+            let what = format!("{version}: {} detail {}", listed.sheet, listed.index);
+            let sheet = opened
+                .layouts()
+                .iter()
+                .find(|layout| layout.name == listed.sheet)
+                .unwrap_or_else(|| panic!("{what}: the sheet is there"));
+            let detail = sheet
+                .details
+                .get(listed.index)
+                .unwrap_or_else(|| panic!("{what}: the detail is there"));
+            assert!(detail.view.is_some(), "{what}: the detail has a view");
+            assert!(
+                opened.detail_view(sheet.id, detail.frame).is_some(),
+                "{what}: its view exists"
+            );
+            let drawn = opened.detail_as_drawn(detail);
+            assert_eq!(drawn.projection, listed.projection, "{what}: projection");
+            assert!(
+                close_option(drawn.scale, listed.scale),
+                "{what}: scale {:?}",
+                drawn.scale
+            );
+            assert!(
+                close_point(drawn.target, listed.target),
+                "{what}: target {:?}",
+                drawn.target
+            );
+            assert!(
+                close_value(drawn.distance, listed.distance),
+                "{what}: distance {}",
+                drawn.distance
+            );
+            assert_eq!(drawn.locked, listed.locked, "{what}: lock");
+            let look_matches = match (drawn.look, listed.look) {
+                (None, None) => true,
+                (Some(look), Some((direction, up, lens))) => {
+                    close_point(look.direction, direction)
+                        && close_point(look.up, up)
+                        && close_option(look.lens, lens)
+                }
+                _ => false,
+            };
+            assert!(look_matches, "{what}: camera {:?}", drawn.look);
+        }
+    }
+}
+
 #[test]
 fn a_door_of_its_own_size_cuts_its_own_opening() {
     let full = 5000.0 * 230.0 * 2700.0;
