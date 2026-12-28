@@ -165,8 +165,11 @@ impl Document {
 
     /// Moves a view into a folder the panel lists. A view moved into the default folder of its own
     /// kind holds no folder of its own. False if there is no view called `name` or no folder called
-    /// `folder`.
+    /// `folder`, or if the view is locked (a locked view is not moved until it is unlocked).
     pub fn move_view_to_folder(&mut self, name: &str, folder: &str) -> bool {
+        if self.view_locked(name) {
+            return false;
+        }
         let Some(target) = self.view_folders().into_iter().find(|f| same(f, folder)) else {
             return false;
         };
@@ -263,5 +266,22 @@ mod tests {
         assert!(!doc.rename_view_folder("Plan", "Drawings"));
         assert!(!doc.rename_view_folder("Owner", "  "));
         assert!(doc.views_in_folder("Owner").is_empty());
+    }
+
+    #[test]
+    fn a_locked_view_is_not_moved_to_a_folder_until_it_is_unlocked() {
+        let mut doc = Document::default();
+        doc.save_view(view("A", "Top"));
+        doc.add_view_folder("Client");
+        assert!(doc.set_view_locked("A", true));
+        let before = doc.views().to_vec();
+        assert!(!doc.move_view_to_folder("A", "Client"));
+        assert_eq!(doc.views(), before.as_slice());
+        // The refused move added no undo step: undo takes back only the lock.
+        assert!(doc.undo());
+        assert!(!doc.saved_view("A").unwrap().locked);
+        assert!(doc.set_view_locked("A", false));
+        assert!(doc.move_view_to_folder("A", "Client"));
+        assert_eq!(doc.views_in_folder("Client").len(), 1);
     }
 }
