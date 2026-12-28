@@ -251,11 +251,16 @@ fn rebuild(
     } else {
         (format!("member {id}"), object.values.clone())
     };
-    let shapes: Vec<curva_document::Shape> =
-        member_solids(kind, own, [path[0], path[1]], &values, unit)?
-            .into_iter()
-            .map(curva_document::Shape::Body)
-            .collect();
+    // A beam that stops at a partner's face is built on its path pulled in to that face.
+    let built_path = if kind == Kind::Beam {
+        crate::member_cuts::stopped_path(grid, &[path[0], path[1]], &object.values)
+    } else {
+        [path[0], path[1]]
+    };
+    let shapes: Vec<curva_document::Shape> = member_solids(kind, own, built_path, &values, unit)?
+        .into_iter()
+        .map(curva_document::Shape::Body)
+        .collect();
     // A member switched off for plan has no plan data, so it is not drawn in plan; it stays in the
     // model and in every other view. A member with no such value is shown.
     let shown_in_plan = show_in_plan(&values);

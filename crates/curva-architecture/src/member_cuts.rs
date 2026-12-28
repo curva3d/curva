@@ -2,7 +2,8 @@
 //! each beam is cut square to the other, so the mitre closes. A beam's cuts follow its neighbours,
 //! so a change to one beam is found by its key and built again (see [`corner_changes`]).
 
-use crate::members::{BEAM_TYPE, PATH};
+use crate::convert;
+use crate::members::{BEAM_TYPE, COLUMN_TYPE, PATH};
 pub use curva_document::joints::{Joint, JointRecord, clear_joint, joints_of, set_joint};
 use curva_kernel::Point;
 
@@ -28,6 +29,9 @@ const CELL_MM: f64 = 1000.0;
 /// A corner that turns by less than this, in degrees, is straight: its ends stay square.
 const CORNER_TURN: f64 = 20.0;
 
+/// A beam that meets its partner at a flatter angle than this (the sine of the angle) is not stopped.
+const STOP_LEAST_SINE: f64 = 0.25;
+
 /// The beams of a document with their paths, in a grid of cells. A beam is listed in every cell
 /// that its box, grown by the joint tolerance, covers. So the beams that could meet a point are
 /// the ones listed in the point's own cell, and a joint looks at those alone.
@@ -38,6 +42,16 @@ pub struct BeamGrid {
     cells: std::collections::HashMap<[i64; 3], Vec<usize>>,
     /// Each beam's joint records, by its id, at its start and its end.
     joints: std::collections::HashMap<u64, [Option<JointRecord>; 2]>,
+    /// The beams and columns a beam can stop at, with their paths and widths (model units).
+    partners: Vec<Partner>,
+}
+
+/// A beam or column that another beam can stop at: its id, its path and its width.
+#[derive(Clone, Copy)]
+struct Partner {
+    id: u64,
+    path: [Point; 2],
+    width: f64,
 }
 
 fn cell_of(p: Point, cell: f64) -> [i64; 3] {
@@ -88,13 +102,69 @@ impl BeamGrid {
                 (*id, at)
             })
             .collect();
+        // A beam stops at a beam or a column; the width is stored in metres, as lengths are.
+        let partners = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| {
+                let object = doc.opo_object(o.id)?;
+                if object.opo_type != BEAM_TYPE && object.opo_type != COLUMN_TYPE {
+                    return None;
+                }
+                let points = object.inputs.get(PATH)?;
+                let metres = object
+                    .values
+                    .get("width")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                let width = metres * convert::MM / unit;
+                (points.len() == 2).then(|| Partner {
+                    id: o.id,
+                    path: [points[0], points[1]],
+                    width,
+                })
+            })
+            .collect();
         Self {
             tol,
             cell,
             beams,
             cells,
             joints,
+            partners,
         }
+    }
+
+    /// How far each end of a beam with `path` is set back from its centreline by a stop: the end
+    /// that stops at a partner's face is pulled in by half the partner's width, along the beam
+    /// (more when the beam meets it at a slant). Zero where there is no stop.
+    fn setbacks(&self, path: &[Point; 2], joints: &[Option<JointRecord>; 2]) -> [f64; 2] {
+        let mut out = [0.0; 2];
+        for (end, record) in joints.iter().enumerate() {
+            let Some(record) = record else { continue };
+            if record.kind != Joint::Stop {
+                continue;
+            }
+            let Some(partner) = self.partners.iter().find(|p| p.id == record.with) else {
+                continue;
+            };
+            if !runs_through(path[end], &partner.path, self.tol) {
+                continue;
+            }
+            let (Some(axis), Some(across)) = (
+                normalized(sub(path[1], path[0])),
+                normalized(sub(partner.path[1], partner.path[0])),
+            ) else {
+                continue;
+            };
+            let sine = length(cross(axis, across));
+            if sine < STOP_LEAST_SINE {
+                continue;
+            }
+            out[end] = partner.width / 2.0 / sine;
+        }
+        out
     }
 
     /// The beams that could meet `at`, all but `skip`.
@@ -124,9 +194,43 @@ fn outward(path: &[Point; 2], end: usize) -> Option<Point> {
     } else {
         (path[0], path[1])
     };
-    let d = sub(to, from);
-    let len = length(d);
-    (len > 1e-9).then(|| d.map(|x| x / len))
+    normalized(sub(to, from))
+}
+
+/// The unit vector along `v`, or `None` for a zero vector.
+fn normalized(v: Point) -> Option<Point> {
+    let len = length(v);
+    (len > 1e-9).then(|| v.map(|x| x / len))
+}
+
+fn cross(a: Point, b: Point) -> Point {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+/// The end of a beam with path `a` that lies on the middle of the beam `b`, if one does: the end
+/// that stops at `b`'s face. `tol` is the joint tolerance, in model units.
+#[must_use]
+pub fn stop_end(a: &[Point; 2], b: &[Point; 2], tol: f64) -> Option<usize> {
+    (0..2).find(|&end| runs_through(a[end], b, tol))
+}
+
+/// The beam's path with each end that stops at a partner's face pulled in to that face. The
+/// stored path is not changed; the beam is built on this one. `path` is the beam's own path.
+#[must_use]
+pub fn stopped_path(grid: &BeamGrid, path: &[Point; 2], values: &Map<String, Value>) -> [Point; 2] {
+    let setbacks = grid.setbacks(path, &joints_of(values));
+    let mut out = *path;
+    for (end, setback) in setbacks.into_iter().enumerate() {
+        if let Some(direction) = outward(path, end).filter(|_| setback > 0.0) {
+            // Pulled in: the end moves against its outward direction.
+            out[end] = sub(path[end], direction.map(|x| x * setback));
+        }
+    }
+    out
 }
 
 /// The normal of the mitre between two beams meeting at a corner, from each beam's outward
@@ -264,20 +368,29 @@ pub(crate) fn built_corners(
     path: &[Point; 2],
     values: &Map<String, Value>,
 ) -> (String, Map<String, Value>) {
-    let cuts = cuts_in(grid, Some(id), path, &joints_of(values));
-    (cuts_key(id, &cuts), apply_cuts(values, cuts))
+    let joints = joints_of(values);
+    let cuts = cuts_in(grid, Some(id), path, &joints);
+    let setbacks = grid.setbacks(path, &joints);
+    (cuts_key(id, &cuts, &setbacks), apply_cuts(values, cuts))
 }
 
-/// The key of a beam's built copy: the beam's id, and the mitre at each end that has one, rounded
-/// to six digits. A copy built with the same cuts has the same key, so a beam whose cuts changed
-/// is found by comparing keys. A beam without cuts has the plain key `member {id}`.
-fn cuts_key(id: u64, cuts: &[Option<Point>; 2]) -> String {
+/// The key of a beam's built copy: the beam's id, the mitre at each end that has one, rounded to
+/// six digits, and each stop's setback. A copy built with the same cuts and stops has the same key,
+/// so a beam whose cuts or stops changed is found by comparing keys. A beam without cuts has the
+/// plain key `member {id}`.
+fn cuts_key(id: u64, cuts: &[Option<Point>; 2], setbacks: &[f64; 2]) -> String {
     let mut key = format!("member {id}");
     for (end, cut) in cuts.iter().enumerate() {
         if let Some(normal) = cut {
             let name = if end == 0 { "s" } else { "e" };
             let [x, y, z] = normal.map(|c| (c * 1e6).round() / 1e6 + 0.0);
             key.push_str(&format!(" {name}:{x:.6},{y:.6},{z:.6}"));
+        }
+    }
+    for (end, setback) in setbacks.iter().enumerate() {
+        if *setback > 0.0 {
+            let name = if end == 0 { "ss" } else { "se" };
+            key.push_str(&format!(" {name}:{:.6}", (setback * 1e6).round() / 1e6));
         }
     }
     key
@@ -313,7 +426,8 @@ pub(crate) fn corner_changes(doc: &curva_document::Document) -> Vec<u64> {
         .iter()
         .filter(|(id, path)| {
             let joints = grid.joints.get(id).copied().unwrap_or([None, None]);
-            let key = cuts_key(*id, &cuts_in(&grid, Some(*id), path, &joints));
+            let cuts = cuts_in(&grid, Some(*id), path, &joints);
+            let key = cuts_key(*id, &cuts, &grid.setbacks(path, &joints));
             built_key(doc, *id).as_deref() != Some(key.as_str())
         })
         .map(|(id, _)| *id)
@@ -617,6 +731,8 @@ pub fn joint_normals(
         Joint::Mitre => Some([Some(mitre(own_a, own_b)?), Some(mitre(own_b, own_a)?)]),
         Joint::Butt if butted == 0 => Some([Some(own_a), None]),
         Joint::Butt => Some([None, Some(own_b)]),
+        // A stop moves the beam's own path, so it has no cut of its own.
+        Joint::Stop => None,
     }
 }
 
@@ -787,5 +903,65 @@ mod joint_rule_tests {
         mitre_join(&mut doc, a, 1, b, 0);
         doc.remove(&[b]);
         assert_eq!(cut_at(&doc, a, 1), None);
+    }
+}
+
+#[cfg(test)]
+mod stop_tests {
+    use super::*;
+    use curva_document::Document;
+    use curva_document::opo::OpoObject;
+
+    fn beam(doc: &mut Document, a: Point, b: Point) -> u64 {
+        doc.add_opo(OpoObject::new(BEAM_TYPE).with_input(PATH, vec![a, b]))
+    }
+
+    #[test]
+    fn a_beam_that_stops_at_another_is_pulled_in_to_the_partners_face() {
+        let mut doc = Document::default();
+        let partner = beam(&mut doc, [0.0, 0.0, 0.0], [4000.0, 0.0, 0.0]);
+        doc.edit_opo(partner, |o| {
+            o.values.insert("width".into(), json!(0.3));
+        });
+        let arriving = beam(&mut doc, [2000.0, 1000.0, 0.0], [2000.0, 0.0, 0.0]);
+        doc.edit_opo(arriving, |o| {
+            set_joint(
+                &mut o.values,
+                1,
+                JointRecord {
+                    with: partner,
+                    kind: Joint::Stop,
+                    butted: true,
+                },
+            );
+        });
+        let path = [[2000.0, 1000.0, 0.0], [2000.0, 0.0, 0.0]];
+        let values = &doc.opo_object(arriving).expect("the beam").values;
+        let stopped = stopped_path(&BeamGrid::of(&doc), &path, values);
+        assert_eq!(stopped[0], path[0], "the start is not moved");
+        assert!(
+            (stopped[1][1] - 150.0).abs() < 1e-6,
+            "half of the 300 mm partner: {stopped:?}"
+        );
+    }
+
+    #[test]
+    fn a_stop_on_a_partner_that_is_not_there_leaves_the_beam_as_drawn() {
+        let mut doc = Document::default();
+        let arriving = beam(&mut doc, [2000.0, 1000.0, 0.0], [2000.0, 0.0, 0.0]);
+        doc.edit_opo(arriving, |o| {
+            set_joint(
+                &mut o.values,
+                1,
+                JointRecord {
+                    with: 999,
+                    kind: Joint::Stop,
+                    butted: true,
+                },
+            );
+        });
+        let path = [[2000.0, 1000.0, 0.0], [2000.0, 0.0, 0.0]];
+        let values = &doc.opo_object(arriving).expect("the beam").values;
+        assert_eq!(stopped_path(&BeamGrid::of(&doc), &path, values), path);
     }
 }

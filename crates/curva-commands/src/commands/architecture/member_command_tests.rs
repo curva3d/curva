@@ -121,3 +121,32 @@ fn joinbeams_joins_two_beams_that_meet_and_refuses_two_that_do_not() {
     assert!(!object(&doc, far).values.contains_key("joint_start"));
     assert!(!object(&doc, far).values.contains_key("joint_end"));
 }
+
+#[test]
+fn joinbeams_stop_sets_the_first_beam_at_the_face_of_the_second_and_leaves_the_second_alone() {
+    let mut doc = Document::default();
+    let through = beam_between(&mut doc, "0,0", "6000,0");
+    let arriving = beam_between(&mut doc, "3000,3000", "3000,0");
+    let mut processor = crate::Processor::default();
+    processor.submit(&mut doc, "joinbeams");
+    processor.submit(&mut doc, "Joint=Stop");
+    doc.select(&[arriving]);
+    processor.submit(&mut doc, "");
+    doc.select(&[through]);
+    processor.submit(&mut doc, "");
+    for _ in 0..3 {
+        if !processor.is_running() {
+            break;
+        }
+        processor.submit(&mut doc, "");
+    }
+    let joint = object(&doc, arriving)
+        .values
+        .get("joint_end")
+        .cloned()
+        .expect("a stop at the arriving beam's end");
+    assert_eq!(joint.get("with").and_then(|v| v.as_u64()), Some(through));
+    assert_eq!(joint.get("kind").and_then(|v| v.as_str()), Some("stop"));
+    assert!(object(&doc, through).values.get("joint_end").is_none());
+    assert!(object(&doc, through).values.get("joint_start").is_none());
+}

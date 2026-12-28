@@ -12,6 +12,8 @@ pub enum Joint {
     Mitre,
     /// One beam stopped square against the other, which runs through.
     Butt,
+    /// This beam stops at the face of the beam or column it runs into; the partner is not cut.
+    Stop,
 }
 
 /// A joint the user made at one end of a beam: the partner beam's id, the kind, and for a butt
@@ -40,6 +42,7 @@ pub fn joints_of(values: &Map<String, Value>) -> [Option<JointRecord>; 2] {
         let kind = match record.get("kind")?.as_str()? {
             "mitre" => Joint::Mitre,
             "butt" => Joint::Butt,
+            "stop" => Joint::Stop,
             _ => return None,
         };
         Some(JointRecord {
@@ -62,6 +65,7 @@ pub fn set_joint(values: &mut Map<String, Value>, end: usize, record: JointRecor
     let kind = match record.kind {
         Joint::Mitre => "mitre",
         Joint::Butt => "butt",
+        Joint::Stop => "stop",
     };
     values.insert(
         JOINT_KEYS[end].into(),

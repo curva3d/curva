@@ -185,6 +185,7 @@ error.joinbeams.notbeam = Only beams can be joined.
 error.joinbeams.notstraight = A beam with a curved or bent line cannot be joined yet.
 error.joinbeams.apart = These beams do not meet at an end.
 error.joinbeams.straight = These ends are in one line, so there is no mitre; use a butt.
+error.joinbeams.notthrough = The first beam must end on the middle of the beam or column it stops at.
 error.beamcut.notbeam = Only a beam can be cut this way.
 error.beamcut.notstraight = A beam with a curved or bent line cannot be cut this way yet.
 error.beamcut.nonormal = That cut has no plane on this beam.
