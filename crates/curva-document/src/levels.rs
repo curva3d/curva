@@ -35,6 +35,10 @@ pub struct Level {
     /// zero; a new level starts at -290 mm, the thickness of the built-in slab, so a wall below meets a slab on the level above.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub bottom_offset: f64,
+    /// The level this one is a sub-level of, if any: it moves with that level, and a wall reaching the
+    /// level above does not count it. A file from before the field has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<u64>,
 }
 
 impl Level {
@@ -131,6 +135,7 @@ impl Levels {
             elevation,
             cut_height: 0.0,
             hidden: false,
+            parent: None,
             top_offset: 0.0,
             bottom_offset: 0.0,
         });
@@ -142,6 +147,50 @@ impl Levels {
     /// a file's levels are added to a document, so their cut heights come with them.
     /// Sets the top and bottom offsets of a level, in the model's unit. Refuses a value that is not a
     /// number, and an unknown level.
+    /// The parent of a level, when it is a sub-level of a full level that exists. A parent that is
+    /// missing, is the level itself, or is itself a sub-level counts as none, so a circle reads as
+    /// no parent at all.
+    #[must_use]
+    pub fn parent_of(&self, id: u64) -> Option<u64> {
+        let parent = self.get(id)?.parent?;
+        if parent == id {
+            return None;
+        }
+        self.get(parent)?.parent.is_none().then_some(parent)
+    }
+
+    /// The sub-levels of a level, in the order of the list.
+    #[must_use]
+    pub fn sub_levels_of(&self, id: u64) -> Vec<u64> {
+        self.list
+            .iter()
+            .filter(|level| self.parent_of(level.id) == Some(id))
+            .map(|level| level.id)
+            .collect()
+    }
+
+    /// Makes a level a sub-level of a full level, or none. Refused for an unknown level or parent,
+    /// a parent that is itself a sub-level, a level that is its own parent, and a level that has
+    /// sub-levels of its own.
+    pub fn set_parent(&mut self, id: u64, parent: Option<u64>) -> bool {
+        if self.get(id).is_none() {
+            return false;
+        }
+        if let Some(p) = parent {
+            let full = self.get(p).is_some_and(|l| l.parent.is_none());
+            if p == id || !full || !self.sub_levels_of(id).is_empty() {
+                return false;
+            }
+        }
+        match self.list.iter_mut().find(|level| level.id == id) {
+            Some(level) => {
+                level.parent = parent;
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn set_offsets(&mut self, id: u64, top: f64, bottom: f64) -> bool {
         if !top.is_finite() || !bottom.is_finite() {
             return false;
@@ -257,7 +306,7 @@ impl Levels {
         let from = self.get(id)?.elevation;
         self.list
             .iter()
-            .filter(|level| level.elevation > from)
+            .filter(|level| level.elevation > from && self.parent_of(level.id).is_none())
             .min_by(|a, b| a.elevation.total_cmp(&b.elevation))
     }
 
@@ -294,6 +343,7 @@ impl Document {
             elevation,
             cut_height: CUT_HEIGHT_MM / per_mm,
             hidden: false,
+            parent: None,
             top_offset: TOP_OFFSET_MM / per_mm,
             bottom_offset: BOTTOM_OFFSET_MM / per_mm,
         });
@@ -335,6 +385,11 @@ impl Document {
         self.state.levels.set_offsets(id, top, bottom)
     }
 
+    /// Makes a level a sub-level of a full level, or none; see [`Levels::set_parent`].
+    pub fn set_level_parent(&mut self, id: u64, parent: Option<u64>) -> bool {
+        self.state.levels.set_parent(id, parent)
+    }
+
     pub fn set_level_elevation(&mut self, id: u64, elevation: f64) -> bool {
         if !elevation.is_finite() {
             return false;
@@ -344,15 +399,32 @@ impl Document {
         };
         let rise = elevation - level.elevation;
         level.elevation = elevation;
-        let walls = self.walls_on_level(id);
-        self.translate_all(&walls, [0.0, 0.0, rise]);
+        // The sub-levels move with their parent, by the same rise, with what stands on them.
+        let subs = self.state.levels.sub_levels_of(id);
+        for sub in &subs {
+            if let Some(level) = self.state.levels.list.iter_mut().find(|l| l.id == *sub) {
+                level.elevation += rise;
+            }
+        }
+        for level in std::iter::once(id).chain(subs) {
+            let walls = self.walls_on_level(level);
+            self.translate_all(&walls, [0.0, 0.0, rise]);
+        }
         true
     }
 
     /// Deletes a level with no walls or slabs on it. When it was the current one, the next lower level takes
     /// its place, or else the lowest left.
+    /// Whether a level holds objects, or any of its sub-levels does. Such a level cannot be removed.
+    #[must_use]
+    pub fn level_holds_objects(&self, id: u64) -> bool {
+        std::iter::once(id)
+            .chain(self.state.levels.sub_levels_of(id))
+            .any(|level| !self.walls_on_level(level).is_empty())
+    }
+
     pub fn remove_level(&mut self, id: u64) -> bool {
-        if !self.walls_on_level(id).is_empty() {
+        if self.level_holds_objects(id) {
             return false;
         }
         let levels = &mut self.state.levels;
@@ -732,11 +804,7 @@ mod offset_tests {
         let mut doc = Document::default();
         let id = doc.add_level("Ground", 0.0).unwrap();
         let level = doc.state().levels.get(id).unwrap();
-        assert!(
-            level.top_offset.abs() < 1e-9,
-            "{}",
-            level.top_offset
-        );
+        assert!(level.top_offset.abs() < 1e-9, "{}", level.top_offset);
         assert!(
             (level.bottom_offset + 350.0).abs() < 1e-9,
             "{}",
@@ -793,5 +861,83 @@ mod offset_undo_tests {
         assert!(doc.undo());
         let level = doc.state().levels.get(first).expect("the level");
         assert_eq!((level.top_offset, level.bottom_offset), (0.0, -0.29));
+    }
+}
+
+#[cfg(test)]
+mod sublevel_tests {
+    use crate::Document;
+    use crate::levels::{Levels, OnLevel};
+    use crate::opo::OpoObject;
+
+    /// Ground at 0, first floor at 3000, and a mezzanine at 1500 that is a sub-level of ground.
+    fn house() -> (Document, u64, u64, u64) {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3000.0).expect("a level");
+        let mezz = doc.add_level("Mezzanine", 1500.0).expect("a level");
+        assert!(doc.set_level_parent(mezz, Some(ground)));
+        (doc, ground, first, mezz)
+    }
+
+    fn wall_on(doc: &mut Document, level: u64) {
+        let mut wall = OpoObject::new("IfcWall");
+        wall.level = Some(OnLevel {
+            id: level,
+            reaches_above: false,
+        });
+        doc.add_opo(wall);
+    }
+
+    #[test]
+    fn a_sub_level_is_not_the_one_a_wall_reaches_and_moves_with_its_parent() {
+        let (mut doc, ground, first, mezz) = house();
+        assert_eq!(doc.state().levels.above(ground).map(|l| l.id), Some(first));
+        assert!(doc.set_level_elevation(ground, 100.0));
+        assert_eq!(
+            doc.state().levels.get(mezz).map(|l| l.elevation),
+            Some(1600.0)
+        );
+        assert_eq!(
+            doc.state().levels.get(first).map(|l| l.elevation),
+            Some(3000.0)
+        );
+    }
+
+    #[test]
+    fn a_circle_or_a_missing_parent_reads_as_no_parent() {
+        let levels: Levels = serde_json::from_str(
+            r#"{"list":[
+                {"id":1,"name":"A","elevation":0.0,"cut_height":0.0,"parent":2},
+                {"id":2,"name":"B","elevation":1.0,"cut_height":0.0,"parent":1},
+                {"id":3,"name":"C","elevation":2.0,"cut_height":0.0,"parent":9}],"next":4}"#,
+        )
+        .expect("levels");
+        assert_eq!(levels.parent_of(1), None);
+        assert_eq!(levels.parent_of(2), None);
+        assert_eq!(levels.parent_of(3), None);
+    }
+
+    #[test]
+    fn a_parent_that_is_a_sub_level_or_a_circle_is_refused() {
+        let (mut doc, ground, _first, mezz) = house();
+        let loft = doc.add_level("Loft", 4500.0).expect("a level");
+        assert!(!doc.set_level_parent(loft, Some(mezz)), "a sub-level");
+        assert!(!doc.set_level_parent(ground, Some(ground)), "itself");
+        assert!(!doc.set_level_parent(ground, Some(loft)), "has sub-levels");
+    }
+
+    #[test]
+    fn a_level_with_objects_or_with_sub_levels_that_hold_objects_is_not_removed() {
+        let (mut doc, ground, _first, mezz) = house();
+        wall_on(&mut doc, mezz);
+        assert!(
+            doc.level_holds_objects(ground),
+            "its sub-level holds a wall"
+        );
+        assert!(!doc.remove_level(ground));
+        assert!(!doc.remove_level(mezz));
+        let spare = doc.add_level("Spare", 6000.0).expect("a level");
+        assert!(doc.remove_level(spare), "an empty level goes");
     }
 }
