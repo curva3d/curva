@@ -473,4 +473,45 @@ mod tests {
         assert!(doc.undo());
         assert!(doc.state().section_lines.is_empty());
     }
+
+    #[test]
+    fn the_line_and_its_view_are_undone_and_redone_together() {
+        let mut doc = Document::default();
+        run(&mut doc, &["SectionLine", "0,0", "5000,0", "", ""]);
+        assert_eq!(doc.views().len(), 1, "the line makes its view");
+        assert!(doc.undo());
+        assert!(doc.state().section_lines.is_empty());
+        assert!(
+            doc.views().is_empty(),
+            "undo takes the view back with the line"
+        );
+        assert!(doc.redo());
+        assert_eq!(doc.state().section_lines.len(), 1);
+        assert_eq!(
+            doc.views().len(),
+            1,
+            "redo brings the view back with the line"
+        );
+    }
+
+    #[test]
+    fn escape_halfway_leaves_neither_the_line_nor_its_view() {
+        let mut doc = Document::default();
+        let mut processor = run(&mut doc, &["SectionLine", "0,0", "5000,0"]);
+        processor.escape(&mut doc);
+        assert!(doc.state().section_lines.is_empty());
+        assert!(doc.views().is_empty());
+        assert!(!doc.undo(), "an abandoned line makes no undo step");
+    }
+
+    #[test]
+    fn a_line_at_an_angle_makes_no_view() {
+        let mut doc = Document::default();
+        run(
+            &mut doc,
+            &["SectionLine", "0,0", "5000,0", "7000,3000", "", ""],
+        );
+        assert_eq!(doc.state().section_lines.len(), 1, "the line is kept");
+        assert!(doc.views().is_empty(), "a line at an angle makes no view");
+    }
 }
