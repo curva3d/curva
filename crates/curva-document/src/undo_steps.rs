@@ -146,4 +146,18 @@ mod tests {
         );
         assert!(!doc.undo());
     }
+    #[test]
+    fn a_command_that_changes_only_objects_is_one_undo_step_without_a_style() {
+        let mut doc = Document::default();
+        let mark = doc.undo_mark();
+        let before = doc.state().clone();
+        doc.add(curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        let styles = doc.styles().to_vec();
+        doc.squash_undo(mark, before);
+        assert_eq!(doc.undo_mark() - mark, 1, "one step");
+        assert!(doc.undo());
+        assert!(doc.state().objects.is_empty(), "the object goes back");
+        assert_eq!(doc.styles(), styles.as_slice(), "no style was touched");
+        assert!(!doc.undo(), "and nothing else");
+    }
 }
