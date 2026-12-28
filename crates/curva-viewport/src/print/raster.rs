@@ -1,6 +1,6 @@
 //! A page as a PNG picture, drawn without a window, so a printed sheet can be checked by eye from
 //! the command line and in the UI checks. Fills are even-odd, as the page says; lines keep their
-//! widths; dashes are drawn solid.
+//! widths and dash patterns as the page says.
 
 use curva_document::drawing::{Mark, Page, with_strokes};
 
@@ -39,6 +39,7 @@ pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
                 closed,
                 colour,
                 width: line_width,
+                dashes,
                 ..
             } => {
                 let mut points: Vec<[f64; 2]> = points.iter().map(|p| to_px(*p)).collect();
@@ -48,8 +49,8 @@ pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
                 // At least half an output pixel either side of the line, so a thin line never
                 // vanishes between two rounded positions.
                 let radius = (line_width * fine / 2.0).max(0.5 * SUPERSAMPLE as f64);
-                for pair in points.windows(2) {
-                    stroke(&mut pixels, wide, tall, pair[0], pair[1], radius, *colour);
+                for (a, b) in dash_pieces(&points, dashes, fine) {
+                    stroke(&mut pixels, wide, tall, a, b, radius, *colour);
                 }
             }
         }
@@ -142,6 +143,58 @@ fn fill(
             }
         }
     }
+}
+
+/// The pieces of a polyline that are inked under a dash pattern. `dashes` are dash and gap lengths
+/// in millimetres, alternating, read as the PDF writer reads them (absolute values; an odd count
+/// repeats once to make an even one). `scale` turns millimetres into picture units. An empty or
+/// zero pattern gives every segment whole.
+fn dash_pieces(points: &[[f64; 2]], dashes: &[f64], scale: f64) -> Vec<([f64; 2], [f64; 2])> {
+    let base: Vec<f64> = dashes
+        .iter()
+        .map(|d| if d.is_finite() { d.abs() * scale } else { 0.0 })
+        .collect();
+    let pattern: Vec<f64> = if base.len() % 2 == 1 {
+        base.iter().chain(base.iter()).copied().collect()
+    } else {
+        base
+    };
+    let total: f64 = pattern.iter().sum();
+    if pattern.is_empty() || total <= 0.0 {
+        return points.windows(2).map(|w| (w[0], w[1])).collect();
+    }
+    let mut out = Vec::new();
+    let mut index = 0_usize;
+    let mut left = pattern[0];
+    let mut on = true;
+    for pair in points.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let length = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
+        let mut walked = 0.0;
+        let mut start = a;
+        loop {
+            let remaining = length - walked;
+            if left >= remaining {
+                // The rest of this segment lies within the current run.
+                if on && remaining > 0.0 {
+                    out.push((start, b));
+                }
+                left -= remaining;
+                break;
+            }
+            walked += left;
+            let t = walked / length;
+            let at = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+            if on {
+                out.push((start, at));
+            }
+            start = at;
+            on = !on;
+            index = (index + 1) % pattern.len();
+            left = pattern[index];
+        }
+    }
+    out
 }
 
 /// Draws a line from `a` to `b`, a disc of `radius` pixels stamped along it.
@@ -246,5 +299,45 @@ mod tests {
         let decoder = png::Decoder::new(std::io::Cursor::new(&bytes));
         let reader = decoder.read_info().expect("reads");
         assert_eq!((reader.info().width, reader.info().height), (50, 40));
+    }
+
+    /// How many columns of the middle row of a 40 by 10 mm page at 25.4 dpi carry ink for `dashes`.
+    fn inked_columns(dashes: Vec<f64>) -> usize {
+        let page = Page {
+            name: "dash".to_owned(),
+            size: [40.0, 10.0],
+            marks: vec![Mark::Line {
+                points: vec![[0.0, 5.0], [40.0, 5.0]],
+                closed: false,
+                colour: [0.0, 0.0, 0.0],
+                width: 0.5,
+                dashes,
+                source: None,
+                arc: None,
+            }],
+        };
+        let bytes = page_png(&page, 25.4).expect("encodes");
+        let mut reader = png::Decoder::new(std::io::Cursor::new(&bytes))
+            .read_info()
+            .expect("reads");
+        let mut buffer = vec![0_u8; reader.output_buffer_size().expect("a size")];
+        let info = reader.next_frame(&mut buffer).expect("frame");
+        let (width, row) = (info.width as usize, 5);
+        (0..width)
+            .filter(|x| buffer[(row * width + x) * 3] < 200)
+            .count()
+    }
+
+    #[test]
+    fn a_dashed_line_has_gaps_and_a_solid_one_has_none() {
+        // Two millimetres on, two off, over 40 mm: about half the row is inked. A solid line
+        // inks nearly all of it.
+        let dashed = inked_columns(vec![2.0, 2.0]);
+        let solid = inked_columns(Vec::new());
+        assert!(
+            (14..=28).contains(&dashed),
+            "dashed row inks {dashed} of 40 columns"
+        );
+        assert!(solid >= 38, "solid row inks {solid} of 40 columns");
     }
 }
