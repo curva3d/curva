@@ -1,6 +1,7 @@
 //! Copies, paste and the way a copy's openings and details follow it.
 
 use super::*;
+use crate::guarded::id_set;
 
 impl Document {
     /// Adds turned, mirrored or resized copies of objects and returns the new ids.

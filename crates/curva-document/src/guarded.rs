@@ -3,6 +3,11 @@
 
 use super::*;
 
+/// The ids given, as a set, so that a long list is matched in one lookup per object (#913).
+pub(crate) fn id_set(ids: &[u64]) -> BTreeSet<u64> {
+    ids.iter().copied().collect()
+}
+
 impl Document {
     /// Removes objects by id. A locked or hidden object stays, and is counted as left alone.
     pub fn remove(&mut self, ids: &[u64]) {

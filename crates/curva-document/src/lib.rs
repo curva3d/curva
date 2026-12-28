@@ -1,20 +1,17 @@
 //! The model: objects, selection, undo and redo, and saving.
 
 use curva_kernel::{Body, Curve, Point, Similarity};
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The ids given, as a set, so that a long list is matched in one lookup per object (#913).
-fn id_set(ids: &[u64]) -> BTreeSet<u64> {
-    ids.iter().copied().collect()
-}
-
 #[cfg(test)]
 mod bulk_tests;
+mod remembered;
 
 mod edges;
+pub mod file_templates;
 pub mod find_text;
+mod plan_above;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
 pub use mesh_picks::{MeshPart, MeshPick};
@@ -30,6 +27,7 @@ mod identity;
 mod network;
 mod patch_record;
 mod record_surfaces;
+mod revision;
 mod undo_budget;
 mod undo_steps;
 mod used_by;
@@ -61,11 +59,14 @@ pub mod layouts;
 pub mod levels;
 pub mod measure;
 mod outline_join;
+pub mod room_finding;
 pub mod rooms;
+mod storey_height;
 pub mod wall_faces;
 pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
+pub mod multi_edit;
 pub mod opo;
 pub use opening_flip::OpeningSide;
 mod opening_flip;
@@ -74,6 +75,7 @@ mod organise;
 pub mod plan;
 pub mod primitive_sizes;
 mod purge;
+pub mod templates;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 pub mod quantities;
@@ -117,24 +119,8 @@ pub use repairs::Repair;
 pub use snapshot::Snapshot;
 pub use state::*;
 
-/// Marks files of this early format, so a later Curva can recognise and convert them.
-const FORMAT: &str = "curva-first-slice";
-/// The entry inside a `.curva` package that holds the model.
-const MODEL_ENTRY: &str = "model.json";
-
-#[derive(Serialize, Deserialize)]
-struct FileContents {
-    format: String,
-    /// The version of the format, which `migrate` brings older files up to.
-    version: u64,
-    state: State,
-    views: Vec<SavedView>,
-    cplanes: Vec<SavedCPlane>,
-    /// The model's own styles, each as its `.curvastyle` text; none in files saved before
-    /// styles were kept.
-    #[serde(default, with = "style::kept::as_text")]
-    styles: Vec<style::ViewStyle>,
-}
+mod file_format;
+pub(crate) use file_format::{FORMAT, FileContents, MODEL_ENTRY};
 
 pub use file_error::FileError;
 use save_problem::save_failure;
@@ -163,6 +149,8 @@ pub struct Document {
     /// How many objects the change path left alone, because they are hidden or locked, since the
     /// command began. The command runner reads and clears it.
     left_out: usize,
+    /// This model's revision: see [`Document::revision`].
+    revision: revision::Revision,
     /// The objects that could not be read when the file was opened, each named (kind, layer,
     /// id, and the reason). The first save asks before writing the model again.
     skipped_on_open: Vec<String>,
@@ -200,6 +188,8 @@ pub struct Document {
     history_made: std::collections::BTreeMap<u64, history::Made>,
     /// Live results whose remake failed since the app last asked, so it can say so. Not saved.
     remake_failed: Vec<u64>,
+    /// Objects that became out of date since the app last asked, with why. Not saved.
+    out_of_date_new: Vec<(u64, object::OutOfDate)>,
     /// Live remakes running in the background, applied when they finish. Not saved.
     pending_remakes: Vec<live::PendingRemake>,
     /// How long a remake may take on the spot; `None` for [`live::REMAKE_WAIT`]. Not saved.
@@ -269,29 +259,6 @@ impl Document {
     pub fn work_plane(&self) -> [Point; 2] {
         self.work_plane
             .unwrap_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
-    }
-
-    /// A value a command kept from an earlier run.
-    #[must_use]
-    pub fn remembered(&self, key: &str) -> Option<f64> {
-        self.remembered.get(key).copied()
-    }
-
-    /// Keeps a value for later runs of a command.
-    pub fn remember(&mut self, key: &str, value: f64) {
-        self.remembered.insert(key.to_owned(), value);
-    }
-
-    /// A name kept for later runs of a command, such as a chosen hatch pattern.
-    #[must_use]
-    pub fn remembered_text(&self, key: &str) -> Option<&str> {
-        self.remembered_text.get(key).map(String::as_str)
-    }
-
-    /// Keeps a name for later runs of a command.
-    pub fn remember_text(&mut self, key: &str, value: &str) {
-        self.remembered_text
-            .insert(key.to_owned(), value.to_owned());
     }
 
     /// The origin and the X and Y directions that typed coordinates are measured on.
@@ -365,6 +332,7 @@ impl Document {
             space: self.space,
             section: None,
             ties: Vec::new(),
+            out_of_date: None,
         }));
         id
     }
@@ -472,71 +440,9 @@ impl Document {
         std::mem::take(&mut self.remake_failed)
     }
 
-    /// Where the undo history stands, for [`Self::squash_undo`].
-    #[must_use]
-    pub fn undo_mark(&self) -> usize {
-        self.undo_dropped + self.undo.len()
-    }
-
-    /// How much undo may keep.
-    #[must_use]
-    pub fn undo_limits(&self) -> UndoLimits {
-        self.undo_limits
-    }
-
-    /// Sets how much undo may keep, dropping the oldest steps if it now holds too much.
-    pub fn set_undo_limits(&mut self, limits: UndoLimits) {
-        self.undo_limits = limits;
-        self.trim_undo();
-    }
-
-    /// How many steps undo holds, and about how many bytes they hold together.
-    #[must_use]
-    pub fn undo_held(&self) -> (usize, usize) {
-        (self.undo.len(), self.undo.iter().map(|s| s.bytes).sum())
-    }
-
-    /// Drops the oldest undo steps while there are more than the least kept and they hold more
-    /// than allowed.
-    fn trim_undo(&mut self) {
-        let mut held: usize = self.undo.iter().map(|s| s.bytes).sum();
-        let mut drop = 0;
-        while self.undo.len() - drop > self.undo_limits.min_steps
-            && held > self.undo_limits.max_bytes
-        {
-            held -= self.undo[drop].bytes;
-            drop += 1;
-        }
-        self.undo.drain(..drop);
-        self.undo_dropped += drop;
-    }
-
-    /// Makes everything undoable since `mark` a single undo step back to `before`, so that a
-    /// group of commands can be undone as one. Does nothing if the model did not change.
-    pub fn squash_undo(&mut self, mark: usize, before: State) {
-        let mark = mark.saturating_sub(self.undo_dropped);
-        let (styles, selection, name) = match self.undo.get(mark) {
-            Some(step) => (
-                step.styles.clone(),
-                step.selection.clone(),
-                step.name.clone(),
-            ),
-            None => (self.styles.clone(), self.selection.clone(), String::new()),
-        };
-        if self.state == before && self.styles == styles {
-            self.undo.truncate(mark);
-            return;
-        }
-        self.undo.truncate(mark);
-        let mut step = self.step(before, styles, selection);
-        step.name = name;
-        self.undo.push(step);
-        self.trim_undo();
-    }
-
-    /// Sets how feet and inches are shown.
-    pub fn set_length_display(&mut self, display: units::LengthDisplay) {
-        self.state.length_display = display;
+    /// The objects that became out of date since the last call, with why (see `OutOfDate`).
+    pub fn take_out_of_date(&mut self) -> Vec<(u64, object::OutOfDate)> {
+        std::mem::take(&mut self.out_of_date_new)
     }
 
     /// A length in the model's unit, as the model shows it.
@@ -623,6 +529,7 @@ impl Document {
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
     pub fn restore(&mut self, state: State) {
+        self.revision.bump();
         self.state = state;
         self.drop_missing_selection();
     }
@@ -634,6 +541,7 @@ impl Document {
 
     /// Steps back one change. Returns false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
+        self.revision.bump();
         let Some(Step {
             state,
             styles,
@@ -656,6 +564,7 @@ impl Document {
 
     /// Repeats one undone change. Returns false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
+        self.revision.bump();
         let Some(Step {
             state,
             styles,
@@ -797,461 +706,6 @@ impl Document {
 /// cores the opening does not need.
 pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// A wall that reaches the storey above keeps its height, which its storeys give: a change moves
-/// its path only. Any other shape is as `mapped` left it.
-pub fn keep_storey_height(before: &Shape, mapped: Shape) -> Shape {
-    match (before, mapped) {
-        (Shape::Opo(old), Shape::Opo(mut new))
-            if old.level.is_some_and(|level| level.reaches_above) =>
-        {
-            if let Some(height) = old.values.get("unconnected_height") {
-                new.values
-                    .insert("unconnected_height".to_owned(), height.clone());
-            }
-            Shape::Opo(new)
-        }
-        (_, mapped) => mapped,
-    }
-}
-
+pub use storey_height::keep_storey_height;
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn line(x: f64) -> Curve {
-        Curve::line([0.0; 3], [x, 0.0, 0.0]).unwrap()
-    }
-
-    /// Undo brings back a locked and a hidden object exactly as they were, after a user's edit
-    /// that left them alone.
-    #[test]
-    fn undo_restores_hidden_and_locked_objects_as_they_were() {
-        let mut doc = Document::default();
-        let hidden = doc.add(line(1.0));
-        std::sync::Arc::make_mut(doc.state.object_mut(hidden).unwrap()).hidden = true;
-        let before = doc.state().clone();
-        doc.translate(&[hidden], [0.0, 5.0, 0.0]);
-        doc.record_change(before.clone());
-        assert!(doc.undo());
-        assert_eq!(doc.state(), &before);
-    }
-
-    /// A unit change that resizes the model resizes a hidden and a locked object too: it is the
-    /// document's own change, not an edit.
-    #[test]
-    fn a_unit_change_resizes_hidden_and_locked_objects() {
-        let mut doc = Document::default();
-        let hidden = doc.add(line(1.0));
-        std::sync::Arc::make_mut(doc.state.object_mut(hidden).unwrap()).hidden = true;
-        let layer = doc.add_layer("Locked".to_owned());
-        let locked = doc.add(line(2.0));
-        std::sync::Arc::make_mut(doc.state.object_mut(locked).unwrap()).layer = layer;
-        doc.set_layer_locked(layer, true);
-        doc.set_unit(Unit::Metres, true);
-        for id in [hidden, locked] {
-            let end = doc
-                .state()
-                .objects
-                .iter()
-                .find(|object| object.id == id)
-                .unwrap()
-                .curve()
-                .unwrap()
-                .sample()
-                .unwrap()[1];
-            assert!(end[0] != 1.0 && end[0] != 2.0, "{end:?}");
-        }
-    }
-
-    /// A hidden and a locked object: a user's move leaves both where they are, while a change the
-    /// document makes itself (a level moving, a unit change) reaches both.
-    #[test]
-    fn locked_and_hidden_objects_stay_for_an_edit_but_not_for_the_document() {
-        let mut doc = Document::default();
-        let hidden = doc.add(line(1.0));
-        let locked = doc.add(line(2.0));
-        let shown = doc.add(line(3.0));
-        std::sync::Arc::make_mut(doc.state.object_mut(hidden).unwrap()).hidden = true;
-        let layer = doc.add_layer("Locked".to_owned());
-        std::sync::Arc::make_mut(doc.state.object_mut(locked).unwrap()).layer = layer;
-        doc.set_layer_locked(layer, true);
-        let ids = [hidden, locked, shown];
-        doc.translate(&ids, [0.0, 5.0, 0.0]);
-        assert_eq!(doc.movable_of(&ids), vec![shown]);
-        doc.translate_all(&ids, [0.0, 5.0, 0.0]);
-        let moved = doc
-            .state()
-            .objects
-            .iter()
-            .find(|object| object.id == hidden)
-            .unwrap()
-            .curve()
-            .unwrap()
-            .sample()
-            .unwrap();
-        assert!((moved[0][1] - 5.0).abs() < 1e-9, "{moved:?}");
-    }
-
-    #[test]
-    fn a_failed_save_leaves_no_partial_copy_behind() {
-        let folder = std::env::temp_dir().join(format!("curva-save-fail-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        // A folder where the file should go makes the final rename fail, as a full or locked
-        // disk would make the write fail.
-        let target = folder.join("model.curva");
-        std::fs::create_dir_all(&target).unwrap();
-        let doc = Document::default();
-        assert!(doc.write_copy(&target).is_err());
-        let mut partial = target.as_os_str().to_owned();
-        partial.push(".partial");
-        assert!(!std::path::Path::new(&partial).exists());
-        let _ = std::fs::remove_dir_all(&folder);
-    }
-
-    /// Adds an object as one undoable change, the way the command layer does.
-    fn add_undoably(doc: &mut Document, curve: Curve) -> u64 {
-        let before = doc.state().clone();
-        let id = doc.add(curve);
-        doc.record_change(before);
-        id
-    }
-
-    #[test]
-    fn undo_restores_exactly_and_redo_repeats() {
-        let mut doc = Document::default();
-        add_undoably(&mut doc, line(1.0));
-        let one = doc.state().clone();
-        add_undoably(&mut doc, line(2.0));
-        let two = doc.state().clone();
-        assert!(doc.undo());
-        assert_eq!(doc.state(), &one);
-        assert!(doc.redo());
-        assert_eq!(doc.state(), &two);
-    }
-
-    #[test]
-    fn nothing_to_undo_or_redo_says_so() {
-        let mut doc = Document::default();
-        assert!(!doc.undo());
-        assert!(!doc.redo());
-    }
-
-    #[test]
-    fn a_new_change_clears_redo() {
-        let mut doc = Document::default();
-        add_undoably(&mut doc, line(1.0));
-        doc.undo();
-        add_undoably(&mut doc, line(2.0));
-        assert!(!doc.redo());
-    }
-
-    #[test]
-    fn an_undo_step_shares_the_objects_a_change_left_alone() {
-        let mut doc = Document::default();
-        let kept = doc.add(line(1.0));
-        let moved = doc.add(line(2.0));
-        let before = doc.state().clone();
-        doc.translate(&[moved], [0.0, 1.0, 0.0]);
-        doc.record_change(before);
-        doc.undo();
-        doc.redo();
-        let now = &doc.state().objects;
-        let earlier = &doc.undo.last().unwrap().state.objects;
-        let find = |list: &[std::sync::Arc<Object>], id: u64| {
-            std::sync::Arc::clone(list.iter().find(|o| o.id == id).unwrap())
-        };
-        assert!(std::sync::Arc::ptr_eq(
-            &find(now, kept),
-            &find(earlier, kept)
-        ));
-        assert!(!std::sync::Arc::ptr_eq(
-            &find(now, moved),
-            &find(earlier, moved)
-        ));
-    }
-
-    #[test]
-    fn undo_drops_the_oldest_steps_beyond_its_budget_but_keeps_the_least() {
-        let mut doc = Document::default();
-        doc.set_undo_limits(UndoLimits {
-            min_steps: 3,
-            max_bytes: 0,
-        });
-        for x in 1..=8 {
-            add_undoably(&mut doc, line(f64::from(x)));
-        }
-        assert_eq!(doc.undo_held().0, 3);
-        assert_eq!(doc.undo_mark(), 8);
-        assert!(doc.undo() && doc.undo() && doc.undo());
-        assert!(!doc.undo());
-        assert_eq!(doc.state().objects.len(), 5);
-    }
-
-    #[test]
-    fn a_roomy_budget_keeps_every_step() {
-        let mut doc = Document::default();
-        for x in 1..=30 {
-            add_undoably(&mut doc, line(f64::from(x)));
-        }
-        let (steps, bytes) = doc.undo_held();
-        assert_eq!(steps, 30);
-        assert!(bytes > 0 && bytes < UndoLimits::default().max_bytes);
-    }
-
-    #[test]
-    fn grouped_changes_still_undo_as_one_after_old_steps_are_dropped() {
-        let mut doc = Document::default();
-        doc.set_undo_limits(UndoLimits {
-            min_steps: 2,
-            max_bytes: 0,
-        });
-        add_undoably(&mut doc, line(1.0));
-        add_undoably(&mut doc, line(2.0));
-        let mark = doc.undo_mark();
-        let before = doc.state().clone();
-        for x in 3..=6 {
-            add_undoably(&mut doc, line(f64::from(x)));
-        }
-        doc.squash_undo(mark, before);
-        assert_eq!(doc.state().objects.len(), 6);
-        assert!(doc.undo());
-        assert_eq!(doc.state().objects.len(), 2);
-    }
-
-    #[test]
-    fn ids_are_not_reused_after_a_removal() {
-        let mut doc = Document::default();
-        let first = doc.add(line(1.0));
-        doc.remove(&[first]);
-        assert_ne!(doc.add(line(2.0)), first);
-    }
-
-    #[test]
-    fn selection_loses_objects_that_undo_removes() {
-        let mut doc = Document::default();
-        let id = add_undoably(&mut doc, line(1.0));
-        doc.select(&[id]);
-        doc.undo();
-        assert!(doc.selection().is_empty());
-    }
-
-    #[test]
-    fn print_widths_follow_the_layer_unless_set_and_are_saved() {
-        let mut doc = Document::default();
-        let a = doc.add(line(1.0));
-        let b = doc.add(line(2.0));
-        let c = doc.add(line(3.0));
-        assert_eq!(doc.print_width_of(a), None);
-        doc.set_layer_print_width(0, Some(0.35));
-        doc.set_print_width(&[b], PrintWidth::Millimetres(1.4));
-        doc.set_print_width(&[c], PrintWidth::Default);
-        assert_eq!(doc.print_width_of(a), Some(0.35));
-        assert_eq!(doc.print_width_of(b), Some(1.4));
-        assert_eq!(doc.print_width_of(c), None);
-        // Kept within what can be set, to two decimals.
-        doc.set_print_width(&[a], PrintWidth::Millimetres(9.123));
-        assert_eq!(doc.print_width_of(a), Some(PrintWidth::MOST));
-        let folder = std::env::temp_dir().join(format!("curva-widths-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let path = folder.join("widths.curva");
-        doc.save(&path).unwrap();
-        assert_eq!(Document::open(&path).unwrap().state(), doc.state());
-        std::fs::remove_dir_all(&folder).unwrap();
-    }
-
-    #[test]
-    fn objects_and_layers_from_before_widths_open_with_the_default_line() {
-        let object: Object =
-            serde_json::from_str(r#"{"id":3,"curve":{"Line":{"start":[0,0,0],"end":[1,0,0]}}}"#)
-                .unwrap();
-        assert_eq!(object.print_width, PrintWidth::ByLayer);
-        assert!(!object.locked);
-        assert_eq!(object.group, None);
-        let layer: Layer = serde_json::from_str(
-            r#"{"id":0,"name":"Default","colour":[1,1,1],"visible":true,"locked":false}"#,
-        )
-        .unwrap();
-        assert_eq!(layer.print_width, None);
-    }
-
-    #[test]
-    fn saved_files_reopen_with_the_same_objects() {
-        let folder = std::env::temp_dir().join(format!("curva-doc-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let path = folder.join("model.curva");
-        let mut doc = Document::default();
-        doc.add(line(7.0));
-        doc.add(Curve::circle([1.0, 2.0, 3.0], 4.0).unwrap());
-        doc.save(&path).unwrap();
-        let opened = Document::open(&path).unwrap();
-        assert_eq!(opened.state(), doc.state());
-        assert_eq!(opened.path(), Some(path.as_path()));
-        std::fs::remove_dir_all(&folder).unwrap();
-    }
-
-    #[test]
-    fn files_are_zip_packages_and_older_json_files_still_open() {
-        let folder = std::env::temp_dir().join(format!("curva-zip-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let mut doc = Document::default();
-        for i in 0..200 {
-            doc.add(Curve::circle([f64::from(i) * 30.0, 0.0, 0.0], 10.0).unwrap());
-        }
-        let package = folder.join("new.curva");
-        doc.save(&package).unwrap();
-        let bytes = std::fs::read(&package).unwrap();
-        assert!(bytes.starts_with(b"PK\x03\x04"), "not a zip package");
-        assert_eq!(Document::open(&package).unwrap().state(), doc.state());
-        // The same model as the JSON text files were before.
-        let old = folder.join("old.curva");
-        let text = serde_json::to_string_pretty(&FileContents {
-            format: FORMAT.to_owned(),
-            version: 0,
-            state: doc.state().clone(),
-            views: Vec::new(),
-            cplanes: Vec::new(),
-            styles: Vec::new(),
-        })
-        .unwrap();
-        std::fs::write(&old, &text).unwrap();
-        assert_eq!(Document::open(&old).unwrap().state(), doc.state());
-        assert!(
-            bytes.len() * 5 < text.len(),
-            "{} vs {}",
-            bytes.len(),
-            text.len()
-        );
-        std::fs::remove_dir_all(&folder).unwrap();
-    }
-
-    #[test]
-    fn a_copy_is_written_whole_without_becoming_the_location() {
-        let folder = std::env::temp_dir().join(format!("curva-copy-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let mut doc = Document::default();
-        doc.add(line(5.0));
-        let copy = folder.join("copy.curva");
-        doc.write_copy(&copy).unwrap();
-        // Written twice, the second replaces the first; no partial file is left beside it.
-        doc.write_copy(&copy).unwrap();
-        assert_eq!(doc.path(), None);
-        assert_eq!(Document::open(&copy).unwrap().state(), doc.state());
-        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
-        std::fs::remove_dir_all(&folder).unwrap();
-    }
-
-    #[test]
-    fn solids_save_and_reopen_exactly() {
-        let folder = std::env::temp_dir().join(format!("curva-body-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let path = folder.join("solids.curva");
-        let mut doc = Document::default();
-        let id = doc.add_body(Body::cuboid([1.0, 2.0, 3.0], [4.0, 5.0, 6.0]).unwrap());
-        doc.transform(&[id], &Similarity::rotation([0.0; 3], [0.0, 0.0, 1.0], 0.3));
-        doc.add(line(2.0));
-        doc.save(&path).unwrap();
-        let opened = Document::open(&path).unwrap();
-        assert_eq!(opened.state(), doc.state());
-        std::fs::remove_dir_all(&folder).unwrap();
-    }
-
-    #[test]
-    fn files_from_before_solids_still_open() {
-        let folder = std::env::temp_dir().join(format!("curva-old-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let path = folder.join("old.curva");
-        std::fs::write(
-            &path,
-            r#"{"format":"curva-first-slice","state":{"objects":[{"id":0,"curve":{"Line":{"start":[0,0,0],"end":[3,0,0]}}}],"next_id":1}}"#,
-        )
-        .unwrap();
-        let opened = Document::open(&path).unwrap();
-        assert_eq!(opened.state().objects[0].curve(), Some(&line(3.0)));
-        std::fs::remove_dir_all(&folder).unwrap();
-    }
-
-    #[test]
-    fn a_file_in_another_format_is_refused() {
-        let folder = std::env::temp_dir().join(format!("curva-bad-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let path = folder.join("other.curva");
-        std::fs::write(
-            &path,
-            r#"{"format":"other","state":{"objects":[],"next_id":0}}"#,
-        )
-        .unwrap();
-        assert!(Document::open(&path).is_err());
-        std::fs::remove_dir_all(&folder).unwrap();
-    }
-
-    #[test]
-    fn undo_brings_back_the_selection_that_came_with_the_change() {
-        let mut doc = Document::default();
-        let line = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
-        doc.select(&[line]);
-        let before = doc.state().clone();
-        doc.remove(&[line]);
-        doc.record_change_with(before, &[line]);
-        assert!(doc.selection().is_empty());
-        assert!(doc.undo());
-        assert_eq!(doc.selection(), vec![line]);
-        assert!(doc.redo());
-        assert!(doc.selection().is_empty());
-    }
-
-    #[test]
-    fn the_undo_and_redo_steps_name_themselves_and_several_can_be_undone_at_once() {
-        let mut doc = Document::default();
-        let before = doc.state().clone();
-        doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
-        doc.record_change(before);
-        doc.name_undo_step("Move");
-        assert_eq!(doc.undo_name(), Some("Move"));
-        assert!(doc.undo());
-        assert_eq!(doc.redo_name(), Some("Move"));
-        assert_eq!(doc.undo_steps(5), 0, "only what there was is undone");
-        assert_eq!(doc.undo_names(), Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_plain_change_never_leaves_undo_selecting_what_it_removed() {
-        let mut doc = Document::default();
-        let line = doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
-        doc.select(&[line]);
-        let before = doc.state().clone();
-        let added = doc.add(Curve::line([0.0; 3], [0.0, 1.0, 0.0]).unwrap());
-        doc.select(&[added]);
-        doc.record_change(before);
-        assert!(doc.undo());
-        assert!(
-            !doc.selection().contains(&added),
-            "an undone object is not selected"
-        );
-        assert!(doc.redo());
-        assert_eq!(
-            doc.selection(),
-            vec![added],
-            "redo selects what was there after"
-        );
-    }
-
-    #[test]
-    fn the_unit_is_kept_in_the_file_and_scaling_keeps_real_sizes() {
-        let mut doc = Document::default();
-        doc.add(Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap());
-        doc.set_unit(Unit::Metres, true);
-        let length = doc.state().objects[0].curve().unwrap().length().unwrap();
-        assert!((length - 1.0).abs() < 1e-12);
-        doc.set_unit(Unit::Millimetres, false);
-        let kept = doc.state().objects[0].curve().unwrap().length().unwrap();
-        assert!((kept - 1.0).abs() < 1e-12);
-        doc.set_unit(Unit::Metres, false);
-        let folder = std::env::temp_dir().join(format!("curva-unit-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        let file = folder.join("unit.curva");
-        doc.save(&file).unwrap();
-        assert_eq!(Document::open(&file).unwrap().state().unit, Unit::Metres);
-        let _ = std::fs::remove_dir_all(&folder);
-    }
-}
+mod tests;

@@ -628,6 +628,7 @@ fn faces(annotation: &Annotation, view: &View) -> bool {
         Annotation::Leader(l) => (l.x, l.y),
         Annotation::Hatch(h) => (h.x, h.y),
         Annotation::ScaleBar(b) => (b.at.x, b.at.y),
+        Annotation::NorthArrow(b) => (b.at.x, b.at.y),
         Annotation::Table(t) => (t.at.x, t.at.y),
         Annotation::Dot(_) => return true,
     };
@@ -984,6 +985,9 @@ mod tests {
         use curva_document::Shape;
         use curva_document::annotation::{Annotation, Text, TextAlign};
         let note = |content: &str, origin, y| Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: content.to_owned(),
             origin,
             x: [1.0, 0.0, 0.0],

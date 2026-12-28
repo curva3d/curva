@@ -45,8 +45,17 @@ pub struct SavedView {
     /// Whether the view is locked: orbiting, panning and zooming leave it as it is (spec §1.1).
     #[serde(default)]
     pub locked: bool,
+    /// Whether a plan from this view shows what lies above its cut (the switch "Show what is above").
+    /// Files from before the switch read as not shown, as their plans looked before it.
+    #[serde(default)]
+    pub shows_above: bool,
+    /// The level whose plan this view is, when it is a level's plan (the Floor plan button sets it).
+    /// `None` for an ordinary view, and for files from before it.
+    #[serde(default)]
+    pub level: Option<u64>,
 }
 
+/// The default for a view that does not say: its plan shows what lies above the cut.
 impl Document {
     /// The saved views, oldest first.
     #[must_use]
@@ -187,8 +196,31 @@ mod tests {
         assert_eq!(back.lens, Some(28.0));
     }
 
+    /// A view saved before the level field has no level: it is an ordinary view, not a level's plan.
+    #[test]
+    fn a_view_from_before_the_level_field_is_no_level() {
+        let mut json = serde_json::to_value(view("Top", 1.0)).unwrap();
+        json.as_object_mut().unwrap().remove("level");
+        let back: SavedView = serde_json::from_value(json).unwrap();
+        assert_eq!(back.level, None);
+        // A view from before the switch reads as not showing what is above, as it looked.
+        let mut old_json = serde_json::to_value(view("Top", 1.0)).unwrap();
+        old_json.as_object_mut().unwrap().remove("shows_above");
+        let old: SavedView = serde_json::from_value(old_json).unwrap();
+        assert!(!old.shows_above, "an old view does not show what is above");
+        let plan = SavedView {
+            level: Some(7),
+            ..view("Plan, 1", 1.0)
+        };
+        let round: SavedView =
+            serde_json::from_value(serde_json::to_value(&plan).unwrap()).unwrap();
+        assert_eq!(round.level, Some(7));
+    }
+
     fn view(name: &str, distance: f64) -> SavedView {
         SavedView {
+            shows_above: true,
+            level: None,
             name: name.to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -296,6 +328,8 @@ mod opened_tests {
 
     fn view(name: &str, kind: &str) -> SavedView {
         SavedView {
+            shows_above: true,
+            level: None,
             name: name.to_owned(),
             kind: kind.to_owned(),
             target: [0.0; 3],

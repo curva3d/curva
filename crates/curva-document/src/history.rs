@@ -3,7 +3,7 @@
 
 use crate::network::network_families;
 use crate::record_surfaces::{curves_in, linked};
-use crate::{Document, Shape};
+use crate::{Document, OutOfDate, Shape};
 use curva_kernel::{Body, Curve, Point, Similarity, sub, unit};
 use serde::{Deserialize, Serialize};
 
@@ -542,7 +542,11 @@ impl Recipe {
     /// The recipe of a copy made alone: its linked inputs become its own copies of their curves,
     /// unchanged, and the change it took is its last placement, so it is independent of the
     /// original. `None` if a linked input has no curve.
-    fn copied_alone(&self, curve_of: &dyn Fn(u64) -> Option<Curve>, how: &Placement) -> Option<Self> {
+    fn copied_alone(
+        &self,
+        curve_of: &dyn Fn(u64) -> Option<Curve>,
+        how: &Placement,
+    ) -> Option<Self> {
         let inputs = self
             .inputs
             .iter()
@@ -935,8 +939,9 @@ impl Document {
             .map(|made| made.inputs.clone())
             .unwrap_or_default();
         let Some((inputs, held, converted)) = resolve_inputs(&self.state, &recipe, &kept) else {
+            // The recipe stays, so the object can be remade once its inputs come back (#913).
             self.history_made.remove(&id);
-            std::sync::Arc::make_mut(&mut self.state.objects[index]).recipe = None;
+            self.set_out_of_date(index, Some(OutOfDate::InputMissing));
             return;
         };
         let result = std::sync::Arc::downgrade(&self.state.objects[index]);
@@ -957,21 +962,21 @@ impl Document {
             return;
         }
         let made_recipe = recipe.with_inputs(inputs);
-        if let Some(shapes) = input_shapes(&made_recipe, &held) {
+        let made = input_shapes(&made_recipe, &held).and_then(|shapes| {
             let refs: Vec<&Shape> = shapes.iter().collect();
-            let object = &mut self.state.objects[index];
-            match made_recipe.make(&refs) {
-                Some(made) => {
-                    let arc = std::sync::Arc::make_mut(object);
-                    arc.shape = made;
-                    if converted {
-                        arc.recipe = Some(made_recipe);
-                    }
-                }
-                None if converted => std::sync::Arc::make_mut(object).recipe = Some(made_recipe),
-                None => {}
-            }
+            made_recipe.make(&refs)
+        });
+        // A failed remake keeps the old shape, but the object says so rather than passing for current.
+        let remade = made.is_some();
+        let object = std::sync::Arc::make_mut(&mut self.state.objects[index]);
+        if let Some(shape) = made {
+            object.shape = shape;
         }
+        if converted {
+            object.recipe = Some(made_recipe);
+        }
+        let reason = (!remade).then_some(OutOfDate::CannotRemake);
+        self.set_out_of_date(index, reason);
         let result = std::sync::Arc::downgrade(&self.state.objects[index]);
         self.history_made.insert(
             id,
@@ -1230,7 +1235,11 @@ mod tests {
         );
         doc.translate(&[source], [0.0, 0.0, 1.0]);
         doc.refresh_history();
-        assert!((low_z(&doc, copy) - 5.0).abs() < 1e-6, "{}", low_z(&doc, copy));
+        assert!(
+            (low_z(&doc, copy) - 5.0).abs() < 1e-6,
+            "{}",
+            low_z(&doc, copy)
+        );
     }
 
     #[test]
@@ -1240,7 +1249,9 @@ mod tests {
         let copies = doc.copy(&[a, b, surface], [0.0, 0.0, 5.0]);
         assert_eq!(copies.len(), 3);
         let copied_surface = copies[2];
-        let recipe = doc.recipe_of(copied_surface).expect("the copy keeps its memory");
+        let recipe = doc
+            .recipe_of(copied_surface)
+            .expect("the copy keeps its memory");
         assert!(
             recipe.inputs().iter().all(|input| matches!(
                 input,
@@ -1270,7 +1281,10 @@ mod tests {
         assert!(doc.recipe_of(solid).is_some());
         doc.translate(&[source], [0.0, 0.0, 1.0]);
         doc.refresh_history();
-        assert!(doc.recipe_of(solid).is_some(), "the turn is kept as a placement");
+        assert!(
+            doc.recipe_of(solid).is_some(),
+            "the turn is kept as a placement"
+        );
     }
 
     /// A recording document with a loft through two lines; returns (line, line, loft).
@@ -1310,8 +1324,14 @@ mod tests {
 
     fn assert_same_bounds(actual: (Point, Point), expected: (Point, Point)) {
         for k in 0..3 {
-            assert!((actual.0[k] - expected.0[k]).abs() < 1e-6, "{actual:?} {expected:?}");
-            assert!((actual.1[k] - expected.1[k]).abs() < 1e-6, "{actual:?} {expected:?}");
+            assert!(
+                (actual.0[k] - expected.0[k]).abs() < 1e-6,
+                "{actual:?} {expected:?}"
+            );
+            assert!(
+                (actual.1[k] - expected.1[k]).abs() < 1e-6,
+                "{actual:?} {expected:?}"
+            );
         }
     }
 
@@ -1367,17 +1387,14 @@ mod tests {
         let mut doc = Document::default();
         let (a, _, surface) = lofted(&mut doc);
         let before = bounds_of(&doc, surface);
-        let copies = doc.copy_transformed(
-            &[surface],
-            &Similarity::scaling([0.0; 3], 2.0),
-        );
+        let copies = doc.copy_transformed(&[surface], &Similarity::scaling([0.0; 3], 2.0));
         assert_eq!(copies.len(), 1);
         let copy = copies[0];
-        assert!(doc.recipe_of(copy).is_some(), "the scaled copy keeps how it was made");
-        let scaled = (
-            before.0.map(|v| v * 2.0),
-            before.1.map(|v| v * 2.0),
+        assert!(
+            doc.recipe_of(copy).is_some(),
+            "the scaled copy keeps how it was made"
         );
+        let scaled = (before.0.map(|v| v * 2.0), before.1.map(|v| v * 2.0));
         assert_same_bounds(bounds_of(&doc, copy), scaled);
         doc.translate(&[a], [0.0, 0.0, 1.0]);
         doc.refresh_history();
@@ -1401,7 +1418,10 @@ mod tests {
         let (inputs, recipe) = match maker {
             0 => {
                 let source = doc.add(Curve::line([1.0, 1.0, 0.0], [2.0, 1.0, 0.5]).unwrap());
-                (vec![source], Recipe::mirror(source, [0.0; 3], [0.0, 1.0, 0.0]))
+                (
+                    vec![source],
+                    Recipe::mirror(source, [0.0; 3], [0.0, 1.0, 0.0]),
+                )
             }
             1 => {
                 let source = doc.add(square());
@@ -1450,11 +1470,7 @@ mod tests {
     fn every_geometric_maker_follows_a_change_made_with_its_inputs(unit_mm: bool) {
         let changes = [
             Placement::Move([1.0, 2.0, 0.5]),
-            Placement::Turn(Similarity::rotation(
-                [0.5, 0.0, 0.0],
-                [0.0, 1.0, 0.0],
-                0.7,
-            )),
+            Placement::Turn(Similarity::rotation([0.5, 0.0, 0.0], [0.0, 1.0, 0.0], 0.7)),
             Placement::Turn(Similarity::scaling([0.0; 3], 2.0)),
             Placement::Turn(Similarity::mirror([0.0, 3.0, 0.0], [0.0, 1.0, 0.0])),
         ];
@@ -1615,11 +1631,11 @@ mod tests {
     }
 
     #[test]
-    fn deleting_the_source_leaves_the_child_and_forgets_the_recipe() {
+    fn deleting_the_source_leaves_the_child_and_keeps_its_recipe_marked_out_of_date() {
         let (mut doc, source, child) = with_child();
         doc.remove(&[source]);
         doc.refresh_history();
-        assert_eq!(doc.recipe_of(child), None);
+        assert!(doc.recipe_of(child).is_some(), "the recipe is kept (#913)");
         assert_eq!(start_of(&doc, child), [-1.0, 0.0, 0.0]);
     }
 
@@ -1630,7 +1646,7 @@ mod tests {
         doc.remove(&[source]);
         doc.record_change(before);
         doc.refresh_history();
-        assert_eq!(doc.recipe_of(child), None);
+        assert!(doc.recipe_of(child).is_some());
         assert!(doc.undo());
         assert!(doc.recipe_of(child).is_some());
         doc.translate(&[source], [3.0, 1.0, 0.0]);
@@ -1711,10 +1727,10 @@ mod tests {
         doc.refresh_history();
         assert_eq!(bounds(&doc), ([0.0; 3], [20.0, 10.0, 5.0]));
         assert!(doc.recipe_of(mesh).is_some());
-        // A curve in the solid's place cannot be meshed: the mesh forgets its recipe and stays.
+        // A curve in the solid's place cannot be meshed: the mesh keeps its recipe, out of date.
         doc.replace_shape(source, Shape::Curve(line()));
         doc.refresh_history();
-        assert!(doc.recipe_of(mesh).is_none());
+        assert!(doc.recipe_of(mesh).is_some());
         assert_eq!(bounds(&doc), ([0.0; 3], [20.0, 10.0, 5.0]));
     }
 
@@ -1844,6 +1860,47 @@ mod tests {
             area_of(&doc, pasted),
             before,
             "the paste does not follow the original"
+        );
+    }
+    #[test]
+    fn a_missing_input_keeps_the_recipe_and_marks_the_object_out_of_date() {
+        let (mut doc, source, child) = with_child();
+        let before = doc.state().clone();
+        doc.remove(&[source]);
+        doc.record_change(before);
+        doc.refresh_history();
+        let object = doc.state().objects.iter().find(|o| o.id == child).unwrap();
+        assert!(object.recipe.is_some(), "the recipe is kept");
+        assert_eq!(object.out_of_date, Some(OutOfDate::InputMissing));
+        assert_eq!(
+            doc.take_out_of_date(),
+            vec![(child, OutOfDate::InputMissing)]
+        );
+        assert!(doc.take_out_of_date().is_empty(), "reported once");
+        // Undo brings the input back: the object is remade and current again.
+        doc.undo();
+        doc.refresh_history();
+        let object = doc.state().objects.iter().find(|o| o.id == child).unwrap();
+        assert_eq!(object.out_of_date, None);
+        assert!(object.recipe.is_some());
+    }
+
+    #[test]
+    fn a_recipe_that_cannot_make_keeps_its_recipe_and_is_marked() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let a = doc.add(line());
+        let loft = doc.add(Curve::circle([0.0; 3], 1.0).unwrap());
+        doc.record_recipe(loft, Recipe::loft(vec![LoftInput::Linked(a)]));
+        // A change to the input makes the object remake, and a loft of one curve cannot be made.
+        doc.replace_shape(a, Shape::Curve(Curve::circle([0.0; 3], 2.0).unwrap()));
+        doc.refresh_history();
+        let object = doc.state().objects.iter().find(|o| o.id == loft).unwrap();
+        assert!(object.recipe.is_some(), "the recipe is kept");
+        assert_eq!(object.out_of_date, Some(OutOfDate::CannotRemake));
+        assert_eq!(
+            doc.take_out_of_date(),
+            vec![(loft, OutOfDate::CannotRemake)]
         );
     }
 }

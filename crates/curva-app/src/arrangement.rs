@@ -128,6 +128,9 @@ impl Curva {
             return;
         }
         self.dividers(ctx, area);
+        if self.is_focused() {
+            return;
+        }
         for (pane, rect) in pane_rects(area, self.shown, self.drawn_split(ctx)) {
             let mut at = rect.min;
             if rect.min.x > area.min.x + 1.0 {
@@ -218,14 +221,14 @@ impl Curva {
             ui_kit::described_under(&opener, || self.about("ui.open_views.tab"));
             ui_kit::popup_below(&opener, &mut |ui| {
                 picked = self.view_box(ui, Some(current), Some(&camera));
-                ui.separator();
+                ui_kit::menu_line(ui);
                 let word = self.text.render(&Message::new("ui.view.alone"));
-                if ui_kit::menu_choice(ui, false, &word).clicked() {
+                if ui_kit::menu_item(ui, true, &word, None).clicked() {
                     alone = true;
                     ui.close();
                 }
             });
-            style = self.style_menu(ui, display, ui_kit::popup_below);
+            style = self.style_menu(ui, display, ui_kit::Opener::Head, ui_kit::popup_below);
         });
         if picked.is_some() || style.is_some() {
             self.active = pane;
