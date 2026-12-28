@@ -8,11 +8,9 @@ use curva_architecture::walls::{self, Detail, WALL_TYPE, WallSettings};
 use curva_architecture::{levels, slabs};
 use curva_document::drawing::Mark;
 use curva_document::opo::{BOUNDARY, OpoObject, PATH};
-use curva_document::{Object, Shape, State};
+use curva_document::{Shape, State};
 use curva_kernel::Point;
 use curva_viewport::print::shadow::{shadow_on_ground, union_polygons};
-use std::collections::HashMap;
-use std::sync::Arc;
 
 /// The shadow of object `id` on the ground at height `ground` (model units), cast by a sun in
 /// direction `sun` (from the ground toward the sun, z up). Loops fill even-odd. `None` when the
@@ -208,47 +206,6 @@ fn flat(points: &[Point], unit: f64) -> Vec<[f64; 2]> {
         ring.pop();
     }
     ring
-}
-
-/// The shadows of objects, kept per object until the object, the ground or the sun changes. An
-/// object's entry holds the object's `Arc`, so a change to the object (a new `Arc`) misses it.
-#[derive(Default)]
-pub struct ShadowCache {
-    entries: HashMap<u64, Entry>,
-}
-
-struct Entry {
-    object: Arc<Object>,
-    ground: f64,
-    sun: [f64; 3],
-    loops: Option<Vec<Vec<[f64; 2]>>>,
-}
-
-impl ShadowCache {
-    /// The shadow loops of object `id`, from the cache when it is still current.
-    pub fn loops(
-        &mut self,
-        state: &State,
-        id: u64,
-        ground: f64,
-        sun: [f64; 3],
-    ) -> Option<Vec<Vec<[f64; 2]>>> {
-        let object = state.object(id)?;
-        if let Some(entry) = self.entries.get(&id) {
-            if Arc::ptr_eq(&entry.object, object) && entry.ground == ground && entry.sun == sun {
-                return entry.loops.clone();
-            }
-        }
-        let loops = object_shadow(state, id, ground, sun);
-        let entry = Entry {
-            object: Arc::clone(object),
-            ground,
-            sun,
-            loops: loops.clone(),
-        };
-        self.entries.insert(id, entry);
-        loops
-    }
 }
 
 #[cfg(test)]
