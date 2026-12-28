@@ -162,7 +162,13 @@ impl Command for ScaleBar {
             return Vec::new();
         };
         let bar = Annotation::ScaleBar(self.bar(doc, at, detail));
-        curva_document::shape::annotation_drawing(&bar, doc.state(), doc.space()).lines
+        curva_document::shape::annotation_drawing_on_sheets(
+            &bar,
+            doc.state(),
+            doc.space(),
+            &doc.sheets_as_drawn(),
+        )
+        .lines
     }
 }
 

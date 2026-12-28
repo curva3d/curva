@@ -58,7 +58,8 @@ impl Curva {
         // `display-pipeline.md` step 4).
         if !model_same {
             // Text fields read the file and the time as well as the model.
-            self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
+            self.drawing.meshes.fields =
+                curva_document::fields::FieldContext::now(self.doc.path()).with_sheets(&self.doc);
             let ink = self.standard_ink();
             let seen = self.state_to_draw().into_owned();
             let mut outlines = self.outlines_of(&seen, hidden_only).inked(ink);

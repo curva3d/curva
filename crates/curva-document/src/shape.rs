@@ -284,7 +284,20 @@ pub fn annotation_drawing(
     state: &crate::State,
     space: Option<u64>,
 ) -> AnnotationDrawing {
-    drawing_at(annotation, state, space, None)
+    drawing_at(annotation, state, space, None, &[])
+}
+
+/// `annotation_drawing`, with the sheets as they draw (see [`crate::Document::sheets_as_drawn`]) so a
+/// sheet's scale bar, north arrow and table read the drawn scale. An empty `sheets` reads the sheets as
+/// stored, for a caller with no document.
+#[must_use]
+pub fn annotation_drawing_on_sheets(
+    annotation: &crate::annotation::Annotation,
+    state: &crate::State,
+    space: Option<u64>,
+    sheets: &[crate::layouts::Layout],
+) -> AnnotationDrawing {
+    drawing_at(annotation, state, space, None, sheets)
 }
 
 /// What a model annotation draws on a page at `denominator` (1 to `denominator`). Its text and arrows
@@ -296,15 +309,17 @@ pub fn annotation_drawing_on_page(
     state: &crate::State,
     denominator: f64,
 ) -> AnnotationDrawing {
-    drawing_at(annotation, state, None, Some(denominator))
+    drawing_at(annotation, state, None, Some(denominator), &[])
 }
 
-/// `annotation_drawing`, with the page's denominator when the annotation is drawn at a scale.
+/// `annotation_drawing`, with the page's denominator when the annotation is drawn at a scale, and the
+/// sheets as they draw for a sheet's scale bar, north arrow and table.
 fn drawing_at(
     annotation: &crate::annotation::Annotation,
     state: &crate::State,
     space: Option<u64>,
     page: Option<f64>,
+    sheets: &[crate::layouts::Layout],
 ) -> AnnotationDrawing {
     let text_drawing = |text: &crate::annotation::Text| {
         let fills = text_glyphs(text);
@@ -324,9 +339,23 @@ fn drawing_at(
             };
         }
         Annotation::Hatch(h) => return hatch_drawing(h, state, space),
-        Annotation::ScaleBar(b) => return crate::sheet::scale_bar_drawing(b, state, space),
-        Annotation::NorthArrow(a) => return crate::sheet::north_arrow_drawing(a, state),
-        Annotation::Table(t) => return crate::sheet::table_drawing(t, state),
+        // A sheet's own parts read the sheet as it draws; with no sheets given, as stored.
+        Annotation::ScaleBar(b) => {
+            let sheet = sheets.iter().find(|l| Some(l.id) == space);
+            return crate::sheet::scale_bar_parts_on(b, state, space, sheet).drawing();
+        }
+        Annotation::NorthArrow(a) => {
+            let sheet = sheets.iter().find(|l| Some(l.id) == space);
+            return crate::sheet::north_arrow_parts_on(a, state, sheet).drawing();
+        }
+        Annotation::Table(t) => {
+            let layouts: Vec<&crate::layouts::Layout> = if sheets.is_empty() {
+                state.layouts.iter().collect()
+            } else {
+                sheets.iter().collect()
+            };
+            return crate::sheet::table_parts_on(t, state, &layouts).drawing();
+        }
         _ => {}
     }
     let Some(parts) = annotation_parts_at(annotation, state, space, page) else {

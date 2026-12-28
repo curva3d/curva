@@ -22,6 +22,16 @@ impl DrawnLayout {
 }
 
 impl Document {
+    /// Every sheet as it draws, in sheet order: what a reader of a sheet's scale, north, scale bar or
+    /// table takes when it has the document (see [`Document::layout_as_drawn`]).
+    #[must_use]
+    pub fn sheets_as_drawn(&self) -> Vec<Layout> {
+        self.layouts()
+            .iter()
+            .map(|layout| self.layout_as_drawn(layout).as_layout().clone())
+            .collect()
+    }
+
     /// The layout as it draws: each detail is [`Document::detail_as_drawn`], with its lock resolved
     /// from the detail and its saved view. The stored layout is not changed.
     #[must_use]

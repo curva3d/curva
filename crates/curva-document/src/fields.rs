@@ -16,9 +16,27 @@ pub struct FieldContext {
     pub saved: Option<jiff::Zoned>,
     /// The time now, in the computer's time zone; `None` leaves date fields unworked.
     pub now: Option<jiff::Zoned>,
+    /// The sheets as they draw ([`crate::Document::sheets_as_drawn`]), so a sheet's detail scales and
+    /// title block read the drawn numbers. Empty means the sheets as stored, for a caller with no
+    /// document; a caller that draws sheets fills it with [`FieldContext::with_sheets`].
+    pub sheets: Vec<crate::layouts::Layout>,
 }
 
 impl FieldContext {
+    /// This context with the document's sheets as they draw, for a caller that draws them.
+    #[must_use]
+    pub fn with_sheets(mut self, doc: &crate::Document) -> Self {
+        self.sheets = doc.sheets_as_drawn();
+        self
+    }
+
+    /// The sheet with this id as it draws, when the context has it.
+    #[must_use]
+    pub fn drawn_sheet(&self, id: Option<u64>) -> Option<&crate::layouts::Layout> {
+        let id = id?;
+        self.sheets.iter().find(|layout| layout.id == id)
+    }
+
     /// The context for a model saved at `file`, now.
     #[must_use]
     pub fn now(file: Option<&Path>) -> Self {
@@ -31,6 +49,7 @@ impl FieldContext {
             file: file.map(Path::to_path_buf),
             saved,
             now: Some(jiff::Zoned::now()),
+            sheets: Vec::new(),
         }
     }
 }
@@ -259,12 +278,32 @@ impl Evaluator<'_> {
             .find(|(_, l)| l.id == id)
     }
 
+    /// The scale of a sheet's main detail, as the sheet draws it: the detail with a scale whose
+    /// frame covers the most area. `None` when no detail on the sheet has a scale.
+    fn main_scale(&self, layout: &layouts::Layout) -> Option<f64> {
+        layout
+            .details
+            .iter()
+            .filter_map(|detail| {
+                let scale = detail.scale?;
+                let (low, high) = self
+                    .state
+                    .objects
+                    .iter()
+                    .find(|o| o.id == detail.frame)?
+                    .shape
+                    .bounds()?;
+                Some((scale, (high[0] - low[0]) * (high[1] - low[1])))
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(scale, _)| scale)
+    }
+
     fn call(&self, name: &str, args: &[Value]) -> Option<Value> {
         match name {
             "PageName" | "PageNumber" | "NumPages" | "PageWidth" | "PageHeight" | "PaperName"
-            | "RevisionMark" | "RevisionDate" | "LayoutUserText" | "DetailScale" => {
-                self.page_field(name, args)
-            }
+            | "RevisionMark" | "RevisionDate" | "LayoutUserText" | "DetailScale" | "SheetScale"
+            | "SheetTitle" => self.page_field(name, args),
             "ModelUnits" | "FileName" | "Date" | "DateModified" | "DocumentText" | "Notes" => {
                 self.document_field(name, args)
             }
@@ -324,18 +363,53 @@ impl Evaluator<'_> {
                 let frame = args.first()?.number()?;
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 let frame = frame as u64;
-                let scale = self
+                // The detail as its sheet draws, so the scale is the one it is drawn at.
+                let drawn = self
+                    .context
+                    .sheets
+                    .iter()
+                    .flat_map(|l| &l.details)
+                    .find(|d| d.frame == frame);
+                let stored = self
                     .state
                     .layouts
                     .iter()
                     .flat_map(|l| &l.details)
-                    .find(|d| d.frame == frame)?
-                    .scale?;
+                    .find(|d| d.frame == frame);
+                let scale = drawn.or(stored)?.scale?;
                 let format = match args.get(1) {
                     Some(Value::Text(f)) => f.as_str(),
                     _ => "",
                 };
                 Some(Value::Text(scale_in_format(scale, format)))
+            }
+            // The title block's scale: the main detail's scale on this sheet as it draws, in the
+            // format given, `-` when it has none. Read at each drawing, so it follows a view's scale.
+            "SheetScale" => {
+                let format = match args.first() {
+                    Some(Value::Text(f)) => f.as_str(),
+                    _ => "",
+                };
+                let (_, stored) = self.page(&[])?;
+                let layout = self.context.drawn_sheet(Some(stored.id)).unwrap_or(stored);
+                match self.main_scale(layout) {
+                    Some(scale) => text(&scale_in_format(scale, format)),
+                    None => text("-"),
+                }
+            }
+            // The title block's drawing title: the sheet's own title text when it has one, else its
+            // name, else `Layout n` as the sheet tab shows it. Read at each drawing.
+            "SheetTitle" => {
+                let (index, layout) = self.page(&[])?;
+                if let Some(title) = layout.user_text.get("Title") {
+                    return text(title.as_str());
+                }
+                if layout.name.is_empty() {
+                    let shown = format!("Layout {}", index + 1);
+                    text(shown.as_str())
+                } else {
+                    text(layout.name.as_str())
+                }
             }
             _ => None,
         }
@@ -738,5 +812,53 @@ mod tests {
         assert_eq!(scale_in_format(1.0 / 120.0, "1=#"), "1\" = 10'");
         assert_eq!(scale_in_format(1.0 / 96.0, "#=1"), "1/8\" = 1'");
         assert_eq!(scale_in_format(1.0 / 96.0, "#=1-0"), "1/8\" = 1'-0\"");
+    }
+
+    #[test]
+    fn the_title_block_scale_follows_the_view_on_change_and_on_undo() {
+        let mut doc = Document::default();
+        let saved = serde_json::from_value(serde_json::json!({
+            "name": "Plan", "kind": "Top", "target": [0.0, 0.0, 0.0], "yaw": 0.0, "pitch": 0.0,
+            "distance": 10.0, "parallel": true,
+        }))
+        .unwrap();
+        doc.save_view(saved);
+        let plan = doc.saved_view("Plan").unwrap().id;
+        assert!(doc.set_view_scale(plan, Some(0.02)));
+        let frame = doc.add(Curve::line([0.0; 3], [3.0, 4.0, 0.0]).unwrap());
+        let sheet = doc.add_layout(
+            "Plan".to_owned(),
+            crate::layouts::paper_size("A3").unwrap(),
+            true,
+        );
+        doc.add_detail(
+            sheet,
+            crate::layouts::Detail {
+                frame,
+                projection: "Top".to_owned(),
+                target: [0.0; 3],
+                distance: 100.0,
+                scale: None,
+                display: "Wireframe".to_owned(),
+                locked: false,
+                hidden_layers: Vec::new(),
+                look: None,
+                view: Some(plan),
+            },
+        );
+        let shown = |doc: &Document| {
+            let context = FieldContext::default().with_sheets(doc);
+            resolve(
+                "%<SheetScale(\"1:#\")>%",
+                doc.state(),
+                Some(sheet),
+                &context,
+            )
+        };
+        assert_eq!(shown(&doc), "1:50");
+        assert!(doc.set_view_scale(plan, Some(0.01)));
+        assert_eq!(shown(&doc), "1:100", "a view's scale change is followed");
+        assert!(doc.undo());
+        assert_eq!(shown(&doc), "1:50", "and so is its undo");
     }
 }

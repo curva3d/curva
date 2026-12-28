@@ -77,7 +77,13 @@ impl Command for SheetIndex {
             return Vec::new();
         };
         let table = Annotation::Table(index_at(doc, at));
-        curva_document::shape::annotation_drawing(&table, doc.state(), doc.space()).lines
+        curva_document::shape::annotation_drawing_on_sheets(
+            &table,
+            doc.state(),
+            doc.space(),
+            &doc.sheets_as_drawn(),
+        )
+        .lines
     }
 }
 

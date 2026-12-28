@@ -206,7 +206,7 @@ fn draw(doc: &Document, sheet: u64) -> Option<egui::ColorImage> {
     if curva_document::layouts::size_problem(layout.size, layout.unit).is_some() {
         return None;
     }
-    let fields = curva_document::fields::FieldContext::now(doc.path());
+    let fields = curva_document::fields::FieldContext::now(doc.path()).with_sheets(&doc);
     let drawing = curva_viewport::print::layout_drawing(doc, sheet, &fields, PrintColour::Display)?;
     let (width, height, rgb) = curva_viewport::print::page_rgb(&drawing.page, THUMB_DPI);
     Some(egui::ColorImage::from_rgb([width, height], &rgb))

@@ -382,7 +382,8 @@ impl Curva {
             // An annotation drawn in another saved view is left out; untagged ones stay.
             seen.objects
                 .retain(|object| self.doc.shows_in_view(object, view));
-            scene.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
+            scene.meshes.fields =
+                curva_document::fields::FieldContext::now(self.doc.path()).with_sheets(&self.doc);
             let outlines = Outlines::of_space(&seen, None, &mut scene.meshes).inked(PAPER_INK);
             let origin = outlines.drawing_origin();
             scene.scene = Arc::new(curva_viewport::object_lines_from(&outlines, &[], origin));

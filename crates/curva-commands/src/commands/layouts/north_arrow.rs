@@ -73,7 +73,13 @@ impl Command for NorthArrow {
             return Vec::new();
         };
         let arrow = Annotation::NorthArrow(self.arrow(doc, at));
-        curva_document::shape::annotation_drawing(&arrow, doc.state(), doc.space()).lines
+        curva_document::shape::annotation_drawing_on_sheets(
+            &arrow,
+            doc.state(),
+            doc.space(),
+            &doc.sheets_as_drawn(),
+        )
+        .lines
     }
 }
 

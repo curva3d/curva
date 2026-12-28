@@ -243,7 +243,11 @@ fn chosen_objects(
     ids: &mut Ids,
     page_ids: &BTreeMap<u64, Uuid>,
 ) -> (Vec<Object>, BTreeMap<u64, Uuid>) {
-    let fields = curva_document::fields::FieldContext::now(None);
+    // The sheets as they draw, so a detail scale in a note reads the drawn number.
+    let fields = curva_document::fields::FieldContext {
+        sheets: sheets.to_vec(),
+        ..curva_document::fields::FieldContext::now(None)
+    };
     let object_ids: BTreeMap<u64, Uuid> = state
         .objects
         .iter()

@@ -304,10 +304,8 @@ mod tests {
             .filter(|o| o.space == Some(sheet))
             .count();
         assert!(on_sheet > 10, "{on_sheet}");
-        assert_eq!(
-            doc.layouts()[1].user_text.get("Title").map(String::as_str),
-            Some("Page 2")
-        );
+        // The title is read from the sheet's name as it draws, not stored at placement.
+        assert!(!doc.layouts()[1].user_text.contains_key("Title"));
     }
     #[test]
     fn an_imperial_model_starts_on_ansi_b() {

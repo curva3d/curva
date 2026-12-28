@@ -192,8 +192,13 @@ impl<R: Recipe> Command for RecipeCommand<R> {
                 // Annotation previews as it will be drawn, with its style's arrows and text,
                 // rather than as the bare lines between its points.
                 Shape::Annotation(annotation) => shown.extend(
-                    curva_document::shape::annotation_drawing(annotation, doc.state(), doc.space())
-                        .lines,
+                    curva_document::shape::annotation_drawing_on_sheets(
+                        annotation,
+                        doc.state(),
+                        doc.space(),
+                        &doc.sheets_as_drawn(),
+                    )
+                    .lines,
                 ),
                 _ => shown.extend(shape.outlines()),
             }

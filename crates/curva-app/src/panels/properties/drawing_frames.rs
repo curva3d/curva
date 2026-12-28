@@ -56,7 +56,9 @@ impl Curva {
             changed.scale =
                 (changed.projection != "Perspective").then(|| changed.scale.unwrap_or(0.01));
         }
-        if let Some(scale) = changed.scale {
+        // The scale the detail draws at (its view's, when it has no scale of its own), so the
+        // dropdown shows the number on the sheet.
+        if let Some(scale) = self.doc.detail_scale(&detail) {
             ui_kit::field_row(ui, &say("ui.detail.scale"), |ui| {
                 ui_kit::dropdown(ui, "detail scale", scale_text(scale), |ui| {
                     for value in DETAIL_SCALES {

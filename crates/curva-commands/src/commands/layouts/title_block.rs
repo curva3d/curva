@@ -70,22 +70,6 @@ struct Placed {
     table: Table,
 }
 
-/// A layout's name as its tab shows it: its own, or `Layout 2` for the second if it has none.
-fn shown_name(doc: &Document, id: u64) -> String {
-    let layouts = doc.layouts();
-    let Some(index) = layouts.iter().position(|l| l.id == id) else {
-        return String::new();
-    };
-    if layouts[index].name.is_empty() {
-        Translations::english().render(&Message::with(
-            "ui.layout.unnamed",
-            vec![(index + 1).to_string()],
-        ))
-    } else {
-        layouts[index].name.clone()
-    }
-}
-
 impl TitleBlock {
     fn ansi(&self, doc: &Document) -> bool {
         self.ansi.unwrap_or_else(|| {
@@ -111,7 +95,8 @@ impl TitleBlock {
         // The block's lower left corner, in the border's lower right corner.
         let corner = self.at.unwrap_or([w - other - WIDE * k, other]);
         let lines = sheet_lines([w, h], left, other, corner, k);
-        let scale = scale_text(layout, main_detail(doc, layout), ansi);
+        // Read live: the scale and the title are fields, worked out each time the block is drawn.
+        let scale = format!("%<SheetScale(\"{}\")>%", if ansi { "#=1" } else { "1:#" });
         let date = if ansi { "M/d/yyyy" } else { "yyyy-MM-dd" };
         let style = doc.current_annotation_style();
         let text = |content: String, u: f64, v: f64, height: f64| Text {
@@ -161,13 +146,6 @@ impl Command for TitleBlock {
         match answer {
             None => Step::Ask(Request::new("prompt.titleblock.place", Kind::Point)),
             Some(Answer::Point(at)) => {
-                if !doc
-                    .layout(sheet)
-                    .is_some_and(|l| l.user_text.contains_key("Title"))
-                {
-                    let title = shown_name(doc, sheet);
-                    doc.set_layout_text(sheet, "Title", &title);
-                }
                 self.at = Some([at[0], at[1]]);
                 let Some(placed) = self.placed(doc) else {
                     return unexpected();
@@ -197,14 +175,7 @@ fn add_placed(doc: &mut Document, placed: Placed) {
 /// The standard border and title block on `layout`, which is the open sheet, with what
 /// `TitleBlock` would keep: the document's project and who drew it, and the sheet's name as its
 /// drawing title (`Layout`'s `TitleBlock` option).
-pub(crate) fn add_standard(doc: &mut Document, layout: u64) {
-    if doc
-        .layout(layout)
-        .is_some_and(|l| !l.user_text.contains_key("Title"))
-    {
-        let title = shown_name(doc, layout);
-        doc.set_layout_text(layout, "Title", &title);
-    }
+pub(crate) fn add_standard(doc: &mut Document, _layout: u64) {
     if let Some(placed) = TitleBlock::default().placed(doc) {
         add_placed(doc, placed);
     }
@@ -238,46 +209,6 @@ fn sheet_lines(size: [f64; 2], left: f64, other: f64, corner: [f64; 2], k: f64) 
     lines
 }
 
-/// The scale the block writes for the main detail `main`: its effective scale on the sheet as it
-/// draws (`layout` must be resolved, see `Document::layout_as_drawn`), in the block's format; `-`
-/// when there is no such detail or it has no scale.
-fn scale_text(layout: &curva_document::layouts::Layout, main: Option<u64>, ansi: bool) -> String {
-    let scale = main.and_then(|frame| {
-        layout
-            .details
-            .iter()
-            .find(|d| d.frame == frame)
-            .and_then(|d| d.scale)
-    });
-    match scale {
-        Some(scale) => {
-            let format = if ansi { "#=1" } else { "1:#" };
-            curva_document::fields::scale_in_format(scale, format)
-        }
-        None => "-".to_owned(),
-    }
-}
-
-/// The main detail on the sheet: the largest scaled one, by its frame.
-fn main_detail(doc: &Document, layout: &curva_document::layouts::Layout) -> Option<u64> {
-    layout
-        .details
-        .iter()
-        .filter(|d| d.scale.is_some())
-        .filter_map(|d| {
-            let (low, high) = doc
-                .state()
-                .objects
-                .iter()
-                .find(|o| o.id == d.frame)?
-                .shape
-                .bounds()?;
-            Some((d.frame, (high[0] - low[0]) * (high[1] - low[1])))
-        })
-        .max_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(frame, _)| frame)
-}
-
 /// The block's cells: where each lies, its label, and the field that fills it.
 fn cells(scale: String, date: &str) -> [Cell; 9] {
     [
@@ -292,7 +223,7 @@ fn cells(scale: String, date: &str) -> [Cell; 9] {
             low: [0.0, 9.0],
             high: [110.0, 27.0],
             label: "titleblock.title",
-            value: "%<LayoutUserText(\"Title\")>%".to_owned(),
+            value: "%<SheetTitle()>%".to_owned(),
             height: 5.0,
         },
         Cell {
@@ -473,8 +404,17 @@ mod tests {
         run(&mut doc, &["TitleBlock", "1,1"]);
         assert_eq!(doc.state().document_text["Project"], "Pier");
         let sheet = &doc.layouts()[0];
-        // The sheet's own name, Page 1 as Rhino names a new layout (#687).
-        assert_eq!(sheet.user_text["Title"], "Page 1");
+        // The sheet's own name, Page 1 as Rhino names a new layout (#687), read live: nothing is
+        // stored at placement, and the block's title field works the name out as it draws.
+        assert!(!sheet.user_text.contains_key("Title"));
+        let context = curva_document::fields::FieldContext::default().with_sheets(&doc);
+        let title = curva_document::fields::resolve(
+            "%<SheetTitle()>%",
+            doc.state(),
+            Some(sheet.id),
+            &context,
+        );
+        assert_eq!(title, "Page 1");
         assert!(
             texts(&doc).iter().any(|t| t.contains("M/d/yyyy")),
             "American dates"
@@ -643,48 +583,5 @@ mod tests {
         let mut doc = Document::default();
         run(&mut doc, &["TitleBlock", "1,1"]);
         assert!(doc.state().objects.is_empty());
-    }
-}
-
-#[cfg(test)]
-mod scale_text_tests {
-    use super::scale_text;
-    use curva_document::Document;
-    use curva_document::layouts::{Detail, paper_size};
-
-    #[test]
-    fn the_title_block_scale_follows_the_view_on_the_resolved_sheet() {
-        let mut doc = Document::default();
-        let saved = serde_json::from_value(serde_json::json!({
-            "name": "Plan", "kind": "Top", "target": [0.0, 0.0, 0.0], "yaw": 0.0, "pitch": 0.0,
-            "distance": 10.0, "parallel": true,
-        }))
-        .unwrap();
-        doc.save_view(saved);
-        let plan = doc.saved_view("Plan").unwrap().id;
-        assert!(doc.set_view_scale(plan, Some(0.02)));
-        let sheet = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
-        let frame = 7;
-        doc.add_detail(
-            sheet,
-            Detail {
-                frame,
-                projection: "Top".to_owned(),
-                target: [0.0; 3],
-                distance: 100.0,
-                scale: None,
-                display: "Wireframe".to_owned(),
-                locked: false,
-                hidden_layers: Vec::new(),
-                look: None,
-                view: Some(plan),
-            },
-        );
-        let drawn = doc.layout_as_drawn(doc.layout(sheet).unwrap());
-        assert_eq!(scale_text(drawn.as_layout(), Some(frame), false), "1:50");
-        assert!(doc.set_view_scale(plan, Some(0.01)));
-        let drawn = doc.layout_as_drawn(doc.layout(sheet).unwrap());
-        assert_eq!(scale_text(drawn.as_layout(), Some(frame), false), "1:100");
-        assert_eq!(scale_text(drawn.as_layout(), None, false), "-");
     }
 }

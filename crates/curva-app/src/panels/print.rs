@@ -163,7 +163,7 @@ fn page_preview(
         chosen[page_index],
         crate::printing::print_colour(panel.colour),
     );
-    let fields = curva_document::fields::FieldContext::now(doc.path());
+    let fields = curva_document::fields::FieldContext::now(doc.path()).with_sheets(doc);
     let (page, waiting) = panel.preview.page(doc, &key, fields);
     if waiting {
         // Never looks frozen: the page being drawn says so, and the panel checks back.

@@ -12,7 +12,8 @@ use std::path::Path;
 impl Curva {
     /// Makes the job's pages and sends them where it asks, reporting on the command line.
     pub(crate) fn print(&mut self, job: &PrintJob) {
-        let fields = curva_document::fields::FieldContext::now(self.doc.path());
+        let fields =
+            curva_document::fields::FieldContext::now(self.doc.path()).with_sheets(&self.doc);
         let colour = print_colour(job.colour);
         let mut drawings = Vec::new();
         let mut skipped = 0;

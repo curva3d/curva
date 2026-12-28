@@ -933,7 +933,8 @@ mod tests {
             let printed = page_items(&printed, frame);
 
             // Where the detail's camera puts a model point on the sheet, as printing does.
-            let (detail, [low, high]) = doc.details_on(sheet).remove(0);
+            let (stored, [low, high]) = doc.details_on(sheet).remove(0);
+            let detail = doc.detail_as_drawn(&stored);
             let model_height = (high[1] - low[1]) * 1.0 * denominator;
             let camera = Camera::of_detail(&detail, model_height);
             let size = [(high[0] - low[0]), (high[1] - low[1])];

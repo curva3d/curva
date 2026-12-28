@@ -407,7 +407,12 @@ fn annotation_marks(
         (Some(denominator), None) => {
             curva_document::shape::annotation_drawing_on_page(&shown, state, denominator)
         }
-        _ => curva_document::shape::annotation_drawing(&shown, state, object.space),
+        _ => curva_document::shape::annotation_drawing_on_sheets(
+            &shown,
+            state,
+            object.space,
+            &fields.sheets,
+        ),
     };
     let drawing = crate::page_hatch::with_dots(&shown, state, object.space, drawing);
     if let curva_document::annotation::Annotation::Text(text) = &shown {

@@ -12,7 +12,7 @@ const DPI: f64 = 300.0;
 pub(crate) fn sheets_png(model: &Path, folder: &Path) -> Result<Vec<String>, String> {
     let doc = curva_document::Document::open(model).map_err(|error| error.to_string())?;
     std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
-    let fields = curva_document::fields::FieldContext::now(doc.path());
+    let fields = curva_document::fields::FieldContext::now(doc.path()).with_sheets(&doc);
     let mut written = Vec::new();
     for sheet in doc.layouts() {
         let drawing = curva_viewport::print::layout_drawing(

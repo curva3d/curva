@@ -737,7 +737,7 @@ pub fn export_as(
     let mut writer = Writer {
         cad,
         doc,
-        fields: FieldContext::now(doc.path()),
+        fields: FieldContext::now(doc.path()).with_sheets(doc),
         layers: BTreeMap::new(),
         blocks: BTreeMap::new(),
         dimensions: 0,
