@@ -24,11 +24,18 @@ fn curve_of(chain: EdgeChain) -> Option<Curve> {
     }
 }
 
+/// How far apart two points may be and still be one point for a border, in model units.
+const BORDER_WELD: f64 = 1e-6;
+
 /// The border of a mesh of faces that would be taken out, as curves: its naked or unwelded edges,
 /// joined into lines and polylines. For `BorderOnly`, which leaves the mesh itself alone. Not
 /// measured in Rhino: the help says only that it gives the border curves of the extracted part.
 pub(super) fn border_shapes(mesh: &curva_mesh::Mesh) -> Vec<Shape> {
-    mesh.extract_edges(EdgeRule::Unwelded, true)
+    // Points at one place are one point for a border: a box's sides meet along their shared edges,
+    // which are not its border, even where its faces name those points apart.
+    let (welded, _) = mesh.welded(BORDER_WELD);
+    welded
+        .extract_edges(EdgeRule::Unwelded, true)
         .into_iter()
         .filter_map(curve_of)
         .map(Shape::Curve)
