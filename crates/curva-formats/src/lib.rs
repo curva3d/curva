@@ -36,6 +36,15 @@ pub fn write_sheets(
     std::fs::write(path, bytes).map_err(|error| error.to_string())
 }
 
+/// Writes the whole model to `path` as a Rhino `.3dm` file, as Save As does. Here so that the
+/// interface and the checks reach the writer through this crate, not directly.
+///
+/// # Errors
+/// When the file cannot be written.
+pub fn write_3dm(doc: &Document, path: &std::path::Path) -> Result<(), String> {
+    curva_3dm::format::write_file(doc, None, path).map(|_| ())
+}
+
 /// The full list, in the order file dialogs show it: Curva's own files first.
 #[must_use]
 pub fn all() -> Arc<Formats> {

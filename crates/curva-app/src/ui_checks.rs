@@ -292,6 +292,11 @@ impl UiChecks {
 
     /// Presses a key, then releases it a frame later.
     pub(crate) fn key(&mut self, key: egui::Key) {
+        self.chord(key, egui::Modifiers::NONE);
+    }
+
+    /// Presses `key` with `modifiers` held and lets it go a frame later.
+    pub(crate) fn chord(&mut self, key: egui::Key, modifiers: egui::Modifiers) {
         for (frames, pressed) in [(0, true), (1, false)] {
             self.timed.push((
                 frames,
@@ -300,7 +305,7 @@ impl UiChecks {
                     physical_key: Some(key),
                     pressed,
                     repeat: false,
-                    modifiers: egui::Modifiers::NONE,
+                    modifiers,
                 },
             ));
         }
@@ -584,10 +589,13 @@ impl Curva {
     /// the standard arrangement is set unless the check keeps the saved layout.
     fn start_step(&mut self, ctx: &egui::Context, run: &mut UiChecks) -> bool {
         // Maximised, so every check sees the same window: a requested size is not honoured on
-        // this desktop (1280 x 800).
+        // this desktop (1280 x 800). Where nothing maximises windows, the size is.
+        let size = egui::ViewportCommand::InnerSize(egui::vec2(1280.0, 800.0));
+        ctx.send_viewport_cmd(size);
         ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
         if !run.options.saved_layout {
             self.layout = layout::Layout::default();
+            self.frames.narrow = None;
         }
         run.record(&format!(
             "INFO start: check {}, saved layout {}, pixels_per_point {}",

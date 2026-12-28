@@ -130,7 +130,7 @@ impl Recipe for ExtrudeCrv {
             let axis = directed(cx, base).unwrap_or_else(|| up(cx));
             steps.push(
                 StepDef::along("prompt.extrudecrv.distance", base, axis)
-                    .remembered("Distance", 10.0),
+                    .remembered_length("Distance", 10.0),
             );
         }
         steps
