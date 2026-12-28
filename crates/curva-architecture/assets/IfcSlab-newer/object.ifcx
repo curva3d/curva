@@ -695,30 +695,35 @@
               "expr": "net_area * total_thickness / cos_slope"
             },
             {
+              "name": "bpts",
+              "expr": "if count(boundary) = null then [] else boundary",
+              "note": "The corners of the boundary when it is a list of points; empty for a boundary with arcs, which has no level edges (as the library's slab-concrete)."
+            },
+            {
               "name": "edge_dx",
-              "expr": "for i in 1..count(boundary) return boundary[modulo(i, count(boundary)) + 1][1] - boundary[i][1]"
+              "expr": "for i in 1..count(bpts) return bpts[modulo(i, count(bpts)) + 1][1] - bpts[i][1]"
             },
             {
               "name": "edge_dy",
-              "expr": "for i in 1..count(boundary) return boundary[modulo(i, count(boundary)) + 1][2] - boundary[i][2]"
+              "expr": "for i in 1..count(bpts) return bpts[modulo(i, count(bpts)) + 1][2] - bpts[i][2]"
             },
             {
               "name": "edge_len",
-              "expr": "for i in 1..count(boundary) return sqrt(edge_dx[i] * edge_dx[i] + edge_dy[i] * edge_dy[i])"
+              "expr": "for i in 1..count(bpts) return sqrt(edge_dx[i] * edge_dx[i] + edge_dy[i] * edge_dy[i])"
             },
             {
               "name": "boundary_turn",
-              "expr": "if sum(for i in 1..count(boundary) return boundary[i][1] * boundary[modulo(i, count(boundary)) + 1][2] - boundary[modulo(i, count(boundary)) + 1][1] * boundary[i][2]) >= 0 then 1 else -1",
+              "expr": "if sum(for i in 1..count(bpts) return bpts[i][1] * bpts[modulo(i, count(bpts)) + 1][2] - bpts[modulo(i, count(bpts)) + 1][1] * bpts[i][2]) >= 0 then 1 else -1",
               "note": "+1 if the boundary runs counter-clockwise in plan, -1 if clockwise: the interior is to the left (right) of each edge."
             },
             {
               "name": "level_edge",
-              "expr": "for i in 1..count(boundary) return slope_angle > 0 and edge = \"level\" and edge_len[i] > 0 and abs(edge_dx[i] * dir_x + edge_dy[i] * dir_y) <= sin(0.1) * edge_len[i] and boundary_turn * (edge_dy[i] * dir_x - edge_dx[i] * dir_y) < 0",
+              "expr": "for i in 1..count(bpts) return slope_angle > 0 and edge = \"level\" and edge_len[i] > 0 and abs(edge_dx[i] * dir_x + edge_dy[i] * dir_y) <= sin(0.1) * edge_len[i] and boundary_turn * (edge_dy[i] * dir_x - edge_dx[i] * dir_y) < 0",
               "note": "Per edge of the boundary: true if the edge is cut level (proposal 0017). Only a low edge, whose outward normal points down the slope, that runs level (square to the slope direction within 0.1 degrees). Every other edge of a slab with edge level stays plumb."
             },
             {
               "name": "level_edge_length",
-              "expr": "sum(append(for i in 1..count(boundary) return if level_edge[i] then edge_len[i] else 0, 0))"
+              "expr": "sum(append(for i in 1..count(bpts) return if level_edge[i] then edge_len[i] else 0, 0))"
             },
             {
               "name": "level_face_width",
@@ -735,11 +740,11 @@
             },
             {
               "name": "cut_low",
-              "expr": "bottom_z + min(for p in boundary return tan_slope * (p[1] * dir_x + p[2] * dir_y)) - 1"
+              "expr": "if count(bpts) = 0 then bottom_z - 1 else bottom_z + min(for p in bpts return tan_slope * (p[1] * dir_x + p[2] * dir_y)) - 1"
             },
             {
               "name": "cut_high",
-              "expr": "top_z + max(for p in boundary return tan_slope * (p[1] * dir_x + p[2] * dir_y)) + 1"
+              "expr": "if count(bpts) = 0 then top_z + 1 else top_z + max(for p in bpts return tan_slope * (p[1] * dir_x + p[2] * dir_y)) + 1"
             }
           ],
           "checks": [

@@ -5,10 +5,10 @@ use crate::convert::MM;
 use crate::slabs::{self, BOUNDARY};
 use crate::walls::WallError;
 use curva_document::Shape;
-use curva_document::opo::{Edge, OpoObject};
-use curva_kernel::Point;
 use curva_document::loops::StoredEdge;
+use curva_document::opo::{Edge, OpoObject};
 use curva_ifc::{Layer, OutlineEdge, Slab};
+use curva_kernel::Point;
 use serde_json::{Map, Value};
 
 /// The name of the slab type the model starts with.
@@ -27,7 +27,9 @@ pub(crate) fn slab(
         .slot_points(BOUNDARY)
         .filter(|outline| outline.len() >= 3)
         .ok_or_else(|| WallError("it has no outline".into()))?;
-    let holes: Vec<Vec<Point>> = (0..).map_while(|n| object.slot_points(&slabs::hole(n))).collect();
+    let holes: Vec<Vec<Point>> = (0..)
+        .map_while(|n| object.slot_points(&slabs::hole(n)))
+        .collect();
     let loops = object.slot_edges(BOUNDARY, true);
     let inner: Vec<Vec<Edge>> = (0..)
         .map_while(|n| Some(object.slot_edges(&slabs::hole(n), true)).filter(|e| !e.is_empty()))
@@ -50,9 +52,17 @@ pub(crate) fn slab(
         ring
     };
     let flag = |name: &str| object.values.get(name).and_then(Value::as_bool);
-    let outline_curve = object.curves.get(BOUNDARY).and_then(|edges| ifc_edges(edges, unit_mm));
+    let outline_curve = object
+        .curves
+        .get(BOUNDARY)
+        .and_then(|edges| ifc_edges(edges, unit_mm));
     let hole_curves = (0..holes.len())
-        .map(|n| object.curves.get(&slabs::hole(n)).and_then(|edges| ifc_edges(edges, unit_mm)))
+        .map(|n| {
+            object
+                .curves
+                .get(&slabs::hole(n))
+                .and_then(|edges| ifc_edges(edges, unit_mm))
+        })
         .collect();
     Ok(Slab {
         name: format!("Slab {number}"),

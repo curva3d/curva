@@ -16,11 +16,19 @@ use crate::{
 #[derive(Clone, Debug, PartialEq)]
 pub enum OutlineEdge {
     /// A straight side.
-    Line { start: [f64; 2], end: [f64; 2] },
+    Line {
+        /// Where it starts, in millimetres in plan.
+        start: [f64; 2],
+        /// Where it ends.
+        end: [f64; 2],
+    },
     /// An arc from `start` through `through` to `end`.
     Arc {
+        /// Where it starts, in millimetres in plan.
         start: [f64; 2],
+        /// A point it passes through.
         through: [f64; 2],
+        /// Where it ends.
         end: [f64; 2],
     },
 }
@@ -383,8 +391,6 @@ mod tests {
             ("baseslab", "BASESLAB"),
         ] {
             let slab = Slab {
-                outline_curve: None,
-                hole_curves: Vec::new(),
                 outline_curve: None,
                 hole_curves: Vec::new(),
                 name: "Slab 1".into(),

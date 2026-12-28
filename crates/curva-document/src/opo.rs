@@ -8,9 +8,9 @@
 use crate::blocks::{BlockDefinition, Instance, PLACED_AS_IS, Placement, followed_by, inverse};
 use crate::levels::OnLevel;
 pub use crate::opo_covers::Cover;
+use crate::loops::{StoredEdge, loop_edges, loop_points};
 pub use crate::opo_fit::fitted_distance;
 use crate::{Document, Object, Shape};
-use crate::loops::{CIRCLE_SAMPLES, StoredEdge, loop_edges, loop_points};
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -149,7 +149,7 @@ impl OpoObject {
     /// point when `closed`.
     #[must_use]
     pub fn slot_edges(&self, slot: &str, closed: bool) -> Vec<Edge> {
-        if let Some(edges) = self.matching_loop(slot).and_then(loop_edges) {
+        if let Some(edges) = self.matching_loop(slot).and_then(|edges| loop_edges(edges)) {
             return edges;
         }
         let Some(points) = self.inputs.get(slot) else {
@@ -173,10 +173,12 @@ impl OpoObject {
         let samples = loop_points(edges);
         let near = |a: &Point, others: &[Point]| {
             others.iter().any(|b| {
-                (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>() <= CURVE_TOLERANCE * CURVE_TOLERANCE
+                (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>()
+                    <= CURVE_TOLERANCE * CURVE_TOLERANCE
             })
         };
-        let same = points.iter().all(|p| near(p, &samples)) && samples.iter().all(|s| near(s, points));
+        let same =
+            points.iter().all(|p| near(p, &samples)) && samples.iter().all(|s| near(s, points));
         same.then_some(edges)
     }
 
@@ -200,7 +202,6 @@ impl OpoObject {
             None => self.inputs.get(slot).cloned(),
         }
     }
-        }
 
     /// An object of a type, with no values of its own, not built yet.
     #[must_use]
@@ -944,6 +945,7 @@ mod kept;
 pub use kept::Kept;
 mod slot_edges_tests {
     use super::*;
+    use crate::loops::CIRCLE_SAMPLES;
 
     fn round_slab() -> OpoObject {
         let circle = StoredEdge::Circle {
@@ -953,7 +955,10 @@ mod slot_edges_tests {
             y: [0.0, 1.0, 0.0],
         };
         let mut object = OpoObject::new("IfcSlab");
-        object.inputs.insert("boundary".to_owned(), loop_points(std::slice::from_ref(&circle)));
+        object.inputs.insert(
+            "boundary".to_owned(),
+            loop_points(std::slice::from_ref(&circle)),
+        );
         object.curves.insert("boundary".to_owned(), vec![circle]);
         object
     }
@@ -993,7 +998,10 @@ mod slot_edges_tests {
         ));
         let points = moved.slot_points("boundary").expect("points");
         let centre_x = points.iter().map(|p| p[0]).sum::<f64>() / points.len() as f64;
-        assert!((centre_x - 500.0).abs() < 1.0, "the circle moved with the points, {centre_x}");
+        assert!(
+            (centre_x - 500.0).abs() < 1.0,
+            "the circle moved with the points, {centre_x}"
+        );
     }
 
     #[test]
@@ -1026,7 +1034,10 @@ mod slot_edges_tests {
             points[0][0] += 50.0;
         }
         let edges = object.slot_edges("boundary", true);
-        assert!(edges.iter().all(|e| matches!(e, Edge::Line(..))), "the stale loop is not used");
+        assert!(
+            edges.iter().all(|e| matches!(e, Edge::Line(..))),
+            "the stale loop is not used"
+        );
         assert_eq!(edges.len(), CIRCLE_SAMPLES);
     }
 
@@ -1034,12 +1045,21 @@ mod slot_edges_tests {
     fn an_unknown_edge_kind_is_kept_as_read_and_falls_back_to_points() {
         let unknown = serde_json::json!({"kind": "spline9", "weights": [1, 2]});
         let edge = StoredEdge::from(unknown.clone());
-        assert_eq!(serde_json::Value::from(edge.clone()), unknown, "kept when saving");
+        assert_eq!(
+            serde_json::Value::from(edge.clone()),
+            unknown,
+            "kept when saving"
+        );
         let mut object = OpoObject::new("IfcSlab").with_input(
             "boundary",
             vec![[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 3.0, 0.0]],
         );
         object.curves.insert("boundary".to_owned(), vec![edge]);
-        assert!(object.slot_edges("boundary", true).iter().all(|e| matches!(e, Edge::Line(..))));
+        assert!(
+            object
+                .slot_edges("boundary", true)
+                .iter()
+                .all(|e| matches!(e, Edge::Line(..)))
+        );
     }
 }

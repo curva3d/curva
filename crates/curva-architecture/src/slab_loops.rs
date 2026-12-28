@@ -16,7 +16,10 @@ fn at(p: Point, unit: f64) -> Value {
 
 /// The point at `t` radians round a circle or arc in the plane of `x` and `y`.
 fn on(centre: Point, radius: f64, x: Point, y: Point, t: f64) -> Point {
-    let (c, s) = (t.cos() * radius, t.sin() * radius);
+    // A point on an axis is exact: cos and sin leave dust of about 1e-13 there, which
+    // would make a circle's ends miss each other by that much.
+    let snap = |v: f64| if v.abs() < radius * 1e-12 { 0.0 } else { v };
+    let (c, s) = (snap(t.cos() * radius), snap(t.sin() * radius));
     std::array::from_fn(|i| centre[i] + c * x[i] + s * y[i])
 }
 
@@ -76,7 +79,7 @@ pub fn loop_value(edges: &[Edge], unit: f64) -> Option<Value> {
                 y,
                 sweep,
             }) => {
-                arc(&mut walk, *centre, *radius, *x, *y, *sweep, unit)?;
+                arc(&mut walk, *centre, *radius, *x, *y, (0.0, *sweep), unit)?;
             }
             Edge::Curve(Curve::Circle {
                 centre,
@@ -85,8 +88,8 @@ pub fn loop_value(edges: &[Edge], unit: f64) -> Option<Value> {
                 y,
             }) => {
                 let half = std::f64::consts::PI;
-                arc(&mut walk, *centre, *radius, *x, *y, half, unit)?;
-                arc(&mut walk, *centre, *radius, *x, *y, half, unit)?;
+                arc(&mut walk, *centre, *radius, *x, *y, (0.0, half), unit)?;
+                arc(&mut walk, *centre, *radius, *x, *y, (half, half), unit)?;
             }
             Edge::Curve(_) => return None,
         }
@@ -113,15 +116,15 @@ fn arc(
     radius: f64,
     x: Point,
     y: Point,
-    sweep: f64,
+    (start, sweep): (f64, f64),
     unit: f64,
 ) -> Option<()> {
     if !plan_frame(x, y) || !(sweep > 0.0) {
         return None;
     }
-    let from = on(centre, radius, x, y, 0.0);
-    let through = on(centre, radius, x, y, sweep / 2.0);
-    let to = on(centre, radius, x, y, sweep);
+    let from = on(centre, radius, x, y, start);
+    let through = on(centre, radius, x, y, start + sweep / 2.0);
+    let to = on(centre, radius, x, y, start + sweep);
     if !walk.join(from, to) {
         return None;
     }

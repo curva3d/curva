@@ -12,7 +12,7 @@ use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Shape;
 use curva_document::levels::OnLevel;
 use curva_document::loops::{
-    CIRCLE_SAMPLES, StoredEdge, circle_of, is_curved, join, loop_points, pieces_of,
+    StoredEdge, circle_of, is_curved, join, loop_edges, loop_points, pieces_of,
 };
 use curva_document::opo::{Edge, OpoObject};
 use curva_kernel::{Curve, Point};
@@ -347,7 +347,9 @@ fn contains(ring: &[Point], p: Point) -> bool {
 mod tests {
     use crate::commands::run;
     use curva_document::Document;
-    use curva_document::opo::OpoObject;
+    use curva_document::loops::{CIRCLE_SAMPLES, StoredEdge};
+    use curva_document::opo::{BOUNDARY, OpoObject};
+    use curva_kernel::Curve;
 
     fn slabs(doc: &Document) -> Vec<OpoObject> {
         doc.state()
