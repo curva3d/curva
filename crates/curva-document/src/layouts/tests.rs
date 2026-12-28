@@ -483,3 +483,45 @@ fn a_detail_saved_before_views_were_linked_loads_with_no_view() {
     let back: Detail = serde_json::from_str(&serde_json::to_string(&linked).unwrap()).unwrap();
     assert_eq!(back.view, Some(4));
 }
+
+#[test]
+fn deleting_a_view_leaves_its_details_their_picture_and_no_link_and_one_undo_brings_both_back() {
+    let mut doc = Document::default();
+    let (sheet, frame) = sheet_with_detail(&mut doc, "Sheet");
+    doc.change_detail(frame, |d| {
+        d.target = [5.0, 6.0, 7.0];
+        d.scale = Some(0.05);
+    });
+    doc.save_view(saved_view("Kitchen"));
+    let id = doc.saved_view("Kitchen").unwrap().id;
+    assert!(doc.link_detail_to_view(sheet, frame, Some(id)));
+    assert!(doc.delete_view("Kitchen"));
+    let detail = doc.detail_of(frame).unwrap().1.clone();
+    assert_eq!(detail.view, None);
+    assert_eq!(detail.target, [5.0, 6.0, 7.0]);
+    assert_eq!(detail.scale, Some(0.05));
+    assert!(doc.saved_view("Kitchen").is_none());
+    assert!(doc.detail_view(sheet, frame).is_none());
+    assert!(doc.undo());
+    assert_eq!(doc.saved_view("Kitchen").map(|v| v.id), Some(id));
+    assert_eq!(doc.detail_of(frame).unwrap().1.view, Some(id));
+    assert_eq!(
+        doc.detail_view(sheet, frame).map(|v| v.name.as_str()),
+        Some("Kitchen")
+    );
+}
+
+#[test]
+fn a_copied_sheet_keeps_the_view_its_details_show() {
+    let mut doc = Document::default();
+    let (sheet, frame) = sheet_with_detail(&mut doc, "Sheet");
+    doc.save_view(saved_view("Lobby"));
+    let id = doc.saved_view("Lobby").unwrap().id;
+    assert!(doc.link_detail_to_view(sheet, frame, Some(id)));
+    let copy = doc.copy_layout(sheet, "Copy".to_owned()).unwrap();
+    let copied = doc.details_on(copy);
+    assert_eq!(copied.len(), 1);
+    assert_eq!(copied[0].0.view, Some(id));
+    assert_eq!(doc.sheets_showing(id), vec![sheet, copy]);
+    assert_eq!(doc.details_showing(id).len(), 2);
+}
