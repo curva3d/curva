@@ -6,7 +6,8 @@
 use crate::Document;
 use crate::Shape;
 use crate::room_spaces::ROOM_MANUAL_KEY;
-use crate::spaces::{OUTLINE_KEY, holes_of};
+use crate::annotation::Annotation;
+use crate::spaces::{OUTLINE_KEY, area_within, holes_of};
 use curva_kernel::Point;
 
 
@@ -252,5 +253,341 @@ impl Document {
             p[2] = height;
         }
         self.set_room_outline(label, points)
+    }
+}
+
+/// Whether an edge follows a wall: both its ends lie within `reach` of one wall's line.
+#[must_use]
+pub fn follows_wall(edge: (Point, Point), walls: &[(Point, Point)], reach: f64) -> bool {
+    walls.iter().any(|&(a, b)| {
+        distance_to_segment(edge.0, a, b) <= reach && distance_to_segment(edge.1, a, b) <= reach
+    })
+}
+
+/// Whether another outline shares `edge`: one of its edges lies along `edge`, or `edge` lies along one of its
+/// edges, both ends within `reach`. So a boundary shared for part of its length counts, either way round.
+#[must_use]
+pub fn shares_edge(edge: (Point, Point), other: &[Point], reach: f64) -> bool {
+    let on = |p: Point| distance_to_segment(p, edge.0, edge.1) <= reach;
+    let m = other.len();
+    let other_along = (0..m).any(|i| on(other[i]) && on(other[(i + 1) % m]));
+    let edge_along = (0..m).any(|i| {
+        let (a, b) = (other[i], other[(i + 1) % m]);
+        distance_to_segment(edge.0, a, b) <= reach && distance_to_segment(edge.1, a, b) <= reach
+    });
+    other_along || edge_along
+}
+
+/// The outline with the ends of `edge` put in as corners on any edge of `other` that holds both of them, so that
+/// `edge` and that edge are shared corner for corner. Unchanged when no edge of `other` holds both ends.
+#[must_use]
+pub fn split_on(other: &[Point], edge: (Point, Point), reach: f64) -> Vec<Point> {
+    let m = other.len();
+    let mut out = Vec::with_capacity(m + 2);
+    for i in 0..m {
+        let (a, b) = (other[i], other[(i + 1) % m]);
+        out.push(a);
+        let holds = distance_to_segment(edge.0, a, b) <= reach
+            && distance_to_segment(edge.1, a, b) <= reach;
+        if !holds {
+            continue;
+        }
+        let mut inserts: Vec<Point> = [edge.0, edge.1]
+            .into_iter()
+            .filter(|&p| distance(p, a) > reach && distance(p, b) > reach)
+            .collect();
+        inserts.sort_by(|p, q| distance(*p, a).total_cmp(&distance(*q, a)));
+        out.extend(inserts);
+    }
+    out
+}
+
+/// The corners of another outline that move with an edge moved by a handle: those lying on the edge, when the
+/// other outline shares it, or when it touches one of the edge's ends (a corner common to three rooms). Empty when
+/// the other outline has nothing to do with the edge.
+#[must_use]
+pub fn joined_vertices(edge: (Point, Point), other: &[Point], reach: f64) -> Vec<usize> {
+    let on: Vec<bool> = other
+        .iter()
+        .map(|&p| distance_to_segment(p, edge.0, edge.1) <= reach)
+        .collect();
+    let m = other.len();
+    let shared = (0..m).any(|i| on[i] && on[(i + 1) % m]);
+    let at_end = other
+        .iter()
+        .any(|&p| distance(p, edge.0) <= reach || distance(p, edge.1) <= reach);
+    if !(shared || at_end) {
+        return Vec::new();
+    }
+    (0..m).filter(|&i| on[i]).collect()
+}
+
+/// The outline with the corners `indices` moved by `delta`, the others where they are.
+#[must_use]
+pub fn move_points(outline: &[Point], indices: &[usize], delta: Point) -> Vec<Point> {
+    let mut out = outline.to_vec();
+    for &index in indices {
+        let p = out[index];
+        out[index] = [p[0] + delta[0], p[1] + delta[1], p[2] + delta[2]];
+    }
+    out
+}
+
+
+/// The outline with a corner `at` added on edge `edge`, after its first corner.
+#[must_use]
+pub fn add_corner(outline: &[Point], edge: usize, at: Point) -> Option<Vec<Point>> {
+    if edge >= outline.len() {
+        return None;
+    }
+    let mut out = outline.to_vec();
+    out.insert(edge + 1, at);
+    Some(out)
+}
+
+/// The outline with corner `index` taken away. Refused when fewer than three corners would remain.
+pub fn remove_corner(outline: &[Point], index: usize) -> Result<Vec<Point>, OutlineRefusal> {
+    if outline.len() <= 3 || index >= outline.len() {
+        return Err(OutlineRefusal::TooFew);
+    }
+    let mut out = outline.to_vec();
+    out.remove(index);
+    Ok(out)
+}
+
+/// The outline with the edge from corner `edge` to the next moved by `delta`, both its corners with it.
+#[must_use]
+pub fn move_edge(outline: &[Point], edge: usize, delta: Point) -> Option<Vec<Point>> {
+    let n = outline.len();
+    if edge >= n {
+        return None;
+    }
+    let mut out = outline.to_vec();
+    for index in [edge, (edge + 1) % n] {
+        let p = out[index];
+        out[index] = [p[0] + delta[0], p[1] + delta[1], p[2] + delta[2]];
+    }
+    Some(out)
+}
+
+
+impl Document {
+    /// The area of a room, less its holes, in the model's units squared.
+    #[must_use]
+    pub fn room_area(&self, label: u64) -> Option<f64> {
+        let outline = self.room_outline(label)?;
+        let object = self.state.objects.iter().find(|o| o.id == label)?;
+        let holes = holes_of(&self.state.objects, &object.user_text);
+        Some(area_within(&outline, &holes))
+    }
+
+    /// Applies one handle's change to a room's outline, as one undo step.
+    pub fn edit_room_outline(
+        &mut self,
+        label: u64,
+        change: impl FnOnce(&[Point]) -> Result<Vec<Point>, OutlineRefusal>,
+    ) -> Result<(), OutlineRefusal> {
+        let outline = self.room_outline(label).ok_or(OutlineRefusal::NoOutline)?;
+        let changed = change(&outline)?;
+        self.set_room_outline(label, changed)
+    }
+
+    /// The other rooms with an outline, as their labels and outlines.
+    fn other_rooms(&self, label: u64) -> Vec<(u64, Vec<Point>)> {
+        self.state
+            .objects
+            .iter()
+            .filter(|o| o.id != label && o.user_text.contains_key(OUTLINE_KEY))
+            .filter_map(|o| Some((o.id, self.room_outline(o.id)?)))
+            .collect()
+    }
+}
+
+impl Document {
+    /// The outlines a move of edge `edge` of room `label` by `delta` would write: the room, and every other room
+    /// along the edge. Nothing is written; a drag shows its area only when this is accepted.
+    pub fn plan_room_edge(
+        &self,
+        label: u64,
+        edge: usize,
+        delta: Point,
+        reach: f64,
+    ) -> Result<Vec<(u64, Vec<Point>)>, OutlineRefusal> {
+        let outline = self.room_outline(label).ok_or(OutlineRefusal::NoOutline)?;
+        let n = outline.len();
+        if n < 3 || edge >= n {
+            return Err(OutlineRefusal::TooFew);
+        }
+        let segment = (outline[edge], outline[(edge + 1) % n]);
+        let moved = move_edge(&outline, edge, delta).ok_or(OutlineRefusal::TooFew)?;
+        if crosses(&moved) {
+            return Err(OutlineRefusal::Crosses);
+        }
+        let mut plans = vec![(label, moved)];
+        for (other, points) in self.other_rooms(label) {
+            // An edge of the other room that holds this one is split at its ends first, so both rooms
+            // share the whole of it; the corners of the other room on the edge then move with it.
+            let points = split_on(&points, segment, reach);
+            let joined = joined_vertices(segment, &points, reach);
+            if joined.is_empty() {
+                continue;
+            }
+            let next = move_points(&points, &joined, delta);
+            if crosses(&next) {
+                return Err(OutlineRefusal::Crosses);
+            }
+            plans.push((other, next));
+        }
+        self.checked_plans(plans)
+    }
+
+    /// Moves the edge `edge` of room `label` by `delta`, and the same edge of every other room that shares it
+    /// (with no wall between), as one undo step. Refused when any of the outlines would cross itself.
+    pub fn move_room_edge(
+        &mut self,
+        label: u64,
+        edge: usize,
+        delta: Point,
+        reach: f64,
+    ) -> Result<(), OutlineRefusal> {
+        let plans = self.plan_room_edge(label, edge, delta, reach)?;
+        self.write_outlines(plans)
+    }
+
+    /// The outlines a move of corner `index` of room `label` to `to` would write: the room, and every other room
+    /// with a corner at the same place. Nothing is written.
+    pub fn plan_room_corner(
+        &self,
+        label: u64,
+        index: usize,
+        to: Point,
+        reach: f64,
+    ) -> Result<Vec<(u64, Vec<Point>)>, OutlineRefusal> {
+        let outline = self.room_outline(label).ok_or(OutlineRefusal::NoOutline)?;
+        let n = outline.len();
+        if n < 3 || index >= n {
+            return Err(OutlineRefusal::TooFew);
+        }
+        let from = outline[index];
+        let mut moved = outline.clone();
+        moved[index] = [to[0], to[1], from[2]];
+        if crosses(&moved) {
+            return Err(OutlineRefusal::Crosses);
+        }
+        let mut plans = vec![(label, moved)];
+        for (other, points) in self.other_rooms(label) {
+            let at: Vec<usize> = (0..points.len())
+                .filter(|&i| distance(points[i], from) <= reach)
+                .collect();
+            if at.is_empty() {
+                continue;
+            }
+            let mut next = points.clone();
+            for &i in &at {
+                next[i] = [to[0], to[1], points[i][2]];
+            }
+            if crosses(&next) {
+                return Err(OutlineRefusal::Crosses);
+            }
+            plans.push((other, next));
+        }
+        self.checked_plans(plans)
+    }
+
+    /// Moves corner `index` of room `label` to `to`, and the corner of every other room that is at the same place
+    /// (a corner common to three rooms), as one undo step. Refused when any of the outlines would cross itself.
+    pub fn move_room_corner(
+        &mut self,
+        label: u64,
+        index: usize,
+        to: Point,
+        reach: f64,
+    ) -> Result<(), OutlineRefusal> {
+        let plans = self.plan_room_corner(label, index, to, reach)?;
+        self.write_outlines(plans)
+    }
+}
+
+/// What an edge of a room is, which says what its handle does: an edge that follows a wall has none, one another
+/// room shares (with no wall) moves both rooms, and the rest are free.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EdgeKind {
+    /// It follows a wall of the room's level.
+    Wall,
+    /// It is a boundary shared with the room with this label.
+    Shared(u64),
+    /// It is free.
+    Free,
+}
+
+/// The kind of one edge of a room, given the walls of its level and the other rooms' outlines. A wall counts when
+/// both ends of the edge lie within its face (its thickness, plus `reach`).
+#[must_use]
+pub fn edge_kind(
+    edge: (Point, Point),
+    walls: &[crate::rooms::WallLine],
+    others: &[(u64, Vec<Point>)],
+    reach: f64,
+) -> EdgeKind {
+    let on_wall = walls
+        .iter()
+        .any(|w| follows_wall(edge, &[(w.start, w.end)], w.left.max(w.right) + reach));
+    if on_wall {
+        return EdgeKind::Wall;
+    }
+    others
+        .iter()
+        .find(|(_, points)| shares_edge(edge, points, reach))
+        .map_or(EdgeKind::Free, |(other, _)| EdgeKind::Shared(*other))
+}
+
+impl Document {
+    /// The kind of each edge of a room, in the order of its outline; `None` when the room has no outline.
+    #[must_use]
+    pub fn room_edge_kinds(&self, label: u64, reach: f64) -> Option<Vec<EdgeKind>> {
+        let outline = self.room_outline(label)?;
+        let object = self.state.objects.iter().find(|o| o.id == label)?;
+        let level: Option<u64> = object
+            .user_text
+            .get(crate::room_spaces::ROOM_LEVEL_KEY)
+            .filter(|t| !t.is_empty())
+            .and_then(|t| t.parse().ok());
+        let walls = crate::rooms::level_walls(self, level);
+        let others: Vec<(u64, Vec<Point>)> = self
+            .state
+            .objects
+            .iter()
+            .filter(|o| o.id != label && o.user_text.contains_key(OUTLINE_KEY))
+            .filter_map(|o| Some((o.id, self.room_outline(o.id)?)))
+            .collect();
+        let n = outline.len();
+        Some(
+            (0..n)
+                .map(|i| edge_kind((outline[i], outline[(i + 1) % n]), &walls, &others, reach))
+                .collect(),
+        )
+    }
+}
+
+impl Document {
+    /// Moves a room's label to `to`, as one undo step. Once moved by hand the label keeps its offset from the room's
+    /// centre, so the move holds when the room is drawn again. False when `label` is not a room's label.
+    pub fn move_room_label(&mut self, label: u64, to: Point) -> bool {
+        let Some(object) = self.state.objects.iter().find(|o| o.id == label) else {
+            return false;
+        };
+        if !object.user_text.contains_key(OUTLINE_KEY) {
+            return false;
+        }
+        let Shape::Annotation(Annotation::Text(text)) = &object.shape else {
+            return false;
+        };
+        let mut moved = text.clone();
+        moved.origin = to;
+        let before = self.state.clone();
+        self.replace_shape(label, Shape::Annotation(Annotation::Text(moved)));
+        self.refresh_history();
+        self.record_change(before);
+        true
     }
 }
