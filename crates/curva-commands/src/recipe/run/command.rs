@@ -116,6 +116,9 @@ impl<R: Recipe> Command for RecipeCommand<R> {
             self.values.pop();
             self.settings.pop();
             self.refusal = Some(reason);
+            // The refused objects are no longer the selection, so the step waits for a new pick
+            // rather than taking the same objects again.
+            doc.select(&[]);
             return self.ask_again(doc);
         }
         if let Err(message) = self.recipe.check(&self.context(doc, &self.values)) {

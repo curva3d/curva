@@ -164,9 +164,9 @@ impl Curva {
         if paste && !self.clipboard.is_empty() {
             // Pasted in place, as in Rhino, and selected.
             let copied = self.clipboard.clone();
-            let source = self.clipboard_source;
-            let profiles = self.clipboard_profiles.clone();
-            let layers = self.clipboard_layers.clone();
+            let source = self.clipboard_extras.source;
+            let profiles = self.clipboard_extras.profiles.clone();
+            let layers = self.clipboard_extras.layers.clone();
             self.undoable(|doc| {
                 let mut members = copied.clone();
                 doc.adopt_layers_for_paste(&layers, &mut members);
@@ -190,14 +190,18 @@ impl Curva {
                 Some((object, self.doc.copy_memory_of(id)))
             })
             .collect();
-        self.clipboard_source = self.doc.identity();
+        self.clipboard_extras.source = self.doc.identity();
         // The layers of the copied objects travel with them, so a paste elsewhere finds them by name.
-        self.clipboard_layers = Vec::new();
+        self.clipboard_extras.layers = Vec::new();
         for (object, _) in &self.clipboard {
             if let Some(layer) = self.doc.state().layer(object.layer)
-                && !self.clipboard_layers.iter().any(|l| l.id == layer.id)
+                && !self
+                    .clipboard_extras
+                    .layers
+                    .iter()
+                    .any(|l| l.id == layer.id)
             {
-                self.clipboard_layers.push(layer.clone());
+                self.clipboard_extras.layers.push(layer.clone());
             }
         }
         let used: Vec<u64> = (self.clipboard.iter())
@@ -206,9 +210,21 @@ impl Curva {
                 _ => None,
             })
             .collect();
-        self.clipboard_profiles = (self.doc.own_profiles().iter())
+        self.clipboard_extras.profiles = (self.doc.own_profiles().iter())
             .filter(|p| used.contains(&p.id))
             .cloned()
             .collect();
     }
+}
+
+/// What a paste needs beside the copied objects: the document they came from, the layers they are
+/// on (so a paste into another file finds them by name), and the own profiles they name.
+#[derive(Default)]
+pub(crate) struct ClipboardExtras {
+    /// The document the objects were copied from, so a paste knows whether their walls are there.
+    pub(crate) source: u64,
+    /// The layers the copied objects are on, so a paste into another file finds them by name.
+    pub(crate) layers: Vec<curva_document::Layer>,
+    /// The own profiles the copied objects name, as they were in the copying document (Ctrl+V).
+    pub(crate) profiles: Vec<curva_document::OwnProfile>,
 }
