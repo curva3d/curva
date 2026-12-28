@@ -325,6 +325,28 @@ mod tests {
     }
 
     #[test]
+    fn a_box_counts_only_the_visible_part_of_a_line_across_a_cut() {
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0, 0.0, 0.0], [0.0, 0.0, 40.0]).unwrap());
+        let mut outlines = Outlines::of(doc.state());
+        outlines.set_cut(&[[0.0, 0.0, 1.0, -20.0]]);
+        let camera = Camera::default();
+        let style = crate::Style::shaded();
+        // Dragged leftwards, so a crossing box: it takes what it touches.
+        let crossing = |at: [f64; 2]| ([at[0] + 6.0, at[1] + 6.0], [at[0] - 6.0, at[1] - 6.0]);
+        let (from, to) = crossing(camera.project([0.0, 0.0, 10.0], SIZE).unwrap());
+        assert!(
+            !outlines.in_box(&camera, from, to, SIZE, &style).is_empty(),
+            "visible part boxed"
+        );
+        let (from, to) = crossing(camera.project([0.0, 0.0, 35.0], SIZE).unwrap());
+        assert!(
+            outlines.in_box(&camera, from, to, SIZE, &style).is_empty(),
+            "cut part boxed"
+        );
+    }
+
+    #[test]
     fn a_pick_finds_the_exact_point_on_the_curve() {
         let (outlines, _, _) = scene();
         let camera = Camera::default();

@@ -499,18 +499,8 @@ impl Outlines {
             .filter(|(index, _)| !self.locked.get(*index).copied().unwrap_or(false))
             .filter_map(|(index, (id, points))| {
                 let edge = (*self.edge_of.get(index)?)?;
-                let projected: Vec<Option<[f64; 2]>> =
-                    points.iter().map(|p| camera.project(*p, size)).collect();
-                let taken = if window {
-                    projected
-                        .iter()
-                        .all(|p| p.is_some_and(|p| inside_box(p, low, high)))
-                } else {
-                    projected.windows(2).any(|pair| match pair {
-                        [Some(a), Some(b)] => touches_box(*a, *b, low, high),
-                        _ => false,
-                    })
-                };
+                let pieces = self.kept_pieces(points);
+                let taken = box_takes(camera, size, &pieces, (low, high), window);
                 taken.then_some((*id, edge))
             })
             .collect()
@@ -672,25 +662,11 @@ impl Outlines {
         let low = [from[0].min(to[0]), from[1].min(to[1])];
         let high = [from[0].max(to[0]), from[1].max(to[1])];
         let window = to[0] >= from[0];
-        let view = camera.projector(size);
         let passes: Vec<(u64, bool)> = self
             .selectable()
             .map(|(id, points)| {
-                let projected: Vec<Option<[f64; 2]>> =
-                    points.iter().map(|p| view.project(*p)).collect();
-                let pass = if window {
-                    !projected.is_empty()
-                        && projected
-                            .iter()
-                            .all(|p| p.is_some_and(|p| inside_box(p, low, high)))
-                } else {
-                    matches!(projected.as_slice(), [Some(p)] if inside_box(*p, low, high))
-                        || projected.windows(2).any(|pair| match pair {
-                            [Some(a), Some(b)] => touches_box(*a, *b, low, high),
-                            _ => false,
-                        })
-                };
-                (*id, pass)
+                let pieces = self.kept_pieces(points);
+                (*id, box_takes(camera, size, &pieces, (low, high), window))
             })
             .collect();
         let mut chosen = chosen_by_pieces(&passes, window);
@@ -776,6 +752,51 @@ impl Outlines {
             })
         })
     }
+}
+
+impl Outlines {
+    /// The parts of a line a cut leaves on the kept side, as the pieces a box and a click count.
+    pub(crate) fn kept_pieces(&self, points: &[Point]) -> Vec<(Point, Point)> {
+        if points.len() == 1 {
+            return if cut_away(&self.cut, points[0]) {
+                Vec::new()
+            } else {
+                vec![(points[0], points[0])]
+            };
+        }
+        points
+            .windows(2)
+            .filter_map(|pair| kept_part(&self.cut, pair[0], pair[1]))
+            .collect()
+    }
+}
+
+/// Whether a box takes a line given as pieces: every end inside for a window, any piece touching
+/// the box for a crossing box.
+fn box_takes(
+    camera: &Camera,
+    size: [f64; 2],
+    pieces: &[(Point, Point)],
+    (low, high): ([f64; 2], [f64; 2]),
+    window: bool,
+) -> bool {
+    if window {
+        let ends: Vec<Option<[f64; 2]>> = pieces
+            .iter()
+            .flat_map(|(a, b)| [*a, *b])
+            .map(|p| camera.project(p, size))
+            .collect();
+        return !ends.is_empty()
+            && ends
+                .iter()
+                .all(|p| p.is_some_and(|p| inside_box(p, low, high)));
+    }
+    pieces.iter().any(
+        |(a, b)| match (camera.project(*a, size), camera.project(*b, size)) {
+            (Some(a), Some(b)) => touches_box(a, b, low, high),
+            _ => false,
+        },
+    )
 }
 
 /// Whether a point is cut away by one of a pane's clipping planes: `planes` are `[nx, ny, nz, d]`,
