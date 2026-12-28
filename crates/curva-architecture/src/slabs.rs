@@ -420,7 +420,7 @@ mod curved_tests {
         let volume = body.volume().expect("a volume");
         let disc = std::f64::consts::PI * 1000.0 * 1000.0 * thickness;
         assert!(
-            (volume - disc).abs() / disc < 0.01,
+            (volume - disc).abs() / disc < 1e-4,
             "volume {volume} is the disc {disc}"
         );
         let faces = body.face_count().expect("faces");
