@@ -424,8 +424,13 @@ impl Document {
             text.push_str(&format!("{level:?} {above:?}"));
         }
         // A wall that follows an object is rebuilt when which object it follows changes.
+        // Its top moves with the object it follows, so that object's values, points and place are
+        // part of it too (not its own follows, so that no two objects can follow each other here).
         if let Some(target) = object.follows {
-            text.push_str(&format!(" follows {target}"));
+            let of = self.opo_object(target).map_or_else(String::new, |t| {
+                serde_json::json!([t.opo_type, t.values, t.inputs, t.placement]).to_string()
+            });
+            text.push_str(&format!(" follows {target} {of}"));
         }
         fingerprint(&text)
     }

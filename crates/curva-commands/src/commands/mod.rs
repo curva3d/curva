@@ -435,6 +435,8 @@ mod tests {
         "WallSetPath",
         "WallSplit",
         "WallJoin",
+        "WallExtend",
+        "WallUnextend",
         "SelectSameWalls",
         "ApplyMesh",
         "DupMeshEdge",

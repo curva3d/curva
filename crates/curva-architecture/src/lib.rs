@@ -7,6 +7,7 @@
 pub mod builder;
 pub mod convert;
 pub mod top_line;
+pub mod wall_follow;
 mod corner_geometry;
 mod corner_heights;
 pub mod curtain_walls;

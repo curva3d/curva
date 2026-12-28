@@ -11,6 +11,7 @@ pub(crate) mod levels;
 pub(crate) mod slab;
 pub(crate) mod wall;
 pub(crate) mod wall_corner;
+pub(crate) mod wall_follow;
 pub(crate) mod wall_join;
 pub(crate) mod wall_path;
 pub(crate) mod wall_shapes;
@@ -24,6 +25,7 @@ pub(crate) use furniture::Furniture;
 pub(crate) use levels::Levels;
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
+pub(crate) use wall_follow::{WallExtend, WallUnextend};
 pub(crate) use wall_join::WallJoin;
 pub(crate) use wall_path::WallSetPath;
 pub(crate) use wall_shapes::{WallFromCurves, WallRectangle};
@@ -40,6 +42,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("WallTrim", [], false, wall_corner::WallTrim),
     recipe!("WallExtendTo", [], false, wall_corner::WallExtendTo),
     recipe!("WallJoin", [], true, WallJoin),
+    recipe!("WallExtend", [], true, WallExtend),
+    recipe!("WallUnextend", [], true, WallUnextend),
     recipe!("WallFromCurves", [], true, WallFromCurves),
     recipe!("Door", [], true, Door),
     recipe!("Slab", [], true, Slab),
@@ -64,6 +68,8 @@ pub(crate) const WALLS: &[&str] = &[
     "WallJoin",
     "WallTrim",
     "WallExtendTo",
+    "WallExtend",
+    "WallUnextend",
     "CurtainWall",
 ];
 /// Floors and roofs.

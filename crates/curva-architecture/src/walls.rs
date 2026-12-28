@@ -350,6 +350,21 @@ pub fn build(
 /// settings the user has changed, layers and offsets among them).
 pub type Run = (Vec<Point>, WallSettings, Map<String, Value>);
 
+/// The values and inputs OPO evaluates a wall with: its path, and its top line when it has one,
+/// which OPO takes as an input and not as a value.
+fn evaluate_inputs(
+    path: &Value,
+    values: &Map<String, Value>,
+) -> (Map<String, Value>, Map<String, Value>) {
+    let mut values = values.clone();
+    let mut inputs = Map::new();
+    inputs.insert("path".into(), Value::clone(path));
+    if let Some(top) = values.remove(crate::wall_follow::TOP_LINE) {
+        inputs.insert(crate::wall_follow::TOP_LINE.into(), top);
+    }
+    (values, inputs)
+}
+
 /// A wall as the builder and the IFC export take it: its path, the settings its values make, and
 /// the values themselves, which win over the settings where they have them.
 pub(crate) fn run_of(path: Vec<Point>, values: &Map<String, Value>) -> Run {
@@ -390,9 +405,8 @@ pub(crate) fn build_runs_on(
     let walls = paths
         .iter()
         .map(|(path, values)| {
-            let mut inputs = Map::new();
-            inputs.insert("path".into(), Value::clone(path));
-            wall.evaluate(library, values, &inputs, None)
+            let (values, inputs) = evaluate_inputs(path, values);
+            wall.evaluate(library, &values, &inputs, None)
                 .map_err(failed)
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -941,9 +955,8 @@ mod straight_paths {
         let walls: Vec<_> = paths
             .iter()
             .map(|(path, values)| {
-                let mut inputs = Map::new();
-                inputs.insert("path".into(), Value::clone(path));
-                wall.evaluate(library, values, &inputs, None)
+                let (values, inputs) = evaluate_inputs(path, values);
+                wall.evaluate(library, &values, &inputs, None)
                     .expect("evaluates")
             })
             .collect();
