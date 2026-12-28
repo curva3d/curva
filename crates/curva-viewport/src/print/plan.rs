@@ -66,6 +66,8 @@ pub struct Placed {
     pub below: Vec<Curve>,
     /// The plan's lines above the cut (`LineKind::Above`), each once.
     pub above: Vec<Curve>,
+    /// Whether its own `plan_visibility` fixes how its lines above the cut draw, or the style does.
+    pub above_choice: parts::AboveChoice,
     /// The outlines of its regions, each once, with the parts that lie inside another region of their
     /// material left out (so joined regions read as one area, with no line through their joint).
     /// Drawn as cut outlines, heavier than `lines`.
@@ -106,7 +108,7 @@ use parts::*;
 use phases::*;
 
 pub use keep::placed_sheet_kept;
-pub use parts::{placed, placed_sheet, placed_sheet_cut, shown_level};
+pub use parts::{AboveChoice, Band, band_of, placed, placed_sheet, placed_sheet_cut, shown_level};
 pub use phases::{record_phases, take_phases};
 
 /// The plan data of an object's built copy, if it has any.

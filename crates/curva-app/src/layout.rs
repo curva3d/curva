@@ -13,10 +13,10 @@ use std::path::{Path, PathBuf};
 use crate::panels::list::{Opening, PANELS, Start};
 pub(crate) use crate::ui_kit::{
     AIDS_WIDTH, ALIGN_REACH, BAR_HEIGHT, COMMAND_HEIGHT, COMMAND_LEAST, COMMAND_SQUEEZED,
-    COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DISPLAY_CORNER, DOCK_REACH,
-    FLOATING_GAP, FLOATING_STANDARD, GAP, MIN_PANEL, NAVIGATION_HEIGHT, NAVIGATION_WIDTH, PAST_GAP,
-    PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH, STATUS_LEAST, STATUS_WIDTH, STRIP, TAB_LENGTH,
-    TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT,
+    COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DIALOG_ABOVE, DISPLAY_CORNER,
+    DOCK_REACH, FLOATING_GAP, FLOATING_STANDARD, GAP, MIN_PANEL, NAVIGATION_HEIGHT,
+    NAVIGATION_WIDTH, PAST_GAP, PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH, STATUS_LEAST,
+    STATUS_WIDTH, STRIP, TAB_LENGTH, TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT,
 };
 
 mod arrange;
@@ -315,7 +315,10 @@ fn opening_place(piece: Piece, window: Rect) -> (Pos2, Vec2) {
         Start::Called(Opening::Middle(size)) => size,
         _ => FLOATING_STANDARD,
     };
-    (window.center() - size / 2.0 - window.min.to_vec2(), size)
+    // Its place is kept from below the top bar, where the panels are laid out.
+    let spare = window.size() - size;
+    let corner = pos2(spare.x / 2.0, spare.y * DIALOG_ABOVE - GAP - TOP_BAR_HEIGHT);
+    (corner.max(Pos2::ZERO), size)
 }
 
 impl Layout {
@@ -368,7 +371,7 @@ impl Layout {
                     .ok()
                     .map(older::Layout::updated)
             })
-            .map(Self::usable)
+            .map(|layout: Self| layout.with_columns_of(&text).usable())
             .unwrap_or_default()
     }
 
@@ -474,17 +477,23 @@ impl Layout {
         };
         let allowed = sides.within(Sides::movable(place));
         let mut moved = rect;
+        // No edge goes past the window's, so what is kept is what is seen.
+        let inner = window.shrink(GAP);
         if allowed.left {
-            moved.min.x = (rect.min.x + by.x).min(rect.max.x - MIN_PANEL.x);
+            let from = (rect.min.x + by.x).max(inner.min.x.min(rect.min.x));
+            moved.min.x = from.min(rect.max.x - MIN_PANEL.x);
         }
         if allowed.right {
-            moved.max.x = (rect.max.x + by.x).max(rect.min.x + MIN_PANEL.x);
+            let to = (rect.max.x + by.x).min(inner.max.x.max(rect.max.x));
+            moved.max.x = to.max(rect.min.x + MIN_PANEL.x);
         }
         if allowed.top {
-            moved.min.y = (rect.min.y + by.y).min(rect.max.y - MIN_PANEL.y);
+            let from = (rect.min.y + by.y).max(inner.min.y.min(rect.min.y));
+            moved.min.y = from.min(rect.max.y - MIN_PANEL.y);
         }
         if allowed.bottom {
-            moved.max.y = (rect.max.y + by.y).max(rect.min.y + MIN_PANEL.y);
+            let to = (rect.max.y + by.y).min(inner.max.y.max(rect.max.y));
+            moved.max.y = to.max(rect.min.y + MIN_PANEL.y);
         }
         // The command line keeps its height when only its ends move, and opens when its height does.
         let mut size = moved.size();
@@ -1353,8 +1362,17 @@ mod tests {
         );
         assert_eq!(rect(&corner).min, before.min);
         assert_eq!(rect(&corner).max, before.max + vec2(24.0, 24.0));
-        // Docked on the right, only its inner edge moves.
+        // Pulled far past the window, it stops at the window's edge.
+        let far = layout.resized_from(
+            Piece::Properties,
+            side(false, true, false, true),
+            vec2(9000.0, 9000.0),
+            screen,
+        );
+        assert_eq!(rect(&far).min, before.min);
+        assert_eq!(rect(&far).max, screen.shrink(GAP).max);
         let docked = Layout::default();
+        // Docked on the right, only its inner edge moves.
         let before = rect(&docked);
         let pulled = docked.resized_from(
             Piece::Properties,
@@ -1405,10 +1423,13 @@ mod tests {
         assert!(!closed.is_shown(Piece::Properties) && !closed.is_shown(Piece::Layers));
         let back = closed.restored(Piece::Layers, screen);
         assert!(back.is_shown(Piece::Layers) && !back.is_shown(Piece::Properties));
-        // Settings, with no standard place, opens floating in the centre of the window.
+        // Settings, with no standard place, floats with two fifths of the window's spare room over it.
         let settings = layout.restored(Piece::Settings, screen);
-        let rect = rect_of(&settings.arrange(screen).0, Piece::Settings);
-        assert!((rect.center() - screen.center()).length() < 1.0, "{rect:?}");
+        let below = screen.with_min_y(GAP + TOP_BAR_HEIGHT);
+        let rect = rect_of(&settings.arrange(below).0, Piece::Settings);
+        assert_eq!(rect.center().x.round(), screen.center().x.round());
+        let over = rect.min.y / (screen.height() - rect.height());
+        assert!((over - 0.4).abs() < 0.01, "{rect:?}");
         // Tabs reorder, and the one showing stays showing.
         let merged = layout.merged(Piece::Command, Piece::Properties);
         let moved = merged.reordered(Piece::Properties, 2, 0);

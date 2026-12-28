@@ -8,10 +8,20 @@ use egui::{Modifiers, PointerButton};
 const HELD: u32 = 45;
 
 pub(super) fn object_menu() -> Vec<Step> {
+    let mut steps = chosen_from();
+    steps.extend(out_of_the_way());
+    steps.extend(of_a_wall());
+    steps
+}
+
+/// Where no object is.
+const EMPTY: Spot = Spot::Screen(0.35, 0.3);
+
+/// Opened over an object and over nothing, and chosen from both ways.
+fn chosen_from() -> Vec<Step> {
     let item = |name| Spot::Noted("object menu", name, 0.0, 0.0);
     let right = PointerButton::Secondary;
     let on_box = Spot::Model(VIEW, [2.0, 1.5, 2.0]);
-    let empty = Spot::Screen(0.35, 0.3);
     vec![
         Step::Start,
         Step::Settle,
@@ -55,7 +65,7 @@ pub(super) fn object_menu() -> Vec<Step> {
                 format!("{hidden} hidden, open {}", open(c)),
             )
         }),
-        Step::Press(empty, right, Modifiers::NONE),
+        Step::Press(EMPTY, right, Modifiers::NONE),
         Step::Wait(HELD),
         Step::Picture("view.png"),
         Step::Move(item("Show")),
@@ -71,11 +81,18 @@ pub(super) fn object_menu() -> Vec<Step> {
                 )
             },
         ),
+    ]
+}
+
+/// A drag still turns the view, Escape closes the menu, and a quick click is Enter.
+fn out_of_the_way() -> Vec<Step> {
+    let right = PointerButton::Secondary;
+    vec![
         Step::Do("note the camera", |c, _, run| {
             run.numbers = c.panes[c.active].camera.forward().to_vec();
             Ok("noted".to_owned())
         }),
-        Step::Drag(empty, Spot::Screen(0.5, 0.5), right),
+        Step::Drag(EMPTY, Spot::Screen(0.5, 0.5), right),
         Step::Wait(4),
         Step::Check(
             "M5 a right drag still turns the view, with no menu",
@@ -84,7 +101,7 @@ pub(super) fn object_menu() -> Vec<Step> {
                 verdict(now != run.numbers && !open(c), format!("open {}", open(c)))
             },
         ),
-        Step::Press(empty, right, Modifiers::NONE),
+        Step::Press(EMPTY, right, Modifiers::NONE),
         Step::Wait(HELD),
         Step::Release(right, Modifiers::NONE),
         Step::Escape,
@@ -95,7 +112,7 @@ pub(super) fn object_menu() -> Vec<Step> {
         Step::Command("Line"),
         Step::Command("0,0"),
         Step::Command("1,0"),
-        Step::RightClick(empty),
+        Step::RightClick(EMPTY),
         Step::Wait(4),
         Step::Check(
             "M7 a quick right click is Enter, and runs the last command again",
@@ -108,6 +125,13 @@ pub(super) fn object_menu() -> Vec<Step> {
         ),
         Step::Escape,
         Step::Wait(3),
+    ]
+}
+
+/// A wall's menu has what only walls can do.
+fn of_a_wall() -> Vec<Step> {
+    let right = PointerButton::Secondary;
+    vec![
         Step::Command("Wall"),
         Step::Command("10,0"),
         Step::Command("6000,0"),

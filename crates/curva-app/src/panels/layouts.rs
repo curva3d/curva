@@ -34,6 +34,8 @@ pub(crate) struct LayoutsUi {
     clicked_again: Option<(u64, f64)>,
     /// The folders folded shut.
     shut: BTreeSet<String>,
+    /// The small pictures of the sheets.
+    thumbs: crate::sheet_thumbs::Thumbnails,
 }
 
 /// A row being renamed: its number and name so far, and whether its name was given the keyboard
@@ -78,6 +80,7 @@ impl LayoutsUi {
 impl Curva {
     /// The Layouts panel's contents.
     pub(crate) fn layouts_panel(&mut self, ui: &mut egui::Ui) {
+        self.frames.layouts_ui.thumbs.update(ui.ctx(), &self.doc);
         self.new_sheet_window(ui.ctx());
         let mut asked = self.layouts_toolbar(ui);
         asked = asked.or_else(|| self.rename_asked(ui));
@@ -90,7 +93,10 @@ impl Curva {
             }
         });
         if self.doc.layouts().is_empty() {
-            ui.label(self.text.render(&Message::new("ui.layouts.none")));
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(ui_kit::ITEM_GAP);
+                ui.label(self.text.render(&Message::new("ui.layouts.none")));
+            });
         }
         if let Some(asked) = asked {
             self.layouts_asked(asked);
@@ -114,6 +120,11 @@ impl Curva {
                 let copy = tool("layouts.copy", say("ui.layouts.copy"));
                 let print = tool("print", say("ui.layouts.print"));
                 let delete = tool("layer.delete", say("ui.layer.delete"));
+                let shown = self.frames.layouts_ui.thumbs.shows(&self.doc);
+                let hint = say("ui.layouts.pictures_show");
+                if ui_kit::tool_button(ui, "layouts.pictures", &hint, true, shown).clicked() {
+                    self.frames.layouts_ui.thumbs.set_shown(!shown);
+                }
                 match picked {
                     Some(Row::Layout(id)) if copy => asked = Some(Asked::Copy(id)),
                     Some(row) if print => asked = Some(Asked::Print(row)),
@@ -196,6 +207,7 @@ impl Curva {
                 asked = done.then_some(Asked::Renamed);
             } else {
                 ui_kit::row_words(ui, ui_kit::strong(name));
+                ui.add_space(ui_kit::TIGHT_GAP);
                 ui_kit::row_words(ui, ui_kit::quiet(count.to_string()));
             }
         });
@@ -241,9 +253,16 @@ impl Curva {
         let mut asked = None;
         let picked = self.frames.layouts_ui.picked.as_ref() == Some(&row);
         let open = self.open_layout() == Some(layout.id);
-        let response = ui_kit::list_row(ui, picked, open, |ui| {
+        let pictured = self.frames.layouts_ui.thumbs.shows(&self.doc);
+        let height = if pictured {
+            ui_kit::PICTURE_ROW
+        } else {
+            ui_kit::ROW
+        };
+        let response = ui_kit::tall_row(ui, height, picked, open, |ui| {
             ui_kit::tight(ui);
             ui.add_space(indent);
+            self.frames.layouts_ui.thumbs.paint(ui, &self.doc, layout);
             let grip = ui.scope_id().with(("layout grip", layout.id));
             ui.dnd_drag_source(grip, Dragged(layout.id), |ui| {
                 ui_kit::drag_grip(ui, ui_kit::SHEET_GRIP, ui_kit::ROW)
@@ -430,9 +449,11 @@ impl Curva {
                 self.undoable(|doc| doc.place_layout(id, folder.as_deref(), before));
             }
             Asked::Resize(id, size, unit) => {
-                self.undoable(|doc| doc.resize_layout(id, size, unit));
+                // The paper sizes offered are within the limits; a refused size changes nothing and is not framed.
+                let mut refused = None;
+                self.undoable(|doc| refused = doc.resize_layout(id, size, unit).err());
                 // The open sheet is framed again at its new size.
-                if self.open_layout() == Some(id) {
+                if refused.is_none() && self.open_layout() == Some(id) {
                     self.go_to_space(None);
                     self.follow_space();
                     self.doc.set_space(Some(id));

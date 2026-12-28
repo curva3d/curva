@@ -392,16 +392,20 @@ pub(crate) fn two_sides<T>(
     left: impl FnOnce(&mut egui::Ui, &mut T),
     right: impl FnOnce(&mut egui::Ui, &mut T),
 ) {
-    if ui.available_width() < super::PRINT_SIDE_LEAST {
-        super::scroll(ui, super::Scroll::Down, |ui| {
+    let narrow = ui.available_width() < super::PRINT_SIDE_LEAST;
+    let mut all = ui.available_rect_before_wrap();
+    all.max.y = (all.max.y - foot).max(all.min.y);
+    if narrow {
+        // One under the other, scrolling over the foot, which stays in sight.
+        let mut one = ui.new_child(egui::UiBuilder::new().id_salt("one").max_rect(all));
+        super::scroll(&mut one, super::Scroll::Down, |ui| {
             left(ui, what);
             ui.add_space(ITEM_GAP);
             right(ui, what);
         });
+        ui.advance_cursor_after_rect(all);
         return;
     }
-    let mut all = ui.available_rect_before_wrap();
-    all.max.y = (all.max.y - foot).max(all.min.y);
     let (near, far) = all.split_left_right_at_x(all.min.x + super::PRINT_SIDE);
     let mut side = ui.new_child(egui::UiBuilder::new().id_salt("left").max_rect(near));
     super::with_hidden_height(&mut side, |ui| {

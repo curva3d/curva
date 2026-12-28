@@ -24,6 +24,24 @@ pub(crate) struct LayersUi {
     pub(crate) search: String,
     /// Which layers the Filters menu hides.
     pub(crate) filter: LayerFilter,
+    /// The layers the table shows and what its rows look up, made again only when the model's
+    /// revision or the sort changes: a copy and a scan of every object, once rather than each frame.
+    pub(crate) cache: Option<std::sync::Arc<LayerCache>>,
+}
+
+/// What the layer table needs from the model. Made by the table, and kept while the model's
+/// revision and the sort stay the same.
+pub(crate) struct LayerCache {
+    /// The model's revision this was made from.
+    pub(crate) revision: u64,
+    /// The sort it was made with.
+    pub(crate) sort: Option<(crate::layout::Column, bool)>,
+    /// The layers as the model holds them, for the rows' look-ups (a parent's visibility and lock).
+    pub(crate) state: curva_document::State,
+    /// The layers in the order shown.
+    pub(crate) sorted: Vec<curva_document::Layer>,
+    /// The layers that hold at least one object.
+    pub(crate) with_objects: std::collections::HashSet<u64>,
 }
 
 /// Rhino's layer filters, each kind of layer shown or hidden. All shown at first.

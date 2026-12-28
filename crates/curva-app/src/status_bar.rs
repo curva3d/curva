@@ -6,7 +6,17 @@ use crate::*;
 
 /// One axis of where the pointer aims: its letter and its value with two decimals.
 pub(crate) fn coordinates(at: Point) -> [(char, String); 3] {
-    [('x', 0), ('y', 1), ('z', 2)].map(|(letter, axis)| (letter, format!("{:.2}", at[axis])))
+    [('x', 0), ('y', 1), ('z', 2)].map(|(letter, axis)| (letter, two_decimals(at[axis])))
+}
+
+/// `value` with two decimals, and no minus before a nought.
+fn two_decimals(value: f64) -> String {
+    let shown = format!("{value:.2}");
+    if shown == "-0.00" {
+        "0.00".to_owned()
+    } else {
+        shown
+    }
 }
 
 /// How `room` is shared between two names that would take `level` and `layer`: each whole when
@@ -134,6 +144,7 @@ mod tests {
         assert_eq!(shown[0], ('x', "1.00".to_owned()));
         assert_eq!(shown[1], ('y', "-2.50".to_owned()));
         assert_eq!(shown[2], ('z', "0.13".to_owned()));
+        assert_eq!(coordinates([-0.001, 0.0, 0.0])[0], ('x', "0.00".to_owned()));
     }
     #[test]
     fn long_names_share_the_room_left_by_the_numbers() {
