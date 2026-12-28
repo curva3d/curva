@@ -277,9 +277,14 @@ impl Document {
             None if view.id != 0 && !self.views.iter().any(|held| held.id == view.id) => view.id,
             None => self.new_view_id(),
         };
+        let replaced = held.is_some();
+        let id = view.id;
         match held {
             Some(at) => self.views[at] = view,
             None => self.views.push(view),
+        }
+        if replaced {
+            self.follow_set_up(id);
         }
     }
 
@@ -311,6 +316,7 @@ impl Document {
                 held.scale = scale;
                 found = true;
             }
+            doc.follow_set_up(id);
         });
         found
     }

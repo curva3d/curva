@@ -1,8 +1,9 @@
 //! `ClonePlaceEachOnLayout`: a clone view folder places each of its views on its own layout. One
 //! sheet is made for each of the folder's levels, a copy of the title block the user chooses, named
-//! for its level, and the level's view is placed on it as PlaceView places a view. The sheets go in
-//! a folder called after the clone folder with ` sheets` added, so the views the folder already
-//! holds are not copied. One undo step takes the sheets back.
+//! for its level, and the folder's own view for that level is placed on it as PlaceView places a
+//! view. No view is made for a level the folder already has one for, so a change to the folder's
+//! set-up reaches every sheet. The sheets go in a folder called after the clone folder with ` sheets`
+//! added. One undo step takes the sheets back.
 
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step};
@@ -48,7 +49,7 @@ impl Command for ClonePlaceEachOnLayout {
                 let sheets_folder = format!("{} sheets", folder.folder);
                 match doc.add_clone_sheet_folder(
                     &sheets_folder,
-                    folder.set_up,
+                    &folder.folder,
                     title_block,
                     &folder.levels,
                 ) {
@@ -134,14 +135,65 @@ mod tests {
             assert_eq!(details.len(), 1, "one view placed on each sheet");
             assert_eq!(details[0].0.view, Some(made.view));
             let shown = doc.view_by_id(made.view).expect("the level's view");
-            assert_eq!(shown.folder.as_deref(), Some("Floors sheets"));
+            assert_eq!(shown.folder.as_deref(), Some("Floors"));
         }
         let heights: Vec<f64> = folder
             .sheets
             .iter()
             .map(|made| doc.view_by_id(made.view).expect("the view").target[2])
             .collect();
-        assert_eq!(heights, [6000.0, 3000.0, 0.0], "highest level first");
+        assert!(
+            heights.windows(2).all(|w| w[0] > w[1]),
+            "highest level first"
+        );
+    }
+
+    #[test]
+    fn a_clone_folder_sheet_shows_the_folders_own_view_and_follows_its_setup() {
+        let mut doc = model();
+        let set_up = doc.saved_view("Plan").expect("the set-up view").id;
+        let folder_views: Vec<u64> = doc
+            .clone_view_folder("Floors")
+            .expect("the clone view folder")
+            .views
+            .iter()
+            .map(|cv| cv.view)
+            .collect();
+        let views = doc.views().len();
+        let processor = run(&mut doc, &["ClonePlaceEachOnLayout", "Floors", "A1"]);
+        assert!(processor.log().last().unwrap().contains("3 sheet"));
+        assert_eq!(doc.views().len(), views, "no view is made");
+        let sheets = doc
+            .clone_sheet_folder("Floors sheets")
+            .expect("the sheet folder")
+            .sheets
+            .clone();
+        assert_eq!(sheets.len(), 3);
+        for made in &sheets {
+            assert!(folder_views.contains(&made.view), "the folder's own view");
+            let (detail, _) = doc.details_on(made.sheet).remove(0);
+            assert_eq!(detail.view, Some(made.view));
+        }
+        // A change to the set-up view reaches each level's view, and each sheet's detail draws it.
+        assert!(doc.set_view_scale(set_up, Some(0.05)));
+        let mut edited = doc.view_by_id(set_up).expect("the set-up view").clone();
+        edited.hidden_layers = Some(vec![7, 9]);
+        doc.put_view(edited);
+        for made in &sheets {
+            assert_eq!(
+                doc.view_by_id(made.view).expect("the view").scale,
+                Some(0.05)
+            );
+            let (detail, _) = doc.details_on(made.sheet).remove(0);
+            assert_eq!(doc.detail_as_drawn(&detail).hidden_layers, vec![7, 9]);
+        }
+        // The placement is one undo step, which takes the sheets back.
+        let mut undone = model();
+        let before = undone.views().len();
+        run(&mut undone, &["ClonePlaceEachOnLayout", "Floors", "A1"]);
+        assert!(undone.undo());
+        assert!(undone.clone_sheet_folder("Floors sheets").is_none());
+        assert_eq!(undone.views().len(), before);
     }
 
     #[test]

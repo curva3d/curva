@@ -6,9 +6,10 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::Document;
 use crate::layout_folders::{FOLDER, NUMBER};
 use crate::layouts::Layout;
-use crate::{Document, SavedView};
+use crate::levels::Level;
 
 /// One level's sheet and the view it shows, all by id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,8 +44,8 @@ pub enum CloneSheetError {
     NoName,
     /// A layout folder or another clone folder has the name.
     NameTaken,
-    /// There is no saved view with the set-up view's id.
-    NoView,
+    /// There is no clone view folder with the name the sheets show the views of.
+    NoViewFolder,
     /// There is no layout with the title block's id.
     NoTitleBlock,
     /// One of the levels is not in the model.
@@ -101,12 +102,14 @@ impl Document {
     }
 
     /// Makes a clone sheet folder: one sheet per level in `levels`, each a copy of the title block
-    /// `title_block`, in the folder, named for its level. Each sheet holds a detail showing a view
-    /// made from the set-up view `from` at its level's height, in the folder too.
+    /// `title_block`, in the folder, named for its level. Each sheet holds a detail showing the
+    /// clone view folder `view_folder`'s own view for its level, placed as PlaceView places it. A
+    /// level the view folder has no view for gets one made from its set-up view, recorded in that
+    /// folder. No view is made for a level it already has. One undo step.
     pub fn add_clone_sheet_folder(
         &mut self,
         name: &str,
-        from: u64,
+        view_folder: &str,
         title_block: u64,
         levels: &[u64],
     ) -> Result<(), CloneSheetError> {
@@ -125,9 +128,9 @@ impl Document {
         if taken {
             return Err(CloneSheetError::NameTaken);
         }
-        let Some(base) = self.view_by_id(from).cloned() else {
-            return Err(CloneSheetError::NoView);
-        };
+        if self.clone_view_folder(view_folder).is_none() {
+            return Err(CloneSheetError::NoViewFolder);
+        }
         if self.layout(title_block).is_none() {
             return Err(CloneSheetError::NoTitleBlock);
         }
@@ -135,19 +138,20 @@ impl Document {
             return Err(CloneSheetError::NoLevel);
         }
         // Highest first, as the Layouts panel lists them.
-        let order: Vec<(u64, String, f64)> = self
+        let order: Vec<Level> = self
             .state
             .levels
             .highest_first()
-            .iter()
+            .into_iter()
             .filter(|level| levels.contains(&level.id))
-            .map(|level| (level.id, level.name.clone(), level.elevation))
+            .cloned()
             .collect();
         let name = name.to_owned();
+        let view_folder = view_folder.to_owned();
         self.styles_edit(|doc| {
             let mut sheets = Vec::new();
-            for level in order {
-                if let Some(sheet) = add_level_sheet(doc, &base, title_block, &name, level) {
+            for level in &order {
+                if let Some(sheet) = add_level_sheet(doc, &view_folder, title_block, &name, level) {
                     sheets.push(sheet);
                 }
             }
@@ -220,33 +224,24 @@ impl Document {
     }
 }
 
-/// Makes one level's part of a clone sheet folder: the view of `base` at the level's height, in the
-/// folder, and a copy of the title block whose detail shows that view. `None` if either is missing.
+/// Makes one level's part of a clone sheet folder: a copy of the title block whose detail shows the
+/// clone view folder `view_folder`'s view for the level (made there if it has none), placed as
+/// PlaceView places it. `None` if any part is missing.
 fn add_level_sheet(
     doc: &mut Document,
-    base: &SavedView,
+    view_folder: &str,
     title_block: u64,
     folder: &str,
-    (level, level_name, elevation): (u64, String, f64),
+    level: &Level,
 ) -> Option<ClonedSheet> {
-    let view_name = free_name(
-        |taken| doc.saved_view(taken).is_some(),
-        &format!("{folder}, {level_name}"),
-    );
-    let mut view = base.clone();
-    view.id = 0;
-    view.name.clone_from(&view_name);
-    view.folder = Some(folder.to_owned());
-    view.target[2] = elevation;
-    doc.put_view(view);
-    let view_id = doc.saved_view(&view_name).map(|v| v.id)?;
+    let view_id = doc.clone_view_for_level(view_folder, level)?;
     let sheet_name = free_name(
         |taken| {
             doc.layouts()
                 .iter()
                 .any(|l| l.name.eq_ignore_ascii_case(taken))
         },
-        &level_name,
+        &level.name,
     );
     let sheet = doc.copy_layout(title_block, sheet_name)?;
     doc.set_layout_text(sheet, FOLDER, folder);
@@ -261,7 +256,7 @@ fn add_level_sheet(
     // The view is placed as PlaceView places it: at its own scale, in the sheet's first free place.
     doc.place_view(view_id, sheet)?;
     Some(ClonedSheet {
-        level,
+        level: level.id,
         sheet,
         view: view_id,
     })
@@ -274,8 +269,9 @@ mod tests {
     use crate::layout_folders::{FOLDER, NUMBER};
     use crate::layouts::paper_size;
 
-    /// A model with a set-up view, a title block numbered in the series `Series`, and two levels.
-    fn model() -> (Document, u64, u64, [u64; 2]) {
+    /// A model with a set-up view, a clone view folder `Views` of its two levels, a title block
+    /// numbered in the series `Series`, and the two levels. Returns the view folder's name.
+    fn model() -> (Document, &'static str, u64, [u64; 2]) {
         let mut doc = Document::default();
         let view: SavedView = serde_json::from_value(serde_json::json!({
             "name": "Plan", "kind": "Top", "target": [1.0, 2.0, 0.0], "yaw": 0.0, "pitch": 0.0,
@@ -283,13 +279,15 @@ mod tests {
         }))
         .unwrap();
         doc.save_view(view);
-        let from = doc.saved_view("Plan").unwrap().id;
+        let set_up = doc.saved_view("Plan").unwrap().id;
         let title = doc.add_layout("A1".to_owned(), paper_size("A3").unwrap(), true);
         doc.set_layout_text(title, FOLDER, "Series");
         doc.set_layout_text(title, NUMBER, "A-101");
         let ground = doc.add_level("Ground floor", 0.0).unwrap();
         let first = doc.add_level("Level 1", 3000.0).unwrap();
-        (doc, from, title, [ground, first])
+        doc.add_clone_view_folder("Views", set_up, &[ground, first], false)
+            .unwrap();
+        (doc, "Views", title, [ground, first])
     }
 
     #[test]
@@ -313,7 +311,7 @@ mod tests {
         let lower = doc.layout(folder.sheets[1].sheet).unwrap();
         assert_eq!(lower.name, "Ground floor");
         assert_eq!(lower.number(), Some("A-103"));
-        assert_eq!(doc.views_in_folder("Floors").len(), 2);
+        assert_eq!(doc.views_in_folder("Views").len(), 2, "no view is made");
     }
 
     #[test]
@@ -345,7 +343,7 @@ mod tests {
         assert!(doc.undo());
         let back = doc.view_by_id(upper.view).unwrap();
         assert_eq!(back.name, name);
-        assert_eq!(back.folder.as_deref(), Some("Floors"));
+        assert_eq!(back.folder.as_deref(), Some("Views"));
         assert_eq!(back.scale, Some(0.02));
         assert!(doc.layout(upper.sheet).is_some());
         assert!(!doc.layout(upper.sheet).unwrap().details.is_empty());

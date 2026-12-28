@@ -250,9 +250,11 @@ mod tests {
         let level = doc.add_level("Ground", 0.0).expect("a level");
         doc.save_view(view("Plan"));
         let base = doc.saved_view("Plan").expect("the set-up view").id;
-        doc.add_clone_sheet_folder("Floors", base, title_block, &[level])
+        doc.add_clone_view_folder("Views", base, &[level], false)
+            .expect("the view folder is made");
+        doc.add_clone_sheet_folder("Floors", "Views", title_block, &[level])
             .expect("the folder is made");
-        // The folder's sheet shows the view made for its level, named `Floors, Ground`.
+        // The folder's sheet shows the clone view folder's view for its level, `Views, Ground`.
         let shown = doc.clone_sheet_folders()[0].sheets[0].view;
         let name = doc.view_by_id(shown).expect("the view").name.clone();
         let processor = run(&mut doc, &["DeleteView", name.as_str(), "Yes"]);

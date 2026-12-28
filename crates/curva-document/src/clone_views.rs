@@ -57,7 +57,12 @@ pub enum CloneViewError {
 /// Makes the view of one level for a clone view folder: a copy of `base` named for its level, in
 /// the folder, with its `level` set. A Top view looks down at the level's cut plane. `None` if the
 /// view could not be saved.
-fn make_view(doc: &mut Document, base: &SavedView, folder: &str, level: &Level) -> Option<u64> {
+pub(crate) fn make_view(
+    doc: &mut Document,
+    base: &SavedView,
+    folder: &str,
+    level: &Level,
+) -> Option<u64> {
     let mut view = base.clone();
     view.id = 0;
     view.name = doc.unused_view_name(&format!("{folder}, {}", level.name));
@@ -234,6 +239,85 @@ impl Document {
         self.state.clone_view_folders = folders;
         self.views.retain(|view| !dropped.contains(&view.id));
         Ok(())
+    }
+
+    /// The view of `level` in the clone view folder called `folder`: the one the folder holds. When
+    /// it holds none (or its view is gone), one is made now from the folder's set-up view and
+    /// recorded in the folder, highest level first. Not an undo step of its own: call it inside
+    /// one. `None` if there is no such folder or set-up view, or the view could not be saved.
+    pub(crate) fn clone_view_for_level(&mut self, folder: &str, level: &Level) -> Option<u64> {
+        let (set_up, held) = {
+            let found = self.clone_view_folder(folder)?;
+            let held = found
+                .views
+                .iter()
+                .find(|cv| cv.level == level.id)
+                .map(|cv| cv.view)
+                .filter(|id| self.view_by_id(*id).is_some());
+            (found.set_up, held)
+        };
+        if held.is_some() {
+            return held;
+        }
+        let base = self.view_by_id(set_up)?.clone();
+        let view = make_view(self, &base, folder, level)?;
+        let heights: Vec<(u64, f64)> = self
+            .state
+            .levels
+            .list()
+            .iter()
+            .map(|l| (l.id, l.elevation))
+            .collect();
+        let height = |id: u64| {
+            heights
+                .iter()
+                .find(|(level, _)| *level == id)
+                .map_or(0.0, |(_, h)| *h)
+        };
+        let found = self
+            .state
+            .clone_view_folders
+            .iter_mut()
+            .find(|f| f.folder.eq_ignore_ascii_case(folder))?;
+        found.views.retain(|cv| cv.level != level.id);
+        found.views.push(ClonedView {
+            level: level.id,
+            view,
+        });
+        found
+            .views
+            .sort_by(|a, b| height(b.level).total_cmp(&height(a.level)));
+        Some(view)
+    }
+
+    /// Copies the set-up view `set_up` into every view a clone view folder made from it, so a
+    /// change to the set-up reaches each level's view (and so each sheet that shows it). Each view
+    /// keeps its own name, folder, level, lock and height. Not an undo step of its own.
+    pub(crate) fn follow_set_up(&mut self, set_up: u64) {
+        let Some(base) = self.view_by_id(set_up).cloned() else {
+            return;
+        };
+        let ids: Vec<u64> = self
+            .state
+            .clone_view_folders
+            .iter()
+            .filter(|f| f.set_up == set_up)
+            .flat_map(|f| f.views.iter().map(|cv| cv.view))
+            .collect();
+        for id in ids {
+            let Some(held) = self.views.iter_mut().find(|v| v.id == id) else {
+                continue;
+            };
+            let kept = held.clone();
+            let mut next = base.clone();
+            next.id = kept.id;
+            next.name = kept.name;
+            next.folder = kept.folder;
+            next.level = kept.level;
+            next.locked = kept.locked;
+            next.target[2] = kept.target[2];
+            *held = next;
+        }
     }
 
     /// The name of the first locked view of a clone view folder that would be removed with level
