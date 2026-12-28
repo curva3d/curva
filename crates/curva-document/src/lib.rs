@@ -88,6 +88,7 @@ pub mod shape_store;
 pub mod sheet;
 pub mod space_edit;
 pub mod spaces;
+pub mod spatial;
 pub mod style;
 pub mod template;
 pub mod tie;
