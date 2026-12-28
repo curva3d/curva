@@ -123,6 +123,15 @@ impl Document {
         self.view_by_id(id).is_some_and(|view| view.locked)
     }
 
+    /// Whether `object` is drawn in a place showing saved view `view` (`None` for the plain model,
+    /// or a sheet's own drawing). An annotation drawn in a view (`object.view` is set) belongs to
+    /// that view and shows only where `view` is that same view; an annotation or object not drawn
+    /// in a view (`object.view` is `None`) shows everywhere. Changing a view later retags nothing.
+    #[must_use]
+    pub fn shows_in_view(&self, object: &crate::Object, view: Option<u64>) -> bool {
+        object.view.is_none() || object.view == view
+    }
+
     /// The saved views grouped by the level whose plan each is, as (level id, view ids). The levels
     /// come from the lowest up; a level no longer in the model follows them, by id; views with no
     /// level come last. Each group's views are oldest first. One call gives the Views panel every
@@ -1144,5 +1153,34 @@ mod annotation_tag_tests {
         doc.tag_annotations_since(second_first, Some(9));
         assert_eq!(view_of(&doc, early), Some(7));
         assert_eq!(view_of(&doc, late), Some(9));
+    }
+
+    #[test]
+    fn an_annotation_drawn_in_a_view_shows_only_in_that_view() {
+        let mut doc = Document::default();
+        let plain_note = doc.add_annotation(note());
+        let first = doc.next_object_id();
+        let tagged_note = doc.add_annotation(note());
+        doc.tag_annotations_since(first, Some(7));
+        let model_id = doc.add_shape(model());
+        let get = |doc: &Document, id: u64| {
+            doc.state()
+                .objects
+                .iter()
+                .find(|object| object.id == id)
+                .unwrap()
+                .clone()
+        };
+        let tagged = get(&doc, tagged_note);
+        // (a) Shown in view 7 only: not in another view (8) nor on the plain model (None).
+        assert!(doc.shows_in_view(&tagged, Some(7)));
+        assert!(!doc.shows_in_view(&tagged, Some(8)));
+        assert!(!doc.shows_in_view(&tagged, None));
+        // (b) Untagged annotation and model objects are shown in every view and the plain model.
+        for object in [get(&doc, plain_note), get(&doc, model_id)] {
+            for view in [None, Some(7), Some(8)] {
+                assert!(doc.shows_in_view(&object, view));
+            }
+        }
     }
 }

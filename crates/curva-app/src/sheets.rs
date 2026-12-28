@@ -31,8 +31,9 @@ pub(crate) struct OpenSheet {
 pub(crate) struct ModelForDetails {
     /// The state they were made from, compared quickly with `State::same_as`.
     made_from: Option<State>,
-    /// For each set of layers hidden in details (most details hide none), the model drawn so.
-    by_hidden: std::collections::HashMap<Vec<u64>, ModelScene>,
+    /// For each set of layers hidden in details (most details hide none) and each detail's saved
+    /// view, the model drawn so.
+    by_hidden: std::collections::HashMap<(Vec<u64>, Option<u64>), ModelScene>,
 }
 
 /// The model's lines and faces with some layers hidden, as details draw it.
@@ -300,7 +301,7 @@ impl Curva {
     ) -> curva_viewport::Drawing {
         let camera = curva_viewport::Camera::of_detail(detail, model_height);
         let style = crate::styles::named_style(&detail.display);
-        let model = self.model_scene(&detail.hidden_layers);
+        let model = self.model_scene(&detail.hidden_layers, detail.view);
         let scene = model.lines(style.solid());
         let turns = Arc::clone(&model.turns);
         let big_turns = Arc::clone(&model.big_turns);
@@ -357,12 +358,18 @@ impl Curva {
         }
     }
 
-    /// The model drawn with `hidden` layers out of sight, made when first wanted after a change.
-    fn model_scene(&mut self, hidden: &[u64]) -> &ModelScene {
+    /// The model drawn with `hidden` layers out of sight and only what shows in saved view `view`
+    /// (a detail's own view), made when first wanted after a change.
+    fn model_scene(&mut self, hidden: &[u64], view: Option<u64>) -> &ModelScene {
         let mut key = hidden.to_vec();
         key.sort_unstable();
         let state = self.doc.state();
-        let scene = self.sheets.model.by_hidden.entry(key.clone()).or_default();
+        let scene = self
+            .sheets
+            .model
+            .by_hidden
+            .entry((key.clone(), view))
+            .or_default();
         if !scene.made {
             // The same model with those layers switched off; objects are shared, not copied.
             let mut seen = state.clone();
@@ -371,6 +378,9 @@ impl Curva {
                     layer.visible = false;
                 }
             }
+            // An annotation drawn in another saved view is left out; untagged ones stay.
+            seen.objects
+                .retain(|object| self.doc.shows_in_view(object, view));
             scene.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
             let outlines = Outlines::of_space(&seen, None, &mut scene.meshes).inked(PAPER_INK);
             let origin = outlines.drawing_origin();
