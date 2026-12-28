@@ -134,6 +134,8 @@ pub struct Outlines {
     pub(crate) ties: Vec<curva_document::tie::Tie>,
     /// The colour of each object, in the same order.
     pub(crate) colours: Vec<[f32; 3]>,
+    /// What lines in the standard colour are drawn in, once chosen ([`Self::inked`]).
+    pub(crate) ink: Option<[f32; 3]>,
     /// Whether each object is locked, in the same order.
     pub(crate) locked: Vec<bool>,
     /// How thick each object draws, in millimetres or `None` for the default line, in the same order.

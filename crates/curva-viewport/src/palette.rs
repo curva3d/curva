@@ -204,7 +204,21 @@ impl Outlines {
                 faces.colour = standard_face;
             }
         }
+        self.ink = Some(ink);
         self
+    }
+
+    /// The colour of the lines drawn from `faces`, its silhouette and its wires: its own, but the
+    /// ink where the faces are shaded in the standard colour, as its edges are.
+    pub(crate) fn line_colour(&self, faces: &crate::outlines::Faces) -> [f32; 3] {
+        match self.ink {
+            Some(ink)
+                if [STANDARD_FACE_ON_DARK, STANDARD_FACE_ON_LIGHT].contains(&faces.colour) =>
+            {
+                ink
+            }
+            _ => faces.colour,
+        }
     }
 }
 
@@ -234,6 +248,24 @@ mod tests {
         for faces in &drawn.faces {
             assert!(faces.colour.iter().all(|part| *part > 0.8));
         }
+    }
+
+    /// A ball on paper was outlined in white, so it could not be seen on a sheet.
+    #[test]
+    fn on_paper_a_ball_is_outlined_in_ink_and_a_coloured_one_in_its_colour() {
+        let mut document = curva_document::Document::default();
+        let ball = curva_kernel::Body::sphere([0.0; 3], 1.0).unwrap();
+        document.add_body(ball);
+        let ink = [0.1; 3];
+        let mut drawn = Outlines::of(document.state()).inked(ink);
+        let outline = |drawn: &Outlines| {
+            let turns = crate::turns::turns_of(drawn, &std::collections::HashMap::new(), [0.0; 3]);
+            assert!(!turns.is_empty());
+            turns[0].colour
+        };
+        assert_eq!(outline(&drawn), ink);
+        drawn.faces[0].colour = [0.8, 0.2, 0.1];
+        assert_eq!(outline(&drawn), [0.8, 0.2, 0.1]);
     }
 
     #[test]

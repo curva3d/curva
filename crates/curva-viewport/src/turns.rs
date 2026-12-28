@@ -230,6 +230,7 @@ pub(crate) fn turns_of(
             FaceKind::Subd => crate::LineKind::SubdEdge,
             _ => crate::LineKind::Edge,
         };
+        let colour = outlines.line_colour(faces);
         let at = |corner| faces.corner(corner).map(|p| narrow_from(p, origin));
         for &[a, b, c, d] in turns.iter() {
             if let (Some(a), Some(b), Some(c), Some(d)) = (at(a), at(b), at(c), at(d)) {
@@ -238,7 +239,7 @@ pub(crate) fn turns_of(
                     b,
                     c,
                     d,
-                    colour: faces.colour,
+                    colour,
                     object,
                     kind,
                 });
