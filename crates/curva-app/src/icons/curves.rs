@@ -361,7 +361,7 @@ pub(super) fn curves_5(pen: &Pen<'_>, key: &str) -> bool {
 
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn curves_6(pen: &Pen<'_>, key: &str) -> bool {
-    let red = Stroke::new(1.7 * pen.scale(), theme::ICON_TAKEN_AWAY);
+    let taken = pen.faint();
     match key {
         "divide" => {
             pen.line((3.0, 15.0), (19.0, 7.0));
@@ -382,7 +382,7 @@ pub(super) fn curves_6(pen: &Pen<'_>, key: &str) -> bool {
             let stroke = if key == "insertknot" {
                 pen.stroke()
             } else {
-                red
+                taken
             };
             pen.line_in((8.0, 18.5), (14.0, 18.5), stroke);
             if key == "insertknot" {
@@ -395,8 +395,8 @@ pub(super) fn curves_6(pen: &Pen<'_>, key: &str) -> bool {
             for (x, y) in [(3.0, 17.0), (8.0, 5.0), (19.0, 17.0)] {
                 pen.dot(x, y);
             }
-            pen.line_in((12.0, 3.0), (16.0, 7.0), red);
-            pen.line_in((16.0, 3.0), (12.0, 7.0), red);
+            pen.line_in((12.0, 3.0), (16.0, 7.0), taken);
+            pen.line_in((16.0, 3.0), (12.0, 7.0), taken);
         }
         "pointson" | "pointsoff" => {
             pen.cubic((3.0, 17.0), (8.0, 8.0), (14.0, 8.0), (19.0, 15.0));
@@ -511,7 +511,7 @@ pub(super) fn curves_7(pen: &Pen<'_>, key: &str) -> bool {
 
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn curves_8(pen: &Pen<'_>, key: &str) -> bool {
-    let red = Stroke::new(1.7 * pen.scale(), theme::ICON_TAKEN_AWAY);
+    let taken = pen.faint();
     match key {
         "explode" => {
             for (dx, dy) in SPOKES {
@@ -525,7 +525,7 @@ pub(super) fn curves_8(pen: &Pen<'_>, key: &str) -> bool {
         "trim" => {
             pen.quad((3.0, 16.0), (11.0, 12.0), (19.0, 14.0));
             pen.line((13.0, 4.0), (9.0, 19.0));
-            pen.line_in((15.0, 8.0), (19.0, 7.0), red);
+            pen.line_in((15.0, 8.0), (19.0, 7.0), taken);
         }
         "split" => {
             pen.line((3.0, 15.0), (9.0, 13.0));

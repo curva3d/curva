@@ -53,15 +53,34 @@ pub(crate) fn tree_arrow(
         } else {
             colours::quiet()
         };
-        super::arrow_head(ui.painter(), rect.center(), towards, colour);
+        let size = super::LAYER_CHEVRON;
+        super::small_chevron(ui.painter(), rect.center(), towards, size, colour);
     }
+    response
+}
+
+/// The ring before a layer's name: thick when it is the `current` one. Returns the click that
+/// makes it so.
+pub(crate) fn current_ring(ui: &mut egui::Ui, current: bool, name: &str) -> egui::Response {
+    let size = egui::Vec2::splat(super::LAYER_RING);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let (line, colour) = if current {
+        (super::LAYER_RING_LIT, colours::text())
+    } else {
+        (super::LAYER_RING_LINE, colours::quiet())
+    };
+    let radius = super::LAYER_RING / 2.0 - line;
+    let stroke = egui::Stroke::new(line, colour);
+    ui.painter().circle_stroke(rect.center(), radius, stroke);
+    response
+        .widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, current, name));
     response
 }
 
 /// A drag grip `width` wide and `height` tall: three rows of dots.
 pub(crate) fn drag_grip(ui: &mut egui::Ui, width: f32, height: f32) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
-    super::grip_dots(ui.painter(), rect.center(), 3);
+    super::grip_dots(ui, rect.center(), 3);
     response
 }
 
@@ -83,7 +102,18 @@ pub(crate) fn list_row(
     open: bool,
     add: impl FnOnce(&mut egui::Ui),
 ) -> egui::Response {
-    let size = egui::vec2(ui.available_width(), ROW);
+    tall_row(ui, ROW, picked, open, add)
+}
+
+/// A [`list_row`] `height` high, for one that holds a picture.
+pub(crate) fn tall_row(
+    ui: &mut egui::Ui,
+    height: f32,
+    picked: bool,
+    open: bool,
+    add: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
+    let size = egui::vec2(ui.available_width(), height);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     if open {
         super::chosen_mark(ui.painter(), rect);
@@ -102,27 +132,6 @@ pub(crate) fn list_row(
         add(ui);
     });
     response
-}
-
-/// The rest of a list's row: what stands at its end, from the right, then its name in the room
-/// that leaves.
-pub(crate) fn row_marks(
-    ui: &mut egui::Ui,
-    marks: impl FnOnce(&mut egui::Ui),
-    name: impl FnOnce(&mut egui::Ui),
-) {
-    let whole = ui.available_rect_before_wrap();
-    let at_end = egui::Layout::right_to_left(egui::Align::Center);
-    let mut end = ui.new_child(egui::UiBuilder::new().max_rect(whole).layout(at_end));
-    tight(&mut end);
-    end.add_space(ITEM_GAP);
-    marks(&mut end);
-    let left = (end.min_rect().left() - TIGHT_GAP).max(whole.left());
-    let rest = whole.with_max_x(left);
-    let from_left = egui::Layout::left_to_right(egui::Align::Center);
-    let mut start = ui.new_child(egui::UiBuilder::new().max_rect(rest).layout(from_left));
-    tight(&mut start);
-    name(&mut start);
 }
 
 /// Words in a [`list_row`], cut short where they do not fit.

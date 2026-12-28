@@ -7,8 +7,10 @@ use crate::*;
 
 /// The window's size in the pictures, in points.
 const WINDOW: egui::Vec2 = egui::vec2(1600.0, 1000.0);
-/// Frames to let a state settle (panels slide, the scene draws) before its picture.
+/// Frames to let a state settle (panels slide, the scene draws) before its picture; or fewer that
+/// took as long, on a computer that draws slowly.
 const SETTLE: u32 = 40;
+const SETTLE_SLOW: (u32, std::time::Duration) = (12, std::time::Duration::from_secs(5));
 
 /// The states pictured, in the order taken, each with its file name.
 const STATES: &[&str] = &[
@@ -47,7 +49,10 @@ const STATES: &[&str] = &[
 pub(crate) struct UiPictures {
     folder: std::path::PathBuf,
     state: usize,
+    /// The states taken: all, or those whose numbers `CURVA_PICTURES_ONLY` lists, as `3,22`.
+    states: Vec<&'static str>,
     frames: u32,
+    since: std::time::Instant,
     asked: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 
@@ -56,10 +61,28 @@ impl UiPictures {
         Self {
             folder: folder.to_owned(),
             state: 0,
+            states: chosen_states(),
             frames: 0,
+            since: std::time::Instant::now(),
             asked: None,
         }
     }
+
+    fn settled(&self) -> bool {
+        let (frames, time) = SETTLE_SLOW;
+        self.frames > SETTLE || (self.frames > frames && self.since.elapsed() > time)
+    }
+}
+
+fn chosen_states() -> Vec<&'static str> {
+    let Ok(only) = std::env::var("CURVA_PICTURES_ONLY") else {
+        return STATES.to_vec();
+    };
+    let wanted = |state: &str| {
+        let number = state.split('-').next();
+        only.split(',').any(|chosen| Some(chosen) == number)
+    };
+    STATES.iter().copied().filter(|s| wanted(s)).collect()
 }
 
 impl Curva {
@@ -72,42 +95,32 @@ impl Curva {
         ctx.request_repaint();
         if pictures.state == 0 && pictures.frames == 0 {
             // The standard arrangement, so the pictures never depend on a saved one.
-            self.layout = layout::Layout::default();
+            self.reset_layout();
             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
-            // `CURVA_PICTURES_WIDTH` takes them in a window that wide.
-            let width = std::env::var("CURVA_PICTURES_WIDTH")
-                .ok()
-                .and_then(|width| width.parse().ok())
-                .unwrap_or(WINDOW.x);
-            let size = egui::vec2(width, WINDOW.y);
-            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
-            let scene = BenchmarkScene {
-                curves: 0,
-                splines: 0,
-                solids: 0,
-                shapes: 0,
-                trees: 0,
-                offset: [0.0; 3],
-                select: false,
-                wireframe: false,
-                building: true,
-                house: false,
-                meshes: 0,
-                occlusion: false,
-                shadows: false,
-            };
-            let _ = benchmark_scene(&mut self.doc, scene);
-            // A name and a folder for the top row; nothing is written there.
-            let file = std::path::Path::new("Projects")
-                .join("Riverside House")
-                .join("Phase 2")
-                .join("house-plan.curva");
-            self.doc.set_path(Some(file));
+            self.picture_model();
             self.processor.submit(&mut self.doc, "ZoomExtents");
         }
+        if pictures.state == 0 && pictures.frames < 3 {
+            // `CURVA_PICTURES_WIDTH` and `CURVA_PICTURES_HEIGHT` take them in a window of that
+            // size, and `CURVA_PICTURES_SIZE` at that interface size, in percent.
+            let number = |name: &str| std::env::var(name).ok().and_then(|n| n.parse::<f32>().ok());
+            self.settings.interface_size =
+                number("CURVA_PICTURES_SIZE").map_or(100, |size| size as u32);
+            let size = egui::vec2(
+                number("CURVA_PICTURES_WIDTH").unwrap_or(WINDOW.x),
+                number("CURVA_PICTURES_HEIGHT").unwrap_or(WINDOW.y),
+            );
+            let size = size / ctx.zoom_factor();
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
+        }
+        if pictures.states.is_empty() {
+            self.close_now(ctx);
+            return;
+        }
         if pictures.frames == 0 {
-            self.set_up_picture(STATES[pictures.state]);
-            if STATES[pictures.state] == "18-mesh-preview" {
+            pictures.since = std::time::Instant::now();
+            self.set_up_picture(pictures.states[pictures.state]);
+            if pictures.states[pictures.state] == "18-mesh-preview" {
                 panels::mesh::turn_preview_on(ctx);
             }
         }
@@ -120,14 +133,14 @@ impl Curva {
             pictures.state += 1;
             pictures.frames = 0;
             pictures.asked = None;
-            if pictures.state == STATES.len() {
+            if pictures.state == pictures.states.len() {
                 self.close_now(ctx);
                 return;
             }
-        } else if pictures.frames > SETTLE && pictures.asked.is_none() {
+        } else if pictures.settled() && pictures.asked.is_none() {
             let file = pictures
                 .folder
-                .join(format!("{}.png", STATES[pictures.state]));
+                .join(format!("{}.png", pictures.states[pictures.state]));
             let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let (flag, repaint) = (done.clone(), ctx.clone());
             let callback = egui::ScreenshotCallback::new(move |image| {
@@ -141,6 +154,32 @@ impl Curva {
             pictures.asked = Some(done);
         }
         self.startup.ui_pictures = Some(pictures);
+    }
+
+    /// A small building, in a file with a name and a folder for the top row.
+    fn picture_model(&mut self) {
+        let scene = BenchmarkScene {
+            curves: 0,
+            splines: 0,
+            solids: 0,
+            shapes: 0,
+            trees: 0,
+            offset: [0.0; 3],
+            select: false,
+            wireframe: false,
+            building: true,
+            house: false,
+            meshes: 0,
+            occlusion: false,
+            shadows: false,
+        };
+        let _ = benchmark_scene(&mut self.doc, scene);
+        // A name and a folder for the top row; nothing is written there.
+        let file = std::path::Path::new("Projects")
+            .join("Riverside House")
+            .join("Phase 2")
+            .join("house-plan.curva");
+        self.doc.set_path(Some(file));
     }
 
     /// Puts the window in the state named `name`.
@@ -166,7 +205,11 @@ impl Curva {
             "21-command-sheet" => self.command_bar.sheet.toggle(0),
             "3-command-running" => self.processor.submit(&mut self.doc, "Circle"),
             "4-settings" => self.open_settings(SettingsTab::General),
-            "5-print" => self.open_piece(layout::Piece::Print),
+            "5-print" => {
+                self.picture_layouts_list();
+                self.reset_layout();
+                self.open_piece(layout::Piece::Print);
+            }
             "6-layouts" => self.open_piece(layout::Piece::Layouts),
             "7-display-panel" => self.open_piece(layout::Piece::Display),
             "8-mesh-settings" => {
@@ -211,11 +254,7 @@ impl Curva {
 impl Curva {
     /// The Layers panel with a tree of layers, one of them picked, scrolled as it starts.
     fn picture_layers(&mut self) {
-        self.layout = layout::Layout::default();
-        // Names a little narrow, so that the print colours come into sight too.
-        self.layout
-            .layer_table
-            .set_width(layout::Column::Name, 100.0);
+        self.reset_layout();
         self.open_piece(layout::Piece::Layers);
         let tree: [(&str, [f32; 3], &[&str]); 5] = [
             (
@@ -248,7 +287,7 @@ impl Curva {
     /// Properties in front, with a wall of its own selected, `alone` or with a part of the
     /// building.
     fn picture_properties(&mut self, alone: bool) {
-        self.layout = layout::Layout::default();
+        self.reset_layout();
         self.open_piece(layout::Piece::Properties);
         let is_wall = |o: &&Arc<curva_document::Object>| matches!(o.shape, Shape::Opo(_));
         if !self.doc.state().objects.iter().any(|o| is_wall(&o)) {
@@ -309,7 +348,7 @@ impl Curva {
     /// A layout open: one detail on its page, one half off it, and a line on the desk, all of
     /// which show (#872); the Display panel's view picker is greyed.
     fn picture_layout(&mut self) {
-        self.layout = layout::Layout::default();
+        self.reset_layout();
         self.open_piece(layout::Piece::Display);
         let size = [420.0, 297.0];
         let unit = curva_document::layouts::PaperUnit::Millimetres;
@@ -365,7 +404,7 @@ impl Curva {
 
     /// The mesh panel with Preview on, its mesh's edges over a ball and a block (#407).
     fn picture_mesh_preview(&mut self) {
-        self.layout = layout::Layout::default();
+        self.reset_layout();
         self.go_to_space(None);
         let ids: Vec<u64> = self.doc.state().objects.iter().map(|o| o.id).collect();
         self.doc.select(&ids);
@@ -412,7 +451,7 @@ impl Curva {
     /// Half the building on a Trees layer and two of its objects selected, so the Layers panel
     /// shows the layer of what is selected softly lit.
     fn picture_selected_layer(&mut self) {
-        self.layout = layout::Layout::default();
+        self.reset_layout();
         let trees = self.doc.add_layer("Trees".to_owned());
         let ids: Vec<u64> = self.doc.state().objects.iter().map(|o| o.id).collect();
         let half = &ids[..ids.len() / 2];

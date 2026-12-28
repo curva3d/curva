@@ -178,15 +178,15 @@ impl Curva {
             .fixed_pos(item.rect.left_top() - egui::vec2(0.0, ui_kit::MENU_GAP))
             .pivot(egui::Align2::LEFT_BOTTOM)
             .show(ui.ctx(), |ui| {
-                ui_kit::panel_frame().show(ui, |ui| {
+                ui_kit::popup_frame(ui).show(ui, |ui| {
                     for (index, ((_, value), word)) in
                         filter.boxes().into_iter().zip(words).enumerate()
                     {
                         // Sub-objects and Disable apart from the kinds, as in Rhino.
                         if index == 11 {
-                            ui.separator();
+                            ui_kit::menu_line(ui);
                         }
-                        ui_kit::toggle(ui, value, word);
+                        ui_kit::menu_switch(ui, true, value, word);
                     }
                 });
             });
