@@ -10,12 +10,14 @@
 
 use super::opening::aligned_distance;
 use crate::Message;
+use crate::commands::arguments::objects;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
 use curva_architecture::builder::{door_preview, wall_near};
 use curva_architecture::doors::DoorSize;
 use curva_architecture::kinds;
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
+use curva_architecture::opening_curves::{CurveRefusal, rectangle_of};
 use curva_architecture::settings::current_parameters;
 use curva_architecture::windows::{Kind, Opens, WINDOW_TYPE, Window as Shaped};
 use curva_document::named_sizes::SizeKind;
@@ -50,6 +52,8 @@ const INNER_PROJECTION: &str = "Inner projection";
 const OUTER_PROJECTION: &str = "Outer projection";
 /// The plan opening angle, in degrees (the library's `opening_angle`).
 const PLAN_ANGLE: &str = "Plan angle";
+/// The window made from a closed upright rectangle picked in a wall.
+const FROM_CURVES: &str = "FromCurves";
 
 /// The window type's own width, height and sill, in millimetres, and its number of panels.
 const TYPE_SIZE: [f64; 3] = [1200.0, 1350.0, 900.0];
@@ -85,6 +89,7 @@ impl Recipe for Window {
         OptionDef::size(INNER_PROJECTION, 40.0, true),
         OptionDef::size(OUTER_PROJECTION, 40.0, true),
         OptionDef::number(PLAN_ANGLE, 90.0),
+        OptionDef::mode(FROM_CURVES),
     ];
 
     fn default_toggle(_doc: &Document, option: &str) -> Option<bool> {
@@ -117,7 +122,10 @@ impl Recipe for Window {
         Some(names.iter().map(|&name| name.to_owned()).collect())
     }
 
-    fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
+    fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
+        if cx.mode == Some(FROM_CURVES) {
+            return vec![StepDef::objects("prompt.window.curves").curves()];
+        }
         let offered = &[
             KIND,
             SIZE,
@@ -142,6 +150,9 @@ impl Recipe for Window {
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
+        if cx.mode == Some(FROM_CURVES) {
+            return from_curve(cx);
+        }
         // A count that does not fit is refused, not replaced by the type's panels.
         let panels = cx.number(PANELS).round();
         if !(1.0..=3.0).contains(&panels) {
@@ -175,6 +186,85 @@ impl Recipe for Window {
             ..Made::default()
         })
     }
+}
+
+/// The window made from a closed upright rectangle picked in a wall (`FromCurves`): its width and
+/// height are the rectangle's, its sill is the rectangle's bottom above the wall's base, and it
+/// stands where the rectangle's middle is along the wall.
+fn from_curve(cx: &Context<'_>) -> Result<Made, Message> {
+    let unit = cx.doc.state().unit.millimetres();
+    let Some(&id) = objects(cx, 0).first() else {
+        return if cx.previewing || cx.values.is_empty() {
+            Ok(Made::default())
+        } else {
+            Err(Message::new("error.window.curve.none"))
+        };
+    };
+    let curve = cx
+        .doc
+        .state()
+        .objects
+        .iter()
+        .find(|o| o.id == id)
+        .and_then(|o| o.shape.curve())
+        .ok_or_else(|| Message::new("error.window.curve.none"))?;
+    let points = match (curve.control_points(), curve.is_closed()) {
+        (Ok(points), Ok(true)) => points,
+        _ => return Err(Message::new("error.window.curve.open")),
+    };
+    let rect = rectangle_of(&points).map_err(|refusal| {
+        Message::new(match refusal {
+            CurveRefusal::NotClosed => "error.window.curve.open",
+            CurveRefusal::NotRectangle => "error.window.curve.shape",
+            CurveRefusal::NotUpright => "error.window.curve.upright",
+        })
+    })?;
+    let pick = wall_near(
+        cx.doc,
+        [rect.centre[0], rect.centre[1], rect.base],
+        REACH / unit,
+    )
+    .ok_or_else(|| Message::new("error.door.no_wall"))?;
+    let path: &Vec<Point> = cx
+        .doc
+        .opo_object(pick.wall)
+        .and_then(|o| o.inputs.get(PATH))
+        .ok_or_else(|| Message::new("error.door.no_wall"))?;
+    let wall_base = path.first().map_or(0.0, |p| p[2]);
+    let length: f64 = path
+        .windows(2)
+        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
+        .sum();
+    let width_mm = rect.width * unit;
+    let mut size = size(cx);
+    size.width = Some(width_mm);
+    size.height = Some(rect.height * unit);
+    if let Kind::Window(shaped) = &mut size.kind {
+        shaped.sill = Some((rect.base - wall_base) * unit);
+    }
+    // Half its width from either end, so it stays whole in the wall, as the pointer placement does.
+    let margin = ((width_mm / 2.0 + 50.0) / unit).min(length / 2.0);
+    let host = Host {
+        hinge_flipped: cx.name(HINGE).eq_ignore_ascii_case("Right"),
+        swing_flipped: (!pick.left) != cx.toggle(FLIP),
+        ..Host::new(pick.wall, pick.distance.clamp(margin, length - margin))
+    };
+    if cx.previewing {
+        let add = door_preview(cx.doc, host.wall, host, size)
+            .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+        return Ok(Made {
+            add,
+            ..Made::default()
+        });
+    }
+    let opo_type = size.opo_type.as_deref().unwrap_or(WINDOW_TYPE);
+    let mut window = OpoObject::new(opo_type).hosted(host);
+    window.values = size.values();
+    Ok(Made {
+        add: vec![Shape::Opo(window)],
+        message: Some(Message::new("done.window")),
+        ..Made::default()
+    })
 }
 
 /// The size and make the options ask for, in millimetres: what differs from the type's, and always
