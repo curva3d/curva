@@ -95,17 +95,23 @@ fn choose(c: &mut Curva, _: &egui::Ui, _: &mut UiChecks) -> Result<String, Strin
     Ok(format!("object {id}"))
 }
 
-/// The ramp on a plan sheet at 1:100, as it prints, saved as a picture. The outline, four lines
-/// across, the arrow's two and the slope's figures are at least ten lines.
+/// The ramp on a plan sheet at 1:100, as it prints, saved as a picture: seven lines (the
+/// outline, four across, the arrow and its head) and a filled slope on each of the three flights.
 fn sheet(c: &mut Curva, _: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
     let middle = [6500.0, 4200.0, 0.0];
     let ramp = Some(add_sheets_at(c, run, "Paper", middle, &[("Plan", 0.01)])?);
     let drawing = plan_drawing(c, run, 0)?;
-    let of_ramp = |mark: &&Mark| matches!(mark, Mark::Line { source, .. } if *source == ramp);
-    let lines = drawing.page.marks.iter().filter(of_ramp).count();
+    let marks = &drawing.page.marks;
+    let line = |mark: &&Mark| matches!(mark, Mark::Line { source, .. } if *source == ramp);
+    let lines = marks.iter().filter(line).count();
+    let fill = |mark: &&Mark| matches!(mark, Mark::Fill { source, .. } if *source == ramp);
+    let fills = marks.iter().filter(fill).count();
     let bytes = curva_viewport::print::page_png(&drawing.page, 200.0)?;
     std::fs::write(run.folder.join("ramp-sheet.png"), &bytes).map_err(debug_text)?;
-    verdict(lines >= 10, format!("{lines} lines, ramp-sheet.png"))
+    verdict(
+        lines == 7 && fills >= 3,
+        format!("{lines} lines and {fills} fills, ramp-sheet.png"),
+    )
 }
 
 /// The view from the top.
