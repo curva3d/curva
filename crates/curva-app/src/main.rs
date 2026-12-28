@@ -93,6 +93,8 @@ mod part_picking;
 #[cfg(test)]
 mod plan_above_tests;
 mod plan_pages;
+mod plan_picks;
+mod plan_snaps;
 mod printing;
 mod ramp_edit;
 mod ramp_grips;
