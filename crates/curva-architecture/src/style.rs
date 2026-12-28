@@ -36,7 +36,7 @@ use crate::wall_types::{WallLayer, total_thickness};
 use std::collections::BTreeMap;
 use std::fmt;
 
-mod members;
+pub(crate) mod members;
 mod records;
 pub use members::{change_style, copied_styles, paste_style, refresh_members, rename_style};
 #[cfg(test)]

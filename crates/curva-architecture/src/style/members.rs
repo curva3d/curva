@@ -88,74 +88,77 @@ fn refresh_of(
     previous: Option<&ObjectStyle>,
     object: &curva_document::opo::OpoObject,
 ) -> Refresh {
+    // A member's sizes, profile, material and thicknesses are not written onto it: they come from its
+    // style (see `effective_values`), so a value the object holds is one the user typed, and stays.
     let mut refresh = Refresh::default();
-    if kind == "column" || kind == "beam" {
-        let Some(member) = object.style.as_ref() else {
-            return refresh;
-        };
-        let Some(size_name) = member.size.as_deref() else {
-            return refresh;
-        };
-        match record.sizes.iter().find(|z| z.name == size_name) {
-            Some(size) => {
-                let width = json!(size.width / crate::convert::MM);
-                let depth = json!(size.height / crate::convert::MM);
-                // Typed, then style, then default: a width or depth follows the style only where
-                // the member still holds what the earlier style gave it, so a typed one stays.
-                // None: no earlier style, so all follow. Some(None): the earlier style had no such
-                // size, so the member's numbers are its own.
-                let earlier = previous.map(|prev| {
-                    prev.sizes
-                        .iter()
-                        .find(|z| z.name == size_name)
-                        .map(|z| (z.width, z.height))
-                });
-                let follows = |key: &str| match earlier {
-                    None => true,
-                    Some(None) => false,
-                    Some(Some((was_width, was_height))) => {
-                        let was = if key == "width" {
-                            was_width
-                        } else {
-                            was_height
-                        };
-                        object.values.get(key) == Some(&json!(was / crate::convert::MM))
-                    }
-                };
-                if follows("width") && object.values.get("width") != Some(&width) {
-                    refresh.values.push(("width".to_owned(), width));
+    if kind != "column" && kind != "beam" {
+        return refresh;
+    }
+    let Some(member) = object.style.as_ref() else {
+        return refresh;
+    };
+    let Some(size_name) = member.size.as_deref() else {
+        return refresh;
+    };
+    if record.sizes.iter().any(|z| z.name == size_name) {
+        return refresh;
+    }
+    // The named size is gone: the member turns to `Other` with the numbers it had from the earlier
+    // style, which become its own. Anything it already holds stays.
+    if let Some(prev) = previous {
+        let prev_size = prev.sizes.iter().find(|z| z.name == size_name);
+        if let Some(size) = prev_size {
+            let mut kept = crate::members::taken_from_style(prev, Some(size));
+            kept.insert("width".to_owned(), json!(size.width / crate::convert::MM));
+            kept.insert("depth".to_owned(), json!(size.height / crate::convert::MM));
+            for (key, value) in kept {
+                if object.values.get(&key).is_none() {
+                    refresh.values.push((key, value));
                 }
-                if follows("depth") && object.values.get("depth") != Some(&depth) {
-                    refresh.values.push(("depth".to_owned(), depth));
-                }
-                // The profile, material and thicknesses follow the same rule as width and depth: a
-                // value the member holds from the earlier style follows, and one the user typed stays.
-                let earlier_taken = previous.map(|prev| {
-                    let prev_size = prev.sizes.iter().find(|z| z.name == size_name);
-                    crate::members::taken_from_style(prev, prev_size)
-                });
-                for (key, value) in crate::members::taken_from_style(record, Some(size)) {
-                    let follows = match &earlier_taken {
-                        None => true,
-                        Some(was) => match was.get(&key) {
-                            Some(was) => object.values.get(&key) == Some(was),
-                            None => object.values.get(&key).is_none(),
-                        },
-                    };
-                    if follows && object.values.get(&key) != Some(&value) {
-                        refresh.values.push((key, value));
-                    }
-                }
-            }
-            None => {
-                refresh.style = Some(StyleRef {
-                    name: record.name.clone(),
-                    size: None,
-                });
             }
         }
     }
+    refresh.style = Some(StyleRef {
+        name: record.name.clone(),
+        size: None,
+    });
     refresh
+}
+
+/// The values a column or beam has now: its style's size and taken values, under the values it holds
+/// itself, which are the ones the user typed. Other objects have only their own values.
+#[must_use]
+pub(crate) fn effective_values(
+    doc: &Document,
+    object: &curva_document::opo::OpoObject,
+) -> serde_json::Map<String, Value> {
+    effective_values_in(doc.object_styles(), object)
+}
+
+/// As [`effective_values`], with the styles given (so a change can be compared with the styles before it).
+#[must_use]
+pub(crate) fn effective_values_in(
+    styles: &[ObjectStyle],
+    object: &curva_document::opo::OpoObject,
+) -> serde_json::Map<String, Value> {
+    let mut values = serde_json::Map::new();
+    if let (Some(member), Some(kind)) = (object.style.as_ref(), style_kind(&object.opo_type))
+        && let Some(record) = styles
+            .iter()
+            .find(|s| s.kind == kind && s.name == member.name)
+    {
+        let size = member
+            .size
+            .as_deref()
+            .and_then(|name| record.sizes.iter().find(|z| z.name == name));
+        if let Some(size) = size {
+            values.insert("width".to_owned(), json!(size.width / crate::convert::MM));
+            values.insert("depth".to_owned(), json!(size.height / crate::convert::MM));
+        }
+        values.extend(crate::members::taken_from_style(record, size));
+    }
+    values.extend(object.values.iter().map(|(k, v)| (k.clone(), v.clone())));
+    values
 }
 
 /// Brings every member of style `style` up to the style's numbers or layers: columns and beams
@@ -216,7 +219,29 @@ fn refresh_from(doc: &mut Document, style: &str, previous: Option<&ObjectStyle>)
             continue;
         };
         let refresh = refresh_of(kind, record, previous, object);
-        if refresh.is_empty() {
+        // The member changed when its effective values did: the style's, under what it holds itself.
+        let moved = match previous {
+            Some(prev) => {
+                let before: Vec<ObjectStyle> = styles
+                    .iter()
+                    .map(|s| {
+                        if s.kind == kind && s.name == style {
+                            prev.clone()
+                        } else {
+                            s.clone()
+                        }
+                    })
+                    .collect();
+                crate::style::members::effective_values_in(&before, object)
+                    != crate::style::members::effective_values_in(styles, object)
+            }
+            None => object
+                .style
+                .as_ref()
+                .and_then(|m| m.size.as_deref())
+                .is_some_and(|name| record.sizes.iter().any(|z| z.name == name)),
+        };
+        if refresh.is_empty() && !moved {
             continue;
         }
         doc.edit_opo(id, |object| {

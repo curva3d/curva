@@ -38,8 +38,15 @@ const KEPT_SIZES: [&str; 6] = [
 
 /// Stores a setting, or takes it away when it is the type's own, so an object keeps only the
 /// values that differ from its type (spec §9, decision 3).
-fn store(values: &mut serde_json::Map<String, Value>, name: &str, value: Value, default: &Value) {
-    if value == *default && !KEPT_SIZES.contains(&name) {
+/// On a styled object every typed value is written, even at the default: a style never removes it.
+fn store(
+    values: &mut serde_json::Map<String, Value>,
+    name: &str,
+    value: Value,
+    default: &Value,
+    styled: bool,
+) {
+    if value == *default && !styled && !KEPT_SIZES.contains(&name) {
         values.remove(name);
     } else {
         values.insert(name.to_owned(), value);
@@ -514,7 +521,8 @@ impl Curva {
                 }
                 let own = declared(object).into_iter().find(|p| p.name == *name);
                 let default = own.map_or(Value::Null, |p| p.default);
-                store(&mut object.values, name, value.clone(), &default);
+                let styled = object.style.is_some();
+                store(&mut object.values, name, value.clone(), &default, styled);
             });
         }
     }
@@ -713,7 +721,13 @@ mod tests {
         // A size typed at its default is kept, so a style picked later does not remove it.
         let mut values = serde_json::Map::new();
         let default = serde_json::json!(200.0);
-        super::store(&mut values, "width", serde_json::json!(200.0), &default);
+        super::store(
+            &mut values,
+            "width",
+            serde_json::json!(200.0),
+            &default,
+            false,
+        );
         assert_eq!(values.get("width"), Some(&serde_json::json!(200.0)));
         // Any other setting at its default is still taken away.
         super::store(
@@ -721,7 +735,18 @@ mod tests {
             "height",
             serde_json::json!(3000.0),
             &serde_json::json!(3000.0),
+            false,
         );
         assert!(!values.contains_key("height"));
+    }
+
+    #[test]
+    fn a_typed_value_on_a_styled_object_is_kept_at_the_default() {
+        let mut values = serde_json::Map::new();
+        let default = serde_json::json!("concrete");
+        super::store(&mut values, "material", default.clone(), &default, true);
+        assert_eq!(values.get("material"), Some(&default));
+        super::store(&mut values, "material", default.clone(), &default, false);
+        assert!(!values.contains_key("material"));
     }
 }

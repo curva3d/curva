@@ -206,7 +206,8 @@ pub(crate) fn rebuild_each(
                 }
             },
         };
-        match rebuild(id, object, unit, &grid, own) {
+        let values = crate::style::members::effective_values(doc, object);
+        match rebuild(id, object, &values, unit, &grid, own) {
             Ok(made) => out.push(made),
             Err(error) => failed.push((vec![id], error.to_string())),
         }
@@ -231,6 +232,7 @@ fn member_solids(
 fn rebuild(
     id: u64,
     object: &curva_document::opo::OpoObject,
+    values: &Map<String, Value>,
     unit: f64,
     grid: &crate::member_cuts::BeamGrid,
     own: Option<&curva_document::OwnProfile>,
@@ -247,9 +249,9 @@ fn rebuild(
         .ok_or_else(|| WallError(format!("member {id} has no path")))?;
     // A beam is built with the mitres its neighbours give it, and keyed by them.
     let (key, values) = if kind == Kind::Beam {
-        crate::member_cuts::built_corners(grid, id, &[path[0], path[1]], &object.values)
+        crate::member_cuts::built_corners(grid, id, &[path[0], path[1]], values)
     } else {
-        (format!("member {id}"), object.values.clone())
+        (format!("member {id}"), values.clone())
     };
     let shapes: Vec<curva_document::Shape> =
         member_solids(kind, own, [path[0], path[1]], &values, unit)?

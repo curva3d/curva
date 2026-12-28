@@ -432,7 +432,10 @@ fn column_record(name: &str, size: &str, width: f64) -> curva_document::ObjectSt
 
 fn column_on(doc: &mut curva_document::Document, style: &str, size: Option<&str>) -> u64 {
     let mut object = curva_document::opo::OpoObject::new(crate::members::COLUMN_TYPE);
-    object.values.insert("width".into(), serde_json::json!(0.3));
+    // A member on a named size holds no width of its own: its style gives it.
+    if size.is_none() {
+        object.values.insert("width".into(), serde_json::json!(0.3));
+    }
     object.style = Some(curva_document::opo::StyleRef {
         name: style.into(),
         size: size.map(str::to_owned),
@@ -452,12 +455,10 @@ fn editing_a_style_changes_every_member_on_a_named_size_in_one_undo_step() {
     assert_eq!(refresh_members(&mut doc, "Concrete"), 1);
     doc.record_change(before);
 
-    let on_width = |doc: &curva_document::Document| {
-        doc.opo_object(on_size).expect("there").values["width"].as_f64()
-    };
+    let on_width = |doc: &curva_document::Document| Some(width_of(doc, on_size));
     assert_eq!(on_width(&doc), Some(0.5));
     assert_eq!(
-        doc.opo_object(other).expect("there").values["width"].as_f64(),
+        Some(width_of(&doc, other)),
         Some(0.3),
         "a member on Other keeps its own numbers"
     );
@@ -471,8 +472,13 @@ fn a_member_whose_named_size_is_gone_turns_to_other_with_its_numbers() {
     let mut doc = curva_document::Document::default();
     assert!(doc.add_object_style(column_record("Concrete", "Small", 300.0)));
     let id = column_on(&mut doc, "Concrete", Some("Small"));
-    doc.edit_object_style("column", "Concrete", |s| s.sizes.clear());
-    assert_eq!(refresh_members(&mut doc, "Concrete"), 1);
+    // Through change_style, which keeps the earlier style, so the member keeps its numbers.
+    assert!(crate::style::change_style(
+        &mut doc,
+        "column",
+        "Concrete",
+        |s| s.sizes.clear()
+    ));
     let object = doc.opo_object(id).expect("there");
     assert_eq!(object.values["width"].as_f64(), Some(0.3));
     assert_eq!(object.style.as_ref().expect("linked").size, None);
@@ -589,10 +595,15 @@ fn a_style_rename_to_a_taken_name_is_refused() {
     );
 }
 
+/// The width a member has now: its own value when it holds one, else its style's.
 fn width_of(doc: &curva_document::Document, id: u64) -> f64 {
     doc.opo_object(id)
-        .and_then(|o| o.values.get("width"))
-        .and_then(serde_json::Value::as_f64)
+        .and_then(|o| {
+            crate::style::members::effective_values(doc, o)
+                .get("width")
+                .cloned()
+        })
+        .and_then(|v| v.as_f64())
         .unwrap_or(f64::NAN)
 }
 
@@ -634,11 +645,6 @@ fn a_typed_material_stays_and_a_material_the_style_gave_follows_when_the_style_c
         .insert("material".into(), serde_json::json!("concrete"));
     assert!(doc.add_object_style(record));
     let follows = column_on(&mut doc, "Concrete", Some("Small"));
-    doc.edit_opo(follows, |object| {
-        object
-            .values
-            .insert("material".into(), serde_json::json!("concrete"));
-    });
     let typed = column_on(&mut doc, "Concrete", Some("Small"));
     doc.edit_opo(typed, |object| {
         object
@@ -647,9 +653,12 @@ fn a_typed_material_stays_and_a_material_the_style_gave_follows_when_the_style_c
     });
     let material_of = |doc: &curva_document::Document, id: u64| {
         doc.opo_object(id)
-            .and_then(|o| o.values.get("material"))
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned)
+            .and_then(|o| {
+                crate::style::members::effective_values(doc, o)
+                    .get("material")
+                    .cloned()
+            })
+            .and_then(|v| v.as_str().map(str::to_owned))
     };
 
     let before = doc.state().clone();
@@ -682,4 +691,28 @@ fn changing_a_missing_style_changes_nothing() {
         |_| {}
     ));
     assert_eq!(doc.state(), &before);
+}
+
+#[test]
+fn a_width_typed_at_the_style_default_stays_when_the_style_changes() {
+    // Type the style's own 300 mm, then pick a style with 500 mm: the typed width stays, an untouched one follows.
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(column_record("Concrete", "Small", 300.0)));
+    let typed = column_on(&mut doc, "Concrete", Some("Small"));
+    doc.edit_opo(typed, |object| {
+        object.values.insert("width".into(), serde_json::json!(0.3));
+    });
+    let untouched = column_on(&mut doc, "Concrete", Some("Small"));
+
+    assert!(crate::style::change_style(
+        &mut doc,
+        "column",
+        "Concrete",
+        |s| {
+            s.sizes[0].width = 500.0;
+        }
+    ));
+
+    assert!((width_of(&doc, typed) - 0.3).abs() < 1e-9);
+    assert!((width_of(&doc, untouched) - 0.5).abs() < 1e-9);
 }
