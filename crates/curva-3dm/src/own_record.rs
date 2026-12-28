@@ -364,6 +364,36 @@ pub fn levels_from_body(body: &[u8]) -> Option<curva_document::levels::Levels> {
     serde_json::from_slice(json).ok()
 }
 
+/// The key of the custom parameter definitions in the document's user text. The `1` is the version
+/// of their format: a change to the definitions raises it, and levels are not affected.
+pub const PARAMETERS_KEY: &str = "curva.parameters.1";
+
+/// The user text entry holding the custom parameter definitions, or `None` when there are none, so a
+/// file without parameters writes no entry.
+#[must_use]
+pub fn parameters_text(
+    definitions: &[curva_document::parameters::CustomDef],
+) -> Option<(String, String)> {
+    if definitions.is_empty() {
+        return None;
+    }
+    let json = serde_json::to_string(definitions).ok()?;
+    Some((PARAMETERS_KEY.to_owned(), json))
+}
+
+/// The custom parameter definitions in the document's user text, or none when there is no entry or
+/// it is damaged.
+#[must_use]
+pub fn parameters_from_text(
+    pairs: &[(String, String)],
+) -> Vec<curva_document::parameters::CustomDef> {
+    pairs
+        .iter()
+        .find(|(key, _)| key == PARAMETERS_KEY)
+        .and_then(|(_, json)| serde_json::from_str(json).ok())
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod fields_tests {
     use super::*;
