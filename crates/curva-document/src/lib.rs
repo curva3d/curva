@@ -32,6 +32,7 @@ mod record_surfaces;
 mod revision;
 mod selection_prune;
 mod undo_budget;
+mod follow_pass;
 mod undo_steps;
 mod used_by;
 pub use drag_steps::DragSteps;
@@ -214,6 +215,9 @@ pub struct Document {
     remembered_text: std::collections::BTreeMap<String, String>,
     /// The objects the last recorded change made or altered, for `SelLast`. Not saved.
     last_changed: Vec<u64>,
+    /// The fingerprints of every OPO object when followers were last brought up to date (see
+    /// follow_pass.rs); `None` before the first refresh, which then follows nothing.
+    follow_seen: Option<std::collections::BTreeMap<u64, u64>>,
     /// The openings the last transform left where they were, as their new place is not along their
     /// wall (see `opening_transform`).
     openings_stayed: usize,
@@ -545,6 +549,7 @@ impl Document {
     pub fn restore(&mut self, state: State) {
         self.revision.bump();
         self.state = state;
+        self.seed_followers();
         self.drop_missing_selection();
     }
 
@@ -564,6 +569,7 @@ impl Document {
         let now = std::mem::replace(&mut self.state, state);
         let now_styles = std::mem::replace(&mut self.styles, styles);
         let selection = std::mem::replace(&mut self.selection, selection);
+        self.seed_followers();
         let mut step = self.step(now, now_styles, selection);
         step.name = name;
         self.redo.push(step);
@@ -587,6 +593,7 @@ impl Document {
         let now = std::mem::replace(&mut self.state, state);
         let now_styles = std::mem::replace(&mut self.styles, styles);
         let selection = std::mem::replace(&mut self.selection, selection);
+        self.seed_followers();
         let mut step = self.step(now, now_styles, selection);
         step.name = name;
         self.undo.push(step);

@@ -2852,3 +2852,4 @@ done.roofedge = Changed the roof's edge slope.
 ui.roof.openings_gone = {0} roof openings no longer lie on the roof, so they are left out.
 ui.slab.follows_walls = Follows walls
 ui.slab.stop_following = Turn off
+ui.follow.cycle = Followers that follow each other in a circle are left as they are

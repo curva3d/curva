@@ -1,6 +1,6 @@
 //! Followers: the slabs and roofs whose outline is their walls' outline. When a change moves,
 //! re-thicknesses, re-types, re-heights or deletes walls, each follower made from them takes its new
-//! outline inside that same undo step. The document calls [`update`] once per change, through its
+//! outline inside that same undo step. The document calls [`update`] once per refresh, through its
 //! follower hook. A follower whose walls no longer close keeps its last outline, and one line on the
 //! command bar says so, once for the change.
 

@@ -509,6 +509,9 @@ impl Document {
     pub(crate) fn refresh_opo(&mut self) {
         self.follow_hosts();
         self.refresh_hole_links();
+        // The one follow pass (follow_pass.rs): every follower that depends on what changed is
+        // brought up to date here, before the rebuild, so the rebuild runs once for the lot.
+        self.follow_pass();
         self.rebuild_opo();
         // A cover's built copy only exists after the rebuild, so the columns under it follow
         // here, and the rebuild runs again only when one of them moved.
@@ -516,6 +519,7 @@ impl Document {
             self.rebuild_opo();
         }
         self.drop_unused_built_copies();
+        self.seed_followers();
     }
 
     /// Puts each hosted object back on its wall: at the same distance when the wall moved, or

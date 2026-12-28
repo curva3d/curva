@@ -53,28 +53,6 @@ impl Document {
             .copied()
             .filter(|id| existing.contains(id))
             .collect();
-        // The follower hook sees what the change touched and may change followers too; its changes
-        // go into this same undo step, and it never runs on undo or redo.
-        let mut touched: Vec<u64> = self
-            .state
-            .objects
-            .iter()
-            .filter(|o| earlier.get(&o.id) != Some(&&o.shape))
-            .map(|o| o.id)
-            .collect();
-        touched.extend(
-            before
-                .objects
-                .iter()
-                .map(|o| o.id)
-                .filter(|id| self.state.objects.iter().all(|o| o.id != *id)),
-        );
-        if crate::FOLLOWER_HOOK
-            .get()
-            .is_some_and(|hook| hook(self, &touched))
-        {
-            self.refresh_history();
-        }
         let step = self.step(before, styles, selection);
         self.undo.push(step);
         self.redo.clear();
