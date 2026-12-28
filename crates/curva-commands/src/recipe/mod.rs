@@ -183,6 +183,13 @@ pub enum Edit {
     LayerNew(String),
     /// Sets this user text on the objects just made.
     UserTextNew(String, String),
+    /// Writes user text onto objects just made, by their place in `add`: each entry is the object's
+    /// place and its pairs of key and value. A space's label keeps what it was made from this way.
+    UserText(Vec<(usize, Vec<(String, String)>)>),
+    /// Writes onto objects just made the id of another object just made: each entry is the object's
+    /// place in `add`, the key, and the place of the object whose id is written. A space's link to
+    /// the outline it makes with it.
+    UserTextLink(Vec<(usize, String, usize)>),
 }
 
 /// A new object made from an existing one, such as an offset.

@@ -459,6 +459,8 @@ mod tests {
 
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
+        // Needs walls or an outline to pick, tested in its own file.
+        "Space",
         // Clash checks only select the pairs it finds; no geometry is made.
         "Clash",
         "ClashNext",
