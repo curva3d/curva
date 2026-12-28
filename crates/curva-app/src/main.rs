@@ -617,7 +617,11 @@ impl Curva {
         self.file_template_windows(ui.ctx());
         self.questions(ui.ctx());
         if let Some(autosave) = &mut self.autosave {
-            autosave.tick(&self.doc, std::time::Instant::now());
+            let now = std::time::Instant::now();
+            autosave.tick(&self.doc, now);
+            if let Some(left) = autosave.due_in(&self.doc, now) {
+                ui.ctx().request_repaint_after(left);
+            }
         }
         // A command working on its own thread carries on once its work is done; meanwhile the
         // frames keep coming so the command bar's progress moves (#480).
