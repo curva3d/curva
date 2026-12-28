@@ -123,6 +123,42 @@ impl Document {
         self.view_by_id(id).is_some_and(|view| view.locked)
     }
 
+    /// The saved views grouped by the level whose plan each is, as (level id, view ids). The levels
+    /// come from the lowest up; a level no longer in the model follows them, by id; views with no
+    /// level come last. Each group's views are oldest first. One call gives the Views panel every
+    /// group.
+    #[must_use]
+    pub fn views_by_level(&self) -> Vec<(Option<u64>, Vec<u64>)> {
+        let mut groups: Vec<(Option<u64>, Vec<u64>)> = Vec::new();
+        for view in &self.views {
+            match groups.iter_mut().find(|(level, _)| *level == view.level) {
+                Some((_, ids)) => ids.push(view.id),
+                None => groups.push((view.level, vec![view.id])),
+            }
+        }
+        groups.sort_by(|(a, _), (b, _)| {
+            let (rank_a, elevation_a, id_a) = self.level_sort_key(*a);
+            let (rank_b, elevation_b, id_b) = self.level_sort_key(*b);
+            rank_a
+                .cmp(&rank_b)
+                .then(elevation_a.total_cmp(&elevation_b))
+                .then(id_a.cmp(&id_b))
+        });
+        groups
+    }
+
+    /// Where a level's group sorts: a level in the model by its elevation (rank 0), a level no
+    /// longer in it by id (rank 1), and no level last (rank 2).
+    fn level_sort_key(&self, level: Option<u64>) -> (u8, f64, u64) {
+        match level {
+            Some(id) => match self.state.levels.get(id) {
+                Some(found) => (0, found.elevation, id),
+                None => (1, 0.0, id),
+            },
+            None => (2, 0.0, 0),
+        }
+    }
+
     /// `base` if no saved view has that name, else `base 2`, `base 3` and so on: the first one
     /// that is free, as a copy or a new view takes its default name.
     #[must_use]
@@ -586,6 +622,58 @@ mod tests {
         assert!(doc.set_view_locked("Plan", false));
         assert!(doc.rename_view("Plan", "Ground"));
         assert!(doc.saved_view("Ground").is_some());
+    }
+
+    #[test]
+    fn views_are_grouped_by_level_with_the_views_of_no_level_last() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        doc.save_view(SavedView {
+            level: Some(ground),
+            ..view("Ground plan", 5.0)
+        });
+        doc.save_view(view("Entrance", 5.0));
+        doc.save_view(SavedView {
+            level: Some(ground),
+            ..view("Ground plan 2", 5.0)
+        });
+        let id = |name: &str| doc.saved_view(name).expect("the view").id;
+        let expected = vec![
+            (Some(ground), vec![id("Ground plan"), id("Ground plan 2")]),
+            (None, vec![id("Entrance")]),
+        ];
+        assert_eq!(doc.views_by_level(), expected);
+    }
+
+    #[test]
+    fn a_view_of_a_level_no_longer_in_the_model_groups_under_its_id() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3000.0).expect("a level");
+        doc.save_view(SavedView {
+            level: Some(first),
+            ..view("First plan", 5.0)
+        });
+        doc.save_view(SavedView {
+            level: Some(999),
+            ..view("Gone plan", 5.0)
+        });
+        doc.save_view(SavedView {
+            level: Some(ground),
+            ..view("Ground plan", 5.0)
+        });
+        doc.save_view(view("Entrance", 5.0));
+        let id = |name: &str| doc.saved_view(name).expect("the view").id;
+        let groups = doc.views_by_level();
+        assert_eq!(
+            groups,
+            vec![
+                (Some(ground), vec![id("Ground plan")]),
+                (Some(first), vec![id("First plan")]),
+                (Some(999), vec![id("Gone plan")]),
+                (None, vec![id("Entrance")]),
+            ]
+        );
     }
 
     fn cut() -> crate::section_view::SectionCut {
