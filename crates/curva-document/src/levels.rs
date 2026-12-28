@@ -101,6 +101,7 @@ impl Levels {
             name: name.to_owned(),
             elevation,
             cut_height: 0.0,
+            hidden: false,
         });
         self.current.get_or_insert(id);
         Some(id)
