@@ -132,7 +132,7 @@ impl Recipe for Fillet {
             curve_at(cx.doc, a, ON_CURVE).map_err(failed)?,
             curve_at(cx.doc, b, ON_CURVE).map_err(failed)?,
         ) else {
-            return Ok(Made::default());
+            return one_wall_or_nothing(cx, a, b);
         };
         let same = first_id == second_id;
         if same && gap(a, b) <= ON_CURVE {
@@ -159,6 +159,20 @@ impl Recipe for Fillet {
             message: Some(Message::new("done.fillet")),
             ..made
         })
+    }
+}
+
+/// Two picks that are not both on curves: a wall and a curve do not fillet together, so that is said; nothing
+/// happens when neither is on a wall.
+fn one_wall_or_nothing(cx: &Context<'_>, a: Point, b: Point) -> Result<Made, Message> {
+    let on_wall = |p: Point| {
+        // A wall is picked within a metre, as Door and Window pick theirs.
+        let reach = 1000.0 / cx.doc.state().unit.millimetres();
+        curva_architecture::builder::wall_near(cx.doc, p, reach).is_some()
+    };
+    match (on_wall(a), on_wall(b)) {
+        (true, false) | (false, true) => Err(Message::new("error.fillet.wall_and_curve")),
+        _ => Ok(Made::default()),
     }
 }
 

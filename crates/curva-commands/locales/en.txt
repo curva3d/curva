@@ -2688,3 +2688,4 @@ error.dim_chain.pick_two = Pick exactly two dimensions
 error.dim_chain.pick_one = Pick exactly one dimension
 done.dim_join = Joined the two dimensions into one.
 done.dim_split = Split the dimension into two.
+error.fillet.wall_and_curve = A wall and a curve do not fillet together: pick two walls, or two curves.
