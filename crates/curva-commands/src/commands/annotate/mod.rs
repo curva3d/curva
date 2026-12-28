@@ -22,6 +22,7 @@ pub(crate) mod radial;
 pub(crate) mod section_line;
 pub(crate) mod space;
 pub(crate) mod space_contour;
+pub(crate) mod spatial_element;
 pub(crate) mod styles;
 pub(crate) mod text;
 pub(crate) mod text_home;
@@ -32,6 +33,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Text", [], true, true, text::Text),
     recipe!("Space", [], true, space::Space),
     recipe!("SpaceSetContour", [], true, space_contour::SpaceSetContour),
+    listed!("SpatialElementSet", [], true, true, spatial_element::SpatialElementSet),
+    listed!("SpatialElementUnset", [], true, true, spatial_element::SpatialElementUnset),
     listed!("Dim", [], true, true, dimension::Dim),
     listed!("DimAligned", [], true, true, dimension::DimAligned),
     listed!("DimRotated", [], true, true, dimension::DimRotated),

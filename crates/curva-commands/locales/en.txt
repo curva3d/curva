@@ -2726,3 +2726,7 @@ warn.room.crosses = The room's outline would cross itself, so it keeps its last 
 warn.room.not_closed = That curve is not closed, so the room keeps its last outline.
 warn.room.no_outline = This room has no outline to edit.
 warn.room.hole_out = A hole of the room would fall outside its outline, so the room keeps its last shape.
+prompt.spatialelementset.objects = Select objects that close off rooms, then press Enter
+prompt.spatialelementunset.objects = Select objects to stop closing off rooms, then press Enter
+done.spatialelementset = {0} object(s) now close off rooms.
+done.spatialelementunset = {0} object(s) no longer close off rooms.

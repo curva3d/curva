@@ -463,6 +463,9 @@ mod tests {
         "Space",
         // Changes a room's outline, not shapes made; tested in its own file.
         "SpaceSetContour",
+        // Marks objects only; no geometry is made, so nothing to preview.
+        "SpatialElementSet",
+        "SpatialElementUnset",
         // Clash checks only select the pairs it finds; no geometry is made.
         "Clash",
         "ClashNext",

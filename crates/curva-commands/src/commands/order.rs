@@ -403,6 +403,8 @@ pub(super) const ORDER: &[&str] = &[
     "Text",
     "Space",
     "SpaceSetContour",
+    "SpatialElementSet",
+    "SpatialElementUnset",
     "Dim",
     "DimAligned",
     "DimRotated",
