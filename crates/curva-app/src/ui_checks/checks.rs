@@ -31,6 +31,7 @@ mod levels;
 mod memory;
 mod object_menu;
 mod open_views;
+mod pane_layers;
 mod panels;
 mod plan_far;
 mod plan_hatch;
@@ -142,10 +143,11 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "live-drag" => live_drag(),
         "live-boolean" => live_boolean(),
         "object-menu" => object_menu::object_menu(),
+        "pane-layers" => pane_layers::pane_layers(),
         "sample-sheet" => sample_sheet::sample_sheet(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, workspaces, settings, sheet, empty-file, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, object-menu, print, plan-hatch, plan-print, plan-view and gumball"
+                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, workspaces, settings, sheet, empty-file, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, object-menu, pane-layers, print, plan-hatch, plan-print, plan-view and gumball"
             ));
         }
     })

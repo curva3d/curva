@@ -1,6 +1,9 @@
 //! How a view's faces look: lit or flat, and each kind of object's faces shown or not, in one
 //! colour or their own, and how opaque, as the view's style says.
 
+use std::collections::HashSet;
+use std::sync::Arc;
+
 use bevy::prelude::*;
 
 use super::{CurvaMaterial, ViewScene, set_shine};
@@ -43,10 +46,47 @@ impl ViewScene {
         }
     }
 
+    /// Hides the parts and copies of `objects`, which this view hides by its own layers, and shows
+    /// again those of objects it no longer hides. Done again only when that list or the parts
+    /// changed; only the parts that come or go are handed to Bevy.
+    pub(super) fn hide(&mut self, world: &mut World, objects: &Arc<Vec<u64>>) {
+        if self
+            .hidden
+            .as_ref()
+            .is_some_and(|held| Arc::ptr_eq(held, objects))
+        {
+            return;
+        }
+        self.hidden = Some(Arc::clone(objects));
+        let parts = objects
+            .iter()
+            .filter_map(|&id| self.by_object.get(&Some(id)));
+        let now: HashSet<Entity> = parts.flatten().map(|(entity, ..)| *entity).collect();
+        let before = std::mem::replace(&mut self.hidden_parts, now);
+        if before.is_empty() && self.hidden_parts.is_empty() {
+            return;
+        }
+        let changed: Vec<(bool, Entity, [u32; 3], FaceKind)> = self
+            .by_object
+            .iter()
+            .flat_map(|(id, parts)| {
+                let picked = id.is_some_and(|id| self.picked.contains(&id));
+                parts.iter().map(move |part| (picked, part))
+            })
+            .filter(|(_, (entity, ..))| {
+                before.contains(entity) != self.hidden_parts.contains(entity)
+            })
+            .map(|(picked, &(entity, colour, kind))| (picked, entity, colour, kind))
+            .collect();
+        for (picked, entity, colour, kind) in changed {
+            self.show(world, entity, colour, kind, picked);
+        }
+    }
+
     /// Shows `entity`, of `kind`, as its view's style gives that kind: in its own `colour`, or
     /// one washed in the selection colour when `picked`, unless the style gives the kind one colour (selected
     /// objects then show by their lines, as Hidden's white faces stay white, #164); as opaque as
-    /// the style says; hidden if the style hides the kind. Bevy is handed a material only when
+    /// the style says; hidden if the style hides the kind or the view the object. Bevy is handed a material only when
     /// that changes: each one handed makes Bevy redo the part.
     pub(super) fn show(
         &mut self,
@@ -70,7 +110,7 @@ impl ViewScene {
         let seen = Seen {
             colour,
             opacity: look.opacity.to_bits(),
-            shown: look.shown,
+            shown: look.shown && !self.hidden_parts.contains(&entity),
             kind,
             backless,
         };
