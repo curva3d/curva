@@ -588,3 +588,28 @@ fn a_door_at_a_corner_slides_away_from_it_along_its_own_run() {
     doc.refresh_history();
     assert_eq!(door_at(&doc, on_second), [4000.0, 450.0, 0.0]);
 }
+
+#[test]
+fn a_wall_saved_before_it_followed_anything_loads_with_no_target() {
+    // A file from before `follows` has no such key: the wall loads and follows nothing.
+    let saved = json!({
+        "opo_type": WALL,
+        "placement": PLACED_AS_IS,
+    });
+    let object: OpoObject = serde_json::from_value(saved).expect("an old wall loads");
+    assert_eq!(object.follows, None);
+    assert!(
+        !serde_json::to_string(&object)
+            .expect("saved")
+            .contains("follows")
+    );
+}
+
+#[test]
+fn the_object_a_wall_follows_is_kept_by_id() {
+    let mut wall = OpoObject::new(WALL);
+    wall.follows = Some(42);
+    let text = serde_json::to_string(&wall).expect("saved");
+    let back: OpoObject = serde_json::from_str(&text).expect("loaded");
+    assert_eq!(back.follows, Some(42));
+}

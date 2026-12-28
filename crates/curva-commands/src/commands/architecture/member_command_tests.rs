@@ -121,3 +121,42 @@ fn joinbeams_joins_two_beams_that_meet_and_refuses_two_that_do_not() {
     assert!(!object(&doc, far).values.contains_key("joint_start"));
     assert!(!object(&doc, far).values.contains_key("joint_end"));
 }
+
+#[test]
+fn columnfollow_makes_a_column_follow_the_object_and_unfollow_takes_it_away() {
+    let mut doc = Document::default();
+    let column = column_at(&mut doc, "2000,1000");
+    let beam = beam_between(&mut doc, "0,0", "6000,0");
+    let mut processor = crate::Processor::default();
+    processor.submit(&mut doc, "columnfollow");
+    doc.select(&[column]);
+    processor.submit(&mut doc, "");
+    doc.select(&[beam]);
+    processor.submit(&mut doc, "");
+    for _ in 0..3 {
+        if !processor.is_running() {
+            break;
+        }
+        processor.submit(&mut doc, "");
+    }
+    assert_eq!(
+        object(&doc, column).follows,
+        Some(beam),
+        "the column follows the beam"
+    );
+    doc.select(&[column]);
+    let mut processor = crate::Processor::default();
+    processor.submit(&mut doc, "columnunfollow");
+    processor.submit(&mut doc, "");
+    for _ in 0..3 {
+        if !processor.is_running() {
+            break;
+        }
+        processor.submit(&mut doc, "");
+    }
+    assert_eq!(
+        object(&doc, column).follows,
+        None,
+        "unfollow takes the follow away"
+    );
+}

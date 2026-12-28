@@ -206,6 +206,35 @@ pub(crate) fn rebuild_each(
                 }
             },
         };
+        // A column that follows an object takes its height from the object's underside under its
+        // foot; a beam takes each end's height the same way. The rest of the rebuild is the same.
+        let followed;
+        let object = match object.follows {
+            Some(target) if object.opo_type == COLUMN_TYPE => {
+                match crate::column_follow::column_follow_height(doc.state(), target, object, unit)
+                {
+                    Some(top) => {
+                        let mut copy = object.clone();
+                        copy.values.insert("height".into(), json!(top / MM));
+                        followed = copy;
+                        &followed
+                    }
+                    None => object,
+                }
+            }
+            Some(target) if object.opo_type == BEAM_TYPE => {
+                match crate::column_follow::beam_follow_path(doc.state(), target, object, unit) {
+                    Some(path) => {
+                        let mut copy = object.clone();
+                        copy.inputs.insert(PATH.to_owned(), path);
+                        followed = copy;
+                        &followed
+                    }
+                    None => object,
+                }
+            }
+            _ => object,
+        };
         match rebuild(id, object, unit, &grid, own) {
             Ok(made) => out.push(made),
             Err(error) => failed.push((vec![id], error.to_string())),

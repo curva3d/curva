@@ -28,9 +28,12 @@ mod roof_from_walls;
 pub(crate) mod roof_opening;
 mod roof_settings;
 pub(crate) mod roof_slope;
+pub(crate) mod roof_reach;
 pub(crate) mod slab;
 pub(crate) mod wall;
 pub(crate) mod wall_corner;
+pub(crate) mod column_follow;
+pub(crate) mod wall_follow;
 pub(crate) mod wall_join;
 pub(crate) mod wall_path;
 pub(crate) mod wall_shapes;
@@ -56,8 +59,11 @@ pub(crate) use roof_edge::RoofEdge;
 pub(crate) use roof_explode::RoofExplode;
 pub(crate) use roof_opening::RoofOpening;
 pub(crate) use roof_slope::RoofChangeSlopeAngle;
+pub(crate) use roof_reach::RoofReach;
 pub(crate) use slab::Slab;
 pub(crate) use wall::Wall;
+pub(crate) use column_follow::{ColumnFollow, ColumnUnfollow};
+pub(crate) use wall_follow::{WallExtend, WallUnextend};
 pub(crate) use wall_join::WallJoin;
 pub(crate) use wall_path::WallSetPath;
 pub(crate) use wall_shapes::{WallFromCurves, WallRectangle};
@@ -82,6 +88,11 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("JoinBeams", [], true, JoinBeams),
     recipe!("BeamFromCurves", [], true, BeamFromCurves),
     listed!("RenumberMarks", [], false, false, RenumberMarks),
+    recipe!("WallExtend", [], true, WallExtend),
+    recipe!("WallUnextend", [], true, WallUnextend),
+    recipe!("ColumnFollow", [], true, ColumnFollow),
+    recipe!("ColumnUnfollow", [], true, ColumnUnfollow),
+    recipe!("RoofReach", [], true, RoofReach),
     recipe!("WallFromCurves", [], true, WallFromCurves),
     recipe!("ProfileFromCurve", [], true, ProfileFromCurve),
     recipe!("Door", [], true, Door),
@@ -116,6 +127,8 @@ pub(crate) const WALLS: &[&str] = &[
     "WallJoin",
     "WallTrim",
     "WallExtendTo",
+    "WallExtend",
+    "WallUnextend",
     "CurtainWall",
 ];
 /// Floors and roofs.
@@ -136,6 +149,9 @@ pub(crate) const FLOORS: &[&str] = &[
     "RoofExplode",
     "RoofAdd",
     "RoofSubtract",
+    "ColumnFollow",
+    "ColumnUnfollow",
+    "RoofReach",
 ];
 /// Levels and stairs.
 pub(crate) const LEVELS: &[&str] = &["Levels"];

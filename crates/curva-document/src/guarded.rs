@@ -19,6 +19,7 @@ impl Document {
     /// such as a live boolean's inputs when it is broken.
     pub(crate) fn remove_all(&mut self, ids: &[u64]) {
         let ids = id_set(ids);
+        self.keep_last_tops(&ids);
         self.forget_section_lines(&ids.iter().copied().collect::<Vec<u64>>());
         self.state
             .objects

@@ -74,6 +74,7 @@ impl Default for Processor {
         // Walls, doors and other OPO objects are built by curva-architecture (#988), for every
         // document from the first command processor on: the app, the MCP server and tests alike.
         curva_document::opo::set_builder(curva_architecture::builder::rebuild);
+        curva_document::opo::set_follow_top(curva_architecture::wall_follow::top_line_of_wall);
         Self {
             active: None,
             last: None,
