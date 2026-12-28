@@ -46,8 +46,8 @@ pub struct SavedView {
     #[serde(default)]
     pub locked: bool,
     /// Whether a plan from this view shows what lies above its cut (the switch "Show what is above").
-    /// Files from before the switch read as shown.
-    #[serde(default = "shown_by_default")]
+    /// Files from before the switch read as not shown, as their plans looked before it.
+    #[serde(default)]
     pub shows_above: bool,
     /// The level whose plan this view is, when it is a level's plan (the Floor plan button sets it).
     /// `None` for an ordinary view, and for files from before it.
@@ -56,10 +56,6 @@ pub struct SavedView {
 }
 
 /// The default for a view that does not say: its plan shows what lies above the cut.
-fn shown_by_default() -> bool {
-    true
-}
-
 impl Document {
     /// The saved views, oldest first.
     #[must_use]
@@ -207,8 +203,17 @@ mod tests {
         json.as_object_mut().unwrap().remove("level");
         let back: SavedView = serde_json::from_value(json).unwrap();
         assert_eq!(back.level, None);
-        let plan = SavedView { level: Some(7), ..view("Plan, 1", 1.0) };
-        let round: SavedView = serde_json::from_value(serde_json::to_value(&plan).unwrap()).unwrap();
+        // A view from before the switch reads as not showing what is above, as it looked.
+        let mut old_json = serde_json::to_value(view("Top", 1.0)).unwrap();
+        old_json.as_object_mut().unwrap().remove("shows_above");
+        let old: SavedView = serde_json::from_value(old_json).unwrap();
+        assert!(!old.shows_above, "an old view does not show what is above");
+        let plan = SavedView {
+            level: Some(7),
+            ..view("Plan, 1", 1.0)
+        };
+        let round: SavedView =
+            serde_json::from_value(serde_json::to_value(&plan).unwrap()).unwrap();
         assert_eq!(round.level, Some(7));
     }
 

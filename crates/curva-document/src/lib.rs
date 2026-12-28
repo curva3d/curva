@@ -9,9 +9,9 @@ mod bulk_tests;
 mod remembered;
 
 mod edges;
-mod plan_above;
 pub mod file_templates;
 pub mod find_text;
+mod plan_above;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
 pub use mesh_picks::{MeshPart, MeshPick};
