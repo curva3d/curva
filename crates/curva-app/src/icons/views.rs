@@ -168,7 +168,8 @@ pub(super) fn views_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in((14.0, 14.0), (20.0, 20.0), pen.stroke());
             pen.line_in((20.0, 14.0), (14.0, 20.0), pen.stroke());
         }
-        "duplicateview" => {
+        // A dependent view is drawn as a copy too: the crop follows its view.
+        "duplicateview" | "dependentview" => {
             pen.rect(7.0, 3.0, 12.0, 12.0);
             pen.rect(3.0, 7.0, 12.0, 12.0);
         }

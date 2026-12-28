@@ -768,12 +768,12 @@ impl Document {
     /// it is.
     #[must_use]
     pub fn detail_as_drawn(&self, detail: &Detail) -> Detail {
-        let Some(view) = detail.view.and_then(|id| self.view_by_id(id)) else {
+        let Some(view) = detail.view.and_then(|id| self.effective_view(id)) else {
             return detail.clone();
         };
         Detail {
             projection: view.kind.clone(),
-            look: view_look(view),
+            look: view_look(&view),
             display: view.style.clone().unwrap_or_else(|| detail.display.clone()),
             hidden_layers: view.hidden_layers.clone().unwrap_or_default(),
             scale: self.detail_scale(detail),
@@ -786,7 +786,7 @@ impl Document {
     /// view with no scale. A detail with no view draws at its own scale, or none.
     #[must_use]
     pub fn detail_scale(&self, detail: &Detail) -> Option<f64> {
-        let Some(view) = detail.view.and_then(|id| self.view_by_id(id)) else {
+        let Some(view) = detail.view.and_then(|id| self.effective_view(id)) else {
             return detail.scale;
         };
         match detail.scale {

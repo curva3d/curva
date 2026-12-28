@@ -486,6 +486,7 @@ impl Camera {
             folder: None,
             scale: None,
             section_cut: None,
+            depends_on: None,
         }
     }
 

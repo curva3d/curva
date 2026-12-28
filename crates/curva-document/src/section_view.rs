@@ -157,6 +157,7 @@ impl Document {
                 folder: Some(KIND.to_owned()),
                 scale: None,
                 section_cut: Some(cut),
+                depends_on: None,
                 shows_above: false,
                 level: None,
             });

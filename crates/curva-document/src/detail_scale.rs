@@ -21,7 +21,7 @@ impl Document {
         let Some(own) = detail.scale else {
             return true;
         };
-        let Some(view) = self.view_by_id(view_id) else {
+        let Some(view) = self.effective_view(view_id) else {
             return false;
         };
         if view.kind == "Perspective" {

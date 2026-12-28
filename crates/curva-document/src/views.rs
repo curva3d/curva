@@ -88,6 +88,12 @@ pub struct SavedView {
     /// For a section view, its cut as it was last worked out: kept for when its line has gone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section_cut: Option<crate::section_view::SectionCut>,
+    /// The view this one is a crop of, when it is a dependent view (spec `layouts-and-views-panels.md`
+    /// §5.6). It takes its camera, style, scale and layers from that view, read through it
+    /// ([`Document::effective_view`]); its own fields are its name, folder, crop and lock. `None` for
+    /// an ordinary view, and for files from before dependent views.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depends_on: Option<u64>,
 }
 
 /// Whether an annotation drawn in a view (`object_view` set) shows where `view` is shown: only
@@ -131,6 +137,70 @@ impl Document {
     #[must_use]
     pub fn view_id_locked(&self, id: u64) -> bool {
         self.view_by_id(id).is_some_and(|view| view.locked)
+    }
+
+    /// The view with this id as it is drawn. An ordinary view is as it is saved. A dependent view
+    /// (`depends_on`) is its parent's camera, style, scale, layers and sun, with its own name, folder,
+    /// crop, lock and link kept, so a change to the parent changes it. If the parent is gone, the
+    /// dependent is as it was saved. `None` if there is no view with that id.
+    #[must_use]
+    pub fn effective_view(&self, id: u64) -> Option<SavedView> {
+        let own = self.view_by_id(id)?;
+        let Some(parent) = own.depends_on.and_then(|parent| self.view_by_id(parent)) else {
+            return Some(own.clone());
+        };
+        Some(SavedView {
+            id: own.id,
+            name: own.name.clone(),
+            folder: own.folder.clone(),
+            crop: own.crop,
+            locked: own.locked,
+            depends_on: own.depends_on,
+            ..parent.clone()
+        })
+    }
+
+    /// The view a change to view `id` is made on: the parent of a dependent view, which has the
+    /// camera, style and scale a dependent shows; any other view is its own. A dependent whose
+    /// parent is gone is its own.
+    #[must_use]
+    pub fn dependency_root(&self, id: u64) -> u64 {
+        self.view_by_id(id)
+            .and_then(|view| view.depends_on)
+            .filter(|parent| self.view_by_id(*parent).is_some())
+            .unwrap_or(id)
+    }
+
+    /// The ids of the dependent views of the view with this id, oldest first.
+    #[must_use]
+    pub fn dependents_of(&self, id: u64) -> Vec<u64> {
+        self.views
+            .iter()
+            .filter(|view| view.depends_on == Some(id))
+            .map(|view| view.id)
+            .collect()
+    }
+
+    /// Makes a dependent view of the view with id `parent`, named `name`, as one undo step (spec
+    /// `layouts-and-views-panels.md` §5.6): a crop of the parent that follows it, in the parent's
+    /// folder, with no crop yet (so it shows all of the parent) and not locked. Refused, with `None`
+    /// and nothing changed, when there is no such parent, the parent is itself a dependent (one level
+    /// only), or the name is in use. The parent may be locked. Returns the new view's id.
+    pub fn add_dependent_view(&mut self, parent: u64, name: &str) -> Option<u64> {
+        let source = self.view_by_id(parent)?.clone();
+        if source.depends_on.is_some() || self.saved_view(name).is_some() {
+            return None;
+        }
+        self.styles_edit(|doc| {
+            let mut dependent = source;
+            dependent.id = 0;
+            dependent.name = name.to_owned();
+            dependent.crop = None;
+            dependent.locked = false;
+            dependent.depends_on = Some(parent);
+            doc.put_view(dependent);
+            doc.saved_view(name).map(|view| view.id)
+        })
     }
 
     /// Whether `object` is drawn in a place showing saved view `view` (`None` for the plain model,
@@ -307,6 +377,8 @@ impl Document {
     /// Sets or clears the scale of the saved view with this id, as one undo step. False if no view
     /// has that id.
     pub fn set_view_scale(&mut self, id: u64, scale: Option<f64>) -> bool {
+        // A dependent view's scale is its parent's: the change is made on the parent.
+        let id = self.dependency_root(id);
         if self.view_id_locked(id) {
             return false;
         }
@@ -318,9 +390,13 @@ impl Document {
                 found = true;
             }
             // A detail that follows the view's scale keeps its model extent: its frame is resized
-            // about its centre by the change of scale, so the frame stays where it was.
+            // about its centre by the change of scale, so the frame stays where it was. The same
+            // goes for the details that show a dependent view of it.
             if let Some(before) = before {
                 doc.resize_following_frames(id, before, scale);
+                for dependent in doc.dependents_of(id) {
+                    doc.resize_following_frames(dependent, before, scale);
+                }
             }
             doc.follow_set_up(id);
         });
@@ -339,6 +415,8 @@ impl Document {
         frame: u64,
         framing: impl FnOnce(&mut crate::layouts::Detail),
     ) -> bool {
+        // A dependent view has no camera of its own: the camera is its parent's.
+        let id = self.dependency_root(id);
         if self.view_id_locked(id) || self.view_by_id(id).is_none() {
             return false;
         }
@@ -430,6 +508,7 @@ impl Document {
                 folder: Some("Elevation".to_owned()),
                 scale: None,
                 section_cut: None,
+                depends_on: None,
                 shows_above: false,
                 level: None,
             });
@@ -443,6 +522,7 @@ impl Document {
     /// level) looks down at the level's cut plane at its current height. False for a view with
     /// neither, a locked view, or a line that makes no cut.
     pub fn update_view(&mut self, view: u64) -> bool {
+        let view = self.dependency_root(view);
         let Some(saved) = self.view_by_id(view).cloned() else {
             return false;
         };
@@ -572,6 +652,15 @@ impl Document {
             for folder in doc.state.clone_view_folders.iter_mut() {
                 folder.views.retain(|cv| !gone.contains(&cv.view));
                 folder.lost_level_views.retain(|id| !gone.contains(id));
+            }
+            // A dependent view of a deleted view keeps its picture and stops following anything.
+            for dependent in doc.views.iter_mut() {
+                if dependent
+                    .depends_on
+                    .is_some_and(|parent| gone.contains(&parent))
+                {
+                    dependent.depends_on = None;
+                }
             }
             let before = doc.views.len();
             doc.views
@@ -734,6 +823,7 @@ mod tests {
             folder: None,
             scale: None,
             section_cut: None,
+            depends_on: None,
         }
     }
 
@@ -1111,6 +1201,7 @@ pub fn view_from_detail(detail: &crate::layouts::Detail, name: &str, folder: &st
         folder: Some(folder.to_owned()),
         scale: detail.scale,
         section_cut: None,
+        depends_on: None,
     }
 }
 
@@ -1173,6 +1264,7 @@ mod annotation_copy_tests {
             folder: None,
             scale: None,
             section_cut: None,
+            depends_on: None,
         }
     }
 
@@ -1303,6 +1395,7 @@ mod opened_tests {
             folder: None,
             scale: None,
             section_cut: None,
+            depends_on: None,
         }
     }
 
@@ -1576,5 +1669,88 @@ mod detail_view_conversion_tests {
         assert_eq!(opened.views().len(), 3);
         assert_draws_as_before(&opened, sheet, &before);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod dependent_view_tests {
+    use super::*;
+
+    fn plan(name: &str) -> SavedView {
+        SavedView {
+            id: 0,
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            shows_above: false,
+            level: None,
+            crop: None,
+            folder: Some("Plans".to_owned()),
+            scale: Some(0.02),
+            section_cut: None,
+            depends_on: None,
+        }
+    }
+
+    /// A dependent reads its parent's scale through `effective_view`, follows a change to it, and
+    /// the change is one undo step.
+    #[test]
+    fn a_dependent_view_follows_its_parent_scale_and_undo_restores_it() {
+        let mut doc = Document::default();
+        doc.save_view(plan("Plan"));
+        let parent = doc.saved_view("Plan").unwrap().id;
+        let dependent = doc.add_dependent_view(parent, "Crop").unwrap();
+        assert!(doc.set_view_scale(parent, Some(0.01)));
+        assert_eq!(doc.effective_view(dependent).unwrap().scale, Some(0.01));
+        assert_eq!(doc.dependents_of(parent), vec![dependent]);
+        assert!(doc.undo());
+        assert_eq!(doc.effective_view(dependent).unwrap().scale, Some(0.02));
+    }
+
+    /// A scale set on a dependent is the parent's, so the dependent and the parent stay one view.
+    #[test]
+    fn a_scale_set_on_a_dependent_is_made_on_its_parent() {
+        let mut doc = Document::default();
+        doc.save_view(plan("Plan"));
+        let parent = doc.saved_view("Plan").unwrap().id;
+        let dependent = doc.add_dependent_view(parent, "Crop").unwrap();
+        assert!(doc.set_view_scale(dependent, Some(0.05)));
+        assert_eq!(doc.view_by_id(parent).unwrap().scale, Some(0.05));
+        assert_eq!(doc.effective_view(dependent).unwrap().scale, Some(0.05));
+    }
+
+    /// Deleting the parent leaves the dependent as it was saved, no longer linked.
+    #[test]
+    fn deleting_the_parent_leaves_its_dependent_unlinked_with_its_picture() {
+        let mut doc = Document::default();
+        doc.save_view(plan("Plan"));
+        let parent = doc.saved_view("Plan").unwrap().id;
+        let dependent = doc.add_dependent_view(parent, "Crop").unwrap();
+        assert!(doc.delete_view("Plan"));
+        let kept = doc.effective_view(dependent).unwrap();
+        assert_eq!(kept.depends_on, None);
+        assert_eq!(kept.scale, Some(0.02));
+    }
+
+    /// A dependent of a dependent is refused, and a locked parent takes a dependent.
+    #[test]
+    fn one_level_only_and_a_locked_parent_is_fine() {
+        let mut doc = Document::default();
+        doc.save_view(plan("Plan"));
+        let parent = doc.saved_view("Plan").unwrap().id;
+        assert!(doc.set_view_locked("Plan", true));
+        let dependent = doc.add_dependent_view(parent, "Crop").unwrap();
+        assert!(!doc.view_id_locked(dependent));
+        assert_eq!(doc.add_dependent_view(dependent, "Deeper"), None);
     }
 }

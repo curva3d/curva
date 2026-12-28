@@ -73,6 +73,7 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
         folder: None,
         scale: None,
         section_cut: None,
+        depends_on: None,
     })
 }
 

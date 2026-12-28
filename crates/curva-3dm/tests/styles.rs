@@ -26,6 +26,7 @@ fn saved_view(name: &str, style: Option<&str>) -> SavedView {
         folder: None,
         scale: None,
         section_cut: None,
+        depends_on: None,
     }
 }
 

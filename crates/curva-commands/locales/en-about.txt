@@ -443,6 +443,7 @@ about.RenameView = Give a saved view another name
 about.DuplicateView = Copy a saved view under a new name
 about.DuplicateViewWithAnnotation = Copy a saved view under a new name, with the dimensions, texts and tags drawn in it
 about.DeleteView = Forget a saved view; undo brings it back
+about.DependentView = Make a view that is a crop of a saved view and follows it: same camera, style, scale and layers, its own crop
 about.PlaceView = Place a saved view on a layout at its scale, in the layout's first free space
 about.ToggleViewLock =Lock a saved view, or unlock it; a locked view cannot be changed, renamed or deleted
 about.FloorPlanPerLevel = Plan views of each level, from a Top view

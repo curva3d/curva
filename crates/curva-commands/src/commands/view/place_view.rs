@@ -105,6 +105,7 @@ mod tests {
             folder: None,
             scale: Some(0.02),
             section_cut: None,
+            depends_on: None,
         }
     }
 

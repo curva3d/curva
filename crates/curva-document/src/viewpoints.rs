@@ -170,6 +170,7 @@ impl Document {
             folder: None,
             scale: None,
             section_cut: viewpoint.section_cut.clone(),
+            depends_on: None,
         };
         self.save_view(view);
         self.saved_view(&name).map_or(0, |saved| saved.id)

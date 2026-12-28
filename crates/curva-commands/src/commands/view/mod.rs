@@ -2,6 +2,7 @@
 
 pub(crate) mod cplane;
 pub(crate) mod delete_view;
+pub(crate) mod dependent_view;
 pub(crate) mod duplicate_view;
 pub(crate) mod duplicate_view_with_annotation;
 pub(crate) mod floor_plan_per_level;
@@ -106,6 +107,13 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         duplicate_view::DuplicateView
     ),
     listed!("DeleteView", [], false, false, delete_view::DeleteView),
+    listed!(
+        "DependentView",
+        [],
+        false,
+        false,
+        dependent_view::DependentView
+    ),
     listed!("PlaceView", [], false, true, place_view::PlaceView),
     listed!(
         "DuplicateViewWithAnnotation",

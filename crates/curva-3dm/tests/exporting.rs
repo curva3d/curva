@@ -451,6 +451,7 @@ fn named_views_and_construction_planes_come_back() {
             folder: None,
             scale: None,
             section_cut: None,
+            depends_on: None,
         },
         SavedView {
             shows_above: true,
@@ -473,6 +474,7 @@ fn named_views_and_construction_planes_come_back() {
             folder: None,
             scale: None,
             section_cut: None,
+            depends_on: None,
         },
         SavedView {
             shows_above: true,
@@ -495,6 +497,7 @@ fn named_views_and_construction_planes_come_back() {
             folder: None,
             scale: None,
             section_cut: None,
+            depends_on: None,
         },
     ];
     for v in &views {

@@ -61,7 +61,12 @@ impl Curva {
     /// Shows the view saved as `name` in the active viewport, which becomes the saved view's
     /// kind (top, perspective and so on) if it was another.
     pub(crate) fn restore_view(&mut self, name: &str) {
-        if let Some(saved) = self.doc.saved_view(name).cloned() {
+        let effective = self
+            .doc
+            .saved_view(name)
+            .map(|view| view.id)
+            .and_then(|id| self.doc.effective_view(id));
+        if let Some(saved) = effective {
             let pane = &mut self.panes[self.active];
             if let Some(kind) = StandardView::from_key(&saved.kind)
                 && kind != pane.view

@@ -181,6 +181,7 @@ fn saved_views_follow_a_renamed_style() {
         folder: None,
         scale: None,
         section_cut: None,
+        depends_on: None,
     };
     doc.save_view(view("Plan", Some("diagram")));
     doc.save_view(view("Other", Some("Ghosted")));

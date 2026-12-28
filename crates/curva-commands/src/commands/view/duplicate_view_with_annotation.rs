@@ -88,6 +88,7 @@ mod tests {
             folder: None,
             scale: None,
             section_cut: None,
+            depends_on: None,
         }
     }
 

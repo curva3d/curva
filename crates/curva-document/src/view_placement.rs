@@ -226,13 +226,13 @@ impl Document {
     /// whole denominator, so the frame at it fits.
     #[must_use]
     pub fn view_fit_scale(&self, view: u64, sheet: u64) -> Option<f64> {
-        let saved = self.view_by_id(view)?;
+        let saved = self.effective_view(view)?;
         let layout = self.layout(sheet)?;
-        let scale = placed_scale(saved)?;
+        let scale = placed_scale(&saved)?;
         let room = room_on(layout);
         let [[ux0, uy0], [ux1, uy1]] = room.usable;
         let avail = [(ux1 - ux0) * room.sheet_mm, (uy1 - uy0) * room.sheet_mm];
-        let extent = self.view_extent_mm(saved);
+        let extent = self.view_extent_mm(&saved);
         let fit = (0..2)
             .filter(|&k| extent[k] > 0.0)
             .map(|k| (avail[k] - 2.0 * FRAME_MARGIN_MM) / extent[k])
@@ -248,7 +248,7 @@ impl Document {
     /// quarter slots. Returns the frame's id. `None`, and nothing changes, when there is no such view
     /// or sheet or no free place is left. The caller makes the one undo step.
     pub fn place_view(&mut self, view: u64, sheet: u64) -> Option<u64> {
-        let saved = self.view_by_id(view)?.clone();
+        let saved = self.effective_view(view)?;
         let rect = match placed_scale(&saved) {
             Some(scale) => {
                 let layout = self.layout(sheet)?;
@@ -333,6 +333,7 @@ mod tests {
             folder: None,
             scale: Some(0.02),
             section_cut: None,
+            depends_on: None,
         }
     }
 
