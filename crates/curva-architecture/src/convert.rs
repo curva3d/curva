@@ -116,18 +116,23 @@ fn body_with(
                 .collect::<Result<Vec<_>, _>>()?;
             Body::lofted_straight(&curves, true).map(Some)
         }
-        OpoBody::Face { .. } => {
-            report
-                .failed
-                .push("a flat face with no thickness is not built".to_owned());
-            Ok(None)
-        }
-        OpoBody::Revolution { .. } => Ok(None),
-        _ => {
-            report
-                .failed
-                .push("a kind of solid this build does not know is not built".to_owned());
-            Ok(None)
+        OpoBody::Face { .. } => Err(KernelError(
+            "a flat face with no thickness is not built".to_owned(),
+        )),
+        OpoBody::Revolution { .. } => Err(KernelError(
+            "a revolution is not built by this version of Curva".to_owned(),
+        )),
+        // Named by its kind, so the message says what was refused and never returns an empty
+        // object in its place.
+        other => {
+            let kind = format!("{other:?}");
+            let kind = kind
+                .split(|c: char| !c.is_alphanumeric())
+                .next()
+                .unwrap_or("unknown");
+            Err(KernelError(format!(
+                "a {kind} solid is not built by this version of Curva"
+            )))
         }
     }
 }
@@ -866,5 +871,20 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::*;
+
+    #[test]
+    fn a_flat_face_is_refused_with_a_plain_error_not_an_empty_object() {
+        let face = OpoBody::Face {
+            outer: Loop::polygon(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]),
+            holes: vec![],
+        };
+        let err = body(&face, &mut Report::default()).expect_err("a flat face is refused");
+        assert!(err.to_string().contains("flat face"), "{err}");
     }
 }
