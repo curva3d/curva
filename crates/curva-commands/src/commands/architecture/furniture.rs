@@ -50,6 +50,8 @@ pub struct Furniture {
     library: Option<&'static str>,
     /// How many furniture this run has made.
     added: usize,
+    /// What the next prompt says about the last answer: a piece made, or a name not in the library.
+    note: Option<Message>,
 }
 
 /// The layer furniture goes on, made the first time one is needed.
@@ -106,6 +108,7 @@ fn make_library(doc: &mut Document, key: &'static str, base: Point, turn: Point)
 
 impl Command for Furniture {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
+        self.note = None;
         let stage = self.stage.clone();
         match (stage, answer) {
             (stage, None) => self.ask(stage),
@@ -118,12 +121,23 @@ impl Command for Furniture {
                 self.ask(self.stage.clone())
             }
             (Stage::Turn(ids, base), Some(Answer::Point(turn))) => {
-                let made = match self.library.take() {
+                let key = self.library.take();
+                let made = match key {
                     Some(key) => make_library(doc, key, base, turn),
                     None => make(doc, &ids, base, turn),
                 };
                 if made {
                     self.added += 1;
+                    // Built now, as a command's own refresh would: the run goes on, so no refresh
+                    // comes when it ends until Enter.
+                    doc.refresh_history();
+                    let piece = match key {
+                        Some(key) => key.trim_start_matches("furniture-").to_owned(),
+                        None => "piece from the objects".to_owned(),
+                    };
+                    self.note = Some(Message::with("prompt.furniture.made", vec![piece]));
+                } else {
+                    self.note = Some(Message::new("prompt.furniture.not_made"));
                 }
                 self.stage = Stage::Objects;
                 self.ask(self.stage.clone())
@@ -141,7 +155,10 @@ impl Command for Furniture {
                         self.ask(self.stage.clone())
                     }
                     // Not a library object: asked again.
-                    None => self.ask(Stage::Library),
+                    None => {
+                        self.note = Some(Message::with("prompt.furniture.unknown", vec![word]));
+                        self.ask(Stage::Library)
+                    }
                 }
             }
             (Stage::Objects, Some(Answer::Empty)) => self.finish(),
@@ -225,9 +242,19 @@ impl Furniture {
                 allow_empty: self.added > 0,
                 options: vec![FROM_OBJECTS, LIBRARY],
                 option_labels: vec![FROM_OBJECTS.to_owned(), LIBRARY.to_owned()],
+                prompt: self
+                    .note
+                    .clone()
+                    .unwrap_or_else(|| Message::new("prompt.furniture.objects")),
                 ..Request::new("prompt.furniture.objects", Kind::Objects)
             },
-            Stage::Library => Request::new("prompt.furniture.library", Kind::Path),
+            Stage::Library => Request {
+                prompt: self
+                    .note
+                    .clone()
+                    .unwrap_or_else(|| Message::new("prompt.furniture.library")),
+                ..Request::new("prompt.furniture.library", Kind::Path)
+            },
             Stage::Base(_) => Request::new("prompt.furniture.base", Kind::Point),
             Stage::Turn(_, base) => Request {
                 from: Some(base),
