@@ -395,6 +395,7 @@ about.NumberSheets = Number every sheet from a prefix and a first number
 about.NorthArrow = A north arrow that turns with the detail beside it
 about.Revision = Add a row to the sheet's revision table
 about.Text = Write text in the model or on a sheet
+about.Tag = Write a text beside each picked object, showing its type or one of its values
 about.Dim = A dimension across or up
 about.Guide = A labelled line to line things up with
 about.GuideGrid = Guide lines in a grid, one set per direction

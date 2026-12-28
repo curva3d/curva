@@ -117,6 +117,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
 /// The buttons of the Annotate tab, in order (spec `docs/specs/command-groups.md` §2).
 pub(crate) const TAB: &[&str] = &[
     "Text",
+    "Tag",
     "Dim",
     "DimAligned",
     "DimRotated",
