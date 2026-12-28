@@ -27,7 +27,7 @@ type Source<'a> = (&'a Object, Option<&'a Layer>);
 mod cut_style;
 mod overhead;
 
-pub use overhead::{overhead_polylines, plan_overhead};
+pub use overhead::{above_cut_objects, overhead_polylines, plan_overhead};
 
 /// The solids and curves a detail shows, cut by its planes, each with the object it comes from
 /// (in the order `hidden_lines` takes its inputs: solids first). A solid that does not print still
@@ -83,7 +83,18 @@ pub(super) fn detail_marks(
 ) -> Vec<String> {
     let state = doc.state();
     let cuts = doc.planes_cutting(ClipView::Detail(detail.frame));
-    let (cut, others) = cut_model(state, detail, &cuts);
+    let (mut cut, others) = cut_model(state, detail, &cuts);
+    // On a plan, what lies wholly above the cut is drawn only by `plan_overhead`, as the screen does.
+    if plan::is_plan(&cuts)
+        && let Some(height) = cuts.first().map(|cut| cut.origin[2])
+    {
+        let above = overhead::above_cut_objects(state, height);
+        for (drawn, (object, _)) in cut.drawn.iter_mut().zip(&cut.from) {
+            if above.contains(&object.id) {
+                *drawn = false;
+            }
+        }
+    }
     let picture = Picture { camera, placing };
     let mut covers = Vec::new();
     let unhatched = fill_marks(
