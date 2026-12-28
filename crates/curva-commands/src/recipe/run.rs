@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::Working;
+use curva_document::Measure;
 use curva_document::progress::Job;
 
 mod background;
@@ -16,6 +17,7 @@ mod pick;
 mod pieces;
 mod preview;
 
+use command::{derived_layers, set_many};
 use pieces::{add_derived, group_runs, piece_looks};
 
 /// A preview made, with the answers and mode it was made from.
@@ -82,6 +84,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     Some((def.name, if yes { "Yes" } else { "No" }.to_owned()))
                 }
                 OptionKind::Number(_)
+                | OptionKind::Area(_)
                 | OptionKind::Whole { .. }
                 | OptionKind::Distance { .. }
                 | OptionKind::SignedDistance { .. }
@@ -234,7 +237,7 @@ impl<R: Recipe> RecipeCommand<R> {
             Some((name, starting)) => Message::with(
                 step.prompt,
                 vec![
-                    doc.remembered(&key(R::NAME, name))
+                    kept_number(doc, &key(R::NAME, name), step.remembered_is_length)
                         .unwrap_or(starting)
                         .to_string(),
                 ],
@@ -319,7 +322,7 @@ impl<R: Recipe> RecipeCommand<R> {
             }
             let memory = self.context(doc, &self.values).memory_key(option);
             let memory = if second { second_key(&memory) } else { memory };
-            doc.remember(&memory, value);
+            keep_number(doc, &memory, value, option.kind.is_length());
         }
         if second {
             self.ask(doc)
@@ -338,21 +341,10 @@ impl<R: Recipe> RecipeCommand<R> {
             return Step::Failed(message);
         }
         let memory = self.context(doc, &self.values).memory_key(option);
-        let kept = if matches!(
-            option.kind,
-            OptionKind::Distance {
-                millimetres: true,
-                ..
-            }
-        ) {
-            value * doc.state().unit.millimetres()
-        } else {
-            value
-        };
-        doc.remember(&memory, kept);
+        keep_for(doc, &memory, value, &option.kind);
         // One number for a two-length option is both.
         if matches!(option.kind, OptionKind::Distances(_)) {
-            doc.remember(&second_key(&memory), value);
+            keep_for(doc, &second_key(&memory), value, &option.kind);
         }
         self.ask(doc)
     }
@@ -482,12 +474,7 @@ impl<R: Recipe> RecipeCommand<R> {
     fn apply(doc: &mut Document, made: Made) -> Vec<u64> {
         let mut added = Vec::new();
         // Layers are looked up first, as a source may be among the objects taken away.
-        let output_layer = made.output_layer;
-        let layers: Vec<Option<u64>> = made
-            .derived
-            .iter()
-            .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
-            .collect();
+        let layers = derived_layers(doc, &made);
         let looks = piece_looks(doc, &made);
         let changed: Vec<u64> = made.replace.iter().map(|(id, _)| *id).collect();
         for id in &made.remove {
@@ -503,6 +490,7 @@ impl<R: Recipe> RecipeCommand<R> {
         }
         for edit in made.edits {
             match edit {
+                Edit::SetValues(ids, key, value) => set_many(doc, &ids, &key, &value),
                 Edit::Lock(ids) => {
                     doc.lock(&ids);
                 }
@@ -627,9 +615,12 @@ impl<R: Recipe> RecipeCommand<R> {
             Some(Answer::MeshParts(picked)) => Value::MeshParts(picked),
             Some(Answer::Edges(picked)) => Value::Edges(picked),
             Some(Answer::Faces(picked)) => Value::Faces(picked),
-            Some(Answer::Empty) => match step.and_then(|s| s.remembered) {
-                Some((name, starting)) => {
-                    Value::Number(doc.remembered(&key(R::NAME, name)).unwrap_or(starting))
+            Some(Answer::Empty) => match step
+                .as_ref()
+                .and_then(|s| s.remembered.map(|r| (r, s.remembered_is_length)))
+            {
+                Some(((name, starting), length)) => {
+                    Value::Number(kept_number(doc, &key(R::NAME, name), length).unwrap_or(starting))
                 }
                 None => Value::Empty,
             },
@@ -643,50 +634,35 @@ impl<R: Recipe> RecipeCommand<R> {
     /// Asks for a number to set the option to.
     /// What a number option's value is measured in, written after it in the prompt: a length is in
     /// the model's unit, as the wall's Height is, and any other number has none.
-    /// A number option's value as its prompt shows it: a length in the model's one format.
-    fn value_text(doc: &Document, name: &str, value: f64) -> String {
+    fn value_suffix(doc: &Document, name: &str) -> &'static str {
         let length = R::OPTIONS
             .iter()
             .any(|o| o.name == name && o.kind.is_length());
-        option_value_text(doc, length, value)
+        if length {
+            Measure::length(doc.state().unit).suffix()
+        } else {
+            ""
+        }
     }
 
     fn ask_number_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
         self.typing_option = Some(name);
         let value = self.context(doc, &self.values).number(name);
+        let shown = if Self::value_suffix(doc, name).is_empty() {
+            format!("{value}")
+        } else {
+            curva_document::units::prompt_number(value)
+        };
         Step::Ask(Request {
             prompt: Message::with(
                 "prompt.option.number",
-                vec![name.to_owned(), Self::value_text(doc, name, value)],
+                vec![
+                    name.to_owned(),
+                    format!("{shown}{}", Self::value_suffix(doc, name)),
+                ],
             ),
             allow_empty: true,
             ..Request::new("prompt.option.number", Kind::Number)
         })
-    }
-}
-
-/// A number as its prompt shows it: a length in the model's own format, any other number as it is.
-fn option_value_text(doc: &Document, length: bool, value: f64) -> String {
-    if length {
-        doc.length_text(value)
-    } else {
-        format!("{value}")
-    }
-}
-
-#[cfg(test)]
-mod option_value_tests {
-    use super::option_value_text;
-    use curva_document::{Document, Unit};
-
-    #[test]
-    fn a_length_prompt_shows_the_models_own_format_and_other_numbers_as_they_are() {
-        let mut doc = Document::default();
-        doc.set_unit(Unit::Metres, false);
-        assert_eq!(
-            option_value_text(&doc, true, 2.952_755_905_511_811),
-            "2.953 m"
-        );
-        assert_eq!(option_value_text(&doc, false, 2.5), "2.5");
     }
 }

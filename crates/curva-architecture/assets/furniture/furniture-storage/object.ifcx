@@ -1,0 +1,730 @@
+{
+  "header": {
+    "id": "opo-format.org/library/objects/furniture-storage/object.ifcx",
+    "ifcxVersion": "ifcx_alpha",
+    "dataVersion": "0.1.0",
+    "author": "opo-format.org",
+    "timestamp": "2026-12-22"
+  },
+  "imports": [
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/ifc@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@standards.buildingsmart.org/ifc/core/prop@v5a.ifcx"
+    },
+    {
+      "uri": "https://ifcx.dev/@openusd.org/usd@v1.ifcx"
+    },
+    {
+      "uri": "https://opo-format.org/schema/0.1/opo@v0.1.ifcx"
+    }
+  ],
+  "schemas": {},
+  "data": [
+    {
+      "path": "5e54a5d4-6cf8-5f4a-beb1-7ae056de86f3",
+      "children": {
+        "Model_carcass_body_1": "ce68e502-1d81-5008-938a-439c55403555",
+        "Model_fronts_row_1": "39d7b283-feec-5bf9-8409-e0f20486de5b",
+        "Model_fronts_row_2": "0720c20b-e9b9-5291-bc6a-469df01c3d7b",
+        "Model_fronts_row_3": "56f384a4-8306-50bc-bf60-d4780e3ac383",
+        "Model_legs_four_1": "1eacf259-3ae0-52b2-8b39-21ad3b1d883b",
+        "Model_legs_four_2": "a4ecd5b3-246f-5bd7-8e82-0b88f57475f2",
+        "Model_legs_four_3": "4d36c5f1-0ca5-5a92-8063-490c1db76b2b",
+        "Model_legs_four_4": "a36808bf-1c4e-5a4e-865d-f3c485f49b56",
+        "Plan_plan_outline_1": "7cbb649f-f284-5eb1-8507-41005265453c",
+        "Plan_plan_dividers_1": "5368a656-00ec-5eb1-9699-234da9362334",
+        "Plan_plan_dividers_2": "99233fd6-fb67-5251-9052-e3eb4ea74c5f",
+        "Plan_plan_dividers_3": "e67f5f68-a870-5e9c-a72d-595ce418154b",
+        "Plan_plan_legs_four_1": "f09fad7c-2c65-5b44-bf68-54e79b75f1c9",
+        "Plan_plan_legs_four_2": "7cbef9ee-95f2-5e3f-8d15-e17576833679",
+        "Plan_plan_legs_four_3": "532dc966-4091-513e-91bc-76a0ea2df4bc",
+        "Plan_plan_legs_four_4": "0f4b6ef5-0923-599a-b141-2c51c6d64f08"
+      },
+      "attributes": {
+        "bsi::ifc::class": {
+          "code": "IfcFurniture",
+          "uri": "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/IfcFurniture"
+        },
+        "bsi::ifc::prop::Name": "Freestanding storage (sideboard, chest)",
+        "bsi::ifc::prop::TypeName": "Freestanding storage (sideboard, chest)",
+        "opo::object": {
+          "id": "opo-format.org/library/objects/furniture-storage",
+          "name": "Freestanding storage (sideboard, chest)",
+          "version": "0.1.0",
+          "opo": "0.1",
+          "license": "CC0-1.0",
+          "author": "OPO format contributors",
+          "description": "Freestanding storage unit such as a sideboard or a chest: a box with a row of door or drawer fronts, on legs, on a plinth or hung on the wall. Plan shows the outline and the front divisions. Sizes are illustrative design values, not maker or norm values; none is cited, so none is marked as from a source.",
+          "tags": [
+            "furniture",
+            "storage",
+            "sideboard"
+          ],
+          "references": []
+        },
+        "opo::parameters": [
+          {
+            "name": "width",
+            "type": "length",
+            "default": 1.6,
+            "label": "Width",
+            "group": "Size",
+            "limits": {
+              "min": 0.4,
+              "max": 3.0
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "depth",
+            "type": "length",
+            "default": 0.45,
+            "label": "Depth",
+            "group": "Size",
+            "limits": {
+              "min": 0.25,
+              "max": 0.8
+            },
+            "description": "Illustrative default, to_verify."
+          },
+          {
+            "name": "height",
+            "type": "length",
+            "default": 0.8,
+            "label": "Height",
+            "group": "Size",
+            "limits": {
+              "min": 0.3,
+              "max": 2.0
+            },
+            "description": "Overall, including the base. Illustrative default, to_verify."
+          },
+          {
+            "name": "base",
+            "type": "choice",
+            "default": "legs",
+            "label": "Base",
+            "group": "Base",
+            "options": [
+              "legs",
+              "plinth",
+              "wall_hung"
+            ],
+            "option_labels": {
+              "legs": "On legs",
+              "plinth": "On a plinth",
+              "wall_hung": "Hung on the wall"
+            }
+          },
+          {
+            "name": "base_height",
+            "type": "length",
+            "default": 0.15,
+            "label": "Base height",
+            "group": "Base",
+            "limits": {
+              "min": 0.03,
+              "max": 0.6
+            },
+            "description": "Height of the legs or plinth, or of the underside above the floor when wall hung."
+          },
+          {
+            "name": "fronts",
+            "type": "integer",
+            "default": 3,
+            "label": "Fronts",
+            "group": "Fronts",
+            "limits": {
+              "min": 1,
+              "max": 8
+            },
+            "description": "Equal doors or drawers in a row."
+          },
+          {
+            "name": "front_thickness",
+            "type": "length",
+            "default": 0.02,
+            "label": "Front thickness",
+            "group": "Fronts",
+            "limits": {
+              "min": 0.01,
+              "max": 0.05
+            }
+          },
+          {
+            "name": "front_gap",
+            "type": "length",
+            "default": 0.004,
+            "label": "Gap between fronts",
+            "group": "Fronts",
+            "limits": {
+              "min": 0.001,
+              "max": 0.02
+            }
+          },
+          {
+            "name": "carcass_material",
+            "type": "material",
+            "default": "timber",
+            "label": "Carcass",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "front_material",
+            "type": "material",
+            "default": "painted_timber",
+            "label": "Fronts",
+            "group": "Materials",
+            "options": "materials"
+          },
+          {
+            "name": "leg_material",
+            "type": "material",
+            "default": "timber",
+            "label": "Legs and plinth",
+            "group": "Materials",
+            "options": "materials"
+          }
+        ],
+        "opo::rules": {
+          "derived": [
+            {
+              "name": "carcass_height",
+              "expr": "height - base_height"
+            },
+            {
+              "name": "front_width",
+              "expr": "width / fronts"
+            },
+            {
+              "name": "front_xs",
+              "expr": "for i in 1..fronts return -width / 2 + (i - 0.5) * front_width"
+            },
+            {
+              "name": "divider_xs",
+              "expr": "for i in 2..fronts return -width / 2 + (i - 1) * front_width"
+            }
+          ],
+          "checks": [
+            {
+              "id": "base_lower_than_unit",
+              "expr": "base_height < height - 0.2",
+              "severity": "error",
+              "message": "The base leaves less than 20 cm for the carcass."
+            }
+          ]
+        },
+        "opo::recipe": [
+          {
+            "id": "carcass_body",
+            "op": "box",
+            "args": {
+              "min": "[-width / 2, 0, base_height]",
+              "max": "[width / 2, depth, height]"
+            }
+          },
+          {
+            "id": "fronts_row",
+            "op": "for_each",
+            "args": {
+              "items": "front_xs",
+              "as": "c",
+              "do": "box([c - front_width / 2 + front_gap / 2, -front_thickness, base_height + front_gap / 2], [c + front_width / 2 - front_gap / 2, 0, height - front_gap / 2])"
+            }
+          },
+          {
+            "id": "legs_four",
+            "op": "for_each",
+            "when": "base = \"legs\"",
+            "args": {
+              "items": "[[-1, -1], [1, -1], [1, 1], [-1, 1]]",
+              "as": "c",
+              "do": "box([if c[1] < 0 then -width / 2 + 0.03 else width / 2 - 0.03 - 0.05, if c[2] < 0 then 0.03 else depth - 0.03 - 0.05, 0], [if c[1] < 0 then -width / 2 + 0.03 + 0.05 else width / 2 - 0.03, if c[2] < 0 then 0.03 + 0.05 else depth - 0.03, base_height])"
+            }
+          },
+          {
+            "id": "plinth_body",
+            "op": "box",
+            "when": "base = \"plinth\"",
+            "args": {
+              "min": "[-width / 2 + 0.05, 0.05, 0]",
+              "max": "[width / 2 - 0.05, depth - 0.05, base_height]"
+            }
+          },
+          {
+            "id": "plan_outline",
+            "op": "rectangle",
+            "plane": "xy",
+            "args": {
+              "min": "[-width / 2, -front_thickness]",
+              "max": "[width / 2, depth]"
+            }
+          },
+          {
+            "id": "plan_dividers",
+            "op": "for_each",
+            "args": {
+              "items": "front_xs",
+              "as": "c",
+              "do": "line([c - front_width / 2, -front_thickness], [c - front_width / 2, 0])"
+            }
+          },
+          {
+            "id": "plan_legs_four",
+            "op": "for_each",
+            "when": "base = \"legs\"",
+            "args": {
+              "items": "[[-1, -1], [1, -1], [1, 1], [-1, 1]]",
+              "as": "c",
+              "do": "rectangle([if c[1] < 0 then -width / 2 + 0.03 else width / 2 - 0.03 - 0.05, if c[2] < 0 then 0.03 else depth - 0.03 - 0.05], [if c[1] < 0 then -width / 2 + 0.03 + 0.05 else width / 2 - 0.03, if c[2] < 0 then 0.03 + 0.05 else depth - 0.03])"
+            }
+          },
+          {
+            "id": "plan_plinth",
+            "op": "rectangle",
+            "plane": "xy",
+            "when": "base = \"plinth\"",
+            "args": {
+              "min": "[-width / 2 + 0.05, 0.05]",
+              "max": "[width / 2 - 0.05, depth - 0.05]"
+            }
+          }
+        ],
+        "opo::representations": [
+          {
+            "id": "model.low",
+            "context": "model",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "carcass_body",
+                "material": "carcass_material",
+                "part": "Carcass"
+              },
+              {
+                "geometry": "fronts_row",
+                "material": "front_material",
+                "part": "Fronts"
+              },
+              {
+                "geometry": "legs_four",
+                "material": "leg_material",
+                "part": "Legs"
+              },
+              {
+                "geometry": "plinth_body",
+                "material": "leg_material",
+                "part": "Plinth"
+              }
+            ]
+          },
+          {
+            "id": "model.medium",
+            "context": "model",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "carcass_body",
+                "material": "carcass_material",
+                "part": "Carcass"
+              },
+              {
+                "geometry": "fronts_row",
+                "material": "front_material",
+                "part": "Fronts"
+              },
+              {
+                "geometry": "legs_four",
+                "material": "leg_material",
+                "part": "Legs"
+              },
+              {
+                "geometry": "plinth_body",
+                "material": "leg_material",
+                "part": "Plinth"
+              }
+            ]
+          },
+          {
+            "id": "model.high",
+            "context": "model",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Body",
+              "targetView": "MODEL_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "carcass_body",
+                "material": "carcass_material",
+                "part": "Carcass"
+              },
+              {
+                "geometry": "fronts_row",
+                "material": "front_material",
+                "part": "Fronts"
+              },
+              {
+                "geometry": "legs_four",
+                "material": "leg_material",
+                "part": "Legs"
+              },
+              {
+                "geometry": "plinth_body",
+                "material": "leg_material",
+                "part": "Plinth"
+              }
+            ]
+          },
+          {
+            "id": "plan.low",
+            "context": "plan",
+            "lod": "low",
+            "scale": {
+              "min_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_outline",
+                "class": "projected"
+              }
+            ]
+          },
+          {
+            "id": "plan.medium",
+            "context": "plan",
+            "lod": "medium",
+            "scale": {
+              "min_scale": 50,
+              "max_scale": 200
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_dividers",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_legs_four",
+                "class": "hidden"
+              },
+              {
+                "geometry": "plan_plinth",
+                "class": "hidden"
+              }
+            ]
+          },
+          {
+            "id": "plan.high",
+            "context": "plan",
+            "lod": "high",
+            "scale": {
+              "max_scale": 50
+            },
+            "source": "authored",
+            "ifc": {
+              "context": "Plan",
+              "targetView": "PLAN_VIEW"
+            },
+            "items": [
+              {
+                "geometry": "plan_outline",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_dividers",
+                "class": "projected"
+              },
+              {
+                "geometry": "plan_legs_four",
+                "class": "hidden"
+              },
+              {
+                "geometry": "plan_plinth",
+                "class": "hidden"
+              }
+            ]
+          }
+        ],
+        "opo::materials": {
+          "timber": {
+            "label": "Timber",
+            "category": "timber",
+            "colour": "#c49a6c",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber"
+          },
+          "painted_timber": {
+            "label": "Timber, painted",
+            "category": "timber",
+            "colour": "#f1efe9",
+            "cut": {
+              "hatch": "timber"
+            },
+            "ifc_name": "Timber, painted"
+          }
+        },
+        "opo::hatches": {
+          "timber": {
+            "label": "Timber (sawn, in section)",
+            "kind": "lines",
+            "scale_mode": "paper",
+            "lines": [
+              {
+                "angle": 135,
+                "origin": [0.0, 0.0],
+                "offset": [0, 0.0022],
+                "dashes": [0.006, -0.0012]
+              }
+            ]
+          }
+        },
+        "opo::ifc": {
+          "class": "IfcFurniture",
+          "predefinedType": "\"USERDEFINED\"",
+          "objectType": "\"STORAGE\"",
+          "parameter_pset": "OPO_Parameters"
+        }
+      }
+    },
+    {
+      "path": "ce68e502-1d81-5008-938a-439c55403555",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.8, 0.0, 0.15], [0.8, 0.0, 0.15], [0.8, 0.45, 0.15], [-0.8, 0.45, 0.15], [-0.8, 0.0, 0.8], [0.8, 0.0, 0.8], [0.8, 0.45, 0.8], [-0.8, 0.45, 0.8]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "39d7b283-feec-5bf9-8409-e0f20486de5b",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.798, -0.02, 0.152], [-0.268666667, -0.02, 0.152], [-0.268666667, 0.0, 0.152], [-0.798, 0.0, 0.152], [-0.798, -0.02, 0.798], [-0.268666667, -0.02, 0.798], [-0.268666667, 0.0, 0.798], [-0.798, 0.0, 0.798]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "0720c20b-e9b9-5291-bc6a-469df01c3d7b",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.264666667, -0.02, 0.152], [0.264666667, -0.02, 0.152], [0.264666667, 0.0, 0.152], [-0.264666667, 0.0, 0.152], [-0.264666667, -0.02, 0.798], [0.264666667, -0.02, 0.798], [0.264666667, 0.0, 0.798], [-0.264666667, 0.0, 0.798]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "56f384a4-8306-50bc-bf60-d4780e3ac383",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.268666667, -0.02, 0.152], [0.798, -0.02, 0.152], [0.798, 0.0, 0.152], [0.268666667, 0.0, 0.152], [0.268666667, -0.02, 0.798], [0.798, -0.02, 0.798], [0.798, 0.0, 0.798], [0.268666667, 0.0, 0.798]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "painted_timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "1eacf259-3ae0-52b2-8b39-21ad3b1d883b",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.77, 0.03, 0.0], [-0.72, 0.03, 0.0], [-0.72, 0.08, 0.0], [-0.77, 0.08, 0.0], [-0.77, 0.03, 0.15], [-0.72, 0.03, 0.15], [-0.72, 0.08, 0.15], [-0.77, 0.08, 0.15]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "a4ecd5b3-246f-5bd7-8e82-0b88f57475f2",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.72, 0.03, 0.0], [0.77, 0.03, 0.0], [0.77, 0.08, 0.0], [0.72, 0.08, 0.0], [0.72, 0.03, 0.15], [0.77, 0.03, 0.15], [0.77, 0.08, 0.15], [0.72, 0.08, 0.15]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "4d36c5f1-0ca5-5a92-8063-490c1db76b2b",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[0.72, 0.37, 0.0], [0.77, 0.37, 0.0], [0.77, 0.42, 0.0], [0.72, 0.42, 0.0], [0.72, 0.37, 0.15], [0.77, 0.37, 0.15], [0.77, 0.42, 0.15], [0.72, 0.42, 0.15]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "a36808bf-1c4e-5a4e-865d-f3c485f49b56",
+      "attributes": {
+        "opo::representation": "model.medium",
+        "usd::usdgeom::mesh": {
+          "points": [[-0.77, 0.37, 0.0], [-0.72, 0.37, 0.0], [-0.72, 0.42, 0.0], [-0.77, 0.42, 0.0], [-0.77, 0.37, 0.15], [-0.72, 0.37, 0.15], [-0.72, 0.42, 0.15], [-0.77, 0.42, 0.15]],
+          "faceVertexIndices": [2, 0, 3, 0, 2, 1, 6, 7, 4, 4, 5, 6, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]
+        },
+        "bsi::ifc::material": {
+          "code": "timber",
+          "uri": ""
+        }
+      }
+    },
+    {
+      "path": "7cbb649f-f284-5eb1-8507-41005265453c",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.8, -0.02, 0.0], [0.8, -0.02, 0.0], [0.8, 0.45, 0.0], [-0.8, 0.45, 0.0], [-0.8, -0.02, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "5368a656-00ec-5eb1-9699-234da9362334",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.8, -0.02, 0.0], [-0.8, 0.0, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "99233fd6-fb67-5251-9052-e3eb4ea74c5f",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.266666667, -0.02, 0.0], [-0.266666667, 0.0, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "e67f5f68-a870-5e9c-a72d-595ce418154b",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.266666667, -0.02, 0.0], [0.266666667, 0.0, 0.0]],
+          "curveVertexCounts": [2]
+        },
+        "opo::line_class": "projected"
+      }
+    },
+    {
+      "path": "f09fad7c-2c65-5b44-bf68-54e79b75f1c9",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.77, 0.03, 0.0], [-0.72, 0.03, 0.0], [-0.72, 0.08, 0.0], [-0.77, 0.08, 0.0], [-0.77, 0.03, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "hidden"
+      }
+    },
+    {
+      "path": "7cbef9ee-95f2-5e3f-8d15-e17576833679",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.72, 0.03, 0.0], [0.77, 0.03, 0.0], [0.77, 0.08, 0.0], [0.72, 0.08, 0.0], [0.72, 0.03, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "hidden"
+      }
+    },
+    {
+      "path": "532dc966-4091-513e-91bc-76a0ea2df4bc",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[0.72, 0.37, 0.0], [0.77, 0.37, 0.0], [0.77, 0.42, 0.0], [0.72, 0.42, 0.0], [0.72, 0.37, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "hidden"
+      }
+    },
+    {
+      "path": "0f4b6ef5-0923-599a-b141-2c51c6d64f08",
+      "attributes": {
+        "opo::representation": "plan.medium",
+        "usd::usdgeom::basiscurves": {
+          "points": [[-0.77, 0.37, 0.0], [-0.72, 0.37, 0.0], [-0.72, 0.42, 0.0], [-0.77, 0.42, 0.0], [-0.77, 0.37, 0.0]],
+          "curveVertexCounts": [5]
+        },
+        "opo::line_class": "hidden"
+      }
+    }
+  ]
+}

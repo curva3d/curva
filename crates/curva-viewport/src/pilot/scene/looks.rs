@@ -44,7 +44,7 @@ impl ViewScene {
     }
 
     /// Shows `entity`, of `kind`, as its view's style gives that kind: in its own `colour`, or
-    /// the selection colour when `picked`, unless the style gives the kind one colour (selected
+    /// one washed in the selection colour when `picked`, unless the style gives the kind one colour (selected
     /// objects then show by their lines, as Hidden's white faces stay white, #164); as opaque as
     /// the style says; hidden if the style hides the kind. Bevy is handed a material only when
     /// that changes: each one handed makes Bevy redo the part.
@@ -59,7 +59,7 @@ impl ViewScene {
         let look = self.face_style.faces_of(kind);
         let colour = look.colour.map_or(
             if picked {
-                crate::SELECTED_COLOUR.map(f32::to_bits)
+                crate::selected_face(colour.map(f32::from_bits)).map(f32::to_bits)
             } else {
                 colour
             },

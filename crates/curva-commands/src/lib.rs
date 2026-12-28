@@ -12,6 +12,7 @@ mod working;
 use curva_document::Document;
 use curva_kernel::{Curve, Point};
 
+pub use commands::save_beside_command;
 pub use processor::{HistoryLine, Processor};
 pub use text::Translations;
 pub use working::{Finish, Working};
@@ -132,6 +133,12 @@ pub enum Panel {
     /// SketchUp's import options. OK keeps them in the model, as the format reads them, and
     /// answers the step with Enter; Cancel ends the command.
     Format(curva_document::formats::Panel),
+    /// The file templates `New` starts from. Its answer is the name of one, or Enter for an empty
+    /// model; Cancel ends the command.
+    FileTemplates,
+    /// The name of a new file template and whether its objects go along, answered one after the
+    /// other; Cancel ends the command.
+    SaveTemplate,
 }
 
 /// A kind of file, as a file dialog lists it: the key of its name in `locales/en.txt`, and its

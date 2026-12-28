@@ -19,14 +19,14 @@ pub const DEFAULT_PRINT_WIDTH: f64 = 0.13;
 mod covers;
 mod detail;
 mod detail_cut;
-pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_page};
+pub use detail::{CutStyle, PlanKeeper, overhead_polylines, plan_keeper, plan_overhead, plan_page};
 mod fit;
 pub mod plan;
 mod raster;
 
 pub use fit::{fit_page, fit_scale};
 
-pub use raster::page_png;
+pub use raster::{page_png, page_rgb};
 
 /// The Paper style's line weights, in paper millimetres (spec `views-and-styles.md`, Paper). They
 /// are set here, in one place, so a view can change them later.
