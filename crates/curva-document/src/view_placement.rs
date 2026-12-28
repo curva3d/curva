@@ -135,10 +135,21 @@ impl Document {
             return [crop.max[0] - crop.min[0], crop.max[1] - crop.min[1]];
         }
         let (right, up) = view_plane(view);
-        let state = self.state();
+        match self.model_bounds_in_plane(right, up) {
+            Some((low, high)) => {
+                let model_mm = self.state().unit.millimetres();
+                [(high[0] - low[0]) * model_mm, (high[1] - low[1]) * model_mm]
+            }
+            None => [0.0; 2],
+        }
+    }
+
+    /// The low and high corners of every model object's bounds in the plane of `right` and `up`,
+    /// as (across, up) in model units. `None` when there is no model object to bound.
+    fn model_bounds_in_plane(&self, right: Point, up: Point) -> Option<([f64; 2], [f64; 2])> {
         let mut low = [f64::INFINITY; 2];
         let mut high = [f64::NEG_INFINITY; 2];
-        for object in state.objects.iter().filter(|o| o.space.is_none()) {
+        for object in self.state().objects.iter().filter(|o| o.space.is_none()) {
             let Some((lo, hi)) = object.shape.bounds() else {
                 continue;
             };
@@ -154,11 +165,33 @@ impl Document {
                 }
             }
         }
-        if low[0] > high[0] {
-            return [0.0; 2];
-        }
-        let model_mm = state.unit.millimetres();
-        [(high[0] - low[0]) * model_mm, (high[1] - low[1]) * model_mm]
+        (low[0] <= high[0]).then_some((low, high))
+    }
+
+    /// The model point a placed flat view's detail is centred on: the middle of what the view
+    /// shows, its crop when it has one, else the model's extent, in the view's plane. Its depth
+    /// is the view's own target's. `None` when there is nothing to centre on.
+    fn placed_centre(&self, view: &SavedView) -> Option<Point> {
+        let (right, up) = view_plane(view);
+        let (low, high) = match view.crop {
+            Some(crop) => {
+                let model_mm = self.state().unit.millimetres();
+                (
+                    [crop.min[0] / model_mm, crop.min[1] / model_mm],
+                    [crop.max[0] / model_mm, crop.max[1] / model_mm],
+                )
+            }
+            None => self.model_bounds_in_plane(right, up)?,
+        };
+        let across = (low[0] + high[0]) / 2.0;
+        let above = (low[1] + high[1]) / 2.0;
+        let normal = cross(right, up);
+        let depth = dot(view.target, normal);
+        Some([
+            right[0] * across + up[0] * above + normal[0] * depth,
+            right[1] * across + up[1] * above + normal[1] * depth,
+            right[2] * across + up[2] * above + normal[2] * depth,
+        ])
     }
 
     /// The first free rectangle a placed view's frame of `size` (sheet units) can take on `sheet`:
@@ -248,12 +281,18 @@ impl Document {
         let frame = self.add(outline);
         self.set_space(previous);
         let flat = saved.kind != "Perspective";
+        // A flat detail frames the middle of what the view shows; the view itself keeps its target.
+        let target = if flat {
+            self.placed_centre(&saved).unwrap_or(saved.target)
+        } else {
+            saved.target
+        };
         self.add_detail(
             sheet,
             Detail {
                 frame,
                 projection: saved.kind.clone(),
-                target: saved.target,
+                target,
                 distance: saved.distance,
                 scale: flat.then(|| saved.scale.unwrap_or(DEFAULT_SCALE)),
                 display: if flat { "Wireframe" } else { "Shaded" }.to_owned(),
@@ -336,5 +375,48 @@ mod tests {
         assert!(
             a[1][0] <= b[0][0] || b[1][0] <= a[0][0] || a[1][1] <= b[0][1] || b[1][1] <= a[0][1]
         );
+    }
+
+    #[test]
+    fn a_placed_flat_view_is_centred_on_the_middle_of_the_model_it_shows() {
+        use curva_kernel::Curve;
+        let mut doc = Document::default();
+        doc.set_unit(crate::Unit::Metres, false);
+        // A 4 by 3 m rectangle from 0, 0 in the model.
+        let outline = Curve::polyline(
+            vec![
+                [0.0, 0.0, 0.0],
+                [4.0, 0.0, 0.0],
+                [4.0, 3.0, 0.0],
+                [0.0, 3.0, 0.0],
+            ],
+            true,
+        )
+        .unwrap();
+        doc.add(outline);
+        doc.save_view(view("Plan"));
+        doc.save_view(view("Loose"));
+        let plan = doc.saved_view("Plan").unwrap().id;
+        let loose = doc.saved_view("Loose").unwrap().id;
+        let sheet = doc.add_layout("Ground".to_owned(), paper_size("A3").unwrap(), true);
+        doc.place_view(plan, sheet).expect("the view is placed");
+        let (detail, _) = doc.details_on(sheet).remove(0);
+        assert!((detail.target[0] - 2.0).abs() < 1e-9, "{:?}", detail.target);
+        assert!((detail.target[1] - 1.5).abs() < 1e-9, "{:?}", detail.target);
+        // The view itself keeps its own target.
+        assert_eq!(
+            doc.saved_view("Plan").unwrap().target,
+            [1_000.0, 2_000.0, 0.0]
+        );
+        // A later placement does not move the detail already on the sheet.
+        doc.place_view(loose, sheet)
+            .expect("the second view is placed");
+        let details = doc.details_on(sheet);
+        let first = details
+            .iter()
+            .find(|(d, _)| d.view == Some(plan))
+            .expect("the first detail is still there");
+        assert!((first.0.target[0] - 2.0).abs() < 1e-9);
+        assert!((first.0.target[1] - 1.5).abs() < 1e-9);
     }
 }
