@@ -101,6 +101,8 @@ mod view_folders;
 pub use view_folders::{DEFAULT_VIEW_FOLDERS, default_view_folder};
 mod views;
 pub use views::{SavedCPlane, SavedView, ViewCrop, views_for_viewports};
+pub mod viewpoints;
+pub use viewpoints::{Viewpoint, ViewpointKind};
 
 pub use history::{
     ExtrudeOptions, HatchOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe,
