@@ -310,17 +310,28 @@ mod storey_tests {
             serde_json::from_value(serde_json::json!({ "wall": wall, "distance": 1000.0 }))
                 .expect("a host");
         doc.edit_opo(door, |o| o.host = Some(host));
-        let made = doc.copy_storey(ground, Some(3000.0), &[]).expect("a new storey");
+        let made = doc
+            .copy_storey(ground, Some(3000.0), &[])
+            .expect("a new storey");
         assert_eq!(made.copied, 2, "the wall and its door");
         let copy_of_door = doc
             .state()
             .objects
             .iter()
             .filter_map(|o| doc.opo_object(o.id).map(|opo| (o.id, opo)))
-            .find(|(_, opo)| opo.opo_type == "door-single-swing" && opo.host.as_ref().is_some_and(|h| h.wall != wall))
+            .find(|(_, opo)| {
+                opo.opo_type == "door-single-swing"
+                    && opo.host.as_ref().is_some_and(|h| h.wall != wall)
+            })
             .expect("the door copy");
         let host_copy = copy_of_door.1.host.as_ref().expect("a host").wall;
-        assert_eq!(doc.opo_object(host_copy).expect("the wall copy").level.map(|l| l.id), Some(made.level));
+        assert_eq!(
+            doc.opo_object(host_copy)
+                .expect("the wall copy")
+                .level
+                .map(|l| l.id),
+            Some(made.level)
+        );
     }
 
     #[test]
