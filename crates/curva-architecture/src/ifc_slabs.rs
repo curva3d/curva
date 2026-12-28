@@ -121,53 +121,6 @@ fn type_name(values: &Map<String, Value>, own: &mut Vec<Value>) -> String {
     format!("{TYPE_NAME} (custom {})", n + 1)
 }
 
-#[cfg(test)]
-mod tests {
-    use crate::ifc::export;
-    use crate::slabs::{BOUNDARY, SLAB_TYPE};
-    use curva_document::Document;
-    use curva_document::levels::OnLevel;
-    use curva_document::opo::OpoObject;
-
-    #[test]
-    fn a_slab_is_written_on_its_levels_storey() {
-        let mut doc = Document::default();
-        doc.add_level("Ground floor", 0.0).unwrap();
-        let first = doc.add_level("First floor", 3000.0).unwrap();
-        let outline = vec![
-            [0.0, 0.0, 3000.0],
-            [6000.0, 0.0, 3000.0],
-            [6000.0, 4000.0, 3000.0],
-        ];
-        let mut slab = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline);
-        slab.level = Some(OnLevel {
-            id: first,
-            reaches_above: false,
-        });
-        doc.add_opo(slab);
-        let export = export(&doc, "2026-12-15T00:00:00").expect("exports");
-        assert!(export.left_out.is_empty(), "{:?}", export.left_out);
-        let text = String::from_utf8(export.bytes).expect("UTF-8");
-        assert_eq!(text.matches("=IFCSLAB(").count(), 1, "{text}");
-        assert_eq!(text.matches("=IFCMATERIALLAYER(").count(), 3, "{text}");
-        // The top is at the level: the underside 290 mm below the storey's height.
-        assert!(text.contains(",-290.)"), "{text}");
-        let id = |l: &str| l.split('=').next().unwrap_or_default().to_owned();
-        let storey = text
-            .lines()
-            .find(|l| l.contains("=IFCBUILDINGSTOREY(") && l.contains("'First floor'"))
-            .map(id)
-            .expect("the storey");
-        assert!(
-            text.lines().any(|l| {
-                l.contains("=IFCRELCONTAINEDINSPATIALSTRUCTURE(")
-                    && l.ends_with(&format!(",{storey});"))
-            }),
-            "{text}"
-        );
-    }
-}
-
 /// A stored loop as the IFC outline it is written with: its arcs kept, a whole circle as two arcs.
 /// `None` for an edge IFC cannot take exactly (a general curve, or a kind this version does not
 /// know), so the outline is then written as its corners.
@@ -215,4 +168,51 @@ fn ifc_edges(edges: &[StoredEdge], unit_mm: f64) -> Option<Vec<OutlineEdge>> {
         }
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::ifc::export;
+    use crate::slabs::{BOUNDARY, SLAB_TYPE};
+    use curva_document::Document;
+    use curva_document::levels::OnLevel;
+    use curva_document::opo::OpoObject;
+
+    #[test]
+    fn a_slab_is_written_on_its_levels_storey() {
+        let mut doc = Document::default();
+        doc.add_level("Ground floor", 0.0).unwrap();
+        let first = doc.add_level("First floor", 3000.0).unwrap();
+        let outline = vec![
+            [0.0, 0.0, 3000.0],
+            [6000.0, 0.0, 3000.0],
+            [6000.0, 4000.0, 3000.0],
+        ];
+        let mut slab = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, outline);
+        slab.level = Some(OnLevel {
+            id: first,
+            reaches_above: false,
+        });
+        doc.add_opo(slab);
+        let export = export(&doc, "2026-12-15T00:00:00").expect("exports");
+        assert!(export.left_out.is_empty(), "{:?}", export.left_out);
+        let text = String::from_utf8(export.bytes).expect("UTF-8");
+        assert_eq!(text.matches("=IFCSLAB(").count(), 1, "{text}");
+        assert_eq!(text.matches("=IFCMATERIALLAYER(").count(), 3, "{text}");
+        // The top is at the level: the underside 290 mm below the storey's height.
+        assert!(text.contains(",-290.)"), "{text}");
+        let id = |l: &str| l.split('=').next().unwrap_or_default().to_owned();
+        let storey = text
+            .lines()
+            .find(|l| l.contains("=IFCBUILDINGSTOREY(") && l.contains("'First floor'"))
+            .map(id)
+            .expect("the storey");
+        assert!(
+            text.lines().any(|l| {
+                l.contains("=IFCRELCONTAINEDINSPATIALSTRUCTURE(")
+                    && l.ends_with(&format!(",{storey});"))
+            }),
+            "{text}"
+        );
+    }
 }

@@ -3,6 +3,7 @@
 
 use curva_architecture::slabs::{self, BOUNDARY, SLAB_TYPE};
 use curva_document::Document;
+use curva_document::loop_edit;
 use curva_document::opo::OpoObject;
 use curva_kernel::{Body, Curve, Point};
 
@@ -35,15 +36,33 @@ fn moved(slab: &OpoObject, from: Point, to: Point) -> OpoObject {
     slab
 }
 
-/// Moves a corner of a slab, as one undo step. False when the object is not a slab or the corner
-/// did not move.
+/// The slot of the ring that has a corner at `at`, with that corner's index in it.
+fn corner_at(slab: &OpoObject, at: Point) -> Option<(&String, usize)> {
+    rings(slab).find_map(|(slot, ring)| {
+        ring.iter()
+            .position(|&p| p == at)
+            .map(|index| (slot, index))
+    })
+}
+
+/// Moves a corner of a slab, as one undo step. False when the object is not a slab, no ring has
+/// the corner, or the corner did not move. Arcs and circles on the ring keep their shape.
 pub(crate) fn move_corner(doc: &mut Document, id: u64, from: Point, to: Point) -> bool {
     let is_slab = doc.opo_object(id).is_some_and(|o| o.opo_type == SLAB_TYPE);
     if !is_slab || from == to {
         return false;
     }
-    doc.edit_opo(id, |slab| *slab = moved(slab, from, to));
-    true
+    let Some((slot, index)) = doc
+        .opo_object(id)
+        .and_then(|slab| corner_at(slab, from))
+        .map(|(slot, index)| (slot.clone(), index))
+    else {
+        return false;
+    };
+    curva_document::slot_loops::edit_slot(doc, id, &slot, |edges| {
+        loop_edit::move_corner(edges, index, to)
+    })
+    .is_ok()
 }
 
 /// What the drag shows while it lasts: the outline and holes as lines, and the solids when the
@@ -67,9 +86,10 @@ pub(crate) fn preview(doc: &Document, id: u64, from: Point, to: Point) -> (Vec<C
     (lines, solids)
 }
 
-/// Moves the two corners of one edge of a slab's ring by `offset` (in plan, millimetres), as one
-/// undo step. The edge runs from corner `edge` to the next, wrapping at the end. False when the
-/// object is not a slab, the ring or edge is not there, or nothing moves.
+/// Moves one edge of a slab's ring by `offset` (in plan, millimetres), as one undo step. The edge
+/// runs from corner `edge` to the next, wrapping at the end; a straight side moves with its two
+/// corners, an arc keeps its bulge. False when the object is not a slab, the edge is not there, or
+/// nothing moves.
 pub(crate) fn move_edge(
     doc: &mut Document,
     id: u64,
@@ -77,77 +97,78 @@ pub(crate) fn move_edge(
     edge: usize,
     offset: [f64; 2],
 ) -> bool {
-    let Some(slab) = doc
-        .opo_object(id)
-        .filter(|o| outline_slot(&o.opo_type).is_some())
-    else {
-        return false;
-    };
-    let Some(ring) = slab.inputs.get(slot) else {
-        return false;
-    };
-    let n = ring.len();
-    if n < 3 || edge >= n || offset == [0.0, 0.0] {
+    if outline_slot(doc.opo_object(id).map_or("", |o| o.opo_type.as_str())).is_none()
+        || offset == [0.0, 0.0]
+    {
         return false;
     }
-    let shift = |p: Point| [p[0] + offset[0], p[1] + offset[1], p[2]];
-    let (first, second) = (shift(ring[edge]), shift(ring[(edge + 1) % n]));
-    doc.edit_opo(id, |slab| {
-        slab.curves.remove(slot);
-        if let Some(points) = slab.inputs.get_mut(slot) {
-            points[edge] = first;
-            points[(edge + 1) % n] = second;
-        }
-    });
-    true
+    curva_document::slot_loops::edit_slot(doc, id, slot, |edges| {
+        loop_edit::move_side(edges, edge, [offset[0], offset[1], 0.0])
+    })
+    .is_ok()
 }
 
 /// Adds a corner at `at` to a slab's ring, on the edge that starts at corner `after`, as one undo
 /// step. False when the object is not a slab or the ring or edge is not there.
 pub(crate) fn add_corner(doc: &mut Document, id: u64, slot: &str, after: usize, at: Point) -> bool {
-    let Some(slab) = doc
+    let ring_ok = doc
         .opo_object(id)
         .filter(|o| outline_slot(&o.opo_type).is_some())
-    else {
-        return false;
-    };
-    let Some(ring) = slab.inputs.get(slot) else {
-        return false;
-    };
-    if ring.len() < 3 || after >= ring.len() {
-        return false;
-    }
-    doc.edit_opo(id, |slab| {
-        slab.curves.remove(slot);
-        if let Some(points) = slab.inputs.get_mut(slot) {
-            points.insert(after + 1, at);
-        }
-    });
-    true
+        .and_then(|o| o.inputs.get(slot))
+        .is_some_and(|ring| ring.len() >= 3 && after < ring.len());
+    ring_ok
+        && curva_document::slot_loops::edit_slot(doc, id, slot, |edges| {
+            loop_edit::add_corner(edges, after, at)
+        })
+        .is_ok()
 }
 
 /// Removes corner `index` from a slab's ring, as one undo step. A ring keeps at least three
 /// corners, so this is refused on a triangle. False when nothing is removed.
 pub(crate) fn remove_corner(doc: &mut Document, id: u64, slot: &str, index: usize) -> bool {
-    let Some(slab) = doc
+    let ring_ok = doc
         .opo_object(id)
         .filter(|o| outline_slot(&o.opo_type).is_some())
-    else {
-        return false;
-    };
-    let Some(ring) = slab.inputs.get(slot) else {
-        return false;
-    };
-    if ring.len() <= 3 || index >= ring.len() {
-        return false;
-    }
-    doc.edit_opo(id, |slab| {
-        slab.curves.remove(slot);
-        if let Some(points) = slab.inputs.get_mut(slot) {
-            points.remove(index);
-        }
-    });
-    true
+        .and_then(|o| o.inputs.get(slot))
+        .is_some_and(|ring| ring.len() > 3 && index < ring.len());
+    ring_ok
+        && curva_document::slot_loops::edit_slot(doc, id, slot, |edges| {
+            loop_edit::remove_corner(edges, index)
+        })
+        .is_ok()
+}
+
+/// Whether `id` is an object with an outline at `slot`, as a slab has.
+fn has_outline(doc: &Document, id: u64, slot: &str) -> bool {
+    doc.opo_object(id)
+        .is_some_and(|o| outline_slot(&o.opo_type).is_some() && o.inputs.contains_key(slot))
+}
+
+/// Moves an arc's middle of an outline to `to`, as one undo step; the arc stays an arc. False when
+/// the edge is not an arc, or the move would make it straight.
+pub(crate) fn drag_arc(doc: &mut Document, id: u64, slot: &str, edge: usize, to: Point) -> bool {
+    has_outline(doc, id, slot)
+        && curva_document::slot_loops::edit_slot(doc, id, slot, |edges| {
+            loop_edit::drag_arc_middle(edges, edge, to)
+        })
+        .is_ok()
+}
+
+/// Sets the centre and/or radius of a circle of an outline, as one undo step. False when the edge
+/// is not a circle or the radius is not above zero.
+pub(crate) fn set_circle(
+    doc: &mut Document,
+    id: u64,
+    slot: &str,
+    edge: usize,
+    centre: Option<Point>,
+    radius: Option<f64>,
+) -> bool {
+    has_outline(doc, id, slot)
+        && curva_document::slot_loops::edit_slot(doc, id, slot, |edges| {
+            loop_edit::set_circle(edges, edge, centre, radius)
+        })
+        .is_ok()
 }
 
 /// The corners of the selected slabs, each with its slab.

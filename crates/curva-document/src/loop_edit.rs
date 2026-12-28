@@ -46,15 +46,16 @@ fn shifted(edge: &StoredEdge, d_start: Point, d_end: Point) -> Result<StoredEdge
                 through,
                 end,
             } = &moved
+                && arc_frame(*start, *through, *end).is_none()
             {
-                if arc_frame(*start, *through, *end).is_none() {
-                    return Err("the arc would become straight or fold back on itself");
-                }
+                return Err("the arc would become straight or fold back on itself");
             }
             Ok(moved)
         }
         StoredEdge::Circle { .. } => Err("a circle has no corners or sides to move"),
-        StoredEdge::Curve { .. } => Err("a general curve is kept as points; its corners cannot be moved"),
+        StoredEdge::Curve { .. } => {
+            Err("a general curve is kept as points; its corners cannot be moved")
+        }
         StoredEdge::Other(_) => Err("an edge this version does not know cannot be edited"),
     }
 }
@@ -74,7 +75,11 @@ fn check_index(edges: &[StoredEdge], index: usize) -> Result<(), &'static str> {
 ///
 /// When the index is out of range, the loop has no corners (a circle), an edge cannot be moved, or
 /// an arc would fold.
-pub fn move_corner(edges: &[StoredEdge], index: usize, to: Point) -> Result<Vec<StoredEdge>, &'static str> {
+pub fn move_corner(
+    edges: &[StoredEdge],
+    index: usize,
+    to: Point,
+) -> Result<Vec<StoredEdge>, &'static str> {
     check_index(edges, index)?;
     let n = edges.len();
     let previous = (index + n - 1) % n;
@@ -92,7 +97,11 @@ pub fn move_corner(edges: &[StoredEdge], index: usize, to: Point) -> Result<Vec<
 /// # Errors
 ///
 /// When the index is out of range, the side is a circle or a general curve, or an arc would fold.
-pub fn move_side(edges: &[StoredEdge], index: usize, offset: Point) -> Result<Vec<StoredEdge>, &'static str> {
+pub fn move_side(
+    edges: &[StoredEdge],
+    index: usize,
+    offset: Point,
+) -> Result<Vec<StoredEdge>, &'static str> {
     check_index(edges, index)?;
     let n = edges.len();
     let previous = (index + n - 1) % n;
@@ -110,7 +119,11 @@ pub fn move_side(edges: &[StoredEdge], index: usize, offset: Point) -> Result<Ve
 /// # Errors
 ///
 /// When the index is out of range, the edge is not an arc, or the arc would be straight.
-pub fn drag_arc_middle(edges: &[StoredEdge], index: usize, to: Point) -> Result<Vec<StoredEdge>, &'static str> {
+pub fn drag_arc_middle(
+    edges: &[StoredEdge],
+    index: usize,
+    to: Point,
+) -> Result<Vec<StoredEdge>, &'static str> {
     check_index(edges, index)?;
     let StoredEdge::Arc { start, end, .. } = edges[index] else {
         return Err("only an arc has a middle to drag; a straight side moves as a side");
@@ -158,7 +171,7 @@ pub fn set_circle(
         return Err("only a circle has a centre and a radius");
     };
     let radius = new_radius.unwrap_or(radius);
-    if !(radius > SAME) {
+    if radius.partial_cmp(&SAME) != Some(std::cmp::Ordering::Greater) {
         return Err("a circle's radius must be above zero");
     }
     let mut out = edges.to_vec();
@@ -178,16 +191,25 @@ pub fn set_circle(
 ///
 /// When the index is out of range, the point is on an existing corner, or the edge is a general
 /// curve or unknown.
-pub fn add_corner(edges: &[StoredEdge], index: usize, at: Point) -> Result<Vec<StoredEdge>, &'static str> {
+pub fn add_corner(
+    edges: &[StoredEdge],
+    index: usize,
+    at: Point,
+) -> Result<Vec<StoredEdge>, &'static str> {
     check_index(edges, index)?;
     let parts: Vec<StoredEdge> = match &edges[index] {
         StoredEdge::Line { start, end } => {
             let dir = sub(*end, *start);
             let len2 = dir.iter().map(|v| v * v).sum::<f64>();
-            if !(len2 > SAME) {
+            if len2.partial_cmp(&SAME) != Some(std::cmp::Ordering::Greater) {
                 return Err("the side has no length to put a corner on");
             }
-            let t = (sub(at, *start).iter().zip(&dir).map(|(a, b)| a * b).sum::<f64>() / len2)
+            let t = (sub(at, *start)
+                .iter()
+                .zip(&dir)
+                .map(|(a, b)| a * b)
+                .sum::<f64>()
+                / len2)
                 .clamp(0.0, 1.0);
             if t < 1e-9 || t > 1.0 - 1e-9 {
                 return Err("a corner there would sit on an existing corner");
@@ -251,7 +273,7 @@ pub fn add_corner(edges: &[StoredEdge], index: usize, at: Point) -> Result<Vec<S
             ]
         }
         StoredEdge::Curve { .. } => {
-            return Err("a general curve is kept as points; a corner cannot be added to it")
+            return Err("a general curve is kept as points; a corner cannot be added to it");
         }
         StoredEdge::Other(_) => return Err("an edge this version does not know cannot be split"),
     };
@@ -281,7 +303,8 @@ pub fn remove_corner(edges: &[StoredEdge], index: usize) -> Result<Vec<StoredEdg
         return Err("a loop keeps at least three sides");
     }
     let previous = (index + n - 1) % n;
-    let (StoredEdge::Line { start, .. }, StoredEdge::Line { end, .. }) = (&edges[previous], &edges[index])
+    let (StoredEdge::Line { start, .. }, StoredEdge::Line { end, .. }) =
+        (&edges[previous], &edges[index])
     else {
         return Err("only a corner between two straight sides can be removed");
     };
@@ -301,7 +324,12 @@ mod tests {
     use crate::loops::loop_points;
 
     fn square() -> Vec<StoredEdge> {
-        let p = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [1000.0, 1000.0, 0.0], [0.0, 1000.0, 0.0]];
+        let p = [
+            [0.0, 0.0, 0.0],
+            [1000.0, 0.0, 0.0],
+            [1000.0, 1000.0, 0.0],
+            [0.0, 1000.0, 0.0],
+        ];
         (0..4)
             .map(|i| StoredEdge::Line {
                 start: p[i],
@@ -374,7 +402,10 @@ mod tests {
         let dragged = drag_arc_middle(&edges, 0, [500.0, -200.0, 0.0]).expect("drags");
         assert_eq!(dragged[0].start(), Some([0.0, 0.0, 0.0]));
         assert_eq!(dragged[0].end(), Some([1000.0, 0.0, 0.0]));
-        assert!(drag_arc_middle(&edges, 0, [500.0, 0.0, 0.0]).is_err(), "a straight arc is refused");
+        assert!(
+            drag_arc_middle(&edges, 0, [500.0, 0.0, 0.0]).is_err(),
+            "a straight arc is refused"
+        );
         assert!(drag_arc_middle(&square(), 0, [500.0, -1.0, 0.0]).is_err());
     }
 
@@ -402,6 +433,9 @@ mod tests {
         assert_eq!(removed[0].start(), Some([0.0, 0.0, 0.0]));
         assert_eq!(removed[0].end(), Some([1000.0, 1000.0, 0.0]));
         let triangle = remove_corner(&square(), 1).expect("removed");
-        assert!(remove_corner(&triangle, 0).is_err(), "a triangle keeps its three sides");
+        assert!(
+            remove_corner(&triangle, 0).is_err(),
+            "a triangle keeps its three sides"
+        );
     }
 }

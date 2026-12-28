@@ -96,10 +96,7 @@ pub(crate) fn set_side_length(doc: &mut Document, id: u64, side: usize, length: 
     if !length.is_finite() || length <= 0.0 {
         return false;
     }
-    let Some(ring) = doc
-        .opo_object(id)
-        .and_then(|o| o.slot_points(BOUNDARY))
-    else {
+    let Some(ring) = doc.opo_object(id).and_then(|o| o.slot_points(BOUNDARY)) else {
         return false;
     };
     let n = ring.len();

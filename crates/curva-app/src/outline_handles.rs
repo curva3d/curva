@@ -1,13 +1,16 @@
 //! The handles of the one selected object that has an outline (a slab now, a roof later), in the
-//! view. A ring grip sits at the middle of each edge: dragging one moves that edge's two corners,
-//! snapped as the scene is, as one undo step, and a double click adds a corner there.
+//! view. Each straight side has a ring grip at its middle: dragging it moves the side, a double
+//! click adds a corner there. Each arc has a grip on its middle, dragged to bend it; each circle
+//! has a grip at its centre and one on its edge, dragged to set the radius. Corners are picked
+//! by a click, and Delete, or a double click, removes one.
 //!
-//! A corner is picked by a click. Delete then removes it, and a double click on a corner removes
-//! it too. An outline keeps at least three corners, and a picked corner on a triangle says so.
-//! Escape drops the pick. No double click starts a drag.
+//! Every drag is one undo step, and Escape during a drag cancels it. The edits are made by
+//! [`crate::slab_edit`], which writes through the document's loop edits, so arcs and circles keep
+//! their shape.
 
-use crate::slab_edit::{add_corner, move_edge, outline_slot, remove_corner};
+use crate::slab_edit::{add_corner, drag_arc, move_edge, outline_slot, remove_corner, set_circle};
 use crate::*;
+use curva_document::loops::StoredEdge;
 use curva_kernel::Point;
 
 /// The corner picked for removal: the object and the corner's index.
@@ -17,15 +20,44 @@ fn pick_id(ui: &egui::Ui) -> egui::Id {
     ui.make_persistent_id("outline corner pick")
 }
 
-/// The outline's handles: the object, its slot and outline, and the view they are drawn in.
+/// The outline's handles: the object, its slot and edges, and the view they are drawn in.
 struct OutlineView<'a> {
     pane: usize,
     id: u64,
     slot: &'a str,
     rect: egui::Rect,
     size: [f64; 2],
-    ring: &'a [Point],
+    edges: &'a [StoredEdge],
     painter: &'a egui::Painter,
+}
+
+/// The plane point under the pointer at height `z`, given as the screen position `pos`.
+fn plane_at(
+    camera: &Camera,
+    rect: egui::Rect,
+    size: [f64; 2],
+    pos: egui::Pos2,
+    z: f64,
+) -> Option<Point> {
+    let level = CPlane {
+        origin: [0.0, 0.0, z],
+        ..CPlane::WORLD_XY
+    };
+    let local = [f64::from(pos.x - rect.min.x), f64::from(pos.y - rect.min.y)];
+    camera.plane_point(local, size, &level)
+}
+
+/// A drag that is not cancelled by Escape. Escape during the drag marks it, and a cancelled drag
+/// changes nothing.
+fn drag_cancelled(ui: &egui::Ui, response: &egui::Response, key: egui::Id) -> bool {
+    if response.dragged() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        ui.ctx().data_mut(|d| d.insert_temp(key, true));
+    }
+    response.drag_stopped()
+        && ui
+            .ctx()
+            .data_mut(|d| d.remove_temp::<bool>(key))
+            .unwrap_or(false)
 }
 
 impl Curva {
@@ -50,6 +82,7 @@ impl Curva {
         let Some(ring) = object.slot_points(slot) else {
             return;
         };
+        let edges = object.slot_loop(slot);
         let n = ring.len();
         if n < 3 {
             return;
@@ -94,107 +127,224 @@ impl Curva {
             slot,
             rect,
             size,
-            ring: &ring,
+            edges: &edges,
             painter: &painter,
         };
         self.paint_edge_grips(ui, &view);
         self.paint_corner_grips(ui, &view, picked);
     }
 
-    /// The edge grips: a drag moves the edge, a double click adds a corner on it. The grip slides
-    /// along its edge when the gumball's square is nearer than its clearance.
+    /// The edge grips, one per edge: a straight side's middle, an arc's middle, a circle's centre
+    /// and its edge. A straight side's grip slides along the side when the gumball's square is
+    /// nearer than its clearance.
     fn paint_edge_grips(&mut self, ui: &egui::Ui, view: &OutlineView) {
-        let (pane, id, slot, rect, size) = (view.pane, view.id, view.slot, view.rect, view.size);
-        let (ring, painter, n) = (view.ring, view.painter, view.ring.len());
-        let camera = &self.panes[pane].camera;
+        let avoid: Vec<egui::Pos2> = self
+            .gumball()
+            .map(|gumball| {
+                let camera = &self.panes[view.pane].camera;
+                gumball
+                    .square_lines(camera, view.size)
+                    .into_iter()
+                    .map(|(_, [_, to])| view.rect.min + egui::vec2(to[0] as f32, to[1] as f32))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for (index, edge) in view.edges.iter().enumerate() {
+            match *edge {
+                StoredEdge::Line { start, end } => {
+                    self.paint_side_grip(ui, view, index, start, end, &avoid);
+                }
+                StoredEdge::Arc { through, .. } => {
+                    self.paint_arc_grip(ui, view, index, through);
+                }
+                StoredEdge::Circle {
+                    centre, radius, x, ..
+                } => {
+                    let on_edge = std::array::from_fn(|i| centre[i] + x[i] * radius);
+                    self.paint_circle_grips(ui, view, index, centre, on_edge);
+                }
+                StoredEdge::Curve { .. } | StoredEdge::Other(_) => {}
+            }
+        }
+    }
+
+    /// A straight side's grip: a drag moves the side, a double click adds a corner on it.
+    fn paint_side_grip(
+        &mut self,
+        ui: &egui::Ui,
+        view: &OutlineView,
+        edge: usize,
+        a: Point,
+        b: Point,
+        avoid: &[egui::Pos2],
+    ) {
+        let (id, slot, rect, size) = (view.id, view.slot, view.rect, view.size);
+        let camera = &self.panes[view.pane].camera;
         let screen = |at: Point| {
             camera
                 .project(at, size)
                 .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
-        // The gumball's scale squares, on screen: an edge grip slides off them.
-        let avoid: Vec<egui::Pos2> = self
-            .gumball()
-            .map(|gumball| {
-                gumball
-                    .square_lines(camera, size)
-                    .into_iter()
-                    .map(|(_, [_, to])| rect.min + egui::vec2(to[0] as f32, to[1] as f32))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let (Some(sa), Some(sb)) = (screen(a), screen(b)) else {
+            return;
+        };
+        let t = f64::from(crate::dimension_layout::slide_clear(sa, sb, 0.5, avoid).unwrap_or(0.5));
+        let mid = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2]];
+        let Some(centre) = screen(mid) else {
+            return;
+        };
+        grips::handle_ring(view.painter, centre, grips::GRIP_SIZE * 0.8);
+        let area = egui::Rect::from_center_size(
+            centre,
+            egui::Vec2::splat(crate::dimension_layout::REACH_PX),
+        );
+        let response = ui.interact(
+            area,
+            ui.scope_id().with(("outline edge", id, edge)),
+            egui::Sense::click_and_drag(),
+        );
+        let cancel = ui.scope_id().with(("outline edge cancel", id, edge));
+        let cancelled = drag_cancelled(ui, &response, cancel);
+        if response.double_clicked() {
+            add_corner(&mut self.doc, id, slot, edge, mid);
+        } else if response.drag_stopped() && !cancelled {
+            let Some(press) = ui.input(|i| i.pointer.press_origin()) else {
+                return;
+            };
+            let start = plane_at(camera, rect, size, press, mid[2]);
+            let now = ui.input(|i| i.pointer.interact_pos());
+            if let Some(start) = start
+                && let Some(now) = now
+                && let Some(end) = plane_at(camera, rect, size, now, mid[2])
+            {
+                move_edge(
+                    &mut self.doc,
+                    id,
+                    slot,
+                    edge,
+                    [end[0] - start[0], end[1] - start[1]],
+                );
+            }
+        }
+    }
 
-        for edge in 0..n {
-            let (a, b) = (ring[edge], ring[(edge + 1) % n]);
-            let (Some(sa), Some(sb)) = (screen(a), screen(b)) else {
+    /// An arc's grip on its middle: a drag bends the arc through the pointer.
+    fn paint_arc_grip(&mut self, ui: &egui::Ui, view: &OutlineView, edge: usize, through: Point) {
+        let (id, slot, rect, size) = (view.id, view.slot, view.rect, view.size);
+        let camera = &self.panes[view.pane].camera;
+        let Some(centre) = camera
+            .project(through, size)
+            .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
+        else {
+            return;
+        };
+        grips::handle_ring(view.painter, centre, grips::GRIP_SIZE * 0.8);
+        let area = egui::Rect::from_center_size(
+            centre,
+            egui::Vec2::splat(crate::dimension_layout::REACH_PX),
+        );
+        let response = ui.interact(
+            area,
+            ui.scope_id().with(("outline arc", id, edge)),
+            egui::Sense::click_and_drag(),
+        );
+        let cancel = ui.scope_id().with(("outline arc cancel", id, edge));
+        if drag_cancelled(ui, &response, cancel) {
+            return;
+        }
+        if response.drag_stopped()
+            && let Some(now) = ui.input(|i| i.pointer.interact_pos())
+            && let Some(to) = plane_at(camera, rect, size, now, through[2])
+        {
+            drag_arc(&mut self.doc, id, slot, edge, [to[0], to[1], through[2]]);
+        }
+    }
+
+    /// A circle's two grips: its centre, dragged to move it, and a point on its edge, dragged to
+    /// set its radius.
+    fn paint_circle_grips(
+        &mut self,
+        ui: &egui::Ui,
+        view: &OutlineView,
+        edge: usize,
+        centre: Point,
+        on_edge: Point,
+    ) {
+        let (id, slot, rect, size) = (view.id, view.slot, view.rect, view.size);
+        let camera = &self.panes[view.pane].camera;
+        let screen = |at: Point| {
+            camera
+                .project(at, size)
+                .map(|p| rect.min + egui::vec2(p[0] as f32, p[1] as f32))
+        };
+        for (part, at) in [("centre", centre), ("radius", on_edge)] {
+            let Some(pos) = screen(at) else {
                 continue;
             };
-            let t = crate::dimension_layout::slide_clear(sa, sb, 0.5, &avoid).unwrap_or(0.5);
-            let t = f64::from(t);
-            let mid = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2]];
-            let Some(centre) = screen(mid) else {
-                continue;
-            };
-            grips::handle_ring(painter, centre, grips::GRIP_SIZE * 0.8);
+            grips::handle_ring(view.painter, pos, grips::GRIP_SIZE * 0.8);
             let area = egui::Rect::from_center_size(
-                centre,
+                pos,
                 egui::Vec2::splat(crate::dimension_layout::REACH_PX),
             );
             let response = ui.interact(
                 area,
-                ui.scope_id().with(("outline edge", id, edge)),
+                ui.scope_id().with(("outline circle", part, id, edge)),
                 egui::Sense::click_and_drag(),
             );
-            // Escape during the drag cancels it: an edge moves only on release, so a cancel leaves the
-            // slab as it was.
-            let cancel = ui.scope_id().with(("outline edge cancel", id, edge));
-            if response.dragged() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                ui.ctx().data_mut(|d| d.insert_temp(cancel, true));
+            let cancel = ui
+                .scope_id()
+                .with(("outline circle cancel", part, id, edge));
+            if drag_cancelled(ui, &response, cancel) || !response.drag_stopped() {
+                continue;
             }
-            let cancelled = response.drag_stopped()
-                && ui
-                    .ctx()
-                    .data_mut(|d| d.remove_temp::<bool>(cancel))
-                    .unwrap_or(false);
-            if response.double_clicked() {
-                add_corner(&mut self.doc, id, slot, edge, mid);
-            } else if response.drag_stopped() && !cancelled {
-                let level = |h: f64| CPlane {
-                    origin: [0.0, 0.0, h],
-                    ..CPlane::WORLD_XY
-                };
-                let local = |pos: egui::Pos2| {
-                    [f64::from(pos.x - rect.min.x), f64::from(pos.y - rect.min.y)]
-                };
-                let Some(press) = ui.input(|i| i.pointer.press_origin()) else {
-                    continue;
-                };
-                let start = camera.plane_point(local(press), size, &level(mid[2]));
-                let now = ui.input(|i| i.pointer.interact_pos());
-                if let Some(start) = start
-                    && let Some(now) = now
-                    && let Some(end) = camera.plane_point(local(now), size, &level(mid[2]))
-                {
-                    let offset = [end[0] - start[0], end[1] - start[1]];
-                    move_edge(&mut self.doc, id, slot, edge, offset);
-                }
+            let Some(now) = ui.input(|i| i.pointer.interact_pos()) else {
+                continue;
+            };
+            let Some(to) = plane_at(camera, rect, size, now, centre[2]) else {
+                continue;
+            };
+            if part == "centre" {
+                set_circle(
+                    &mut self.doc,
+                    id,
+                    slot,
+                    edge,
+                    Some([to[0], to[1], centre[2]]),
+                    None,
+                );
+            } else {
+                let radius = (to[0] - centre[0]).hypot(to[1] - centre[1]);
+                set_circle(&mut self.doc, id, slot, edge, None, Some(radius));
             }
         }
     }
 
     /// The corner grips: a drag moves the corner (the drag itself is run by the wall edit, as it
     /// is for walls), a double click removes it, a click picks it. Only these three read the
-    /// corner, so no other layer senses it. The grip is 9 px, and reacts within 16 px.
+    /// corner, so no other layer senses it. The grip is 9 px, and reacts within 16 px. A circle
+    /// has no corners.
     fn paint_corner_grips(&mut self, ui: &egui::Ui, view: &OutlineView, picked: Option<Pick>) {
         let (pane, id, slot, size) = (view.pane, view.id, view.slot, view.size);
-        let (ring, painter, n) = (view.ring, view.painter, view.ring.len());
+        let painter = view.painter;
+        let corners: Vec<(usize, Point)> = view
+            .edges
+            .iter()
+            .enumerate()
+            .filter_map(|(index, edge)| match *edge {
+                StoredEdge::Line { start, .. } | StoredEdge::Arc { start, .. } => {
+                    Some((index, start))
+                }
+                _ => None,
+            })
+            .collect();
+        let n = corners.len();
         let camera = &self.panes[pane].camera;
         let screen = |at: Point| {
             camera
                 .project(at, size)
                 .map(|p| view.rect.min + egui::vec2(p[0] as f32, p[1] as f32))
         };
-        for (index, &point) in ring.iter().enumerate() {
+        for &(index, point) in &corners {
             let Some(centre) = screen(point) else {
                 continue;
             };

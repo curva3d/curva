@@ -47,10 +47,10 @@ struct Walk {
 impl Walk {
     /// Joins a piece that starts at `from` and ends at `to`, or `false` when it does not join.
     fn join(&mut self, from: Point, to: Point) -> bool {
-        if let Some(end) = self.here {
-            if !near(end, from) {
-                return false;
-            }
+        if let Some(end) = self.here
+            && !near(end, from)
+        {
+            return false;
         }
         self.start.get_or_insert(from);
         self.here = Some(to);
@@ -119,7 +119,7 @@ fn arc(
     (start, sweep): (f64, f64),
     unit: f64,
 ) -> Option<()> {
-    if !plan_frame(x, y) || !(sweep > 0.0) {
+    if !plan_frame(x, y) || sweep.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
         return None;
     }
     let from = on(centre, radius, x, y, start);

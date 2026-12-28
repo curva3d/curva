@@ -141,7 +141,7 @@ impl OpoObject {
     /// move, edit or script that changes the points alone makes the loop stale, and the points are
     /// used.
     #[must_use]
-    fn matching_loop(&self, slot: &str) -> Option<&Vec<StoredEdge>> {
+    pub(crate) fn matching_loop(&self, slot: &str) -> Option<&Vec<StoredEdge>> {
         let edges = self.curves.get(slot)?;
         let points = self.inputs.get(slot)?;
         let samples = loop_points(edges);
