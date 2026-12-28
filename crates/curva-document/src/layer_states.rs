@@ -59,6 +59,12 @@ impl Document {
         if self.state.layer(kept.current).is_some() {
             self.state.current_layer = kept.current;
         }
+        // The current layer is never hidden or locked, even when the state saved it so.
+        let current = self.state.current_layer;
+        if let Some(layer) = self.state.layers.iter_mut().find(|l| l.id == current) {
+            layer.visible = true;
+            layer.locked = false;
+        }
         true
     }
 
@@ -120,6 +126,23 @@ mod tests {
         assert_eq!(made_since.colour, [0.0, 1.0, 0.0]);
         assert_eq!(doc.current_layer(), walls);
         assert!(!doc.restore_layer_state("Elevation"));
+    }
+
+    #[test]
+    fn the_current_layer_is_never_left_locked_or_hidden_by_a_restored_state() {
+        let mut doc = Document::default();
+        let walls = doc.add_layer("Walls".to_owned());
+        let doors = doc.add_layer("Doors".to_owned());
+        doc.set_current_layer(walls);
+        doc.set_layer_locked(doors, true);
+        doc.keep_layer_state("Plan");
+        doc.set_layer_locked(doors, false);
+        doc.set_current_layer(doors);
+        doc.delete_layer(walls);
+        assert!(doc.restore_layer_state("Plan"));
+        assert_eq!(doc.current_layer(), doors);
+        let layer = doc.state().layer(doors).unwrap();
+        assert!(!layer.locked && layer.visible);
     }
 
     #[test]

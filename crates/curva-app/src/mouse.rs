@@ -14,6 +14,11 @@ pub(crate) struct MouseState {
     pub(crate) resting: Option<(Point, f64, bool)>,
     /// Rhino's selection menu, while a click over several objects asks which one (#530).
     pub(crate) choosing: Option<crate::selection_menu::Choosing>,
+    /// The menu of the object or the view under the pointer, while it is open.
+    pub(crate) object_menu: Option<crate::object_menu::ObjectMenu>,
+    /// Whether the right button now held, or just let go, opened that menu: it is then not Enter
+    /// and moves no view.
+    pub(crate) held_for_menu: bool,
     /// Tab stepping through the objects under the pointer, as the last press left it (#1005).
     pub(crate) stepping: Option<crate::selection_menu::Stepping>,
     /// The viewport the pointer was over at the last frame, for keys read before the viewports.
@@ -56,27 +61,15 @@ pub(crate) fn is_box_drag(from: egui::Pos2, to: egui::Pos2) -> bool {
     (to - from).abs().max_elem() >= BOX_MIN_DRAG
 }
 
-/// The small tag beside the pointer saying what a step measures there, as in Serpentine3D.
+/// The small label beside the pointer saying what a step measures there, as a dimension's.
 pub(crate) fn paint_cursor_tag(ui: &egui::Ui, pointer: egui::Pos2, text: &str) {
     let painter = ui.ctx().layer_painter(egui::LayerId::new(
         egui::Order::Foreground,
         egui::Id::NULL.with("cursor tag"),
     ));
-    let galley = painter.layout_no_wrap(
-        text.to_owned(),
-        egui::FontId::monospace(12.0),
-        theme::current().quiet,
-    );
-    let corner = pointer + egui::vec2(18.0, 14.0);
-    let frame = egui::Rect::from_min_size(corner, galley.size()).expand2(egui::vec2(6.0, 3.0));
-    painter.rect(
-        frame,
-        4.0,
-        theme::current().panel,
-        egui::Stroke::new(1.0, theme::current().panel_edge),
-        egui::StrokeKind::Inside,
-    );
-    painter.galley(corner, galley, theme::current().quiet);
+    let place = (pointer + ui_kit::POINTER_LABEL, egui::Align2::LEFT_TOP);
+    let colour = ui_kit::colours::text();
+    ui_kit::number_pill(&painter, place, text, ui_kit::small_font(), colour);
 }
 
 /// The selection box: solid for a window, dashed for a crossing box, as in Rhino. Dragged
@@ -118,6 +111,8 @@ pub(crate) struct Aiming<'a> {
     pub(crate) plane: &'a CPlane,
     pub(crate) display: DisplayMode,
     pub(crate) snaps: SnapSet,
+    /// The snap on the plan page under the cursor, if the viewport shows a plan; the 3D snaps come after.
+    pub(crate) page: Option<SnapHit>,
     pub(crate) guides: curva_viewport::Guides,
     pub(crate) ortho: bool,
     /// Rhino's Planar: the pointer stays level with the last point.
@@ -160,8 +155,9 @@ pub(crate) fn aim_at(aiming: &Aiming<'_>) -> Option<(Point, Option<SnapHit>)> {
             ),
             ..set
         };
-        let hit = outlines
-            .snap_while_drawing(camera, screen, size, &set, base, drawing)
+        let hit = aiming
+            .page
+            .or_else(|| outlines.snap_while_drawing(camera, screen, size, &set, base, drawing))
             .or_else(|| {
                 guides
                     .then(|| outlines.guide_snap(camera, screen, size, &aiming.guides))
@@ -236,6 +232,8 @@ pub(crate) struct Picking {
     /// How the view draws, which says whether a crossing box also takes objects by the faces
     /// it touches, as Rhino 8 does in Shaded and not in Wireframe.
     pub(crate) style: curva_viewport::Style,
+    /// The viewport the pick is made in, which says which plan page it picks on.
+    pub(crate) pane: usize,
 }
 
 impl Picking {
@@ -360,7 +358,14 @@ impl Curva {
         let (shift, alt) = ui.input(|input| (input.modifiers.shift, input.modifiers.alt));
         let request = self.processor.current_request()?;
         let view = &self.panes[pane];
-        aim_at(&Aiming {
+        // The plan page's snap comes first, where the viewport shows a plan and Alt is not held.
+        let page = if alt {
+            None
+        } else {
+            let (set, _, _) = aiming::snaps_for(request, self.snaps);
+            self.page_snap(pane, screen, size, &set)
+        };
+        let aimed = aim_at(&Aiming {
             outlines: &self.outlines,
             request,
             camera: &view.camera,
@@ -375,9 +380,11 @@ impl Curva {
             square: shift && request.corner,
             grid_snap: self.grid_snap,
             snaps_off: alt,
+            page,
             screen,
             size,
-        })
+        });
+        self.plan_floor(pane, aimed)
     }
 
     /// Sketch draws while the mouse button is held: a point each few pixels the pointer moves,
@@ -435,6 +442,22 @@ impl Curva {
         true
     }
 
+    /// Double-clicking a note edits it in place; a detail is worked in, and beside it left; a wall
+    /// or door is selected, so its settings show in Properties. The caller lets go of the second
+    /// press, so it is not left under way for a selection box to stretch from (#1003).
+    fn object_double_click(
+        &mut self,
+        pane: usize,
+        response: &egui::Response,
+        size: [f64; 2],
+    ) -> bool {
+        if self.text_double_click(pane, response, size) {
+            self.active = pane;
+            return true;
+        }
+        self.sheet_double_click(pane, response, size) || self.opo_double_click(pane, response, size)
+    }
+
     pub(crate) fn handle_mouse(
         &mut self,
         ui: &egui::Ui,
@@ -442,25 +465,16 @@ impl Curva {
         response: &egui::Response,
         size: [f64; 2],
     ) {
-        // Double-clicking a note edits it in place; double-clicking a detail works in it, and
-        // beside it leaves it. The double-click's second press is let go here, so it is not left
-        // under way for a selection box to stretch from (#1003).
-        if self.text_double_click(pane, response, size) {
-            self.active = pane;
-            self.panes[pane].gestures.drop_press();
-            return;
-        }
-        if self.sheet_double_click(pane, response, size) {
-            self.panes[pane].gestures.drop_press();
-            return;
-        }
-        // Double-clicking a wall or door selects it, so its settings show in Properties.
-        if self.opo_double_click(pane, response, size) {
+        if self.object_double_click(pane, response, size) {
             self.panes[pane].gestures.drop_press();
             return;
         }
         // Dragging a wall corner, or clicking a door arrow, edits it in place (spec §4).
         if self.wall_edit_gesture(ui, pane, response, size) {
+            return;
+        }
+        // Held still, the right button opens the menu of what is under it.
+        if self.object_menu_press(ui, pane, response) {
             return;
         }
         // A right-click that does not move the view is Enter, as in Rhino (#697).
@@ -484,6 +498,7 @@ impl Curva {
         if self.pan_mouse(ui, pane, response, size)
             || self.gumball_mouse(ui, pane, response, size, &events)
             || self.sketch_mouse(ui, pane, response, size)
+            || self.frames.rotate_hot
         {
             return;
         }
@@ -502,6 +517,7 @@ impl Curva {
             remove: keys.command,
             parts: self.picks_parts(keys),
             style: self.pane_style(pane),
+            pane,
         };
         // Checked once, so the click that ends a command does not also change the selection.
         if self.takes_position() {
@@ -645,7 +661,11 @@ impl Curva {
             self.doc.select_faces(&[]);
             self.doc.select_mesh_parts(&[]);
         }
-        let hits = if boxed {
+        // A viewport that shows its plan picks on the page; the page's answer goes through the same
+        // filters, groups and selection as the 3D view's.
+        let hits = if let Some(page) = self.page_picks(p, from, to, boxed) {
+            page
+        } else if boxed {
             self.outlines
                 .in_box(&p.camera, p.local(from), p.local(to), p.size, &p.style)
         } else {
@@ -1004,6 +1024,7 @@ mod tests {
                     plane: &pane.plane,
                     display,
                     snaps: SnapSet::default(),
+                    page: None,
                     guides: curva_viewport::Guides::default(),
                     ortho: false,
                     planar: false,
@@ -1029,6 +1050,7 @@ mod tests {
                 plane: &pane.plane,
                 display,
                 snaps: SnapSet::default(),
+                page: None,
                 guides: curva_viewport::Guides::default(),
                 ortho: false,
                 planar: false,

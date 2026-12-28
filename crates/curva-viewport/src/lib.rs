@@ -2,14 +2,15 @@
 
 mod big_turns;
 mod camera;
+mod camera_between;
 #[cfg(test)]
 mod census;
 mod circles;
+mod compositor;
 mod detail_view;
 mod device_turn;
 mod fills;
 mod finish;
-mod glass;
 mod gpu;
 mod gumball;
 mod index;
@@ -18,12 +19,14 @@ mod lines;
 mod mesh_wires;
 mod meshes;
 mod outline;
+pub use outline::set_supported as set_outline_support;
 mod outlines;
 pub mod page_hatch;
 mod palette;
 mod patterns;
 mod pick;
 mod pilot;
+pub mod plan_pick;
 pub mod plan_screen;
 pub mod print;
 #[cfg(test)]
@@ -47,7 +50,6 @@ use curva_kernel::{Curve, Point};
 pub use big_turns::PlacedBigTurns;
 pub use camera::{CPlane, Camera};
 pub use circles::{CIRCLE_SEGMENTS, PlacedCircle};
-pub use glass::Glass;
 pub use gpu::{
     DEPTH_BITS, DETAIL_SLOTS, Drawing, LineRenderer, MOST_CLIPS, Picture, VIEW_SLOTS, save_picture,
 };
@@ -85,6 +87,12 @@ const HIDING_ALLOWANCE: f64 = 0.002;
 const GRID_COLOUR: [f32; 3] = [0.30, 0.31, 0.34];
 const CURVE_COLOUR: [f32; 3] = [0.92, 0.92, 0.95];
 pub(crate) const SELECTED_COLOUR: [f32; 3] = PREVIEW_COLOUR;
+
+/// A selected face of `colour`: washed in the selection's, so that its shape still reads, as the
+/// owner's mockup shows it.
+pub(crate) const fn selected_face(colour: [f32; 3]) -> [f32; 3] {
+    palette::over(colour, SELECTED_COLOUR, 0.4)
+}
 pub(crate) const LOCKED_COLOUR: [f32; 3] = [0.45, 0.45, 0.48];
 /// Edges of surfaces and solids in shaded views, as the style colour `curva_document::style::Colour::EDGE`.
 pub(crate) const EDGE_ON_FACES_COLOUR: [f32; 3] = [20.0 / 255.0, 20.0 / 255.0, 26.0 / 255.0];
@@ -283,6 +291,60 @@ mod tests {
         );
         let away = camera.project([200.0, 300.0, 0.0], SIZE).unwrap();
         assert_eq!(outlines.pick_all(&camera, away, SIZE, 6.0), vec![surface]);
+    }
+
+    /// A line that climbs through a level's cut is picked where it is kept, and not where the cut
+    /// takes it away: above the plane nothing is picked.
+    #[test]
+    fn a_pick_passes_over_what_a_cut_takes_away() {
+        let mut doc = Document::default();
+        doc.add(Curve::line([-20.0, 0.0, 0.0], [20.0, 0.0, 40.0]).unwrap());
+        let mut outlines = Outlines::of(doc.state());
+        let camera = Camera::default();
+        let above = camera.project([15.0, 0.0, 35.0], SIZE).unwrap();
+        let below = camera.project([-10.0, 0.0, 10.0], SIZE).unwrap();
+        assert!(
+            outlines.pick_point(&camera, above, SIZE, 6.0).is_some(),
+            "no cut: picked"
+        );
+        outlines.set_cut(&[[0.0, 0.0, 1.0, -20.0]]);
+        assert_eq!(
+            outlines.pick_point(&camera, above, SIZE, 6.0),
+            None,
+            "cut away"
+        );
+        assert!(
+            outlines.pick_point(&camera, below, SIZE, 6.0).is_some(),
+            "kept below"
+        );
+        // A click (pick_all) passes over the cut part too, as the pick does.
+        let id = outlines.pick_all(&camera, above, SIZE, 6.0);
+        assert!(
+            id.is_empty(),
+            "click over the cut part picks nothing: {id:?}"
+        );
+    }
+
+    #[test]
+    fn a_box_counts_only_the_visible_part_of_a_line_across_a_cut() {
+        let mut doc = Document::default();
+        doc.add(Curve::line([0.0, 0.0, 0.0], [0.0, 0.0, 40.0]).unwrap());
+        let mut outlines = Outlines::of(doc.state());
+        outlines.set_cut(&[[0.0, 0.0, 1.0, -20.0]]);
+        let camera = Camera::default();
+        let style = crate::Style::shaded();
+        // Dragged leftwards, so a crossing box: it takes what it touches.
+        let crossing = |at: [f64; 2]| ([at[0] + 6.0, at[1] + 6.0], [at[0] - 6.0, at[1] - 6.0]);
+        let (from, to) = crossing(camera.project([0.0, 0.0, 10.0], SIZE).unwrap());
+        assert!(
+            !outlines.in_box(&camera, from, to, SIZE, &style).is_empty(),
+            "visible part boxed"
+        );
+        let (from, to) = crossing(camera.project([0.0, 0.0, 35.0], SIZE).unwrap());
+        assert!(
+            outlines.in_box(&camera, from, to, SIZE, &style).is_empty(),
+            "cut part boxed"
+        );
     }
 
     #[test]
@@ -523,6 +585,9 @@ mod tests {
         use curva_document::annotation::{Annotation, Text, TextAlign};
         let mut doc = Document::default();
         let id = doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "I".to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
@@ -554,6 +619,9 @@ mod tests {
         use curva_document::annotation::{Annotation, Text, TextAlign};
         let mut doc = Document::default();
         let id = doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "HELLO".to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
@@ -585,6 +653,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         let outlines = Outlines::of(doc.state());
         assert_eq!(outlines.texts.len(), 1, "the value text is a pick region");
@@ -600,6 +669,9 @@ mod tests {
         use curva_document::annotation::{Annotation, Text, TextAlign};
         let mut doc = Document::default();
         let text = doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "HELLO".to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
@@ -631,6 +703,9 @@ mod tests {
         use curva_document::annotation::{Annotation, Text, TextAlign};
         let mut doc = Document::default();
         let id = doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "HELLO".to_owned(),
             origin: [0.0; 3],
             x: [0.0, 1.0, 0.0],
@@ -652,6 +727,9 @@ mod tests {
         use curva_document::annotation::{Annotation, Text, TextAlign};
         let mut doc = Document::default();
         doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "I".to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
@@ -973,6 +1051,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         let mut cache = MeshCache::default();
         let points_of = |outlines: &Outlines| {

@@ -219,6 +219,7 @@ pub fn tied_points(annotation: &Annotation) -> Vec<Point> {
     match annotation {
         Annotation::Dimension(d) => vec![d.first, d.second],
         Annotation::Ordinate(d) => vec![d.point],
+        Annotation::Level(l) => vec![l.point],
         _ => Vec::new(),
     }
 }
@@ -232,6 +233,7 @@ fn with_tied_points(annotation: &Annotation, points: &[Point]) -> Annotation {
             d.second = *second;
         }
         (Annotation::Ordinate(d), [point]) => d.point = *point,
+        (Annotation::Level(l), [point]) => l.point = *point,
         _ => {}
     }
     moved
@@ -490,6 +492,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         let tie = |i: usize, at: Point| {
             ends[i].then_some(Tie {
@@ -605,6 +608,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         let tie = |i: usize, at: Point| {
             Some(Tie {
@@ -643,6 +647,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         let tie = |place, at| Tie {
             object: solid,
@@ -731,6 +736,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: doc.current_annotation_style(),
             text: None,
+            text_offset: None,
         }));
         doc.set_ties(id, vec![Some(first), Some(second)]);
         id
@@ -928,6 +934,7 @@ mod moved_tie_tests {
             y: [0.0, 1.0, 0.0],
             style,
             text: None,
+            text_offset: None,
         })
     }
 

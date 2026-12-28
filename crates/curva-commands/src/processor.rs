@@ -5,18 +5,21 @@ use crate::{
     Answer, Command, Kind, Live, Lock, Message, Request, Step, Translations, ViewRequest, Working,
 };
 use curva_document::units::parse_length;
-use curva_document::{Document, State, Unit};
-use curva_kernel::{Curve, Point, cross};
+use curva_document::{Document, State};
+use curva_kernel::{Curve, Point};
 
 mod distance;
 mod enter;
 mod escape;
 mod history;
+mod lines;
 mod named_value;
+mod parse;
 mod pointer;
 mod submit;
 use enter::let_go_of_picks;
 pub use history::HistoryLine;
+use parse::{TypedLock, parse_lock, parse_point};
 
 struct Active {
     def: &'static CommandDef,
@@ -25,6 +28,10 @@ struct Active {
     before: State,
     /// The selection when the command began, which an undo of it brings back.
     selection_before: Vec<u64>,
+    /// The undo mark when it began: what it records after this is one step with its change.
+    mark: usize,
+    /// The view styles when it began, which an undo of it brings back.
+    styles: Vec<curva_document::style::ViewStyle>,
     /// The objects picked as answers while it ran, which it lets go of when it ends.
     picked: Vec<u64>,
     /// The selection just after the last of them was given: if the command leaves another, it
@@ -87,74 +94,6 @@ impl Default for Processor {
     }
 }
 
-/// A distance or angle typed for a point measured from a base.
-#[derive(Debug, PartialEq)]
-enum TypedLock {
-    /// `25`: hold the distance.
-    Distance(f64),
-    /// `<30`: hold the angle, in degrees.
-    Angle(f64),
-    /// `25<30`: both, which places the point at once.
-    Both(f64, f64),
-}
-
-/// Reads `25`, `<30` or `25<30`. A positive, finite distance only, in any typed unit; any
-/// finite angle.
-fn parse_lock(text: &str, unit: Unit) -> Option<TypedLock> {
-    let distance = |part: &str| parse_length(part, unit).filter(|d| *d > 0.0);
-    let angle = |part: &str| part.trim().parse::<f64>().ok().filter(|v| v.is_finite());
-    match text.split_once('<') {
-        None => distance(text).map(TypedLock::Distance),
-        Some((before, after)) if before.trim().is_empty() => angle(after).map(TypedLock::Angle),
-        Some((before, after)) => Some(TypedLock::Both(distance(before)?, angle(after)?)),
-    }
-}
-
-/// Where typed coordinates are measured: the origin and the X and Y directions of a plane.
-type Frame = (Point, [Point; 2]);
-
-/// Reads `x,y` or `x,y,z` on the plane, as in Rhino, each in any typed unit (`5',3'`). `r` or
-/// `@` in front means relative to the last point, and `w` means world coordinates whatever the
-/// plane.
-fn parse_point(
-    text: &str,
-    last: Option<Point>,
-    (origin, [x, y]): Frame,
-    unit: Unit,
-) -> Option<Point> {
-    let lowered = text.trim().to_lowercase();
-    let (world, rest) = match lowered.strip_prefix('w') {
-        Some(rest) => (true, rest),
-        None => (false, lowered.as_str()),
-    };
-    let (relative, body) = match rest.strip_prefix(['r', '@']) {
-        Some(rest) => (true, rest),
-        None => (false, rest),
-    };
-    let values: Vec<f64> = body
-        .split(',')
-        .map(|part| parse_length(part, unit))
-        .collect::<Option<_>>()?;
-    let offset = match values.as_slice() {
-        [a, b] => [*a, *b, 0.0],
-        [a, b, c] => [*a, *b, *c],
-        _ => return None,
-    };
-    let along = if world {
-        offset
-    } else {
-        let normal = cross(x, y);
-        let axis = |i: usize| x[i] * offset[0] + y[i] * offset[1] + normal[i] * offset[2];
-        [axis(0), axis(1), axis(2)]
-    };
-    let base = match (relative, world) {
-        (true, _) => last.unwrap_or([0.0; 3]),
-        (false, true) => [0.0; 3],
-        (false, false) => origin,
-    };
-    Some([base[0] + along[0], base[1] + along[1], base[2] + along[2]])
-}
-
 impl Processor {
     /// What the running command is asking, ready to show.
     #[must_use]
@@ -212,6 +151,33 @@ impl Processor {
     #[must_use]
     pub fn is_running(&self) -> bool {
         self.active.is_some()
+    }
+
+    /// Ctrl+Z, Ctrl+Y and the Edit menu's Undo and Redo. A running command that offers to take
+    /// back its last point answers Undo itself; any other running command is only ended, and the
+    /// last step stays. Nothing running: the last step goes back, or forward for Redo.
+    pub fn undo_or_redo(&mut self, doc: &mut Document, redo: bool) {
+        if self.is_running() && !(!redo && self.offers_undo()) {
+            self.cancel(doc);
+            return;
+        }
+        self.submit(doc, if redo { "redo" } else { "undo" });
+    }
+
+    /// Whether the running command offers to take back its last point (its Undo option), so that
+    /// Ctrl+Z can answer it rather than end the command.
+    #[must_use]
+    pub fn offers_undo(&self) -> bool {
+        self.active
+            .as_ref()
+            .and_then(|active| active.request.as_ref())
+            .is_some_and(|request| request.options.contains(&"Undo"))
+    }
+
+    /// The name of the command that Enter on an empty line runs again, if any.
+    #[must_use]
+    pub fn repeats(&self) -> Option<&'static str> {
+        self.last.map(|def| def.name)
     }
 
     /// The name of the command running, if any.
@@ -447,6 +413,11 @@ impl Processor {
                     request.panel = None;
                 }
             }
+        } else if let Some(closest) = crate::commands::closest_command(typed) {
+            self.say(&Message::with(
+                "error.unknown_command_closest",
+                vec![typed.to_owned(), closest.to_owned()],
+            ));
         } else {
             self.say(&Message::with(
                 "error.unknown_command",
@@ -459,12 +430,17 @@ impl Processor {
         if def.repeatable {
             self.last = Some(def);
         }
+        // Counts from outside a command (a refresh, a change made between commands) do not carry
+        // into this command's line.
+        doc.take_left_out();
         self.active = Some(Active {
             def,
             command: (def.make)(),
             request: None,
             before: doc.state().clone(),
             selection_before: doc.selection(),
+            mark: doc.undo_mark(),
+            styles: doc.styles().to_vec(),
             picked: Vec::new(),
             selection_at_pick: Vec::new(),
             typed: false,
@@ -588,9 +564,9 @@ impl Processor {
         }
         if let Some(active) = self.active.take() {
             if active.def.records_undo {
-                if active.command.keeps_on_cancel() && doc.state() != &active.before {
+                if active.command.keeps_on_cancel() {
                     // What it placed stays, as one undo step.
-                    doc.record_change_with(active.before, &active.selection_before);
+                    history::keep_undo(doc, &active);
                 } else {
                     doc.restore(active.before);
                 }
@@ -751,22 +727,25 @@ impl Processor {
                 if let Some(active) = &active {
                     let_go_of_picks(doc, active);
                 }
-                if let Some(active) = active
-                    && active.def.records_undo
-                    && doc.state() != &active.before
-                {
-                    doc.record_change_with(active.before, &active.selection_before);
+                if let Some(active) = active {
+                    history::keep_undo(doc, &active);
                 }
                 if let Some(message) = message {
                     self.say(&message);
                 }
+                // The lock counted the hidden and locked objects it left alone: one line says so.
+                self.say_left_out(doc);
+                self.say_openings_stayed(doc);
                 self.history.end();
                 self.show_opened(doc);
                 // Solids the file was read with quickly are healed in the background (#476).
                 self.start_repairs(doc);
             }
             Step::View(request) => {
-                self.active = None;
+                // A change made before a view is asked for is one undo step, as when done.
+                if let Some(active) = self.active.take() {
+                    history::keep_undo(doc, &active);
+                }
                 self.history.end();
                 self.view_requests.push_back(request);
             }
@@ -790,7 +769,9 @@ impl Processor {
 
 #[cfg(test)]
 mod tests {
+    use super::parse::Frame;
     use super::*;
+    use curva_document::Unit;
 
     const WORLD: Frame = ([0.0; 3], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
 
@@ -1121,6 +1102,40 @@ mod tests {
     }
 
     #[test]
+    fn typed_polar_points_are_read_in_the_model_unit() {
+        let near = |p: Option<[f64; 3]>, q: [f64; 3]| {
+            p.is_some_and(|p| (0..3).all(|i| (p[i] - q[i]).abs() < 1e-9))
+        };
+        // Millimetres: 5 at 90 degrees from the X direction is 5 along Y.
+        assert!(near(
+            parse_point("5<90", None, WORLD, Unit::Millimetres),
+            [0.0, 5.0, 0.0]
+        ));
+        // Metres: a bare number is already in the model unit, so the same typed 5 is 5 m.
+        assert!(near(
+            parse_point("5<90", None, WORLD, Unit::Metres),
+            [0.0, 5.0, 0.0]
+        ));
+        // A typed unit is converted to the model's: 20 mm is 0.02 m.
+        assert!(near(
+            parse_point("20mm<90", None, WORLD, Unit::Metres),
+            [0.0, 0.02, 0.0]
+        ));
+        // Relative: r is from the last point.
+        assert!(near(
+            parse_point("r10<0", Some([1.0, 1.0, 0.0]), WORLD, Unit::Millimetres),
+            [11.0, 1.0, 0.0]
+        ));
+        // On a tilted plane the angle is measured in that plane, from its X direction.
+        assert!(near(
+            parse_point("5<90", None, FRONT, Unit::Millimetres),
+            [0.0, 0.0, 5.0]
+        ));
+        assert_eq!(parse_point("5,5<45", None, WORLD, Unit::Millimetres), None);
+        assert_eq!(parse_point("5<", None, WORLD, Unit::Millimetres), None);
+    }
+
+    #[test]
     fn typed_points_follow_the_plane() {
         assert_eq!(
             parse_point("3,2", None, FRONT, Unit::Millimetres),
@@ -1254,6 +1269,21 @@ mod tests {
     }
 
     #[test]
+    fn an_unknown_command_names_the_closest_command_when_it_is_close() {
+        let mut doc = Document::default();
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "extrudec");
+        assert!(
+            processor.log()[0].contains("ExtrudeCrv"),
+            "{:?}",
+            processor.log()
+        );
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "nonsense");
+        assert!(!processor.log()[0].contains("Did you mean"));
+    }
+
+    #[test]
     fn an_unknown_command_is_reported() {
         let mut doc = Document::default();
         let mut processor = Processor::default();
@@ -1331,6 +1361,27 @@ mod tests {
         // One undo takes the copy away.
         assert!(doc.undo());
         assert_eq!(doc.state().objects.len(), 1);
+    }
+
+    #[test]
+    fn undo_during_a_command_only_ends_it_and_keeps_the_last_step() {
+        let mut doc = Document::default();
+        let mut processor = Processor::default();
+        for typed in ["line", "0,0", "1,0"] {
+            processor.submit(&mut doc, typed);
+        }
+        let drawn = doc.state().clone();
+        // ReduceMesh waits for its meshes, and offers no Undo of its own.
+        processor.submit(&mut doc, "reducemesh");
+        assert!(processor.is_running());
+        processor.undo_or_redo(&mut doc, false);
+        assert!(!processor.is_running());
+        assert_eq!(doc.state(), &drawn);
+        processor.undo_or_redo(&mut doc, false);
+        assert!(
+            doc.state().objects.is_empty(),
+            "the next undo takes back the line"
+        );
     }
 
     #[test]

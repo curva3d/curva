@@ -5,15 +5,16 @@
 //! Written without a build (the holding rule): it is checked only when it compiles and its tests
 //! run.
 
-use crate::convert::MM;
-use crate::doors::{self, DoorSize, is_opening};
+use crate::convert::{self, MM};
+use crate::doors::{self, DoorSize};
+use crate::kinds::{is_opening_type, is_window_type};
 use crate::levels::values_on_level;
 use crate::slabs::SLAB_TYPE;
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
-use crate::windows::{Kind, WINDOW_TYPE};
+use crate::windows::{Kind, Opens};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
-use curva_ifc::{Building, Footprint, Layer, Nurbs, Opening, Proxy, Slab, Wall, Window};
+use curva_ifc::{Building, Faces, Footprint, Layer, Nurbs, Opening, Proxy, Slab, Wall, Window};
 use opo_engine::{Body as OpoBody, Evaluated, NurbsCurve, Placement, build_scene};
 use serde_json::{Map, Value};
 
@@ -32,6 +33,30 @@ pub fn building(
     doors: &[DoorPlacement],
     detail: Detail,
 ) -> Result<Building, WallError> {
+    building_with_skips(name, storey, time_stamp, runs, doors, detail).map(|(built, _)| built)
+}
+
+/// Whether a wall carries load. OPO leaves the flag out at its default, which for a wall is false
+/// (its template says so), so a missing value is written as false.
+fn load_bearing_of(values: &Map<String, Value>) -> Option<bool> {
+    Some(
+        values
+            .get("load_bearing")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+    )
+}
+
+/// As [`building`], and the walls it leaves out, each named with its reason: a wall whose body
+/// cannot be written does not stop the others.
+fn building_with_skips(
+    name: &str,
+    storey: &str,
+    time_stamp: &str,
+    runs: &[Run],
+    doors: &[DoorPlacement],
+    detail: Detail,
+) -> Result<(Building, Vec<String>), WallError> {
     let (paths, bases, counted, lifts) = walls::pieces(runs);
     let (library, wall) = walls::wall_type()?;
     let evaluated = paths
@@ -51,6 +76,7 @@ pub fn building(
     let mut built = Vec::new();
     // The layer sets of walls that have a type of their own, in the order they first appear.
     let mut own_types: Vec<Value> = Vec::new();
+    let mut skipped = Vec::new();
     for (k, piece) in counted.iter().enumerate() {
         let Some((i, a, b, _flip)) = *piece else {
             continue;
@@ -59,7 +85,13 @@ pub fn building(
             .walls
             .get(i)
             .ok_or_else(|| WallError("a wall is missing from the scene".into()))?;
-        let (footprint, direction) = footprint_of(&object.body, a, b)?;
+        let (footprint, faces, height, lift) = match outline_or_faces(&object.body, a, b) {
+            Ok(written) => written,
+            Err(error) => {
+                skipped.push(left_out_wall(k, &error, doors));
+                continue;
+            }
+        };
         // The wall type's own total (OPO's `sum(layers.thickness)`, metres), not the footprint's
         // width: a mitred corner, a T or a curve would make that width wrong.
         let thickness = evaluated[i]
@@ -75,23 +107,37 @@ pub fn building(
             type_name: wall_type_name(values, &mut own_types),
             start: [a[0] * MM, a[1] * MM],
             end: [b[0] * MM, b[1] * MM],
-            base: bases[i] + lifts[i],
-            height: direction[2] * MM,
+            base: bases[i] + lifts[i] + lift,
+            height,
             thickness,
             openings,
             is_external: values.get("is_external").and_then(Value::as_bool),
-            footprint: Some(footprint),
+            footprint,
+            faces,
             layers: wall_layers(values),
-            load_bearing: values.get("load_bearing").and_then(Value::as_bool),
+            load_bearing: load_bearing_of(values),
             layer_offset: layer_offset(values, thickness),
         });
     }
-    Ok(Building {
+    let building = Building {
         name: name.into(),
         storey: storey.into(),
         walls: built,
         time_stamp: time_stamp.into(),
-    })
+    };
+    Ok((building, skipped))
+}
+
+/// The note for a wall that cannot be written, which says how many of its doors go with it, so they
+/// are not dropped without a word.
+fn left_out_wall(k: usize, error: &WallError, doors: &[DoorPlacement]) -> String {
+    let lost = doors.iter().filter(|d| d.wall == k).count();
+    let with = match lost {
+        0 => String::new(),
+        1 => " with its door".to_owned(),
+        n => format!(" with its {n} doors"),
+    };
+    format!("wall {}: {error}, so it is left out{with}", k + 1)
 }
 
 /// One OPO curve in the wall's own plan frame, in millimetres: x along the wall from its drawn start
@@ -196,13 +242,23 @@ fn exported(doc: &Document) -> Exported {
                 }
             }
             // Doors and windows are written inside their walls below.
-            Shape::Opo(o) if is_opening(&o.opo_type) => {}
-            Shape::Body(body) => proxies.push(Proxy {
+            Shape::Opo(o) if is_opening_type(&o.opo_type) => {}
+            Shape::Body(body) => {
+                let description = doc.state().layer_path(object.layer);
+                // A solid that came in as a slab keeps its class: it is written as a slab, not a proxy.
+                let class = if description == "IFC::IFCSLAB" {
+                    "IFCSLAB"
+                } else {
+                    "IFCBUILDINGELEMENTPROXY"
+                };
+                proxies.push(Proxy {
                 name: object.name.clone(),
-                description: doc.state().layer_path(object.layer),
+                description,
+                class,
                 body: body.clone(),
                 to_mm: unit,
-            }),
+                });
+            }
             Shape::Opo(o) => left_out.push(format!(
                 "object {id}: OPO type \"{}\" is not a wall, slab, door or window, so it is left out",
                 o.opo_type
@@ -245,11 +301,11 @@ fn doors_of(
         let Shape::Opo(o) = &object.shape else {
             continue;
         };
-        if !is_opening(&o.opo_type) {
+        if !is_opening_type(&o.opo_type) {
             continue;
         }
         let id = object.id;
-        let noun = if o.opo_type == WINDOW_TYPE {
+        let noun = if is_window_type(&o.opo_type) {
             "window"
         } else {
             "door"
@@ -295,9 +351,9 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         on,
         slabs,
         proxies,
-        left_out,
+        mut left_out,
     } = exported(doc);
-    let built = building(
+    let (built, skipped) = building_with_skips(
         "Curva model",
         "Ground floor",
         time_stamp,
@@ -305,6 +361,7 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
         &doors,
         Detail::default(),
     )?;
+    left_out.extend(skipped);
     let state = doc.state();
     let unit = state.unit.millimetres();
     let file = crate::ifc_storeys::file(&state.levels, unit, built, &runs, &on, slabs, proxies);
@@ -317,6 +374,43 @@ pub fn export(doc: &Document, time_stamp: &str) -> Result<Export, WallError> {
 /// Whether this is a window, not a door.
 fn is_window(door: &DoorPlacement) -> bool {
     matches!(door.size.kind, Kind::Window(_))
+}
+
+/// The operation of a window's panels: its kind's, when it is one of the window kinds, else its
+/// Opens and hinge side.
+fn window_operation(kind: Option<&str>, opens: Option<Opens>, hinge_left: bool) -> &'static str {
+    match kind {
+        Some("window-fixed") => "FIXEDCASEMENT",
+        Some("window-sliding") => "SLIDINGHORIZONTAL",
+        Some("window-hung") => "SLIDINGVERTICAL",
+        Some("window-top-bottom-hung") => "TOPHUNG",
+        _ => match (opens, hinge_left) {
+            (Some(Opens::Fixed), _) => "FIXEDCASEMENT",
+            (Some(Opens::TiltTurn), true) => "TILTANDTURNLEFTHAND",
+            (Some(Opens::TiltTurn), false) => "TILTANDTURNRIGHTHAND",
+            (_, true) => "SIDEHUNGLEFTHAND",
+            (_, false) => "SIDEHUNGRIGHTHAND",
+        },
+    }
+}
+
+/// The IFC operation of a door of `kind` that is not a single swing; `None` for a single swing.
+fn door_operation(kind: Option<&str>, hinge_left: bool) -> Option<&'static str> {
+    match kind {
+        Some("door-double-swing") => Some("DOUBLE_DOOR_SINGLE_SWING"),
+        Some("door-sliding") => Some(if hinge_left {
+            "SLIDING_TO_LEFT"
+        } else {
+            "SLIDING_TO_RIGHT"
+        }),
+        Some("door-folding") => Some(if hinge_left {
+            "FOLDING_TO_LEFT"
+        } else {
+            "FOLDING_TO_RIGHT"
+        }),
+        Some("door-pocket" | "door-garage") => Some("USERDEFINED"),
+        _ => None,
+    }
 }
 
 /// The number of panels of the window type, when a window keeps none of its own.
@@ -351,6 +445,11 @@ fn openings_of(
             Kind::Window(window) => Some(Window {
                 name: format!("Window {number}"),
                 panels: window.panels.unwrap_or(TYPE_PANELS),
+                operation: window_operation(
+                    door.size.opo_type.as_deref(),
+                    window.opens,
+                    hinge_left(door.hinge_flipped),
+                ),
             }),
         };
         openings.push(Opening {
@@ -361,6 +460,10 @@ fn openings_of(
             height: (z_hi - z_lo) * MM,
             door: window.is_none().then(|| format!("Door {number}")),
             hinge_left: hinge_left(door.hinge_flipped),
+            operation: door_operation(
+                door.size.opo_type.as_deref(),
+                hinge_left(door.hinge_flipped),
+            ),
             window,
         });
     }
@@ -442,6 +545,65 @@ fn wall_type_name(values: &Map<String, Value>, own: &mut Vec<Value>) -> String {
     format!("{} (custom {})", walls::WALL_TYPE_NAME, n + 1)
 }
 
+/// How a wall's body is written: a plain extrusion as its outline (with its height), any other body
+/// as its faces, in the wall's own frame (with its height and the lift of its lowest corner). A body
+/// that cannot be written is an error for that wall alone.
+fn outline_or_faces(
+    body: &OpoBody,
+    a: [f64; 2],
+    b: [f64; 2],
+) -> Result<(Option<Footprint>, Option<Faces>, f64, f64), WallError> {
+    match footprint_of(body, a, b) {
+        Ok((footprint, direction)) => Ok((Some(footprint), None, direction[2] * MM, 0.0)),
+        Err(_) => {
+            let (faces, height, lift) = faces_of(body, a, b)?;
+            Ok((None, Some(faces), height, lift))
+        }
+    }
+}
+
+/// A wall that is not one plain extrusion, as faces in its own frame, in millimetres: x along the
+/// wall from `a` (metres) toward `b`, y to its left, z up from its lowest corner. Returns the faces,
+/// the height, and the lift of the lowest corner above the wall's base.
+fn faces_of(body: &OpoBody, a: [f64; 2], b: [f64; 2]) -> Result<(Faces, f64, f64), WallError> {
+    let solid = convert::body(body, &mut convert::Report::default())
+        .map_err(|e| WallError(e.0))?
+        .ok_or_else(|| WallError("its body is empty".into()))?;
+    let mesh = solid.mesh().map_err(|e| WallError(e.0))?;
+    let lo = mesh
+        .positions
+        .iter()
+        .map(|p| p[2])
+        .fold(f64::INFINITY, f64::min);
+    let hi = mesh
+        .positions
+        .iter()
+        .map(|p| p[2])
+        .fold(f64::NEG_INFINITY, f64::max);
+    if !lo.is_finite() || !hi.is_finite() || hi <= lo {
+        return Err(WallError("its body has no height".into()));
+    }
+    let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+    let u = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    let points = mesh
+        .positions
+        .iter()
+        .map(|p| {
+            let (dx, dy) = (p[0] - a[0], p[1] - a[1]);
+            [
+                (dx * u[0] + dy * u[1]) * MM,
+                (dy * u[0] - dx * u[1]) * MM,
+                (p[2] - lo) * MM,
+            ]
+        })
+        .collect();
+    let faces = Faces {
+        points,
+        triangles: mesh.triangles.clone(),
+    };
+    Ok((faces, (hi - lo) * MM, lo * MM))
+}
+
 fn footprint_of(
     body: &OpoBody,
     a: [f64; 2],
@@ -476,7 +638,76 @@ mod tests {
     use super::*;
     use crate::doors::DOOR_TYPE;
     use crate::walls::WallSettings;
+    use crate::windows::WINDOW_TYPE;
     use geo::{Area, BooleanOps, Coord, LineString, Polygon};
+
+    /// A wall whose body cannot be written is left out and named, and the other walls still come
+    /// out: the file is not refused for one wall.
+    #[test]
+    fn a_wall_that_cannot_be_written_is_left_out_and_named_and_the_rest_come_out() {
+        let mut flat = Map::new();
+        flat.insert("unconnected_height".into(), serde_json::json!(0.0));
+        let runs = [
+            (
+                vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+                settings(),
+                Map::new(),
+            ),
+            (
+                vec![[0.0, 3000.0, 0.0], [5000.0, 3000.0, 0.0]],
+                settings(),
+                flat,
+            ),
+        ];
+        let (built, skipped) = building_with_skips(
+            "House",
+            "Ground floor",
+            "2026-12-27T00:00:00",
+            &runs,
+            &[],
+            Detail::default(),
+        )
+        .expect("the file is built");
+        assert_eq!(built.walls.len(), 1, "{:?}", built.walls.len());
+        assert_eq!(skipped.len(), 1, "{skipped:?}");
+        assert!(skipped[0].starts_with("wall 2:"), "{skipped:?}");
+    }
+
+    /// A wall whose path stands 3 m up, on a level at 3 m, has its base at 3000 mm in both a
+    /// millimetre model and a metre model: the export takes its runs in millimetres, and the base
+    /// (and the lift added to it) is in the same millimetres as the outline.
+    #[test]
+    fn a_wall_at_three_metres_has_a_base_of_three_thousand_millimetres_in_either_unit() {
+        for (unit, z, x) in [
+            (curva_document::Unit::Millimetres, 3000.0, 5000.0),
+            (curva_document::Unit::Metres, 3.0, 5.0),
+        ] {
+            let mut doc = Document::default();
+            doc.set_unit(unit, false);
+            doc.add_opo(
+                curva_document::opo::OpoObject::new(WALL_TYPE)
+                    .with_input(curva_document::opo::PATH, vec![[0.0, 0.0, z], [x, 0.0, z]]),
+            );
+            let exported = exported(&doc);
+            assert!(exported.left_out.is_empty(), "{:?}", exported.left_out);
+            let (built, skipped) = building_with_skips(
+                "House",
+                "Ground floor",
+                "2026-12-27T00:00:00",
+                &exported.runs,
+                &exported.doors,
+                Detail::default(),
+            )
+            .expect("the file is built");
+            assert!(skipped.is_empty(), "{skipped:?}");
+            assert_eq!(built.walls.len(), 1, "one wall");
+            assert!(
+                (built.walls[0].base - 3000.0).abs() < 1e-6,
+                "base {} in {unit:?}",
+                built.walls[0].base
+            );
+        }
+    }
 
     /// Each wall names its library type when it has that type's layers, the default wall type
     /// when it has no layers, and its own type when its layers were changed by hand. The file
@@ -760,6 +991,26 @@ mod tests {
     }
 
     #[test]
+    fn a_wall_that_is_not_load_bearing_says_so_in_the_file() {
+        let runs = vec![(
+            vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
+            settings(),
+            Map::new(),
+        )];
+        let b = building(
+            "Load",
+            "Ground floor",
+            "2026-12-27T00:00:00",
+            &runs,
+            &[],
+            Detail::default(),
+        )
+        .expect("the wall builds");
+        let text = curva_ifc::reference_view(&b);
+        assert!(text.contains("'LoadBearing',$,IFCBOOLEAN(.F.),$"), "{text}");
+    }
+
+    #[test]
     fn a_flipped_hinge_is_written_as_a_right_hand_swing() {
         let runs = vec![(
             vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]],
@@ -784,6 +1035,65 @@ mod tests {
         .expect("the wall builds");
         let text = curva_ifc::reference_view(&b);
         assert!(text.contains("SINGLE_SWING_RIGHT"), "{text}");
+    }
+
+    #[test]
+    fn no_other_kind_is_written_as_a_single_swing() {
+        use curva_document::opo::{Host, OpoObject};
+        // A double swing is written as DOUBLE_DOOR_SINGLE_SWING, tested below.
+        for kind in ["door-sliding", "door-folding", "door-pocket", "door-garage"] {
+            let mut doc = Document::default();
+            let wall = doc.add_opo(
+                OpoObject::new(WALL_TYPE)
+                    .with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+            );
+            doc.add_opo(OpoObject::new(kind).hosted(Host::new(wall, 1000.0)));
+            let export = export(&doc, "2026-12-27T00:00:00").expect("exports");
+            let text = String::from_utf8(export.bytes).expect("UTF-8 text");
+            assert!(
+                !text.contains("SINGLE_SWING"),
+                "{kind} written as a single swing"
+            );
+        }
+    }
+
+    #[test]
+    fn a_fixed_window_kind_is_written_with_a_fixed_panel() {
+        use curva_document::opo::{Host, OpoObject};
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new("window-fixed").hosted(Host::new(wall, 1000.0)));
+        let export = export(&doc, "2026-12-27T00:00:00").expect("exports");
+        let text = String::from_utf8(export.bytes).expect("UTF-8 text");
+        assert_eq!(text.matches("=IFCWINDOW(").count(), 1);
+        assert_eq!(text.matches("=IFCWINDOWPANELPROPERTIES(").count(), 1);
+        assert!(
+            text.contains("FIXEDCASEMENT"),
+            "a fixed window has a fixed panel"
+        );
+    }
+
+    #[test]
+    fn a_double_door_is_written_as_a_double_swing() {
+        use curva_document::opo::{Host, OpoObject};
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new("door-double-swing").hosted(Host::new(wall, 1000.0)));
+        let export = export(&doc, "2026-12-27T00:00:00").expect("exports");
+        let text = String::from_utf8(export.bytes).expect("UTF-8 text");
+        assert_eq!(text.matches("=IFCDOOR(").count(), 1);
+        assert!(
+            text.contains("DOUBLE_DOOR_SINGLE_SWING"),
+            "a double door is a double swing"
+        );
+        assert!(
+            !text.contains("SINGLE_SWING_LEFT"),
+            "not written as a single swing"
+        );
     }
 
     #[test]

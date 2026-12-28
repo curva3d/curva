@@ -410,7 +410,8 @@ fn parts(drawing: &LayoutDrawing, source: u64) -> Parts {
 /// What a sheet draws for the source objects in `sources`.
 fn parts_of(drawing: &LayoutDrawing, sources: &[u64]) -> Parts {
     let mut parts = Parts::default();
-    for mark in &drawing.page.marks {
+    // A hatch is one mark now (#1657); its lines are read the way a writer reads them.
+    for mark in &curva_document::drawing::with_strokes(&drawing.page.marks) {
         match mark {
             Mark::Line {
                 points, source: s, ..

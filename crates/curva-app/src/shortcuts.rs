@@ -52,18 +52,36 @@ impl Curva {
         if view_back || view_ahead {
             self.panes[self.active].step_view(view_ahead);
         }
+        // A running command ends on its own; the last step is left alone (see `undo_or_redo`).
         if undo || redo {
-            // A command in progress is ended first, as its changes are not yet a step.
+            self.processor.undo_or_redo(&mut self.doc, redo);
+        }
+        // The Undo Several list takes back that many steps at once. A running command that ends
+        // keeps one more step on top (the list was shown before it ended), which the count must take
+        // back too, or the picked step is not reached.
+        if let Some(menus::EditAction::UndoTo(steps)) = wanted {
+            let mark = self.doc.undo_mark();
             if self.processor.is_running() {
                 self.processor.cancel(&mut self.doc);
             }
-            self.processor
-                .submit(&mut self.doc, if redo { "redo" } else { "undo" });
+            let kept = self.doc.undo_mark() - mark;
+            self.doc.undo_steps(steps + kept);
         }
+    }
+
+    /// Ctrl+S while a command runs: the model is saved as it stands and the command goes on. A
+    /// save that needs a question waits until the command has ended.
+    fn save_beside_command(&mut self) {
+        let line = match curva_commands::save_beside_command(&mut self.doc) {
+            Some(Ok(message)) | Some(Err(message)) => self.text.render(&message),
+            None => self.text.render(&Message::new("done.save.later")),
+        };
+        self.processor.note(line);
     }
 
     /// The File tab's keys, also taken before the command line sees them.
     fn file_keys(&mut self, ctx: &egui::Context) {
+        self.workspace_keys(ctx);
         let keys = &self.settings.keys;
         // The fuller shortcut first: Save As (Ctrl+Shift+S) before Save (Ctrl+S).
         let file_command = ctx.input_mut(|input| {
@@ -85,7 +103,14 @@ impl Curva {
         }
         self.interface_size_keys(ctx);
         if let Some(name) = file_command {
-            self.run_from_button(name);
+            if name == "New" {
+                self.new_at_once();
+            }
+            if name == "Save" && self.processor.is_running() {
+                self.save_beside_command();
+            } else {
+                self.run_from_button(name);
+            }
         }
     }
 

@@ -6,6 +6,7 @@ mod annotations;
 mod drawing_frames;
 mod memory;
 mod object;
+mod plan;
 mod running;
 mod shared;
 mod view;
@@ -31,8 +32,8 @@ impl Curva {
                 self.clipping_properties(ui, only);
                 self.shape_properties(ui, only);
                 self.shared_properties(ui, &selection);
-                self.opo_properties(ui, &selection, Part::Describes);
                 self.memory_properties(ui, only);
+                self.opo_properties(ui, &selection, Part::Describes);
                 self.command_buttons(ui, [("ui.properties.isolate", "Isolate"), HIDE]);
             }
             several => {

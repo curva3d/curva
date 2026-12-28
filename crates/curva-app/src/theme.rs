@@ -72,9 +72,6 @@ pub const PAPER_INK: [f32; 3] = [0.12, 0.12, 0.14];
 
 // In the icons, in both themes.
 
-/// What a command takes away: Serpentine3D's red.
-pub const ICON_TAKEN_AWAY: Color32 = Color32::from_rgb(0xc9, 0x5f, 0x5f);
-
 /// The x axis of a construction plane.
 pub const ICON_X_AXIS: Color32 = Color32::from_rgb(220, 90, 80);
 
@@ -86,15 +83,21 @@ pub const ICON_Z_AXIS: Color32 = Color32::from_rgb(90, 130, 230);
 pub struct Theme {
     /// Whether it is the dark one.
     pub dark: bool,
+    /// Whether Increase contrast is on: panels have a line round them.
+    pub contrast: bool,
     /// Behind everything.
     pub window: Color32,
     /// The 3D view's colour at the bottom, which it shades to from `window` at the top.
     pub window_low: Color32,
+    /// Laid over the paper around a sheet, so that the sheet lies on the view's own grey and what
+    /// is beside it still shows.
+    pub desk: Color32,
     /// A solid panel.
     pub panel: Color32,
-    /// The tint laid over the blur on a glass panel.
+    /// A glass panel, which lets a little of the model through.
     pub glass: Color32,
-    /// A panel's edge.
+    /// A fine line between parts of a panel, and the outline of a chip that is off. Panels
+    /// themselves have no edge.
     pub panel_edge: Color32,
     /// A line that must be seen: a focused field's edge, where a dragged row would land.
     pub line_strong: Color32,
@@ -125,8 +128,10 @@ pub struct Theme {
 /// a little darker than the view they float on.
 pub const DARK: Theme = Theme {
     dark: true,
+    contrast: false,
     window: Color32::from_rgb(0x5f, 0x62, 0x6c),
     window_low: Color32::from_rgb(0x45, 0x47, 0x50),
+    desk: Color32::from_rgba_unmultiplied_const(45, 47, 54, 204),
     panel: Color32::from_rgb(0x43, 0x45, 0x4d),
     glass: Color32::from_rgba_unmultiplied_const(0x3c, 0x3e, 0x46, 240),
     panel_edge: white_at(20),
@@ -134,12 +139,12 @@ pub const DARK: Theme = Theme {
     text: Color32::from_rgb(0xf2, 0xf3, 0xf5),
     quiet: Color32::from_rgb(0xd6, 0xd8, 0xde),
     control: white_at(20),
-    hover: white_at(31),
+    hover: white_at(41),
     chosen: white_at(41),
     on: Color32::from_rgb(0xf2, 0xf3, 0xf5),
     on_text: Color32::from_rgb(0x2f, 0x31, 0x38),
     live: Color32::from_rgb(0x7a, 0xd3, 0x89),
-    danger: Color32::from_rgb(0xff, 0xc6, 0xbe),
+    danger: Color32::from_rgb(0xff, 0xbe, 0xb4),
     viewport: curva_viewport::Palette::DARK,
 };
 
@@ -147,8 +152,10 @@ pub const DARK: Theme = Theme {
 /// cool grey, with fine dark edges.
 pub const LIGHT: Theme = Theme {
     dark: false,
+    contrast: false,
     window: Color32::WHITE,
     window_low: Color32::from_rgb(0xe4, 0xe7, 0xec),
+    desk: Color32::from_rgba_unmultiplied_const(190, 196, 206, 102),
     panel: Color32::WHITE,
     glass: Color32::from_rgba_unmultiplied_const(0xff, 0xff, 0xff, 230),
     panel_edge: black_at(15),
@@ -156,18 +163,19 @@ pub const LIGHT: Theme = Theme {
     text: Color32::from_rgb(0x1c, 0x1d, 0x21),
     quiet: Color32::from_rgb(0x57, 0x5a, 0x64),
     control: black_at(13),
-    hover: black_at(20),
+    hover: black_at(26),
     chosen: black_at(26),
     on: Color32::from_rgb(0x1c, 0x1d, 0x21),
     on_text: Color32::WHITE,
-    live: Color32::from_rgb(0x15, 0x6b, 0x2b),
-    danger: Color32::from_rgb(0xa6, 0x28, 0x1f),
+    live: Color32::from_rgb(0x1b, 0x77, 0x33),
+    danger: Color32::from_rgb(0xaf, 0x30, 0x27),
     viewport: curva_viewport::Palette::LIGHT,
 };
 
 /// The dark theme with Increase contrast on, as Apple's accessibility setting: solid panels,
 /// firmer edges and controls, and quiet text closer to the rest.
 pub const DARK_CONTRAST: Theme = Theme {
+    contrast: true,
     panel: Color32::from_rgb(0x2c, 0x2e, 0x34),
     glass: Color32::from_rgb(0x2c, 0x2e, 0x34),
     panel_edge: white_at(115),
@@ -175,7 +183,7 @@ pub const DARK_CONTRAST: Theme = Theme {
     text: Color32::WHITE,
     quiet: Color32::from_rgb(0xe6, 0xe7, 0xeb),
     control: white_at(30),
-    hover: white_at(46),
+    hover: white_at(56),
     chosen: white_at(56),
     on: Color32::WHITE,
     on_text: Color32::BLACK,
@@ -184,13 +192,14 @@ pub const DARK_CONTRAST: Theme = Theme {
 
 /// The light theme with Increase contrast on.
 pub const LIGHT_CONTRAST: Theme = Theme {
+    contrast: true,
     glass: Color32::WHITE,
     panel_edge: black_at(89),
     line_strong: black_at(130),
     text: Color32::BLACK,
     quiet: Color32::from_rgb(0x3c, 0x3e, 0x46),
     control: black_at(28),
-    hover: black_at(40),
+    hover: black_at(48),
     chosen: black_at(48),
     on: Color32::BLACK,
     live: Color32::from_rgb(0x12, 0x5c, 0x26),
@@ -243,13 +252,29 @@ pub enum ThemeChoice {
     Dark,
 }
 
+/// The print choices last made. Which sheets are ticked is not kept.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PrintChoices {
+    /// The colours: `Colour`, `Grey` or `Black`; anything else prints as shown.
+    pub colour: String,
+    /// The paper's name, such as `A3`; empty for the sheet's own size.
+    pub paper: String,
+    /// Whether line widths stay as set when a page is drawn smaller.
+    pub keep_widths: bool,
+    /// Whether it goes to the printer rather than a PDF.
+    pub printer: bool,
+    /// Whether each sheet is its own PDF.
+    pub each_sheet: bool,
+}
+
 /// The user's settings, kept beside the layout in Curva's own folder.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     /// Which theme.
     pub theme: ThemeChoice,
-    /// Frosted glass panels, or solid ones.
+    /// Glass panels, which let a little of the model through, or solid ones.
     pub glass: bool,
     /// Whether the grid shows.
     pub grid: bool,
@@ -273,6 +298,12 @@ pub struct Settings {
     pub sketchup: curva_document::formats::SketchUpImport,
     /// Whether those choices are used without showing the SketchUp import dialog.
     pub sketchup_always: bool,
+    /// The file template new files start with, by name.
+    pub file_template: String,
+    /// The one last chosen from the list `New` shows, which is marked in it the next time.
+    pub last_file_template: String,
+    /// The print choices last made, kept between sessions.
+    pub print: PrintChoices,
     /// How large the interface is drawn, in percent: 100 to 200, as Apple's text size.
     pub interface_size: u32,
     /// Firmer edges, nearly solid panels and stronger quiet text, as Apple's Increase contrast.
@@ -310,6 +341,9 @@ impl Default for Settings {
             desktop_offered: false,
             sketchup: curva_document::formats::SketchUpImport::default(),
             sketchup_always: false,
+            file_template: curva_document::file_templates::EMPTY.to_owned(),
+            last_file_template: curva_document::file_templates::EMPTY.to_owned(),
+            print: PrintChoices::default(),
             interface_size: 100,
             increased_contrast: false,
             reduce_motion: false,
@@ -346,18 +380,27 @@ impl Settings {
         }
     }
 
-    /// The settings saved in `file`, or the standard ones.
+    /// The settings saved in `file`, or the standard ones. A file that exists but cannot be read is
+    /// kept beside itself as `settings.damaged.json` before the standard ones are used, so no
+    /// settings are lost without a trace; the flag says that this happened.
     #[must_use]
-    pub fn load(file: &Path) -> Self {
-        let mut read: Self = std::fs::read_to_string(file)
+    pub fn load_reporting(file: &Path) -> (Self, bool) {
+        if !file.exists() {
+            return (Self::default(), false);
+        }
+        let parsed: Option<Self> = std::fs::read_to_string(file)
             .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+            .and_then(|text| serde_json::from_str(&text).ok());
+        let Some(mut read) = parsed else {
+            let kept = file.with_file_name("settings.damaged.json");
+            let _ = std::fs::copy(file, kept);
+            return (Self::default(), true);
+        };
         // One a later Curva added is not known here.
         if read.specialization >= crate::top_bar::SPECIALIZATIONS.len() {
             read.specialization = 0;
         }
-        read
+        (read, false)
     }
 
     /// Saves the settings to `file`.
@@ -386,7 +429,17 @@ pub fn visuals(theme: &Theme) -> egui::Visuals {
     };
     visuals.panel_fill = theme.panel;
     visuals.window_fill = theme.panel;
-    visuals.window_stroke = egui::Stroke::new(1.0, theme.panel_edge);
+    // Letters keep their own shapes and weight, as the system draws them, rather than being
+    // fitted to whole pixels and made bolder.
+    visuals.text_options.font_hinting = false;
+    visuals.text_options.color_transfer_function = if theme.dark {
+        egui::epaint::FontColorTransferFunction::Gamma(0.85)
+    } else {
+        egui::epaint::FontColorTransferFunction::Off
+    };
+    visuals.weak_text_color = Some(theme.quiet);
+    // Menus, lists and dialogs stand on their shadow alone, with no edge round them.
+    visuals.window_stroke = egui::Stroke::NONE;
     visuals.extreme_bg_color = theme.control;
     visuals.faint_bg_color = theme.control;
     visuals.override_text_color = Some(theme.text);
@@ -406,8 +459,15 @@ pub fn visuals(theme: &Theme) -> egui::Visuals {
     }
     visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, theme.panel_edge);
     visuals.widgets.noninteractive.fg_stroke.color = theme.text;
-    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, theme.panel_edge);
-    visuals.widgets.active.bg_stroke = egui::Stroke::new(1.0, theme.line_strong);
+    for widget in [
+        &mut visuals.widgets.inactive,
+        &mut visuals.widgets.hovered,
+        &mut visuals.widgets.active,
+        &mut visuals.widgets.open,
+    ] {
+        widget.bg_stroke = egui::Stroke::NONE;
+        widget.expansion = 0.0;
+    }
     visuals
 }
 
@@ -427,17 +487,21 @@ pub fn fonts() -> egui::FontDefinitions {
         .entry(egui::FontFamily::Proportional)
         .or_default()
         .insert(0, "Inter".to_owned());
-    // Inter Bold, for the file's name, as its own family.
-    fonts.font_data.insert(
-        "Inter Bold".to_owned(),
-        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
-            "../fonts/Inter-Bold.ttf"
-        ))),
-    );
-    fonts.families.insert(
-        egui::FontFamily::Name("Bold".into()),
-        vec!["Inter Bold".to_owned(), "Inter".to_owned()],
-    );
+    // Two heavier weights, each a family of its own: Medium for the file's name and what is
+    // switched on, SemiBold for what a panel is about.
+    let medium: &[u8] = include_bytes!("../fonts/Inter-Medium.ttf");
+    let semibold: &[u8] = include_bytes!("../fonts/Inter-SemiBold.ttf");
+    for (name, data) in [("Medium", medium), ("SemiBold", semibold)] {
+        let file = format!("Inter {name}");
+        let data = egui::FontData::from_static(data);
+        fonts
+            .font_data
+            .insert(file.clone(), std::sync::Arc::new(data));
+        let family = egui::FontFamily::Name(name.into());
+        fonts
+            .families
+            .insert(family, vec![file, "Inter".to_owned()]);
+    }
     fonts
 }
 
@@ -455,8 +519,28 @@ mod tests {
                 ..Settings::default()
             };
             settings.save(&file).unwrap();
-            assert_eq!(Settings::load(&file).specialization, read);
+            assert_eq!(Settings::load_reporting(&file).0.specialization, read);
         }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_settings_file_is_kept_and_reported_and_a_good_one_is_not() {
+        let folder = std::env::temp_dir().join(format!("curva-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("settings.json");
+        let kept = folder.join("settings.damaged.json");
+        let _ = std::fs::remove_file(&kept);
+
+        assert_eq!(
+            Settings::load_reporting(&file),
+            (Settings::default(), false)
+        );
+        std::fs::write(&file, "{ not json").unwrap();
+        let (settings, damaged) = Settings::load_reporting(&file);
+        assert!(damaged);
+        assert_eq!(settings, Settings::default());
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "{ not json");
         std::fs::remove_dir_all(folder).unwrap();
     }
 

@@ -16,12 +16,17 @@ use curva_document::fields::FieldContext;
 /// Default): Rhino's thinnest common width, visible on paper. A width set to 0 stays a hairline.
 pub const DEFAULT_PRINT_WIDTH: f64 = 0.13;
 
+mod covers;
 mod detail;
-pub use detail::{CutStyle, PlanKeeper, plan_keeper, plan_page};
+mod detail_cut;
+pub use detail::{CutStyle, PlanKeeper, overhead_polylines, plan_keeper, plan_overhead, plan_page};
+mod fit;
 pub mod plan;
 mod raster;
 
-pub use raster::page_png;
+pub use fit::{fit_page, fit_scale};
+
+pub use raster::{page_png, page_rgb};
 
 /// The Paper style's line weights, in paper millimetres (spec `views-and-styles.md`, Paper). They
 /// are set here, in one place, so a view can change them later.
@@ -42,6 +47,9 @@ pub enum PrintColour {
     Display,
     /// Everything black.
     Black,
+    /// Shades of grey: each colour at its brightness, with white and near-white printing black
+    /// as they do in `Display`.
+    Grey,
 }
 
 impl PrintColour {
@@ -51,7 +59,29 @@ impl PrintColour {
             Self::Black => [0.0; 3],
             Self::Display if light > 0.85 => [0.0; 3],
             Self::Display => colour,
+            Self::Grey if light > 0.85 => [0.0; 3],
+            Self::Grey => [light; 3],
         }
+    }
+}
+
+#[cfg(test)]
+mod colour_tests {
+    use super::PrintColour;
+
+    #[test]
+    fn grey_keeps_each_colour_at_its_brightness_and_white_prints_black() {
+        let red = PrintColour::Grey.ink([1.0, 0.0, 0.0]);
+        assert!((red[0] - 0.299).abs() < 1e-9);
+        assert_eq!(red[0], red[1]);
+        assert_eq!(red[1], red[2]);
+        assert_eq!(PrintColour::Grey.ink([1.0, 1.0, 1.0]), [0.0; 3]);
+    }
+
+    #[test]
+    fn display_and_black_are_unchanged() {
+        assert_eq!(PrintColour::Display.ink([1.0, 0.0, 0.0]), [1.0, 0.0, 0.0]);
+        assert_eq!(PrintColour::Black.ink([1.0, 0.0, 0.0]), [0.0; 3]);
     }
 }
 
@@ -744,6 +774,9 @@ mod tests {
         doc.set_space(Some(sheet));
         doc.add_annotation(curva_document::annotation::Annotation::Text(
             curva_document::annotation::Text {
+                columns: Vec::new(),
+                heading_rows: 0,
+                total_rows: 0,
                 content: "AB".to_owned(),
                 origin: [20.0, 20.0, 0.0],
                 x: [1.0, 0.0, 0.0],

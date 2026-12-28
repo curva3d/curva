@@ -1,8 +1,11 @@
 //! Where everything in the top row goes, and what gives way when the window is too narrow for all
 //! of it (`docs/specs/ui-frame.md`, step 3). To change what gives way first, change [`arrange`].
 
-use crate::ui_kit::{BAR_GAP, FILE_GAP, ITEM_GAP, PILL_PAD, ROW, pill_segments};
+use crate::ui_kit::{BAR_GAP, FILE_GAP, ROW, TAB_PAD, TOP_GAP, tab_segments};
 use eframe::egui;
+
+/// The room more before each of the two buttons with words at the end.
+const WORDS_GAP: f32 = BAR_GAP;
 
 /// How wide each part of the row is, in points.
 #[derive(Clone, Debug, Default)]
@@ -71,14 +74,11 @@ impl Widths {
         let dots = if shown.tabs < self.tabs.len() {
             ROW
         } else {
-            0.0
+            -TOP_GAP
         };
         let names = &self.tabs[..shown.tabs];
-        names
-            .iter()
-            .map(|name| name + 2.0 * PILL_PAD.x)
-            .sum::<f32>()
-            + dots
+        let tab = |name: &f32| name + 2.0 * TAB_PAD + TOP_GAP;
+        names.iter().map(tab).sum::<f32>() + dots
     }
 
     fn file_width(&self, shown: Shown) -> f32 {
@@ -107,7 +107,8 @@ impl Widths {
             + ROW
             + self.specialization
             + self.workspaces_width(shown)
-            + 3.0 * ITEM_GAP
+            + 3.0 * TOP_GAP
+            + 2.0 * WORDS_GAP
     }
 
     fn total(&self, shown: Shown) -> f32 {
@@ -142,7 +143,7 @@ impl Widths {
 }
 
 /// The parts of the row in `room`, which is what the mark and the menus leave: the tabs from the
-/// left, the rest from the right with the file's name beside Search. When even that is too much,
+/// left, the rest from the right, and the file's name in the middle of what is left. When even that is too much,
 /// the name shortens.
 pub(super) fn arrange(room: egui::Rect, widths: &Widths) -> Places {
     let shown = widths.fitting(room.width());
@@ -155,33 +156,30 @@ pub(super) fn arrange(room: egui::Rect, widths: &Widths) -> Places {
     };
     let left = room.min.x + widths.tabs_width(shown);
     let dots = (shown.tabs < widths.tabs.len()).then(|| slot(left - ROW, ROW));
-    let names_end = dots.map_or(left, |dots| dots.min.x);
-    let tabs = pill_segments(
-        &widths.tabs[..shown.tabs],
-        f32::midpoint(room.min.x, names_end),
-    )
-    .into_iter()
-    .map(|(from, to)| slot(from, to - from))
-    .collect();
+    let tabs = tab_segments(&widths.tabs[..shown.tabs], room.min.x)
+        .into_iter()
+        .map(|(from, to)| slot(from, to - from))
+        .collect();
     let mut right = room.max.x;
-    let mut from_right = |width: f32| {
+    let mut from_right = |width: f32, more: f32| {
         right -= width;
         let place = slot(right, width);
-        right -= ITEM_GAP;
+        right -= TOP_GAP + more;
         place
     };
-    let workspaces = from_right(widths.workspaces_width(shown));
-    let specialization = from_right(widths.specialization);
-    let assistant = from_right(ROW);
-    let search = from_right(widths.search_width(shown));
+    let workspaces = from_right(widths.workspaces_width(shown), WORDS_GAP);
+    let specialization = from_right(widths.specialization, WORDS_GAP);
+    let assistant = from_right(ROW, 0.0);
+    let search = from_right(widths.search_width(shown), 0.0);
     let end = search.min.x - FILE_GAP;
-    let start = (end - widths.file_width(shown))
-        .max(left + FILE_GAP)
-        .min(end);
+    // In the middle of what the tabs and Search leave.
+    let from = (left + FILE_GAP).min(end);
+    let width = widths.file_width(shown).min(end - from);
+    let start = f32::midpoint(from, end) - width / 2.0;
     // Taller than the row's buttons, as it holds two lines.
     let file = egui::Rect::from_min_max(
         egui::pos2(start, room.min.y - BAR_GAP),
-        egui::pos2(end, room.max.y + BAR_GAP),
+        egui::pos2(start + width, room.max.y + BAR_GAP),
     );
     Places {
         shown,

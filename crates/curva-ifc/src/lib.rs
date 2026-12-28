@@ -54,6 +54,17 @@ pub struct Building {
     pub time_stamp: String,
 }
 
+/// A wall's body as triangles, for a wall that is not one extrusion (a mitred corner, say): its
+/// corners in the wall's own frame, in millimetres (x along the wall from its start, y to its left,
+/// z up from its base).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Faces {
+    /// The corners.
+    pub points: Vec<[f64; 3]>,
+    /// The triangles, as three indices into `points`.
+    pub triangles: Vec<[u32; 3]>,
+}
+
 /// A straight wall, drawn as a line in plan and extruded up.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wall {
@@ -81,6 +92,10 @@ pub struct Wall {
     /// The wall's outline in plan, joined at its corners as the drawing joins it, when the wall is
     /// not a plain box (see [`Footprint`]). None writes the box from `start` to `end`.
     pub footprint: Option<Footprint>,
+    /// The wall's body as faces, for a wall that is not one extrusion (see [`Faces`]); the wall is
+    /// then written with them, and `footprint` and `height` are not used for its body. None for a
+    /// plain extrusion.
+    pub faces: Option<Faces>,
     /// The layers of its wall type, in the order the type gives them (see [`Layer`]); empty when
     /// the wall has none. Walls of one type have the same layers.
     pub layers: Vec<Layer>,
@@ -141,6 +156,9 @@ pub struct Opening {
     pub hinge_left: bool,
     /// The window in it, when a window fills the opening rather than a door.
     pub window: Option<Window>,
+    /// The IFC operation of the door, when it is not a single swing (for example
+    /// `DOUBLE_DOOR_SINGLE_SWING`); `None` writes the single swing from `hinge_left`.
+    pub operation: Option<&'static str>,
 }
 
 /// How far an opening's void reaches beyond each face of the wall, in millimetres, so the cut is

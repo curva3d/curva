@@ -59,6 +59,57 @@ fn rigid_moves(cx: &Context<'_>, ids: &[u64], scaling: &Similarity) -> Vec<(u64,
         .collect()
 }
 
+/// Whether object `id` is an architecture object that scaling cannot resize: a door, window, slab
+/// or beam. Each follows its wall or its outline, so a scale would leave it wrong. A wall may be
+/// scaled, as its length changes and its thickness and height stay.
+fn is_fixed_architecture(doc: &curva_document::Document, id: u64) -> bool {
+    doc.state()
+        .objects
+        .iter()
+        .find(|object| object.id == id)
+        .is_some_and(|object| {
+            matches!(&object.shape, curva_document::Shape::Opo(opo)
+                if !opo.opo_type.starts_with("IfcWall"))
+        })
+}
+
+/// The objects a scale moves, and how many of the chosen ones it leaves as they are. Hidden and
+/// locked objects, and doors, windows, slabs and beams that are not in a chosen wall, stay. A
+/// chosen wall brings its doors and windows with it: their distance along it grows, their size
+/// stays.
+fn scale_set(doc: &curva_document::Document, ids: &[u64]) -> (Vec<u64>, usize) {
+    let (movable_ids, locked_left) = super::support::movable(doc, ids);
+    let walls: Vec<u64> = movable_ids
+        .iter()
+        .copied()
+        .filter(|id| {
+            doc.opo_object(*id)
+                .is_some_and(|object| object.opo_type.starts_with("IfcWall"))
+        })
+        .collect();
+    // A door or window in a chosen wall goes with the wall, so it is not left behind.
+    let hosted_by_chosen = |id: u64| {
+        doc.opo_object(id)
+            .and_then(|object| object.host)
+            .is_some_and(|host| walls.contains(&host.wall))
+    };
+    let stays = |id: u64| is_fixed_architecture(doc, id) && !hosted_by_chosen(id);
+    let left = locked_left + movable_ids.iter().filter(|id| stays(**id)).count();
+    let mut kept: Vec<u64> = movable_ids
+        .iter()
+        .copied()
+        .filter(|id| !stays(*id))
+        .collect();
+    for wall in walls {
+        for opening in doc.hosted_by(wall) {
+            if !kept.contains(&opening) {
+                kept.push(opening);
+            }
+        }
+    }
+    (kept, left)
+}
+
 impl Recipe for Scale {
     const NAME: &'static str = "scale";
     const OPTIONS: &'static [OptionDef] = &[
@@ -107,6 +158,13 @@ impl Recipe for Scale {
     }
 
     fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        // Refused only when nothing chosen can be scaled; a mixed selection scales what it can.
+        if let Some(Value::Objects(ids)) = cx.values.first()
+            && !ids.is_empty()
+            && ids.iter().all(|id| is_fixed_architecture(cx.doc, *id))
+        {
+            return Err(Message::new("error.scale_architecture"));
+        }
         let Some(origin) = base(cx) else {
             return Ok(());
         };
@@ -146,6 +204,8 @@ impl Recipe for Scale {
         };
         let copy = cx.toggle(COPY);
         // Picked control points and parts resize as usual: each is a point, its own middle.
+        let (kept, left) = scale_set(cx.doc, ids);
+        let ids: &[u64] = &kept;
         let mut made = if cx.toggle(RIGID) && (copy || !of_parts(cx, ids)) {
             let each: Vec<(u64, Change)> = factors
                 .iter()
@@ -162,16 +222,53 @@ impl Recipe for Scale {
             let change = Change::Map(Similarity::scaling(origin, first));
             changed_or_parts(cx, ids, change, false, |_, _| None)?
         };
+        // A wall with no height of its own takes the one its type gives, scaled, as its own value.
+        // A wall reaching the storey above keeps none: its storeys give its height.
+        let effective = |id: u64| -> Option<f64> {
+            let object = cx.doc.state().objects.iter().find(|o| o.id == id)?;
+            let curva_document::Shape::Opo(opo) = &object.shape else {
+                return None;
+            };
+            let unset = !opo.values.contains_key("unconnected_height");
+            let on_storeys = opo.level.is_some_and(|level| level.reaches_above);
+            (opo.opo_type.starts_with("IfcWall") && unset && !on_storeys).then(|| {
+                curva_architecture::walls::WallSettings::from_values(&opo.values).height
+                    / curva_architecture::convert::MM
+            })
+        };
+        for (id, shape) in made.replace.iter_mut() {
+            if let curva_document::Shape::Opo(new) = shape
+                && let Some(height) = effective(*id)
+            {
+                new.values
+                    .insert("unconnected_height".to_owned(), (height * first).into());
+            }
+        }
+        for derived in made.derived.iter_mut() {
+            if let curva_document::Shape::Opo(new) = &mut derived.shape
+                && let Some(height) = effective(derived.from)
+            {
+                new.values
+                    .insert("unconnected_height".to_owned(), (height * first).into());
+            }
+        }
         made.guides.append(&mut guides);
-        made.message = Some(if copy {
-            Message::with(
-                "done.scale_copies",
-                vec![(ids.len() * factors.len()).to_string()],
-            )
-        } else {
-            Message::with("done.scale", vec![ids.len().to_string()])
-        });
+        made.message = Some(done_message(copy, ids.len(), factors.len(), left, &made));
         Ok(made)
+    }
+}
+
+/// The line the command ends with: copies made, objects left as they are, or the plain count.
+fn done_message(copy: bool, ids: usize, factors: usize, left: usize, made: &Made) -> Message {
+    if copy {
+        Message::with("done.scale_copies", vec![(ids * factors).to_string()])
+    } else if left > 0 {
+        Message::with(
+            "done.scale_skipped",
+            vec![made.replace.len().to_string(), left.to_string()],
+        )
+    } else {
+        Message::with("done.scale", vec![ids.to_string()])
     }
 }
 
@@ -200,6 +297,83 @@ mod tests {
 
     fn close(a: Point, b: Point, within: f64) -> bool {
         (0..3).all(|axis| (a[axis] - b[axis]).abs() < within)
+    }
+
+    /// A door cannot be scaled: the command is refused with a reason and the model is unchanged.
+    #[test]
+    fn a_door_is_refused_by_scale_and_nothing_moves() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        run(&mut doc, &["door", "2500,0"]);
+        let door = doc.state().objects.last().unwrap().id;
+        doc.select(&[door]);
+        let before = doc.state().clone();
+        let processor = run(&mut doc, &["scale", "0,0", "2"]);
+        let last = processor.log().len() - 1;
+        assert!(processor.is_error_line(last), "{:?}", processor.log());
+        assert_eq!(doc.state(), &before);
+    }
+
+    /// A wall scaled by 2 about the origin: its path and height double, its door moves with it
+    /// to the doubled distance and keeps its size, and the wall keeps the thickness of its type
+    /// (which is not among its values).
+    #[test]
+    fn a_wall_scales_its_path_and_height_and_keeps_its_doors_whole() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.last().unwrap().id;
+        run(&mut doc, &["door", "2500,0"]);
+        let door = doc.state().objects.last().unwrap().id;
+        doc.select(&[wall]);
+        let height = doc.opo_object(wall).unwrap().values["unconnected_height"].as_f64();
+        let processor = run(&mut doc, &["scale", "0,0", "2"]);
+        let last = processor.log().len() - 1;
+        assert!(!processor.is_error_line(last), "{:?}", processor.log());
+        let wall_opo = doc.opo_object(wall).unwrap();
+        assert_eq!(
+            wall_opo.inputs[curva_document::opo::PATH].last().unwrap(),
+            &[10000.0, 0.0, 0.0]
+        );
+        assert_eq!(
+            wall_opo.values["unconnected_height"].as_f64(),
+            height.map(|h| h * 2.0)
+        );
+        let door_opo = doc.opo_object(door).unwrap();
+        assert_eq!(door_opo.host.unwrap().distance, 5000.0);
+    }
+
+    /// A wall and a door chosen together: the door goes with its wall, so nothing is left.
+    #[test]
+    fn a_door_chosen_with_its_wall_is_not_left_behind() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.last().unwrap().id;
+        run(&mut doc, &["door", "2500,0"]);
+        let door = doc.state().objects.last().unwrap().id;
+        doc.select(&[wall, door]);
+        let processor = run(&mut doc, &["scale", "0,0", "2"]);
+        let last = processor.log().len() - 1;
+        assert!(!processor.is_error_line(last), "{:?}", processor.log());
+        assert_eq!(doc.opo_object(door).unwrap().host.unwrap().distance, 5000.0);
+    }
+
+    /// A wall with no height of its own takes the height its type gives, scaled, as its own value.
+    #[test]
+    fn a_wall_with_no_height_of_its_own_takes_its_type_height_scaled() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.last().unwrap().id;
+        let mut opo = doc.opo_object(wall).unwrap().clone();
+        opo.values.remove("unconnected_height");
+        doc.replace_shape(wall, curva_document::Shape::Opo(opo));
+        doc.select(&[wall]);
+        run(&mut doc, &["scale", "0,0", "2"]);
+        let type_height = curva_architecture::walls::WallSettings::default().height
+            / curva_architecture::convert::MM;
+        assert_eq!(
+            doc.opo_object(wall).unwrap().values["unconnected_height"].as_f64(),
+            Some(type_height * 2.0)
+        );
     }
 
     #[test]

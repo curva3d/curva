@@ -19,36 +19,50 @@ mod closing;
 mod command_line;
 mod corner;
 mod dimensions;
+mod file_templates;
+mod focus;
+mod folding;
+mod house;
 mod layers;
 mod layout_names;
 mod layouts;
 mod lengths;
 mod levels;
 mod memory;
+mod object_menu;
 mod open_views;
 mod panels;
+mod plan;
+mod plan_far;
 mod plan_hatch;
 mod previews;
 mod print_steps;
 mod printing;
 mod properties;
+mod sample_sheet;
+mod settings_pages;
+mod sheet_tab;
 mod side_by_side;
 mod slabs;
 mod smoke;
 mod snapping;
 mod solids;
+mod start_card;
 mod top_row;
 mod typing;
 mod walls;
 mod windows;
+mod workspaces;
 
 use architecture::*;
 use clipboard::*;
 use closing::*;
 use dimensions::*;
+use file_templates::file_template_steps;
 use layouts::*;
 use levels::*;
 use panels::*;
+use plan::*;
 use plan_hatch::*;
 use previews::*;
 use printing::*;
@@ -74,6 +88,12 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "typing" => typing(),
         "corner" => corner::corner(),
         "open-views" => open_views::open_views(),
+        "focus" => focus::focus(),
+        "folding" => folding::folding(),
+        "workspaces" => workspaces::workspaces(),
+        "empty-file" => start_card::start_card(),
+        "sheet" => sheet_tab::sheet_tab(),
+        "settings" => settings_pages::settings_pages(),
         "layers" => layers::layers(),
         "properties" => properties::properties(),
         "memory" => memory::memory(),
@@ -93,11 +113,13 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "start-box" => start_box(),
         "clipboard" => clipboard(),
         "closing" => closing(),
+        "file-templates" => file_template_steps(),
         "closing-changed" => closing_changed(),
         "architecture" => architecture(),
         "slabs" => slabs(),
         "levels" => levels(),
         "windows" => windows(),
+        "house" => house::house(),
         "lengths" => lengths::lengths(),
         "dimensions" => dimensions(),
         "panels" => panels(),
@@ -105,7 +127,10 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "plan-hatch" => plan_hatch_check(),
         "plan-print" => plan_print_check(),
         "plan-view" => plan_view_check(),
+        "plan-far" => plan_far::plan_far(),
         "grip-pictures" => slabs::grip_pictures(),
+        "plan" => plan_check(),
+        "plan-edit" => plan_edit_check(),
         "paper-plan-print" => paper_plan_print_check(),
         "joint-l" => joint_l_check(),
         "joint-t" => joint_t_check(),
@@ -120,9 +145,11 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "held-drag" => held_drag(),
         "live-drag" => live_drag(),
         "live-boolean" => live_boolean(),
+        "object-menu" => object_menu::object_menu(),
+        "sample-sheet" => sample_sheet::sample_sheet(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, print, plan-hatch, plan-print, plan-view and gumball"
+                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, workspaces, settings, sheet, empty-file, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, object-menu, print, plan-hatch, plan-print, plan-view and gumball"
             ));
         }
     })

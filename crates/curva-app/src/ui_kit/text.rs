@@ -23,7 +23,7 @@ pub(crate) fn caption_font() -> egui::FontId {
 pub(crate) fn section(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
     // A little room above, so sections stand apart; none at the very top.
     if ui.min_rect().height() > 0.0 {
-        ui.add_space(super::ROW_GAP);
+        ui.add_space(super::ITEM_GAP);
     }
     ui.label(egui::RichText::new(text).strong())
 }
@@ -69,14 +69,34 @@ pub(crate) fn galley(
         .layout_no_wrap(text, font, egui::Color32::PLACEHOLDER)
 }
 
-/// The font for the file's name in the top bar: small and bold, over its folder.
-pub(crate) fn name_font() -> egui::FontId {
-    egui::FontId::new(SMALL_FONT, egui::FontFamily::Name("Bold".into()))
+/// The font for a sheet's number, before its name: a little heavier.
+pub(crate) fn sheet_number_font() -> egui::FontId {
+    medium(super::BODY_FONT)
 }
 
-/// The font for what a panel is about: a title's size, bold.
+/// The font for the file's name in the top bar, over its folder: small, a little heavier.
+pub(crate) fn name_font() -> egui::FontId {
+    medium(SMALL_FONT)
+}
+
+/// Words a little heavier than the rest, `size` tall.
+pub(crate) fn medium(size: f32) -> egui::FontId {
+    egui::FontId::new(size, egui::FontFamily::Name("Medium".into()))
+}
+
+/// Words heavier still, `size` tall, for names over a line or a list.
+pub(crate) fn semibold(size: f32) -> egui::FontId {
+    egui::FontId::new(size, egui::FontFamily::Name("SemiBold".into()))
+}
+
+/// The font for the name of a group of rows.
+pub(crate) fn group_font() -> egui::FontId {
+    semibold(CAPTION_FONT)
+}
+
+/// The font for what a panel is about: a title's size, heavier.
 pub(crate) fn title_bold() -> egui::FontId {
-    egui::FontId::new(TITLE_FONT, egui::FontFamily::Name("Bold".into()))
+    semibold(TITLE_FONT)
 }
 
 /// An error's words, in red.
@@ -86,5 +106,5 @@ pub(crate) fn error(text: impl Into<String>) -> egui::RichText {
 
 /// The font of a dimension's numbers, in the kit's dimension size.
 pub(crate) fn dimension_font() -> egui::FontId {
-    egui::FontId::proportional(super::DIMENSION_FONT)
+    medium(super::DIMENSION_FONT)
 }

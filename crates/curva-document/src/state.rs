@@ -86,6 +86,9 @@ pub struct State {
     /// The custom parameters defined in the file (`parameters`); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_parameters: Vec<crate::parameters::CustomDef>,
+    /// The named sizes of doors and windows, which people can add to; the common sizes at first.
+    #[serde(default = "crate::named_sizes::default_named_sizes")]
+    pub named_sizes: Vec<crate::named_sizes::NamedSize>,
     /// The layers' settings kept under names ([`crate::LayerState`]); files leave out an empty
     /// list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -370,6 +373,7 @@ impl State {
             opo_types,
             levels,
             custom_parameters,
+            named_sizes,
             layer_states,
             section_lines,
         } = self;
@@ -404,6 +408,7 @@ impl State {
             && *opo_types == other.opo_types
             && *levels == other.levels
             && *custom_parameters == other.custom_parameters
+            && *named_sizes == other.named_sizes
             && *layer_states == other.layer_states
     }
 }
@@ -465,6 +470,7 @@ impl Default for State {
         Self {
             objects: Vec::new(),
             next_id: 0,
+            named_sizes: crate::named_sizes::default_named_sizes(),
             layers: standard_layers(),
             current_layer: 0,
             next_layer: first_new_layer(),

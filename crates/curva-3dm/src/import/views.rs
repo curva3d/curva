@@ -53,6 +53,8 @@ fn saved_view(v: &model::View, scale: f64) -> Option<SavedView> {
         Some([forward, right, cross3(right, forward)])
     };
     Some(SavedView {
+        shows_above: true,
+        level: None,
         name: v.name.clone(),
         kind: kind.to_owned(),
         target,
