@@ -73,6 +73,7 @@ mod above_tests {
                 above,
                 width: 0.35,
                 colour: [0.0; 3],
+                above_colour: [0.0; 3],
             })
         };
         let by = AboveChoice::ByStyle;

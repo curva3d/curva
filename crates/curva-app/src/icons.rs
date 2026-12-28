@@ -21,6 +21,7 @@ mod mesh;
 mod organising;
 pub(crate) mod panels;
 mod selection;
+mod sheets;
 mod solids;
 mod subd_edit;
 mod surfaces;
@@ -377,6 +378,7 @@ fn draw(pen: &Pen<'_>, name: &str) -> bool {
     let key = name.to_lowercase();
     let groups: &[fn(&Pen<'_>, &str) -> bool] = &[
         |pen, key| pen.drawn(key),
+        sheets::sheets,
         curves::curves_1,
         curves::curves_2,
         curves::curves_3,

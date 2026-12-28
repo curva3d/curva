@@ -543,6 +543,35 @@ fn a_sloped_half_space_cuts_a_gable_end_by_its_own_volume_both_ways() {
 }
 
 #[test]
+fn a_slab_keeps_its_predefined_type_from_the_file() {
+    let text = wall_file("#6", "").replace(
+        "IFCWALL('2wall',$,'Wall A',$,$,#9,#8,$)",
+        "IFCSLAB('2slab',$,'Roof A',$,$,#9,#8,$,.ROOF.)",
+    );
+    let path = std::env::temp_dir().join(format!("curva-ifc-slab-{}.ifc", std::process::id()));
+    std::fs::write(&path, &text).expect("written");
+    let mut doc = Document::default();
+    doc.set_unit(Unit::Millimetres, false);
+    let done = import(&mut doc, &path, "roof.ifc");
+    let _ = std::fs::remove_file(&path);
+    assert!(done.is_ok(), "{done:?}");
+    let kinds: Vec<String> = doc
+        .state()
+        .objects
+        .iter()
+        .filter_map(|o| match &o.shape {
+            Shape::Opo(x) if x.opo_type == crate::slabs::SLAB_TYPE => x
+                .values
+                .get("predefined_type")
+                .and_then(|v| v.as_str())
+                .map(str::to_owned),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(kinds, vec!["ROOF".to_owned()], "{kinds:?}");
+}
+
+#[test]
 fn a_sloped_base_extruded_straight_up_keeps_its_slope() {
     use curva_ifc::import::{Outline, Prism};
     // A base rising from z 0 at y 0 to z 500 at y 1000, extruded 200 straight up: its top is at

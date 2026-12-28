@@ -201,4 +201,15 @@ pub(crate) fn sheet_picture(ui: &mut egui::Ui, ratio: f32, picture: Option<egui:
     let line = colours::strong_line(super::LINE);
     ui.painter()
         .rect_stroke(rect, 0.0, line, egui::StrokeKind::Inside);
+    match picture {
+        Some(id) => {
+            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+            ui.painter().image(id, rect, uv, egui::Color32::WHITE);
+        }
+        None => {
+            let stroke = ui.visuals().widgets.noninteractive.fg_stroke;
+            ui.painter()
+                .rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
+        }
+    }
 }
