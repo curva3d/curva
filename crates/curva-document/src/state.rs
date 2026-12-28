@@ -45,6 +45,10 @@ pub struct State {
     /// out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layout_folders: Vec<String>,
+    /// The number series of folders that have one, by folder name ([`crate::layout_folders`]);
+    /// files leave out an empty map.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub layout_folder_series: std::collections::BTreeMap<String, layout_folders::FolderSeries>,
     /// The folders of the Views panel the user made, in their order ([`crate::view_folders`]);
     /// files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -366,6 +370,7 @@ impl State {
             layouts,
             next_layout,
             layout_folders,
+            layout_folder_series,
             view_folders,
             clone_sheet_folders,
             clone_view_folders,
@@ -401,6 +406,7 @@ impl State {
             && *layouts == other.layouts
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
+            && *layout_folder_series == other.layout_folder_series
             && *view_folders == other.view_folders
             && *clone_sheet_folders == other.clone_sheet_folders
             && *clone_view_folders == other.clone_view_folders
@@ -489,6 +495,7 @@ impl Default for State {
             layouts: Vec::new(),
             next_layout: 0,
             layout_folders: Vec::new(),
+            layout_folder_series: std::collections::BTreeMap::new(),
             view_folders: Vec::new(),
             clone_sheet_folders: Vec::new(),
             clone_view_folders: Vec::new(),

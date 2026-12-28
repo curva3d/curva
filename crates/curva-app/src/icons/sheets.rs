@@ -26,6 +26,10 @@ pub(super) fn sheets(pen: &Pen<'_>, key: &str) -> bool {
             pen.rect(3.0, 3.0, 11.0, 14.0);
             pen.rect(7.0, 6.0, 11.0, 14.0);
         }
+        // The folder drawing of the Layouts panel's New folder, for a folder's number series and its renumbering.
+        "folderseries" | "renumberfolder" => {
+            pen.drawn("layouts.new_folder");
+        }
         // A sheet with a tick beside it: a sheet kept as a template.
         "useastemplate" => {
             pen.rect(4.0, 3.0, 13.0, 16.0);

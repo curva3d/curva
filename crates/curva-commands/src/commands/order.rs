@@ -389,6 +389,8 @@ pub(super) const ORDER: &[&str] = &[
     "DeleteLayout",
     "DuplicateLayoutWithViews",
     "ClonePlaceEachOnLayout",
+    "FolderSeries",
+    "RenumberFolder",
     "UseAsTemplate",
     "NewLayoutFromTemplate",
     "Layouts",

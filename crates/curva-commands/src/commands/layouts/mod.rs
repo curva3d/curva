@@ -7,6 +7,7 @@ pub(crate) mod delete_layout;
 pub(crate) mod detail;
 pub(crate) mod duplicate_layout;
 pub(crate) mod duplicate_layout_with_views;
+pub(crate) mod folder_series;
 pub(crate) mod layout;
 pub(crate) mod layouts_panel;
 pub(crate) mod make2d;
@@ -14,6 +15,7 @@ pub(crate) mod new_sheet;
 pub(crate) mod north_arrow;
 pub(crate) mod number_sheets;
 pub(crate) mod print;
+pub(crate) mod renumber_folder;
 pub(crate) mod revision;
 pub(crate) mod scale_bar;
 pub(crate) mod section_style;
@@ -26,6 +28,20 @@ pub(crate) mod use_as_template;
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Layout", [], true, true, layout::Layout),
     listed!("CopyLayout", [], false, true, copy_layout::CopyLayout),
+    listed!(
+        "FolderSeries",
+        [],
+        false,
+        true,
+        folder_series::SetFolderSeries
+    ),
+    listed!(
+        "RenumberFolder",
+        [],
+        false,
+        true,
+        renumber_folder::RenumberFolder
+    ),
     listed!(
         "ClonePlaceEachOnLayout",
         [],
