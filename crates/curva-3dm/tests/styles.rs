@@ -21,6 +21,11 @@ fn saved_view(name: &str, style: Option<&str>) -> SavedView {
         hidden_layers: None,
         sun: None,
         locked: false,
+        id: 0,
+        crop: None,
+        folder: None,
+        scale: None,
+        section_cut: None,
     }
 }
 
@@ -116,11 +121,13 @@ fn a_model_file_keeps_each_views_layers_sun_and_lock() {
     view.hidden_layers = Some(vec![walls]);
     view.sun = Some([200.0, 45.0]);
     view.locked = true;
-    doc.save_view(view.clone());
+    doc.save_view(view);
+    // The document gives the view its id, so the file must keep that id too.
+    let saved = doc.saved_view("Submission").unwrap().clone();
     doc.save(&path).unwrap();
     let opened = Document::open(&path).unwrap();
     let _ = std::fs::remove_dir_all(&folder);
-    assert_eq!(opened.saved_view("Submission"), Some(&view));
+    assert_eq!(opened.saved_view("Submission"), Some(&saved));
 }
 
 #[test]

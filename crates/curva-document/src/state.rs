@@ -45,6 +45,13 @@ pub struct State {
     /// out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layout_folders: Vec<String>,
+    /// The folders of the Views panel the user made, in their order ([`crate::view_folders`]);
+    /// files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub view_folders: Vec<String>,
+    /// The clone sheet folders, oldest first ([`crate::clone_sheets`]); files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clone_sheet_folders: Vec<crate::clone_sheets::CloneSheetFolder>,
     /// The clipping planes (spec `layouts.md` §3); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clipping_planes: Vec<clipping::ClippingPlane>,
@@ -89,6 +96,9 @@ pub struct State {
     /// The levels (spec `levels.md`); files leave this out until there is one.
     #[serde(default, skip_serializing_if = "levels::Levels::is_unused")]
     pub levels: levels::Levels,
+    /// The custom parameters defined in the file (`parameters`); files leave out an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_parameters: Vec<crate::parameters::CustomDef>,
     /// The named sizes of doors and windows, which people can add to; the common sizes at first.
     #[serde(default = "crate::named_sizes::default_named_sizes")]
     pub named_sizes: Vec<crate::named_sizes::NamedSize>,
@@ -365,6 +375,8 @@ impl State {
             layouts,
             next_layout,
             layout_folders,
+            view_folders,
+            clone_sheet_folders,
             clipping_planes,
             annotation_styles,
             current_annotation_style,
@@ -375,6 +387,7 @@ impl State {
             linetypes,
             opo_types,
             levels,
+            custom_parameters,
             named_sizes,
             layer_states,
             section_lines,
@@ -400,6 +413,8 @@ impl State {
             && *layouts == other.layouts
             && *next_layout == other.next_layout
             && *layout_folders == other.layout_folders
+            && *view_folders == other.view_folders
+            && *clone_sheet_folders == other.clone_sheet_folders
             && *clipping_planes == other.clipping_planes
             && *section_lines == other.section_lines
             && *annotation_styles == other.annotation_styles
@@ -411,6 +426,7 @@ impl State {
             && *linetypes == other.linetypes
             && *opo_types == other.opo_types
             && *levels == other.levels
+            && *custom_parameters == other.custom_parameters
             && *named_sizes == other.named_sizes
             && *layer_states == other.layer_states
             && *own_profiles == other.own_profiles
@@ -489,6 +505,8 @@ impl Default for State {
             layouts: Vec::new(),
             next_layout: 0,
             layout_folders: Vec::new(),
+            view_folders: Vec::new(),
+            clone_sheet_folders: Vec::new(),
             clipping_planes: Vec::new(),
             own_profiles: Vec::new(),
             next_own_profile: 0,
@@ -501,6 +519,7 @@ impl Default for State {
             linetypes: Vec::new(),
             opo_types: Vec::new(),
             levels: levels::Levels::default(),
+            custom_parameters: Vec::new(),
             layer_states: Vec::new(),
             section_lines: Vec::new(),
         }

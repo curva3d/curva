@@ -7,6 +7,7 @@ pub(crate) mod column_extend;
 mod curtain_from_curve;
 pub(crate) mod curtain_from_surface;
 pub(crate) mod curtain_wall;
+pub(crate) mod custom_parameter;
 pub(crate) mod door;
 pub(crate) mod element;
 pub(crate) mod furniture;
@@ -70,6 +71,19 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("ProfileFromCurve", [], true, ProfileFromCurve),
     recipe!("Door", [], true, Door),
     recipe!("Slab", [], true, Slab),
+    recipe!("AddParameter", [], true, custom_parameter::AddParameter),
+    recipe!(
+        "RenameParameter",
+        [],
+        true,
+        custom_parameter::RenameParameter
+    ),
+    recipe!(
+        "DeleteParameter",
+        [],
+        true,
+        custom_parameter::DeleteParameter
+    ),
     recipe!("CurtainWall", [], true, CurtainWall),
     recipe!("Window", [], true, Window),
     recipe!("Opening", [], true, Opening),
@@ -93,6 +107,9 @@ pub(crate) const WALLS: &[&str] = &[
     "WallJoin",
     "WallTrim",
     "WallExtendTo",
+    "AddParameter",
+    "RenameParameter",
+    "DeleteParameter",
     "CurtainWall",
 ];
 /// Floors and roofs.

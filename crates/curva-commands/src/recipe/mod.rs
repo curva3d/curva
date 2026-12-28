@@ -184,6 +184,12 @@ pub enum Edit {
     LayerNew(String),
     /// Sets this user text on the objects just made.
     UserTextNew(String, String),
+    /// Defines a custom parameter for a class in the file.
+    DefineParameter(curva_document::parameters::CustomDef),
+    /// Renames a custom parameter of a class (class, old name, new name), with its values.
+    RenameParameter(String, String, String),
+    /// Deletes a custom parameter of a class (class, name), and the values of it.
+    DeleteParameter(String, String),
     /// Makes the document's own profile from this draft, or changes the shape of the profile
     /// that has its name (a re-pick), as one step.
     OwnProfile(OwnProfileDraft),

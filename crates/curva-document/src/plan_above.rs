@@ -50,6 +50,11 @@ mod tests {
             hidden_layers: None,
             locked: false,
             sun: None,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         }
     }
 
