@@ -162,8 +162,8 @@ impl Recipe for Fillet {
     }
 }
 
-/// Two picks that are not both on curves: a wall and a curve do not fillet together, so that is said; nothing
-/// happens when neither is on a wall.
+/// Two picks that are not both on curves: a wall and a curve do not fillet together, so that is
+/// said; nothing happens when neither is on a wall.
 fn one_wall_or_nothing(cx: &Context<'_>, a: Point, b: Point) -> Result<Made, Message> {
     let on_wall = |p: Point| {
         // A wall is picked within a metre, as Door and Window pick theirs.
