@@ -370,6 +370,91 @@ mod tests {
         assert_eq!(slabs(&doc).len(), 2, "one slab for each outline");
     }
 
+    /// The slab made from a 6 m by 4 m outline with a 1 m square hole picked, and the hole's curve.
+    fn slab_with_hole_curve(doc: &mut Document) -> (u64, u64) {
+        run(doc, &["rectangle", "0,0", "6000,4000"]);
+        run(doc, &["rectangle", "1000,1000", "2000,2000"]);
+        let curve = doc.state().objects.last().expect("a hole curve").id;
+        let mut processor = crate::Processor::default();
+        processor.submit(doc, "slab");
+        processor.submit(doc, "curves");
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        doc.select(&ids);
+        processor.submit(doc, "");
+        let slab = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| doc.opo_object(o.id).is_some())
+            .expect("a slab")
+            .id;
+        (slab, curve)
+    }
+
+    /// The smallest x of the slab's first hole, in the model's millimetres.
+    fn hole_min_x(doc: &Document, slab: u64) -> f64 {
+        doc.opo_object(slab).expect("slab").inputs[&slabs::hole(0)]
+            .iter()
+            .map(|p| p[0])
+            .fold(f64::MAX, f64::min)
+    }
+
+    #[test]
+    fn a_hole_follows_its_curve_when_moved_and_undo_takes_it_back() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let (slab, curve) = slab_with_hole_curve(&mut doc);
+        assert!((hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6);
+        doc.translate(&[curve], [1000.0, 0.0, 0.0]);
+        assert!((hole_min_x(&doc, slab) - 2000.0).abs() < 1e-6, "moved with its curve");
+        assert!(doc.undo(), "the move is one step");
+        assert!((hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6, "undo takes it back");
+    }
+
+    #[test]
+    fn a_hole_keeps_its_last_outline_when_its_curve_is_deleted_and_undo_restores_the_link() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let (slab, curve) = slab_with_hole_curve(&mut doc);
+        doc.remove(&[curve]);
+        assert!((hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6, "the hole stays");
+        let object = doc.opo_object(slab).expect("slab");
+        assert!(object.hole_curves[0].is_none(), "and follows nothing");
+        assert!(doc.undo(), "the delete is one step");
+        let object = doc.opo_object(slab).expect("slab");
+        assert_eq!(object.hole_curves[0], Some(curve), "undo links it again");
+    }
+
+    #[test]
+    fn a_copy_with_its_curve_follows_the_copied_curve_and_a_copy_alone_keeps_its_hole() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let (slab, curve) = slab_with_hole_curve(&mut doc);
+        let with_curve = doc.copy(&[slab, curve], [0.0, 6000.0, 0.0]);
+        let copy_slab = with_curve
+            .iter()
+            .copied()
+            .find(|id| doc.opo_object(*id).is_some())
+            .expect("the copied slab");
+        let copy_curve = with_curve
+            .iter()
+            .copied()
+            .find(|id| doc.opo_object(*id).is_none())
+            .expect("the copied curve");
+        doc.translate(&[copy_curve], [500.0, 0.0, 0.0]);
+        assert!((hole_min_x(&doc, copy_slab) - 1500.0).abs() < 1e-6, "the copy follows its copy");
+        assert!((hole_min_x(&doc, slab) - 1000.0).abs() < 1e-6, "the original is not moved");
+        assert!(doc.undo());
+        let alone = doc.copy(&[slab], [0.0, 12000.0, 0.0]);
+        let alone_slab = *alone
+            .iter()
+            .find(|id| doc.opo_object(**id).is_some())
+            .expect("the slab copy");
+        doc.translate(&[curve], [1000.0, 0.0, 0.0]);
+        assert!((hole_min_x(&doc, alone_slab) - 1000.0).abs() < 1e-6, "a copy alone keeps its hole");
+        assert!(doc.undo());
+    }
+
     #[test]
     fn a_curve_inside_another_is_its_hole() {
         let mut doc = Document::default();
