@@ -58,7 +58,7 @@ pub mod layout_folders;
 pub mod layouts;
 pub mod levels;
 pub mod measure;
-mod outline_join;
+pub mod outline_join;
 pub mod room_finding;
 pub mod rooms;
 mod storey_height;
