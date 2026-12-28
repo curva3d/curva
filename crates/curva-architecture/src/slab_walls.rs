@@ -1,0 +1,234 @@
+//! The outline of a slab made from walls: the walls' outer face, joined where they meet, offset to
+//! the edge asked for (the outer face, the centre line or the inner face), as the floor areas
+//! measure them (`curva_document::floor_area`).
+
+use crate::walls::WALL_TYPE;
+use curva_document::Document;
+use curva_document::floor_area::Measure;
+use curva_document::floor_area::wall_outlines;
+use curva_document::follows_walls::{FollowsWalls, outline_again};
+use curva_document::opo::PATH;
+use curva_document::rooms::{WallLine, level_walls};
+use curva_kernel::Point;
+
+/// Which face of the walls a slab's outline follows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edge {
+    OuterFace,
+    Center,
+    Inner,
+}
+
+impl Edge {
+    /// The floor-area measure this edge is.
+    #[must_use]
+    pub fn measure(self) -> Measure {
+        match self {
+            Edge::OuterFace => Measure::Outer,
+            Edge::Center => Measure::Centre,
+            Edge::Inner => Measure::Inner,
+        }
+    }
+}
+
+/// A wall's thickness in the model's units: the sum of its layers' thicknesses, given in metres.
+#[must_use]
+pub fn thickness_of(doc: &Document, wall: u64) -> f64 {
+    let Some(object) = doc.opo_object(wall) else {
+        return 0.0;
+    };
+    let metres: f64 = object
+        .values
+        .get("layers")
+        .and_then(serde_json::Value::as_array)
+        .map(|layers| {
+            layers
+                .iter()
+                .filter_map(|layer| layer.get("thickness").and_then(serde_json::Value::as_f64))
+                .sum()
+        })
+        .unwrap_or(0.0);
+    metres * 1000.0 / doc.state().unit.millimetres()
+}
+
+/// The key a slab's follow record is kept under in its values, so the file keeps it with them.
+pub const FOLLOWS: &str = curva_document::follows_walls::FOLLOWS_KEY;
+
+/// The record a slab keeps, when it follows walls. None for a slab drawn by hand, and for a slab
+/// from a file made before the record existed.
+#[must_use]
+pub fn record_of(values: &serde_json::Map<String, serde_json::Value>) -> Option<FollowsWalls> {
+    values
+        .get(FOLLOWS)
+        .and_then(|value| serde_json::from_value(value.clone()).ok())
+}
+
+/// The record as a slab's values keep it.
+#[must_use]
+pub fn record_value(record: &FollowsWalls) -> serde_json::Value {
+    serde_json::to_value(record).unwrap_or(serde_json::Value::Null)
+}
+
+/// The closed outline the walls make, at `edge`, in the model's units, at the height of their base.
+/// The walls' plan outlines come from `rooms::level_walls` and `floor_area::wall_outlines`: mitred
+/// at any angle, with the location line respected. Only the picked walls' segments are united.
+///
+/// # Errors
+///
+/// A message when the walls' outlines do not join into a closed loop, or the pick lies in none.
+pub fn outline_for_record(
+    doc: &Document,
+    record: &FollowsWalls,
+) -> Result<Vec<Vec<Point>>, String> {
+    let walls = &record.walls;
+    let millimetres = doc.state().unit.millimetres();
+    let level = walls
+        .iter()
+        .find_map(|&id| doc.opo_object(id).and_then(|o| o.level))
+        .map(|level| level.id);
+    // The picked walls' path segments, by their end points: only their footprints are united.
+    let key = |p: Point| ((p[0] * 1e3).round() as i64, (p[1] * 1e3).round() as i64);
+    let mut segments = std::collections::HashSet::new();
+    let mut picks = Vec::new();
+    let mut base: f64 = 0.0;
+    for &id in walls {
+        let Some(object) = doc.opo_object(id).filter(|o| o.opo_type == WALL_TYPE) else {
+            continue;
+        };
+        let Some(path) = object.inputs.get(PATH).filter(|p| p.len() >= 2) else {
+            continue;
+        };
+        for pair in path.windows(2) {
+            segments.insert((key(pair[0]), key(pair[1])));
+            segments.insert((key(pair[1]), key(pair[0])));
+        }
+        let first = path[0];
+        let last = path[path.len() - 1];
+        picks.push([(first[0] + last[0]) / 2.0, (first[1] + last[1]) / 2.0, 0.0]);
+        base = first[2];
+    }
+    if picks.is_empty() {
+        return Ok(Vec::new());
+    }
+    let lines: Vec<WallLine> = level_walls(doc, level)
+        .into_iter()
+        .filter(|line| segments.contains(&(key(line.start), key(line.end))))
+        .collect();
+    let outlines = wall_outlines(&lines)?;
+    let mut loops: Vec<Vec<Point>> = Vec::new();
+    for pick in &picks {
+        let mut loop_ = outline_again(&outlines, *pick, millimetres, &record)?;
+        for point in &mut loop_ {
+            point[2] = base;
+        }
+        if !loops.contains(&loop_) {
+            loops.push(loop_);
+        }
+    }
+    Ok(loops)
+}
+
+/// The outline the walls make at `edge`, as the command first draws it: the walls as a record with
+/// no offset.
+///
+/// # Errors
+///
+/// As [`outline_for_record`].
+pub fn walls_outline(doc: &Document, walls: &[u64], edge: Edge) -> Result<Vec<Vec<Point>>, String> {
+    let record = FollowsWalls {
+        walls: walls.to_vec(),
+        measure: edge.measure(),
+        offset: 0.0,
+    };
+    outline_for_record(doc, &record)
+}
+
+/// Sets a slab's outline from the walls its record names. It is called by the change that moved or
+/// re-thicknessed those walls, so the new outline is one undo step with that change. A slab with no
+/// record is left alone. When the walls no longer close, the slab keeps its last outline and the
+/// command bar says so.
+///
+/// # Errors
+///
+/// The gap's message, when the walls do not close.
+pub fn set_outline_from_record(doc: &mut Document, slab: u64) -> Result<(), String> {
+    let Some(record) = doc.opo_object(slab).and_then(|o| record_of(&o.values)) else {
+        return Ok(());
+    };
+    let loops = match outline_for_record(doc, &record) {
+        Ok(loops) => loops,
+        Err(gap) => {
+            curva_document::log_file::say("ui.slab_walls_gap", Vec::new(), &gap);
+            return Err(gap);
+        }
+    };
+    let Some(outline) = loops.into_iter().next() else {
+        return Ok(());
+    };
+    doc.edit_opo(slab, |object| {
+        object
+            .inputs
+            .insert(crate::slabs::BOUNDARY.to_owned(), outline);
+    });
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curva_document::floor_area::{measured_outline, offset_loop, square_metres};
+
+    #[test]
+    fn a_slab_from_before_the_record_has_none_and_a_record_round_trips_through_the_values() {
+        let mut values = serde_json::Map::new();
+        assert_eq!(record_of(&values), None, "an old slab follows no walls");
+        let record = FollowsWalls {
+            walls: vec![3, 4, 5],
+            measure: Measure::Inner,
+            offset: 0.25,
+        };
+        values.insert(FOLLOWS.to_owned(), record_value(&record));
+        assert_eq!(record_of(&values), Some(record));
+    }
+
+    /// A square 8000 by 6000 with its corners at the origin, counter-clockwise.
+    fn rectangle() -> Vec<Point> {
+        vec![
+            [0.0, 0.0, 0.0],
+            [8000.0, 0.0, 0.0],
+            [8000.0, 6000.0, 0.0],
+            [0.0, 6000.0, 0.0],
+        ]
+    }
+
+    fn span(loop_: &[Point]) -> ([f64; 2], [f64; 2]) {
+        let xs = loop_.iter().map(|p| p[0]);
+        let ys = loop_.iter().map(|p| p[1]);
+        (
+            [
+                xs.clone().fold(f64::MAX, f64::min),
+                ys.clone().fold(f64::MAX, f64::min),
+            ],
+            [xs.fold(f64::MIN, f64::max), ys.fold(f64::MIN, f64::max)],
+        )
+    }
+
+    #[test]
+    fn the_outer_face_keeps_the_outer_loop_and_the_others_move_half_and_all_a_thickness_in() {
+        let outer = rectangle();
+        let t = 300.0;
+        let outer_face = measured_outline(&offset_loop(&outer, t / 2.0), t, Measure::Outer);
+        assert_eq!(span(&outer_face), ([0.0, 0.0], [8000.0, 6000.0]));
+        let centre = measured_outline(&offset_loop(&outer, t / 2.0), t, Measure::Centre);
+        assert_eq!(span(&centre), ([150.0, 150.0], [7850.0, 5850.0]));
+        let inner = measured_outline(&offset_loop(&outer, t / 2.0), t, Measure::Inner);
+        assert_eq!(span(&inner), ([300.0, 300.0], [7700.0, 5700.0]));
+    }
+
+    #[test]
+    fn the_outer_face_of_an_8000_by_6000_box_is_48_square_metres() {
+        // In millimetres, one unit to the millimetre: 8 m by 6 m.
+        let area = square_metres(&rectangle(), 1.0);
+        assert!((area - 48.0 * 1e6 / 1e6).abs() < 1e-9, "area {area}");
+    }
+}
