@@ -28,6 +28,7 @@ mod memory;
 mod open_views;
 mod panels;
 mod plan;
+mod plan_previews;
 mod plan_hatch;
 mod previews;
 mod print_steps;
@@ -109,6 +110,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "plan-print" => plan_print_check(),
         "plan-view" => plan_view_check(),
         "grip-pictures" => slabs::grip_pictures(),
+        "plan-previews" => plan_previews::plan_previews(),
         "plan" => plan_check(),
         "plan-edit" => plan_edit_check(),
         "paper-plan-print" => paper_plan_print_check(),
