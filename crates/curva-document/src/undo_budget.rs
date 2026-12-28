@@ -117,20 +117,34 @@ impl Document {
     pub fn squash_undo(&mut self, mark: usize, before: State) {
         self.touch();
         let mark = mark.saturating_sub(self.undo_dropped);
-        let (styles, selection, name) = match self.undo.get(mark) {
-            Some(step) => (
-                step.styles.clone(),
-                step.selection.clone(),
-                step.name.clone(),
+        // A step keeps the styles and views its change replaced, when it replaced any: walking back
+        // from now through the group finds what they were at its start.
+        let (styles, views, selection, name) = match self.undo.get(mark) {
+            Some(first) => {
+                let group = &self.undo[mark..];
+                let styles = group.iter().rev().fold(self.styles.clone(), |now, step| {
+                    step.styles.clone().unwrap_or(now)
+                });
+                let views = group.iter().rev().fold(self.views.clone(), |now, step| {
+                    step.views.clone().unwrap_or(now)
+                });
+                (styles, views, first.selection.clone(), first.name.clone())
+            }
+            None => (
+                self.styles.clone(),
+                self.views.clone(),
+                self.selection.clone(),
+                String::new(),
             ),
-            None => (self.styles.clone(), self.selection.clone(), String::new()),
         };
-        if self.state == before && self.styles == styles {
+        if self.state == before && self.styles == styles && self.views == views {
             self.undo.truncate(mark);
             return;
         }
         self.undo.truncate(mark);
-        let mut step = self.step(before, styles, selection);
+        let styles = self.kept_styles(styles);
+        let views = self.kept_views(views);
+        let mut step = self.step(before, styles, views, selection);
         step.name = name;
         self.undo.push(step);
         self.trim_undo();

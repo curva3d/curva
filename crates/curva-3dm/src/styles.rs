@@ -104,12 +104,12 @@ pub(crate) fn text_in(model: &Model, doc: &mut Document) {
             && let Some(mut saved) = doc.saved_view(view).cloned()
         {
             saved.style = Some(text.clone());
-            doc.save_view(saved);
+            doc.put_view(saved);
         } else if let Some(view) = key.strip_prefix(VIEW_EXTRAS_KEY)
             && let Some(mut saved) = doc.saved_view(view).cloned()
         {
             read_extras(text, &layers, &mut saved);
-            doc.save_view(saved);
+            doc.put_view(saved);
         }
     }
 }
