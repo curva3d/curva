@@ -18,6 +18,8 @@ pub(crate) struct PrintPanel {
     paper: Option<usize>,
     /// Whether line widths stay as set when a page is drawn smaller.
     keep_widths: bool,
+    /// The margin kept clear on each edge of the paper.
+    margin: curva_commands::Margin,
     /// Whether it goes to the printer rather than a PDF.
     printer: bool,
     /// Which ticked layout the preview shows.
@@ -538,6 +540,7 @@ impl PrintPanel {
         PrintOutput {
             paper: self.paper.and_then(|index| PAPER_SIZES.get(index).copied()),
             scale_widths: !self.keep_widths,
+            margin: self.margin,
         }
     }
 }
@@ -580,10 +583,58 @@ fn output_choices(
             }
         });
     });
+    margin_choices(ui, panel, say);
     let mut scaled = !panel.keep_widths;
     if ui_kit::setting_switch(ui, &mut scaled, &say("ui.print.scale_lines"), None) {
         panel.keep_widths = !scaled;
     }
+}
+
+/// The margin kept clear on each edge of the paper: a preset, or one the user types in mm.
+fn margin_choices(ui: &mut egui::Ui, panel: &mut PrintPanel, say: &dyn Fn(&'static str) -> String) {
+    use curva_commands::Margin;
+    ui_kit::setting(ui, &say("ui.print.margins"), None, |ui| {
+        let current = match panel.margin {
+            Margin::None => say("ui.print.none"),
+            Margin::Normal => say("ui.print.margin_normal"),
+            Margin::PrinterMinimum => say("ui.print.margin_minimum"),
+            Margin::Own(_) => say("ui.print.margin_own"),
+        };
+        ui_kit::dropdown(ui, "print_margin", current, |ui| {
+            ui_kit::pick(ui, &mut panel.margin, Margin::None, say("ui.print.none"));
+            ui_kit::pick(
+                ui,
+                &mut panel.margin,
+                Margin::Normal,
+                say("ui.print.margin_normal"),
+            );
+            ui_kit::pick(
+                ui,
+                &mut panel.margin,
+                Margin::PrinterMinimum,
+                say("ui.print.margin_minimum"),
+            );
+            let own = matches!(panel.margin, Margin::Own(_));
+            if !own {
+                ui_kit::pick(
+                    ui,
+                    &mut panel.margin,
+                    Margin::Own(10.0),
+                    say("ui.print.margin_own"),
+                );
+            }
+        });
+        if let Margin::Own(mm) = panel.margin {
+            let mut typed = mm;
+            let unit = say("ui.print.margin_mm");
+            let field = egui::DragValue::new(&mut typed)
+                .range(0.0..=100.0)
+                .suffix(format!(" {unit}"));
+            if ui.add(field).changed() {
+                panel.margin = Margin::Own(typed);
+            }
+        }
+    });
 }
 
 impl PrintPanel {

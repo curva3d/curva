@@ -21,6 +21,7 @@ mod detail;
 mod detail_cut;
 pub use detail::{CutStyle, PlanKeeper, overhead_polylines, plan_keeper, plan_overhead, plan_page};
 mod fit;
+pub mod margin;
 pub mod plan;
 mod raster;
 

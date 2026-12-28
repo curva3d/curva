@@ -352,7 +352,12 @@ fn fit_output(
     match output.paper {
         Some(paper) => {
             let mm = paper.size.map(|side| side * paper.unit.millimetres());
-            curva_viewport::print::fit_page(&page, mm, output.scale_widths)
+            curva_viewport::print::fit_page(
+                &page,
+                mm,
+                output.scale_widths,
+                output.margin.millimetres(),
+            )
         }
         None => page,
     }
