@@ -506,12 +506,12 @@ impl Curva {
                 };
                 match edit.part {
                     Part::Width | Part::Sill | Part::Height => {
-                        if let Err(WidthError::WiderThanRun { width_mm }) =
+                        if let Err(WidthError::WiderThanRun { width_mm, run_mm }) =
                             set_size(&mut self.doc, edit.opening, edit.part, value)
                         {
                             let line = self.text.render(&Message::with(
                                 "error.opening_width",
-                                vec![format!("{width_mm:.0}")],
+                                vec![format!("{width_mm:.0}"), format!("{run_mm:.0}")],
                             ));
                             self.processor.note(line);
                         }
@@ -620,10 +620,10 @@ mod tests {
     fn a_width_that_fits_no_wall_run_is_refused_with_its_width_and_changes_nothing() {
         let (mut doc, _, window, _) = wall_with_openings();
         let before = doc.opo_object(window).expect("a window").clone();
-        assert_eq!(
+        assert!(matches!(
             set_size(&mut doc, window, Part::Width, 6000.0),
-            Err(WidthError::WiderThanRun { width_mm: 6000.0 })
-        );
+            Err(WidthError::WiderThanRun { width_mm, .. }) if width_mm == 6000.0
+        ));
         assert_eq!(doc.opo_object(window).expect("a window"), &before);
     }
 

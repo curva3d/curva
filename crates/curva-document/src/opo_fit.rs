@@ -140,8 +140,13 @@ impl crate::Document {
             None => Some(host.distance),
         };
         let Some(distance) = distance else {
+            let run_mm = path
+                .as_ref()
+                .and_then(|p| run_at(p, host.distance))
+                .map_or(0.0, |(start, end)| (end - start) * unit);
             return Err(WidthError::WiderThanRun {
                 width_mm: metres * 1000.0,
+                run_mm,
             });
         };
         self.edit_opo(id, |o| {
@@ -194,7 +199,7 @@ mod set_width_tests {
         let refused = doc
             .set_opening_width(door, "nominal_width", 6.0)
             .expect_err("refused");
-        assert_eq!(refused, WidthError::WiderThanRun { width_mm: 6000.0 });
+        assert!(matches!(refused, WidthError::WiderThanRun { width_mm, .. } if width_mm == 6000.0));
         assert!(
             !doc.opo_object(door)
                 .expect("the door")
@@ -213,5 +218,7 @@ pub enum WidthError {
     WiderThanRun {
         /// The width asked for, in millimetres.
         width_mm: f64,
+        /// The straight run of wall it stands on, in millimetres.
+        run_mm: f64,
     },
 }

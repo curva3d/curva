@@ -58,6 +58,10 @@ pub(crate) fn committed_drag(
 ) -> Option<f64> {
     let mut number = ui.data(|d| d.get_temp::<f64>(key)).unwrap_or(shown);
     let response = ui.add(field(&mut number));
+    if ui_kit::asked_to_focus(ui) {
+        ui.memory_mut(|memory| memory.request_focus(response.id));
+        ui.ctx().request_repaint();
+    }
     if response.dragged() || response.has_focus() {
         ui.data_mut(|d| d.insert_temp(key, number));
     } else {
@@ -523,10 +527,10 @@ impl Curva {
                         }
                     }
                 });
-                if let Some(WidthError::WiderThanRun { width_mm }) = refused {
+                if let Some(WidthError::WiderThanRun { width_mm, run_mm }) = refused {
                     let line = self.text.render(&Message::with(
                         "error.opening_width",
-                        vec![format!("{width_mm:.0}")],
+                        vec![format!("{width_mm:.0}"), format!("{run_mm:.0}")],
                     ));
                     self.processor.note(line);
                 }

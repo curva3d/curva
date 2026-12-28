@@ -124,8 +124,33 @@ pub(crate) fn field_row<R>(
     let inwards = egui::Layout::right_to_left(egui::Align::Center);
     let place = egui::UiBuilder::new().max_rect(room).layout(inwards);
     let mut inside = ui.new_child(place.id_salt(name));
+    // A click on the label puts the cursor in the row's field (see `typed_value`).
+    let label = egui::Rect::from_min_max(
+        rect.min,
+        egui::pos2(rect.min.x + taken + FIELD_PAD, rect.max.y),
+    );
+    if ui
+        .interact(
+            label,
+            ui.scope_id().with(("label", name)),
+            egui::Sense::click(),
+        )
+        .clicked()
+    {
+        inside.data_mut(|data| data.insert_temp(inside.scope_id().with(FOCUS_ASKED), true));
+    }
     bare_controls(&mut inside);
     add(&mut inside)
+}
+
+/// The memory key a row's inner ui keeps while its label was clicked, until its field takes focus.
+const FOCUS_ASKED: &str = "row label asked focus";
+
+/// Whether a click on the label of the row `ui` is in was asked for, and clears the ask: the
+/// field of the row takes the cursor then.
+pub(crate) fn asked_to_focus(ui: &egui::Ui) -> bool {
+    ui.data_mut(|data| data.remove_temp::<bool>(ui.scope_id().with(FOCUS_ASKED)))
+        .is_some()
 }
 
 /// A row that is one of two things, saying which: a click anywhere on it turns it over. Returns
@@ -318,6 +343,10 @@ pub(crate) fn typed_value(ui: &mut egui::Ui, key: egui::Id, shown: &str) -> Opti
     let mut shows = value_field(&mut text).id(key.with("field")).show(ui);
     choose_all_once(ui, key, &mut shows);
     let response = shows.response.response;
+    if asked_to_focus(ui) {
+        ui.memory_mut(|memory| memory.request_focus(response.id));
+        ui.ctx().request_repaint();
+    }
     // Asked of the memory: `has_focus` is false while another window is in front, and what was typed
     // is still there on coming back.
     if ui.memory(|memory| memory.has_focus(response.id)) {
