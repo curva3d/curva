@@ -10,6 +10,8 @@ use crate::*;
 pub(crate) struct Brought {
     command: Option<&'static str>,
     before: Option<(PanelId, Piece)>,
+    /// Which sides were folded, when Properties came out of one for the command.
+    slid_out: Option<layout::Folds>,
 }
 
 /// One of the running command's options.
@@ -74,6 +76,11 @@ impl Curva {
             {
                 self.bring_to_front(panel, piece);
             }
+            if let Some(folds) = brought.slid_out
+                && self.layout.is_out_of_strip(Piece::Properties)
+            {
+                self.layout.folds = folds;
+            }
         }
         let has_settings = || {
             let options = self.processor.options();
@@ -87,8 +94,17 @@ impl Curva {
         self.frames.brought = Brought {
             command: running,
             before: front.filter(|(_, piece)| *piece != Piece::Properties),
+            slid_out: None,
         };
         if let Some(panel) = panel {
+            if self
+                .layout
+                .place(panel)
+                .is_some_and(|place| self.layout.is_tucked(place))
+            {
+                self.frames.brought.slid_out = Some(self.layout.folds);
+                self.layout = self.layout.with_opened(Piece::Properties);
+            }
             self.bring_to_front(panel, Piece::Properties);
         }
     }

@@ -122,6 +122,7 @@ impl Document {
     /// Resets one part of the model's style `name` to the style it was copied from. Errors when
     /// the style, or the style it was copied from, is not there.
     pub fn reset_style_part(&mut self, name: &str, part: Part) -> Result<(), StyleError> {
+        self.touch();
         let source = self
             .copied_from(name)
             .ok_or_else(|| StyleError::Missing(name.to_owned()))?;

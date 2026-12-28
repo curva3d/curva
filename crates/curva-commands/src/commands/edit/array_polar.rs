@@ -49,7 +49,7 @@ fn turns_objects(doc: &Document) -> bool {
 }
 
 fn rise_of(doc: &Document) -> f64 {
-    doc.remembered(Z_OFFSET_KEY).unwrap_or(0.0)
+    doc.remembered_length(Z_OFFSET_KEY).unwrap_or(0.0)
 }
 
 /// The turn from one item to the next, in degrees. A full circle does not repeat its first item.
@@ -185,7 +185,7 @@ impl ArrayPolar {
                 return unexpected();
             };
             self.offsetting = false;
-            doc.remember(Z_OFFSET_KEY, rise);
+            doc.remember_length(Z_OFFSET_KEY, rise);
             return self.ask_angle(doc);
         }
         let typed = match answer {

@@ -34,6 +34,7 @@ impl Document {
 
     /// Records `before`, with the styles that were there, as one undo step.
     pub(crate) fn record_before(&mut self, before: State, styles: Vec<style::ViewStyle>) {
+        self.touch();
         let earlier: std::collections::BTreeMap<u64, &Shape> =
             before.objects.iter().map(|o| (o.id, &o.shape)).collect();
         self.last_changed = self

@@ -522,7 +522,7 @@ impl Curva {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.label(self.text.render(&Message::new(key)));
                     let field = ui.add(ui_kit::field(&mut typed).desired_width(ui_kit::VALUE_BOX));
-                    field.request_focus();
+                    ui_kit::keep_keys(&field);
                     if ui.input_mut(|input| {
                         input.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
                     }) {
