@@ -23,6 +23,7 @@ pub mod kinds;
 pub mod levels;
 pub mod library_inputs;
 pub mod library_versions;
+pub mod links;
 pub(crate) mod ramp_builder;
 pub mod ramp_object;
 pub mod ramp_path;

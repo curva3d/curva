@@ -24,7 +24,7 @@ use curva_kernel::{Curve, Point};
 use std::collections::{BTreeSet, HashSet};
 
 /// How near, in millimetres, the end of a wall must come to another wall to meet it.
-const TOUCHING: f64 = 1.0;
+pub(crate) const TOUCHING: f64 = 1.0;
 
 /// The notice, as a catalogue key, that a wall or door could not be rebuilt (`ui.wall_not_rebuilt`
 /// in the catalogue of `curva-commands`).
