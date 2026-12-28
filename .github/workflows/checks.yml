@@ -163,6 +163,15 @@ jobs:
             VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json LIBGL_ALWAYS_SOFTWARE=1 \
             bash scripts/plain-start.sh target/ci/curva-app "$RUNNER_TEMP/plain-start"
 
+      - name: Keep plain start output on failure
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: plain-start-output
+          path: ${{ runner.temp }}/plain-start
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Window checks (Linux)
         if: runner.os == 'Linux'
         run: |

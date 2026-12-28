@@ -12,6 +12,10 @@ fail() {
   echo "FAIL: $1" >&2
   echo "--- windows on the display:" >&2
   xdotool search --name . 2>/dev/null | while read -r w; do echo "  $w $(xdotool getwindowname "$w" 2>/dev/null)"; done >&2
+  echo "--- the app process (state, CPU, age):" >&2
+  ps -o pid,stat,pcpu,etime,args -p "${pid:-0}" >&2 2>/dev/null
+  echo "--- X windows at the end of the wait:" >&2
+  xwininfo -root -children 2>/dev/null >&2 || true
   echo "--- last lines of $OUT/app.log:" >&2
   tail -n 40 "$OUT/app.log" >&2 2>/dev/null
   kill "$pid" 2>/dev/null
