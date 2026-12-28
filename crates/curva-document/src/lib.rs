@@ -88,6 +88,7 @@ pub mod section_line;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
+pub mod space_edit;
 pub mod spaces;
 pub mod style;
 pub mod template;

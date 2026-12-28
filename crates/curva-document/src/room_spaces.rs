@@ -6,7 +6,9 @@ use crate::Document;
 use crate::Shape;
 use crate::room_finding::{Room, room_at};
 use crate::rooms::{level_signature, level_walls};
-use crate::spaces::{HOLE_KEY, OUTLINE_KEY, hole_key};
+use crate::annotation::Annotation;
+use crate::outline_join::inside_ring;
+use crate::spaces::{HOLE_KEY, LABEL_OFFSET_KEY, OUTLINE_KEY, hole_key};
 use curva_kernel::{Curve, Point};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -278,4 +280,53 @@ impl Document {
             object.user_text.insert(key.to_owned(), text);
         }
     }
+}
+
+impl Document {
+    /// Keeps a room's label at the room's centre when an edit took the room from round it: a label that was
+    /// outside the room before, on purpose, stays where it is.
+    pub(crate) fn keep_label_after_edit(&mut self, label: u64, old: &[Point], new: &[Point]) {
+        let Some(object) = self.state.objects.iter().find(|o| o.id == label) else {
+            return;
+        };
+        let Some(origin) = label_origin(object) else {
+            return;
+        };
+        if plan_inside(old, origin) {
+            self.keep_label_in_room(label, new);
+        }
+    }
+
+    /// Keeps a label that a room edit left outside its new room at the room's centre, so it goes with the space.
+    /// A label a person placed inside the new room stays where it is.
+    fn keep_label_in_room(&mut self, label: u64, outline: &[Point]) {
+        let Some(index) = self.state.objects.iter().position(|o| o.id == label) else {
+            return;
+        };
+        let Some(origin) = label_origin(&self.state.objects[index]) else {
+            return;
+        };
+        if plan_inside(outline, origin) {
+            return;
+        }
+        let object = Arc::make_mut(&mut self.state.objects[index]);
+        object
+            .user_text
+            .insert(LABEL_OFFSET_KEY.to_owned(), point_text([0.0, 0.0, 0.0]));
+        self.refresh_history();
+    }
+}
+
+/// Where a space's label is written, if it is a text.
+fn label_origin(object: &crate::Object) -> Option<Point> {
+    match &object.shape {
+        Shape::Annotation(Annotation::Text(text)) => Some(text.origin),
+        _ => None,
+    }
+}
+
+/// Whether a point lies inside a closed outline, in plan.
+fn plan_inside(outline: &[Point], at: Point) -> bool {
+    let ring: Vec<[f64; 2]> = outline.iter().map(|p| [p[0], p[1]]).collect();
+    inside_ring([at[0], at[1]], &ring)
 }

@@ -458,6 +458,7 @@ about.Window = A window in a wall, placed where you click
  about.Opening = Cuts a hole in a wall, with no door or window
 about.Levels = Open the Levels panel
 about.Space = Make a space from a closed outline, or from a room the walls close around a point
+about.SpaceSetContour = Make a closed curve the outline of a room, keeping its label and holes
 
 # The controls, by their name's key.
 about.ui.search = Find a command by any part of its name
