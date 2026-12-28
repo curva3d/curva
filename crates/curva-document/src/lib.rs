@@ -610,6 +610,51 @@ impl Document {
         }
     }
 
+    /// The view styles, as a command's undo keeps them.
+    #[must_use]
+    pub fn view_styles(&self) -> &[style::ViewStyle] {
+        &self.styles
+    }
+
+    /// Whether the state, the view styles or the saved views differ from those kept at a command's start.
+    #[must_use]
+    pub fn changed_since(
+        &self,
+        state: &State,
+        styles: &[style::ViewStyle],
+        views: &[SavedView],
+    ) -> bool {
+        self.state() != state || self.styles != styles || self.views != views
+    }
+
+    /// Records `before`, with the view styles and saved views kept at its start, as one undo step, and
+    /// gives it `selection`. A command whose changes went beyond the objects undoes them all.
+    pub fn record_change_with_views(
+        &mut self,
+        before: State,
+        styles: Vec<style::ViewStyle>,
+        views: Vec<SavedView>,
+        selection: &[u64],
+    ) {
+        self.record_before(before, styles, views);
+        if let Some(step) = self.undo.last_mut() {
+            step.selection = selection.iter().copied().collect();
+        }
+    }
+
+    /// Puts the state, the view styles and the saved views back as they were at a command's start,
+    /// without touching undo.
+    pub fn restore_with_views(
+        &mut self,
+        state: State,
+        styles: Vec<style::ViewStyle>,
+        views: Vec<SavedView>,
+    ) {
+        self.styles = styles;
+        self.views = views;
+        self.restore(state);
+    }
+
     /// Records `before` as one undo step, and clears anything that could be redone.
     pub fn record_change(&mut self, before: State) {
         // An object change leaves the views as they are, so the views now are the views before.
@@ -1256,5 +1301,48 @@ mod tests {
         doc.save(&file).unwrap();
         assert_eq!(Document::open(&file).unwrap().state().unit, Unit::Metres);
         let _ = std::fs::remove_dir_all(&folder);
+    }
+}
+
+#[cfg(test)]
+mod undo_with_views_tests {
+    use super::*;
+
+    fn a_view(name: &str) -> SavedView {
+        SavedView {
+            name: name.to_owned(),
+            kind: "Top".to_owned(),
+            target: [0.0; 3],
+            yaw: 0.0,
+            pitch: 0.0,
+            distance: 10.0,
+            axes: None,
+            parallel: true,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
+        }
+    }
+
+    #[test]
+    fn a_step_that_only_adds_a_view_is_one_undo_step_and_redo_brings_it_back() {
+        let mut doc = Document::default();
+        let before = doc.state().clone();
+        let styles = doc.view_styles().to_vec();
+        let views = doc.views().to_vec();
+        doc.put_view(a_view("Plan"));
+        assert!(doc.changed_since(&before, &styles, &views));
+        doc.record_change_with_views(before, styles, views, &[]);
+        assert!(doc.undo());
+        assert!(doc.views().is_empty(), "undo takes the view back");
+        assert!(doc.redo());
+        assert_eq!(doc.views().len(), 1, "redo brings it back");
     }
 }

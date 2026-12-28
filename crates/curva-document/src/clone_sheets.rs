@@ -199,7 +199,6 @@ impl Document {
                         look: None,
                     },
                 );
-                doc.link_detail_to_view(frame, Some(view_id));
                 sheets.push(ClonedSheet {
                     level,
                     sheet,
