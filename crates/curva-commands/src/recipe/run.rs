@@ -17,6 +17,7 @@ mod pick;
 mod pieces;
 mod preview;
 
+use command::{derived_layers, set_many};
 use pieces::{add_derived, group_runs, piece_looks};
 
 /// A preview made, with the answers and mode it was made from.
@@ -222,6 +223,7 @@ impl<R: Recipe> RecipeCommand<R> {
             corner: step.corner,
             panel: step.panel,
             faces_only: step.faces_only,
+            parts_only: step.parts_only,
             typed_words: step.words,
             members: step.members,
             hidden_only: step.only == Only::Hidden,
@@ -473,12 +475,7 @@ impl<R: Recipe> RecipeCommand<R> {
     fn apply(doc: &mut Document, made: Made) -> Vec<u64> {
         let mut added = Vec::new();
         // Layers are looked up first, as a source may be among the objects taken away.
-        let output_layer = made.output_layer;
-        let layers: Vec<Option<u64>> = made
-            .derived
-            .iter()
-            .map(|d| output_layer.or_else(|| doc.layer_of(d.from)))
-            .collect();
+        let layers = derived_layers(doc, &made);
         let looks = piece_looks(doc, &made);
         let changed: Vec<u64> = made.replace.iter().map(|(id, _)| *id).collect();
         for id in &made.remove {
@@ -492,60 +489,7 @@ impl<R: Recipe> RecipeCommand<R> {
         if let (Some((how, first, second)), [result]) = (made.live, added.as_slice()) {
             doc.make_live(*result, how, first, second);
         }
-        for edit in made.edits {
-            match edit {
-                Edit::Lock(ids) => {
-                    doc.lock(&ids);
-                }
-                Edit::UnlockAll => {
-                    doc.unlock_all();
-                }
-                Edit::WallPath(wall, path) => {
-                    doc.edit_opo(wall, |o| {
-                        o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
-                    });
-                }
-                Edit::LayerNew(path) => {
-                    let layer = doc.layer_at_path(&path);
-                    doc.move_to_layer(&added, layer);
-                }
-                Edit::UserTextNew(key, value) => doc.set_user_text(&added, &key, &value),
-                Edit::GroupNew(counts) => group_runs(doc, &added, &counts),
-                Edit::Group(ids) => {
-                    doc.group(&ids);
-                }
-                Edit::Ungroup(ids) => {
-                    doc.ungroup(&ids);
-                }
-                Edit::NameGroups(ids, name) => {
-                    doc.name_groups(&ids, &name);
-                }
-                Edit::AddToGroup(ids, name) => {
-                    doc.add_to_group(&ids, &name);
-                }
-                Edit::LeaveGroups(ids) => {
-                    doc.remove_from_groups(&ids);
-                }
-                Edit::CopyOutOfGroups(ids) => {
-                    let copies = doc.copy_out_of_groups(&ids);
-                    doc.select(&copies);
-                }
-                Edit::Select(ids) => doc.select(&ids),
-                Edit::SelectPieces => doc.select(&[changed.as_slice(), &added].concat()),
-                Edit::Show(ids) => {
-                    doc.show(&ids);
-                }
-                Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
-                Edit::LayerSectionStyle(layers, style) => {
-                    for layer in layers {
-                        doc.set_layer_section_style(layer, style.clone());
-                    }
-                }
-                Edit::Purge(what) => {
-                    doc.purge_with(what);
-                }
-            }
-        }
+        apply_edits(doc, made.edits, &added, &changed);
         added
     }
 
@@ -651,16 +595,102 @@ impl<R: Recipe> RecipeCommand<R> {
     fn ask_number_option(&mut self, doc: &mut Document, name: &'static str) -> Step {
         self.typing_option = Some(name);
         let value = self.context(doc, &self.values).number(name);
+        let shown = if Self::value_suffix(doc, name).is_empty() {
+            format!("{value}")
+        } else {
+            curva_document::units::prompt_number(value)
+        };
         Step::Ask(Request {
             prompt: Message::with(
                 "prompt.option.number",
                 vec![
                     name.to_owned(),
-                    format!("{value}{}", Self::value_suffix(doc, name)),
+                    format!("{shown}{}", Self::value_suffix(doc, name)),
                 ],
             ),
             allow_empty: true,
             ..Request::new("prompt.option.number", Kind::Number)
         })
+    }
+}
+
+/// Applies the edits a recipe step asks for, after its shapes are in place.
+fn apply_edits(doc: &mut Document, edits: Vec<Edit>, added: &[u64], changed: &[u64]) {
+    for edit in edits {
+        match edit {
+            Edit::SetValues(ids, key, value) => set_many(doc, &ids, &key, &value),
+            Edit::Lock(ids) => {
+                doc.lock(&ids);
+            }
+            Edit::UnlockAll => {
+                doc.unlock_all();
+            }
+            Edit::WallPath(wall, path) => {
+                doc.edit_opo(wall, |o| {
+                    o.inputs.insert(curva_document::opo::PATH.to_owned(), path);
+                });
+            }
+            Edit::LayerNew(path) => {
+                let layer = doc.layer_at_path(&path);
+                doc.move_to_layer(added, layer);
+            }
+            Edit::UserTextNew(key, value) => doc.set_user_text(added, &key, &value),
+            edit @ (Edit::RenameParameter(..)
+            | Edit::DeleteParameter(..)
+            | Edit::DefineParameter(_)) => {
+                apply_parameter(doc, edit);
+            }
+            Edit::GroupNew(counts) => group_runs(doc, added, &counts),
+            Edit::Group(ids) => {
+                doc.group(&ids);
+            }
+            Edit::Ungroup(ids) => {
+                doc.ungroup(&ids);
+            }
+            Edit::NameGroups(ids, name) => {
+                doc.name_groups(&ids, &name);
+            }
+            Edit::AddToGroup(ids, name) => {
+                doc.add_to_group(&ids, &name);
+            }
+            Edit::LeaveGroups(ids) => {
+                doc.remove_from_groups(&ids);
+            }
+            Edit::CopyOutOfGroups(ids) => {
+                let copies = doc.copy_out_of_groups(&ids);
+                doc.select(&copies);
+            }
+            Edit::Select(ids) => doc.select(&ids),
+            Edit::SelectPieces => doc.select(&[changed, added].concat()),
+            Edit::Show(ids) => {
+                doc.show(&ids);
+            }
+            Edit::SectionStyle(ids, style) => doc.set_section_style(&ids, style),
+            Edit::LayerSectionStyle(layers, style) => {
+                for layer in layers {
+                    doc.set_layer_section_style(layer, style.clone());
+                }
+            }
+            Edit::Purge(what) => {
+                doc.purge_with(what);
+            }
+        }
+    }
+}
+
+/// Applies a parameter edit: a parameter renamed, deleted or defined for a class of objects.
+fn apply_parameter(doc: &mut Document, edit: Edit) {
+    match edit {
+        // Refused names are caught by the command before it is made.
+        Edit::RenameParameter(class, old, new) => {
+            let _ = doc.rename_custom_parameter(&class, &old, &new);
+        }
+        Edit::DeleteParameter(class, name) => {
+            doc.delete_custom_parameter(&class, &name);
+        }
+        Edit::DefineParameter(def) => {
+            let _ = doc.define_custom_parameter(&def.class, def.parameter);
+        }
+        _ => {}
     }
 }

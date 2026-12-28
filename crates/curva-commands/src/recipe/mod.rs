@@ -28,6 +28,8 @@ mod mesh_faces_tests;
 mod options;
 #[cfg(test)]
 mod pick_tests;
+#[cfg(test)]
+mod point_run_tests;
 mod run;
 #[cfg(test)]
 mod settings_tests;
@@ -139,6 +141,8 @@ impl Made {
 /// A change to objects' state rather than their shapes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
+    /// Sets a value under this key on these OPO objects, in one undo step.
+    SetValues(Vec<u64>, String, serde_json::Value),
     /// Locks these objects.
     Lock(Vec<u64>),
     /// Unlocks every locked object.
@@ -181,6 +185,12 @@ pub enum Edit {
     LayerNew(String),
     /// Sets this user text on the objects just made.
     UserTextNew(String, String),
+    /// Defines a custom parameter for a class in the file.
+    DefineParameter(curva_document::parameters::CustomDef),
+    /// Renames a custom parameter of a class (class, old name, new name), with its values.
+    RenameParameter(String, String, String),
+    /// Deletes a custom parameter of a class (class, name), and the values of it.
+    DeleteParameter(String, String),
 }
 
 /// A new object made from an existing one, such as an offset.
@@ -217,14 +227,28 @@ pub fn point_run_with(
     more: &'static str,
     enough: usize,
 ) -> Vec<StepDef> {
+    point_run_after(cx, 0, first, next, more, enough)
+}
+
+/// As [`point_run_with`], for a command that asks a choice or other step of its own before the
+/// points: the first `answered` values are that step's, so each point is matched to its own step
+/// and Enter is asked at the step that can take it.
+pub fn point_run_after(
+    cx: &Context<'_>,
+    answered: usize,
+    first: &'static str,
+    next: &'static str,
+    more: &'static str,
+    enough: usize,
+) -> Vec<StepDef> {
     let points: Vec<Point> = cx.values.iter().filter_map(Value::point).collect();
-    let mut steps: Vec<StepDef> = cx
-        .values
+    let own = cx.values.get(answered..).unwrap_or(&[]);
+    let mut steps: Vec<StepDef> = own
         .iter()
         .enumerate()
         .map(|(i, _)| StepDef::point(if i == 0 { first } else { next }))
         .collect();
-    if cx.values.last() == Some(&Value::Empty) {
+    if own.last() == Some(&Value::Empty) {
         return steps;
     }
     let mut step = StepDef::point(if points.is_empty() {
@@ -293,6 +317,8 @@ pub struct Context<'a> {
     /// The recipe's starting value for a number option, from the model and the answers so far
     /// ([`Recipe::default_number`]).
     default_number: fn(&Document, &[Value], &str) -> Option<f64>,
+    /// The recipe's starting value for a toggle ([`Recipe::default_toggle`]).
+    default_toggle: fn(&Document, &str) -> Option<bool>,
 }
 
 impl Context<'_> {
@@ -315,10 +341,12 @@ impl Context<'_> {
     #[must_use]
     pub fn toggle(&self, name: &str) -> bool {
         match self.options.iter().find(|o| o.name == name).map(|o| o.kind) {
-            Some(OptionKind::Toggle(default)) => self
-                .doc
-                .remembered(&key(self.command, name))
-                .map_or(default, |v| v != 0.0),
+            Some(OptionKind::Toggle(default)) => {
+                let default = (self.default_toggle)(self.doc, name).unwrap_or(default);
+                self.doc
+                    .remembered(&key(self.command, name))
+                    .map_or(default, |v| v != 0.0)
+            }
             Some(OptionKind::ThisRun(default)) => default != self.flipped.contains(&name),
             _ => false,
         }
@@ -590,6 +618,13 @@ pub trait Recipe: Default + 'static {
         None
     }
 
+    /// A toggle's starting value, taken from the model, which it has until it is flipped, as a
+    /// window's sill boards start as the bundled object's own default says. A value remembered for
+    /// the document still wins over it. `None` (the default) keeps the option's own starting value.
+    fn default_toggle(_doc: &Document, _option: &str) -> Option<bool> {
+        None
+    }
+
     /// What the answers make. For the preview, `cx.values` may stop short, with the pointer or
     /// typed number standing in for the step being asked; return what can be shown so far.
     ///
@@ -640,5 +675,6 @@ fn context_of<'a, R: Recipe>(
         set_aside,
         flipped,
         default_number: R::default_number,
+        default_toggle: R::default_toggle,
     }
 }

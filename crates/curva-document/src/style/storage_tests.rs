@@ -161,6 +161,8 @@ fn saved_views_follow_a_renamed_style() {
     let mut doc = Document::default();
     doc.save_style(named("Diagram")).unwrap();
     let view = |name: &str, style: Option<&str>| crate::SavedView {
+        shows_above: true,
+        level: None,
         name: name.to_owned(),
         kind: "Top".to_owned(),
         target: [0.0; 3],
@@ -174,6 +176,11 @@ fn saved_views_follow_a_renamed_style() {
         hidden_layers: None,
         sun: None,
         locked: false,
+        id: 0,
+        crop: None,
+        folder: None,
+        scale: None,
+        section_cut: None,
     };
     doc.save_view(view("Plan", Some("diagram")));
     doc.save_view(view("Other", Some("Ghosted")));

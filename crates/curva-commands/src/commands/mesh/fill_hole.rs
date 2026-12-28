@@ -22,7 +22,7 @@ impl Recipe for FillMeshHole {
     const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(JOIN_MESH, true)];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::mesh_parts("prompt.fillmeshhole.edge").offering(&[JOIN_MESH])]
+        vec![StepDef::mesh_edges("prompt.fillmeshhole.edge").offering(&[JOIN_MESH])]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {

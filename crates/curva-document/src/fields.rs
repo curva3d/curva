@@ -64,6 +64,39 @@ pub fn resolve(text: &str, state: &State, space: Option<u64>, context: &FieldCon
     out
 }
 
+/// The fields in `text` that cannot be worked out, each as it is written between `%<` and `>%`: the ones that
+/// `resolve` shows as `####`. It runs the same evaluator as `resolve`, so the two cannot disagree.
+#[must_use]
+pub fn unset_fields(
+    text: &str,
+    state: &State,
+    space: Option<u64>,
+    context: &FieldContext,
+) -> Vec<String> {
+    let mut unset = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("%<") {
+        let after = &rest[start + 2..];
+        let Some(end) = after.find(">%") else {
+            break;
+        };
+        let expression = &after[..end];
+        let worked = Evaluator {
+            text: expression,
+            at: 0,
+            state,
+            space,
+            context,
+        }
+        .run();
+        if worked.is_none() {
+            unset.push(expression.to_owned());
+        }
+        rest = &after[end + 2..];
+    }
+    unset
+}
+
 /// A field's value.
 #[derive(Clone, Debug, PartialEq)]
 enum Value {
@@ -229,7 +262,9 @@ impl Evaluator<'_> {
     fn call(&self, name: &str, args: &[Value]) -> Option<Value> {
         match name {
             "PageName" | "PageNumber" | "NumPages" | "PageWidth" | "PageHeight" | "PaperName"
-            | "LayoutUserText" | "DetailScale" => self.page_field(name, args),
+            | "RevisionMark" | "RevisionDate" | "LayoutUserText" | "DetailScale" => {
+                self.page_field(name, args)
+            }
             "ModelUnits" | "FileName" | "Date" | "DateModified" | "DocumentText" | "Notes" => {
                 self.document_field(name, args)
             }
@@ -244,6 +279,16 @@ impl Evaluator<'_> {
         #[allow(clippy::cast_precision_loss)]
         let count = |n: usize| Some(Value::Number(n as f64));
         match name {
+            // The latest revision of the sheet: the last one added, so a title block reads the newest.
+            "RevisionMark" | "RevisionDate" => {
+                let (_, layout) = self.page(args)?;
+                let revision = layout.revisions.last()?;
+                text(if name == "RevisionMark" {
+                    &revision.mark
+                } else {
+                    &revision.date
+                })
+            }
             "PageName" => {
                 let (index, layout) = self.page(args)?;
                 if layout.name.is_empty() {
@@ -631,6 +676,27 @@ mod tests {
             "#### and ####"
         );
         assert_eq!(show("no fields", None), "no fields");
+    }
+
+    #[test]
+    fn a_sheet_shows_its_latest_revision_and_none_without_one() {
+        let mut doc = Document::default();
+        let paper = crate::layouts::paper_size("A3").unwrap();
+        let sheet = doc.add_layout("Plans".to_owned(), paper, true);
+        let plain = doc.add_layout("Notes".to_owned(), paper, true);
+        let revision = |mark: &str, date: &str| crate::sheet::Revision {
+            mark: mark.to_owned(),
+            date: date.to_owned(),
+            description: String::new(),
+            by: String::new(),
+        };
+        doc.add_revision(sheet, revision("A", "2026-12-01"));
+        doc.add_revision(sheet, revision("B", "2026-12-20"));
+        let state = doc.state();
+        let show = |text: &str, space| resolve(text, state, space, &context());
+        assert_eq!(show("%<RevisionMark()>%", Some(sheet)), "B");
+        assert_eq!(show("%<RevisionDate()>%", Some(sheet)), "2026-12-20");
+        assert_eq!(show("%<RevisionMark()>%", Some(plain)), "####");
     }
 
     #[test]

@@ -504,6 +504,7 @@ impl Document {
                 std::sync::Arc::make_mut(object).hidden = true;
             }
         }
+        self.drop_missing_selection();
         let added: Vec<u64> = placed
             .into_iter()
             .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))

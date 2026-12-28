@@ -22,6 +22,11 @@ pub(super) fn documentation(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in((12.0, 12.0), (12.0, 15.0), pen.stroke());
             pen.line_in((16.0, 12.0), (16.0, 15.0), pen.stroke());
         }
+        "levelmark" => {
+            // A level mark: a level line, with a triangle pointing down to it.
+            pen.line((2.0, 6.0), (22.0, 6.0));
+            pen.path(&[(12.0, 9.0), (8.0, 17.0), (16.0, 17.0)], true);
+        }
         "findtext" => pen.magnifier(),
         "texthome" => {
             // A text "T" with a leader pulled back to its start point.
@@ -48,6 +53,42 @@ pub(super) fn documentation(pen: &Pen<'_>, key: &str) -> bool {
             pen.line((21.0, 8.0), (21.0, 16.0));
             pen.line_in((3.0, 12.0), (10.0, 12.0), pen.stroke());
             pen.line_in((14.0, 12.0), (21.0, 12.0), pen.stroke());
+        }
+        _ => return parameter(pen, key),
+    }
+    true
+}
+
+/// The icons of the custom-parameter commands (kept apart to keep `documentation` short).
+fn parameter(pen: &Pen<'_>, key: &str) -> bool {
+    match key {
+        "addparameter" => {
+            // A bracket with a plus: a value added to the list.
+            pen.line((4.0, 4.0), (4.0, 20.0));
+            pen.line((4.0, 20.0), (20.0, 20.0));
+            pen.line((12.0, 8.0), (12.0, 16.0));
+            pen.line((8.0, 12.0), (16.0, 12.0));
+        }
+        "renameparameter" => {
+            // A tag with a pencil stroke beside it: the name changes, the value stays.
+            pen.path(
+                &[
+                    (4.0, 4.0),
+                    (14.0, 4.0),
+                    (20.0, 12.0),
+                    (14.0, 20.0),
+                    (4.0, 20.0),
+                ],
+                true,
+            );
+            pen.line((8.0, 12.0), (14.0, 12.0));
+        }
+        "deleteparameter" => {
+            // A bracket with a cross: a value taken out of the list.
+            pen.line((4.0, 4.0), (4.0, 20.0));
+            pen.line((4.0, 20.0), (20.0, 20.0));
+            pen.line((10.0, 9.0), (16.0, 15.0));
+            pen.line((16.0, 9.0), (10.0, 15.0));
         }
         _ => return false,
     }

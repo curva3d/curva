@@ -49,6 +49,19 @@ pub struct Object {
     /// For a dimension, where each of its points is tied, in the order `tie::tied_points` gives
     /// them; empty when none is (spec `annotation.md` §3, decision 0035).
     pub ties: Vec<Option<crate::tie::Tie>>,
+    /// Why its recipe could not be followed the last time its inputs changed, `None` when it
+    /// is up to date. The recipe stays; the shape is the last one made (saved with the file).
+    #[serde(default)]
+    pub out_of_date: Option<OutOfDate>,
+}
+
+/// Why a remembered object is out of date (its recipe is kept).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OutOfDate {
+    /// One of its inputs is gone, so it cannot be made.
+    InputMissing,
+    /// Its inputs are there, but the recipe cannot make a shape from them.
+    CannotRemake,
 }
 
 impl Object {
@@ -73,6 +86,7 @@ impl Object {
             space: None,
             section: None,
             ties: Vec::new(),
+            out_of_date: None,
         }
     }
 
@@ -132,6 +146,8 @@ struct StoredObject {
     section: Option<crate::section::SectionStyle>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     ties: Vec<Option<crate::tie::Tie>>,
+    #[serde(default)]
+    out_of_date: Option<OutOfDate>,
 }
 
 impl TryFrom<StoredObject> for Object {
@@ -180,6 +196,7 @@ impl TryFrom<StoredObject> for Object {
             space: stored.space,
             section: stored.section,
             ties: stored.ties,
+            out_of_date: stored.out_of_date,
         })
     }
 }
@@ -210,6 +227,7 @@ impl From<Object> for StoredObject {
             space: object.space,
             section: object.section,
             ties: object.ties,
+            out_of_date: object.out_of_date,
         };
         match object.shape {
             Shape::Curve(curve) => stored.curve = Some(curve),
@@ -226,3 +244,19 @@ impl From<Object> for StoredObject {
 
 /// The colour of a new layer, red, green and blue from 0 to 1.
 pub const STANDARD_COLOUR: [f32; 3] = [0.92, 0.92, 0.95];
+
+impl Document {
+    /// Marks the object at `index` out of date with `reason` (or current with `None`). A new
+    /// mark is queued for [`Self::take_out_of_date`], so the command bar says it once.
+    pub(crate) fn set_out_of_date(&mut self, index: usize, reason: Option<OutOfDate>) {
+        let object = &self.state.objects[index];
+        if object.out_of_date == reason {
+            return;
+        }
+        let id = object.id;
+        std::sync::Arc::make_mut(&mut self.state.objects[index]).out_of_date = reason;
+        if let Some(reason) = reason {
+            self.out_of_date_new.push((id, reason));
+        }
+    }
+}

@@ -9,8 +9,7 @@ mod row;
 use super::layers::tree_rows;
 use crate::layout::{Column, Columns};
 use crate::*;
-use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The table being drawn: where its cells go, the layer that is current, the entered detail
 /// with the layers hidden in it, and how wide each column's widest cell is so far.
@@ -89,12 +88,17 @@ impl Table {
         add: impl FnOnce(&mut egui::Ui),
     ) {
         let cell = self.cell(rect, index);
+        let centred = self.columns[index].0.centred();
         let shown = cell.intersect(self.window(rect));
         if !shown.is_positive() {
             return;
         }
         let place = egui::UiBuilder::new()
-            .max_rect(cell)
+            .max_rect(if let Some(wide) = centred {
+                egui::Rect::from_center_size(cell.center(), egui::vec2(wide, cell.height()))
+            } else {
+                cell.shrink2(egui::vec2(ui_kit::LAYER_PAD, 0.0))
+            })
             .id_salt(self.columns[index].0)
             .layout(egui::Layout::left_to_right(egui::Align::Center));
         let mut child = ui.new_child(place);
@@ -155,23 +159,18 @@ fn column_divider(
 
 impl Curva {
     /// The layers as a table with a header row whose dividers size each column.
-    pub(super) fn layer_table(
-        &mut self,
-        ui: &mut egui::Ui,
-        state: &curva_document::State,
-        current: u64,
-    ) {
-        let layers = state.layers.as_slice();
+    pub(super) fn layer_table(&mut self, ui: &mut egui::Ui, current: u64) {
         let id = ui.scope_id().with("layer table");
         // What each column's widest cell measured last frame, for fitting a column to it.
         let widest_id = id.with("widest");
         let last_widest: BTreeMap<Column, f32> =
             ui.data(|d| d.get_temp(widest_id)).unwrap_or_default();
         let mut table = self.layer_table_size(ui, id, current);
+        ui_kit::rows_together(ui);
         let top = ui.cursor().min;
         self.layer_header(ui, &mut table, &last_widest);
-        let sorted = self.sorted_layers(layers);
-        let rows = self.listed_layers(&sorted);
+        let cache = self.layer_cache();
+        let rows = self.listed_layers(&cache.sorted, &cache.with_objects);
         table.listed = rows.iter().map(|(layer, ..)| layer.id).collect();
         for (layer, depth, has_sublayers) in rows {
             let listed = row::Listed {
@@ -179,7 +178,7 @@ impl Curva {
                 depth,
                 has_sublayers,
             };
-            self.layer_row(ui, &mut table, &listed, state);
+            self.layer_row(ui, &mut table, &listed, &cache.state);
         }
         // Clear of the last row, for the bar that scrolls the columns.
         ui.add_space(ui_kit::ROW_GAP + ui_kit::SIDE_SCROLL);
@@ -188,22 +187,40 @@ impl Curva {
         ui.data_mut(|d| d.insert_temp(widest_id, table.widest));
     }
 
-    /// The layers in the order of the heading clicked, or the list's own.
-    /// Borrowed as it is when no heading is clicked, so an unsorted list is not copied.
-    fn sorted_layers<'a>(
-        &self,
-        layers: &'a [curva_document::Layer],
-    ) -> Cow<'a, [curva_document::Layer]> {
-        let Some((column, down)) = self.frames.layers_ui.sort else {
-            return Cow::Borrowed(layers);
+    /// The layer table's inputs from the model. Made again only when the model's revision or the
+    /// sort has changed since the last frame, so a frame with no change copies nothing.
+    fn layer_cache(&mut self) -> std::sync::Arc<super::layer_tools::LayerCache> {
+        let revision = self.doc.revision();
+        let sort = self.frames.layers_ui.sort;
+        if let Some(cache) = &self.frames.layers_ui.cache
+            && cache.revision == revision
+            && cache.sort == sort
+            && cache.state.layers == self.doc.layers()
+        {
+            return cache.clone();
+        }
+        let state = curva_document::State {
+            layers: self.doc.layers().to_vec(),
+            ..curva_document::State::default()
         };
-        let patterns = self.doc.state();
-        let mut sorted = layers.to_vec();
-        sorted.sort_by(|a, b| {
-            let order = cells::order(column, a, b, patterns);
-            if down { order.reverse() } else { order }
+        let mut sorted = state.layers.clone();
+        if let Some((column, down)) = sort {
+            let patterns = self.doc.state();
+            sorted.sort_by(|a, b| {
+                let order = cells::order(column, a, b, patterns);
+                if down { order.reverse() } else { order }
+            });
+        }
+        let with_objects = self.doc.state().objects.iter().map(|o| o.layer).collect();
+        let cache = std::sync::Arc::new(super::layer_tools::LayerCache {
+            revision,
+            sort,
+            state,
+            sorted,
+            with_objects,
         });
-        Cow::Owned(sorted)
+        self.frames.layers_ui.cache = Some(cache.clone());
+        cache
     }
 
     /// The rows to show, each with its depth and whether it has sublayers: the search and the
@@ -211,10 +228,10 @@ impl Curva {
     fn listed_layers<'a>(
         &self,
         layers: &'a [curva_document::Layer],
+        with_objects: &std::collections::HashSet<u64>,
     ) -> Vec<(&'a curva_document::Layer, usize, bool)> {
         let search = &self.frames.layers_ui.search;
         let filter = self.frames.layers_ui.filter;
-        let with_objects: HashSet<u64> = self.doc.state().objects.iter().map(|o| o.layer).collect();
         let picked = &self.frames.layers_ui.picked;
         tree_rows(layers)
             .into_iter()
@@ -234,7 +251,7 @@ impl Curva {
     /// layers in that detail only (spec `layouts.md` §2).
     fn layer_table_size(&self, ui: &egui::Ui, id: egui::Id, current: u64) -> Table {
         // Close-set columns, so the name has the room (owner, 22 November 2026).
-        let gap = ui_kit::CHIP_GAP;
+        let gap = ui_kit::TIGHT_GAP;
         let set = &self.layout.layer_table;
         let in_detail = self.sheets.entered.and_then(|frame| {
             self.doc
@@ -253,7 +270,7 @@ impl Curva {
             name: 0.0,
             columns,
             gap,
-            row: ui.spacing().interact_size.y,
+            row: ui_kit::LAYER_ROW,
             width,
             offset: ui.data(|d| d.get_temp(id.with("offset"))).unwrap_or(0.0),
             current,
@@ -275,7 +292,7 @@ impl Curva {
         table: &mut Table,
         last_widest: &BTreeMap<Column, f32>,
     ) {
-        let size = egui::vec2(table.width, table.row);
+        let size = egui::vec2(table.width, ui_kit::LAYER_HEADINGS);
         let (header, response) = ui.allocate_exact_size(size, egui::Sense::click());
         if let Some(dragged) = response.dnd_release_payload::<u64>() {
             let moved = self.picked_with(*dragged);
@@ -320,7 +337,7 @@ impl Curva {
     fn layer_heading(&mut self, ui: &egui::Ui, table: &Table, cell: egui::Rect, column: Column) {
         // "Name" starts where the rows' names do, past the room kept for the arrow.
         let inset = if column == Column::Name {
-            ui_kit::LAYER_ARROW
+            ui_kit::LAYER_ARROW + ui_kit::LAYER_RING + ui_kit::LAYER_GAP
         } else {
             0.0
         };
@@ -329,7 +346,9 @@ impl Curva {
         let words = self.text.render(&Message::new(column.heading()));
         let id = table.id.with(("heading", column));
         let place = cell.with_min_x(cell.min.x + inset);
-        if ui_kit::heading_cell(ui, place, id, &words, sorted).clicked() {
+        if ui_kit::heading_cell(ui, place, id, (&words, column.centred().is_some()), sorted)
+            .clicked()
+        {
             self.frames.layers_ui.sort = match sorted {
                 None => Some((column, false)),
                 Some(false) => Some((column, true)),
@@ -338,16 +357,14 @@ impl Curva {
         }
     }
 
-    /// Which columns show, as chips.
+    /// Which columns show.
     pub(super) fn columns_menu(&mut self, ui: &mut egui::Ui) {
-        ui.label(ui_kit::caption(
-            self.text.render(&Message::new("ui.layer.columns")),
-        ));
+        ui_kit::menu_heading(ui, &self.text.render(&Message::new("ui.layer.columns")));
         let mut changed = false;
         for column in Column::AFTER_NAME {
             let mut shown = self.layout.layer_table.shows(column);
             let name = self.text.render(&Message::new(column.heading()));
-            if ui_kit::toggle(ui, &mut shown, name).changed() {
+            if ui_kit::menu_switch(ui, true, &mut shown, name).changed() {
                 self.layout.layer_table.show(column, shown);
                 changed = true;
             }
@@ -359,7 +376,7 @@ impl Curva {
 }
 
 /// Scrolls the columns after the name with the wheel over `rect`, the table, or the bar along the
-/// bottom of what shows of it, and shades the sides where more is hidden.
+/// bottom of what shows of it, and shades the names over them.
 fn scroll_columns(ui: &egui::Ui, table: &mut Table, rect: egui::Rect) {
     let furthest = table.furthest();
     if furthest <= 0.0 {
@@ -376,7 +393,9 @@ fn scroll_columns(ui: &egui::Ui, table: &mut Table, rect: egui::Rect) {
     let id = table.id.with("sideways");
     offset += ui_kit::side_scroll_bar(ui, id, track, (offset, whole));
     let offset = offset.clamp(0.0, furthest);
-    ui_kit::side_shades(ui, window, offset > 0.5, offset < furthest - 0.5);
+    if offset > 0.5 {
+        ui_kit::name_shade(ui, window);
+    }
     ui.data_mut(|d| d.insert_temp(table.id.with("offset"), offset));
     if (offset - table.offset).abs() > 0.01 {
         ui.ctx().request_repaint();

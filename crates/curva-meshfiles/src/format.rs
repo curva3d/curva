@@ -319,6 +319,31 @@ mod tests {
     }
 
     #[test]
+    fn a_block_instance_is_meshed_not_left_out() {
+        let mut doc = Document::default();
+        let id = doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        let (definition, _) = doc.define_block("Seat".to_owned(), [0.0; 3], &[id]);
+        doc.insert_block(
+            definition,
+            curva_document::blocks::moved_by([50.0, 0.0, 0.0]),
+        );
+        let path = scratch("block.obj");
+        let summary = export_mesh_file(&doc, None, &path, MeshFormat::Obj).unwrap();
+        assert!(!summary.contains("left out"), "{summary}");
+        let mut back = Document::default();
+        import_mesh_file(&mut back, &path, MeshFormat::Obj).unwrap();
+        let volume: f64 = back
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| o.shape.mesh()?.volume())
+            .sum();
+        // The member stays in the model and the placed copy is a second cuboid: both are written.
+        assert!((volume - 2000.0).abs() < 1e-6, "{volume}");
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
     fn export_uses_the_density_last_given_to_mesh() {
         let mut doc = Document::default();
         doc.add_body(Body::sphere([0.0; 3], 5.0).unwrap());

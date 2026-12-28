@@ -132,6 +132,10 @@ impl Curva {
         if self.benchmark.is_some() {
             return self;
         }
+        file_templates::use_own_folder();
+        if file.is_none() {
+            self.start_with_template();
+        }
         if let Some(version) = updates::just_updated() {
             let (a, b, c) = version;
             let text = format!("{a}.{b}.{c}");
@@ -287,6 +291,13 @@ impl Curva {
         if self.startup.update_download.is_some() {
             return;
         }
+        // Saving a model with parts it could not read would drop them: the update waits instead.
+        if update_waits_for_save(&self.doc) {
+            let line = self.text.render(&Message::new("warn.update.left_out"));
+            self.notices
+                .insert(0, Notice::new(line, NoticeAction::None));
+            return;
+        }
         if let Some(path) = self.doc.path().map(std::path::Path::to_path_buf) {
             let _ = self.doc.save(&path);
         }
@@ -350,6 +361,15 @@ impl Curva {
             recovery::discard(&file);
         }
     }
+}
+
+/// The notice that the settings file could not be read and was kept beside itself, when it was.
+pub(crate) fn settings_notice(damaged: bool) -> Vec<Notice> {
+    if !damaged {
+        return Vec::new();
+    }
+    let line = Translations::english().render(&Message::new("ui.settings.damaged"));
+    vec![Notice::new(line, NoticeAction::None)]
 }
 
 /// Adds the notice naming `materials` as having no hatch, unless there are none or it is there.
@@ -418,5 +438,22 @@ mod tests {
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(lines[0].contains("cork, straw"), "{lines:?}");
         assert!(said(&[], 1).is_empty());
+    }
+}
+
+/// Whether an update must wait: the model has parts that could not be read on opening, and saving it
+/// would drop them for good. The user saves it first (Save As), and then updates.
+pub(crate) fn update_waits_for_save(doc: &curva_document::Document) -> bool {
+    doc.left_out_on_open()
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::update_waits_for_save;
+    use curva_document::Document;
+
+    #[test]
+    fn a_model_with_nothing_left_out_updates_as_before() {
+        assert!(!update_waits_for_save(&Document::default()));
     }
 }
