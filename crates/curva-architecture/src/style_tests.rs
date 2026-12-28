@@ -716,3 +716,25 @@ fn a_width_typed_at_the_style_default_stays_when_the_style_changes() {
     assert!((width_of(&doc, typed) - 0.3).abs() < 1e-9);
     assert!((width_of(&doc, untouched) - 0.5).abs() < 1e-9);
 }
+
+#[test]
+fn a_blank_name_is_refused_on_rename_and_the_style_keeps_its_name() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(column_record("Concrete", "Small", 300.0)));
+    let id = column_on(&mut doc, "Concrete", Some("Small"));
+    assert_eq!(
+        crate::style::rename_style(&mut doc, "column", "Concrete", "   "),
+        None
+    );
+    assert!(
+        doc.object_styles()
+            .iter()
+            .any(|s| s.kind == "column" && s.name == "Concrete")
+    );
+    assert_eq!(
+        doc.opo_object(id)
+            .and_then(|o| o.style.as_ref())
+            .map(|s| s.name.clone()),
+        Some("Concrete".to_owned())
+    );
+}

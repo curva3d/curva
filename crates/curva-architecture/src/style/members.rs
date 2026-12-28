@@ -263,6 +263,10 @@ fn refresh_from(doc: &mut Document, style: &str, previous: Option<&ObjectStyle>)
 /// rename and every object's name back.
 pub fn rename_style(doc: &mut Document, kind: &str, from: &str, to: &str) -> Option<usize> {
     let to = to.trim();
+    // A style needs a name: a blank one is refused, and nothing changes.
+    if to.is_empty() {
+        return None;
+    }
     let exists = |name: &str| {
         doc.object_styles()
             .iter()
