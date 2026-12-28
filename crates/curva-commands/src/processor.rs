@@ -159,6 +159,12 @@ impl Processor {
             .is_some_and(|request| request.options.contains(&"Undo"))
     }
 
+    /// The name of the command that Enter on an empty line runs again, if any.
+    #[must_use]
+    pub fn repeats(&self) -> Option<&'static str> {
+        self.last.map(|def| def.name)
+    }
+
     /// The name of the command running, if any.
     #[must_use]
     pub fn running(&self) -> Option<&'static str> {
