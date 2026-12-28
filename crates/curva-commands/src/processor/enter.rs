@@ -64,7 +64,12 @@ impl Processor {
             // Enter at this step has fewer than three corners: the command stays, and says why.
             self.say(&Message::new("error.slab.needs_three"));
         } else {
-            self.say(&Message::new("error.needs_input"));
+            // A wall's second corner needs one more point, and says so; other steps give the general reason.
+            let reason = match request.prompt.key {
+                "prompt.wall.next" => "error.wall.second_corner",
+                _ => "error.needs_input",
+            };
+            self.say(&Message::new(reason));
         }
     }
 }

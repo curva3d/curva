@@ -47,9 +47,9 @@ pub(super) fn editing(pen: &Pen<'_>, key: &str) -> bool {
             pen.arrow_head((16.0, 6.1), (17.7, 9.0), pen.stroke());
         }
         "delete" => {
-            let red = Stroke::new(2.0 * pen.scale(), theme::ICON_TAKEN_AWAY);
-            pen.line_in((6.0, 6.0), (16.0, 16.0), red);
-            pen.line_in((16.0, 6.0), (6.0, 16.0), red);
+            let taken = pen.faint();
+            pen.line_in((6.0, 6.0), (16.0, 16.0), taken);
+            pen.line_in((16.0, 6.0), (6.0, 16.0), taken);
         }
         "undo" | "redo" => {
             let back = key == "undo";

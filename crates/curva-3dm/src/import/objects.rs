@@ -339,6 +339,8 @@ fn layer_in(state: &mut State, look: &Lookups, layer: &model::Layer, parent: Opt
             .section
             .as_ref()
             .map(|s| crate::sections::from_rhino(s, &look.pattern_names)),
+        print_colour: layer.print_color.map(colour_of),
+        off_in_new_details: false,
     });
     id
 }
@@ -475,6 +477,7 @@ fn detail_object_in(
                 user_text: BTreeMap::new(),
                 section: None,
                 ties: Vec::new(),
+                out_of_date: None,
             }));
             if let Some(sheet) = state.layouts.iter_mut().find(|l| l.id == layout) {
                 came.detail_by_viewport.insert(a.id, (layout, id));
@@ -583,6 +586,7 @@ fn object_from(
         .flatten()
         .map(|s| crate::sections::from_rhino(s, &look.pattern_names)),
         ties: Vec::new(),
+        out_of_date: None,
     }
 }
 

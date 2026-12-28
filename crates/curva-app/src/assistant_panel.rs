@@ -39,12 +39,19 @@ impl Curva {
     /// The ways to connect a model, as Serpentine3D offers them, and how to connect an outside
     /// assistant through MCP.
     pub(crate) fn assistant_connections(&mut self, ui: &mut egui::Ui) {
-        ui.label(self.text.render(&Message::new("ui.assistant.connect")));
-        self.provider_choice(ui);
-        let connect = self.provider_details(ui);
-        if let Some(error) = &self.assistant.assistant_error {
-            ui.label(ui_kit::error(error));
-        }
+        let title = self.text.render(&Message::new("ui.assistant.connection"));
+        let connect = ui_kit::setting_group(ui, title, |ui| {
+            self.provider_choice(ui);
+            ui.scope(|ui| {
+                ui_kit::rows_apart(ui);
+                let connect = self.provider_details(ui);
+                if let Some(error) = &self.assistant.assistant_error {
+                    ui.label(ui_kit::error(error));
+                }
+                connect
+            })
+            .inner
+        });
         self.mcp_help(ui);
         if let Some((provider, model)) = connect {
             self.settings.assistant = assistant::Connection {
@@ -60,27 +67,34 @@ impl Curva {
     /// model lists the ones running.
     fn provider_choice(&mut self, ui: &mut egui::Ui) {
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        ui.horizontal_wrapped(|ui| {
-            for (provider, key) in [
-                (assistant::Provider::ChatGpt, "ui.assistant.chatgpt"),
-                (assistant::Provider::LmStudio, "ui.assistant.local"),
-                (assistant::Provider::OpenAi, "ui.assistant.key"),
-            ] {
-                let chosen = self.assistant.assistant_choice == Some(provider)
-                    || (provider == assistant::Provider::OpenAi
-                        && self.assistant.assistant_choice == Some(assistant::Provider::Claude));
-                if ui_kit::choice(ui, chosen, say(key)).clicked() {
-                    self.assistant.assistant_choice = Some(provider);
-                    self.assistant.assistant_error = None;
-                    if provider == assistant::Provider::LmStudio {
-                        match assistant::local_models() {
-                            Ok(models) => self.assistant.assistant_models = models,
-                            Err(error) => self.assistant.assistant_error = Some(error),
-                        }
-                    }
-                }
-            }
+        let kinds = [
+            (assistant::Provider::ChatGpt, "ui.assistant.chatgpt"),
+            (assistant::Provider::LmStudio, "ui.assistant.local"),
+            (assistant::Provider::OpenAi, "ui.assistant.key"),
+        ];
+        let words = kinds.map(|(_, key)| say(key));
+        // Claude takes a key too, as OpenAI does.
+        let chosen = match self.assistant.assistant_choice {
+            Some(assistant::Provider::Claude) => Some(assistant::Provider::OpenAi),
+            choice => choice,
+        };
+        let at = kinds.iter().position(|(kind, _)| Some(*kind) == chosen);
+        let note = say("ui.assistant.connect");
+        let clicked = ui_kit::setting(ui, &say("ui.assistant.model"), Some(&note), |ui| {
+            ui_kit::segmented(ui, &words, at.unwrap_or(usize::MAX))
         });
+        let Some(index) = clicked else {
+            return;
+        };
+        let provider = kinds[index].0;
+        self.assistant.assistant_choice = Some(provider);
+        self.assistant.assistant_error = None;
+        if provider == assistant::Provider::LmStudio {
+            match assistant::local_models() {
+                Ok(models) => self.assistant.assistant_models = models,
+                Err(error) => self.assistant.assistant_error = Some(error),
+            }
+        }
     }
 
     /// What the chosen kind of model needs: signing in to ChatGPT, one of the local models, or a

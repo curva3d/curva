@@ -247,23 +247,32 @@ impl Recipe for Trim {
         steps
     }
 
-    /// A click trims only where it lands on a crossed curve; anything else asks again. In a
-    /// `Line` run the first two clicks only place the line.
-    fn accepts(&self, cx: &Context<'_>) -> bool {
+    /// A click trims only where it lands on a crossed curve; anything else is refused with the
+    /// reason, and asked again. In a `Line` run the first two clicks only place the line.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
         match cx.values.last() {
             Some(Value::Point(at)) if cx.mode == Some(LINE) && cx.values.len() <= 2 => {
-                cx.values.len() == 1
+                let placed = cx.values.len() == 1
                     || cx
                         .values
                         .first()
                         .and_then(Value::point)
-                        .is_some_and(|a| gap(a, *at) > DISTINCT)
+                        .is_some_and(|a| gap(a, *at) > DISTINCT);
+                if placed {
+                    Ok(())
+                } else {
+                    Err(Message::new("error.trim.not_crossed"))
+                }
             }
             Some(Value::Point(at)) if cx.values.len() > first_part(cx) => {
-                matches!(self.cut_under(cx, cx.doc, *at), Ok(Some(_)))
+                if matches!(self.cut_under(cx, cx.doc, *at), Ok(Some(_))) {
+                    Ok(())
+                } else {
+                    Err(Message::new("error.trim.not_crossed"))
+                }
             }
-            Some(Value::Objects(_) | Value::Empty) => true,
-            _ => false,
+            Some(Value::Objects(_) | Value::Empty) => Ok(()),
+            _ => Err(Message::new("error.trim.not_crossed")),
         }
     }
 

@@ -1,8 +1,9 @@
 //! `Area`, as in Rhino: measures surfaces, polysurfaces and solids, meshes, and the area inside
-//! closed flat curves.
+//! closed flat curves. For a solid, or a built wall or door, it is the surface area of every face.
 
 use super::length::{UNITS, factor, objects_step, unit_named, units_step};
-use crate::commands::{bodies_of, curves_of, geometry_failed, objects_or_selection, unexpected};
+use crate::commands::support::measured_bodies;
+use crate::commands::{curves_of, geometry_failed, objects_or_selection, unexpected};
 use crate::{Answer, Command, Message, Step};
 use curva_document::{Document, Unit};
 
@@ -41,7 +42,10 @@ impl Command for Area {
                 Err(error) => return geometry_failed(&error),
             }
         }
-        for (_, body) in bodies_of(doc, &chosen) {
+        // Solids, and the solids of a built wall or door, count every face: the reveals of an
+        // opening are faces too.
+        let solids = measured_bodies(doc, &chosen);
+        for (_, body) in &solids {
             match body.area() {
                 Ok(area) => total += area,
                 Err(error) => return geometry_failed(&error),
@@ -65,7 +69,12 @@ impl Command for Area {
             ),
             None => curva_document::units::format_area(total, doc.state().unit),
         };
-        Step::Done(Some(Message::with("done.area", vec![text])))
+        let key = if solids.is_empty() {
+            "done.area"
+        } else {
+            "done.area_solids"
+        };
+        Step::Done(Some(Message::with(key, vec![text])))
     }
 }
 
@@ -108,6 +117,21 @@ mod tests {
             let processor = run(&mut doc, &["area"]);
             assert!(processor.log()[0].contains(area), "{:?}", processor.log());
         }
+    }
+
+    #[test]
+    fn a_solid_says_it_is_the_surface_area_of_all_its_faces() {
+        let mut doc = Document::default();
+        run(&mut doc, &["box", "0,0,0", "10,5,0", "3"]);
+        let id = doc.state().objects[0].id;
+        doc.select(&[id]);
+        let processor = run(&mut doc, &["area"]);
+        assert!(
+            processor.log()[0]
+                .contains("Surface area of all faces, curves and meshes picked: 190.000 mm²"),
+            "{:?}",
+            processor.log()
+        );
     }
 
     #[test]

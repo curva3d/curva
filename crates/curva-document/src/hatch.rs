@@ -102,7 +102,14 @@ const BUILT_IN: &str = "
 /// The patterns a new document has.
 #[must_use]
 pub fn built_in_patterns() -> Vec<Pattern> {
-    parse_pat(BUILT_IN).unwrap_or_default()
+    built_in_slice().to_vec()
+}
+
+/// The built-in patterns, parsed once: the text is fixed, and parsing it took most of a frame when
+/// a table asked for the patterns on every row.
+fn built_in_slice() -> &'static [Pattern] {
+    static PATTERNS: std::sync::OnceLock<Vec<Pattern>> = std::sync::OnceLock::new();
+    PATTERNS.get_or_init(|| parse_pat(BUILT_IN).unwrap_or_default())
 }
 
 /// The patterns in the text of a `.pat` file, in the file's own units. Comments start with `;`;

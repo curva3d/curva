@@ -1163,6 +1163,7 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: plans,
             text: None,
+            text_offset: None,
         }));
         for format in [Format::Dxf, Format::Dwg] {
             let (bytes, _) = export(&doc, None, format).unwrap();
@@ -1212,8 +1213,12 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: plans,
             text: None,
+            text_offset: None,
         }));
         doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "Kitchen".to_owned(),
             origin: [0.0, 2000.0, 0.0],
             x: [1.0, 0.0, 0.0],

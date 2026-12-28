@@ -28,7 +28,9 @@ impl Recipe for Contour {
             steps.push(StepDef::point("prompt.contour.direction").from(a));
         }
         if cx.values.len() >= 3 {
-            steps.push(StepDef::number("prompt.contour.distance").remembered("Distance", 1.0));
+            steps.push(
+                StepDef::number("prompt.contour.distance").remembered_length("Distance", 1.0),
+            );
         }
         steps
     }
@@ -69,7 +71,10 @@ impl Recipe for Contour {
                 planes += 1;
             }
         }
-        let mut made = Made::default();
+        let mut made = Made {
+            output_layer: Some(cx.doc.current_layer()),
+            ..Made::default()
+        };
         if cx.toggle(GROUP) {
             // One group for each plane, across the objects, as Rhino.
             sections.sort_by_key(|(plane, _)| *plane);
@@ -77,6 +82,9 @@ impl Recipe for Contour {
             made.edits.push(Edit::GroupNew(groups.collect()));
         }
         made.derived = sections.into_iter().map(|(_, d)| d).collect();
+        if made.derived.is_empty() {
+            return Err(Message::new("error.nothing_made"));
+        }
         made.message = Some(Message::with(
             "done.contour",
             vec![made.derived.len().to_string()],

@@ -11,8 +11,6 @@
 use crate::grip_drag::{self, GripSpot};
 use crate::*;
 use curva_architecture::walls::WALL_TYPE;
-use curva_document::Shape;
-use curva_document::opo::PATH;
 use curva_kernel::Point;
 use serde_json::json;
 
@@ -42,6 +40,15 @@ fn snapped_height(point: Point, a: Point, b: Point, base_z: f64, unit_mm: f64) -
 impl Curva {
     /// Draws the height grip and the flip arrow of the one selected wall, and runs their drags and
     /// clicks. Nothing is drawn for no selection, several objects or an object that is not a wall.
+    /// The height drag running on this wall in this pane, if there is one.
+    fn height_drag_on(&self, pane: usize, wall_id: u64) -> Option<HeightDrag> {
+        self.frames
+            .height_drag
+            .as_ref()
+            .filter(|d| d.is(pane, wall_id, ()))
+            .cloned()
+    }
+
     pub(crate) fn paint_wall_handles(
         &mut self,
         ui: &egui::Ui,
@@ -62,12 +69,7 @@ impl Curva {
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.frames.height_drag = None;
         }
-        let drag = self
-            .frames
-            .height_drag
-            .as_ref()
-            .filter(|d| d.is(pane, wall_id, ()))
-            .cloned();
+        let drag = self.height_drag_on(pane, wall_id);
         let shown_mm = drag.as_ref().map_or(spot.stored_mm, |d| d.now);
         // Millimetres in the model's own units: the wall's points are not in millimetres.
         let unit_mm = self.doc.state().unit.millimetres();
@@ -110,7 +112,6 @@ impl Curva {
                 per_metre: up - centre,
                 colour,
                 stored_mm: spot.stored_mm,
-                shown_mm,
                 label: self.text.render(&curva_commands::Message::with(
                     "ui.wall.height",
                     vec![self.doc.length_text(shown_mm / unit_mm)],
@@ -164,69 +165,7 @@ impl Curva {
 /// the wall becomes the wall's length less the old one, and its hinge and swing turn with the
 /// path. A wall aligned to one face or core keeps its footprint, so its alignment mirrors too.
 pub(crate) fn flip_wall(doc: &mut Document, wall: u64) {
-    let Some(path) = doc
-        .opo_object(wall)
-        .and_then(|o| o.inputs.get(PATH))
-        .cloned()
-    else {
-        return;
-    };
-    let length: f64 = path
-        .windows(2)
-        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
-        .sum();
-    let doors: Vec<u64> = doc
-        .state()
-        .objects
-        .iter()
-        .filter_map(|object| match &object.shape {
-            Shape::Opo(opo) if opo.host.as_ref().is_some_and(|h| h.wall == wall) => Some(object.id),
-            _ => None,
-        })
-        .collect();
-
-    let mark = doc.undo_mark();
-    let before = doc.state().clone();
-    doc.edit_opo(wall, |o| {
-        if let Some(path) = o.inputs.get_mut(PATH) {
-            path.reverse();
-        }
-        let mirrored = o
-            .values
-            .get("location_line")
-            .and_then(serde_json::Value::as_str)
-            .and_then(curva_architecture::walls::Alignment::from_opo)
-            .map(mirror_alignment);
-        if let Some(alignment) = mirrored {
-            o.values
-                .insert("location_line".to_owned(), json!(alignment.opo()));
-        }
-    });
-    for door in doors {
-        doc.edit_opo(door, |o| {
-            if let Some(host) = o.host.as_mut() {
-                host.distance = length - host.distance;
-                host.hinge_flipped = !host.hinge_flipped;
-                host.swing_flipped = !host.swing_flipped;
-            }
-        });
-    }
-    doc.squash_undo(mark, before);
-}
-
-/// The alignment as it reads from the other side of the path: a face or core on the left is one
-/// on the right, and the centres stay.
-fn mirror_alignment(
-    alignment: curva_architecture::walls::Alignment,
-) -> curva_architecture::walls::Alignment {
-    use curva_architecture::walls::Alignment;
-    match alignment {
-        Alignment::LeftFace => Alignment::RightFace,
-        Alignment::RightFace => Alignment::LeftFace,
-        Alignment::LeftCore => Alignment::RightCore,
-        Alignment::RightCore => Alignment::LeftCore,
-        other => other,
-    }
+    curva_architecture::wall_flip::flip_wall(doc, wall);
 }
 
 /// The flip arrow beside a wall: drawn at `at`, and true when it is clicked this frame.
@@ -244,7 +183,7 @@ fn height_label(painter: &egui::Painter, centre: egui::Pos2, label: &str, colour
         painter,
         centre + egui::vec2(10.0, -10.0),
         egui::Align2::LEFT_BOTTOM,
-        &label,
+        label,
         &grips::dimension_font(),
         colour,
     );
@@ -258,7 +197,6 @@ struct HeightGrip {
     per_metre: egui::Vec2,
     colour: egui::Color32,
     stored_mm: f64,
-    shown_mm: f64,
     /// The height as written beside the grip while it is dragged, in the model's unit.
     label: String,
     dragging: bool,
@@ -386,6 +324,7 @@ mod tests {
     use curva_architecture::walls::Alignment;
     use curva_architecture::windows::WINDOW_TYPE;
     use curva_document::Document;
+    use curva_document::opo::PATH;
     use curva_document::opo::{Host, OpoObject};
 
     /// The point a distance along a path's polyline is at.
@@ -500,11 +439,20 @@ mod tests {
 
     #[test]
     fn a_face_mirrors_and_the_centres_stay() {
-        assert_eq!(mirror_alignment(Alignment::LeftFace), Alignment::RightFace);
-        assert_eq!(mirror_alignment(Alignment::RightCore), Alignment::LeftCore);
-        assert_eq!(mirror_alignment(Alignment::Centre), Alignment::Centre);
         assert_eq!(
-            mirror_alignment(Alignment::CoreCentre),
+            curva_architecture::wall_flip::mirror_alignment(Alignment::LeftFace),
+            Alignment::RightFace
+        );
+        assert_eq!(
+            curva_architecture::wall_flip::mirror_alignment(Alignment::RightCore),
+            Alignment::LeftCore
+        );
+        assert_eq!(
+            curva_architecture::wall_flip::mirror_alignment(Alignment::Centre),
+            Alignment::Centre
+        );
+        assert_eq!(
+            curva_architecture::wall_flip::mirror_alignment(Alignment::CoreCentre),
             Alignment::CoreCentre
         );
     }

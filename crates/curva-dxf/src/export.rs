@@ -887,6 +887,9 @@ mod sheet_dot_tests {
             height: 3.5,
             font: None,
             align: TextAlign::Left,
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             style: 0,
         }));
         let object = |id: u64| {

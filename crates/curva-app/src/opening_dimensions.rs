@@ -405,7 +405,6 @@ impl Curva {
         let painter = grips::handle_painter(ui, rect);
         let colour = grips::dimension_colour(ui);
         let font = grips::dimension_font();
-        let panel = crate::ui_kit::colours::panel();
         for number in &numbers {
             grips::dimension_marks(&painter, &number.marks, colour);
         }
@@ -427,7 +426,6 @@ impl Curva {
                 &number.text,
                 &font,
                 colour,
-                panel,
             );
             let key = match number.part {
                 Part::Width => "ui.opening.width",

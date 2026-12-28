@@ -132,6 +132,10 @@ impl Curva {
         if self.benchmark.is_some() {
             return self;
         }
+        file_templates::use_own_folder();
+        if file.is_none() {
+            self.start_with_template();
+        }
         if let Some(version) = updates::just_updated() {
             let (a, b, c) = version;
             let text = format!("{a}.{b}.{c}");
@@ -372,6 +376,15 @@ impl Curva {
             self.processor.note(line);
         }
     }
+}
+
+/// The notice that the settings file could not be read and was kept beside itself, when it was.
+pub(crate) fn settings_notice(damaged: bool) -> Vec<Notice> {
+    if !damaged {
+        return Vec::new();
+    }
+    let line = Translations::english().render(&Message::new("ui.settings.damaged"));
+    vec![Notice::new(line, NoticeAction::None)]
 }
 
 /// Adds the notice naming `materials` as having no hatch, unless there are none or it is there.

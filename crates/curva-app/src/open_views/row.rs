@@ -43,13 +43,15 @@ enum Asked {
 
 impl Curva {
     /// Draws the row where the command line is now, in a window whose panels leave `free`.
-    pub(crate) fn open_views_row(
-        &mut self,
-        ctx: &egui::Context,
-        free: egui::Rect,
-        window: egui::Rect,
-    ) {
+    pub(crate) fn open_views_row(&mut self, ctx: &egui::Context, free: egui::Rect) {
         self.follow_tabs();
+        let focused = self.is_focused();
+        let gone = ui_kit::glide(
+            ctx,
+            egui::Id::NULL.with("open views away"),
+            f32::from(u8::from(focused)),
+            ui_kit::SLIDE_TIME,
+        );
         let mut asked = None;
         ctx.input_mut(|input| {
             if input.consume_shortcut(&NEXT) {
@@ -58,7 +60,15 @@ impl Curva {
                 asked = Some(Asked::Step(-1));
             }
         });
-        let place = self.tabs_place(ctx, free, window);
+        if gone >= 1.0 {
+            // In the Focus view the keys still go through them.
+            if let Some(asked) = asked {
+                self.tabs_asked(asked);
+            }
+            return;
+        }
+        let place = self.tabs_place(ctx, free);
+        let place = place.translate(egui::vec2(0.0, gone * VIEW_TABS_HEIGHT));
         let titles = self.tab_titles();
         let showing = self.open_views.showing;
         let on = titles.iter().position(|(id, ..)| *id == showing);
@@ -114,14 +124,14 @@ impl Curva {
 
     /// The middle of the row's bottom edge and the most width it has, as a rectangle: over the
     /// command line while that is along the bottom, moving with it, else low in the view.
-    fn tabs_place(&self, ctx: &egui::Context, free: egui::Rect, window: egui::Rect) -> egui::Rect {
+    fn tabs_place(&self, ctx: &egui::Context, free: egui::Rect) -> egui::Rect {
         let id = egui::Id::NULL.with("open views place");
         let line = self
             .layout
             .places
             .iter()
             .find(|p| p.is_command_alone() && p.dock == layout::Dock::Bottom && !p.hidden);
-        let drawn = line.filter(|_| !self.frames.focus).and_then(|_| {
+        let drawn = line.and_then(|_| {
             let panels = self.frames.drawn_panels.iter();
             panels
                 .filter(|(panel, _)| *panel == layout::Piece::Command)
@@ -139,12 +149,7 @@ impl Curva {
             ui_kit::place_rect(ctx, id, place);
             return place;
         }
-        let bottom = if self.frames.focus {
-            window.max.y + VIEW_TABS_HEIGHT + layout::GAP
-        } else {
-            free.max.y
-        };
-        let place = over(free.center().x, bottom, free.width().min(COMMAND_WIDTH));
+        let place = over(free.center().x, free.max.y, free.width().min(COMMAND_WIDTH));
         ui_kit::glide_rect(ctx, id, place)
     }
 
@@ -176,7 +181,7 @@ impl Curva {
                     asked = Some(Asked::Look(picked));
                 }
                 if more {
-                    ui.separator();
+                    ui_kit::menu_line(ui);
                 }
             }
             if more {
@@ -185,7 +190,7 @@ impl Curva {
                     ("ui.open_views.close_others", Asked::CloseOthers(id)),
                 ] {
                     let word = self.text.render(&Message::new(key));
-                    if ui_kit::menu_choice(ui, false, &word).clicked() {
+                    if ui_kit::menu_item(ui, true, &word, None).clicked() {
                         asked = Some(does);
                         ui.close();
                     }
@@ -206,9 +211,9 @@ impl Curva {
             if let Some(panels::view_picker::Picked::View(view)) = self.view_box(ui, None, None) {
                 asked = Some(Asked::Open(Wanted::View(view)));
             }
-            ui.separator();
+            ui_kit::menu_line(ui);
             let mut item = |ui: &mut egui::Ui, word: &str, does: Asked| {
-                if ui_kit::menu_choice(ui, false, word).clicked() {
+                if ui_kit::menu_item(ui, true, word, None).clicked() {
                     asked = Some(does);
                 }
             };

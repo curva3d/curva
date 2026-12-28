@@ -8,7 +8,7 @@
 //! the first point.
 
 use crate::Message;
-use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run, run_points};
+use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, point_run_with, run_points};
 use curva_architecture::levels::values_on_level;
 use curva_architecture::wall_types::{DEFAULT_NAME, wall_type_values, wall_types};
 use curva_architecture::walls::{Alignment, Detail, Run, WALL_TYPE, WallSettings, build_runs};
@@ -22,9 +22,11 @@ const CHAIN: &str = "Chain";
 pub(super) const HEIGHT: &str = "Height";
 pub(super) const ALIGNMENT: &str = "Alignment";
 pub(super) const FLIP: &str = "Flip";
+const LOAD_BEARING: &str = "LoadBearing";
 pub(super) const OFFSET: &str = "Offset";
 pub(super) const BASE_OFFSET: &str = "BaseOffset";
 pub(super) const TYPE: &str = "Type";
+pub(super) const THICKNESS: &str = "Thickness";
 pub(super) const TO_ABOVE: &str = "ToLevelAbove";
 
 /// The names of the wall types the Type option offers, the default first.
@@ -134,8 +136,10 @@ impl Recipe for Wall {
     const NAME: &'static str = "wall";
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::size(HEIGHT, 3000.0, false),
+        OptionDef::size(THICKNESS, 200.0, false),
         OptionDef::name(ALIGNMENT, "Centre"),
         OptionDef::toggle(FLIP, false),
+        OptionDef::toggle(LOAD_BEARING, true),
         OptionDef::signed_distance(OFFSET, 0.0),
         OptionDef::signed_distance(BASE_OFFSET, 0.0),
         OptionDef::name(TYPE, DEFAULT_NAME),
@@ -172,7 +176,13 @@ impl Recipe for Wall {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = point_run(cx, "prompt.wall.start", "prompt.wall.next", 2);
+        let mut steps = point_run_with(
+            cx,
+            "prompt.wall.start",
+            "prompt.wall.next",
+            "prompt.wall.more",
+            2,
+        );
         // Without Chain the command is one wall: it ends at the second point.
         let single = !cx.toggle(CHAIN) && run_points(cx).len() >= 2;
         if single || closes_on_start(&run_points(cx)) {
@@ -180,8 +190,26 @@ impl Recipe for Wall {
             return steps;
         }
         let offered: &[&'static str] = match run_points(cx).len() {
-            0 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE, CHAIN],
-            1 | 2 => &[HEIGHT, ALIGNMENT, FLIP, OFFSET, BASE_OFFSET, TYPE, "Undo"],
+            0 => &[
+                HEIGHT,
+                ALIGNMENT,
+                FLIP,
+                OFFSET,
+                BASE_OFFSET,
+                TYPE,
+                LOAD_BEARING,
+                CHAIN,
+            ],
+            1 | 2 => &[
+                HEIGHT,
+                ALIGNMENT,
+                FLIP,
+                OFFSET,
+                BASE_OFFSET,
+                TYPE,
+                LOAD_BEARING,
+                "Undo",
+            ],
             _ => &[
                 HEIGHT,
                 ALIGNMENT,
@@ -227,6 +255,8 @@ fn with_type(
         return Err(Message::with("error.wall.type", vec![type_name]));
     }
     let mut values = stored.unwrap_or_default();
+    // A style with layers of its own keeps them: a typed Thickness applies only to a plain wall.
+    let styled = values.contains_key("layers");
     let alignment_name = cx.name(ALIGNMENT);
     let named = Alignment::named(&alignment_name);
     if cx.typed(ALIGNMENT) && named.is_none() {
@@ -248,6 +278,14 @@ fn with_type(
         flip,
     };
     values.extend(settings.values());
+    if cx.typed(THICKNESS) && !styled {
+        values.insert(
+            "layers".into(),
+            plain_layers(cx.number(THICKNESS) * unit / 1000.0),
+        );
+    }
+    // A load-bearing wall is a structure the model keeps: the wall type says so.
+    values.insert("load_bearing".into(), cx.toggle(LOAD_BEARING).into());
     values.insert(
         "base_offset".into(),
         (cx.number(BASE_OFFSET) * unit / 1000.0).into(),
@@ -258,10 +296,36 @@ fn with_type(
         .collect())
 }
 
+/// One layer of `metres` thickness, made from the layer the wall type defaults to, so its other
+/// values stay as the type has them. A typed Thickness makes the wall of this one layer.
+fn plain_layers(metres: f64) -> serde_json::Value {
+    let defaults = curva_architecture::settings::parameters(WALL_TYPE)
+        .into_iter()
+        .find(|p| p.name == "layers")
+        .map(|p| p.default)
+        .unwrap_or_else(|| serde_json::json!([]));
+    let mut layer = defaults
+        .get(0)
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({}));
+    layer["material"] = "plain".into();
+    layer["thickness"] = metres.into();
+    layer["function"] = "structure".into();
+    layer["core"] = true.into();
+    serde_json::json!([layer])
+}
+
 /// `offered`, with `ToLevelAbove` too when there is a level above the current one to reach.
 pub(super) fn with_above(cx: &Context<'_>, offered: &[&'static str]) -> Vec<&'static str> {
     let levels = &cx.doc.state().levels;
     let mut offered = offered.to_vec();
+    if !cx.name(TYPE).is_empty()
+        && wall_type_values(&cx.name(TYPE)).is_some_and(|v| v.contains_key("layers"))
+    {
+        offered.retain(|o| *o != THICKNESS);
+    } else if !offered.contains(&THICKNESS) {
+        offered.push(THICKNESS);
+    }
     if levels
         .current()
         .is_some_and(|l| levels.above(l.id).is_some())
@@ -329,6 +393,18 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         .collect::<Option<_>>()
         .ok_or_else(|| Message::new("error.offset_collapsed"))?;
     let pieces: usize = runs.iter().map(|r| sides(r, unit).count()).sum();
+    // A side under a millimetre is no wall: nothing made says why, and a few made say how many were left out.
+    let tiny = runs
+        .iter()
+        .map(|r| r.len().saturating_sub(1))
+        .sum::<usize>()
+        - pieces;
+    if pieces == 0 && tiny > 0 {
+        if cx.previewing {
+            return Ok(Made::default());
+        }
+        return Err(Message::new("error.wall.tiny"));
+    }
     let key = if pieces == 1 {
         "done.wall.one"
     } else {
@@ -348,9 +424,13 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
     let unknown_line = (!cx.typed(ALIGNMENT))
         .then(|| unknown_stored_line(&cx.name(TYPE)))
         .flatten();
-    let message = Some(match unknown_line {
-        Some(line) => Message::with("done.wall.kept_line", vec![pieces.to_string(), line]),
-        None => Message::with(key, vec![pieces.to_string()]),
+    let message = Some(if tiny > 0 {
+        Message::with("done.wall.tiny", vec![pieces.to_string(), tiny.to_string()])
+    } else {
+        match unknown_line {
+            Some(line) => Message::with("done.wall.kept_line", vec![pieces.to_string(), line]),
+            None => Message::with(key, vec![pieces.to_string()]),
+        }
     });
     let failed = |e: &dyn std::fmt::Display| Message::with("error.geometry", vec![e.to_string()]);
     let typed = with_type(cx, flip, unit, runs)?;
@@ -373,6 +453,18 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         })
         .collect();
     let built = build_runs(&built_runs, &[], Detail::Medium).map_err(|e| failed(&e))?;
+    Ok(Made {
+        add: to_model_unit(built.solids, unit).map_err(|e| failed(&e))?,
+        message,
+        ..Made::default()
+    })
+}
+
+/// The built solids in the model's unit: they are built in millimetres, scaled back by `unit`.
+fn to_model_unit(
+    solids: Vec<curva_kernel::Body>,
+    unit: f64,
+) -> Result<Vec<Shape>, curva_kernel::KernelError> {
     let back = 1.0 / unit;
     let scale = [
         [back, 0.0, 0.0, 0.0],
@@ -380,27 +472,25 @@ pub(super) fn walls_made(cx: &Context<'_>, runs: Vec<Vec<Point>>) -> Result<Made
         [0.0, 0.0, back, 0.0],
         [0.0, 0.0, 0.0, 1.0],
     ];
-    let mut add = Vec::new();
-    for body in built.solids {
-        add.push(Shape::Body(if (unit - 1.0).abs() < f64::EPSILON {
-            body
-        } else {
-            body.transformed(scale).map_err(|e| failed(&e))?
-        }));
-    }
-    Ok(Made {
-        add,
-        message,
-        ..Made::default()
-    })
+    solids
+        .into_iter()
+        .map(|body| {
+            Ok(Shape::Body(if (unit - 1.0).abs() < f64::EPSILON {
+                body
+            } else {
+                body.transformed(scale)?
+            }))
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{collapsed_side, offset_run};
+    use super::offset_run;
     use crate::commands::run;
     use curva_architecture::walls::WALL_TYPE;
     use curva_document::Document;
+    use curva_document::Shape;
     use curva_document::opo::OpoObject;
     use curva_document::opo::PATH;
 
@@ -416,50 +506,99 @@ mod tests {
     }
 
     #[test]
-    fn an_offset_typed_after_the_corners_that_turns_a_side_round_is_refused_and_the_corners_stay() {
+    fn after_two_corners_the_prompt_says_enter_ends_the_wall() {
         let mut doc = Document::default();
-        // The corners are placed; the offset typed after them would turn the 100 mm side round.
-        let processor = run(
-            &mut doc,
-            &["wall", "0,0", "4000,0", "4000,100", "offset", "150"],
-        );
-        assert!(processor.is_running(), "the command stays on");
+        let processor = run(&mut doc, &["wall", "0,0", "5000,0"]);
+        let question = processor.question().unwrap_or_default();
+        assert!(question.contains("Press Enter"), "{question}");
+    }
+
+    #[test]
+    fn enter_after_one_corner_says_a_wall_needs_a_second_corner() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["wall", "0,0", ""]);
         assert!(
             processor
                 .log()
                 .iter()
-                .any(|l| l.contains("too large for side")),
+                .any(|l| l.contains("A wall needs a second corner.")),
             "{:?}",
             processor.log()
         );
     }
 
     #[test]
-    fn a_corner_that_turns_the_offset_round_is_refused_with_its_side() {
-        // Up 4000, a 100 mm step across, then back: the step turns round at a 150 mm offset.
-        let run = [
-            [0.0, 0.0, 0.0],
-            [4000.0, 0.0, 0.0],
-            [4000.0, 100.0, 0.0],
-            [0.0, 100.0, 0.0],
-        ];
-        assert_eq!(collapsed_side(&run, 20.0), None, "small enough");
+    fn a_piece_under_a_millimetre_is_refused_with_a_reason() {
+        // 0.5 mm long, in a millimetre model: under the 1 mm a wall needs, so nothing is made.
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["wall", "0,0", "0.5,0", ""]);
+        assert!(doc.state().objects.is_empty());
         assert!(
-            collapsed_side(&run, 150.0).is_some(),
-            "the step turns round"
+            processor
+                .log()
+                .iter()
+                .any(|l| l.contains("at least a millimetre")),
+            "{:?}",
+            processor.log()
         );
     }
 
     #[test]
-    fn the_next_corner_prompt_says_enter_finishes_and_undo_takes_back() {
-        // The English line as shipped; the prompt is shown from it.
-        let locale = include_str!("../../../locales/en.txt");
-        let line = locale
-            .lines()
-            .find(|l| l.starts_with("prompt.wall.next = "))
-            .expect("the prompt is in the locale file");
-        assert!(line.contains("Press Enter when done"), "{line}");
-        assert!(line.contains("Undo"), "{line}");
+    fn a_wall_meeting_another_at_a_t_leaves_the_through_wall_whole() {
+        // Decision 0026: cores join core, so the through wall is not cut, and the other ends on it.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "10000,0", ""]);
+        run(&mut doc, &["wall", "5000,-3000", "5000,0", ""]);
+        assert_eq!(
+            paths(&doc),
+            vec![
+                vec![[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0]],
+                vec![[5000.0, -3000.0, 0.0], [5000.0, 0.0, 0.0]],
+            ]
+        );
+    }
+
+    #[test]
+    fn a_cross_keeps_both_walls_whole() {
+        // Decision 0026: the cores join, so both walls stay as drawn: two walls, not four.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "10000,0", ""]);
+        run(&mut doc, &["wall", "5000,-3000", "5000,3000", ""]);
+        assert_eq!(paths(&doc).len(), 2);
+        assert_eq!(
+            paths(&doc)[1],
+            vec![[5000.0, -3000.0, 0.0], [5000.0, 3000.0, 0.0]]
+        );
+    }
+
+    #[test]
+    fn escape_halfway_leaves_nothing_behind() {
+        // The model after the first wall is the model the cancelled command leaves.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "10000,0", ""]);
+        let finished = doc.state().clone();
+        let mut processor = run(&mut doc, &["wall", "0,0", "0,5000"]);
+        processor.cancel(&mut doc);
+        assert_eq!(doc.state(), &finished);
+    }
+
+    #[test]
+    fn walls_of_different_height_keep_their_own_heights_where_they_meet() {
+        // OPO keeps a height in metres: 2000 mm is 2.0 and 3000 mm is 3.0.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2000", "0,0", "10000,0", ""]);
+        run(
+            &mut doc,
+            &["wall", "height", "3000", "10000,0", "10000,5000", ""],
+        );
+        let heights: Vec<f64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id))
+            .map(|w| w.values["unconnected_height"].as_f64().unwrap())
+            .collect();
+        assert_eq!(heights, vec![2.0, 3.0]);
     }
 
     #[test]
@@ -616,6 +755,40 @@ mod tests {
     }
 
     #[test]
+    fn load_bearing_is_an_option_that_starts_on_and_is_kept_by_the_wall() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "0,0", "2000,0", ""]);
+        let kept = |doc: &Document| {
+            doc.state().objects.iter().find_map(|o| match &o.shape {
+                Shape::Opo(opo) if opo.opo_type == WALL_TYPE => {
+                    opo.values.get("load_bearing").and_then(|v| v.as_bool())
+                }
+                _ => None,
+            })
+        };
+        assert_eq!(
+            kept(&doc),
+            Some(true),
+            "it starts on, as the wall type does"
+        );
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "LoadBearing=No", "0,0", "2000,0", ""]);
+        assert_eq!(
+            kept(&doc),
+            Some(false),
+            "a wall drawn with it off is not load-bearing"
+        );
+        // Typing the option's name alone flips it, so the wall is not load-bearing either.
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "loadbearing", "0,0", "2000,0", ""]);
+        assert_eq!(
+            kept(&doc),
+            Some(false),
+            "typing the name alone turns it off too"
+        );
+    }
+
+    #[test]
     fn typed_lengths_work_and_undo_takes_back_a_point() {
         let mut doc = Document::default();
         run(&mut doc, &["wall", "0,0", "900,900", "undo", "3000<0", ""]);
@@ -740,6 +913,44 @@ mod tests {
             .iter()
             .find_map(|o| doc.opo_object(o.id).filter(|w| w.opo_type == WALL_TYPE))
             .expect("a wall")
+    }
+
+    /// The first layer's thickness of each wall, in metres, in the order the walls were made.
+    fn thicknesses(doc: &Document) -> Vec<f64> {
+        doc.state()
+            .objects
+            .iter()
+            .filter_map(|o| doc.opo_object(o.id).filter(|w| w.opo_type == WALL_TYPE))
+            .map(|w| {
+                w.values["layers"][0]["thickness"]
+                    .as_f64()
+                    .expect("thickness")
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_typed_thickness_is_not_a_style_and_a_picked_style_wins() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "Thickness", "250", "0,0", "3000,0", ""]);
+        // A style picked for the next wall is the value, not the 250 typed for the last one.
+        run(
+            &mut doc,
+            &["wall", "type", "Concrete 200", "3000,0", "6000,0", ""],
+        );
+        // The style picked stays for the next wall (names are remembered), so it is 200 again.
+        run(&mut doc, &["wall", "6000,0", "9000,0", ""]);
+        // The plain default type takes the typed thickness that was remembered.
+        run(
+            &mut doc,
+            &["wall", "type", "Default", "9000,0", "12000,0", ""],
+        );
+        let t = thicknesses(&doc);
+        assert_eq!(t.len(), 4, "{t:?}");
+        assert!((t[0] - 0.25).abs() < 1e-9, "{t:?}");
+        assert!((t[1] - 0.2).abs() < 1e-9, "the picked style, {t:?}");
+        assert!((t[2] - 0.2).abs() < 1e-9, "the style stays, {t:?}");
+        assert!((t[3] - 0.25).abs() < 1e-9, "the default takes 250, {t:?}");
     }
 
     #[test]

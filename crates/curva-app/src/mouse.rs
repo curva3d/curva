@@ -56,27 +56,15 @@ pub(crate) fn is_box_drag(from: egui::Pos2, to: egui::Pos2) -> bool {
     (to - from).abs().max_elem() >= BOX_MIN_DRAG
 }
 
-/// The small tag beside the pointer saying what a step measures there, as in Serpentine3D.
+/// The small label beside the pointer saying what a step measures there, as a dimension's.
 pub(crate) fn paint_cursor_tag(ui: &egui::Ui, pointer: egui::Pos2, text: &str) {
     let painter = ui.ctx().layer_painter(egui::LayerId::new(
         egui::Order::Foreground,
         egui::Id::NULL.with("cursor tag"),
     ));
-    let galley = painter.layout_no_wrap(
-        text.to_owned(),
-        egui::FontId::monospace(12.0),
-        theme::current().quiet,
-    );
-    let corner = pointer + egui::vec2(18.0, 14.0);
-    let frame = egui::Rect::from_min_size(corner, galley.size()).expand2(egui::vec2(6.0, 3.0));
-    painter.rect(
-        frame,
-        4.0,
-        theme::current().panel,
-        egui::Stroke::new(1.0, theme::current().panel_edge),
-        egui::StrokeKind::Inside,
-    );
-    painter.galley(corner, galley, theme::current().quiet);
+    let place = (pointer + ui_kit::POINTER_LABEL, egui::Align2::LEFT_TOP);
+    let colour = ui_kit::colours::text();
+    ui_kit::number_pill(&painter, place, text, ui_kit::small_font(), colour);
 }
 
 /// The selection box: solid for a window, dashed for a crossing box, as in Rhino. Dragged

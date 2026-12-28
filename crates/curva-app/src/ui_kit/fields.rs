@@ -3,20 +3,21 @@
 //! buttons at the foot.
 
 use super::{
-    CHIP_GAP, CONTROL_PAD, CONTROL_RADIUS, FIELD, FIELD_NAME, ITEM_GAP, ROW, ROW_COLOUR, colours,
+    CHIP_GAP, CONTROL_RADIUS, FIELD, FIELD_NAME, FIELD_PAD, ITEM_GAP, ROW, ROW_COLOUR, TITLE_FIELD,
+    colours,
 };
 use eframe::egui;
 
 /// What the panel is about, with a quiet `note` at the row's end.
 pub(crate) fn panel_title(ui: &mut egui::Ui, title: &str, note: &str) {
-    let rect = whole_row(ui, ROW, egui::Sense::hover()).0;
+    let rect = whole_row(ui, TITLE_FIELD, egui::Sense::hover()).0;
     let noted = if note.is_empty() {
         0.0
     } else {
         value_text(ui, rect, note, colours::quiet()) + ITEM_GAP
     };
     let text = egui::RichText::new(title).font(super::title_bold());
-    let room = rect.width() - 2.0 * CONTROL_PAD - noted;
+    let room = rect.width() - 2.0 * FIELD_PAD - noted;
     name_text(ui, rect, text.color(colours::text()), room);
 }
 
@@ -24,9 +25,59 @@ pub(crate) fn panel_title(ui: &mut egui::Ui, title: &str, note: &str) {
 pub(crate) fn field_group(ui: &mut egui::Ui, name: &str) {
     ui.add_space(CHIP_GAP);
     let rect = whole_row(ui, ROW, egui::Sense::hover()).0;
-    let text = egui::RichText::new(name).font(super::name_font());
-    let room = rect.width() - 2.0 * CONTROL_PAD;
-    name_text(ui, rect, text.color(colours::text()), room);
+    let text = egui::RichText::new(name).font(super::group_font());
+    let room = rect.width() - 2.0 * FIELD_PAD;
+    name_text(ui, rect, text.color(colours::quiet()), room);
+}
+
+/// [`field_group`] over [`linked_row`]s, with a quiet `note` on what they are for at its end.
+pub(crate) fn linked_group(ui: &mut egui::Ui, name: &str, note: &str) {
+    ui.add_space(ITEM_GAP);
+    ui.spacing_mut().item_spacing.y = 0.0;
+    let rect = whole_row(ui, super::LINKED_NAME, egui::Sense::hover()).0;
+    let noted = end_note(ui, rect, note) + ITEM_GAP;
+    let text = egui::RichText::new(name).font(super::group_font());
+    let room = rect.width() - 2.0 * FIELD_PAD - noted;
+    name_text(ui, rect, text.color(colours::quiet()), room);
+}
+
+/// An object another one is made from or used by: its `icon`, its name, and at the row's end,
+/// quieter, what it is to it. `faint` when there is nothing to go to.
+pub(crate) fn linked_row(
+    ui: &mut egui::Ui,
+    icon: &str,
+    name: &str,
+    role: &str,
+    faint: bool,
+) -> egui::Response {
+    let (rect, response) = whole_row(ui, ROW, egui::Sense::click());
+    if response.hovered() {
+        super::hover_wash(ui.painter(), rect);
+    }
+    let ink = if faint {
+        colours::quiet()
+    } else {
+        colours::text()
+    };
+    let at = rect.left_center() + egui::vec2(FIELD_PAD + super::LINKED_ICON / 2.0, 0.0);
+    let place = egui::Rect::from_center_size(at, egui::Vec2::splat(super::LINKED_ICON));
+    crate::icons::paint_in(ui.painter(), place, icon, ink);
+    let noted = end_note(ui, rect, role) + ITEM_GAP;
+    let words = rect.with_min_x(place.max.x + ITEM_GAP - FIELD_PAD);
+    let room = words.width() - 2.0 * FIELD_PAD - noted;
+    name_text(ui, words, egui::RichText::new(name).color(ink), room);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    response
+}
+
+/// Small quiet words at a row's right end; returns the width they took.
+fn end_note(ui: &egui::Ui, row: egui::Rect, words: &str) -> f32 {
+    let at = egui::pos2(row.max.x - FIELD_PAD, row.center().y);
+    let middle = egui::Align2::RIGHT_CENTER;
+    let font = super::caption_font();
+    ui.painter()
+        .text(at, middle, words, font, colours::quiet())
+        .width()
 }
 
 /// [`field_group`] with rows that can be folded away: `more` at its right says what a click on the
@@ -35,18 +86,18 @@ pub(crate) fn field_group_with_more(ui: &mut egui::Ui, name: &str, more: &str) -
     ui.add_space(CHIP_GAP);
     let (rect, row) = whole_row(ui, ROW, egui::Sense::click());
     let text = egui::RichText::new(name).font(super::name_font());
-    let room = rect.width() / 2.0 - CONTROL_PAD;
-    name_text(ui, rect, text.color(colours::text()), room);
+    let room = rect.width() / 2.0 - FIELD_PAD;
+    name_text(ui, rect, text.color(colours::quiet()), room);
     let colour = if row.hovered() || row.has_focus() {
         colours::text()
     } else {
         colours::quiet()
     };
     ui.painter().text(
-        egui::pos2(rect.max.x - CONTROL_PAD, rect.center().y),
+        egui::pos2(rect.max.x - FIELD_PAD, rect.center().y),
         egui::Align2::RIGHT_CENTER,
         more,
-        egui::TextStyle::Body.resolve(ui.style()),
+        super::caption_font(),
         colour,
     );
     let says = format!("{name}, {more}");
@@ -67,13 +118,13 @@ pub(crate) fn field_row<R>(
     let text = egui::RichText::new(name).color(colours::quiet());
     let taken = name_text(ui, rect, text, rect.width() * FIELD_NAME);
     let room = egui::Rect::from_min_max(
-        egui::pos2(rect.min.x + CONTROL_PAD + taken + ITEM_GAP, rect.min.y),
-        egui::pos2(rect.max.x - CONTROL_PAD, rect.max.y),
+        egui::pos2(rect.min.x + FIELD_PAD + taken + ITEM_GAP, rect.min.y),
+        egui::pos2(rect.max.x - FIELD_PAD, rect.max.y),
     );
     let inwards = egui::Layout::right_to_left(egui::Align::Center);
     let place = egui::UiBuilder::new().max_rect(room).layout(inwards);
     let mut inside = ui.new_child(place.id_salt(name));
-    without_ground(&mut inside);
+    bare_controls(&mut inside);
     add(&mut inside)
 }
 
@@ -130,7 +181,7 @@ pub(crate) fn fact_row(ui: &mut egui::Ui, name: &str, value: &str) {
         ui,
         rect,
         text,
-        rect.width() - 2.0 * CONTROL_PAD - taken - ITEM_GAP,
+        rect.width() - 2.0 * FIELD_PAD - taken - ITEM_GAP,
     );
 }
 
@@ -140,7 +191,14 @@ pub(crate) fn kind_chips(ui: &mut egui::Ui, kinds: &[String]) -> Option<usize> {
     let mut clicked = None;
     super::chip_row(ui, |ui| {
         for (index, kind) in kinds.iter().enumerate() {
-            let chip = super::toggle(ui, &mut false, kind.as_str());
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let wide = super::text_width(ui, kind, &font) + 2.0 * super::KIND_PAD;
+            let chip = ui.allocate_response(egui::vec2(wide, ROW), egui::Sense::click());
+            let painter = ui.painter();
+            painter.rect_filled(chip.rect, super::CHIP_RADIUS, colours::hover());
+            let middle = egui::Align2::CENTER_CENTER;
+            painter.text(chip.rect.center(), middle, kind, font, colours::text());
+            chip.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, kind));
             crate::ui_checks::note_spot(ui.ctx(), ("kind", kind), chip.rect);
             if chip.clicked() {
                 clicked = Some(index);
@@ -154,11 +212,11 @@ pub(crate) fn kind_chips(ui: &mut egui::Ui, kinds: &[String]) -> Option<usize> {
 /// the answer most likely wanted. Returns the one clicked.
 pub(crate) fn foot_buttons(ui: &mut egui::Ui, names: [&str; 2], firm: bool) -> Option<usize> {
     ui.add_space(ITEM_GAP);
-    let whole = whole_row(ui, FIELD, egui::Sense::hover()).0;
-    let half = (whole.width() - CHIP_GAP) / 2.0;
+    let whole = whole_row(ui, super::FOOT_BUTTON, egui::Sense::hover()).0;
+    let half = (whole.width() - super::FOOT_GAP) / 2.0;
     let mut clicked = None;
     for (index, name) in names.into_iter().enumerate() {
-        let left = whole.min.x + index as f32 * (half + CHIP_GAP);
+        let left = whole.min.x + index as f32 * (half + super::FOOT_GAP);
         let place = egui::Rect::from_min_size(
             egui::pos2(left, whole.min.y),
             egui::vec2(half, whole.height()),
@@ -171,7 +229,7 @@ pub(crate) fn foot_buttons(ui: &mut egui::Ui, names: [&str; 2], firm: bool) -> O
             (false, true) => (colours::hover(), colours::text()),
             (false, false) => (colours::control(), colours::text()),
         };
-        let radius = super::round_ends(FIELD);
+        let radius = super::round_ends(super::FOOT_BUTTON);
         ui.painter().rect_filled(place, radius, fill);
         if response.is_pointer_button_down_on() {
             ui.painter().rect_filled(place, radius, colours::press());
@@ -211,15 +269,37 @@ pub(crate) fn number_or(number: &mut f64, known: bool, varies: String) -> egui::
 
 /// A colour in a row, that opens a colour picker. Returns whether it changed.
 pub(crate) fn row_colour(ui: &mut egui::Ui, colour: &mut [f32; 3]) -> bool {
+    colour_button(ui, colour, ROW_COLOUR, super::SWATCH_RADIUS)
+}
+
+/// A colour `size` big, its corners of `radius`, that opens a colour picker, outlined, so white
+/// shows on a light panel and a dark colour on a dark one. Returns whether it changed.
+pub(super) fn colour_button(
+    ui: &mut egui::Ui,
+    colour: &mut [f32; 3],
+    size: egui::Vec2,
+    radius: u8,
+) -> bool {
     let before = ui.spacing().interact_size;
-    ui.spacing_mut().interact_size = ROW_COLOUR;
-    let well = ui.color_edit_button_rgb(colour);
+    ui.spacing_mut().interact_size = size;
+    let radius = egui::CornerRadius::same(radius);
+    let widgets = &mut ui.visuals_mut().widgets;
+    widgets.inactive.corner_radius = radius;
+    widgets.hovered.corner_radius = radius;
+    widgets.active.corner_radius = radius;
+    widgets.open.corner_radius = radius;
+    // Colours are kept as they show on screen.
+    let mut shown = colour.map(|part| (part * 255.0).round() as u8);
+    let well = ui.color_edit_button_srgb(&mut shown);
+    if well.changed() {
+        *colour = shown.map(|part| f32::from(part) / 255.0);
+    }
     ui.spacing_mut().interact_size = before;
-    // Outlined, so white shows on light glass and a dark colour on dark.
-    let edge = colours::strong_line(super::LINE);
-    let within = egui::StrokeKind::Inside;
-    ui.painter()
-        .rect_stroke(well.rect, CONTROL_RADIUS, edge, within);
+    let [r, g, b] = shown;
+    let (edge, within) = (colours::strong_line(super::LINE), egui::StrokeKind::Inside);
+    let fill = egui::Color32::from_rgb(r, g, b);
+    ui.painter().rect_filled(well.rect, radius, fill);
+    ui.painter().rect_stroke(well.rect, radius, edge, within);
     well.changed()
 }
 
@@ -287,7 +367,7 @@ fn name_text(ui: &egui::Ui, row: egui::Rect, text: egui::RichText, room: f32) ->
         egui::TextStyle::Body,
     );
     let size = galley.size();
-    let at = egui::pos2(row.min.x + CONTROL_PAD, row.center().y - size.y / 2.0);
+    let at = egui::pos2(row.min.x + FIELD_PAD, row.center().y - size.y / 2.0);
     ui.painter().galley(at, galley, colours::text());
     size.x
 }
@@ -295,14 +375,16 @@ fn name_text(ui: &egui::Ui, row: egui::Rect, text: egui::RichText, room: f32) ->
 /// Draws a row's value at its right end; returns the width it took.
 fn value_text(ui: &egui::Ui, row: egui::Rect, words: &str, colour: egui::Color32) -> f32 {
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let at = egui::pos2(row.max.x - CONTROL_PAD, row.center().y);
+    let at = egui::pos2(row.max.x - FIELD_PAD, row.center().y);
     let middle = egui::Align2::RIGHT_CENTER;
     ui.painter().text(at, middle, words, font, colour).width()
 }
 
 /// Takes the ground and outline off the controls `ui` draws: the row they stand in has one.
-fn without_ground(ui: &mut egui::Ui) {
+pub(crate) fn bare_controls(ui: &mut egui::Ui) {
     ui.spacing_mut().combo_width = 0.0;
+    ui.spacing_mut().icon_width = super::DROP_MARK.x;
+    ui.spacing_mut().icon_spacing = super::DROP_MARK_GAP;
     // A short number would stand in the middle of a control as wide as a button.
     ui.spacing_mut().interact_size.x = 0.0;
     ui.spacing_mut().button_padding.x = 0.0;

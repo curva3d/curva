@@ -12,6 +12,8 @@ use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 
 #[cfg(test)]
+mod aim_tests;
+#[cfg(test)]
 mod choice_tests;
 #[cfg(test)]
 mod cursor_tests;
@@ -19,6 +21,8 @@ mod cursor_tests;
 mod default_tests;
 #[cfg(test)]
 mod last_line_tests;
+#[cfg(test)]
+mod length_tests;
 #[cfg(test)]
 mod mesh_faces_tests;
 mod options;
@@ -56,6 +60,14 @@ pub enum Value {
     Empty,
     /// Words typed at a step asking for them, such as a name or an id ([`StepDef::text`]).
     Text(String),
+    /// The point given to an option that takes one ([`OptionKind::Aim`]), by its name. It is an
+    /// answer like any other: Undo takes it back.
+    Aim {
+        /// The option it answers.
+        option: &'static str,
+        /// The point picked.
+        at: Point,
+    },
 }
 
 impl Value {
@@ -193,6 +205,18 @@ pub fn point_run(
     next: &'static str,
     enough: usize,
 ) -> Vec<StepDef> {
+    point_run_with(cx, first, next, next, enough)
+}
+
+/// As [`point_run`], with `more` as the prompt of the step that Enter can end, once `enough` corners
+/// are in: that prompt says so.
+pub fn point_run_with(
+    cx: &Context<'_>,
+    first: &'static str,
+    next: &'static str,
+    more: &'static str,
+    enough: usize,
+) -> Vec<StepDef> {
     let points: Vec<Point> = cx.values.iter().filter_map(Value::point).collect();
     let mut steps: Vec<StepDef> = cx
         .values
@@ -203,7 +227,13 @@ pub fn point_run(
     if cx.values.last() == Some(&Value::Empty) {
         return steps;
     }
-    let mut step = StepDef::point(if points.is_empty() { first } else { next });
+    let mut step = StepDef::point(if points.is_empty() {
+        first
+    } else if points.len() >= enough {
+        more
+    } else {
+        next
+    });
     if let Some(last) = points.last() {
         step = step.from(*last);
     }
@@ -309,8 +339,18 @@ impl Context<'_> {
 
     /// Whether a name option has been typed or chosen before, so its value is not the default.
     #[must_use]
+    /// The point given to the option `name` ([`OptionKind::Aim`]), the last one given.
+    pub fn aim(&self, name: &str) -> Option<Point> {
+        self.values.iter().rev().find_map(|value| match value {
+            Value::Aim { option, at } if *option == name => Some(*at),
+            _ => None,
+        })
+    }
+
+    /// Whether the option `name` was typed for this recipe and remembered.
     pub fn typed(&self, name: &str) -> bool {
-        self.doc.remembered_text(&key(self.command, name)).is_some()
+        let key = key(self.command, name);
+        self.doc.remembered_text(&key).is_some() || self.doc.remembered(&key).is_some()
     }
 
     /// An option's value as it stood when answer `index` was given: `Yes`/`No` for a toggle, the
@@ -349,6 +389,7 @@ impl Context<'_> {
                 ..
             } => default / self.doc.state().unit.millimetres(),
             OptionKind::Number(default)
+            | OptionKind::Area(default)
             | OptionKind::Distance { default, .. }
             | OptionKind::SignedDistance { default }
             | OptionKind::Distances(default) => default,
@@ -366,18 +407,8 @@ impl Context<'_> {
                 .find(|(value, _)| value.eq_ignore_ascii_case(&by))
                 .map_or(default, |(_, start)| *start)
         });
-        let in_mm = matches!(
-            option.kind,
-            OptionKind::Distance {
-                millimetres: true,
-                ..
-            }
-        );
-        let unit = self.doc.state().unit.millimetres();
-        self.doc
-            .remembered(&self.memory_key(option))
-            .map(|kept| if in_mm { kept / unit } else { kept })
-            .unwrap_or(starting)
+        let key = self.memory_key(option);
+        kept_for(self.doc, &key, &option.kind).unwrap_or(starting)
     }
 
     /// The second of a two-length option's values ([`OptionKind::Distances`]).
@@ -390,7 +421,7 @@ impl Context<'_> {
             return 0.0;
         };
         self.doc
-            .remembered(&second_key(&self.memory_key(option)))
+            .remembered_length(&second_key(&self.memory_key(option)))
             .unwrap_or(default)
     }
 
@@ -416,6 +447,46 @@ impl Context<'_> {
 /// Where an option's value is remembered.
 fn key(command: &str, option: &str) -> String {
     format!("{command}.{option}").to_lowercase()
+}
+
+/// The number kept under `key`, as a length in the model's unit when `length` is set (kept in
+/// millimetres, see [`Document::remembered_length`]), else as it is kept. The one place that
+/// reads a remembered value for a step or an option.
+pub(super) fn kept_number(doc: &Document, key: &str, length: bool) -> Option<f64> {
+    if length {
+        doc.remembered_length(key)
+    } else {
+        doc.remembered(key)
+    }
+}
+
+/// Keeps `value` under `key`: a length given in the model's unit is kept in millimetres (see
+/// [`Document::remember_length`]), anything else as it is. The one place that writes one.
+pub(super) fn keep_number(doc: &mut Document, key: &str, value: f64, length: bool) {
+    if length {
+        doc.remember_length(key, value);
+    } else {
+        doc.remember(key, value);
+    }
+}
+
+/// The number kept under `key` for an option of `kind`: an area in the model's unit squared, a
+/// length in the model's unit, anything else as it is kept.
+pub(super) fn kept_for(doc: &Document, key: &str, kind: &OptionKind) -> Option<f64> {
+    match kind {
+        OptionKind::Area(_) => doc.remembered_area(key),
+        _ if kind.is_length() => doc.remembered_length(key),
+        _ => doc.remembered(key),
+    }
+}
+
+/// Keeps `value` under `key` for an option of `kind`, as [`kept_for`] reads it back.
+pub(super) fn keep_for(doc: &mut Document, key: &str, value: f64, kind: &OptionKind) {
+    match kind {
+        OptionKind::Area(_) => doc.remember_area(key, value),
+        _ if kind.is_length() => doc.remember_length(key, value),
+        _ => doc.remember(key, value),
+    }
 }
 
 /// Where the second of a two-length option's values is remembered.
@@ -491,10 +562,23 @@ pub trait Recipe: Default + 'static {
     }
 
     /// Whether the answer just given can be taken. If not, it is dropped and the step asked
-    /// again, as Revolve asks again for an angle over a whole turn. Every answer is taken by
-    /// default.
-    fn accepts(&self, _cx: &Context<'_>) -> bool {
-        true
+    /// again, with the reason as its prompt, so the person sees why and can answer afresh. Every
+    /// answer is taken by default.
+    ///
+    /// # Errors
+    /// A message saying why the answer cannot be taken.
+    fn accepts(&self, _cx: &Context<'_>) -> Result<(), Message> {
+        Ok(())
+    }
+
+    /// Checks the answers once the person has ended the points with Enter. A reason keeps the
+    /// command open: the step is asked again with it as the prompt. Asked only then, never for
+    /// previews. Nothing to check by default.
+    ///
+    /// # Errors
+    /// A message saying why the command cannot end yet.
+    fn finish_check(&self, _cx: &Context<'_>) -> Result<(), Message> {
+        Ok(())
     }
 
     /// A number option's starting value, taken from the model and the answers so far, which it
@@ -524,6 +608,11 @@ pub trait Recipe: Default + 'static {
         Ok(())
     }
 
+    /// What the answers make. For the preview, `cx.values` may stop short, with the pointer or
+    /// typed number standing in for the step being asked; return what can be shown so far.
+    ///
+    /// # Errors
+    /// A message saying why nothing can be made from these answers.
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message>;
 
     /// The same work as [`Recipe::make`], for a slow recipe to run on its own thread against a
