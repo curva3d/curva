@@ -577,3 +577,24 @@ pub(crate) const GUMBALL_CLEAR_PX: f32 = 24.0;
 pub(crate) const ARROW_CLEAR: f32 = 10.0;
 /// How far an arrow steps when it moves aside, in points.
 pub(crate) const ARROW_STEP: f32 = 14.0;
+
+/// How far an arrow stands beyond its curtain wall end on screen, in pixels.
+pub(crate) const ARROW_OUT: f32 = 36.0;
+
+/// How far the rotate handle stands from the insertion point on screen, in pixels.
+pub(crate) const ROTATE_RADIUS: f32 = 90.0;
+
+/// How far a movable handle steps at a time, in pixels.
+pub(crate) const HANDLE_STEP: f32 = 4.0;
+
+/// The least screen distance, in pixels, between a wall's handle and any other handle of the wall.
+pub(crate) const WALL_HANDLE_GAP: f32 = 24.0;
+
+/// The round rotate handle's radius, in pixels: 14 px across.
+pub(crate) const ROTATE_HANDLE_RADIUS: f32 = 7.0;
+
+/// How far a rotate handle keeps from the edges of the view, in pixels.
+pub(crate) const ROTATE_EDGE: f32 = 40.0;
+
+/// The band under the top of the view where a rotate handle is never placed, in pixels: the command bar.
+pub(crate) const ROTATE_BELOW_TOP: f32 = 140.0;

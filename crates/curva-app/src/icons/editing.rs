@@ -52,9 +52,8 @@ pub(super) fn editing(pen: &Pen<'_>, key: &str) -> bool {
             pen.arrow_head((16.0, 6.1), (17.7, 9.0), pen.stroke());
         }
         "delete" => {
-            let taken = pen.faint();
-            pen.line_in((6.0, 6.0), (16.0, 16.0), taken);
-            pen.line_in((16.0, 6.0), (6.0, 16.0), taken);
+            pen.line((6.0, 6.0), (16.0, 16.0));
+            pen.line((16.0, 6.0), (6.0, 16.0));
         }
         "undo" | "redo" => {
             let back = key == "undo";

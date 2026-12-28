@@ -87,6 +87,8 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
 /// The buttons of the Layouts tab, in order (spec `docs/specs/command-groups.md` §2).
 pub(crate) const TAB: &[&str] = &[
     "Layout",
+    "Layouts",
+    "NewLayoutFromTemplate",
     "Detail",
     "TitleBlock",
     "ScaleBar",
@@ -94,7 +96,10 @@ pub(crate) const TAB: &[&str] = &[
     "SheetIndex",
     "Revision",
     "CopyLayout",
+    "DuplicateLayout",
+    "UseAsTemplate",
     "NumberSheets",
+    "SetLayoutUserText",
     "Make2D",
     "Print",
     "ExportPDF",
