@@ -9,6 +9,7 @@ use crate::blocks::{BlockDefinition, Instance, PLACED_AS_IS, Placement, followed
 use crate::levels::OnLevel;
 pub use crate::opo_fit::fitted_distance;
 use crate::{Document, Object, Shape};
+use crate::loops::{CIRCLE_SAMPLES, StoredEdge, loop_edges, loop_points};
 use curva_kernel::{Curve, Point};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -81,7 +82,7 @@ pub struct OpoObject {
     /// from a circle, say). The point list in `inputs` is then its sampled outline, for the readers
     /// that take points; a slot with straight lines only has none.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub curves: BTreeMap<String, Curve>,
+    pub curves: BTreeMap<String, Vec<StoredEdge>>,
     /// For a door or a window, the wall it is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<Host>,
@@ -116,13 +117,14 @@ pub enum Edge {
 }
 
 impl OpoObject {
-    /// The edges of a slot's loop, the one place a reader takes a slab's outline or hole from. A slot
-    /// with a true curve gives that curve as one edge; otherwise the straight segments between its
-    /// points, closed back to the first point when `closed`.
+    /// The edges of a slot's loop, the one place a reader takes a slab's outline or hole from. A
+    /// stored loop that still matches the drawn points gives its own edges (lines, arcs and
+    /// circles exact); otherwise the straight segments between the points, closed back to the first
+    /// point when `closed`.
     #[must_use]
     pub fn slot_edges(&self, slot: &str, closed: bool) -> Vec<Edge> {
-        if let Some(curve) = self.matching_curve(slot) {
-            return vec![Edge::Curve(curve.clone())];
+        if let Some(edges) = self.matching_loop(slot).and_then(loop_edges) {
+            return edges;
         }
         let Some(points) = self.inputs.get(slot) else {
             return Vec::new();
@@ -134,31 +136,30 @@ impl OpoObject {
         edges
     }
 
-    /// The slot's true curve, but only while its points still are that curve: every point of the drawn
-    /// ring lies on the curve's samples and every sample on a drawn point, within `CURVE_TOLERANCE`. Any
-    /// move, edit or script that changes the points alone makes the curve stale, and the points are used.
+    /// The stored loop of a slot, but only while its points still are that loop: every drawn point
+    /// lies on the loop's samples and every sample on a drawn point, within `CURVE_TOLERANCE`. Any
+    /// move, edit or script that changes the points alone makes the loop stale, and the points are
+    /// used.
     #[must_use]
-    fn matching_curve(&self, slot: &str) -> Option<&Curve> {
-        let curve = self.curves.get(slot)?;
+    fn matching_loop(&self, slot: &str) -> Option<&Vec<StoredEdge>> {
+        let edges = self.curves.get(slot)?;
         let points = self.inputs.get(slot)?;
-        let samples = curve.divided(CURVE_SAMPLES).ok()?;
+        let samples = loop_points(edges);
         let near = |a: &Point, others: &[Point]| {
             others.iter().any(|b| {
-                (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>()
-                    <= CURVE_TOLERANCE * CURVE_TOLERANCE
+                (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>() <= CURVE_TOLERANCE * CURVE_TOLERANCE
             })
         };
-        let same =
-            points.iter().all(|p| near(p, &samples)) && samples.iter().all(|s| near(s, points));
-        same.then_some(curve)
+        let same = points.iter().all(|p| near(p, &samples)) && samples.iter().all(|s| near(s, points));
+        same.then_some(edges)
     }
 
-    /// A slot as points, for the readers that take a ring: a true curve sampled into `CURVE_SAMPLES`
-    /// sides, otherwise the drawn points as they are.
+    /// A slot as points, for the readers that take a ring: a stored loop's points while it matches,
+    /// otherwise the drawn points as they are.
     #[must_use]
     pub fn slot_points(&self, slot: &str) -> Option<Vec<Point>> {
-        match self.matching_curve(slot) {
-            Some(curve) => curve.divided(CURVE_SAMPLES).ok(),
+        match self.matching_loop(slot) {
+            Some(edges) => Some(loop_points(edges)),
             None => self.inputs.get(slot).cloned(),
         }
     }
@@ -222,7 +223,7 @@ impl OpoObject {
         out.curves = out
             .curves
             .iter()
-            .filter_map(|(slot, curve)| curve.mapped_affine(*m).ok().map(|c| (slot.clone(), c)))
+            .map(|(slot, edges)| (slot.clone(), edges.iter().map(|e| e.mapped(m)).collect()))
             .collect();
         out.placement = followed_by(&self.placement, m);
         out
@@ -835,7 +836,7 @@ fn lengths_scaled(object: &OpoObject, scale: f64) -> OpoObject {
     object.curves = object
         .curves
         .iter()
-        .filter_map(|(slot, curve)| curve.mapped_affine(map).ok().map(|c| (slot.clone(), c)))
+        .map(|(slot, edges)| (slot.clone(), edges.iter().map(|e| e.mapped(&map)).collect()))
         .collect();
     for v in &mut object.placement[3][..3] {
         *v *= scale;
@@ -874,6 +875,19 @@ mod tests;
 mod slot_edges_tests {
     use super::*;
 
+    fn round_slab() -> OpoObject {
+        let circle = StoredEdge::Circle {
+            centre: [0.0, 0.0, 0.0],
+            radius: 1000.0,
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+        };
+        let mut object = OpoObject::new("IfcSlab");
+        object.inputs.insert("boundary".to_owned(), loop_points(std::slice::from_ref(&circle)));
+        object.curves.insert("boundary".to_owned(), vec![circle]);
+        object
+    }
+
     #[test]
     fn a_straight_slot_gives_its_segments_and_a_closed_one_its_last_side() {
         let square = OpoObject::new("IfcSlab").with_input(
@@ -886,35 +900,17 @@ mod slot_edges_tests {
     }
 
     #[test]
-    fn a_slot_with_a_true_curve_gives_that_curve_as_one_edge() {
-        let mut object = OpoObject::new("IfcSlab");
-        object.inputs.insert(
-            "boundary".to_owned(),
-            vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
-        );
-        let circle = Curve::circle([0.0, 0.0, 0.0], 1000.0).expect("a circle");
-        object.curves.insert("boundary".to_owned(), circle.clone());
-        assert_eq!(
-            object.slot_edges("boundary", true),
-            vec![Edge::Curve(circle)]
-        );
-    }
-
-    fn round_slab() -> OpoObject {
-        let circle = Curve::circle([0.0, 0.0, 0.0], 1000.0).expect("a circle");
-        let samples = circle.divided(CURVE_SAMPLES).expect("samples");
-        let mut object = OpoObject::new("IfcSlab").with_input("boundary", samples);
-        object.curves.insert("boundary".to_owned(), circle);
-        object
-    }
-
-    #[test]
-    fn a_moved_round_slab_keeps_its_curve_and_its_points_agree_with_it() {
+    fn a_round_slot_gives_its_true_circle_as_one_edge() {
         let object = round_slab();
         assert!(matches!(
             object.slot_edges("boundary", true)[..],
-            [Edge::Curve(_)]
+            [Edge::Curve(Curve::Circle { .. })]
         ));
+    }
+
+    #[test]
+    fn a_moved_round_slab_keeps_its_circle_and_its_points_agree_with_it() {
+        let object = round_slab();
         let moved = object.placed(&[
             [1.0, 0.0, 0.0, 0.0],
             [0.0, 1.0, 0.0, 0.0],
@@ -923,23 +919,15 @@ mod slot_edges_tests {
         ]);
         assert!(matches!(
             moved.slot_edges("boundary", true)[..],
-            [Edge::Curve(_)]
+            [Edge::Curve(Curve::Circle { .. })]
         ));
-        let centre_x = moved
-            .slot_points("boundary")
-            .expect("points")
-            .iter()
-            .map(|p| p[0])
-            .sum::<f64>()
-            / CURVE_SAMPLES as f64;
-        assert!(
-            (centre_x - 500.0).abs() < 1.0,
-            "the curve moved with the points, {centre_x}"
-        );
+        let points = moved.slot_points("boundary").expect("points");
+        let centre_x = points.iter().map(|p| p[0]).sum::<f64>() / points.len() as f64;
+        assert!((centre_x - 500.0).abs() < 1.0, "the circle moved with the points, {centre_x}");
     }
 
     #[test]
-    fn a_mirrored_round_slab_keeps_its_curve_on_the_mirrored_side() {
+    fn a_mirrored_round_slab_stays_a_circle_on_the_mirrored_side() {
         let object = round_slab();
         let mirror = [
             [-1.0, 0.0, 0.0, 0.0],
@@ -950,11 +938,14 @@ mod slot_edges_tests {
         let mirrored = object.placed(&mirror);
         assert!(matches!(
             mirrored.slot_edges("boundary", true)[..],
-            [Edge::Curve(_)]
+            [Edge::Curve(Curve::Circle { .. })]
         ));
-        assert_eq!(
-            mirrored.slot_points("boundary"),
-            object.placed(&mirror).slot_points("boundary")
+        let samples = mirrored.slot_points("boundary").expect("points");
+        assert!(
+            samples
+                .iter()
+                .all(|p| ((p[0] * p[0] + p[1] * p[1]).sqrt() - 1000.0).abs() < 1e-3),
+            "still a circle of 1000"
         );
     }
 
@@ -965,10 +956,20 @@ mod slot_edges_tests {
             points[0][0] += 50.0;
         }
         let edges = object.slot_edges("boundary", true);
-        assert!(
-            edges.iter().all(|e| matches!(e, Edge::Line(..))),
-            "the stale curve is not used"
+        assert!(edges.iter().all(|e| matches!(e, Edge::Line(..))), "the stale loop is not used");
+        assert_eq!(edges.len(), CIRCLE_SAMPLES);
+    }
+
+    #[test]
+    fn an_unknown_edge_kind_is_kept_as_read_and_falls_back_to_points() {
+        let unknown = serde_json::json!({"kind": "spline9", "weights": [1, 2]});
+        let edge = StoredEdge::from(unknown.clone());
+        assert_eq!(serde_json::Value::from(edge.clone()), unknown, "kept when saving");
+        let mut object = OpoObject::new("IfcSlab").with_input(
+            "boundary",
+            vec![[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 3.0, 0.0]],
         );
-        assert_eq!(edges.len(), CURVE_SAMPLES);
+        object.curves.insert("boundary".to_owned(), vec![edge]);
+        assert!(object.slot_edges("boundary", true).iter().all(|e| matches!(e, Edge::Line(..))));
     }
 }

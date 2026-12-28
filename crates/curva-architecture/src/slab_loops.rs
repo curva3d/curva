@@ -24,10 +24,13 @@ fn near(a: Point, b: Point) -> bool {
     (0..3).all(|i| (a[i] - b[i]).abs() <= JOIN)
 }
 
-/// Whether `x` and `y` lie in plan and `y` is `x` turned a quarter turn anticlockwise.
+/// Whether `x` and `y` lie in plan and `y` is `x` turned a quarter turn, either way round: an arc
+/// that turns anticlockwise has `y` anticlockwise of `x`, one that turns clockwise has it clockwise.
 fn plan_frame(x: Point, y: Point) -> bool {
     let eps = 1e-9;
-    x[2].abs() < eps && y[2].abs() < eps && (y[0] + x[1]).abs() < eps && (y[1] - x[0]).abs() < eps
+    let anticlockwise = (y[0] + x[1]).abs() < eps && (y[1] - x[0]).abs() < eps;
+    let clockwise = (y[0] - x[1]).abs() < eps && (y[1] + x[0]).abs() < eps;
+    x[2].abs() < eps && y[2].abs() < eps && (anticlockwise || clockwise)
 }
 
 /// The pieces of a loop as OPO takes them: straight sides, and arcs through a middle point.
