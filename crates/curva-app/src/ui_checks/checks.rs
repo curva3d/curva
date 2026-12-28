@@ -29,6 +29,7 @@ mod layouts;
 mod lengths;
 mod levels;
 mod memory;
+mod object_menu;
 mod open_views;
 mod panels;
 mod plan_far;
@@ -140,10 +141,11 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "held-drag" => held_drag(),
         "live-drag" => live_drag(),
         "live-boolean" => live_boolean(),
+        "object-menu" => object_menu::object_menu(),
         "sample-sheet" => sample_sheet::sample_sheet(),
         other => {
             return Err(format!(
-                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, workspaces, settings, sheet, empty-file, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, print, plan-hatch, plan-print, plan-view, plan-far and gumball"
+                "no check called {other:?}; the checks are layouts, typing, command-line, corner, open-views, side-by-side, properties, layers, folding, focus, workspaces, settings, sheet, empty-file, options, escape, previews, snapping, clipboard, architecture, dimensions, panels, top-row, specialization, print-steps, command-bar, descriptions, object-menu, print, plan-hatch, plan-print, plan-view and gumball"
             ));
         }
     })

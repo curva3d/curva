@@ -220,7 +220,7 @@ Window `WindowStyles`. Tests: `WindowStyleTests`.
 3. Named sizes in one style, and the list in the panel.
 4. Leaves of unequal width, and more than three (library 151).
 5. Windows in curtain walls and roofs.
-6. Sill sizes: thickness, extension, inside and outside apart (library 151).
+6. Sill thickness (library 151). The inner and outer projections are options now; whether the drawings show them is not checked.
 7. Other shapes (library 153), and windows from curves.
 8. Frame that follows the wall, and the stop.
 9. Handles, and open leaves in 3D (library 133).
