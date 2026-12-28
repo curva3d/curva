@@ -3,6 +3,7 @@
 //! for hinge and swing by Curva until OPO does (spec decision 4, opo-format/opo#48).
 
 use crate::convert::{self, MM, Report};
+use crate::kinds;
 use crate::library_versions;
 use crate::walls::{Built, WallError, built_in, failed, fingerprint};
 use crate::windows::{self, Kind, WINDOW_TYPE, window_type};
@@ -76,6 +77,9 @@ pub struct DoorSize {
     pub height: Option<f64>,
     /// A door, or a window and what else is set for it.
     pub kind: Kind,
+    /// The object of a door whose kind is not the single swing (for example `door-double-swing`), as the
+    /// Kind option picked it; `None` for the single swing door.
+    pub opo_type: Option<String>,
     /// The values other than the size and the version, as stored.
     pub choices: Map<String, serde_json::Value>,
     /// The library version the object was built with, when it says so.
@@ -118,6 +122,7 @@ impl DoorSize {
             width: get(NOMINAL[0]),
             height: get(NOMINAL[1]),
             kind: Kind::Door,
+            opo_type: None,
             choices: kept(values),
             version: version_of(values),
         }
@@ -126,10 +131,15 @@ impl DoorSize {
     /// The size the values of an object of type `opo_type` give: a door's or a window's.
     #[must_use]
     pub fn of(opo_type: &str, values: &Map<String, serde_json::Value>) -> Self {
-        if opo_type == WINDOW_TYPE {
-            windows::size_from_values(values)
+        if kinds::is_window_type(opo_type) {
+            let mut size = windows::size_from_values(values);
+            size.opo_type = (opo_type != WINDOW_TYPE).then(|| opo_type.to_owned());
+            size
         } else {
-            Self::from_values(values)
+            // A door of another kind keeps its object, so it is built from that kind's file.
+            let mut size = Self::from_values(values);
+            size.opo_type = (opo_type != DOOR_TYPE).then(|| opo_type.to_owned());
+            size
         }
     }
 
@@ -257,20 +267,24 @@ pub(crate) fn evaluate(
         let at = door.at / MM;
         let centre = [a[0] + along[0] * at, a[1] + along[1] * at];
         let host = walls[wall].provides().map_err(failed)?;
-        let opo_type = match door.size.kind {
-            Kind::Door => DOOR_TYPE,
-            Kind::Window(_) => WINDOW_TYPE,
+        let opo_type = match (&door.size.kind, door.size.opo_type.as_deref()) {
+            (Kind::Door, Some(kind)) => kind,
+            (Kind::Door, None) => DOOR_TYPE,
+            (Kind::Window(_), Some(kind)) => kind,
+            (Kind::Window(_), None) => WINDOW_TYPE,
         };
         let mut values = door.values();
         library_versions::keep_old_meaning(opo_type, &mut values);
         // An object built with the newest library version uses that version's object; any other
         // (saved before versions) keeps the object it was drawn with.
         let current = door.size.version.as_deref() == Some(library_versions::CURRENT);
-        let (library, object) = match (door.size.kind, current) {
-            (Kind::Door, true) => door_type_current()?,
-            (Kind::Door, false) => door_type()?,
-            (Kind::Window(_), true) => windows::window_type_current()?,
-            (Kind::Window(_), false) => window_type()?,
+        let (library, object) = match (&door.size.kind, current, door.size.opo_type.as_deref()) {
+            (Kind::Door, _, Some(kind)) => kinds::kind_object(kind)?,
+            (Kind::Door, true, None) => door_type_current()?,
+            (Kind::Door, false, None) => door_type()?,
+            (Kind::Window(_), _, Some(kind)) => kinds::kind_object(kind)?,
+            (Kind::Window(_), true, _) => windows::window_type_current()?,
+            (Kind::Window(_), false, _) => window_type()?,
         };
         let d = object
             .evaluate(library, &values, &Map::new(), Some(&host))

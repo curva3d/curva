@@ -6,11 +6,12 @@
 //! run.
 
 use crate::convert::{self, MM};
-use crate::doors::{self, DoorSize, is_opening};
+use crate::doors::{self, DoorSize};
+use crate::kinds::{is_opening_type, is_window_type};
 use crate::levels::values_on_level;
 use crate::slabs::SLAB_TYPE;
 use crate::walls::{self, Detail, DoorPlacement, Run, WALL_TYPE, WallError, failed};
-use crate::windows::{Kind, WINDOW_TYPE};
+use crate::windows::{Kind, Opens};
 use curva_document::opo::PATH;
 use curva_document::{Document, Shape};
 use curva_ifc::{Building, Faces, Footprint, Layer, Nurbs, Opening, Proxy, Slab, Wall, Window};
@@ -241,7 +242,7 @@ fn exported(doc: &Document) -> Exported {
                 }
             }
             // Doors and windows are written inside their walls below.
-            Shape::Opo(o) if is_opening(&o.opo_type) => {}
+            Shape::Opo(o) if is_opening_type(&o.opo_type) => {}
             Shape::Body(body) => {
                 let description = doc.state().layer_path(object.layer);
                 // A solid that came in as a slab keeps its class: it is written as a slab, not a proxy.
@@ -300,11 +301,11 @@ fn doors_of(
         let Shape::Opo(o) = &object.shape else {
             continue;
         };
-        if !is_opening(&o.opo_type) {
+        if !is_opening_type(&o.opo_type) {
             continue;
         }
         let id = object.id;
-        let noun = if o.opo_type == WINDOW_TYPE {
+        let noun = if is_window_type(&o.opo_type) {
             "window"
         } else {
             "door"
@@ -375,6 +376,43 @@ fn is_window(door: &DoorPlacement) -> bool {
     matches!(door.size.kind, Kind::Window(_))
 }
 
+/// The operation of a window's panels: its kind's, when it is one of the window kinds, else its
+/// Opens and hinge side.
+fn window_operation(kind: Option<&str>, opens: Option<Opens>, hinge_left: bool) -> &'static str {
+    match kind {
+        Some("window-fixed") => "FIXEDCASEMENT",
+        Some("window-sliding") => "SLIDINGHORIZONTAL",
+        Some("window-hung") => "SLIDINGVERTICAL",
+        Some("window-top-bottom-hung") => "TOPHUNG",
+        _ => match (opens, hinge_left) {
+            (Some(Opens::Fixed), _) => "FIXEDCASEMENT",
+            (Some(Opens::TiltTurn), true) => "TILTANDTURNLEFTHAND",
+            (Some(Opens::TiltTurn), false) => "TILTANDTURNRIGHTHAND",
+            (_, true) => "SIDEHUNGLEFTHAND",
+            (_, false) => "SIDEHUNGRIGHTHAND",
+        },
+    }
+}
+
+/// The IFC operation of a door of `kind` that is not a single swing; `None` for a single swing.
+fn door_operation(kind: Option<&str>, hinge_left: bool) -> Option<&'static str> {
+    match kind {
+        Some("door-double-swing") => Some("DOUBLE_DOOR_SINGLE_SWING"),
+        Some("door-sliding") => Some(if hinge_left {
+            "SLIDING_TO_LEFT"
+        } else {
+            "SLIDING_TO_RIGHT"
+        }),
+        Some("door-folding") => Some(if hinge_left {
+            "FOLDING_TO_LEFT"
+        } else {
+            "FOLDING_TO_RIGHT"
+        }),
+        Some("door-pocket" | "door-garage") => Some("USERDEFINED"),
+        _ => None,
+    }
+}
+
 /// The number of panels of the window type, when a window keeps none of its own.
 const TYPE_PANELS: u8 = 2;
 
@@ -407,6 +445,11 @@ fn openings_of(
             Kind::Window(window) => Some(Window {
                 name: format!("Window {number}"),
                 panels: window.panels.unwrap_or(TYPE_PANELS),
+                operation: window_operation(
+                    door.size.opo_type.as_deref(),
+                    window.opens,
+                    hinge_left(door.hinge_flipped),
+                ),
             }),
         };
         openings.push(Opening {
@@ -417,6 +460,10 @@ fn openings_of(
             height: (z_hi - z_lo) * MM,
             door: window.is_none().then(|| format!("Door {number}")),
             hinge_left: hinge_left(door.hinge_flipped),
+            operation: door_operation(
+                door.size.opo_type.as_deref(),
+                hinge_left(door.hinge_flipped),
+            ),
             window,
         });
     }
@@ -593,6 +640,7 @@ mod tests {
     use super::*;
     use crate::doors::DOOR_TYPE;
     use crate::walls::WallSettings;
+    use crate::windows::WINDOW_TYPE;
     use geo::{Area, BooleanOps, Coord, LineString, Polygon};
 
     /// A wall whose body cannot be written is left out and named, and the other walls still come
@@ -989,6 +1037,65 @@ mod tests {
         .expect("the wall builds");
         let text = curva_ifc::reference_view(&b);
         assert!(text.contains("SINGLE_SWING_RIGHT"), "{text}");
+    }
+
+    #[test]
+    fn no_other_kind_is_written_as_a_single_swing() {
+        use curva_document::opo::{Host, OpoObject};
+        // A double swing is written as DOUBLE_DOOR_SINGLE_SWING, tested below.
+        for kind in ["door-sliding", "door-folding", "door-pocket", "door-garage"] {
+            let mut doc = Document::default();
+            let wall = doc.add_opo(
+                OpoObject::new(WALL_TYPE)
+                    .with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+            );
+            doc.add_opo(OpoObject::new(kind).hosted(Host::new(wall, 1000.0)));
+            let export = export(&doc, "2026-12-27T00:00:00").expect("exports");
+            let text = String::from_utf8(export.bytes).expect("UTF-8 text");
+            assert!(
+                !text.contains("SINGLE_SWING"),
+                "{kind} written as a single swing"
+            );
+        }
+    }
+
+    #[test]
+    fn a_fixed_window_kind_is_written_with_a_fixed_panel() {
+        use curva_document::opo::{Host, OpoObject};
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new("window-fixed").hosted(Host::new(wall, 1000.0)));
+        let export = export(&doc, "2026-12-27T00:00:00").expect("exports");
+        let text = String::from_utf8(export.bytes).expect("UTF-8 text");
+        assert_eq!(text.matches("=IFCWINDOW(").count(), 1);
+        assert_eq!(text.matches("=IFCWINDOWPANELPROPERTIES(").count(), 1);
+        assert!(
+            text.contains("FIXEDCASEMENT"),
+            "a fixed window has a fixed panel"
+        );
+    }
+
+    #[test]
+    fn a_double_door_is_written_as_a_double_swing() {
+        use curva_document::opo::{Host, OpoObject};
+        let mut doc = Document::default();
+        let wall = doc.add_opo(
+            OpoObject::new(WALL_TYPE).with_input(PATH, vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]]),
+        );
+        doc.add_opo(OpoObject::new("door-double-swing").hosted(Host::new(wall, 1000.0)));
+        let export = export(&doc, "2026-12-27T00:00:00").expect("exports");
+        let text = String::from_utf8(export.bytes).expect("UTF-8 text");
+        assert_eq!(text.matches("=IFCDOOR(").count(), 1);
+        assert!(
+            text.contains("DOUBLE_DOOR_SINGLE_SWING"),
+            "a double door is a double swing"
+        );
+        assert!(
+            !text.contains("SINGLE_SWING_LEFT"),
+            "not written as a single swing"
+        );
     }
 
     #[test]
