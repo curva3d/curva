@@ -85,6 +85,7 @@ pub(crate) const TAB: &[&str] = &[
     "Ellipsoid",
     "Paraboloid",
     "Pyramid",
+    "TruncatedPyramid",
     "Pipe",
     "FilletEdge",
     "ChamferEdge",

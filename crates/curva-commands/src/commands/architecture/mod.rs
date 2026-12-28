@@ -78,7 +78,7 @@ pub(crate) const WALLS: &[&str] = &[
 /// Floors and roofs.
 pub(crate) const FLOORS: &[&str] = &["Slab", "Ramp"];
 /// Levels and stairs.
-pub(crate) const LEVELS: &[&str] = &["Levels"];
+pub(crate) const LEVELS: &[&str] = &["Levels", "LevelMark"];
 /// Placed objects: elements and furniture.
 pub(crate) const OBJECTS: &[&str] = &["Element", "Furniture"];
 

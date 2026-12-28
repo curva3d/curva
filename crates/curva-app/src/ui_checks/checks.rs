@@ -103,6 +103,7 @@ pub(crate) fn steps(options: &Options) -> Result<Vec<Step>, String> {
         "command-bar" => command_bar_check(),
         "descriptions" => descriptions_check(),
         "typeahead" => typeahead(),
+        "typeahead-at-once" => typeahead_at_once(),
         "typeahead-paused" => typeahead_paused(),
         "options" => options_check(),
         "escape" => escape(),

@@ -259,13 +259,16 @@ pub(crate) fn sheet_command(
     let icon = egui::pos2(rect.min.x + SHEET_ROW_PAD + SHEET_ICON / 2.0, middle);
     let icon = egui::Rect::from_center_size(icon, egui::Vec2::splat(SHEET_ICON));
     crate::icons::paint_in(ui.painter(), icon, name, colours::text());
-    ui.painter_at(rect).text(
-        egui::pos2(icon.max.x + SHEET_ROW_PAD, middle),
-        egui::Align2::LEFT_CENTER,
-        name,
-        egui::TextStyle::Button.resolve(ui.style()),
-        colours::text(),
+    // A name too long for its column ends in dots; its whole name is in what hovering shows.
+    let left = icon.max.x + SHEET_ROW_PAD;
+    let galley = egui::WidgetText::from(name).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Truncate),
+        rect.max.x - left - SHEET_ROW_PAD,
+        egui::TextStyle::Button,
     );
+    let at = egui::pos2(left, middle - galley.size().y / 2.0);
+    ui.painter().galley(at, galley, colours::text());
     if on_bar {
         let at = egui::pos2(rect.max.x - SHEET_ROW_PAD - UNSAVED_DOT, middle);
         ui.painter()
