@@ -243,7 +243,7 @@ pub fn write(meshes: &[(&str, &Mesh)]) -> String {
     let (mut v0, mut vt0, mut vn0) = (1usize, 1usize, 1usize);
     // Each object keeps a name of its own: a second "mesh" becomes "mesh 2", since programs
     // that read OBJ merge objects that share a name (Rhino did, #1148).
-    let mut used: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut taken: std::collections::HashSet<String> = std::collections::HashSet::new();
     for (name, mesh) in meshes {
         let name = name.replace(['\r', '\n'], " ");
         let base = if name.trim().is_empty() {
@@ -251,13 +251,7 @@ pub fn write(meshes: &[(&str, &Mesh)]) -> String {
         } else {
             name.trim().to_owned()
         };
-        let count = used.entry(base.clone()).or_insert(0);
-        *count += 1;
-        let unique = if *count == 1 {
-            base
-        } else {
-            format!("{base} {count}")
-        };
+        let unique = unused_name(&base, &mut taken);
         let _ = writeln!(out, "o {unique}");
         let colours = point_colours(mesh);
         for (i, [x, y, z]) in mesh.vertices().iter().enumerate() {
@@ -431,5 +425,33 @@ f -4/1 -3/1 -2/1
         assert_eq!(error.line, Some(2));
         let error = read(b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 4\n").unwrap_err();
         assert_eq!(error.line, Some(4));
+    }
+}
+
+/// `base`, or `base N` for the first N from 2 that no object has taken yet; the name is then taken.
+fn unused_name(base: &str, taken: &mut std::collections::HashSet<String>) -> String {
+    let mut name = base.to_owned();
+    let mut count = 1;
+    while taken.contains(&name) {
+        count += 1;
+        name = format!("{base} {count}");
+    }
+    taken.insert(name.clone());
+    name
+}
+
+#[cfg(test)]
+mod unused_name_tests {
+    use super::unused_name;
+    use std::collections::HashSet;
+
+    #[test]
+    fn a_name_a_user_gave_is_not_written_twice() {
+        let mut taken = HashSet::new();
+        let names: Vec<String> = ["mesh", "mesh", "mesh 2"]
+            .iter()
+            .map(|base| unused_name(base, &mut taken))
+            .collect();
+        assert_eq!(names, ["mesh", "mesh 2", "mesh 2 2"]);
     }
 }
