@@ -10,7 +10,7 @@ use eframe::egui::{Pos2, Rect, Vec2, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-use crate::panels::list::{Opening, PANELS, Start};
+use crate::panels::list::{PANELS, Start};
 pub(crate) use crate::ui_kit::{
     AIDS_WIDTH, ALIGN_REACH, BAR_HEIGHT, COMMAND_HEIGHT, COMMAND_LEAST, COMMAND_SQUEEZED,
     COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DIALOG_ABOVE, DISPLAY_CORNER,
@@ -25,6 +25,7 @@ use arrange::across;
 pub use columns::{Column, Columns};
 mod drop;
 mod folding;
+mod opening;
 pub use drop::*;
 pub use folding::Folds;
 mod widths;
@@ -295,30 +296,6 @@ impl Default for Layout {
             command_lines: PAST_LINES,
         }
     }
-}
-
-/// Where a panel brought back without a standard place opens, from the window's top left, and
-/// its size, as the list of panels says: a tall column beside the Layers panel, or in the middle.
-fn opening_place(piece: Piece, window: Rect) -> (Pos2, Vec2) {
-    if let Start::Called(Opening::Column(width)) = piece.entry().start {
-        // Between the command tabs and the bottom panels, a gap from each, below the top bar.
-        let taken = TOP_BAR_HEIGHT + COMMAND_TABS_HEIGHT + COMMAND_HEIGHT;
-        let free = window.height() - taken - 5.0 * GAP;
-        let size = vec2(width, free.max(FLOATING_STANDARD.y));
-        let x = window.width() - SIDE_WIDTH - 2.0 * GAP - width;
-        return (pos2(x.max(GAP), 2.0 * GAP + COMMAND_TABS_HEIGHT), size);
-    }
-    if let Start::Called(Opening::Small([x, y])) = piece.entry().start {
-        return (DISPLAY_CORNER.to_pos2(), vec2(x, y));
-    }
-    let size = match piece.entry().start {
-        Start::Called(Opening::Middle(size)) => size,
-        _ => FLOATING_STANDARD,
-    };
-    // Its place is kept from below the top bar, where the panels are laid out.
-    let spare = window.size() - size;
-    let corner = pos2(spare.x / 2.0, spare.y * DIALOG_ABOVE - GAP - TOP_BAR_HEIGHT);
-    (corner.max(Pos2::ZERO), size)
 }
 
 impl Layout {
@@ -631,7 +608,7 @@ impl Layout {
     }
 
     /// The arrangement with a closed `piece` brought back: to its standard place if it has one,
-    /// otherwise floating in the centre of `window`, as Settings opens.
+    /// otherwise floating where the list of panels says.
     #[must_use]
     pub fn restored(&self, piece: Piece, window: Rect) -> Self {
         if !self.closed.contains(&piece) {
@@ -646,8 +623,7 @@ impl Layout {
             .find(|p| p.pieces.contains(&piece))
             .map_or_else(
                 || {
-                    let (wanted, size) = opening_place(piece, window);
-                    let corner = self.beside_floating(wanted, size, window);
+                    let (corner, size) = self.opening_place(piece, window);
                     Place::new(
                         vec![piece],
                         Dock::Floating {
@@ -666,36 +642,6 @@ impl Layout {
             );
         layout.places.push(place);
         layout
-    }
-
-    /// Where a new floating panel of `size` goes: at `corner` (from the window's top left) if no
-    /// floating panel is there, otherwise beside the one it would cover, to its right if that fits
-    /// in `window`, else to its left (#482: a panel opened from Settings landed on top of it).
-    fn beside_floating(&self, corner: Pos2, size: Vec2, window: Rect) -> Pos2 {
-        let wanted = Rect::from_min_size(corner, size);
-        let covered = self.places.iter().find_map(|place| match place.dock {
-            Dock::Floating { x, y } => {
-                let rect = Rect::from_min_size(pos2(x, y), vec2(place.size[0], place.size[1]));
-                rect.intersects(wanted).then_some(rect)
-            }
-            _ => None,
-        });
-        let Some(other) = covered else {
-            return corner;
-        };
-        let right = other.max.x + FLOATING_GAP;
-        let left = other.min.x - FLOATING_GAP - size.x;
-        if right + size.x <= window.width() {
-            pos2(right, corner.y)
-        } else if left >= 0.0 {
-            pos2(left, corner.y)
-        } else if window.width() - other.max.x >= other.min.x {
-            // No room either side: against the window's edge with more room, overlapping as
-            // little as it can.
-            pos2((window.width() - size.x).max(0.0), corner.y)
-        } else {
-            pos2(0.0, corner.y)
-        }
     }
 
     /// The arrangement with tab `from` of `panel` moved to position `to`.

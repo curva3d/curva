@@ -341,6 +341,10 @@ pub(crate) const FLOATING_STANDARD: egui::Vec2 = egui::vec2(560.0, 460.0);
 /// The sizes Settings and Print open at: names or sheets at the left, the page beside them.
 pub(crate) const SETTINGS_SIZE: egui::Vec2 = egui::vec2(660.0, 520.0);
 pub(crate) const PRINT_SIZE: egui::Vec2 = egui::vec2(720.0, 428.0);
+/// The size Levels opens at: a level's name, its height and what deletes it, and a few levels.
+pub(crate) const LEVELS_SIZE: egui::Vec2 = egui::vec2(SIDE_WIDTH, 260.0);
+/// The lowest a panel opens, however little room the others leave: its title and a few rows.
+pub(crate) const OPENING_LEAST: f32 = 2.0 * COMMAND_TABS_HEIGHT;
 /// How far down a dialog opens, as a part of the room over and under it: a little above the middle.
 pub(crate) const DIALOG_ABOVE: f32 = 0.4;
 /// How wide the column of sheets is in Print, and the narrowest panel that has it at the left.
