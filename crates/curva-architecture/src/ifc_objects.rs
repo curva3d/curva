@@ -395,8 +395,17 @@ fn front_of(plan: &WallPlan) -> P {
     [-d[1], d[0], 0.0]
 }
 
-/// The wall an opening's centre lies in, and how far along that wall it is from the wall's start.
-/// The nearest wall wins when more than one holds it.
+/// The wall's path, turned if needed so it runs along the x axis of its placement. A wall's body
+/// does not say which way it runs; the placement does (the x axis runs along the wall, as Curva
+/// writes it and as the usual IFC programs do).
+fn along_axis(mut wall: WallPlan, x_axis: P) -> WallPlan {
+    let run = [wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]];
+    if run[0] * x_axis[0] + run[1] * x_axis[1] < 0.0 {
+        std::mem::swap(&mut wall.start, &mut wall.end);
+    }
+    wall
+}
+
 /// How far along its wall's path a point lies, from the wall's start, in millimetres.
 fn along_wall(wall: &WallPlan, p: P) -> f64 {
     match unit(sub(wall.end, wall.start)) {
@@ -405,6 +414,8 @@ fn along_wall(wall: &WallPlan, p: P) -> f64 {
     }
 }
 
+/// The wall an opening's centre lies in, and how far along that wall it is from the wall's start.
+/// The nearest wall wins when more than one holds it.
 pub(crate) fn host_of(walls: &[WallPlan], centre: P) -> Option<(usize, f64)> {
     walls
         .iter()
@@ -444,7 +455,7 @@ pub(crate) fn build(
         {
             continue;
         }
-        if let Some(plan) = wall_of(&item.prisms[0]) {
+        if let Some(plan) = wall_of(&item.prisms[0]).map(|p| along_axis(p, item.x_axis)) {
             if let Err(reason) = openings_ok(&plan, &item.prisms[0].cuts, items) {
                 *simplified.entry((item.class.clone(), reason)).or_insert(0) += 1;
                 continue;
