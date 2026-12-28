@@ -4,7 +4,7 @@
 //! section lines when it is listed, so listing changes nothing and is not an undo step.
 
 use crate::section_view::SectionCut;
-use crate::{Document, Shape};
+use crate::{Document, SavedView, Shape};
 use curva_kernel::Point;
 
 /// The distance of a flat view, as the viewport gives it (its flat views' camera distance).
@@ -143,6 +143,37 @@ impl Document {
         })
     }
 
+    /// Makes a saved view from a viewpoint, as one undo step: a view with its camera, its cut or its
+    /// level, under the next free name for the viewpoint. Several views can be made from one viewpoint,
+    /// and each is a view of its own. Returns the new view's id, or 0 if it could not be saved.
+    pub fn view_from_viewpoint(&mut self, viewpoint: &Viewpoint) -> u64 {
+        let name = self.unused_view_name(&default_view_name(viewpoint));
+        let view = SavedView {
+            id: 0,
+            name: name.clone(),
+            kind: view_kind_word(viewpoint.kind).to_owned(),
+            target: viewpoint.target,
+            yaw: viewpoint.yaw,
+            pitch: viewpoint.pitch,
+            distance: viewpoint.distance,
+            axes: viewpoint.axes,
+            parallel: viewpoint.parallel,
+            lens: None,
+            style: None,
+            hidden_layers: None,
+            sun: None,
+            locked: false,
+            shows_above: false,
+            level: viewpoint.level,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: viewpoint.section_cut.clone(),
+        };
+        self.save_view(view);
+        self.saved_view(&name).map_or(0, |saved| saved.id)
+    }
+
     /// The middle of the model's bounds in plan, or the origin when nothing in the model has bounds.
     fn model_centre(&self) -> [f64; 2] {
         let mut low: Option<Point> = None;
@@ -160,6 +191,25 @@ impl Document {
             (Some(low), Some(high)) => [(low[0] + high[0]) / 2.0, (low[1] + high[1]) / 2.0],
             _ => [0.0, 0.0],
         }
+    }
+}
+
+/// The name a view made from a viewpoint takes when none is given: `Plan, <level>` or `Section <line>`.
+fn default_view_name(viewpoint: &Viewpoint) -> String {
+    match viewpoint.kind {
+        ViewpointKind::Plan => format!("Plan, {}", viewpoint.name),
+        ViewpointKind::Section => format!("Section {}", viewpoint.name),
+        ViewpointKind::Elevation | ViewpointKind::Camera => viewpoint.name.clone(),
+    }
+}
+
+/// The word a saved view stores for its viewpoint's kind. A plan is a Top view cut at its level.
+fn view_kind_word(kind: ViewpointKind) -> &'static str {
+    match kind {
+        ViewpointKind::Plan => "Top",
+        ViewpointKind::Section => "Section",
+        ViewpointKind::Elevation => "Front",
+        ViewpointKind::Camera => "Perspective",
     }
 }
 
@@ -211,5 +261,40 @@ mod tests {
     fn an_empty_model_lists_nothing() {
         let doc = Document::default();
         assert!(doc.viewpoints().is_empty());
+    }
+
+    #[test]
+    fn a_view_from_a_plan_keeps_its_level_and_its_cut() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).unwrap();
+        doc.add_level("First", 3000.0).unwrap();
+        let list = doc.viewpoints();
+        let id = doc.view_from_viewpoint(&list[0]);
+        let view = doc.view_by_id(id).unwrap();
+        assert_eq!(view.name, "Plan, Ground");
+        assert_eq!(view.kind, "Top");
+        assert_eq!(view.level, Some(ground));
+        assert_eq!(view.target[2], list[0].target[2]);
+        assert!(doc.undo());
+        assert!(doc.views().is_empty());
+    }
+
+    #[test]
+    fn two_views_made_from_one_viewpoint_are_two_views_with_its_cut() {
+        let mut doc = Document::default();
+        doc.add_section_line(vec![[0.0, 0.0, 0.0], [10000.0, 0.0, 0.0]], 5000.0, "A")
+            .unwrap();
+        let list = doc.viewpoints();
+        let first = doc.view_from_viewpoint(&list[0]);
+        let second = doc.view_from_viewpoint(&list[0]);
+        assert_ne!(first, second);
+        assert_eq!(doc.views().len(), 2);
+        let a = doc.view_by_id(first).unwrap();
+        let b = doc.view_by_id(second).unwrap();
+        assert_eq!(a.name, "Section A");
+        assert_eq!(b.name, "Section A 2");
+        assert_eq!(a.kind, "Section");
+        assert_eq!(a.section_cut, list[0].section_cut);
+        assert_eq!(b.section_cut, list[0].section_cut);
     }
 }
