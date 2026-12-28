@@ -11,6 +11,7 @@ mod remembered;
 mod edges;
 pub mod file_templates;
 pub mod find_text;
+mod plan_above;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
 pub use mesh_picks::{MeshPart, MeshPick};
@@ -434,12 +435,6 @@ impl Document {
     /// The objects that became out of date since the last call, with why (see `OutOfDate`).
     pub fn take_out_of_date(&mut self) -> Vec<(u64, object::OutOfDate)> {
         std::mem::take(&mut self.out_of_date_new)
-    }
-
-    /// Sets how feet and inches are shown.
-    pub fn set_length_display(&mut self, display: units::LengthDisplay) {
-        self.state.length_display = display;
-        self.touch();
     }
 
     /// A length in the model's unit, as the model shows it.
