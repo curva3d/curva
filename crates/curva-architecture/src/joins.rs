@@ -50,6 +50,22 @@ fn meet(a: &[Point], b: &[Point], tol: f64) -> bool {
     ends(a).iter().any(|p| on_path(*p, b, tol)) || ends(b).iter().any(|p| on_path(*p, a, tol))
 }
 
+/// The walls that wall `id` meets itself, by id.
+pub(crate) fn joined(doc: &Document, id: u64, tol: f64) -> Vec<u64> {
+    let path = |id: u64| {
+        let wall = doc.opo_object(id).filter(|w| w.opo_type == WALL_TYPE)?;
+        wall.inputs.get(PATH).filter(|p| p.len() >= 2)
+    };
+    let Some(own) = path(id) else {
+        return Vec::new();
+    };
+    let others = doc.state().objects.iter().map(|o| o.id);
+    others
+        .filter(|other| *other != id)
+        .filter(|other| path(*other).is_some_and(|theirs| meet(own, theirs, tol)))
+        .collect()
+}
+
 fn inside(p: Point, (lo, hi): Bounds, tol: f64) -> bool {
     (0..3).all(|k| p[k] >= lo[k] - tol && p[k] <= hi[k] + tol)
 }

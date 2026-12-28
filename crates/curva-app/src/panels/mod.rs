@@ -20,5 +20,6 @@ pub(crate) mod print_preview;
 pub(crate) mod properties;
 pub(crate) mod resize;
 pub(crate) mod setting_units;
+mod side_strips;
 pub(crate) mod title_row;
 pub(crate) mod view_picker;

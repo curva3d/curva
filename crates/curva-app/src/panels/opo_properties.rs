@@ -611,6 +611,12 @@ impl Curva {
                 }
             });
         }
+        // The position button starts Move with the doors selected: the door is picked to its new place
+        // and goes back to its wall, as Move does for any door.
+        let position = self.text.render(&Message::new("ui.opo.door_position"));
+        if ui.button(position).clicked() {
+            self.processor.submit(&mut self.doc, "Move");
+        }
     }
 }
 
@@ -624,7 +630,7 @@ pub(crate) fn set_wall_base_offset(doc: &mut Document, id: u64, mm: f64) -> bool
     if !mm.is_finite() {
         return false;
     }
-    doc.edit_opo(id, |wall| {
+    doc.change_opo_by_user(id, |wall| {
         wall.values
             .insert("base_offset".to_owned(), json!(mm / 1000.0));
     });

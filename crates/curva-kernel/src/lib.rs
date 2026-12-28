@@ -62,6 +62,8 @@ pub use extrude::TaperCorners;
 pub use extrude::nested_groups;
 mod chamfer_corners;
 mod interp;
+#[cfg(test)]
+mod interpolated_tangent_tests;
 mod offset;
 mod offset_crossings;
 mod offset_loops;

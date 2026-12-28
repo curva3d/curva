@@ -61,6 +61,7 @@ impl<R: Recipe> RecipeCommand<R> {
                         )
                     }
                     OptionKind::Number(_)
+                    | OptionKind::Area(_)
                     | OptionKind::Whole { .. }
                     | OptionKind::Distance { .. }
                     | OptionKind::SignedDistance { .. }
@@ -74,7 +75,7 @@ impl<R: Recipe> RecipeCommand<R> {
                     OptionKind::Name(_) | OptionKind::Flip(..) => {
                         format!("{}={}", o.name, cx.name(o.name))
                     }
-                    OptionKind::Pick { .. } => o.name.to_owned(),
+                    OptionKind::Pick { .. } | OptionKind::Aim { .. } => o.name.to_owned(),
                     OptionKind::Mode
                     | OptionKind::Finish
                     | OptionKind::Undo

@@ -57,7 +57,9 @@ fn describe(doc: &Document, object: &Object) -> String {
         }
         Shape::Mesh(mesh) => {
             let size = format!("{} {unit}²", figures(mesh.area()));
-            ("Mesh".into(), size, Some(mesh.volume().is_some()))
+            // Closed means watertight: no edge is left naked, as in Rhino.
+            let closed = mesh.face_count() > 0 && mesh.naked_edges().is_empty();
+            ("Mesh".into(), size, Some(closed))
         }
         _ => match doc.opo_object(object.id) {
             Some(item) => {

@@ -2,7 +2,8 @@
 //! layouts, colour or black, a PDF or the printer, and a preview of the page as it will print.
 
 use crate::*;
-use curva_commands::{PrintJob, PrintTo};
+use curva_commands::{JobColour, PrintJob, PrintOutput, PrintTo};
+use curva_document::layouts::PAPER_SIZES;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
@@ -11,8 +12,12 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 pub(crate) struct PrintPanel {
     /// The layouts ticked to print; `None` until the panel first opens, when every one is ticked.
     chosen: Option<Vec<u64>>,
-    /// Whether everything prints black.
-    black: bool,
+    /// The colours it prints in.
+    colour: JobColour,
+    /// The index in PAPER_SIZES of the paper each page is fitted to; `None` for the sheet's own size.
+    paper: Option<usize>,
+    /// Whether line widths stay as set when a page is drawn smaller.
+    keep_widths: bool,
     /// Whether it goes to the printer rather than a PDF.
     printer: bool,
     /// Which ticked layout the preview shows.
@@ -31,6 +36,11 @@ pub(crate) struct PrintPanel {
 }
 
 impl PrintPanel {
+    /// Which ticked layout the preview shows, for the checks.
+    pub(crate) fn shown_page(&self) -> usize {
+        self.page
+    }
+
     /// How many layouts are ticked, for the window checks.
     pub(crate) fn ticked(&self) -> usize {
         self.chosen.as_ref().map_or(0, Vec::len)
@@ -55,11 +65,39 @@ fn model_key(doc: &curva_document::Document) -> String {
         .unwrap_or_default()
 }
 
+/// All ticks every layout and None clears them.
+fn all_or_none(
+    ui: &mut egui::Ui,
+    chosen: &mut Vec<u64>,
+    layouts: &[(u64, String)],
+    say: &dyn Fn(&'static str) -> String,
+) {
+    ui.horizontal(|ui| {
+        let all = ui.button(say("ui.print.all"));
+        ui_checks::note_spot(ui.ctx(), ("print", "all"), all.rect);
+        if all.clicked() {
+            *chosen = layouts.iter().map(|(id, _)| *id).collect();
+        }
+        let none = ui.button(say("ui.print.none"));
+        ui_checks::note_spot(ui.ctx(), ("print", "none"), none.rect);
+        if none.clicked() {
+            chosen.clear();
+        }
+    });
+}
+
 /// A box to tick for each layout; the ticked ones keep the Layouts panel's order.
-fn layout_ticks(ui: &mut egui::Ui, chosen: &mut Vec<u64>, layouts: &[(u64, String)]) {
+fn layout_ticks(
+    ui: &mut egui::Ui,
+    doc: &Document,
+    chosen: &mut Vec<u64>,
+    layouts: &[(u64, String)],
+) {
+    ui_kit::rows_together(ui);
     for (id, name) in layouts {
         let mut ticked = chosen.contains(id);
-        if ui_kit::toggle(ui, &mut ticked, name).changed() {
+        let number = doc.layout(*id).and_then(|layout| layout.number());
+        if ui_kit::numbered_tick_row(ui, &mut ticked, number, name).changed() {
             if ticked {
                 chosen.push(*id);
                 let order: Vec<u64> = layouts.iter().map(|(l, _)| *l).collect();
@@ -72,16 +110,27 @@ fn layout_ticks(ui: &mut egui::Ui, chosen: &mut Vec<u64>, layouts: &[(u64, Strin
 }
 
 /// Colour as displayed or everything black, and a PDF or the printer.
-fn print_choices(ui: &mut egui::Ui, panel: &mut PrintPanel, say: &dyn Fn(&'static str) -> String) {
-    ui.horizontal(|ui| {
-        ui_kit::either(
-            ui,
-            &mut panel.black,
-            [say("ui.print.display"), say("ui.print.black")],
-        );
+fn print_choices(
+    ui: &mut egui::Ui,
+    panel: &mut PrintPanel,
+    say: &dyn Fn(&'static str) -> String,
+    scale: Option<f64>,
+) {
+    output_choices(ui, panel, say, scale);
+    ui_kit::setting(ui, &say("ui.print.colour"), None, |ui| {
+        let words = [
+            say("ui.print.display"),
+            say("ui.print.grey"),
+            say("ui.print.black"),
+        ];
+        let colours = [JobColour::Colour, JobColour::Grey, JobColour::Black];
+        let chosen = colours.iter().position(|colour| *colour == panel.colour);
+        if let Some(index) = ui_kit::segmented(ui, &words, chosen.unwrap_or(0)) {
+            panel.colour = colours[index];
+        }
     });
     // One control of three, so that nothing under it moves when it is pressed.
-    ui.horizontal(|ui| {
+    ui_kit::setting(ui, &say("ui.print.send"), None, |ui| {
         let words = [
             say("ui.print.one_pdf"),
             say("ui.print.each_sheet"),
@@ -98,8 +147,8 @@ fn print_choices(ui: &mut egui::Ui, panel: &mut PrintPanel, say: &dyn Fn(&'stati
     });
 }
 
-/// The preview, one ticked layout at a time, with buttons to step through them; drawn in the
-/// paper's own shape, no taller than the preview may be.
+/// The preview, one ticked layout at a time, drawn in the paper's own shape, no taller than the
+/// room there is, with arrows to step through them under it.
 fn page_preview(
     ui: &mut egui::Ui,
     doc: &Document,
@@ -109,16 +158,11 @@ fn page_preview(
 ) {
     let count = chosen.len();
     let page_index = panel.page.min(count - 1);
-    ui.horizontal(|ui| {
-        if ui.small_button("◀").clicked() {
-            panel.page = page_index.saturating_sub(1);
-        }
-        ui.label(format!("{} / {count}", page_index + 1));
-        if ui.small_button("▶").clicked() {
-            panel.page = (page_index + 1).min(count - 1);
-        }
-    });
-    let key = super::print_preview::PreviewKey::of(doc, chosen[page_index], panel.black);
+    let key = super::print_preview::PreviewKey::of(
+        doc,
+        chosen[page_index],
+        crate::printing::print_colour(panel.colour),
+    );
     let fields = curva_document::fields::FieldContext::now(doc.path());
     let (page, waiting) = panel.preview.page(doc, &key, fields);
     if waiting {
@@ -129,13 +173,66 @@ fn page_preview(
         });
         ui.ctx().request_repaint_after(ui_kit::PROGRESS_EVERY);
     }
-    if let Some(page) = page {
-        let width = ui.available_width().max(120.0);
+    if let Some((page, strokes)) = page {
+        let width = ui.available_width();
         let aspect = (page.size[1] / page.size[0].max(1e-9)) as f32;
-        let height = (width * aspect).min(ui_kit::MOST_PREVIEW_HEIGHT);
+        // Never taller than leaves room for the arrows: the page is drawn whole inside whatever is left.
+        let room = ui.available_height() - ui_kit::ROW - ui_kit::ITEM_GAP;
+        let height = (width * aspect).min(room.max(ui_kit::ROW));
         let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
-        super::print_preview::paint_page(ui, page, rect);
+        super::print_preview::paint_page(ui, page, strokes, rect);
     }
+    if let Some(page) = ui_kit::step_through(ui, page_index, count) {
+        panel.page = page;
+    }
+}
+
+/// Everything over the buttons at the foot.
+fn sheets_and_page(
+    ui: &mut egui::Ui,
+    doc: &Document,
+    panel: &mut PrintPanel,
+    layouts: &[(u64, String)],
+    say: &dyn Fn(&'static str) -> String,
+) {
+    // The sheets and the choices at the left; at the right the page, and under it the button.
+    let foot = ui_kit::DIALOG_BUTTON + ui_kit::DIALOG_FOOT_GAP;
+    ui_kit::two_sides(
+        ui,
+        panel,
+        foot,
+        |ui, panel| {
+            let chosen = panel.chosen.get_or_insert_default();
+            ui.scope(|ui| layout_ticks(ui, doc, chosen, layouts));
+            all_or_none(ui, chosen, layouts, say);
+            ui.add_space(ui_kit::ITEM_GAP);
+            let chosen = panel.chosen.clone().unwrap_or_default();
+            let scale = first_scale(doc, &chosen, panel.paper);
+            ui_kit::setting_rows(ui, |ui| print_choices(ui, panel, say, scale));
+            if let Some(key) = print_notice(doc, &chosen) {
+                ui_kit::setting_note(ui, say(key));
+            }
+        },
+        |ui, panel| {
+            let chosen = panel.chosen.clone().unwrap_or_default();
+            if chosen.is_empty() {
+                ui.label(ui_kit::quiet(say("ui.print.tick_one")));
+            } else {
+                page_preview(ui, doc, panel, &chosen, say);
+            }
+        },
+    );
+}
+
+/// What the button does: "Save 2 sheets as PDF…", or "Print 1 sheet…".
+fn go_words(text: &Translations, printer: bool, count: usize) -> String {
+    let key = match (printer, count) {
+        (false, 1) => "ui.print.save_one",
+        (false, _) => "ui.print.save_many",
+        (true, 1) => "ui.print.print_one",
+        (true, _) => "ui.print.print_many",
+    };
+    text.render(&Message::with(key, vec![count.to_string()]))
 }
 
 /// Whether a detail prints differently from how it shows on screen: drawn as anything but
@@ -174,8 +271,17 @@ impl Curva {
             .map(|(index, l)| (l.id, crate::sheets::layout_title(&self.text, l, index)))
             .collect();
         let say = |key: &'static str| self.text.render(&Message::new(key));
+        let panel = self.layout.panel_of(layout::Piece::Print);
+        let place = panel.and_then(|panel| self.layout.place(panel));
+        if place.is_some_and(layout::Place::is_dialog) {
+            ui_kit::dialog_title(ui, &say("ui.piece.print"));
+        }
         if layouts.is_empty() {
-            ui.label(say("error.print_no_layouts"));
+            ui.label(ui_kit::quiet(say("error.print_no_layouts")));
+            let words = go_words(&self.text, self.print_panel.printer, 0);
+            if ui_kit::dialog_foot(ui, false, &words, &[say("ui.print.cancel")]) == Some(1) {
+                self.closing = self.layout.panel_of(layout::Piece::Print);
+            }
             return;
         }
         let panel = &mut self.print_panel;
@@ -183,26 +289,25 @@ impl Curva {
             .chosen
             .get_or_insert_with(|| layouts.iter().map(|(id, _)| *id).collect());
         chosen.retain(|id| layouts.iter().any(|(l, _)| l == id));
-        ui_kit::section(ui, say("ui.print.layouts"));
-        ui.horizontal(|ui| {
-            let all = ui.button(say("ui.print.all"));
-            ui_checks::note_spot(ui.ctx(), ("print", "all"), all.rect);
-            if all.clicked() {
-                *chosen = layouts.iter().map(|(id, _)| *id).collect();
-            }
-            let none = ui.button(say("ui.print.none"));
-            ui_checks::note_spot(ui.ctx(), ("print", "none"), none.rect);
-            if none.clicked() {
-                chosen.clear();
-            }
-        });
-        layout_ticks(ui, chosen, &layouts);
-        ui.separator();
-        print_choices(ui, panel, &say);
+        let doc = &self.doc;
+        sheets_and_page(ui, doc, panel, &layouts, &say);
+        let panel = &self.print_panel;
         let chosen = panel.chosen.clone().unwrap_or_default();
+        let ready = !chosen.is_empty() && panel.saving.is_none();
+        let words = go_words(&self.text, panel.printer, chosen.len());
+        // The ticked sheets as one drawing file, beside the paper ones.
+        let others = [say("ui.print.cancel"), say("ui.print.export_drawing")];
+        let (mut go, mut export, mut cancel) = (false, false, false);
+        match ui_kit::dialog_foot(ui, ready, &words, &others) {
+            Some(0) => go = true,
+            Some(1) => cancel = true,
+            Some(_) => export = true,
+            None => {}
+        }
         let job = PrintJob {
             layouts: chosen.clone(),
-            black: panel.black,
+            colour: panel.colour,
+            output: panel.output(),
             to: if panel.printer {
                 PrintTo::Printer
             } else if panel.each_sheet {
@@ -211,29 +316,20 @@ impl Curva {
                 PrintTo::Pdf(String::new())
             },
         };
-        let busy = panel.saving.is_some();
-        let go = ui
-            .add_enabled(
-                !chosen.is_empty() && !busy,
-                egui::Button::new(say("ui.print.go")),
-            )
-            .clicked();
-        let export = ui
-            .add_enabled(
-                !chosen.is_empty() && !busy,
-                egui::Button::new(say("ui.print.export_drawing")),
-            )
-            .clicked();
-        let export_black = panel.black;
-        if let Some(key) = print_notice(&self.doc, &chosen) {
-            ui.label(say(key));
-        }
+        let export_colour = panel.colour;
         if !chosen.is_empty() {
-            page_preview(ui, &self.doc, panel, &chosen, &say);
             let missing = panel.preview.unhatched().to_vec();
             self.notice_unhatched(&missing);
         }
-        self.act_on_buttons(go, export, job, export_black, &chosen);
+        if cancel {
+            self.closing = self.layout.panel_of(layout::Piece::Print);
+        }
+        let remembered = self.print_panel.remembered();
+        if self.settings.print != remembered {
+            self.settings.print = remembered;
+            self.save_settings();
+        }
+        self.act_on_buttons(go, export, job, export_colour, &chosen);
     }
 
     /// Prints or saves the job the Print button asked for, or exports the ticked layouts to one
@@ -243,7 +339,7 @@ impl Curva {
         go: bool,
         export: bool,
         job: PrintJob,
-        black: bool,
+        colour: JobColour,
         chosen: &[u64],
     ) {
         if go {
@@ -256,7 +352,8 @@ impl Curva {
         if export {
             let drawing = PrintJob {
                 layouts: chosen.to_vec(),
-                black,
+                colour,
+                output: Default::default(),
                 to: PrintTo::Sheets(String::new()),
             };
             self.ask_where_to_save(drawing, chosen);
@@ -405,7 +502,17 @@ impl Curva {
 
 #[cfg(test)]
 mod tests {
-    use super::prints_differently_from_screen;
+    use super::{go_words, prints_differently_from_screen};
+    use crate::*;
+
+    #[test]
+    fn the_button_says_what_it_will_do() {
+        let text = Translations::english();
+        assert_eq!(go_words(&text, false, 1), "Save PDF…");
+        assert_eq!(go_words(&text, false, 2), "Save 2 sheets as PDF…");
+        assert_eq!(go_words(&text, true, 1), "Print 1 sheet…");
+        assert_eq!(go_words(&text, true, 3), "Print 3 sheets…");
+    }
 
     #[test]
     fn a_wireframe_detail_prints_as_it_shows() {
@@ -422,5 +529,129 @@ mod tests {
     fn a_clipped_wireframe_detail_prints_as_it_shows() {
         // Cut by its planes in print as on screen (#1245), so it carries no warning.
         assert!(!prints_differently_from_screen("Wireframe"));
+    }
+}
+
+impl PrintPanel {
+    /// The output size the panel's choices make.
+    fn output(&self) -> PrintOutput {
+        PrintOutput {
+            paper: self.paper.and_then(|index| PAPER_SIZES.get(index).copied()),
+            scale_widths: !self.keep_widths,
+        }
+    }
+}
+
+/// The scale the first ticked sheet is drawn at on the chosen paper, as a fraction (0.5 is half
+/// size); `None` when the sheets keep their own size.
+fn first_scale(doc: &Document, chosen: &[u64], paper: Option<usize>) -> Option<f64> {
+    let paper = PAPER_SIZES.get(paper?)?;
+    let sheet = doc
+        .layouts()
+        .iter()
+        .find(|l| chosen.first() == Some(&l.id))?;
+    let page = sheet.size.map(|side| side * sheet.unit.millimetres());
+    let paper = paper.size.map(|side| side * paper.unit.millimetres());
+    Some(curva_viewport::print::fit_scale(page, paper))
+}
+
+/// The output size: a paper to fit each page to, or the sheet's own, and whether line widths
+/// scale with it. The scale is shown, so that a reduced print is not taken for a full one.
+fn output_choices(
+    ui: &mut egui::Ui,
+    panel: &mut PrintPanel,
+    say: &dyn Fn(&'static str) -> String,
+    scale: Option<f64>,
+) {
+    ui_kit::setting(ui, &say("ui.print.output_size"), None, |ui| {
+        // Before the list, so that the list stays where it is as the scale comes and goes.
+        if let Some(scale) = scale {
+            let percent = format!("{} {:.0} %", say("ui.print.scale"), scale * 100.0);
+            ui.label(ui_kit::quiet(percent));
+        }
+        let current = match panel.paper.and_then(|index| PAPER_SIZES.get(index)) {
+            Some(paper) => paper.name.to_owned(),
+            None => say("ui.print.as_sheet"),
+        };
+        ui_kit::dropdown(ui, "print_paper", current, |ui| {
+            ui_kit::pick(ui, &mut panel.paper, None, say("ui.print.as_sheet"));
+            for (index, paper) in PAPER_SIZES.iter().enumerate() {
+                ui_kit::pick(ui, &mut panel.paper, Some(index), paper.name);
+            }
+        });
+    });
+    let mut scaled = !panel.keep_widths;
+    if ui_kit::setting_switch(ui, &mut scaled, &say("ui.print.scale_lines"), None) {
+        panel.keep_widths = !scaled;
+    }
+}
+
+impl PrintPanel {
+    /// The panel as the last session left it: the colour, paper, line widths and destination, but
+    /// no sheets ticked.
+    pub(crate) fn from_choices(choices: &crate::theme::PrintChoices) -> Self {
+        Self {
+            colour: match choices.colour.as_str() {
+                "Grey" => JobColour::Grey,
+                "Black" => JobColour::Black,
+                _ => JobColour::Colour,
+            },
+            paper: PAPER_SIZES.iter().position(|p| p.name == choices.paper),
+            keep_widths: choices.keep_widths,
+            printer: choices.printer,
+            each_sheet: choices.each_sheet,
+            ..Default::default()
+        }
+    }
+
+    /// The choices to remember for the next session: all but which sheets are ticked.
+    pub(crate) fn remembered(&self) -> crate::theme::PrintChoices {
+        let colour = match self.colour {
+            JobColour::Colour => "Colour",
+            JobColour::Grey => "Grey",
+            JobColour::Black => "Black",
+        };
+        crate::theme::PrintChoices {
+            colour: colour.to_owned(),
+            paper: self
+                .paper
+                .and_then(|index| PAPER_SIZES.get(index))
+                .map_or_else(String::new, |paper| paper.name.to_owned()),
+            keep_widths: self.keep_widths,
+            printer: self.printer,
+            each_sheet: self.each_sheet,
+        }
+    }
+}
+
+#[cfg(test)]
+mod remembered_tests {
+    use super::*;
+
+    #[test]
+    fn the_choices_survive_a_session_but_not_the_ticked_sheets() {
+        let mut panel = PrintPanel {
+            colour: JobColour::Grey,
+            paper: PAPER_SIZES.iter().position(|p| p.name == "A3"),
+            keep_widths: true,
+            chosen: Some(vec![1, 2]),
+            ..Default::default()
+        };
+        panel.printer = true;
+        let kept = panel.remembered();
+        let again = PrintPanel::from_choices(&kept);
+        assert_eq!(again.colour, JobColour::Grey);
+        assert_eq!(again.paper, panel.paper);
+        assert!(again.keep_widths);
+        assert!(again.printer);
+        assert_eq!(again.chosen, None, "which sheets are ticked is not kept");
+    }
+
+    #[test]
+    fn an_older_settings_file_with_no_print_choices_prints_as_before() {
+        let panel = PrintPanel::from_choices(&crate::theme::PrintChoices::default());
+        assert_eq!(panel.colour, JobColour::Colour);
+        assert_eq!(panel.paper, None);
+        assert!(!panel.keep_widths, "line widths scale by default");
     }
 }

@@ -215,6 +215,26 @@ pub fn host_frame(path: &[Point], host: &Host) -> Option<Placement> {
     ])
 }
 
+/// The OPO type whose built copy the builder mirrors itself (`copy_matrix` in curva-architecture):
+/// its frame takes no flip, or the flip would mirror the door twice. Other hosted types, windows
+/// among them, are drawn with the flip in their frame.
+pub const MIRRORED_BY_BUILDER: &str = "door-single-swing";
+
+/// The host a type's frame is worked out from: for a type the builder mirrors itself, the flips
+/// are taken out (see [`MIRRORED_BY_BUILDER`]).
+#[must_use]
+pub fn frame_host(opo_type: &str, host: &Host) -> Host {
+    if opo_type == MIRRORED_BY_BUILDER {
+        Host {
+            hinge_flipped: false,
+            swing_flipped: false,
+            ..*host
+        }
+    } else {
+        *host
+    }
+}
+
 /// The point `distance` along a path from its first point, kept within the path, and the
 /// direction of the piece it lies on.
 fn point_along(path: &[Point], distance: f64) -> Option<(Point, Point)> {
@@ -312,16 +332,27 @@ impl Document {
         self.add_shape(Shape::Opo(object))
     }
 
+    /// A user's edit of an OPO object (from Properties, a level command, MatchProperties): as
+    /// [`edit_opo`], but a locked or hidden object is left as it is and counted. False when it was
+    /// left alone.
+    pub fn change_opo_by_user(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject)) -> bool {
+        if self.count_left(&[id]).is_empty() {
+            return false;
+        }
+        self.edit_opo(id, edit);
+        true
+    }
+
     /// Edits an OPO object's values or host, rebuilds what it changes (its wall and its doors
     /// with it), and records the whole edit as one undo step, if anything changed. An edit of an
-    /// id that is no OPO object does nothing.
+    /// id that is no OPO object does nothing. Model-following changes use this, not the user's.
     pub fn edit_opo(&mut self, id: u64, edit: impl FnOnce(&mut OpoObject)) {
         let Some(mut object) = self.opo_object(id).cloned() else {
             return;
         };
         let before = self.state.clone();
         edit(&mut object);
-        self.replace_shape(id, Shape::Opo(object));
+        self.replace_shape_all(id, Shape::Opo(object));
         self.refresh_history();
         if self.state != before {
             self.record_change(before);
@@ -337,14 +368,10 @@ impl Document {
     /// The OPO object with this id.
     #[must_use]
     pub fn opo_object(&self, id: u64) -> Option<&OpoObject> {
-        self.state
-            .objects
-            .iter()
-            .find(|o| o.id == id)
-            .and_then(|o| match &o.shape {
-                Shape::Opo(object) => Some(object),
-                _ => None,
-            })
+        match &self.state.object(id)?.shape {
+            Shape::Opo(object) => Some(object),
+            _ => None,
+        }
     }
 
     /// The objects in a wall, by id, in order of making.
@@ -429,7 +456,8 @@ impl Document {
                         distance: fitted_distance(&path, object, unit_mm, distance),
                         ..host
                     };
-                    let Some(frame) = host_frame(&path, &fitted) else {
+                    let Some(frame) = host_frame(&path, &frame_host(&object.opo_type, &fitted))
+                    else {
                         continue;
                     };
                     placed.at = Some(origin_of(&frame));
@@ -444,7 +472,7 @@ impl Document {
     }
 
     /// A wall's path, when `id` is an OPO object with one of at least two points.
-    fn wall_path(&self, id: u64) -> Option<Vec<Point>> {
+    pub(crate) fn wall_path(&self, id: u64) -> Option<Vec<Point>> {
         self.opo_object(id)?
             .inputs
             .get(PATH)

@@ -243,7 +243,7 @@ impl Curva {
             .show(ctx, |ui| {
                 ui_kit::popup_frame(ui).show(ui, |ui| {
                     for (index, name) in names.iter().enumerate() {
-                        let entry = ui_kit::choice(ui, index == choosing.highlighted, name);
+                        let entry = ui_kit::match_row(ui, index == choosing.highlighted, name, "");
                         if entry.hovered() {
                             choosing.highlighted = index;
                         }
@@ -251,8 +251,8 @@ impl Curva {
                             chosen = Some(Some(index));
                         }
                     }
-                    ui.separator();
-                    if ui_kit::choice(ui, false, none).clicked() {
+                    ui_kit::menu_line(ui);
+                    if ui_kit::match_row(ui, false, &none, "").clicked() {
                         chosen = Some(None);
                     }
                 });

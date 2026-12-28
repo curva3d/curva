@@ -152,6 +152,8 @@ mod tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            shows_above: false,
+            level: None,
         });
     }
 
