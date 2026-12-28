@@ -2,7 +2,7 @@
 
 use crate::{
     Curve, JOIN_TOLERANCE, KernelError, Point, TAU, dot, engine_error, gap, join,
-    nurbs_engine_curve, spline, sub,
+    nurbs_engine_curve, sub,
 };
 use solidcore::curve::curve::Curve as CoreCurve;
 use solidcore::query::api_queries::curve_closest_point;
@@ -315,9 +315,16 @@ impl Curve {
                 points,
                 weights,
             } => engine_closest(&nurbs_engine_curve(*degree, knots, points, weights)?, p)?.0,
-            Self::Interpolated { points, closed } => {
-                engine_closest(&spline(points, *closed)?, p)?.0
-            }
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => engine_closest(
+                &crate::engine_curves::spline_with(points, *closed, *start_tangent, *end_tangent)?,
+                p,
+            )?
+            .0,
             Self::Compound { segments } => {
                 let mut best: Option<Point> = None;
                 for segment in segments {
