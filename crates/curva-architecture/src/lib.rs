@@ -27,6 +27,7 @@ pub mod links;
 pub mod settings;
 pub mod slabs;
 pub mod wall_flip;
+pub mod wall_thickness;
 pub mod wall_types;
 pub mod walls;
 pub mod windows;
