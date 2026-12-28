@@ -49,7 +49,7 @@ pub(super) fn group_inputs(
     for &id in walls {
         let wall = doc
             .opo_object(id)
-            .ok_or_else(|| WallError(format!("{id} is no wall")))?;
+            .ok_or_else(|| WallError::new(format!("{id} is no wall")))?;
         let path: Vec<Point> = moved_or_stored(doc, id, moved)?
             .iter()
             .map(|p| p.map(|c| c * unit))

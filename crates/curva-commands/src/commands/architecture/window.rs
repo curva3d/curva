@@ -160,7 +160,7 @@ impl Recipe for Window {
         };
         if cx.previewing {
             let add = door_preview(cx.doc, host.wall, host, size)
-                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+                .map_err(super::door::preview_failure)?;
             return Ok(Made {
                 add,
                 ..Made::default()

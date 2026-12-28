@@ -204,11 +204,11 @@ pub fn is_opening_type(opo_type: &str) -> bool {
 pub(crate) fn kind_object(opo_type: &str) -> Result<&'static (Library, Object), WallError> {
     static LOADED: Mutex<Vec<(&'static str, &'static (Library, Object))>> = Mutex::new(Vec::new());
     let Some(&(kind, name, bytes)) = BUNDLED.iter().find(|(known, _, _)| *known == opo_type) else {
-        return Err(WallError(format!("no built file for {opo_type}")));
+        return Err(WallError::new(format!("no built file for {opo_type}")));
     };
     let mut loaded = LOADED
         .lock()
-        .map_err(|_| WallError("the library lock is poisoned".to_owned()))?;
+        .map_err(|_| WallError::new("the library lock is poisoned".to_owned()))?;
     if let Some(&(_, object)) = loaded.iter().find(|(known, _)| *known == kind) {
         return Ok(object);
     }

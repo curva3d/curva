@@ -19,11 +19,30 @@ use curva_architecture::doors::{DOOR_TYPE, DoorSize};
 use curva_architecture::kinds;
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
+use curva_architecture::walls::{Fault, WallError};
 use curva_document::Shape;
 use curva_document::named_sizes::SizeKind;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
 use serde_json::json;
+
+/// The message for a door or window whose preview cannot be made: the person's own words where
+/// the failure has a kind, and the failure's English otherwise.
+pub(super) fn preview_failure(error: WallError) -> Message {
+    match error.fault() {
+        Some(Fault::DoorDoesNotFit) => Message::new("error.door.no_fit"),
+        Some(Fault::NotAWall) => Message::new("error.wall.not_a_wall"),
+        Some(Fault::CornersFailed) => Message::new("error.wall.corners_failed"),
+        Some(Fault::CornersLeftEmpty) => Message::new("error.wall.corners_empty"),
+        // The words of a kernel failure are for the log; the person gets a plain sentence.
+        Some(Fault::Geometry) | None => {
+            curva_document::log_file::log_line(&format!(
+                "A door or window preview failed: {error}"
+            ));
+            Message::new("error.geometry_plain")
+        }
+    }
+}
 
 /// The kind of door: the single swing, or the library's double, sliding, folding, pocket or garage.
 const KIND: &str = "Kind";
@@ -125,8 +144,7 @@ impl Recipe for Door {
             };
         };
         if cx.previewing {
-            let add = door_preview(cx.doc, host.wall, host, size)
-                .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
+            let add = door_preview(cx.doc, host.wall, host, size).map_err(preview_failure)?;
             return Ok(Made {
                 add,
                 ..Made::default()

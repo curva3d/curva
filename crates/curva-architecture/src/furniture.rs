@@ -94,7 +94,7 @@ pub fn type_file(key: &str) -> Option<&'static [u8]> {
 /// The type loaded from its file.
 fn object(key: &str) -> Result<(opo_engine::Library, opo_engine::Object), WallError> {
     let bytes =
-        type_file(key).ok_or_else(|| WallError(format!("{key} is not a furniture type")))?;
+        type_file(key).ok_or_else(|| WallError::new(format!("{key} is not a furniture type")))?;
     built_in(key, bytes)
 }
 
@@ -175,7 +175,7 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         .inputs
         .get(BASE_POINT)
         .and_then(|points| points.first().copied())
-        .ok_or_else(|| WallError(format!("furniture {id} has no base point")))?;
+        .ok_or_else(|| WallError::new(format!("furniture {id} has no base point")))?;
     let turn = object
         .inputs
         .get(TURN_POINT)

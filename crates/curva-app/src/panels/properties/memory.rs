@@ -193,12 +193,17 @@ impl Curva {
         ui.push_id("live boolean", |ui| self.command_buttons(ui, commands));
     }
 
-    /// Says, once for each live result that could not be remade from its inputs, that its last
-    /// good shape is kept.
+    /// Says, once for each live result that could not be remade from its inputs, what it is and
+    /// that its last good shape is kept, and selects those objects so the person can find them.
     pub(crate) fn report_remake_failures(&mut self) {
-        for id in self.doc.take_remake_failures() {
-            let line = Message::with("error.remake_failed", vec![id.to_string()]);
-            self.processor.note(self.text.render(&line));
+        let failed = self.doc.take_remake_failures();
+        for &id in &failed {
+            if let Some(line) = self.remake_failure_line(id) {
+                self.processor.note(line);
+            }
+        }
+        if !failed.is_empty() {
+            self.doc.select(&failed);
         }
 
         // An object whose recipe cannot be followed says so once, when it happens (#913).
@@ -232,6 +237,25 @@ impl Curva {
             };
             ui.label(ui_kit::strong(self.text.render(&Message::new(key))));
         }
+    }
+
+    /// The line for object `id`, which could not be remade: the kind of object (the command that
+    /// made it) and its name when it has one. `None` when the object is gone.
+    fn remake_failure_line(&self, id: u64) -> Option<String> {
+        let state = self.doc.state();
+        let object = state.objects.iter().find(|o| o.id == id)?;
+        let kind = self
+            .doc
+            .recipe_of(id)
+            .map(|recipe| self.maker_name(&recipe))
+            .unwrap_or_default();
+        let name = object.name.trim();
+        let line = if name.is_empty() {
+            Message::with("error.remake_failed", vec![kind])
+        } else {
+            Message::with("error.remake_failed.named", vec![kind, name.to_owned()])
+        };
+        Some(self.text.render(&line))
     }
 
     /// The command that made it. A maker from a newer Curva keeps the name in the file.

@@ -739,7 +739,14 @@ impl Processor {
                 self.view_requests.push_back(request);
             }
             Step::Dropped(message) => self.drop_command(doc, &message),
-            Step::Failed(message) => self.failed_step(doc, &message),
+            Step::Failed(message) => {
+                let name = self
+                    .active
+                    .as_ref()
+                    .map_or("Curva", |active| active.def.name);
+                let message = crate::reasons::named_geometry_failure(message, name);
+                self.failed_step(doc, &message);
+            }
         }
     }
 

@@ -256,7 +256,12 @@ pub fn door_preview(
         &path,
         &curva_document::opo::frame_host(crate::doors::DOOR_TYPE, &door),
     )
-    .ok_or_else(|| WallError(format!("no place on wall {wall}")))?;
+    .ok_or_else(|| {
+        WallError::of(
+            crate::walls::Fault::DoorDoesNotFit,
+            format!("no place on wall {wall}"),
+        )
+    })?;
     // The walls it meets too, so the corners show joined as they will be.
     let group = joins::groups(
         &joins::walls(doc),
@@ -293,7 +298,12 @@ fn wall_path(doc: &Document, id: u64) -> Result<Vec<Point>, WallError> {
         .and_then(|o| o.inputs.get(PATH))
         .filter(|path| path.len() >= 2)
         .cloned()
-        .ok_or_else(|| WallError("that is not a wall with a path. Pick a wall instead.".to_owned()))
+        .ok_or_else(|| {
+            WallError::of(
+                crate::walls::Fault::NotAWall,
+                "that is not a wall with a path. Pick a wall instead.".to_owned(),
+            )
+        })
 }
 
 /// Walls that meet and the doors in them, built together so OPO joins them; with `new_door` too,
@@ -441,7 +451,8 @@ fn build_piece(runs: &[Run], doors: &[DoorPlacement], idx: &[usize]) -> Result<P
         build_runs(&local_runs, &local_doors, Detail::Medium)
     }))
     .map_err(|_| {
-        WallError(
+        WallError::of(
+            crate::walls::Fault::CornersFailed,
             "the walls' corners could not be worked out. Move the walls apart and try again."
                 .to_owned(),
         )
@@ -460,7 +471,8 @@ fn build_piece(runs: &[Run], doors: &[DoorPlacement], idx: &[usize]) -> Result<P
     // A wall the joins leave out altogether is a failure, not a wall that is not there.
     for range in &solids {
         if !range.is_empty() && !built.solid_walls.iter().any(|w| range.contains(w)) {
-            return Err(WallError(
+            return Err(WallError::of(
+                crate::walls::Fault::CornersLeftEmpty,
                 "a wall's corners left it with nothing to draw. Undo the last change.".to_owned(),
             ));
         }
@@ -652,7 +664,7 @@ fn copy_matrix(k: f64, across: f64, hinge_flipped: bool, swing_flipped: bool) ->
 }
 
 fn fail(e: impl std::fmt::Display) -> WallError {
-    WallError(e.to_string())
+    WallError::of(crate::walls::Fault::Geometry, e.to_string())
 }
 
 /// Which straight piece of a path a distance along it falls on, counted as `walls::build` counts
