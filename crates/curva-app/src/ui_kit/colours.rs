@@ -24,7 +24,7 @@ pub(crate) fn panel() -> Color32 {
     theme::current().panel
 }
 
-/// A panel's edge, and a strip under the pointer.
+/// A fine line between parts of a panel, and the outline of a chip that is off.
 pub(crate) fn edge() -> Color32 {
     theme::current().panel_edge
 }
@@ -34,7 +34,7 @@ pub(crate) fn control() -> Color32 {
     theme::current().control
 }
 
-/// A control under the pointer.
+/// A control with a ground of its own under the pointer; one without takes [`control`].
 pub(crate) fn hover() -> Color32 {
     theme::current().hover
 }
@@ -61,12 +61,12 @@ pub(crate) fn strong_line(width: f32) -> egui::Stroke {
 
 /// The fill of where a dragged panel would dock.
 pub(crate) fn dock_fill() -> Color32 {
-    chosen_fill()
+    control()
 }
 
-/// A panel's shadow: softer in the light theme, where white panels lie on a white view.
-pub(crate) fn shadow() -> Color32 {
-    Color32::from_black_alpha(if theme::current().dark { 90 } else { 40 })
+/// The colour of a shadow, `strength` of black.
+pub(crate) fn shadow(strength: f32) -> Color32 {
+    Color32::from_black_alpha((255.0 * strength).round() as u8)
 }
 
 /// The text colour at `strength`, from nothing at 0 to full at 1, for glows that fade.
@@ -103,17 +103,18 @@ pub(crate) fn related_fill() -> Color32 {
 
 /// A control being pressed: a step stronger than [`hover`], so a click is always answered.
 pub(crate) fn press() -> Color32 {
-    if theme::current().dark {
-        Color32::from_white_alpha(52)
-    } else {
-        Color32::from_black_alpha(38)
-    }
+    theme::current().control
 }
 
 /// Errors and destructive actions: red, never the accent, so orange keeps one meaning
 /// (Apple's guidelines; owner, 23 November 2026).
 pub(crate) fn danger() -> Color32 {
     theme::current().danger
+}
+
+/// The shade a table's names cast on what is scrolled under them.
+pub(crate) fn side_shade() -> Color32 {
+    Color32::from_black_alpha(51)
 }
 
 /// The dim over the window behind a dialog.

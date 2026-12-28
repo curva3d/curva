@@ -293,7 +293,7 @@ fn wall_path(doc: &Document, id: u64) -> Result<Vec<Point>, WallError> {
         .and_then(|o| o.inputs.get(PATH))
         .filter(|path| path.len() >= 2)
         .cloned()
-        .ok_or_else(|| WallError(format!("{id} is no wall with a path")))
+        .ok_or_else(|| WallError("that is not a wall with a path. Pick a wall instead.".to_owned()))
 }
 
 /// Walls that meet and the doors in them, built together so OPO joins them; with `new_door` too,
@@ -440,7 +440,12 @@ fn build_piece(runs: &[Run], doors: &[DoorPlacement], idx: &[usize]) -> Result<P
     let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         build_runs(&local_runs, &local_doors, Detail::Medium)
     }))
-    .map_err(|_| WallError("the wall joins could not be worked out".to_owned()))??;
+    .map_err(|_| {
+        WallError(
+            "the walls' corners could not be worked out. Move the walls apart and try again."
+                .to_owned(),
+        )
+    })??;
     // Each run's solids are the pieces of its path at least a millimetre long, in order.
     let mut solids = Vec::with_capacity(local_runs.len());
     let mut at = 0;
@@ -455,7 +460,9 @@ fn build_piece(runs: &[Run], doors: &[DoorPlacement], idx: &[usize]) -> Result<P
     // A wall the joins leave out altogether is a failure, not a wall that is not there.
     for range in &solids {
         if !range.is_empty() && !built.solid_walls.iter().any(|w| range.contains(w)) {
-            return Err(WallError("a wall came out of the joins empty".to_owned()));
+            return Err(WallError(
+                "a wall's corners left it with nothing to draw. Undo the last change.".to_owned(),
+            ));
         }
     }
     Ok(Piece {

@@ -368,14 +368,10 @@ impl Document {
     /// The OPO object with this id.
     #[must_use]
     pub fn opo_object(&self, id: u64) -> Option<&OpoObject> {
-        self.state
-            .objects
-            .iter()
-            .find(|o| o.id == id)
-            .and_then(|o| match &o.shape {
-                Shape::Opo(object) => Some(object),
-                _ => None,
-            })
+        match &self.state.object(id)?.shape {
+            Shape::Opo(object) => Some(object),
+            _ => None,
+        }
     }
 
     /// The objects in a wall, by id, in order of making.
