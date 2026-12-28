@@ -23,6 +23,7 @@ pub use detail::{CutStyle, PlanKeeper, overhead_polylines, plan_keeper, plan_ove
 mod fit;
 pub mod plan;
 mod raster;
+pub mod shadow;
 
 pub use fit::{fit_page, fit_scale};
 
