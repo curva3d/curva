@@ -2187,3 +2187,32 @@ fn a_sphere_comes_back_with_its_whole_bounding_box() {
         assert!((hi[k] - want[1]).abs() < 1e-6, "max {k}: {}", hi[k]);
     }
 }
+
+#[test]
+fn nothing_set_to_by_parent_comes_back_as_it_went_out() {
+    // Own colours and widths, and objects by layer: none is taken from a parent, so each comes back
+    // with the source it went out with, and nothing is written as by parent.
+    let mut state = State {
+        layers: vec![layer(0, "Walls", [0.5, 0.5, 0.5])],
+        ..State::default()
+    };
+    let line = |y: f64| Shape::Curve(Curve::line([0.0, y, 0.0], [100.0, y, 0.0]).unwrap());
+    state.objects.push(
+        Object {
+            colour: Some([0.0, 0.0, 1.0]),
+            print_width: PrintWidth::Millimetres(0.5),
+            ..object(0, line(0.0), 0)
+        }
+        .into(),
+    );
+    state.objects.push(object(1, line(10.0), 0).into());
+    state.next_id = 2;
+    state.next_layer = 1;
+    let back = round_trip(&state);
+    assert_eq!(back.objects[0].colour, Some([0.0, 0.0, 1.0]));
+    assert_eq!(back.objects[0].colour_source, AttributeSource::Object);
+    assert_eq!(back.objects[0].print_width, PrintWidth::Millimetres(0.5));
+    assert_eq!(back.objects[1].colour, None);
+    assert_eq!(back.objects[1].colour_source, AttributeSource::Layer);
+    assert_eq!(back.objects[1].print_width, PrintWidth::ByLayer);
+}
