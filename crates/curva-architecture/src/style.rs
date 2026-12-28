@@ -38,7 +38,9 @@ use std::fmt;
 
 pub(crate) mod members;
 mod records;
-pub use members::{change_style, copied_styles, paste_style, refresh_members, rename_style};
+pub use members::{
+    change_style, copied_styles, effective_values, paste_style, refresh_members, rename_style,
+};
 #[cfg(test)]
 mod values_tests;
 

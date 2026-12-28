@@ -598,11 +598,7 @@ fn a_style_rename_to_a_taken_name_is_refused() {
 /// The width a member has now: its own value when it holds one, else its style's.
 fn width_of(doc: &curva_document::Document, id: u64) -> f64 {
     doc.opo_object(id)
-        .and_then(|o| {
-            crate::style::members::effective_values(doc, o)
-                .get("width")
-                .cloned()
-        })
+        .and_then(|o| crate::style::effective_values(doc, o).get("width").cloned())
         .and_then(|v| v.as_f64())
         .unwrap_or(f64::NAN)
 }
@@ -654,7 +650,7 @@ fn a_typed_material_stays_and_a_material_the_style_gave_follows_when_the_style_c
     let material_of = |doc: &curva_document::Document, id: u64| {
         doc.opo_object(id)
             .and_then(|o| {
-                crate::style::members::effective_values(doc, o)
+                crate::style::effective_values(doc, o)
                     .get("material")
                     .cloned()
             })
@@ -704,6 +700,8 @@ fn a_width_typed_at_the_style_default_stays_when_the_style_changes() {
     });
     let untouched = column_on(&mut doc, "Concrete", Some("Small"));
 
+    // As a command would run it: one recorded step, which one undo takes back.
+    let before = doc.state().clone();
     assert!(crate::style::change_style(
         &mut doc,
         "column",
@@ -712,9 +710,13 @@ fn a_width_typed_at_the_style_default_stays_when_the_style_changes() {
             s.sizes[0].width = 500.0;
         }
     ));
+    doc.record_change(before.clone());
 
     assert!((width_of(&doc, typed) - 0.3).abs() < 1e-9);
     assert!((width_of(&doc, untouched) - 0.5).abs() < 1e-9);
+    assert!(doc.undo());
+    assert_eq!(doc.state(), &before);
+    assert!((width_of(&doc, untouched) - 0.3).abs() < 1e-9);
 }
 
 #[test]
@@ -736,5 +738,27 @@ fn a_blank_name_is_refused_on_rename_and_the_style_keeps_its_name() {
             .and_then(|o| o.style.as_ref())
             .map(|s| s.name.clone()),
         Some("Concrete".to_owned())
+    );
+}
+
+#[test]
+fn a_styled_member_saves_and_reopens_with_the_same_width_and_no_width_of_its_own() {
+    let mut doc = curva_document::Document::default();
+    assert!(doc.add_object_style(column_record("Concrete", "Small", 300.0)));
+    let id = column_on(&mut doc, "Concrete", Some("Small"));
+    let folder = std::env::temp_dir().join(format!("curva-style-reopen-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("model.curva");
+    doc.save(&path).unwrap();
+    let reopened = curva_document::Document::open(&path);
+    std::fs::remove_dir_all(&folder).ok();
+    let reopened = reopened.unwrap();
+
+    assert!((width_of(&reopened, id) - 0.3).abs() < 1e-9);
+    assert!(
+        reopened
+            .opo_object(id)
+            .is_some_and(|o| !o.values.contains_key("width")),
+        "the member holds no width of its own"
     );
 }

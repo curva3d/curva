@@ -206,7 +206,7 @@ pub(crate) fn rebuild_each(
                 }
             },
         };
-        let values = crate::style::members::effective_values(doc, object);
+        let values = crate::style::effective_values(doc, object);
         match rebuild(id, object, &values, unit, &grid, own) {
             Ok(made) => out.push(made),
             Err(error) => failed.push((vec![id], error.to_string())),

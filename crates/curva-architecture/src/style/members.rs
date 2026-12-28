@@ -128,7 +128,7 @@ fn refresh_of(
 /// The values a column or beam has now: its style's size and taken values, under the values it holds
 /// itself, which are the ones the user typed. Other objects have only their own values.
 #[must_use]
-pub(crate) fn effective_values(
+pub fn effective_values(
     doc: &Document,
     object: &curva_document::opo::OpoObject,
 ) -> serde_json::Map<String, Value> {
@@ -232,8 +232,7 @@ fn refresh_from(doc: &mut Document, style: &str, previous: Option<&ObjectStyle>)
                         }
                     })
                     .collect();
-                crate::style::members::effective_values_in(&before, object)
-                    != crate::style::members::effective_values_in(styles, object)
+                effective_values_in(&before, object) != effective_values_in(styles, object)
             }
             None => object
                 .style

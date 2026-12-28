@@ -30,9 +30,9 @@ fn members_of(doc: &Document) -> Vec<(u64, char, String)> {
             let path = opo.inputs.get(PATH)?;
             let length = path_length_units(path) * unit;
             // Sizes are kept in metres.
-            let size = |name: &str| opo.values.get(name).and_then(|v| v.as_f64()).unwrap_or(0.0);
-            let profile = opo
-                .values
+            let values = curva_architecture::style::effective_values(doc, opo);
+            let size = |name: &str| values.get(name).and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let profile = values
                 .get("profile_kind")
                 .and_then(|v| v.as_str())
                 .unwrap_or("rectangle");

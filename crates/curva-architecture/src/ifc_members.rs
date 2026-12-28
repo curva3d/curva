@@ -42,7 +42,8 @@ pub(crate) fn member_of(
                 .ok_or_else(|| "its profile is no longer in the document".to_owned())?,
         ),
     };
-    let section = section_for(o, solid_kind, own, [first, last], unit_mm)?;
+    let values = crate::style::effective_values(doc, o);
+    let section = section_for(o, &values, solid_kind, own, [first, last], unit_mm)?;
     let length_m = (path_length_units(path) + grown) * (unit_mm / 1000.0);
     let quantities = match own {
         // A profile the designer drew: its own area and volume, as the profile has them.
@@ -82,15 +83,16 @@ pub(crate) fn member_of(
 /// section, from its values when that has an IFC shape of its own, or cut from its solid.
 fn section_for(
     o: &OpoObject,
+    values: &Map<String, Value>,
     solid_kind: Kind,
     own: Option<&OwnProfile>,
     points: [Point; 2],
     unit_mm: f64,
 ) -> Result<Section, String> {
     if let Some(profile) = own {
-        return own_section(profile, &o.values, points, unit_mm);
+        return own_section(profile, values, points, unit_mm);
     }
-    match section_of(&o.values)? {
+    match section_of(values)? {
         Some(section) => Ok(section),
         None => {
             let bodies = crate::members::solids(solid_kind, points, &o.values, unit_mm)
