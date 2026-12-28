@@ -62,6 +62,8 @@ pub(crate) struct Pane {
     pub(crate) plan_above_off: bool,
     /// The level whose plan this pane shows, when it shows one: the plane cuts at that level.
     pub(crate) level: Option<u64>,
+    /// The id of the saved view it shows; `None` for the plain model.
+    pub(crate) saved_view: Option<u64>,
     /// Views to step back to with `UndoView`, newest last, and the view they were left from.
     pub(crate) views_back: Vec<Camera>,
     /// Views stepped back from, for `RedoView`, newest last.
@@ -137,6 +139,7 @@ impl Pane {
             style: None,
             plan_above_off: false,
             level: None,
+            saved_view: None,
             // As in Rhino, the perspective view starts shaded and the flat views in wireframe.
             display: if view == StandardView::Perspective {
                 DisplayMode::Shaded

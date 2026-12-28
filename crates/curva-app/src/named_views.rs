@@ -38,6 +38,7 @@ impl Curva {
             if let Some(saved) = saved {
                 pane.camera = Camera::from_saved(saved);
                 pane.level = saved.level;
+                pane.saved_view = Some(saved.id);
             }
         }
     }
@@ -71,6 +72,7 @@ impl Curva {
             pane.named = Some(saved.name);
             // The view's level comes with it: a level's plan stays a level's plan.
             pane.level = saved.level;
+            pane.saved_view = Some(saved.id);
             saved.style.inspect(|style| pane.set_style(style));
         }
     }
