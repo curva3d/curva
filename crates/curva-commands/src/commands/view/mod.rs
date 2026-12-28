@@ -23,6 +23,7 @@ mod styles;
 mod support;
 pub(crate) mod toggle_view_lock;
 pub(crate) mod top;
+pub(crate) mod update_view;
 pub(crate) mod view_folder_new;
 pub(crate) mod view_from_viewpoint;
 pub(crate) mod view_history;
@@ -81,6 +82,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("NamedView", ["nv"], false, false, named_view::NamedView),
     listed!("NewView", [], false, false, new_view::NewView),
     listed!("NewSection", [], false, false, new_section::NewSection),
+    listed!("UpdateView", [], false, false, update_view::UpdateView),
     listed!(
         "NewElevation",
         [],

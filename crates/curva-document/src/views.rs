@@ -432,6 +432,50 @@ impl Document {
         id
     }
 
+    /// Brings a plan or section view up to date with its model, as one undo step: a section view
+    /// that has a section line takes the cut the line makes now; a plan view (a Top view with a
+    /// level) looks down at the level's cut plane at its current height. False for a view with
+    /// neither, a locked view, or a line that makes no cut.
+    pub fn update_view(&mut self, view: u64) -> bool {
+        let Some(saved) = self.view_by_id(view).cloned() else {
+            return false;
+        };
+        if saved.locked {
+            return false;
+        }
+        let line = saved
+            .section_cut
+            .as_ref()
+            .map(|cut| cut.line)
+            .filter(|line| *line != 0);
+        if let Some(line) = line {
+            let Some(cut) = self.section_cut_of_line(line) else {
+                return false;
+            };
+            self.styles_edit(|doc| {
+                if let Some(held) = doc.views.iter_mut().find(|held| held.id == view) {
+                    held.section_cut = Some(cut);
+                }
+            });
+            return true;
+        }
+        let height = saved
+            .level
+            .and_then(|id| self.state.levels.get(id))
+            .map(|level| level.elevation + level.cut_height);
+        match height {
+            Some(height) if saved.kind == "Top" => {
+                self.styles_edit(|doc| {
+                    if let Some(held) = doc.views.iter_mut().find(|held| held.id == view) {
+                        held.target[2] = height;
+                    }
+                });
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Gives every saved view an id, as files saved before ids were kept have none. Not an undo
     /// step: it is done on opening, before any change.
     pub fn give_missing_view_ids(&mut self) {

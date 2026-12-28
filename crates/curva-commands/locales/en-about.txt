@@ -448,6 +448,7 @@ about.ToggleViewLock =Lock a saved view, or unlock it; a locked view cannot be c
 about.FloorPlanPerLevel = Plan views of each level, from a Top view
 about.NewSection = A section view cut from a section line
 about.NewElevation = An elevation view from one of four flat directions
+about.UpdateView = Bring a plan or section view up to date with its model
 about.NewCloneViewFolder = Views made from one set-up view, one for each level
 about.ClonePlaceEachOnLayout = Place each view of a clone folder on its own layout, one sheet per level from a title block
 about.FolderSeries = Give a folder of layouts its own sheet number series, from a prefix and a first number

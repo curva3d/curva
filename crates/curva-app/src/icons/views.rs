@@ -154,7 +154,7 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
 pub(super) fn views_3(pen: &Pen<'_>, key: &str) -> bool {
     match key {
         // The saved-view camera with a plus, a pencil stroke, a cross, and two copies, as the view commands.
-        "newview" => {
+        "newview" | "updateview" => {
             pen.camera();
             pen.line_in((16.0, 14.0), (16.0, 20.0), pen.stroke());
             pen.line_in((13.0, 17.0), (19.0, 17.0), pen.stroke());
