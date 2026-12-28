@@ -416,6 +416,36 @@ mod tests {
         doc.add(Curve::polyline(corners, true).unwrap())
     }
 
+    /// The height of a room's label made at the annotation scale `denominator`.
+    fn label_height_at(denominator: f64) -> f64 {
+        let mut doc = Document::default();
+        doc.set_annotation_scale(denominator);
+        let outline = room(&mut doc);
+        doc.select(&[outline]);
+        run(&mut doc, &["Space"]);
+        doc.state()
+            .objects
+            .iter()
+            .find_map(|o| match &o.shape {
+                Shape::Annotation(Annotation::Text(text))
+                    if o.user_text.contains_key(OUTLINE_KEY) =>
+                {
+                    Some(text.height)
+                }
+                _ => None,
+            })
+            .expect("a label")
+    }
+
+    #[test]
+    fn a_room_label_is_as_tall_as_ordinary_text_at_each_scale() {
+        // Ordinary text grows with the annotation scale; a room's label follows it the same way.
+        let at_50 = label_height_at(50.0);
+        let at_100 = label_height_at(100.0);
+        assert!(at_50 > 0.0, "{at_50}");
+        assert!((at_100 - 2.0 * at_50).abs() < 1e-6, "{at_50} {at_100}");
+    }
+
     #[test]
     fn a_space_gets_a_label_with_its_name_area_and_perimeter() {
         let mut doc = Document::default();
