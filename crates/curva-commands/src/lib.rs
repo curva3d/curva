@@ -65,6 +65,17 @@ pub enum Kind {
     MeshParts,
 }
 
+/// The one kind of mesh part a step takes, when it takes only one: Rhino's "Select mesh edges" or
+/// "Select mesh vertices". Such a step passes over the other kinds, so a click near a vertex and an
+/// edge takes the edge, and a vertex step takes no edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PartOnly {
+    /// Vertices only.
+    Points,
+    /// Edges only.
+    Edges,
+}
+
 /// One question a command asks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Request {
@@ -114,6 +125,8 @@ pub struct Request {
     /// For a mesh parts step: whether only faces can be picked, as Rhino's "Select mesh faces"
     /// (#819); points and edges are passed over.
     pub faces_only: bool,
+    /// For a mesh parts step: the one kind of part it takes, if only one (see [`PartOnly`]).
+    pub parts_only: Option<PartOnly>,
     /// For an objects step: whether typed words answer it too, as Rhino's AddToGroup takes a
     /// group's name where it asks for a group.
     pub typed_words: bool,
@@ -245,6 +258,7 @@ impl Request {
             hidden_only: false,
             in_box: None,
             faces_only: false,
+            parts_only: None,
             typed_words: false,
             members: false,
         }
