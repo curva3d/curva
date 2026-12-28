@@ -61,15 +61,21 @@ impl Document {
             .zip(copies.iter().copied())
             .collect();
         for &(_, copy) in &pairs {
-            let Some(record) = self.state.object(copy).and_then(|object| match &object.shape {
-                Shape::Opo(opo) => opo
-                    .values
-                    .get(follows_walls::FOLLOWS_KEY)
-                    .and_then(|value| {
-                        serde_json::from_value::<follows_walls::FollowsWalls>(value.clone()).ok()
-                    }),
-                _ => None,
-            }) else {
+            let Some(record) = self
+                .state
+                .object(copy)
+                .and_then(|object| match &object.shape {
+                    Shape::Opo(opo) => {
+                        opo.values
+                            .get(follows_walls::FOLLOWS_KEY)
+                            .and_then(|value| {
+                                serde_json::from_value::<follows_walls::FollowsWalls>(value.clone())
+                                    .ok()
+                            })
+                    }
+                    _ => None,
+                })
+            else {
                 continue;
             };
             let walls: Option<Vec<u64>> = record
@@ -252,8 +258,14 @@ mod follower_copy_tests {
         let wall = doc.add_opo(OpoObject::new("test-wall"));
         let roof = doc.add_opo(follower(vec![wall]));
         let copy = doc.copy(&[roof], [1000.0, 0.0, 0.0])[0];
-        assert!(record_of(&doc, copy).is_none(), "the copy keeps no record of the original walls");
-        assert!(record_of(&doc, roof).is_some(), "the original keeps its record");
+        assert!(
+            record_of(&doc, copy).is_none(),
+            "the copy keeps no record of the original walls"
+        );
+        assert!(
+            record_of(&doc, roof).is_some(),
+            "the original keeps its record"
+        );
     }
 
     #[test]
