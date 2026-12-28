@@ -11,6 +11,7 @@ mod arc_length;
 mod chain;
 mod hatch;
 mod leader;
+mod level;
 mod linear;
 mod ordinate;
 mod radial;
@@ -22,6 +23,7 @@ pub use arc_length::*;
 pub use chain::{NOT_DIMENSIONS, join_chain, split_chain};
 pub use hatch::*;
 pub use leader::*;
+pub use level::*;
 pub use linear::*;
 pub use ordinate::*;
 pub use radial::*;
@@ -41,6 +43,8 @@ pub enum Annotation {
     Angle(AngleDimension),
     /// An ordinate dimension: a point's X or Y from a base point.
     Ordinate(OrdinateDimension),
+    /// A level mark: a point's height above the project zero, written with its sign.
+    Level(LevelMark),
     /// An arc length dimension, as AutoCAD's.
     ArcLength(ArcLengthDimension),
     /// A leader: an arrow and line to a note (spec `annotation.md` §4).
@@ -67,6 +71,7 @@ impl Annotation {
             Self::Radial(r) => Self::Radial(r.transformed(&|p| plus(p, by, 1.0), &|d| d)),
             Self::Angle(a) => Self::Angle(a.transformed(&|p| plus(p, by, 1.0), &|d| d)),
             Self::Ordinate(o) => Self::Ordinate(o.transformed(&|p| plus(p, by, 1.0), &|d| d)),
+            Self::Level(l) => Self::Level(l.transformed(&|p| plus(p, by, 1.0), &|d| d)),
             Self::ArcLength(a) => Self::ArcLength(a.transformed(&|p| plus(p, by, 1.0), &|d| d)),
             Self::Leader(l) => Self::Leader(l.transformed(&|p| plus(p, by, 1.0), &|d| d)),
             Self::Dot(d) => Self::Dot(Dot {
@@ -96,6 +101,7 @@ impl Annotation {
             Self::Radial(r) => Self::Radial(r.transformed(&point, &direction)),
             Self::Angle(a) => Self::Angle(a.transformed(&point, &direction)),
             Self::Ordinate(o) => Self::Ordinate(o.transformed(&point, &direction)),
+            Self::Level(l) => Self::Level(l.transformed(&point, &direction)),
             Self::ArcLength(a) => Self::ArcLength(a.transformed(&point, &direction)),
             Self::Leader(l) => Self::Leader(l.transformed(&point, &direction)),
             Self::Dot(d) => Self::Dot(Dot {
@@ -134,6 +140,7 @@ impl Annotation {
             Self::Radial(r) => Self::Radial(r.transformed(&point, &direction)),
             Self::Angle(a) => Self::Angle(a.transformed(&point, &direction)),
             Self::Ordinate(o) => Self::Ordinate(o.transformed(&point, &direction)),
+            Self::Level(l) => Self::Level(l.transformed(&point, &direction)),
             Self::ArcLength(a) => Self::ArcLength(a.transformed(&point, &direction)),
             Self::Leader(l) => Self::Leader(l.transformed(&point, &direction)),
             Self::Dot(d) => Self::Dot(Dot {
@@ -180,6 +187,7 @@ impl Annotation {
             Self::Radial(r) => r.style,
             Self::Angle(a) => a.style,
             Self::Ordinate(o) => o.style,
+            Self::Level(l) => l.style,
             Self::ArcLength(a) => a.style,
             Self::Leader(l) => l.style,
             Self::ScaleBar(b) => b.at.style,
@@ -197,6 +205,7 @@ impl Annotation {
             Self::Radial(r) => r.style = style,
             Self::Angle(a) => a.style = style,
             Self::Ordinate(o) => o.style = style,
+            Self::Level(l) => l.style = style,
             Self::ArcLength(a) => a.style = style,
             Self::Leader(l) => l.style = style,
             Self::ScaleBar(b) => b.at.style = style,
@@ -216,7 +225,8 @@ impl Annotation {
             | Self::Hatch(_)
             | Self::ScaleBar(_)
             | Self::NorthArrow(_)
-            | Self::Table(_) => None,
+            | Self::Table(_)
+            | Self::Level(_) => None,
             Self::Dimension(d) => Some(&d.text),
             Self::Radial(r) => Some(&r.text),
             Self::Angle(a) => Some(&a.text),
@@ -236,7 +246,8 @@ impl Annotation {
             | Self::Hatch(_)
             | Self::ScaleBar(_)
             | Self::NorthArrow(_)
-            | Self::Table(_) => {}
+            | Self::Table(_)
+            | Self::Level(_) => {}
             Self::Dimension(d) => d.text = text,
             Self::Radial(r) => r.text = text,
             Self::Angle(a) => a.text = text,
