@@ -264,13 +264,32 @@ impl Curva {
             height,
         );
         let flat = camera.is_parallel();
-        self.doc.change_detail(frame, |d| {
-            view.key().clone_into(&mut d.projection);
-            d.look = camera.detail_look(view);
+        let framing = move |d: &mut curva_document::layouts::Detail| {
             d.target = camera.target;
             d.distance = shows;
             d.scale = flat.then(|| (per_height / shows).clamp(1e-6, 1e3));
+        };
+        // A detail that shows a view edits the view, so every place showing it follows; its look
+        // stays the view's. A detail with no view keeps its own look.
+        let shown = detail.view.and_then(|id| {
+            self.doc
+                .view_by_id(id)
+                .map(|saved| (id, saved.name.clone()))
         });
+        match shown {
+            Some((id, name)) => {
+                let saved = camera.saved(name, view);
+                if !self.doc.set_view_camera(id, &saved, frame, framing) {
+                    // Refused (the view is locked): the detail goes back to the view's camera.
+                    self.panes[DETAIL_PANE].camera = kept;
+                }
+            }
+            None => self.doc.change_detail(frame, |d| {
+                view.key().clone_into(&mut d.projection);
+                d.look = camera.detail_look(view);
+                framing(d);
+            }),
+        }
     }
 }
 

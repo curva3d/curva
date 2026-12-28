@@ -2,9 +2,10 @@
 //! deletion, rename, folder, cut and scale are undo steps, as the model's own changes are, so
 //! undo brings a deleted view back and takes a created one away. Construction planes are not yet.
 //!
-//! Turning a view's camera (orbiting in a viewport) is not an undo step: it changes only what the
-//! viewport shows, and a view keeps what it saved until the user saves it again. The camera lives
-//! in the viewport, not here, so nothing in this module is recorded for a turn.
+//! Turning a viewport's camera (orbiting in it) is not an undo step: it changes only what the
+//! viewport shows, and a view keeps what it saved until the user saves it again. The one exception
+//! is a detail that shows a view and is worked in: its orbit writes the view's camera back, as one
+//! undo step ([`Document::set_view_camera`]).
 
 use crate::Document;
 use curva_kernel::Point;
@@ -312,6 +313,47 @@ impl Document {
             }
         });
         found
+    }
+
+    /// Sets the camera of the saved view with this id (its target, yaw, pitch, distance, fixed axes,
+    /// projection and lens; its name, kind, style, layers and crop stay), as one undo step. The
+    /// detail with frame `frame` is changed by `framing` in the same step, so a detail that shows
+    /// the view keeps its own framing. False, and nothing changes, if there is no view with that id
+    /// or the view is locked.
+    pub fn set_view_camera(
+        &mut self,
+        id: u64,
+        camera: &SavedView,
+        frame: u64,
+        framing: impl FnOnce(&mut crate::layouts::Detail),
+    ) -> bool {
+        if self.view_id_locked(id) || self.view_by_id(id).is_none() {
+            return false;
+        }
+        let mut framing = Some(framing);
+        self.styles_edit(|doc| {
+            if let Some(held) = doc.views.iter_mut().find(|held| held.id == id) {
+                held.target = camera.target;
+                held.yaw = camera.yaw;
+                held.pitch = camera.pitch;
+                held.distance = camera.distance;
+                held.axes = camera.axes;
+                held.parallel = camera.parallel;
+                held.lens = camera.lens;
+            }
+            if let Some(change) = framing.take() {
+                if let Some(detail) = doc
+                    .state
+                    .layouts
+                    .iter_mut()
+                    .flat_map(|layout| layout.details.iter_mut())
+                    .find(|detail| detail.frame == frame)
+                {
+                    change(detail);
+                }
+            }
+        });
+        true
     }
 
     /// Makes a plan view for each level in `levels`, copied from the Top view `from`: the same

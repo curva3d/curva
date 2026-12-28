@@ -572,3 +572,62 @@ fn a_detail_draws_the_view_it_shows_and_a_later_change_to_the_view_shows_without
     let plain = doc.details_on(sheet)[0].0.clone();
     assert_eq!(doc.detail_as_drawn(&plain), plain);
 }
+
+#[test]
+fn a_detail_showing_a_view_writes_the_view_camera_and_not_its_own_look() {
+    let mut doc = Document::default();
+    let (sheet, frame) = sheet_with_detail(&mut doc, "Sheet");
+    doc.save_view(saved_view("Kitchen"));
+    let id = doc.saved_view("Kitchen").unwrap().id;
+    assert!(doc.link_detail_to_view(sheet, frame, Some(id)));
+    let before = doc.detail_of(frame).unwrap().1.clone();
+    let mut camera = saved_view("Kitchen");
+    camera.yaw = 0.5;
+    camera.pitch = 0.2;
+    camera.distance = 9.0;
+    camera.target = [1.0, 2.0, 3.0];
+    assert!(doc.set_view_camera(id, &camera, frame, |d| d.distance = 4.0));
+    let view = doc.saved_view("Kitchen").unwrap();
+    assert_eq!((view.yaw, view.pitch, view.distance), (0.5, 0.2, 9.0));
+    assert_eq!(view.target, [1.0, 2.0, 3.0]);
+    let after = doc.detail_of(frame).unwrap().1;
+    assert_eq!(
+        after.look, before.look,
+        "the detail's own look is untouched"
+    );
+    assert_eq!(after.distance, 4.0, "the detail keeps its own framing");
+    // One camera change is one undo step: undo brings back both the view and the frame.
+    assert!(doc.undo());
+    let back = doc.saved_view("Kitchen").unwrap();
+    assert_eq!((back.yaw, back.distance), (0.0, 5.0));
+    assert_eq!(doc.detail_of(frame).unwrap().1.distance, 100.0);
+}
+
+#[test]
+fn a_detail_with_no_view_keeps_its_own_look_and_the_view_is_not_touched() {
+    let mut doc = Document::default();
+    let (sheet, frame) = sheet_with_detail(&mut doc, "Sheet");
+    doc.save_view(saved_view("Kitchen"));
+    let look = DetailLook::new([0.0, 0.0, -1.0], [0.0, 1.0, 0.0], None);
+    doc.change_detail(frame, |d| d.look = look);
+    assert_eq!(doc.detail_of(frame).unwrap().1.look, look);
+    assert_eq!(doc.detail_of(frame).unwrap().1.view, None);
+    assert_eq!(doc.saved_view("Kitchen").unwrap().yaw, 0.0);
+    assert_eq!(doc.details_on(sheet).len(), 1);
+}
+
+#[test]
+fn a_locked_view_refuses_a_camera_change_and_stays_as_it_was() {
+    let mut doc = Document::default();
+    let (sheet, frame) = sheet_with_detail(&mut doc, "Sheet");
+    doc.save_view(saved_view("Kitchen"));
+    let id = doc.saved_view("Kitchen").unwrap().id;
+    assert!(doc.link_detail_to_view(sheet, frame, Some(id)));
+    assert!(doc.set_view_locked("Kitchen", true));
+    let before = doc.detail_of(frame).unwrap().1.clone();
+    let mut camera = saved_view("Kitchen");
+    camera.yaw = 0.5;
+    assert!(!doc.set_view_camera(id, &camera, frame, |d| d.distance = 4.0));
+    assert_eq!(doc.saved_view("Kitchen").unwrap().yaw, 0.0);
+    assert_eq!(*doc.detail_of(frame).unwrap().1, before);
+}
