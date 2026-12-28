@@ -342,6 +342,8 @@ pub(crate) fn add(
             copy: Arc::clone(&copy),
             depth: depth * MM,
             lift: lifts[p.wall],
+            hinge_flipped: door.hinge_flipped,
+            swing_flipped: door.swing_flipped,
         });
         // Into place, mirrored in the frame for hinge (x) and swing (y): Curva does this until
         // OPO does (spec decision 4, opo-format/opo#48).
@@ -421,6 +423,9 @@ pub(crate) struct PlacedDoor {
     pub(crate) depth: f64,
     /// The wall's base_offset, in millimetres: the door stands with its wall.
     pub(crate) lift: f64,
+    /// The hinge and swing flips, as the door was placed: the drawn copy mirrors with them.
+    pub(crate) hinge_flipped: bool,
+    pub(crate) swing_flipped: bool,
 }
 
 /// Copies kept between builds, so a preview redrawn many times, or many doors alike, build each

@@ -4,7 +4,9 @@
 //! door's nominal size), `Hinge` (Left, Right) and `Opens` (In: towards the side of the wall the
 //! pointer is on; Out: away from it). `Top`, `Frame` and `Glazing` are the library's choices for the
 //! head, the frame and the leaf's glass (see `curva_architecture::library_inputs`); a door whose
-//! bundled object does not declare them takes no value for them.
+//! bundled object does not declare them takes no value for them. `Leaf edge` (rebated or flush),
+//! `Handle height`, `Backset` and `Plan angle` are the library's leaf edge, handle and plan
+//! opening, given in millimetres or degrees and kept only where they differ from the type's.
 //!
 //! The door belongs to its wall (#988): move the wall and the door goes with it; move the door and
 //! it slides along its wall. Other door types wait for a type library (spec §2).
@@ -21,6 +23,7 @@ use curva_document::Shape;
 use curva_document::named_sizes::SizeKind;
 use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
+use serde_json::json;
 
 /// The kind of door: the single swing, or the library's double, sliding, folding, pocket or garage.
 const KIND: &str = "Kind";
@@ -39,6 +42,14 @@ const TOP: &str = "Top";
 const FRAME: &str = "Frame";
 /// The glazing of the leaf (the table's `leaf_glazing`).
 const GLAZING: &str = "Glazing";
+/// The leaf's edge, rebated or flush (the table's `leaf_type`).
+const LEAF_EDGE: &str = "Leaf edge";
+/// The handle's height above the floor, in millimetres (the table's `handle_height`).
+const HANDLE_HEIGHT: &str = "Handle height";
+/// The handle's backset from the leaf's edge, in millimetres (the table's `backset`).
+const BACKSET: &str = "Backset";
+/// The plan opening angle, in degrees (the table's `opening_angle`).
+const PLAN_ANGLE: &str = "Plan angle";
 
 /// The door type's own nominal size, in millimetres: a door this size keeps no values of its own.
 const TYPE_SIZE: [f64; 2] = [900.0, 2100.0];
@@ -63,6 +74,10 @@ impl Recipe for Door {
         OptionDef::name(TOP, "Flat"),
         OptionDef::name(FRAME, "Wrap around"),
         OptionDef::name(GLAZING, "None"),
+        OptionDef::name(LEAF_EDGE, "Rebated"),
+        OptionDef::size(HANDLE_HEIGHT, 1000.0, false),
+        OptionDef::size(BACKSET, 55.0, false),
+        OptionDef::number(PLAN_ANGLE, 90.0),
     ];
 
     fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
@@ -75,13 +90,27 @@ impl Recipe for Door {
             GLAZING => library_inputs::choice_labels("leaf_glazing"),
             KIND => Some(kinds::offered_labels(kinds::door_kinds())),
             SIZE => Some(size_labels(cx)),
+            LEAF_EDGE => library_inputs::choice_labels("leaf_type"),
             _ => None,
         }
     }
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         let offered = &[
-            KIND, SIZE, WIDTH, HEIGHT, HINGE, OPENS, HORIZONTAL, TOP, FRAME, GLAZING,
+            KIND,
+            SIZE,
+            WIDTH,
+            HEIGHT,
+            HINGE,
+            OPENS,
+            HORIZONTAL,
+            TOP,
+            FRAME,
+            GLAZING,
+            LEAF_EDGE,
+            HANDLE_HEIGHT,
+            BACKSET,
+            PLAN_ANGLE,
         ];
         vec![StepDef::point_or_number("prompt.door.place").offering(offered)]
     }
@@ -126,6 +155,10 @@ fn picks(cx: &Context<'_>) -> Vec<(&'static str, String)> {
             "leaf_glazing",
             library_inputs::value_of_label(&cx.name(GLAZING)),
         ),
+        (
+            "leaf_type",
+            library_inputs::value_of_label(&cx.name(LEAF_EDGE)),
+        ),
     ]
 }
 
@@ -160,6 +193,24 @@ fn named_size(cx: &Context<'_>) -> Option<(f64, f64)> {
         .map(|size| (size.width * 1000.0, size.height * 1000.0))
 }
 
+/// What the options make of the object besides its size: its choices, and its handle, backset and
+/// plan angle in the library's units (metres and degrees), each kept only where it differs from
+/// the type's.
+fn door_choices(cx: &Context<'_>, opo_type: &str) -> serde_json::Map<String, serde_json::Value> {
+    let mm_per_unit = cx.doc.state().unit.millimetres();
+    let metres = |option: &str| cx.number(option) * mm_per_unit / 1000.0;
+    let mut choices = library_inputs::picked_values(opo_type, &picks(cx));
+    choices.extend(library_inputs::set_values(
+        opo_type,
+        &[
+            ("handle_height", json!(metres(HANDLE_HEIGHT))),
+            ("backset", json!(metres(BACKSET))),
+            ("opening_angle", json!(cx.number(PLAN_ANGLE))),
+        ],
+    ));
+    choices
+}
+
 /// The size the options ask for, in millimetres: a named size when the Size option picks one,
 /// else the Width and Height typed; only what differs from the type's.
 fn size(cx: &Context<'_>) -> DoorSize {
@@ -174,7 +225,7 @@ fn size(cx: &Context<'_>) -> DoorSize {
         // A door of another kind is that kind's own object.
         opo_type: (opo_type != DOOR_TYPE).then(|| opo_type.to_owned()),
         // A new door is the newest version, with the choices the options make.
-        choices: library_inputs::picked_values(opo_type, &picks(cx)),
+        choices: door_choices(cx, opo_type),
         version: Some(library_versions::CURRENT.to_owned()),
         ..DoorSize::default()
     }

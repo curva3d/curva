@@ -2,7 +2,9 @@
 //! along it, already cut in; a click places it. A typed number places it that far from the nearer
 //! end of the wall under the pointer. It faces the side of the wall the pointer is on, `Flip` the
 //! other side. Options: `Width`, `Height` and `Sill` (above the wall's base), `Panels` side by
-//! side, `Opens` (how they open) and `Hinge`.
+//! side, `Opens` (how they open) and `Hinge`. `Bar rows`, `Bar columns`, `Inside sill`, `Outside
+//! sill`, `Inner projection`, `Outer projection` and `Plan angle` are the library's glazing bars,
+//! sill boards and plan opening, kept only where they differ from the type's.
 //!
 //! The window belongs to its wall, as a door does.
 
@@ -14,11 +16,13 @@ use curva_architecture::doors::DoorSize;
 use curva_architecture::kinds;
 use curva_architecture::library_inputs;
 use curva_architecture::library_versions;
+use curva_architecture::settings::current_parameters;
 use curva_architecture::windows::{Kind, Opens, WINDOW_TYPE, Window as Shaped};
-use curva_document::Shape;
 use curva_document::named_sizes::SizeKind;
 use curva_document::opo::{Host, OpoObject, PATH};
+use curva_document::{Document, Shape};
 use curva_kernel::Point;
+use serde_json::json;
 
 /// The kind of window: the library's own object for it (casement, fixed, sliding and so on).
 const KIND: &str = "Kind";
@@ -35,6 +39,17 @@ const HINGE: &str = "Hinge";
 const FLIP: &str = "Flip";
 /// The shape of the opening (the library's `outline_mode`).
 const SHAPE: &str = "Shape";
+/// The glazing bars down and across, per panel (the library's `bar_rows` and `bar_columns`).
+const BAR_ROWS: &str = "Bar rows";
+const BAR_COLUMNS: &str = "Bar columns";
+/// The sill boards inside and outside (the library's `interior_sill` and `exterior_sill`).
+const INSIDE_SILL: &str = "Inside sill";
+const OUTSIDE_SILL: &str = "Outside sill";
+/// How far the inside and outside sills project beyond the wall face, in millimetres.
+const INNER_PROJECTION: &str = "Inner projection";
+const OUTER_PROJECTION: &str = "Outer projection";
+/// The plan opening angle, in degrees (the library's `opening_angle`).
+const PLAN_ANGLE: &str = "Plan angle";
 
 /// The window type's own width, height and sill, in millimetres, and its number of panels.
 const TYPE_SIZE: [f64; 3] = [1200.0, 1350.0, 900.0];
@@ -61,7 +76,33 @@ impl Recipe for Window {
         OptionDef::name(HINGE, "Left"),
         OptionDef::toggle(FLIP, false),
         OptionDef::name(SHAPE, "Rectangle"),
+        OptionDef::whole(BAR_ROWS, 0, 0, 8),
+        OptionDef::whole(BAR_COLUMNS, 0, 0, 8),
+        // Each starts at the bundled object's own default, which `default_toggle` and
+        // `default_number` read; these are the same values, for a build without that object.
+        OptionDef::toggle(INSIDE_SILL, true),
+        OptionDef::toggle(OUTSIDE_SILL, true),
+        OptionDef::size(INNER_PROJECTION, 40.0, true),
+        OptionDef::size(OUTER_PROJECTION, 40.0, true),
+        OptionDef::number(PLAN_ANGLE, 90.0),
     ];
+
+    fn default_toggle(_doc: &Document, option: &str) -> Option<bool> {
+        match option {
+            INSIDE_SILL | OUTSIDE_SILL => object_default(option)?.as_bool(),
+            _ => None,
+        }
+    }
+
+    fn default_number(doc: &Document, _values: &[Value], option: &str) -> Option<f64> {
+        match option {
+            INNER_PROJECTION | OUTER_PROJECTION => {
+                let metres = object_default(option)?.as_f64()?;
+                Some(metres * 1000.0 / doc.state().unit.millimetres())
+            }
+            _ => None,
+        }
+    }
 
     fn choices(&self, cx: &Context<'_>, option: &str) -> Option<Vec<String>> {
         let names: &[&str] = match option {
@@ -78,7 +119,24 @@ impl Recipe for Window {
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         let offered = &[
-            KIND, SIZE, WIDTH, HEIGHT, SILL, PANELS, OPENS, HINGE, HORIZONTAL, FLIP, SHAPE,
+            KIND,
+            SIZE,
+            WIDTH,
+            HEIGHT,
+            SILL,
+            PANELS,
+            OPENS,
+            HINGE,
+            HORIZONTAL,
+            FLIP,
+            SHAPE,
+            BAR_ROWS,
+            BAR_COLUMNS,
+            INSIDE_SILL,
+            OUTSIDE_SILL,
+            INNER_PROJECTION,
+            OUTER_PROJECTION,
+            PLAN_ANGLE,
         ];
         vec![StepDef::point_or_number("prompt.window.place").offering(offered)]
     }
@@ -172,15 +230,47 @@ fn size(cx: &Context<'_>) -> DoorSize {
             opens: Some(opens),
         }),
         // A new window is the newest version, with the shape the option makes.
-        choices: library_inputs::picked_values(
-            WINDOW_TYPE,
-            &[(
-                "outline_mode",
-                library_inputs::value_of_label(&cx.name(SHAPE)),
-            )],
-        ),
+        choices: window_choices(cx),
         version: Some(library_versions::CURRENT.to_owned()),
     }
+}
+
+/// The bundled window object's own default for an input, as its newest version declares it; `None`
+/// when the object does not declare it.
+fn object_default(name: &str) -> Option<serde_json::Value> {
+    current_parameters(WINDOW_TYPE)
+        .into_iter()
+        .find(|p| p.name == name)
+        .map(|p| p.default)
+}
+
+/// What the options make of the window besides its size: its shape, its glazing bars, sill
+/// boards, sill projections and plan angle, in the library's units (counts, flags, metres and
+/// degrees), each kept only where it differs from the type's.
+fn window_choices(cx: &Context<'_>) -> serde_json::Map<String, serde_json::Value> {
+    let mm_per_unit = cx.doc.state().unit.millimetres();
+    // Rounded to the nanometre, so that a default in another unit still reads as the object's own.
+    let metres = |option: &str| (cx.number(option) * mm_per_unit / 1000.0 * 1e9).round() / 1e9;
+    let mut choices = library_inputs::picked_values(
+        WINDOW_TYPE,
+        &[(
+            "outline_mode",
+            library_inputs::value_of_label(&cx.name(SHAPE)),
+        )],
+    );
+    choices.extend(library_inputs::set_values(
+        WINDOW_TYPE,
+        &[
+            ("bar_rows", json!(cx.number(BAR_ROWS).round() as u64)),
+            ("bar_columns", json!(cx.number(BAR_COLUMNS).round() as u64)),
+            ("interior_sill", json!(cx.toggle(INSIDE_SILL))),
+            ("exterior_sill", json!(cx.toggle(OUTSIDE_SILL))),
+            ("inner_sill_projection", json!(metres(INNER_PROJECTION))),
+            ("outer_sill_projection", json!(metres(OUTER_PROJECTION))),
+            ("opening_angle", json!(cx.number(PLAN_ANGLE))),
+        ],
+    ));
+    choices
 }
 
 /// Where the answer, or the pointer, puts the window: the wall nearest, how far along it, and
@@ -221,6 +311,8 @@ pub(super) fn host(cx: &Context<'_>, size: &DoorSize) -> Option<Host> {
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
+    use curva_architecture::settings::current_parameters;
+    use curva_architecture::windows::WINDOW_TYPE;
     use curva_document::Document;
     use curva_document::opo::Host;
 
@@ -376,5 +468,33 @@ mod tests {
             1,
             "the preview changed the model"
         );
+    }
+
+    #[test]
+    fn a_new_window_keeps_the_bundled_objects_sill_and_projection_defaults() {
+        let mut doc = with_wall();
+        run(&mut doc, &["window", "2000,300"]);
+        let window = last(&doc);
+        let object = current_parameters(WINDOW_TYPE);
+        for name in [
+            "interior_sill",
+            "exterior_sill",
+            "inner_sill_projection",
+            "outer_sill_projection",
+        ] {
+            let default = object
+                .iter()
+                .find(|p| p.name == name)
+                .unwrap_or_else(|| panic!("{name} in the object"))
+                .default
+                .clone();
+            // Untouched, the window keeps no value of its own, so it has the object's default.
+            let got = window
+                .values
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| default.clone());
+            assert_eq!(got, default, "{name}");
+        }
     }
 }

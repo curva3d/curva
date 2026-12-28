@@ -286,7 +286,7 @@ fn cut_footprint(cut: &Cut, z: f64, depth: f64) -> Option<Vec<P>> {
 
 /// The object a slab plan becomes: Curva's slab, referenced to its bottom, with its outline and holes
 /// at its base and its layers.
-pub(crate) fn slab_object(plan: &SlabPlan, stack: &Stack) -> OpoObject {
+pub(crate) fn slab_object(plan: &SlabPlan, stack: &Stack, predefined: Option<&str>) -> OpoObject {
     let at = |ring: &[P]| -> Vec<P> { ring.iter().map(|p| [p[0], p[1], plan.base]).collect() };
     let mut object = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, at(&plan.outer));
     for (i, h) in plan.holes.iter().enumerate() {
@@ -294,6 +294,9 @@ pub(crate) fn slab_object(plan: &SlabPlan, stack: &Stack) -> OpoObject {
     }
     for (name, value) in slabs::values("bottom", 0.0) {
         object = object.with_value(&name, value);
+    }
+    if let Some(kind) = predefined {
+        object = object.with_value("predefined_type", json!(kind));
     }
     object.with_value("layers", layers_json(stack))
 }
@@ -394,6 +397,14 @@ fn front_of(plan: &WallPlan) -> P {
 
 /// The wall an opening's centre lies in, and how far along that wall it is from the wall's start.
 /// The nearest wall wins when more than one holds it.
+/// How far along its wall's path a point lies, from the wall's start, in millimetres.
+fn along_wall(wall: &WallPlan, p: P) -> f64 {
+    match unit(sub(wall.end, wall.start)) {
+        Some(dir) => dot([p[0] - wall.start[0], p[1] - wall.start[1], 0.0], dir),
+        None => 0.0,
+    }
+}
+
 pub(crate) fn host_of(walls: &[WallPlan], centre: P) -> Option<(usize, f64)> {
     walls
         .iter()
@@ -425,6 +436,7 @@ pub(crate) fn build(
     let mut made = Vec::new();
     let mut plans = Vec::new();
     let mut ids = Vec::new();
+    let mut wall_items = Vec::new();
     for (i, item) in items.iter().enumerate() {
         if !matches!(item.class.as_str(), "IFCWALL" | "IFCWALLSTANDARDCASE")
             || !item.faces.is_empty()
@@ -444,6 +456,7 @@ pub(crate) fn build(
             made.push((i, id));
             plans.push(plan);
             ids.push(id);
+            wall_items.push(item.id);
         }
     }
     for (i, item) in items.iter().enumerate() {
@@ -453,13 +466,17 @@ pub(crate) fn build(
         if let Some(plan) = slab_of(&item.prisms[0]) {
             let stack = stack_of(plan.thickness, item.layers.as_ref(), [0.0, 0.0, -1.0]);
             count_note(simplified, &item.class, &stack);
-            let id = doc.add_opo(slab_object(&plan.in_model(per_mm), &stack));
+            let id = doc.add_opo(slab_object(
+                &plan.in_model(per_mm),
+                &stack,
+                item.predefined.as_deref(),
+            ));
             name_layers(doc, id, &stack);
             made.push((i, id));
         }
     }
     for (i, item) in items.iter().enumerate() {
-        if let Some(id) = hosted_opening(doc, item, &plans, &ids, simplified, per_mm) {
+        if let Some(id) = hosted_opening(doc, item, &plans, &ids, &wall_items, simplified, per_mm) {
             made.push((i, id));
         }
     }
@@ -473,6 +490,7 @@ fn hosted_opening(
     item: &Imported,
     plans: &[WallPlan],
     ids: &[u64],
+    wall_items: &[u32],
     simplified: &mut BTreeMap<(String, String), u32>,
     per_mm: f64,
 ) -> Option<u64> {
@@ -484,7 +502,14 @@ fn hosted_opening(
     let opening = item.opening.as_ref()?;
     let x = unit(item.x_axis).unwrap_or([1.0, 0.0, 0.0]);
     let centre = add(item.origin, scale(x, opening.width.unwrap_or(0.0) / 2.0));
-    let (k, distance) = host_of(plans, centre)?;
+    // The wall the file says the door is in; without that relation, the nearest wall to its centre.
+    let (k, distance) = match item.host {
+        Some(wall) => {
+            let k = wall_items.iter().position(|w| *w == wall)?;
+            (k, along_wall(&plans[k], centre))
+        }
+        None => host_of(plans, centre)?,
+    };
     let hinge_flipped = opening
         .operation
         .as_deref()

@@ -28,7 +28,9 @@ impl Recipe for Contour {
             steps.push(StepDef::point("prompt.contour.direction").from(a));
         }
         if cx.values.len() >= 3 {
-            steps.push(StepDef::number("prompt.contour.distance").remembered("Distance", 1.0));
+            steps.push(
+                StepDef::number("prompt.contour.distance").remembered_length("Distance", 1.0),
+            );
         }
         steps
     }

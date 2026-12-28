@@ -200,19 +200,21 @@ fn tangent_made(cx: &Context<'_>) -> Result<Made, Message> {
             cx.values.get(2).and_then(Value::point),
         ),
         3 => (None, cx.values.get(1).and_then(Value::point)),
-        _ => return Ok(Made::default()),
+        other => {
+            return Err(Message::with(
+                "error.circle.tangent_count",
+                vec![other.to_string()],
+            ));
+        }
     };
     let (Some(pick), true) = (pick, curves.len() == 3 || radius.is_some()) else {
-        return Ok(Made::default());
+        return Err(Message::new("error.circle.tangent_missing"));
     };
     let [x, y] = cx.plane();
     let plane = (cx.doc.work_frame().0, x, y);
     let found = curva_kernel::tangent_circle::tangent_circles(&curves, plane, radius, &[pick]);
     let Some((centre, r)) = found.first().copied() else {
-        return Err(Message::with(
-            "error.geometry",
-            vec!["no circle is tangent to all of them".to_owned()],
-        ));
+        return Err(Message::new("error.circle.no_tangent"));
     };
     circle_made(centre, r, [x, y], Vec::new())
 }
@@ -297,6 +299,14 @@ impl Recipe for Circle {
                 steps
             }
         }
+    }
+
+    /// Ends only with enough points: the command stays open and asks again otherwise.
+    fn finish_check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        if matches!(cx.mode, Some(FIT_POINTS)) && run_points(cx).len() < 3 {
+            return Err(Message::new("error.circle_three_points"));
+        }
+        Ok(())
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -558,6 +568,14 @@ mod tests {
         );
         let circle = doc.state().objects.last().unwrap().curve().unwrap();
         assert!((circle.length().unwrap() - TAU * 5.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn fit_through_two_points_stays_open_with_the_reason() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["circle", "fitpoints", "0,0", "5,0", ""]);
+        assert!(processor.prompt().unwrap().contains("three"));
+        assert!(doc.state().objects.is_empty());
     }
 
     #[test]

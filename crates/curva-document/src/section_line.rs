@@ -218,6 +218,9 @@ fn end_circles(
         }
         if !line.reference.is_empty() {
             let text = Text {
+                columns: Vec::new(),
+                heading_rows: 0,
+                total_rows: 0,
                 content: line.reference.clone(),
                 origin: [centre[0], centre[1] - TEXT_MM * u / 2.0, centre[2]],
                 x: [1.0, 0.0, 0.0],

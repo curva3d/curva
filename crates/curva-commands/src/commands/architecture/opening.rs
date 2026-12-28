@@ -32,8 +32,8 @@ pub struct Opening;
 impl Recipe for Opening {
     const NAME: &'static str = "opening";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(WIDTH, TYPE_SIZE[0], false),
-        OptionDef::distance(HEIGHT, TYPE_SIZE[1], false),
+        OptionDef::size(WIDTH, TYPE_SIZE[0], false),
+        OptionDef::size(HEIGHT, TYPE_SIZE[1], false),
         OptionDef::distance(SILL, TYPE_SIZE[2], true),
         OptionDef::name(HORIZONTAL, "Centre"),
         OptionDef::mode(FROM_CURVES),
