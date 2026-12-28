@@ -25,10 +25,21 @@ const LAYER_THICKNESS: RangeInclusive<f64> = 0.001..=2.0;
 /// The number of panels of the window type, when a window keeps none of its own.
 const TYPE_PANELS: u64 = 2;
 
+/// The member sizes the IFC export reads from the values: they are kept even at the type's default,
+/// so the file never depends on a default the values do not hold.
+const KEPT_SIZES: [&str; 6] = [
+    "width",
+    "depth",
+    "diameter",
+    "wall_thickness",
+    "web_thickness",
+    "flange_thickness",
+];
+
 /// Stores a setting, or takes it away when it is the type's own, so an object keeps only the
 /// values that differ from its type (spec §9, decision 3).
 fn store(values: &mut serde_json::Map<String, Value>, name: &str, value: Value, default: &Value) {
-    if value == *default {
+    if value == *default && !KEPT_SIZES.contains(&name) {
         values.remove(name);
     } else {
         values.insert(name.to_owned(), value);
@@ -695,5 +706,22 @@ mod tests {
         assert_eq!(plain("concrete_block"), "Concrete block");
         assert_eq!(plain("STANDARD"), "STANDARD");
         assert_eq!(plain(""), "");
+    }
+
+    #[test]
+    fn a_size_typed_at_the_default_is_kept_and_other_defaults_are_not() {
+        // A size typed at its default is kept, so a style picked later does not remove it.
+        let mut values = serde_json::Map::new();
+        let default = serde_json::json!(200.0);
+        super::store(&mut values, "width", serde_json::json!(200.0), &default);
+        assert_eq!(values.get("width"), Some(&serde_json::json!(200.0)));
+        // Any other setting at its default is still taken away.
+        super::store(
+            &mut values,
+            "height",
+            serde_json::json!(3000.0),
+            &serde_json::json!(3000.0),
+        );
+        assert!(!values.contains_key("height"));
     }
 }
