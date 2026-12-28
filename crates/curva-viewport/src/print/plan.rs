@@ -280,6 +280,7 @@ mod joins {
                 out.push(OutlineEdge {
                     region: index,
                     material: (*material).to_owned(),
+                    look: super::outlines::no_fill_look(material),
                     a,
                     b,
                 });

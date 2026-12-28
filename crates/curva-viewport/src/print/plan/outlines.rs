@@ -30,7 +30,8 @@ pub(super) fn sheet_index(parts: &[Option<Parts>], compared: &[bool]) -> (Vec<us
                 for (a, b) in edges_of(points) {
                     edges.push(OutlineEdge {
                         region: next + index,
-                        material: look_key(&region.hatch),
+                        material: region.hatch.material.clone(),
+                        look: look_key(&region.hatch),
                         a,
                         b,
                     });
@@ -42,11 +43,16 @@ pub(super) fn sheet_index(parts: &[Option<Parts>], compared: &[bool]) -> (Vec<us
     (offsets, EdgeIndex::new(edges))
 }
 
-/// The key two regions must share for the joint between them to go: what they look like cut, not the
-/// material they are. Two materials drawn alike leave no line; one material drawn two ways keeps one.
+/// The look of a region with no fill: its material, so two no-fill regions keep the line between them
+/// unless they are the same material.
+pub(super) fn no_fill_look(material: &str) -> String {
+    format!("no fill {material}")
+}
+
+/// How a region looks cut: its hatch spec as text, which carries the colour, hatch, scale and angle.
 pub(super) fn look_key(hatch: &curva_document::plan::HatchDef) -> String {
     match &hatch.spec {
-        None => String::from("no fill"),
+        None => no_fill_look(&hatch.material),
         Some(spec) => format!("{spec:?}"),
     }
 }
@@ -59,9 +65,10 @@ pub(super) fn cut_outlines_of(part: &Parts, offset: usize, sheet_edges: &EdgeInd
         for (outline, points) in region.loops.iter().zip(samples) {
             let searching = std::time::Instant::now();
             let runs = points.as_ref().and_then(|points| {
-                open_runs(
+                open_runs_by(
                     points,
                     offset + index,
+                    &region.hatch.material,
                     &look_key(&region.hatch),
                     sheet_edges,
                 )
@@ -126,7 +133,10 @@ fn cross(u: Point, v: Point) -> Point {
 /// One edge of a region's outline, with the region it belongs to and that region's material.
 pub(super) struct OutlineEdge {
     pub(super) region: usize,
+    /// The region's material: regions of one material leave no joint between them.
     pub(super) material: String,
+    /// How the region looks cut: regions that look alike leave no joint between them.
+    pub(super) look: String,
     pub(super) a: Point,
     pub(super) b: Point,
 }
@@ -335,6 +345,18 @@ pub(super) fn open_runs(
     material: &str,
     edges: &EdgeIndex,
 ) -> Option<Vec<Vec<Point>>> {
+    open_runs_by(points, region, material, &no_fill_look(material), edges)
+}
+
+/// The runs of an outline outside the other regions it is joined to: a joint goes where the other
+/// region has the same material, or looks the same cut.
+pub(super) fn open_runs_by(
+    points: &[Point],
+    region: usize,
+    material: &str,
+    look: &str,
+    edges: &EdgeIndex,
+) -> Option<Vec<Vec<Point>>> {
     // Only the edges near this outline can meet it, so only those are compared with it.
     let lo = [
         points.iter().map(|p| p[0]).fold(f64::INFINITY, f64::min),
@@ -354,7 +376,7 @@ pub(super) fn open_runs(
         .near(lo, hi)
         .into_iter()
         .map(|index| &edges.edges[index])
-        .filter(|edge| edge.region != region && edge.material == material)
+        .filter(|edge| edge.region != region && (edge.material == material || edge.look == look))
         .collect();
     let mut other_regions: Vec<usize> = others.iter().map(|edge| edge.region).collect();
     other_regions.sort_unstable();
@@ -404,6 +426,7 @@ mod look_key_tests {
             look_key(&hatch("brick", Some("#808080"))),
             look_key(&hatch("brick", Some("#ffffff")))
         );
-        assert_eq!(look_key(&hatch("a", None)), look_key(&hatch("b", None)));
+        assert_eq!(look_key(&hatch("a", None)), look_key(&hatch("a", None)));
+        assert_ne!(look_key(&hatch("a", None)), look_key(&hatch("b", None)));
     }
 }
