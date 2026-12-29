@@ -14,35 +14,21 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 pub(crate) struct PreviewKey {
     /// The layout shown.
     layout: u64,
-    /// Whether everything prints black.
-    black: bool,
-    /// The number of changes recorded for undo, which grows with every edit.
-    changes: usize,
-    /// Where each object is held: an edited object is a new one, so this changes with any edit,
-    /// undo or redo, even one that leaves the count of changes as it was.
-    objects: u64,
-    /// The layouts, with their details, and the layers, which decide what prints and how; small
-    /// enough to compare whole.
-    layouts: Vec<curva_document::layouts::Layout>,
-    layers: Vec<curva_document::Layer>,
+    /// The colours the page prints in.
+    colour: PrintColour,
+    /// The model's revision: it changes with every change, undo, redo and restore, so a page is
+    /// kept exactly while the model it was drawn from is the one shown.
+    revision: u64,
 }
 
 impl PreviewKey {
-    /// The key for `layout` of `doc` as it is now.
-    pub(crate) fn of(doc: &Document, layout: u64, black: bool) -> Self {
-        use std::hash::{Hash, Hasher};
-        let state = doc.state();
-        let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        for object in &state.objects {
-            std::sync::Arc::as_ptr(object).hash(&mut hasher);
-        }
+    /// The key for `layout` of `doc` as it is now. Making it costs nothing per object, so the
+    /// panel can ask for it every frame.
+    pub(crate) fn of(doc: &Document, layout: u64, colour: PrintColour) -> Self {
         Self {
             layout,
-            black,
-            changes: doc.undo_mark(),
-            objects: hasher.finish(),
-            layouts: state.layouts.clone(),
-            layers: state.layers.clone(),
+            colour,
+            revision: doc.revision(),
         }
     }
 }
@@ -52,26 +38,31 @@ impl PreviewKey {
 pub(crate) struct Preview {
     /// The last page built and what it was built from.
     built: Option<(PreviewKey, Option<LayoutDrawing>)>,
+    /// The page's marks with their strokes made out, once, for painting every frame.
+    strokes: Vec<Mark>,
     /// A page being built on another thread, and what it is built from.
     building: Option<(PreviewKey, Receiver<Option<LayoutDrawing>>)>,
 }
 
 impl Preview {
-    /// The page for `key`, or the last one built while a newer one is on its way, and whether one
+    /// The page for `key` with its strokes, or the last one built while a newer one is on its way,
+    /// and whether one
     /// is on its way. Starts building when nothing built or building matches `key`.
     pub(crate) fn page(
         &mut self,
         doc: &Document,
         key: &PreviewKey,
         fields: FieldContext,
-    ) -> (Option<&Page>, bool) {
+    ) -> (Option<(&Page, &[Mark])>, bool) {
         self.collect();
         let fresh = self.built.as_ref().is_some_and(|(k, _)| k == key);
         let on_its_way = self.building.as_ref().is_some_and(|(k, _)| k == key);
         if !fresh && !on_its_way {
             self.start(doc, key.clone(), fields);
         }
-        let page = self.drawing().map(|drawing| &drawing.page);
+        let page = self
+            .drawing()
+            .map(|drawing| (&drawing.page, self.strokes.as_slice()));
         (page, !fresh)
     }
 
@@ -87,7 +78,7 @@ impl Preview {
             .map_or(&[], |drawing| drawing.unhatched.as_slice())
     }
 
-    /// Takes a finished page from the building thread.
+    /// Takes a finished page from the building thread, and makes its strokes out once.
     fn collect(&mut self) {
         let Some((_, receiver)) = &self.building else {
             return;
@@ -98,6 +89,9 @@ impl Preview {
             Err(TryRecvError::Disconnected) => None,
         };
         if let Some((key, _)) = self.building.take() {
+            self.strokes = page.as_ref().map_or_else(Vec::new, |drawing| {
+                curva_document::drawing::with_strokes(&drawing.page.marks)
+            });
             self.built = Some((key, page));
         }
     }
@@ -107,14 +101,9 @@ impl Preview {
     fn start(&mut self, doc: &Document, key: PreviewKey, fields: FieldContext) {
         let mut copy = Document::default();
         copy.restore(doc.state().clone());
-        let (layout, black) = (key.layout, key.black);
+        let (layout, colour) = (key.layout, key.colour);
         let (send, receive) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let colour = if black {
-                PrintColour::Black
-            } else {
-                PrintColour::Display
-            };
             let page = curva_viewport::print::layout_drawing(&copy, layout, &fields, colour);
             let _ = send.send(page);
         });
@@ -122,16 +111,31 @@ impl Preview {
     }
 }
 
-/// The preview's page drawn into `rect`, white paper with its marks; fills show as outlines.
-pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, rect: egui::Rect) {
-    let painter = ui.painter_at(rect);
+/// Whether any of `points`, drawn through `at`, reaches `rect` once a stroke's width is allowed for.
+/// A line that cannot be seen is not drawn, so a page larger than the panel costs what shows.
+fn reaches(rect: egui::Rect, points: &[[f64; 2]], at: &impl Fn([f64; 2]) -> egui::Pos2) -> bool {
+    let mut low = egui::pos2(f32::MAX, f32::MAX);
+    let mut high = egui::pos2(f32::MIN, f32::MIN);
+    for &p in points {
+        let q = at(p);
+        low = low.min(q);
+        high = high.max(q);
+    }
+    rect.expand(2.0)
+        .intersects(egui::Rect::from_min_max(low, high))
+}
+
+/// The preview's page drawn into `rect`, white paper with its marks; fills show as outlines. The
+/// marks are the page's strokes, made out once by [`Preview::strokes`].
+pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, strokes: &[Mark], rect: egui::Rect) {
     let [width, height] = page.size;
     let scale = (rect.width() as f64 / width).min(rect.height() as f64 / height);
     let paper = egui::Rect::from_center_size(
         rect.center(),
         egui::vec2((width * scale) as f32, (height * scale) as f32),
     );
-    painter.rect_filled(paper, 0.0, egui::Color32::WHITE);
+    crate::ui_kit::page_ground(ui.painter(), paper);
+    let painter = ui.painter_at(rect);
     let at = |p: [f64; 2]| {
         egui::pos2(
             paper.min.x + (p[0] * scale) as f32,
@@ -142,8 +146,9 @@ pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, rect: egui::Rect) {
         let [r, g, b] = c.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8);
         egui::Color32::from_rgb(r, g, b)
     };
-    for mark in &page.marks {
+    for mark in strokes {
         match mark {
+            Mark::Hatch { .. } => {}
             Mark::Line {
                 points,
                 closed,
@@ -151,6 +156,9 @@ pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, rect: egui::Rect) {
                 width,
                 ..
             } => {
+                if !reaches(rect, points, &at) {
+                    continue;
+                }
                 let stroke = egui::Stroke::new(((width * scale) as f32).max(0.6), colour(*c));
                 let mut shown: Vec<egui::Pos2> = points.iter().map(|p| at(*p)).collect();
                 if *closed && let Some(first) = shown.first().copied() {
@@ -164,6 +172,9 @@ pub(crate) fn paint_page(ui: &egui::Ui, page: &Page, rect: egui::Rect) {
                 ..
             } => {
                 for contour in contours {
+                    if !reaches(rect, contour, &at) {
+                        continue;
+                    }
                     let mut shown: Vec<egui::Pos2> = contour.iter().map(|p| at(*p)).collect();
                     if let Some(first) = shown.first().copied() {
                         shown.push(first);
@@ -208,7 +219,7 @@ mod tests {
     #[test]
     fn the_preview_is_built_once_and_kept_while_nothing_changes() {
         let (doc, layout) = model_with_a_layout();
-        let key = PreviewKey::of(&doc, layout, false);
+        let key = PreviewKey::of(&doc, layout, PrintColour::Display);
         let mut preview = Preview::default();
         wait_for(&mut preview, &doc, &key);
         assert!(preview.built.is_some());
@@ -217,21 +228,21 @@ mod tests {
         assert!(page.is_some());
         assert!(!waiting);
         assert!(preview.building.is_none());
-        assert_eq!(PreviewKey::of(&doc, layout, false), key);
+        assert_eq!(PreviewKey::of(&doc, layout, PrintColour::Display), key);
     }
 
     #[test]
     fn an_edit_or_a_print_choice_asks_for_a_new_preview() {
         let (mut doc, layout) = model_with_a_layout();
-        let key = PreviewKey::of(&doc, layout, false);
-        assert_ne!(PreviewKey::of(&doc, layout, true), key);
+        let key = PreviewKey::of(&doc, layout, PrintColour::Display);
+        assert_ne!(PreviewKey::of(&doc, layout, PrintColour::Black), key);
         let before = doc.state().clone();
         doc.add(Curve::line([0.0; 3], [0.0, 5.0, 0.0]).unwrap());
         doc.record_change(before);
-        assert_ne!(PreviewKey::of(&doc, layout, false), key);
+        assert_ne!(PreviewKey::of(&doc, layout, PrintColour::Display), key);
         doc.undo();
-        let undone = PreviewKey::of(&doc, layout, false);
+        let undone = PreviewKey::of(&doc, layout, PrintColour::Display);
         doc.redo();
-        assert_ne!(PreviewKey::of(&doc, layout, false), undone);
+        assert_ne!(PreviewKey::of(&doc, layout, PrintColour::Display), undone);
     }
 }

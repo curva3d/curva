@@ -1,17 +1,14 @@
 //! Icons for the panels, shown in a panel's title row in place of the names when its tabs are too
-//! many to name (owner, 25 November 2026): solid shapes with thick strokes, larger than the
-//! command icons and unlike their thin line drawings, so a panel's tab never looks like a
-//! command's button.
+//! many to name (owner, 25 November 2026), and for the bars: the same fine lines as the commands'
+//! icons.
 
 use crate::layout::Piece;
 use eframe::egui::{self, Color32, Pos2, Stroke};
 
 /// The box every panel icon is drawn in.
 const BOX: f32 = 20.0;
-/// The stroke's width, in the box's units: twice a command icon's.
-const STROKE: f32 = 2.6;
-/// The stroke's width of an icon in the top row, finer, as the row holds words too.
-const BAR_STROKE: f32 = 1.9;
+/// The stroke's width, in the box's units, as a command icon's.
+const STROKE: f32 = super::drawn::LINE * BOX / super::drawn::BOX;
 
 /// Draws in a 20-unit box scaled into a rectangle.
 pub(crate) struct Ink<'a> {
@@ -33,6 +30,14 @@ impl Ink<'_> {
 
     fn stroke(&self) -> Stroke {
         Stroke::new(self.stroke * self.scale(), self.colour)
+    }
+
+    /// The mockup's drawing of `name`.
+    fn drawn(&self, name: &str) {
+        let scale = BOX / super::drawn::BOX;
+        let at = |x: f32, y: f32| self.at((x * scale, y * scale));
+        self.painter
+            .extend(super::drawn::shapes(name, self.stroke(), at));
     }
 
     fn fill(&self, points: &[(f32, f32)]) {
@@ -109,7 +114,7 @@ pub(crate) fn bar_icon(
         painter,
         rect,
         colour,
-        stroke: BAR_STROKE,
+        stroke: STROKE,
     });
 }
 
@@ -123,16 +128,12 @@ pub(crate) fn command_tabs(ink: &Ink<'_>) {
 
 /// Two sheets stacked, the top one solid.
 pub(crate) fn layers(ink: &Ink<'_>) {
-    ink.outline(&[(10.0, 9.0), (19.0, 13.5), (10.0, 18.0), (1.0, 13.5)]);
-    ink.fill(&[(10.0, 2.0), (19.0, 6.5), (10.0, 11.0), (1.0, 6.5)]);
+    ink.drawn("layer");
 }
 
 /// Three sliders.
 pub(crate) fn properties(ink: &Ink<'_>) {
-    for (y, knob) in [(4.0, 13.0), (10.0, 6.0), (16.0, 11.0)] {
-        ink.line((2.0, y), (18.0, y));
-        ink.dot((knob, y), 2.8);
-    }
+    ink.drawn("props");
 }
 
 /// A prompt: a chevron and a line.
@@ -175,6 +176,23 @@ pub(crate) fn status(ink: &Ink<'_>) {
     ink.line((16.0, 10.0), (19.5, 10.0));
 }
 
+/// A magnet, as what points catch on.
+pub(crate) fn aids(ink: &Ink<'_>) {
+    ink.line((4.0, 3.0), (4.0, 10.0));
+    ink.line((16.0, 3.0), (16.0, 10.0));
+    let arc: Vec<(f32, f32)> = (0..=8)
+        .map(|k| {
+            let angle = k as f32 * std::f32::consts::PI / 8.0;
+            (10.0 - 6.0 * angle.cos(), 10.0 + 6.0 * angle.sin())
+        })
+        .collect();
+    for pair in arc.windows(2) {
+        ink.line(pair[0], pair[1]);
+    }
+    ink.line((2.2, 6.0), (5.8, 6.0));
+    ink.line((14.2, 6.0), (17.8, 6.0));
+}
+
 /// A cog: a ring with teeth.
 pub(crate) fn settings(ink: &Ink<'_>) {
     ink.ring((10.0, 10.0), 5.5);
@@ -204,9 +222,7 @@ pub(crate) fn blocks(ink: &Ink<'_>) {
 
 /// A sheet with a drawing frame on it.
 pub(crate) fn layouts(ink: &Ink<'_>) {
-    ink.frame((2.0, 4.0), (18.0, 16.0));
-    ink.block((5.0, 7.0), (12.0, 13.0));
-    ink.block((13.5, 11.0), (15.5, 13.0));
+    ink.drawn("sheet");
 }
 
 /// A dimension: a line between two ticks, with a solid A above.
@@ -219,9 +235,7 @@ pub(crate) fn annotation_styles(ink: &Ink<'_>) {
 
 /// A printer: its body solid, the sheet coming out.
 pub(crate) fn print(ink: &Ink<'_>) {
-    ink.frame((6.0, 2.0), (14.0, 7.0));
-    ink.block((2.0, 7.0), (18.0, 14.0));
-    ink.frame((6.0, 12.0), (14.0, 18.5));
+    ink.drawn("print");
 }
 
 /// A note with lines.
@@ -248,52 +262,88 @@ pub(crate) fn styles(ink: &Ink<'_>) {
 
 /// A magnifying glass, for Search.
 pub(crate) fn search(ink: &Ink<'_>) {
-    ink.ring((8.5, 8.5), 6.0);
-    ink.line((13.0, 13.0), (18.0, 18.0));
+    ink.drawn("zoom");
 }
 
 /// A four-pointed spark in outline, for the assistant in the top row.
 pub(crate) fn spark(ink: &Ink<'_>) {
-    ink.outline(&[
-        (10.0, 1.5),
-        (12.2, 7.8),
-        (18.5, 10.0),
-        (12.2, 12.2),
-        (10.0, 18.5),
-        (7.8, 12.2),
-        (1.5, 10.0),
-        (7.8, 7.8),
-    ]);
+    ink.drawn("spark");
 }
 
 /// Panels arranged in a window, for Workspaces.
 pub(crate) fn workspaces(ink: &Ink<'_>) {
-    ink.frame((2.0, 2.0), (8.0, 11.0));
-    ink.frame((12.0, 2.0), (18.0, 7.0));
-    ink.frame((2.0, 15.0), (8.0, 18.0));
-    ink.frame((12.0, 11.0), (18.0, 18.0));
+    ink.drawn("workspaces");
+}
+
+/// A window with a panel at its side, for Interface.
+pub(crate) fn panel(ink: &Ink<'_>) {
+    ink.drawn("panel");
+}
+
+/// The pointer, for Shortcuts.
+pub(crate) fn select(ink: &Ink<'_>) {
+    ink.drawn("select");
+}
+
+/// Three dots, for About.
+pub(crate) fn more(ink: &Ink<'_>) {
+    ink.drawn("layer.tools");
+}
+
+/// A cube with an arrow turning under it, for Orbit.
+pub(crate) fn orbit(ink: &Ink<'_>) {
+    ink.drawn("orbit");
+}
+
+/// A frame's four corners round a square, for Zoom extents.
+pub(crate) fn extents(ink: &Ink<'_>) {
+    ink.drawn("fit");
+}
+
+/// The window's four corners, round, for the Focus view.
+pub(crate) fn focus(ink: &Ink<'_>) {
+    ink.drawn("focus");
+}
+
+/// A house, for the view as it started.
+pub(crate) fn home(ink: &Ink<'_>) {
+    ink.drawn("home");
 }
 
 /// Three dots, for what did not fit.
 pub(crate) fn dots(ink: &Ink<'_>) {
-    for x in [4.0, 10.0, 16.0] {
-        ink.dot((x, 10.0), 1.6);
+    for x in [4.2, 10.0, 15.8] {
+        ink.dot((x, 10.0), 1.1);
     }
+}
+
+/// A cube, for a view of the model in depth.
+pub(crate) fn solid_view(ink: &Ink<'_>) {
+    ink.drawn("cube");
+}
+
+/// A plan's walls, for a view of the model without depth.
+pub(crate) fn flat_view(ink: &Ink<'_>) {
+    ink.drawn("plan");
+}
+
+/// A frame halved, for two views side by side.
+pub(crate) fn two_views(ink: &Ink<'_>) {
+    ink.outline(&[(2.5, 4.0), (17.5, 4.0), (17.5, 16.0), (2.5, 16.0)]);
+    ink.line((10.0, 4.0), (10.0, 16.0));
+}
+
+/// A plus, for opening another.
+pub(crate) fn plus(ink: &Ink<'_>) {
+    ink.drawn("plus");
 }
 
 /// A cross, for closing.
 pub(crate) fn cross(ink: &Ink<'_>) {
-    ink.line((4.0, 4.0), (16.0, 16.0));
-    ink.line((16.0, 4.0), (4.0, 16.0));
+    ink.drawn("cross");
 }
 
 /// A drawing pin, for keeping something open.
 pub(crate) fn pin(ink: &Ink<'_>) {
-    ink.line((5.5, 2.0), (14.5, 2.0));
-    ink.line((7.5, 2.0), (7.0, 9.0));
-    ink.line((12.5, 2.0), (13.0, 9.0));
-    ink.line((4.0, 11.5), (16.0, 11.5));
-    ink.line((7.0, 9.0), (4.0, 11.5));
-    ink.line((13.0, 9.0), (16.0, 11.5));
-    ink.line((10.0, 11.5), (10.0, 18.5));
+    ink.drawn("pin");
 }

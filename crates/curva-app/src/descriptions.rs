@@ -58,9 +58,19 @@ mod tests {
             "ui.sheet.close",
             "ui.panel.hide",
             "ui.panel.close",
-            "ui.focus.on",
-            "ui.focus.off",
+            "ui.panel.fold",
+            "ui.panel.unfold",
+            "ui.panels.show",
+            "ui.focus.done",
             "ui.osnap",
+            "ui.snaps",
+            "ui.filter",
+            "ui.level.current",
+            "ui.layer.current",
+            "ui.command.fold",
+            "ui.command.unfold",
+            "ui.command.cancel",
+            "ui.command.done",
         ];
         keys.extend(
             crate::command_bar::TAB_GROUPS
@@ -68,8 +78,20 @@ mod tests {
                 .chain(crate::command_bar::ARCHITECTURE_GROUPS)
                 .map(|group| group.name),
         );
-        keys.extend(crate::status_bar::AIDS);
-        keys.extend(crate::command_line::SNAP_KINDS.map(crate::snap_label));
+        keys.push(crate::command_bar::SHEET_GROUP.name);
+        keys.extend(["ui.unit", "ui.display_style"]);
+        keys.extend([
+            "ui.divider",
+            "ui.open_views.add",
+            "ui.open_views.tab",
+            "ui.open_views.close",
+            "ui.open_views.close_others",
+            "ui.open_views.previous",
+            "ui.open_views.next",
+        ]);
+        keys.extend(crate::corner::VIEW_BUTTONS);
+        keys.extend(crate::drawing_aids::AIDS);
+        keys.extend(crate::drawing_aids::SNAP_KINDS.map(crate::snap_label));
         keys.extend(crate::panels::list::PANELS.iter().map(|panel| panel.name));
         keys
     }

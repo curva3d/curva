@@ -74,7 +74,16 @@ fn places(path: &Curve, spacing: Spacing) -> Result<Vec<Point>, KernelError> {
                 let samples = path.sample()?;
                 gap(samples[0], samples[samples.len() - 1]) < ON_CURVE
             };
-            path.divided(if closed { items } else { items - 1 })
+            // An open curve needs at least one item to take the place of its start; zero items
+            // would underflow the count.
+            let Some(segments) = (if closed {
+                Some(items)
+            } else {
+                items.checked_sub(1)
+            }) else {
+                return Err(KernelError("an array needs at least one item".to_owned()));
+            };
+            path.divided(segments)
         }
         Spacing::Distance(by) => path.divided_by_length(by),
     }
@@ -294,6 +303,13 @@ mod tests {
             .iter()
             .map(|object| object.curve().unwrap().sample().unwrap()[0])
             .collect()
+    }
+
+    /// Zero items on an open curve used to underflow the count and panic.
+    #[test]
+    fn zero_items_on_an_open_curve_is_an_error_not_a_crash() {
+        let path = Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap();
+        assert!(super::places(&path, super::Spacing::Items(0)).is_err());
     }
 
     #[test]

@@ -6,12 +6,25 @@
 //! compared with where the surface's own slope would carry it. Depth values in a perspective or
 //! flat view change evenly across any flat surface on screen, so a flat surface seen at however
 //! steep an angle never counts; a jump well past the slope does. The outline is drawn on the near
-//! side of the jump, two pixels wide (the default line's width), so it sits on the object, not on
-//! what is behind it.
+//! side of the jump, as wide as the view's style says, so it sits on the object, not on what is
+//! behind it.
 //! (Depth discontinuities as outlines: Saito and Takahashi, "Comprehensible rendering of 3-D
 //! shapes", SIGGRAPH 1990.)
 
 use egui_wgpu::wgpu;
+
+/// Whether the backend can read the depth picture in the outline pass (not OpenGL). Set once by the
+/// app at start, from the adapter it chose; the pass is skipped where it cannot.
+static SUPPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// Says whether the outline pass can be made on this backend.
+pub fn set_supported(on: bool) {
+    SUPPORTED.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn supported() -> bool {
+    SUPPORTED.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// How far back, as a share of the distance, the depth must step to count as an outline.
 const JUMP: f32 = 0.01;
@@ -88,9 +101,9 @@ fn outline_at(p: vec2<i32>, wide: i32) -> bool {
 
 @fragment fn fragment_main(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let p = vec2<i32>(at.xy);
-    // How many pixels wide the outlines are, in the look's alpha: two, as wide as the default
-    // line, for Shaded; three for the Massing display mode's profiles (#551).
-    let wide = clamp(i32(look.colour.a + 0.5), 2, MOST_PIXELS);
+    // How many pixels wide the outlines are, in the look's alpha: one for Shaded, two, as wide as
+    // the default line, for most; three for the Massing display mode's profiles (#551).
+    let wide = clamp(i32(look.colour.a + 0.5), 1, MOST_PIXELS);
     if (outline_at(p, wide)) { return vec4<f32>(look.colour.rgb, 1.0); }
     // Smooth edges (spec `display-pipeline.md` §2.5): a pixel beside the outline takes a little
     // of its ink, and more in the notch of a step, where it touches the outline on two sides, so
@@ -134,14 +147,14 @@ pub(crate) fn kind_mark(kind: crate::FaceKind) -> f32 {
     }
 }
 
-/// How the outlines draw: their ink, how many pixels wide (two to
+/// How the outlines draw: their ink, how many pixels wide (one to
 /// [`crate::MOST_OUTLINE_PIXELS`]), and how thick for surfaces and solids, meshes and SubDs
 /// ([`crate::OutlineLook::kinds`]).
 pub(crate) type Ink = ([f32; 3], u32, [f32; 3]);
 
 /// Draws outlines from a view's depth picture onto its colour picture.
 pub(crate) struct Outliner {
-    pipeline: wgpu::RenderPipeline,
+    pipeline: Option<wgpu::RenderPipeline>,
     layout: wgpu::BindGroupLayout,
     look: wgpu::Buffer,
     /// One pixel bound where no picture marks the kinds, and not read then.
@@ -183,44 +196,48 @@ impl Outliner {
     /// Prepares the pass for a colour picture in `format`.
     pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
         let layout = bind_layout(device);
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("curva outlines"),
-            source: wgpu::ShaderSource::Wgsl(
-                SHADER
-                    .replace("JUMP", &format!("{JUMP:?}"))
-                    .replace("MOST_PIXELS", &crate::MOST_OUTLINE_PIXELS.to_string())
-                    .into(),
-            ),
-        });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("curva outlines"),
-            bind_group_layouts: &[Some(&layout)],
-            immediate_size: 0,
-        });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("curva outlines"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vertex_main"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fragment_main"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
+        // Depth is read as a texture the OpenGL translation cannot load (textureLoad from a depth
+        // texture), so where the backend is OpenGL no outline pass is made: objects draw without outlines.
+        let pipeline = supported().then(|| {
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("curva outlines"),
+                source: wgpu::ShaderSource::Wgsl(
+                    SHADER
+                        .replace("JUMP", &format!("{JUMP:?}"))
+                        .replace("MOST_PIXELS", &crate::MOST_OUTLINE_PIXELS.to_string())
+                        .into(),
+                ),
+            });
+            let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("curva outlines"),
+                bind_group_layouts: &[Some(&layout)],
+                immediate_size: 0,
+            });
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("curva outlines"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vertex_main"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some("fragment_main"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            })
         });
         let look = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("curva outlines look"),
@@ -321,7 +338,10 @@ impl Outliner {
         let [x, y, width, height] = area;
         pass.set_viewport(x, y, width, height, 0.0, 1.0);
         pass.set_scissor_rect(x as u32, y as u32, width as u32, height as u32);
-        pass.set_pipeline(&self.pipeline);
+        let Some(pipeline) = self.pipeline.as_ref() else {
+            return;
+        };
+        pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &bind_group, &[]);
         pass.draw(0..3, 0..1);
     }

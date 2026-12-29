@@ -106,7 +106,7 @@ impl Outlines {
         view: &Projector,
         cursor: [f64; 2],
         set: &SnapSet,
-        seen: &dyn Fn(Point) -> bool,
+        seen: &dyn Fn(usize) -> bool,
     ) -> Option<(usize, f64)> {
         let mut offered: Vec<(f64, usize)> = self
             .sites
@@ -121,7 +121,7 @@ impl Outlines {
         offered.par_sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         offered
             .into_iter()
-            .find(|&(_, at)| seen(self.sites[at].point))
+            .find(|&(_, at)| seen(at))
             .map(|(distance, at)| (at, distance))
     }
 

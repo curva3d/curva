@@ -26,7 +26,7 @@ pub(crate) fn slab(
         .inputs
         .get(BOUNDARY)
         .filter(|outline| outline.len() >= 3)
-        .ok_or_else(|| WallError("it has no outline".into()))?;
+        .ok_or_else(|| WallError::new("it has no outline".into()))?;
     let holes: Vec<Vec<Point>> = (0..)
         .map_while(|n| object.inputs.get(&slabs::hole(n)).cloned())
         .collect();
@@ -36,7 +36,7 @@ pub(crate) fn slab(
         .filter_map(|body| Shape::Body(body).bounds())
         .map(|bounds| bounds.0[2])
         .reduce(f64::min)
-        .ok_or_else(|| WallError("it has no solid".into()))?;
+        .ok_or_else(|| WallError::new("it has no solid".into()))?;
     let plan = |ring: &[Point]| {
         let mut ring: Vec<[f64; 2]> = ring
             .iter()
@@ -62,7 +62,7 @@ pub(crate) fn slab(
             .unwrap_or("FLOOR")
             .to_owned(),
         is_external: flag("is_external"),
-        load_bearing: flag("load_bearing"),
+        load_bearing: Some(flag("load_bearing").unwrap_or(true)),
     })
 }
 
@@ -86,7 +86,7 @@ fn layers(
                     material: material.to_owned(),
                     thickness: thickness * MM,
                 })
-                .ok_or_else(|| WallError("a layer has no material or thickness".into()))
+                .ok_or_else(|| WallError::new("a layer has no material or thickness".into()))
         })
         .collect()
 }

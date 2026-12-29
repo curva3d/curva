@@ -7,6 +7,15 @@
 use crate::measure::clamp_span;
 use crate::{KernelError, Point, gap};
 
+/// A direction as a unit vector; an error when it is zero or not finite.
+fn unit(d: Point) -> Result<Point, KernelError> {
+    let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    if !length.is_finite() || length <= 0.0 {
+        return Err(bad("a tangent needs a direction"));
+    }
+    Ok(d.map(|v| v / length))
+}
+
 fn bad(why: &str) -> KernelError {
     KernelError(why.to_owned())
 }
@@ -33,7 +42,9 @@ pub(crate) fn basis(knots: &[f64], i: usize, degree: usize, t: f64) -> f64 {
     value
 }
 
-/// Solves `a · x = b` for each of the three coordinates, by elimination with pivoting.
+/// Solves `a · x = b` for each of the three coordinates, by elimination with pivoting, then back
+/// substitution. Only the rows below each pivot are cleared, so the band of a spline's matrix
+/// stays sparse: a clear-all (Gauss-Jordan) pass filled it in and took cubic time.
 fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<Point>) -> Result<Vec<Point>, KernelError> {
     let n = a.len();
     for column in 0..n {
@@ -46,7 +57,7 @@ fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<Point>) -> Result<Vec<Point>, KernelEr
         a.swap(column, pivot);
         b.swap(column, pivot);
         let (lead, lead_b) = (a[column].clone(), b[column]);
-        for row in (0..n).filter(|row| *row != column) {
+        for row in column + 1..n {
             let factor = a[row][column] / lead[column];
             if factor == 0.0 {
                 continue;
@@ -59,7 +70,19 @@ fn solve(mut a: Vec<Vec<f64>>, mut b: Vec<Point>) -> Result<Vec<Point>, KernelEr
             }
         }
     }
-    Ok((0..n).map(|row| b[row].map(|v| v / a[row][row])).collect())
+    let mut x: Vec<Point> = vec![[0.0; 3]; n];
+    for row in (0..n).rev() {
+        let mut rest = b[row];
+        for (later, value) in a[row].iter().enumerate().skip(row + 1) {
+            if *value != 0.0 {
+                for (k, out) in rest.iter_mut().enumerate() {
+                    *out -= value * x[later][k];
+                }
+            }
+        }
+        x[row] = rest.map(|v| v / a[row][row]);
+    }
+    Ok(x)
 }
 
 /// Bessel's tangent at the start of `q` (parameters `t`): the derivative there of the parabola
@@ -112,6 +135,16 @@ pub(crate) fn through_closed(q: &[Point]) -> Result<(Vec<f64>, Vec<Point>), Kern
 /// The knots (clamped, of degree 3) and control points of Rhino's cubic curve through `q`, three
 /// or more points, none repeated one after the other.
 pub(crate) fn through(q: &[Point]) -> Result<(Vec<f64>, Vec<Point>), KernelError> {
+    through_with(q, None, None)
+}
+
+/// The same curve with each end's direction given (Rhino's StartTangent and EndTangent): the
+/// direction of travel there, of any length. An end without one keeps Bessel's tangent.
+pub(crate) fn through_with(
+    q: &[Point],
+    start_dir: Option<Point>,
+    end_dir: Option<Point>,
+) -> Result<(Vec<f64>, Vec<Point>), KernelError> {
     let n = q.len();
     if n < 3 {
         return Err(bad("a curve through points needs three of them"));
@@ -129,12 +162,18 @@ pub(crate) fn through(q: &[Point]) -> Result<(Vec<f64>, Vec<Point>), KernelError
     knots.extend(&t[1..n - 1]);
     knots.extend([end; 4]);
     let count = n + 2;
-    let begin = bessel([q[0], q[1], q[2]], [t[0], t[1], t[2]])?;
-    let finish = bessel(
-        [q[n - 1], q[n - 2], q[n - 3]],
-        [-t[n - 1], -t[n - 2], -t[n - 3]],
-    )?;
-    let finish = finish.map(|v| -v);
+    let begin = match start_dir {
+        Some(d) => unit(d)?,
+        None => bessel([q[0], q[1], q[2]], [t[0], t[1], t[2]])?,
+    };
+    let finish = match end_dir {
+        Some(d) => unit(d)?,
+        None => bessel(
+            [q[n - 1], q[n - 2], q[n - 3]],
+            [-t[n - 1], -t[n - 2], -t[n - 3]],
+        )?
+        .map(|v| -v),
+    };
     let mut a: Vec<Vec<f64>> = Vec::with_capacity(count);
     let mut b: Vec<Point> = Vec::with_capacity(count);
     for (k, at) in t.iter().enumerate() {
@@ -224,5 +263,50 @@ mod tests {
         let (_, control) = super::through(&uneven).unwrap();
         let rhino = [0.623_734_835_881_703_5, 0.408_056_871_113_794_5];
         assert!((control[1][0] - rhino[0]).abs() < 1e-9 && (control[1][1] - rhino[1]).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod tangent_tests {
+    use super::*;
+
+    fn direction(a: Point, b: Point) -> Point {
+        let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        d.map(|v| v / length)
+    }
+
+    fn close(a: Point, b: Point) -> bool {
+        (0..3).all(|i| (a[i] - b[i]).abs() < 1e-9)
+    }
+
+    #[test]
+    fn a_given_start_direction_is_the_curve_s_direction_there() {
+        let q = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [2000.0, 1000.0, 0.0]];
+        let (_, c) = through_with(&q, Some([0.0, 5.0, 0.0]), None).expect("curve");
+        assert!(close(direction(c[0], c[1]), [0.0, 1.0, 0.0]));
+    }
+
+    #[test]
+    fn a_given_end_direction_is_the_curve_s_direction_there() {
+        let q = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [2000.0, 1000.0, 0.0]];
+        let (_, c) = through_with(&q, None, Some([0.0, -3.0, 0.0])).expect("curve");
+        let n = c.len();
+        assert!(close(direction(c[n - 2], c[n - 1]), [0.0, -1.0, 0.0]));
+    }
+
+    #[test]
+    fn without_directions_the_curve_is_the_same_as_before() {
+        let q = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [2000.0, 1000.0, 0.0]];
+        assert_eq!(
+            through(&q).expect("a"),
+            through_with(&q, None, None).expect("b")
+        );
+    }
+
+    #[test]
+    fn a_zero_direction_is_refused() {
+        let q = [[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0], [2000.0, 1000.0, 0.0]];
+        assert!(through_with(&q, Some([0.0, 0.0, 0.0]), None).is_err());
     }
 }

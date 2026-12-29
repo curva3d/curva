@@ -2,13 +2,12 @@
 //! the command line and in the UI checks. Fills are even-odd, as the page says; lines keep their
 //! widths; dashes are drawn solid.
 
-use curva_document::drawing::{Mark, Page};
+use curva_document::drawing::{Mark, Page, with_strokes};
 
-/// The page as PNG bytes at `dpi`: white paper, the marks drawn in order.
-///
-/// # Errors
-/// Returns the PNG encoder's error text if the picture cannot be encoded.
-pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
+/// The page as pixels at `dpi`: its width and height, then the picture's red, green and blue bytes row by row, from
+/// the top. White paper, the marks drawn in order.
+#[must_use]
+pub fn page_rgb(page: &Page, dpi: f64) -> (usize, usize, Vec<u8>) {
     let scale = dpi / 25.4;
     let width = (page.size[0] * scale).ceil().max(1.0) as usize;
     let height = (page.size[1] * scale).ceil().max(1.0) as usize;
@@ -19,9 +18,9 @@ pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
     let fine = scale * SUPERSAMPLE as f64;
     let mut pixels = vec![255_u8; wide * tall * 3];
     let to_px = |p: [f64; 2]| [p[0] * fine, tall as f64 - p[1] * fine];
-    for mark in &page.marks {
+    for mark in &with_strokes(&page.marks) {
         match mark {
-            Mark::Text { .. } => {}
+            Mark::Hatch { .. } | Mark::Text { .. } => {}
             Mark::Fill {
                 contours, colour, ..
             } => {
@@ -54,7 +53,15 @@ pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
             }
         }
     }
-    let pixels = downsample(&pixels, wide, width, height);
+    (width, height, downsample(&pixels, wide, width, height))
+}
+
+/// The page as PNG bytes at `dpi`: white paper, the marks drawn in order.
+///
+/// # Errors
+/// Returns the PNG encoder's error text if the picture cannot be encoded.
+pub fn page_png(page: &Page, dpi: f64) -> Result<Vec<u8>, String> {
+    let (width, height, pixels) = page_rgb(page, dpi);
     let mut out = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut out, width as u32, height as u32);
@@ -199,6 +206,7 @@ mod tests {
                 width: 0.1,
                 dashes: Vec::new(),
                 source: None,
+                arc: None,
             }],
         };
         let bytes = page_png(&page, 150.0).expect("encodes");
@@ -235,6 +243,7 @@ mod tests {
                     width: 0.5,
                     dashes: Vec::new(),
                     source: None,
+                    arc: None,
                 },
             ],
         };

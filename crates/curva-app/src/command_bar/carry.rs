@@ -71,6 +71,11 @@ impl Curva {
         let Some(carried) = egui::DragAndDrop::payload::<Carried>(ctx) else {
             return;
         };
+        // Escape while carrying leaves the bar as it was: the command is let go where it stands.
+        if ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            egui::DragAndDrop::clear_payload(ctx);
+            return;
+        }
         let Some(at) = ctx.pointer_interact_pos() else {
             return;
         };

@@ -284,6 +284,51 @@ pub(crate) fn ghost_bodies(
         .collect()
 }
 
+/// The outline of chosen objects while their base is asked for: moved so the middle of their extent
+/// is at `at`, where the base will be picked.
+pub(crate) fn base_outline(doc: &curva_document::Document, ids: &[u64], at: Point) -> Vec<Curve> {
+    match extent_middle(doc, ids) {
+        Some(centre) => {
+            let by: Point = std::array::from_fn(|i| at[i] - centre[i]);
+            ghosts(doc, ids, |curve| curve.translated(by))
+        }
+        None => Vec::new(),
+    }
+}
+
+/// The outline of chosen objects while the turn is asked for: turned about `base` to the pointer
+/// `at`, as `make` turns what it places, and the line from the base to the pointer, which is the
+/// direction it faces.
+pub(crate) fn turn_outline(
+    doc: &curva_document::Document,
+    ids: &[u64],
+    base: Point,
+    at: Point,
+) -> Vec<Curve> {
+    let angle = (at[1] - base[1]).atan2(at[0] - base[0]);
+    let turned = curva_kernel::Similarity::rotation(base, [0.0, 0.0, 1.0], angle);
+    let mut shown = ghosts(doc, ids, |curve| curve.mapped(&turned));
+    shown.extend(Curve::line(base, at).ok());
+    shown
+}
+
+/// The middle of the extent of chosen objects, or None when none has one.
+fn extent_middle(doc: &curva_document::Document, ids: &[u64]) -> Option<Point> {
+    let (low, high) = doc
+        .state()
+        .objects
+        .iter()
+        .filter(|object| ids.contains(&object.id))
+        .filter_map(|object| crate::commands::edit::support::bounds_of(doc, object))
+        .reduce(|(lo, hi), (a, b)| {
+            (
+                std::array::from_fn(|i| lo[i].min(a[i])),
+                std::array::from_fn(|i| hi[i].max(b[i])),
+            )
+        })?;
+    Some(crate::commands::edit::support::middle((low, high)))
+}
+
 /// Shapes for a preview with block instances opened into the shapes they draw (#507).
 pub(crate) fn opened(
     doc: &curva_document::Document,
@@ -327,6 +372,47 @@ pub(crate) fn result_bodies(made: &[curva_document::Shape]) -> Vec<curva_kernel:
         .collect()
 }
 
+/// The bodies a measuring command measures for chosen objects, each with its object's id: a body's
+/// own, and for a built architecture object (a wall, a door) or a block instance, the solids it
+/// shows. [`bodies_of`] does not look inside an instance, so a built wall was measured as nothing.
+pub(crate) fn measured_bodies(
+    doc: &curva_document::Document,
+    ids: &[u64],
+) -> Vec<(u64, curva_kernel::Body)> {
+    let mut bodies = Vec::new();
+    for object in doc
+        .state()
+        .objects
+        .iter()
+        .filter(|object| ids.contains(&object.id))
+    {
+        if let Some(body) = object.shape.body() {
+            bodies.push((object.id, body.clone()));
+        } else if let Some(instance) = object.shape.as_instance() {
+            for (shape, _) in doc.instance_shapes(&instance) {
+                if let Some(body) = shape.body() {
+                    bodies.push((object.id, body.clone()));
+                }
+            }
+        }
+    }
+    bodies
+}
+
+/// `value` to six significant figures, without trailing zeros, as the measuring commands show it.
+pub(crate) fn figures(value: f64) -> String {
+    if value == 0.0 || !value.is_finite() {
+        return format!("{value}");
+    }
+    let decimals = (5 - value.abs().log10().floor() as i32).max(0) as usize;
+    let text = format!("{value:.decimals$}");
+    if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    } else {
+        text
+    }
+}
+
 /// The surfaces and solids among chosen objects, with their ids.
 pub(crate) fn bodies_of(
     doc: &curva_document::Document,
@@ -367,6 +453,58 @@ pub(crate) fn curve_at(
         }
     }
     Ok(None)
+}
+
+/// How far outside a wall's face a click still picks the wall, in millimetres.
+pub(crate) const WALL_PICK_REACH: f64 = 50.0;
+
+/// The point on a wall's path nearest to the wall under `at` in plan, when `at` is within the
+/// wall's outline plus `reach`. The height of `at` does not matter: a wall is picked wherever it is
+/// clicked on its body, and the point answered is the nearest one on its path.
+pub(crate) fn wall_point_at(doc: &Document, at: Point, reach: f64) -> Option<Point> {
+    doc.selectable().into_iter().find_map(|id| {
+        let wall = doc
+            .opo_object(id)
+            .filter(|o| o.opo_type == curva_architecture::walls::WALL_TYPE)?;
+        let path = wall.inputs.get(curva_document::opo::PATH)?;
+        let half = wall_half_thickness(wall);
+        path.windows(2).find_map(|pair| {
+            let on = nearest_on_segment(at, pair[0], pair[1]);
+            let plan = ((on[0] - at[0]).powi(2) + (on[1] - at[1]).powi(2)).sqrt();
+            (plan <= half + reach).then_some(on)
+        })
+    })
+}
+
+/// Half the thickness of a wall, in millimetres: the sum of its layers, which a wall without layers
+/// of its own takes as the library wall's 230 mm.
+fn wall_half_thickness(wall: &curva_document::opo::OpoObject) -> f64 {
+    const LIBRARY_WALL_THICKNESS: f64 = 230.0;
+    let total = wall
+        .values
+        .get("layers")
+        .and_then(|layers| layers.as_array())
+        .map(|layers| {
+            layers
+                .iter()
+                .filter_map(|layer| layer.get("thickness").and_then(|t| t.as_f64()))
+                .sum::<f64>()
+                * curva_architecture::convert::MM
+        });
+    total.unwrap_or(LIBRARY_WALL_THICKNESS) / 2.0
+}
+
+/// The point of the segment from `a` to `b` nearest to `at` in plan.
+fn nearest_on_segment(at: Point, a: Point, b: Point) -> Point {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let length_squared = dx * dx + dy * dy;
+    let t = if length_squared <= f64::EPSILON {
+        0.0
+    } else {
+        ((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / length_squared
+    }
+    .clamp(0.0, 1.0);
+    [a[0] + t * dx, a[1] + t * dy, a[2] + t * (b[2] - a[2])]
 }
 
 /// A curve in pieces, cut wherever it crosses the cutters.
