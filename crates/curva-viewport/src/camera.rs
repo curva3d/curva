@@ -27,11 +27,11 @@ fn sub(a: Point, b: Point) -> Point {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-fn dot(a: Point, b: Point) -> f64 {
+pub(crate) fn dot(a: Point, b: Point) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-fn cross(a: Point, b: Point) -> Point {
+pub(crate) fn cross(a: Point, b: Point) -> Point {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -190,7 +190,7 @@ impl Camera {
     }
 
     /// How far out the view is against half its height seen there.
-    fn focal(&self) -> f64 {
+    pub(crate) fn focal(&self) -> f64 {
         if self.parallel {
             1.0 / (FLAT_FIELD / 2.0).tan()
         } else {
@@ -466,6 +466,8 @@ impl Camera {
     #[must_use]
     pub fn saved(&self, name: String, kind: StandardView) -> SavedView {
         SavedView {
+            shows_above: true,
+            level: None,
             name,
             kind: kind.key().to_owned(),
             target: self.target,
@@ -479,6 +481,11 @@ impl Camera {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         }
     }
 

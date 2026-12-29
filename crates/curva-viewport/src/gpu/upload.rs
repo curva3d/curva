@@ -216,6 +216,7 @@ pub(crate) struct Picks {
     pub(crate) rows: u32,
     pub(crate) objects: Arc<Vec<u64>>,
     pub(crate) selection: Arc<Vec<u64>>,
+    pub(crate) hidden: Arc<Vec<u64>>,
 }
 
 impl Picks {
@@ -244,6 +245,7 @@ impl Picks {
             // the table; until then its zeros, as made, are right.
             objects: Arc::default(),
             selection: Arc::default(),
+            hidden: Arc::default(),
         }
     }
 
@@ -266,14 +268,21 @@ impl Picks {
 }
 
 /// What the selection table holds, row by row, for `rows` rows of objects numbered as in
-/// `objects` with `selection` chosen: 1 for a selected object, 0 otherwise.
-pub(crate) fn table_bytes(rows: u32, objects: &[u64], selection: &[u64]) -> Vec<u8> {
+/// `objects` with `selection` chosen: bit 0 for a selected object, bit 1 for one hidden in this view.
+pub(crate) fn table_bytes(
+    rows: u32,
+    objects: &[u64],
+    selection: &[u64],
+    hidden: &[u64],
+) -> Vec<u8> {
     let mut bytes = vec![0; (PICK_ROW * rows) as usize];
-    if !selection.is_empty() {
-        let chosen: std::collections::HashSet<&u64> = selection.iter().collect();
-        for (byte, id) in bytes.iter_mut().zip(objects) {
-            *byte = u8::from(chosen.contains(id));
-        }
+    if selection.is_empty() && hidden.is_empty() {
+        return bytes;
+    }
+    let chosen: std::collections::HashSet<&u64> = selection.iter().collect();
+    let masked: std::collections::HashSet<&u64> = hidden.iter().collect();
+    for (byte, id) in bytes.iter_mut().zip(objects) {
+        *byte = u8::from(chosen.contains(id)) | (u8::from(masked.contains(id)) << 1);
     }
     bytes
 }

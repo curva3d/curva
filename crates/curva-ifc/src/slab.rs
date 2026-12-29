@@ -50,8 +50,8 @@ pub(crate) fn write_slabs<'a>(
     let mut written = Vec::new();
     for slab in slabs {
         let (slab_type, set) = *types.entry(slab.type_name.as_str()).or_insert_with(|| {
-            let predefined = [Arg::Enum("FLOOR")];
-            let typ = type_object(w, ids, "IFCSLABTYPE", &slab.type_name, &predefined);
+            let kind = [Arg::Enum(predefined(&slab.predefined))];
+            let typ = type_object(w, ids, "IFCSLABTYPE", &slab.type_name, &kind);
             let set = (!slab.layers.is_empty())
                 .then(|| layer_set(w, ids, &slab.type_name, typ, &slab.layers));
             (typ, set)
@@ -216,5 +216,40 @@ mod tests {
         }
         assert!(text.contains("'Pset_SlabCommon'"), "{text}");
         assert!(text.contains(".FLOOR."), "{text}");
+    }
+
+    #[test]
+    fn a_roof_and_a_landing_keep_their_predefined_type_on_the_slab_and_its_type() {
+        let square = |a: f64, b: f64| vec![[a, a], [b, a], [b, b], [a, b]];
+        for (given, shown) in [
+            ("roof", "ROOF"),
+            ("landing", "LANDING"),
+            ("baseslab", "BASESLAB"),
+        ] {
+            let slab = Slab {
+                name: "Slab 1".into(),
+                type_name: "Slab".into(),
+                outline: square(0.0, 4000.0),
+                holes: Vec::new(),
+                bottom: -200.0,
+                layers: Vec::new(),
+                predefined: given.into(),
+                is_external: None,
+                load_bearing: None,
+            };
+            let storey = Storey {
+                name: "Ground floor",
+                elevation: 0.0,
+                walls: &[],
+            };
+            let text =
+                storeys_view_with_slabs("House", "2026-12-27T00:00:00", &[storey], &[vec![slab]]);
+            let want = format!(".{shown}.");
+            assert_eq!(
+                text.matches(&want).count(),
+                2,
+                "{given}: type and slab\n{text}"
+            );
+        }
     }
 }

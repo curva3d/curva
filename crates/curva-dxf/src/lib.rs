@@ -17,6 +17,7 @@ mod layouts;
 mod lost;
 mod meshes;
 mod ocs;
+pub mod sheet;
 mod units;
 
 pub(crate) use export::*;
@@ -93,6 +94,9 @@ pub struct Report {
     pub brought: Vec<(String, usize)>,
     /// Things left out, by kind.
     pub skipped: Vec<(String, usize)>,
+    /// Whether colours were written as the nearest AutoCAD colour, because the file has no true
+    /// colour (a DWG before AutoCAD 2004).
+    pub approximated_colours: bool,
 }
 
 impl Report {
@@ -121,6 +125,11 @@ impl Report {
         if !self.skipped.is_empty() {
             out.push_str("; left out ");
             out.push_str(&list(&self.skipped));
+        }
+        if self.approximated_colours {
+            out.push_str(
+                "; colours written as the nearest AutoCAD colour (DWG 2000 has no true colour)",
+            );
         }
         out
     }
@@ -217,6 +226,72 @@ mod tests {
         a.len() == b.len()
             && a.iter()
                 .all(|x| b.iter().any(|y| near(x.0, y.0) && near(x.1, y.1)))
+    }
+
+    /// Every block definition's ENDBLK marker has a handle of its own. Without one, the file
+    /// names handle 0 there, and readers such as ezdxf refuse the whole file.
+    #[test]
+    fn every_block_end_has_a_handle_of_its_own() {
+        let mut doc = Document::default();
+        let line = doc.add_shape(Shape::Curve(
+            Curve::line([0.0; 3], [1000.0, 0.0, 0.0]).unwrap(),
+        ));
+        doc.define_block("Tile".to_owned(), [0.0; 3], &[line]);
+        let (bytes, _) = export(&doc, None, Format::Dxf).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        let lines: Vec<&str> = text.lines().map(str::trim).collect();
+        let ends: Vec<&str> = lines
+            .windows(4)
+            .filter(|w| w[0] == "0" && w[1] == "ENDBLK")
+            .map(|w| w[3])
+            .collect();
+        assert!(!ends.is_empty(), "a block definition is written");
+        assert!(ends.iter().all(|h| *h != "0"), "ENDBLK handles: {ends:?}");
+    }
+
+    /// A dot is written as a text at its point, on its own layer, in DXF and DWG, and comes back
+    /// as that text (Rhino's export does the same).
+    #[test]
+    fn a_dot_is_written_as_text_at_its_point_on_its_layer() {
+        let mut doc = Document::default();
+        let dots = doc.add_layer("Dots".to_owned());
+        doc.add_shape_on(
+            Shape::Annotation(curva_document::annotation::Annotation::Dot(
+                curva_document::annotation::Dot {
+                    at: [1000.0, 2000.0, 0.0],
+                    content: "P1".to_owned(),
+                    secondary: String::new(),
+                    height: 14.0,
+                    font: None,
+                },
+            )),
+            Some(dots),
+        );
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            let mut back = Document::default();
+            import(&cad, &mut back);
+            let texts: Vec<_> = back
+                .state()
+                .objects
+                .iter()
+                .filter_map(|o| match &o.shape {
+                    Shape::Annotation(curva_document::annotation::Annotation::Text(t)) => {
+                        Some((t.content.clone(), t.origin, o.layer))
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(texts.len(), 1, "{format:?}");
+            assert_eq!(texts[0].0, "P1", "{format:?}");
+            assert_eq!(texts[0].1, [1000.0, 2000.0, 0.0], "{format:?}");
+            assert_eq!(
+                Some(texts[0].2),
+                back.state().layer_named("Dots"),
+                "{format:?}"
+            );
+        }
     }
 
     #[test]
@@ -1063,11 +1138,60 @@ mod tests {
     }
 
     #[test]
+    fn a_dimension_at_1_100_keeps_its_size_on_paper_and_in_the_model() {
+        use curva_document::annotation::{AnnotationStyle, Dimension as Dim, DimensionKind};
+        let mut doc = Document::default();
+        doc.set_annotation_scale(100.0);
+        let plans = doc.add_annotation_style(AnnotationStyle {
+            id: 0,
+            name: "Plans".to_owned(),
+            font: None,
+            text_height: 3.5,
+            imperial: false,
+            arrow_size: Some(2.0),
+            extension_offset: Some(1.0),
+            extension_extension: Some(1.5),
+            text_gap: Some(0.8),
+            linear_resolution: Some(1),
+        });
+        doc.add_annotation(Annotation::Dimension(Dim {
+            kind: DimensionKind::Horizontal,
+            first: [0.0; 3],
+            second: [5000.0, 0.0, 0.0],
+            line: [0.0, 800.0, 0.0],
+            x: [1.0, 0.0, 0.0],
+            y: [0.0, 1.0, 0.0],
+            style: plans,
+            text: None,
+            text_offset: None,
+        }));
+        for format in [Format::Dxf, Format::Dwg] {
+            let (bytes, _) = export(&doc, None, format).unwrap();
+            let cad = read(&bytes, format).unwrap();
+            let dim = cad.dim_styles.get("Plans").expect("the dimension style");
+            // On paper the text is 3.5, and DIMSCALE (100) makes it 350 when drawn.
+            assert_eq!((dim.dimtxt, dim.dimscale), (3.5, 100.0), "{format:?}");
+            let mut back = Document::default();
+            import(&cad, &mut back);
+            let style = back
+                .annotation_styles()
+                .into_iter()
+                .find(|s| s.name == "Plans")
+                .expect("the style comes back");
+            // The same size in the model: 3.5 on paper at 1:100 is 350 mm, and so is the arrow's 200.
+            assert_eq!(style.text_height, 350.0, "{format:?}");
+            assert_eq!(style.arrow_size, Some(200.0), "{format:?}");
+        }
+    }
+
+    #[test]
     fn annotation_styles_go_out_and_come_back_as_dxf_and_dwg() {
         use curva_document::annotation::{
             AnnotationStyle, Dimension as Dim, DimensionKind, Text, TextAlign,
         };
         let mut doc = Document::default();
+        // Sizes as the style gives them on paper; the drawing scale has its own tests.
+        doc.set_annotation_scale(1.0);
         let plans = doc.add_annotation_style(AnnotationStyle {
             id: 0,
             name: "Plans".to_owned(),
@@ -1089,8 +1213,12 @@ mod tests {
             y: [0.0, 1.0, 0.0],
             style: plans,
             text: None,
+            text_offset: None,
         }));
         doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "Kitchen".to_owned(),
             origin: [0.0, 2000.0, 0.0],
             x: [1.0, 0.0, 0.0],

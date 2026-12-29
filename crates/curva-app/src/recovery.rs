@@ -80,6 +80,14 @@ impl Autosave {
         self.write(doc)
     }
 
+    /// How long until the next [`Self::tick`] may write, or `None` when nothing waits to be saved.
+    /// The window draws only when something happens, so it has to be asked to come back by then.
+    #[must_use]
+    pub fn due_in(&self, doc: &Document, now: Instant) -> Option<Duration> {
+        doc.unsaved_changes()
+            .then(|| INTERVAL.saturating_sub(now.duration_since(self.last)))
+    }
+
     /// Writes the recovery file now, whatever the interval, if the model differs from the last
     /// copy. Used when a recovered model replaces the one on screen, so it is safe before the old
     /// recovery file is deleted.
@@ -172,6 +180,21 @@ mod tests {
         assert!(left_behind(&folder).is_some());
         autosave.finish();
         assert!(left_behind(&folder).is_none());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn an_idle_window_is_asked_back_for_the_next_autosave_while_changes_wait() {
+        let folder = scratch("due");
+        let mut doc = Document::default();
+        let start = Instant::now();
+        let mut autosave = Autosave::new(&folder, &doc, start);
+        assert_eq!(autosave.due_in(&doc, start), None, "nothing to save");
+        doc.add(Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        let later = start + INTERVAL / 4;
+        assert_eq!(autosave.due_in(&doc, later), Some(INTERVAL / 4 * 3));
+        let due = later + autosave.due_in(&doc, later).unwrap();
+        assert!(autosave.tick(&doc, due), "it writes when it was asked back");
         let _ = std::fs::remove_dir_all(&folder);
     }
 

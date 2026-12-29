@@ -19,7 +19,7 @@ pub fn remembered_settings(doc: &Document) -> MeshSettings {
     MeshSettings {
         density: doc.remembered(DENSITY).unwrap_or(start.density),
         max_angle: limit(MAX_ANGLE),
-        max_distance: limit(MAX_DISTANCE),
+        max_distance: doc.remembered_length(MAX_DISTANCE).filter(|v| *v > 0.0),
         subd_level: doc
             .remembered(SUBD_LEVEL)
             .map_or(start.subd_level, |v| v.round().clamp(1.0, 255.0) as u8),
@@ -32,7 +32,7 @@ pub fn remember_settings(doc: &mut Document, settings: &MeshSettings) {
     let settings = settings.checked();
     doc.remember(DENSITY, settings.density);
     doc.remember(MAX_ANGLE, settings.max_angle.unwrap_or(0.0));
-    doc.remember(MAX_DISTANCE, settings.max_distance.unwrap_or(0.0));
+    doc.remember_length(MAX_DISTANCE, settings.max_distance.unwrap_or(0.0));
     doc.remember(SUBD_LEVEL, f64::from(settings.subd_level));
 }
 
@@ -82,23 +82,79 @@ pub fn mesh_state_objects(
     let mut meshes = Vec::new();
     let mut numbers = MeshNumbers::default();
     for object in state.objects.iter().filter(|o| ids.contains(&o.id)) {
+        if let Some(instance) = instance_of(&object.shape) {
+            mesh_instance(
+                state,
+                object,
+                &instance,
+                settings,
+                &mut meshes,
+                &mut numbers,
+            );
+            continue;
+        }
         let Some(mesh) = mesh_of(&object.shape, settings) else {
             numbers.left_out += 1;
             continue;
         };
-        if let Shape::Body(body) = &object.shape
-            && let Ok((low, high)) = body.bounds()
-        {
-            let size = (0..3)
-                .map(|k| (high[k] - low[k]).powi(2))
-                .sum::<f64>()
-                .sqrt();
-            numbers.strays = numbers.strays.max(settings.tolerances(size).0);
-        }
+        numbers.strays = numbers.strays.max(stray_tolerance(&object.shape, settings));
         numbers.faces += mesh.face_count();
         meshes.push((object.id, object.name.clone(), mesh));
     }
     (meshes, numbers)
+}
+
+/// The block instance a shape draws, for a placed block or an OPO object made from one.
+fn instance_of(shape: &Shape) -> Option<crate::Instance> {
+    match shape {
+        Shape::Instance(instance) => Some(*instance),
+        Shape::Opo(object) => object.instance(),
+        _ => None,
+    }
+}
+
+/// Meshes each solid an instance draws, under the object's name. An instance with no solids
+/// is left out and counted, as any object that cannot be meshed.
+fn mesh_instance(
+    state: &State,
+    object: &crate::Object,
+    instance: &crate::Instance,
+    settings: &MeshSettings,
+    meshes: &mut Vec<(u64, String, Mesh)>,
+    numbers: &mut MeshNumbers,
+) {
+    let made: Vec<(Mesh, f64)> = state
+        .instance_shapes(instance)
+        .iter()
+        .filter_map(|(shape, _)| {
+            mesh_of(shape, settings).map(|m| (m, stray_tolerance(shape, settings)))
+        })
+        .collect();
+    if made.is_empty() {
+        numbers.left_out += 1;
+    }
+    for (mesh, stray) in made {
+        numbers.strays = numbers.strays.max(stray);
+        numbers.faces += mesh.face_count();
+        meshes.push((object.id, object.name.clone(), mesh));
+    }
+}
+
+/// The distance a body's mesh may stray from its surface, as the settings give it.
+fn stray_tolerance(shape: &Shape, settings: &MeshSettings) -> f64 {
+    match shape {
+        Shape::Body(body) => match body.bounds() {
+            Ok((low, high)) => {
+                let size = (0..3)
+                    .map(|k| (high[k] - low[k]).powi(2))
+                    .sum::<f64>()
+                    .sqrt();
+                settings.tolerances(size).0
+            }
+            Err(_) => 0.0,
+        },
+        _ => 0.0,
+    }
 }
 
 #[cfg(test)]

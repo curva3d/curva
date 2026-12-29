@@ -40,7 +40,7 @@ impl Recipe for Fill {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         // The edges, then "Patch style <Automatic> ( Automatic  SingleFace  TriangleFan
         // Triangulated )", as Rhino 8 asks.
-        let mut steps = vec![StepDef::mesh_parts("prompt.fill.edges").offering(&[])];
+        let mut steps = vec![StepDef::mesh_edges("prompt.fill.edges").offering(&[])];
         if !cx.values.is_empty() {
             steps.push(StepDef::choice("prompt.fill.style", PATCH_STYLE, &STYLES));
         }

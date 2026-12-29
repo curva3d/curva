@@ -288,6 +288,11 @@ fn the_selection_table_draws_what_coloured_vertices_drew() {
     // One circle and the box selected; the other circle not.
     let selected = vec![ids[0], ids[2]];
     let parts = crate::SceneParts::of(&outlines);
+    // Coloured vertices carry a selected line's width themselves, so the style leaves each line
+    // its own width.
+    let mut style = curva_document::style::ViewStyle::shaded();
+    style.nurbs.edges.width = curva_document::style::LineWidth::Object(1.0);
+    let style = crate::Style::of(&style);
     for shaded in [true, false] {
         let picture = |lines: Vec<Vertex>, faces: Vec<MeshVertex>| Picture {
             lines,
@@ -295,7 +300,7 @@ fn the_selection_table_draws_what_coloured_vertices_drew() {
             matrix,
             light,
             camera: crate::Camera::default(),
-            style: crate::Style::shaded(),
+            style,
         };
         let coloured = picture(
             if shaded {
@@ -413,14 +418,14 @@ fn circles_drawn_from_their_axes_look_as_their_segments() {
 #[test]
 fn the_selection_table_marks_only_the_selected_objects() {
     let objects = [10, 20, 30, 40];
-    let table = table_bytes(1, &objects, &[20, 40, 99]);
+    let table = table_bytes(1, &objects, &[20, 40, 99], &[]);
     assert_eq!(table.len(), PICK_ROW as usize);
     assert_eq!(&table[..5], &[0, 1, 0, 1, 0]);
     assert_eq!(table.iter().map(|&b| usize::from(b)).sum::<usize>(), 2);
     // Nothing selected: all zeros; more rows: still one byte per object, in order.
-    assert!(table_bytes(1, &objects, &[]).iter().all(|&b| b == 0));
+    assert!(table_bytes(1, &objects, &[], &[]).iter().all(|&b| b == 0));
     let big: Vec<u64> = (0..5000).collect();
-    let two_rows = table_bytes(2, &big, &[4999]);
+    let two_rows = table_bytes(2, &big, &[4999], &[]);
     assert_eq!(two_rows.len(), 2 * PICK_ROW as usize);
     assert_eq!(two_rows[4999], 1);
 }
@@ -440,6 +445,9 @@ fn a_sphere_is_outlined_at_its_rim_and_clean_inside() {
     // Only the outline is checked: the sphere's seam, which Shaded shows (#182), is left out.
     let mut view = curva_document::style::ViewStyle::shaded();
     view.nurbs.tangent_seams = false;
+    // Two pixels of near-black, so that ink is told from the lit surface.
+    view.outlines.colour = curva_document::style::Colour::EDGE;
+    view.outlines.width = 0.25;
     let picture = Picture {
         lines: crate::shaded_object_lines(&outlines, &[]),
         faces: crate::face_vertices(&outlines, &[]),
@@ -884,4 +892,13 @@ fn meshes_wires_are_parted_from_other_lines() {
     assert_eq!(rest, vec![lines[0], lines[1], lines[4], lines[5]]);
     assert_eq!(wires, vec![lines[2], lines[3]]);
     assert!(super::apart_wires(&rest).is_none());
+}
+
+#[test]
+fn a_hidden_object_sets_its_second_bit_and_a_selected_one_its_first() {
+    let objects = vec![10, 20, 30];
+    let table = table_bytes(1, &objects, &[20], &[30]);
+    assert_eq!(table[0], 0);
+    assert_eq!(table[1], 1);
+    assert_eq!(table[2], 2);
 }

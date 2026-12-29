@@ -31,6 +31,7 @@ fn context<'a>(doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         mode: None,
         command: Starts::NAME,
         options: Starts::OPTIONS,
+        settings: &[],
         plane: None,
         held: None,
         previewing: false,
@@ -39,6 +40,7 @@ fn context<'a>(doc: &'a Document, values: &'a [Value]) -> Context<'a> {
         set_aside: &[],
         flipped: &[],
         default_number: Starts::default_number,
+        default_toggle: Starts::default_toggle,
     }
 }
 

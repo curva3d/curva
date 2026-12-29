@@ -23,7 +23,7 @@ pub(crate) fn caption_font() -> egui::FontId {
 pub(crate) fn section(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
     // A little room above, so sections stand apart; none at the very top.
     if ui.min_rect().height() > 0.0 {
-        ui.add_space(super::ROW_GAP);
+        ui.add_space(super::ITEM_GAP);
     }
     ui.label(egui::RichText::new(text).strong())
 }
@@ -69,15 +69,34 @@ pub(crate) fn galley(
         .layout_no_wrap(text, font, egui::Color32::PLACEHOLDER)
 }
 
-/// The font for the file's name in the top bar: small and bold, over its folder.
-pub(crate) fn name_font() -> egui::FontId {
-    egui::FontId::new(SMALL_FONT, egui::FontFamily::Name("Bold".into()))
+/// The font for a sheet's number, before its name: a little heavier.
+pub(crate) fn sheet_number_font() -> egui::FontId {
+    medium(super::BODY_FONT)
 }
 
-/// Text that comes in quiet and settles to plain text as `glow` falls from 1 to 0, as a new notice:
-/// noticed without the accent, which is kept for the model.
-pub(crate) fn fading_in(text: &str, glow: f32) -> egui::RichText {
-    egui::RichText::new(text).color(colours::mix(colours::text(), colours::quiet(), glow))
+/// The font for the file's name in the top bar, over its folder: small, a little heavier.
+pub(crate) fn name_font() -> egui::FontId {
+    medium(SMALL_FONT)
+}
+
+/// Words a little heavier than the rest, `size` tall.
+pub(crate) fn medium(size: f32) -> egui::FontId {
+    egui::FontId::new(size, egui::FontFamily::Name("Medium".into()))
+}
+
+/// Words heavier still, `size` tall, for names over a line or a list.
+pub(crate) fn semibold(size: f32) -> egui::FontId {
+    egui::FontId::new(size, egui::FontFamily::Name("SemiBold".into()))
+}
+
+/// The font for the name of a group of rows.
+pub(crate) fn group_font() -> egui::FontId {
+    semibold(CAPTION_FONT)
+}
+
+/// The font for what a panel is about: a title's size, heavier.
+pub(crate) fn title_bold() -> egui::FontId {
+    semibold(TITLE_FONT)
 }
 
 /// An error's words, in red.
@@ -85,8 +104,7 @@ pub(crate) fn error(text: impl Into<String>) -> egui::RichText {
     egui::RichText::new(text).color(colours::danger())
 }
 
-/// Numbers that change as they are read, as the pointer's coordinates: in even-width figures,
-/// so they do not shuffle about.
-pub(crate) fn numbers(text: impl Into<String>) -> egui::RichText {
-    egui::RichText::new(text).monospace()
+/// The font of a dimension's numbers, in the kit's dimension size.
+pub(crate) fn dimension_font() -> egui::FontId {
+    medium(super::DIMENSION_FONT)
 }

@@ -41,12 +41,15 @@ impl Curva {
             .processor
             .current_request()
             .is_some_and(|request| request.hidden_only);
+        let places = self.sheet_snap_places();
         let (model_same, selection_same) =
             self.drawn
                 .as_ref()
                 .map_or((false, false), |(state, chosen, alone)| {
                     (
-                        state.same_as(self.doc.state()) && *alone == hidden_only,
+                        state.same_as(self.doc.state())
+                            && *alone == hidden_only
+                            && self.sheet_places == places,
                         chosen == &selection,
                     )
                 });
@@ -58,7 +61,12 @@ impl Curva {
             self.drawing.meshes.fields = curva_document::fields::FieldContext::now(self.doc.path());
             let ink = self.standard_ink();
             let seen = self.state_to_draw().into_owned();
-            self.outlines = self.outlines_of(&seen, hidden_only).inked(ink);
+            let mut outlines = self.outlines_of(&seen, hidden_only).inked(ink);
+            let (corners, middles) = crate::sheets::corners_and_middles(&places);
+            outlines.add_snap_places(curva_viewport::SnapKind::End, corners);
+            outlines.add_snap_places(curva_viewport::SnapKind::Mid, middles);
+            self.outlines = outlines;
+            self.sheet_places = places;
             // The trees snapping searches, made away from the frame (#130).
             self.outlines.prepare_snapping();
             self.take_parts();
@@ -80,6 +88,9 @@ impl Curva {
             locked_only,
             ..PickFilter::default()
         });
+        // What the active pane cuts away is neither picked nor snapped to.
+        let planes = self.pick_cut_planes();
+        self.outlines.set_cut(&planes);
     }
 
     /// What picks and snaps read of `seen`, with the hidden objects alone while ShowSelected asks.

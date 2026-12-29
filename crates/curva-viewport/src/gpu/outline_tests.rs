@@ -1,7 +1,7 @@
 //! Outlines drawn as wide as their view's style says, on the graphics card.
 
 use super::{Picture, draw_picture};
-use curva_document::style::ViewStyle;
+use curva_document::style::{Colour, ViewStyle};
 
 const SIZE: u32 = 128;
 
@@ -15,6 +15,8 @@ fn ink_at_rim(width: f32) -> Option<usize> {
     camera.frame([-12.0, -12.0, -10.0], [12.0, 12.0, 10.0]);
     let mut view = ViewStyle::shaded();
     view.outlines.width = width;
+    // Near-black, so that ink is told from the lit surface.
+    view.outlines.colour = Colour::EDGE;
     // Only the outline is measured: the sphere's seam, which Shaded shows (#182), is left out.
     view.nurbs.tangent_seams = false;
     let picture = Picture {
@@ -44,10 +46,13 @@ fn ink_at_rim(width: f32) -> Option<usize> {
 
 #[test]
 fn outlines_draw_as_wide_as_the_style_says() {
-    let (Some(thin), Some(wide)) = (ink_at_rim(0.25), ink_at_rim(1.5)) else {
+    let (Some(thinnest), Some(thin), Some(wide)) =
+        (ink_at_rim(0.2), ink_at_rim(0.25), ink_at_rim(1.5))
+    else {
         return;
     };
-    assert!((1..=3).contains(&thin), "Shaded's two pixels: {thin}");
+    assert!(thinnest < thin, "Shaded's one pixel: {thinnest} of {thin}");
+    assert!((1..=3).contains(&thin), "0.25 mm is two pixels: {thin}");
     assert!(
         (5..=7).contains(&wide),
         "1.5 mm is about six pixels: {wide}"

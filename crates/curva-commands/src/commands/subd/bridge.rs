@@ -62,9 +62,9 @@ impl Recipe for Bridge {
     ];
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::mesh_parts("prompt.bridge.first").offering(&[])];
+        let mut steps = vec![StepDef::mesh_edges("prompt.bridge.first").offering(&[])];
         if !cx.values.is_empty() {
-            steps.push(StepDef::mesh_parts("prompt.bridge.second").offering(&[
+            steps.push(StepDef::mesh_edges("prompt.bridge.second").offering(&[
                 SEGMENTS,
                 JOIN,
                 CREASE,

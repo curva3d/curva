@@ -7,6 +7,7 @@ use crate::lines::{FaceKind, LineKind, MeshVertex, NO_OBJECT, Vertex, line_width
 use crate::patterns::pattern_number;
 use curva_document::drawing::Mark;
 use curva_document::levels::Level;
+use curva_kernel::Point;
 use lyon_tessellation::math::point;
 use lyon_tessellation::path::Path;
 use lyon_tessellation::{BuffersBuilder, FillOptions, FillTessellator, FillVertex, VertexBuffers};
@@ -26,7 +27,16 @@ fn screen_object(source: Option<u64>) -> u32 {
 #[must_use]
 pub fn page_vertices(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -> Vec<Vertex> {
     let mut vertices = Vec::new();
-    for mark in marks {
+    // A hatch is one item on the page; its lines are made here, for the screen only.
+    let hatch_lines: Vec<Mark> = marks
+        .iter()
+        .filter(|mark| matches!(mark, Mark::Hatch { .. }))
+        .flat_map(Mark::strokes)
+        .collect();
+    let lines = marks
+        .iter()
+        .filter(|mark| !matches!(mark, Mark::Hatch { .. }));
+    for mark in lines.chain(hatch_lines.iter()) {
         let Mark::Line {
             points,
             closed,
@@ -134,11 +144,18 @@ pub fn page_faces(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -> V
         };
         let mut path = Path::builder();
         let mut any = false;
+        // The triangles are made in 32 bits, from the fill's own first corner, so they are as exact
+        // far from the model's origin as at it.
+        let [left, low] = contours
+            .iter()
+            .find_map(|c| c.first())
+            .copied()
+            .unwrap_or_default();
+        let near = |[x, y]: [f64; 2]| point((x - left) as f32, (y - low) as f32);
         for contour in contours.iter().filter(|c| c.len() >= 3) {
-            let [x, y] = contour[0];
-            path.begin(point(x as f32, y as f32));
-            for [x, y] in &contour[1..] {
-                path.line_to(point(*x as f32, *y as f32));
+            path.begin(near(contour[0]));
+            for corner in &contour[1..] {
+                path.line_to(near(*corner));
             }
             path.end(true);
             any = true;
@@ -161,7 +178,7 @@ pub fn page_faces(marks: &[Mark], to_screen: &dyn Fn([f64; 2]) -> [f32; 3]) -> V
         for index in &buffers.indices {
             let [x, y] = buffers.vertices[*index as usize];
             faces.push(MeshVertex {
-                position: to_screen([f64::from(x), f64::from(y)]),
+                position: to_screen([left + f64::from(x), low + f64::from(y)]),
                 normal: [0.0, 0.0, 1.0],
                 colour: *colour,
                 object: screen_object(*source),
@@ -188,11 +205,17 @@ pub fn metres_of(height: f32) -> f64 {
 }
 
 /// Where a paper point of a page lies on the screen, in model units: the page is in millimetres on
-/// paper, and the model's unit is `unit_mm` millimetres. The PDF writer takes the same page point
-/// through `curva_document::drawing::pdf_point`.
+/// paper, and the model's unit is `unit_mm` millimetres. Measured from `origin`, the point the scene
+/// is measured from (`Outlines::drawing_origin`), as the camera and everything else on the screen
+/// are; the subtraction is in 64 bits, so a plan far from the model's origin draws as exactly as one
+/// at it. The PDF writer takes the same page point through `curva_document::drawing::pdf_point`.
 #[must_use]
-pub fn page_to_screen(page: [f64; 2], unit_mm: f64) -> [f32; 3] {
-    [(page[0] / unit_mm) as f32, (page[1] / unit_mm) as f32, 0.0]
+pub fn page_to_screen(page: [f64; 2], unit_mm: f64, origin: Point) -> [f32; 3] {
+    [
+        (page[0] / unit_mm - origin[0]) as f32,
+        (page[1] / unit_mm - origin[1]) as f32,
+        -origin[2] as f32,
+    ]
 }
 
 /// The cut a viewport's plan shows, answered from its level, or from height zero where the model
@@ -200,8 +223,15 @@ pub fn page_to_screen(page: [f64; 2], unit_mm: f64) -> [f32; 3] {
 /// answered; when the layouts stream comes in, only this function needs to change.
 #[must_use]
 pub fn pane_plan_cut(level: Option<&Level>, plan_height_metres: f32, unit_mm: f64) -> f64 {
-    let elevation = level.map_or(0.0, |level| level.elevation);
-    level_plan_cut(elevation, plan_height_metres, unit_mm)
+    match level {
+        // A level with its own cut height cuts there; a level from before the field has none.
+        Some(level) if level.cut_height > 0.0 => level.elevation + level.cut_height,
+        _ => level_plan_cut(
+            level.map_or(0.0, |level| level.elevation),
+            plan_height_metres,
+            unit_mm,
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -220,6 +250,7 @@ mod tests {
             width: 0.25,
             dashes,
             source: Some(7),
+            arc: None,
         }
     }
 
@@ -343,8 +374,53 @@ mod cut_tests {
             id: 1,
             name: "Ground".to_string(),
             elevation: 0.0,
+            cut_height: 0.0,
         };
         assert_eq!(pane_plan_cut(Some(&level), 1.2, 1.0), 1200.0);
+    }
+
+    #[test]
+    fn a_level_with_its_own_cut_height_cuts_there() {
+        let level = Level {
+            id: 1,
+            name: "First".to_string(),
+            elevation: 3.0,
+            cut_height: 1.4,
+        };
+        assert!((pane_plan_cut(Some(&level), 1.2, 1.0) - 4.4).abs() < 1e-9);
+    }
+
+    /// Fifty kilometres out, a point still lands to a hundredth of a millimetre where the scene is
+    /// measured from, and a fill keeps its shape.
+    #[test]
+    fn a_plan_far_from_the_origin_is_as_exact_as_one_at_it() {
+        let origin = [50_000_000.0, -50_000_000.0, 3000.0];
+        let at = |page| page_to_screen(page, 1.0, origin);
+        let screen = at([50_000_120.25, -49_999_959.5]);
+        assert!((screen[0] - 120.25).abs() < 0.01 && (screen[1] - 40.5).abs() < 0.01);
+        assert!(
+            (screen[2] + 3000.0).abs() < 0.01,
+            "on the model's ground plane"
+        );
+        let corner = |x: f64, y: f64| [origin[0] + x, origin[1] + y];
+        let fill = Mark::Fill {
+            contours: vec![vec![
+                corner(0.0, 0.0),
+                corner(1.5, 0.0),
+                corner(1.5, 1.5),
+                corner(0.0, 1.5),
+            ]],
+            colour: [0.5; 3],
+            source: None,
+        };
+        let faces = page_faces(&[fill], &at);
+        assert_eq!(faces.len(), 6, "two triangles");
+        for vertex in faces {
+            for value in &vertex.position[..2] {
+                let off = value.abs().min((value - 1.5).abs());
+                assert!(off < 0.01, "a corner of the square, found {value}");
+            }
+        }
     }
 
     /// The screen and the PDF take a paper point to the same place: the screen's model units,
@@ -355,7 +431,7 @@ mod cut_tests {
         let unit_mm = 10.0;
         let height = 297.0;
         for page in [[0.0, 0.0], [120.5, 40.25], [210.0, 297.0]] {
-            let screen = page_to_screen(page, unit_mm);
+            let screen = page_to_screen(page, unit_mm, [0.0; 3]);
             let back = [
                 f64::from(screen[0]) * unit_mm,
                 f64::from(screen[1]) * unit_mm,

@@ -19,7 +19,7 @@ impl Recipe for CollapseMeshVertex {
     const NAME: &'static str = "collapsemeshvertex";
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::mesh_parts("prompt.collapsemeshvertex.vertex")]
+        vec![StepDef::mesh_points("prompt.collapsemeshvertex.vertex")]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
