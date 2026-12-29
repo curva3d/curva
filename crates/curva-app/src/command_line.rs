@@ -78,6 +78,7 @@ pub(crate) fn history_lines(room: f32, line: f32) -> usize {
 /// history: blank rows first, how many of its own lines to leave out (the oldest), and the history
 /// lines shown. Together they fill `lines` rows, the oldest going as new ones come; the bar shows
 /// as many as its height holds (owner, 22 November 2026: making it taller shows more of the past).
+#[cfg(test)]
 pub(crate) fn history_rows<T>(log: &[T], notices: usize, lines: usize) -> (usize, usize, &[T]) {
     let total = notices + log.len();
     let skip = total.saturating_sub(lines);

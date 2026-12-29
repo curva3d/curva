@@ -16,6 +16,9 @@ pub(crate) struct CommandLook {
     pub(crate) option_rows: usize,
     /// How tall a question too long for the row was when last drawn above it, or 0.
     pub(crate) asked: f32,
+    /// The notices as last wrapped: how many there were, the rows they took together, and the
+    /// most any one took; a notice longer than a row wraps over the rows it needs (#1783).
+    pub(crate) notices_wrapped: (usize, usize, usize),
 }
 
 /// What was done in the row this frame.

@@ -79,6 +79,56 @@ pub(crate) fn past_line(
     }
 }
 
+/// A notice wrapped over the rows of `rect`, its lines centred there, so its whole text shows
+/// (#1783). A notice that acts can be clicked.
+pub(crate) fn notice_lines(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    id: usize,
+    look: PastLook<'_>,
+) -> egui::Response {
+    let id = ui.scope_id().with(("past line", id));
+    let sense = if look.acts {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let visible = rect.intersect(ui.clip_rect());
+    let response = ui.interact(visible, id, sense);
+    let lit = look.newest || (look.acts && response.hovered());
+    let ink = if lit {
+        colours::text()
+    } else {
+        colours::quiet()
+    };
+    let ink = colours::mix(ink, colours::quiet(), look.glow);
+    let galley = notice_galley(ui, look.text, ink, rect.width());
+    let at = egui::pos2(rect.min.x, rect.center().y - galley.size().y / 2.0);
+    ui.painter().with_clip_rect(visible).galley(at, galley, ink);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, look.text));
+    response
+}
+
+/// `text` wrapped to `width` in the past's small font: a notice is never cut short.
+fn notice_galley(
+    ui: &egui::Ui,
+    text: &str,
+    ink: egui::Color32,
+    width: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let font = super::small_font();
+    let job = egui::text::LayoutJob::simple(text.to_owned(), font, ink, width);
+    ui.fonts_mut(|fonts| fonts.layout_job(job))
+}
+
+/// How many rows a notice of `text` takes wrapped to `width`, as [`notice_lines`] draws it.
+pub(crate) fn notice_rows(ui: &egui::Ui, text: &str, width: f32) -> usize {
+    notice_galley(ui, text, colours::quiet(), width)
+        .rows
+        .len()
+        .max(1)
+}
+
 /// How far the past lines still have to roll up after a new one came, given how many there are.
 pub(crate) fn rolled(ui: &egui::Ui, count: usize) -> f32 {
     let id = ui.scope_id().with("past lines roll");
