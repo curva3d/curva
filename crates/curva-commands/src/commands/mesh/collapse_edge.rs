@@ -18,7 +18,7 @@ impl Recipe for CollapseMeshEdge {
     const NAME: &'static str = "collapsemeshedge";
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::mesh_parts("prompt.collapsemeshedge.edge")]
+        vec![StepDef::mesh_edges("prompt.collapsemeshedge.edge")]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {

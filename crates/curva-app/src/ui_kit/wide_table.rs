@@ -2,16 +2,18 @@
 //! sideways under the first with a shade where more is hidden, and cells that show their value
 //! alone.
 
-use super::{CONTROL_PAD, LINE, ROW, ROW_COLOUR, SIDE_SHADE, colours};
+use super::{
+    CELL_CHEVRON, CELL_MARK, CONTROL_PAD, LAYER_PAD, LINE, ROW, SIDE_SHADE, TIGHT_GAP, colours,
+};
 use eframe::egui;
 
-/// A column's heading in `cell`, small and quiet, with an arrow beside it when the rows are sorted
+/// A column's heading in `cell`, small and quiet, `centred` over marks and colours, with an arrow beside it when the rows are sorted
 /// by it: up, or down when `sorted` says so.
 pub(crate) fn heading_cell(
     ui: &egui::Ui,
     cell: egui::Rect,
     id: egui::Id,
-    words: &str,
+    (words, centred): (&str, bool),
     sorted: Option<bool>,
 ) -> egui::Response {
     let response = ui.interact(cell, id, egui::Sense::click());
@@ -21,13 +23,18 @@ pub(crate) fn heading_cell(
         colours::quiet()
     };
     let font = super::caption_font();
-    let left = egui::Align2::LEFT_CENTER;
     let painter = ui.painter().with_clip_rect(cell.intersect(ui.clip_rect()));
-    let drawn = painter.text(cell.left_center(), left, words, font, colour);
+    let (at, anchor) = if centred {
+        (cell.center(), egui::Align2::CENTER_CENTER)
+    } else {
+        let start = cell.left_center() + egui::vec2(LAYER_PAD, 0.0);
+        (start, egui::Align2::LEFT_CENTER)
+    };
+    let drawn = painter.text(at, anchor, words, font, colour);
     if let Some(down) = sorted {
         let at = egui::pos2(drawn.max.x + CONTROL_PAD, cell.center().y);
-        let way = if down { 1.0 } else { -1.0 };
-        super::arrow_head(&painter, at, egui::vec2(0.0, way), colour);
+        let way = egui::vec2(0.0, if down { 1.0 } else { -1.0 });
+        super::small_chevron(&painter, at, way, CELL_CHEVRON, colour);
     }
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, words));
     response
@@ -35,8 +42,8 @@ pub(crate) fn heading_cell(
 
 /// A divider at rest: a short faint line, so the columns read as columns.
 pub(crate) fn divider_faint(ui: &egui::Ui, x: f32, y: egui::Rangef) {
-    let stroke = egui::Stroke::new(LINE, colours::edge());
-    ui.painter().vline(x, y.shrink(y.span() / 4.0), stroke);
+    ui.painter()
+        .vline(x, y.shrink(LAYER_PAD), colours::strong_line(LINE));
 }
 
 /// The wash behind a row under the pointer.
@@ -44,15 +51,16 @@ pub(crate) fn hover_row(ui: &egui::Ui, rect: egui::Rect) {
     super::hover_wash(ui.painter(), rect);
 }
 
-/// A row's name, cut short where it does not fit, faint when what it names is not `shown`. Clicks
-/// go to the row.
-pub(crate) fn row_name(ui: &mut egui::Ui, name: &str, shown: bool) {
-    let colour = if shown {
-        colours::text()
+/// A row's name, cut short where it does not fit, faint when what it names is not `shown`, firm
+/// when it is the `current` one. Clicks go to the row.
+pub(crate) fn row_name(ui: &mut egui::Ui, name: &str, shown: bool, current: bool) {
+    let faint = if shown { 1.0 } else { 0.5 };
+    let words = egui::RichText::new(name).color(colours::text().gamma_multiply(faint));
+    let words = if current {
+        words.font(super::semibold(body_font(ui).size))
     } else {
-        colours::quiet().gamma_multiply(0.7)
+        words
     };
-    let words = egui::RichText::new(name).color(colour);
     ui.add(egui::Label::new(words).selectable(false).truncate());
 }
 
@@ -61,13 +69,13 @@ pub(crate) fn body_font(ui: &egui::Ui) -> egui::FontId {
     egui::TextStyle::Body.resolve(ui.style())
 }
 
-/// A mark that is on or off, as an eye or a lock: `icons` for off and on, the off one faint, named
+/// A mark that is on or off, as an eye or a lock: its `icon`, faint while it is off, named
 /// `name` for screen readers. It cannot be changed unless `enabled`.
 pub(crate) fn icon_switch(
     ui: &mut egui::Ui,
     enabled: bool,
     on: bool,
-    icons: [&str; 2],
+    icon: &str,
     name: &str,
 ) -> egui::Response {
     let sense = if enabled {
@@ -75,22 +83,22 @@ pub(crate) fn icon_switch(
     } else {
         egui::Sense::hover()
     };
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(ROW, ROW), sense);
-    let ink = match (on, enabled && response.hovered()) {
-        (_, true) => colours::text(),
-        (true, false) if enabled => colours::text().gamma_multiply(0.85),
-        (true, false) => colours::quiet().gamma_multiply(0.6),
-        (false, false) => colours::quiet().gamma_multiply(0.6),
-    };
-    let icon = icons[usize::from(on)];
-    crate::icons::paint_in(ui.painter(), rect.shrink(4.0), icon, ink);
+    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(CELL_MARK), sense);
+    if enabled && response.hovered() {
+        ui.painter()
+            .rect_filled(rect, super::CELL_RADIUS, colours::hover());
+    }
+    let ink = colours::text().gamma_multiply(if on && enabled { 1.0 } else { 0.38 });
+    let inside = rect.shrink((CELL_MARK - super::CELL_ICON) / 2.0);
+    crate::icons::paint_in(ui.painter(), inside, icon, ink);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, on, name));
     response
 }
 
 /// A colour in a cell, that opens a colour picker. Returns whether it changed.
 pub(crate) fn cell_colour(ui: &mut egui::Ui, colour: &mut [f32; 3]) -> bool {
-    super::colour_button(ui, colour, egui::Vec2::splat(ROW_COLOUR.y))
+    let size = egui::Vec2::splat(super::CELL_COLOUR);
+    super::colour_button(ui, colour, size, super::CELL_COLOUR_RADIUS)
 }
 
 /// Shows `add` faint while what it shows is taken from elsewhere.
@@ -157,26 +165,27 @@ pub(crate) fn side_scroll_bar(
     response.drag_delta().x / scale.max(1e-3)
 }
 
-/// A shade along the left and right sides of `rect` where more is hidden past them.
-pub(crate) fn side_shades(ui: &egui::Ui, rect: egui::Rect, left: bool, right: bool) {
-    let solid = super::solid(colours::panel());
-    let clear = solid.gamma_multiply(0.0);
-    let shade = |from: f32, to: f32| {
-        let mut mesh = egui::Mesh::default();
-        for (x, colour) in [(from, solid), (to, clear)] {
-            mesh.colored_vertex(egui::pos2(x, rect.min.y), colour);
-            mesh.colored_vertex(egui::pos2(x, rect.max.y), colour);
-        }
-        mesh.add_triangle(0, 1, 2);
-        mesh.add_triangle(1, 2, 3);
-        ui.painter().add(egui::Shape::mesh(mesh));
-    };
-    if left {
-        shade(rect.min.x, rect.min.x + SIDE_SHADE);
+/// A table in a panel, a little nearer its sides than what else is in it.
+pub(crate) fn table_room(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let more = super::PAD - super::TABLE_SIDE;
+    let sides = egui::Margin::symmetric(-more as i8, 0);
+    egui::Frame::NONE.outer_margin(sides).show(ui, add);
+}
+
+/// The shade of the names' column of `rect` on the columns scrolled under it.
+pub(crate) fn name_shade(ui: &egui::Ui, rect: egui::Rect) {
+    let mut mesh = egui::Mesh::default();
+    let dark = colours::side_shade();
+    for (x, colour) in [
+        (rect.min.x, dark),
+        (rect.min.x + SIDE_SHADE, egui::Color32::TRANSPARENT),
+    ] {
+        mesh.colored_vertex(egui::pos2(x, rect.min.y), colour);
+        mesh.colored_vertex(egui::pos2(x, rect.max.y), colour);
     }
-    if right {
-        shade(rect.max.x, rect.max.x - SIDE_SHADE);
-    }
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(1, 2, 3);
+    ui.painter().add(egui::Shape::mesh(mesh));
 }
 
 /// A dropdown `width` wide in a cell: its value alone, with the arrow only under the pointer, so
@@ -188,6 +197,9 @@ pub(crate) fn dropdown_quiet<R>(
     width: f32,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<Option<R>> {
+    // Its arrow stands over the end of the value.
+    ui.spacing_mut().icon_width = 0.0;
+    ui.spacing_mut().icon_spacing = 0.0;
     egui::ComboBox::from_id_salt(id)
         .selected_text(selected)
         .width(width)
@@ -195,10 +207,11 @@ pub(crate) fn dropdown_quiet<R>(
         .icon(move |ui, rect, _, open| {
             let whole = rect
                 .with_min_x(rect.max.x - width)
-                .expand2(egui::vec2(0.0, 4.0));
+                .expand2(egui::vec2(LAYER_PAD - TIGHT_GAP, LAYER_PAD));
             if open || ui.rect_contains_pointer(whole) {
                 let down = egui::vec2(0.0, 1.0);
-                super::arrow_head(ui.painter(), rect.center(), down, colours::quiet());
+                let at = rect.center() - egui::vec2(CELL_CHEVRON / 2.0, 0.0);
+                super::small_chevron(ui.painter(), at, down, CELL_CHEVRON, colours::text());
             }
         })
         .show_ui(ui, add)

@@ -2,6 +2,8 @@
 
 use crate::egui;
 
+pub(crate) mod typed_ahead;
+
 /// Finds left-button clicks and drags from the raw mouse events.
 ///
 /// egui's own click signal drops a press if the mouse travels 6 points before release, and

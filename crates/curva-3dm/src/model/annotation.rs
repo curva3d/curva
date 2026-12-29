@@ -81,6 +81,8 @@ pub struct DimStyle {
     pub arrows: [u32; 3],
     /// Its font's family name; Rhino's default when `None`.
     pub font: Option<String>,
+    /// The drawing scale: the sizes above are on paper, and Rhino draws them this many times larger.
+    pub scale: f64,
 }
 
 /// openNURBS' `ON_Arrowhead::arrow_type::SolidTriangle`, the arrowhead Rhino's own styles and

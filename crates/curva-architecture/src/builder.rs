@@ -23,7 +23,7 @@ use curva_kernel::{Curve, Point};
 use std::collections::{BTreeSet, HashSet};
 
 /// How near, in millimetres, the end of a wall must come to another wall to meet it.
-const TOUCHING: f64 = 1.0;
+pub(crate) const TOUCHING: f64 = 1.0;
 
 /// The notice, as a catalogue key, that a wall or door could not be rebuilt (`ui.wall_not_rebuilt`
 /// in the catalogue of `curva-commands`).
@@ -89,38 +89,10 @@ fn new_failures_log(before: &[u64], failed: &[(Vec<u64>, String)]) -> Option<Str
 }
 
 /// What the objects out of date, and the walls and doors they change, now look like. A wall that
-/// cannot be built, or one of a type the builder does not know, keeps its copy.
-#[must_use]
-pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
-    // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
-    if stale.is_empty() {
-        FAILING.with(|failing| failing.borrow_mut().clear());
-        UNJOINED_BEFORE.with(|before| before.borrow_mut().clear());
-        return Vec::new();
-    }
-    UNJOINED_NOW.with(|now| now.borrow_mut().clear());
-    let mut walls = BTreeSet::new();
-    let (mut floors, mut curtains) = (Vec::new(), Vec::new());
-    for &id in stale {
-        let Some(object) = doc.opo_object(id) else {
-            continue;
-        };
-        match object.host {
-            // A door changes its wall's opening, and the wall its door's lining.
-            Some(host) => {
-                walls.insert(host.wall);
-            }
-            None if object.opo_type == WALL_TYPE => {
-                walls.insert(id);
-            }
-            None if object.opo_type == SLAB_TYPE => floors.push(id),
-            None if object.opo_type == CURTAIN_TYPE => curtains.push(id),
-            None => {}
-        }
-    }
-    // Where the walls stood before, so the walls they met there let go of their corners: their
-    // built copies as built, where they stood (a moved wall's placement has moved already).
-    let was: Vec<Bounds> = walls
+/// Where the walls stood before, so the walls they met there let go of their corners: their built
+/// copies as built, where they stood (a moved wall's placement has moved already).
+fn where_walls_stood(doc: &Document, walls: &BTreeSet<u64>) -> Vec<Bounds> {
+    walls
         .iter()
         .filter_map(|&wall| {
             let built = doc.opo_object(wall)?.built?;
@@ -135,7 +107,53 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
                     )
                 })
         })
-        .collect();
+        .collect()
+}
+
+/// Slabs, furniture and curtain walls, each by its own builder.
+fn rebuild_members(
+    doc: &Document,
+    (floors, furniture, curtains): (&[u64], &[u64], &[u64]),
+    unit: f64,
+    out: &mut Vec<Rebuilt>,
+    failed: &mut Vec<(Vec<u64>, String)>,
+) {
+    slabs::rebuild_each(doc, floors, unit, out, failed);
+    crate::furniture::rebuild_each(doc, furniture, unit, out, failed);
+    curtain_walls::rebuild_each(doc, curtains, unit, out, failed);
+}
+
+/// cannot be built, or one of a type the builder does not know, keeps its copy.
+#[must_use]
+pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
+    // Nothing stale: no wall is failing any more, since a failing wall stays stale until it builds.
+    if stale.is_empty() {
+        FAILING.with(|failing| failing.borrow_mut().clear());
+        UNJOINED_BEFORE.with(|before| before.borrow_mut().clear());
+        return Vec::new();
+    }
+    UNJOINED_NOW.with(|now| now.borrow_mut().clear());
+    let mut walls = BTreeSet::new();
+    let (mut floors, mut furniture, mut curtains) = (Vec::new(), Vec::new(), Vec::new());
+    for &id in stale {
+        let Some(object) = doc.opo_object(id) else {
+            continue;
+        };
+        match object.host {
+            // A door changes its wall's opening, and the wall its door's lining.
+            Some(host) => {
+                walls.insert(host.wall);
+            }
+            None if object.opo_type == WALL_TYPE => {
+                walls.insert(id);
+            }
+            None if object.opo_type == SLAB_TYPE => floors.push(id),
+            None if crate::furniture::is_furniture(&object.opo_type) => furniture.push(id),
+            None if object.opo_type == CURTAIN_TYPE => curtains.push(id),
+            None => {}
+        }
+    }
+    let was = where_walls_stood(doc, &walls);
     let unit = doc.state().unit.millimetres();
     let all = joins::walls(doc);
     let mut failed: Vec<(Vec<u64>, String)> = Vec::new();
@@ -152,8 +170,13 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         .flatten()
         .collect();
     report_unjoined();
-    slabs::rebuild_each(doc, &floors, unit, &mut out, &mut failed);
-    curtain_walls::rebuild_each(doc, &curtains, unit, &mut out, &mut failed);
+    rebuild_members(
+        doc,
+        (&floors, &furniture, &curtains),
+        unit,
+        &mut out,
+        &mut failed,
+    );
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
@@ -229,8 +252,16 @@ pub fn door_preview(
 ) -> Result<Vec<Shape>, WallError> {
     let unit = doc.state().unit.millimetres();
     let path = wall_path(doc, wall)?;
-    let frame =
-        host_frame(&path, &door).ok_or_else(|| WallError(format!("no place on wall {wall}")))?;
+    let frame = host_frame(
+        &path,
+        &curva_document::opo::frame_host(crate::doors::DOOR_TYPE, &door),
+    )
+    .ok_or_else(|| {
+        WallError::of(
+            crate::walls::Fault::DoorDoesNotFit,
+            format!("no place on wall {wall}"),
+        )
+    })?;
     // The walls it meets too, so the corners show joined as they will be.
     let group = joins::groups(
         &joins::walls(doc),
@@ -267,7 +298,12 @@ fn wall_path(doc: &Document, id: u64) -> Result<Vec<Point>, WallError> {
         .and_then(|o| o.inputs.get(PATH))
         .filter(|path| path.len() >= 2)
         .cloned()
-        .ok_or_else(|| WallError(format!("{id} is no wall with a path")))
+        .ok_or_else(|| {
+            WallError::of(
+                crate::walls::Fault::NotAWall,
+                "that is not a wall with a path. Pick a wall instead.".to_owned(),
+            )
+        })
 }
 
 /// Walls that meet and the doors in them, built together so OPO joins them; with `new_door` too,
@@ -302,7 +338,10 @@ fn rebuild_group(
             );
         });
     }
-    let to_model = offset(scaled(1.0 / unit, 0.0), origin.map(|c| c / unit));
+    let to_model = offset(
+        copy_matrix(1.0 / unit, 0.0, false, false),
+        origin.map(|c| c / unit),
+    );
     let mut out = Vec::new();
     for piece in &pieces {
         for (k, &run) in piece.runs.iter().enumerate() {
@@ -329,12 +368,7 @@ fn rebuild_group(
             });
         }
         for (j, &door) in piece.doors.iter().enumerate() {
-            out.push(door_copy(
-                hosted[door],
-                doors[door].swing_flipped,
-                &piece.built.placed[j],
-                unit,
-            )?);
+            out.push(door_copy(hosted[door], &piece.built.placed[j], unit)?);
         }
     }
     Ok(out)
@@ -416,7 +450,13 @@ fn build_piece(runs: &[Run], doors: &[DoorPlacement], idx: &[usize]) -> Result<P
     let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         build_runs(&local_runs, &local_doors, Detail::Medium)
     }))
-    .map_err(|_| WallError("the wall joins could not be worked out".to_owned()))??;
+    .map_err(|_| {
+        WallError::of(
+            crate::walls::Fault::CornersFailed,
+            "the walls' corners could not be worked out. Move the walls apart and try again."
+                .to_owned(),
+        )
+    })??;
     // Each run's solids are the pieces of its path at least a millimetre long, in order.
     let mut solids = Vec::with_capacity(local_runs.len());
     let mut at = 0;
@@ -431,7 +471,10 @@ fn build_piece(runs: &[Run], doors: &[DoorPlacement], idx: &[usize]) -> Result<P
     // A wall the joins leave out altogether is a failure, not a wall that is not there.
     for range in &solids {
         if !range.is_empty() && !built.solid_walls.iter().any(|w| range.contains(w)) {
-            return Err(WallError("a wall came out of the joins empty".to_owned()));
+            return Err(WallError::of(
+                crate::walls::Fault::CornersLeftEmpty,
+                "a wall's corners left it with nothing to draw. Undo the last change.".to_owned(),
+            ));
         }
     }
     Ok(Piece {
@@ -481,26 +524,24 @@ fn proper_crossing(a: &[[f64; 2]; 2], b: &[[f64; 2]; 2]) -> bool {
 /// other way about the wall's path, but a door turns about the middle of its own depth, which
 /// lies `depth` off the path when the wall is not drawn on its centre line: so the copy is moved
 /// across by `depth`, the other way for a door opening the other way, and the two land the same.
-fn door_copy(
-    door: u64,
-    swing_flipped: bool,
-    placed: &PlacedDoor,
-    unit: f64,
-) -> Result<Rebuilt, WallError> {
-    let across = if swing_flipped {
-        -placed.depth
-    } else {
-        placed.depth
-    };
+fn door_copy(door: u64, placed: &PlacedDoor, unit: f64) -> Result<Rebuilt, WallError> {
+    let across = placed.depth;
     // Micrometres are as fine as door copies are told apart (doors::door_copy).
     let across_um = (across * 1000.0).round() + 0.0;
-    // Doors on walls with other base_offsets are other copies: the lift is part of the key.
+    // Doors on walls with other base_offsets are other copies: the lift is part of the key, and
+    // so are the flips, which change the copy's matrix.
     let lift_um = (placed.lift * 1000.0).round() + 0.0;
+    let flips = format!("{}{}", placed.hinge_flipped, placed.swing_flipped);
     let key = format!(
-        "{} {:016x} {across_um} {lift_um} {unit}",
+        "{} {:016x} {across_um} {lift_um} {flips} {unit}",
         placed.kind, placed.copy.key
     );
-    let mut m = scaled(1.0 / unit, across);
+    let mut m = copy_matrix(
+        1.0 / unit,
+        across,
+        placed.hinge_flipped,
+        placed.swing_flipped,
+    );
     // The door stands with its wall: the wall's base_offset above its path, in model units.
     m[3][2] = placed.lift / unit;
     let mut shapes = Vec::new();
@@ -607,17 +648,23 @@ fn offset(mut m: [[f64; 4]; 4], by: [f64; 3]) -> [[f64; 4]; 4] {
     m
 }
 
-fn scaled(k: f64, across: f64) -> [[f64; 4]; 4] {
+/// The matrix that places a door copy, or any copy in the wall's frame: scaled by `k`, moved across
+/// by `across`, and mirrored for the hinge (x) and the swing (y) when flipped. A flip mirrors the
+/// copy about its own origin (the middle of the opening, at the middle of its depth), as
+/// `doors::placement` does for the document's own door.
+fn copy_matrix(k: f64, across: f64, hinge_flipped: bool, swing_flipped: bool) -> [[f64; 4]; 4] {
+    let sx = if hinge_flipped { -k } else { k };
+    let sy = if swing_flipped { -k } else { k };
     [
-        [k, 0.0, 0.0, 0.0],
-        [0.0, k, 0.0, 0.0],
+        [sx, 0.0, 0.0, 0.0],
+        [0.0, sy, 0.0, 0.0],
         [0.0, 0.0, k, 0.0],
         [0.0, across * k, 0.0, 1.0],
     ]
 }
 
 fn fail(e: impl std::fmt::Display) -> WallError {
-    WallError(e.to_string())
+    WallError::of(crate::walls::Fault::Geometry, e.to_string())
 }
 
 /// Which straight piece of a path a distance along it falls on, counted as `walls::build` counts
@@ -651,132 +698,6 @@ mod tests;
 #[path = "builder_join_tests.rs"]
 mod join_tests;
 
-/// A wall's plan at medium detail: its layers' hatches in the model's frame, each with its
-/// material's definition (#987).
-fn wall_hatches(
-    built: &Built,
-    range: &std::ops::Range<usize>,
-    to_model: [[f64; 4]; 4],
-) -> Result<Vec<PlanHatch>, WallError> {
-    built
-        .hatches
-        .iter()
-        .filter(|h| range.contains(&h.wall))
-        .map(|hatch| {
-            Ok(PlanHatch {
-                loops: mapped(&hatch.loops, to_model)?,
-                layer: u32::try_from(hatch.layer).unwrap_or(u32::MAX),
-                level: Level::Medium,
-                hatch: hatch_def(hatch.material.as_deref()),
-            })
-        })
-        .collect()
-}
-
-/// Each wall's run and the doors in it, as the builder takes them, with the doors' documents and
-/// each wall's range of solids.
-type GroupInputs = (
-    Vec<Run>,
-    Vec<DoorPlacement>,
-    Vec<u64>,
-    Vec<(u64, std::ops::Range<usize>)>,
-);
-
-fn group_inputs(
-    doc: &Document,
-    walls: &[u64],
-    unit: f64,
-    new_door: Option<(Host, DoorSize)>,
-    moved: &[(u64, Vec<Point>)],
-) -> Result<GroupInputs, WallError> {
-    let mut runs = Vec::new();
-    let mut doors = Vec::new();
-    let mut hosted = Vec::new();
-    // Where each wall's pieces start, as doors count them (all) and as solids come (walls).
-    let (mut first_piece, mut first_solid) = (0, 0);
-    let mut starts = Vec::new();
-    for &id in walls {
-        let wall = doc
-            .opo_object(id)
-            .ok_or_else(|| WallError(format!("{id} is no wall")))?;
-        let path: Vec<Point> = moved_or_stored(doc, id, moved)?
-            .iter()
-            .map(|p| p.map(|c| c * unit))
-            .collect();
-        let in_wall = doc.hosted_by(id).into_iter().filter_map(|door| {
-            let object = doc.opo_object(door).filter(|o| is_opening(&o.opo_type))?;
-            let size = DoorSize::of(&object.opo_type, &object.values);
-            let host = object.host?;
-            // Cut where it is placed: kept whole in the wall, as the placement keeps it.
-            let distance = fitted_distance(&path, object, 1.0, host.distance * unit) / unit;
-            Some((door, Host { distance, ..host }, size))
-        });
-        let new = new_door
-            .as_ref()
-            .filter(|(h, _)| h.wall == id)
-            .map(|(h, size)| (NEW_DOOR, *h, size.clone()));
-        for (door, host, size) in in_wall.chain(new) {
-            let Some((piece, at)) = piece_at(&path, host.distance * unit) else {
-                continue;
-            };
-            doors.push(DoorPlacement {
-                wall: first_piece + piece,
-                at,
-                hinge_flipped: host.hinge_flipped,
-                swing_flipped: host.swing_flipped,
-                size,
-            });
-            hosted.push(door);
-        }
-        let solids = path
-            .windows(2)
-            .filter(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]) >= 1.0)
-            .count();
-        starts.push((id, first_solid..first_solid + solids));
-        first_piece += path.len() - 1;
-        first_solid += solids;
-        let base = path.first().map_or(0.0, |p| p[2]);
-        let levels = &doc.state().levels;
-        let values = crate::levels::values_on_level(levels, unit, wall.level, &wall.values, base);
-        runs.push(crate::walls::run_of(path, &values));
-    }
-    Ok((runs, doors, hosted, starts))
-}
-
-/// A wall's path as it is to be built: its moved path when one is given, else as the document
-/// keeps it.
-fn moved_or_stored(
-    doc: &Document,
-    id: u64,
-    moved: &[(u64, Vec<Point>)],
-) -> Result<Vec<Point>, WallError> {
-    match moved.iter().find(|(wall, _)| *wall == id) {
-        Some((_, path)) => Ok(path.clone()),
-        None => wall_path(doc, id),
-    }
-}
-
-/// The solids the walls in `walls` and their doors would be built as, with the walls' paths moved
-/// to `moved` (each by its id, in the model's unit): what a drag shows, the same as the release
-/// builds. Each door is its own solid here; the release keeps one copy of doors built alike.
-#[must_use]
-pub fn preview_moved(
-    doc: &Document,
-    walls: &[u64],
-    moved: &[(u64, Vec<Point>)],
-) -> Vec<curva_kernel::Body> {
-    let unit = doc.state().unit.millimetres();
-    rebuild_group(doc, walls, unit, None, moved)
-        .map(|rebuilt| {
-            rebuilt
-                .into_iter()
-                .filter_map(|r| r.shapes)
-                .flatten()
-                .filter_map(|shape| match shape {
-                    Shape::Body(body) => Some(body),
-                    _ => None,
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
+mod groups;
+pub use groups::preview_moved;
+use groups::{group_inputs, wall_hatches};

@@ -97,7 +97,7 @@ impl Import {
                     doc.queue_repairs(copy.take_repairs());
                     for view in copy.views() {
                         if doc.saved_view(&view.name).is_none() {
-                            doc.save_view(view.clone());
+                            doc.put_view(view.clone());
                         }
                     }
                     for plane in copy.cplanes() {

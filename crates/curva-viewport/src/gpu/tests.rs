@@ -418,14 +418,14 @@ fn circles_drawn_from_their_axes_look_as_their_segments() {
 #[test]
 fn the_selection_table_marks_only_the_selected_objects() {
     let objects = [10, 20, 30, 40];
-    let table = table_bytes(1, &objects, &[20, 40, 99]);
+    let table = table_bytes(1, &objects, &[20, 40, 99], &[]);
     assert_eq!(table.len(), PICK_ROW as usize);
     assert_eq!(&table[..5], &[0, 1, 0, 1, 0]);
     assert_eq!(table.iter().map(|&b| usize::from(b)).sum::<usize>(), 2);
     // Nothing selected: all zeros; more rows: still one byte per object, in order.
-    assert!(table_bytes(1, &objects, &[]).iter().all(|&b| b == 0));
+    assert!(table_bytes(1, &objects, &[], &[]).iter().all(|&b| b == 0));
     let big: Vec<u64> = (0..5000).collect();
-    let two_rows = table_bytes(2, &big, &[4999]);
+    let two_rows = table_bytes(2, &big, &[4999], &[]);
     assert_eq!(two_rows.len(), 2 * PICK_ROW as usize);
     assert_eq!(two_rows[4999], 1);
 }
@@ -892,4 +892,13 @@ fn meshes_wires_are_parted_from_other_lines() {
     assert_eq!(rest, vec![lines[0], lines[1], lines[4], lines[5]]);
     assert_eq!(wires, vec![lines[2], lines[3]]);
     assert!(super::apart_wires(&rest).is_none());
+}
+
+#[test]
+fn a_hidden_object_sets_its_second_bit_and_a_selected_one_its_first() {
+    let objects = vec![10, 20, 30];
+    let table = table_bytes(1, &objects, &[20], &[30]);
+    assert_eq!(table[0], 0);
+    assert_eq!(table[1], 1);
+    assert_eq!(table[2], 2);
 }

@@ -29,6 +29,7 @@ fn sample() -> Building {
                 height: 2100.0,
                 door: Some("Door".into()),
                 hinge_left: true,
+                operation: None,
                 window: None,
             }],
         }],

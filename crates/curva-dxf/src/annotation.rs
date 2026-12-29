@@ -16,7 +16,7 @@ use acadrust::entities::hatch::{
 use acadrust::entities::text::{TextHorizontalAlignment, TextVerticalAlignment};
 use acadrust::entities::{AttributeEntity, EntityType, MText, Text as CadText};
 use acadrust::types::Vector2;
-use curva_document::annotation::{Hatch, LINE_SPACING, Text, TextAlign};
+use curva_document::annotation::{Annotation, Hatch, LINE_SPACING, Text, TextAlign};
 use curva_document::hatch::{Pattern, PatternLine};
 use curva_document::{State, Unit};
 use curva_kernel::Curve;
@@ -27,6 +27,9 @@ pub(crate) fn dot_as_text(
     dot: &curva_document::annotation::Dot,
 ) -> curva_document::annotation::Text {
     curva_document::annotation::Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: dot.content.clone(),
         origin: dot.at,
         x: [1.0, 0.0, 0.0],
@@ -94,6 +97,9 @@ pub(crate) fn text_in(entity: &CadText) -> Option<Text> {
     };
     let at = from_object(p3(anchor), normal);
     (entity.height > 0.0 && !entity.value.trim().is_empty()).then(|| Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: entity.value.clone(),
         origin: std::array::from_fn(|i| at[i] - y[i] * drop),
         x,
@@ -183,6 +189,9 @@ pub(crate) fn mtext_in(entity: &MText) -> Option<Text> {
     let content = plain_mtext(&entity.value);
     let at = p3(&entity.insertion_point);
     (entity.height > 0.0 && !content.trim().is_empty()).then(|| Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content,
         origin: std::array::from_fn(|i| at[i] - y[i] * entity.height),
         x,
@@ -450,6 +459,30 @@ fn same_pattern(a: &Pattern, b: &Pattern) -> bool {
         })
 }
 
+/// A level mark as plain lines and text, its filled triangle as its three edges: the parts it
+/// draws, for a file that has no dimension of its kind.
+pub(crate) fn plain_parts(
+    a: &Annotation,
+    state: &State,
+    object: &curva_document::Object,
+) -> Vec<EntityType> {
+    curva_document::shape::annotation_parts(a, state, object.space)
+        .map(|p| {
+            let edges = p
+                .arrows
+                .iter()
+                .flat_map(|[x, y, z]| [(*x, *y), (*y, *z), (*z, *x)]);
+            p.lines
+                .iter()
+                .copied()
+                .chain(edges)
+                .map(|(s, e)| EntityType::Line(acadrust::entities::Line::from_points(v3(s), v3(e))))
+                .chain(text_out(&p.text, &p.text.content))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::plain_mtext;
@@ -496,6 +529,9 @@ mod tests {
         let mut doc = Document::default();
         let (s, c) = 0.5_f64.sin_cos();
         doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "Hall\nKitchen".to_owned(),
             origin: [10.0, 20.0, 0.0],
             x: [c, s, 0.0],
@@ -532,6 +568,9 @@ mod tests {
         let mut doc = Document::default();
         doc.set_document_text("Project", "Pier");
         doc.add_annotation(Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "%<DocumentText(\"Project\")>%".to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],

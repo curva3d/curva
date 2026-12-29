@@ -357,11 +357,13 @@ impl Parser<'_> {
 
     /// Four hex digits per UTF-16 unit, until `\X0\`.
     fn utf16_run(&mut self, out: &mut String) -> Result<(), ReadError> {
+        // A surrogate pair (two units for one character) only decodes once both units are in.
+        let mut units: Vec<u16> = Vec::new();
         while !self.bytes[self.at..].starts_with(b"\\X0\\") {
-            let unit = self.take_hex(4)? as u16;
-            out.push(char::from_u32(u32::from(unit)).unwrap_or('\u{fffd}'));
+            units.push(self.take_hex(4)? as u16);
         }
         self.at += 4;
+        out.extend(char::decode_utf16(units).map(|c| c.unwrap_or('\u{fffd}')));
         Ok(())
     }
 
@@ -449,6 +451,16 @@ mod tests {
             file.entities[0].args,
             // \X2\00C9 is capital E with acute (U+00C9), then 00E9 is e with acute.
             vec![Value::Text("\u{c9}\u{e9}".into())]
+        );
+    }
+
+    #[test]
+    fn a_utf16_surrogate_pair_is_one_character() {
+        // D83D DE00 is U+1F600 in UTF-16: a high and a low surrogate, one character.
+        let text = FILE.replace("It''s", "\\X2\\D83DDE00\\X0\\");
+        assert_eq!(
+            read(&text).expect("a file").entities[0].args,
+            vec![Value::Text("\u{1f600}".into())]
         );
     }
 
