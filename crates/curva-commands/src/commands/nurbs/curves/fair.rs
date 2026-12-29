@@ -30,7 +30,8 @@ impl Recipe for Fair {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::objects("prompt.fair.objects").curves()];
         if !cx.values.is_empty() {
-            steps.push(StepDef::number("prompt.fair.tolerance").remembered("Tolerance", 1.0));
+            steps
+                .push(StepDef::number("prompt.fair.tolerance").remembered_length("Tolerance", 1.0));
         }
         steps
     }
@@ -40,7 +41,7 @@ impl Recipe for Fair {
             return Ok(Made::default());
         };
         if tolerance <= 0.0 {
-            return Err(Message::new("error.bad_distance"));
+            return Err(Message::new("error.fair.tolerance"));
         }
         let mut made = Made::default();
         for (id, curve) in curves_of(cx.doc, objects(cx, 0)) {

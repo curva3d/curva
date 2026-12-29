@@ -209,7 +209,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot",
  "percent-encoding",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
  "wl-clipboard-rs",
  "x11rb",
 ]
@@ -1091,7 +1091,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-time",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1908,7 +1908,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "curva-3dm"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "crc32fast",
  "curva-document",
@@ -1920,7 +1920,7 @@ dependencies = [
 
 [[package]]
 name = "curva-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "curva-architecture",
  "curva-commands",
@@ -1931,6 +1931,8 @@ dependencies = [
  "curva-mesh",
  "curva-viewport",
  "eframe",
+ "jiff",
+ "kurbo",
  "png",
  "pollster 0.4.0",
  "rfd",
@@ -1942,11 +1944,12 @@ dependencies = [
 
 [[package]]
 name = "curva-architecture"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "curva-document",
  "curva-ifc",
  "curva-kernel",
+ "curva-mesh",
  "geo",
  "ifc-lite-core",
  "opo-engine",
@@ -1956,7 +1959,7 @@ dependencies = [
 
 [[package]]
 name = "curva-commands"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "curva-3dm",
  "curva-architecture",
@@ -1964,24 +1967,26 @@ dependencies = [
  "curva-formats",
  "curva-kernel",
  "curva-mesh",
+ "serde_json",
 ]
 
 [[package]]
 name = "curva-document"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64",
  "curva-kernel",
  "curva-mesh",
  "jiff",
  "serde",
+ "serde_ignored",
  "serde_json",
  "zip",
 ]
 
 [[package]]
 name = "curva-dxf"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "acadrust",
  "curva-document",
@@ -1991,7 +1996,7 @@ dependencies = [
 
 [[package]]
 name = "curva-formats"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "curva-3dm",
  "curva-architecture",
@@ -2006,7 +2011,7 @@ dependencies = [
 
 [[package]]
 name = "curva-ifc"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "curva-kernel",
  "ifc-lite-core",
@@ -2016,7 +2021,7 @@ dependencies = [
 
 [[package]]
 name = "curva-kernel"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2032,7 +2037,7 @@ dependencies = [
 
 [[package]]
 name = "curva-mcp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "curva-commands",
  "curva-document",
@@ -2043,7 +2048,7 @@ dependencies = [
 
 [[package]]
 name = "curva-mesh"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "curva-kernel",
  "manifold-rust",
@@ -2056,7 +2061,7 @@ dependencies = [
 
 [[package]]
 name = "curva-meshfiles"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "curva-document",
  "curva-kernel",
@@ -2065,7 +2070,7 @@ dependencies = [
 
 [[package]]
 name = "curva-pdf"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "curva-document",
  "krilla",
@@ -2073,11 +2078,11 @@ dependencies = [
 
 [[package]]
 name = "curva-size-check"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "curva-skp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "curva-document",
  "curva-kernel",
@@ -2087,7 +2092,7 @@ dependencies = [
 
 [[package]]
 name = "curva-step"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "curva-document",
  "curva-kernel",
@@ -2095,7 +2100,7 @@ dependencies = [
 
 [[package]]
 name = "curva-viewport"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bevy",
  "curva-document",
@@ -2503,7 +2508,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3442,7 +3447,7 @@ dependencies = [
 
 [[package]]
 name = "kernel-eval"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "khronos-egl"
@@ -3956,7 +3961,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4474,7 +4479,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5036,7 +5041,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5154,6 +5159,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "serde_ignored"
+version = "0.1.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "115dffd5f3853e06e746965a20dcbae6ee747ae30b543d91b0e089668bb07798"
+dependencies = [
+ "serde",
+ "serde_core",
 ]
 
 [[package]]
@@ -6587,7 +6602,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

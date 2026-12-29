@@ -385,10 +385,11 @@ impl Make2D {
         let mut sections = Vec::new();
         if !self.without_clip_cuts {
             // Each cut through the body once, for both its fill and its outline lines.
+            // A cut that fails is an error for the drawing, not a cut left out without a word.
             let outlines: Vec<Option<Vec<Curve>>> = cuts
                 .iter()
-                .map(|cut| body.section(cut.origin, cut.keep).ok())
-                .collect();
+                .map(|cut| body.section(cut.origin, cut.keep).map(Some))
+                .collect::<Result<_, _>>()?;
             fills = fills::fills_of(doc, id, &outlines, cuts, layer);
             for (cut, outline) in cuts.iter().zip(&outlines) {
                 for piece in outline.iter().flatten().flat_map(straight_pieces) {
@@ -625,8 +626,10 @@ fn faces(annotation: &Annotation, view: &View) -> bool {
         Annotation::Ordinate(o) => (o.x, o.y),
         Annotation::ArcLength(a) => (a.x, a.y),
         Annotation::Leader(l) => (l.x, l.y),
+        Annotation::Level(l) => (l.x, l.y),
         Annotation::Hatch(h) => (h.x, h.y),
         Annotation::ScaleBar(b) => (b.at.x, b.at.y),
+        Annotation::NorthArrow(b) => (b.at.x, b.at.y),
         Annotation::Table(t) => (t.at.x, t.at.y),
         Annotation::Dot(_) => return true,
     };
@@ -983,6 +986,9 @@ mod tests {
         use curva_document::Shape;
         use curva_document::annotation::{Annotation, Text, TextAlign};
         let note = |content: &str, origin, y| Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: content.to_owned(),
             origin,
             x: [1.0, 0.0, 0.0],

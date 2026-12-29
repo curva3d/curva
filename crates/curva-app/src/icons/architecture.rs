@@ -8,14 +8,50 @@ pub(super) fn architecture(pen: &Pen<'_>, key: &str) -> bool {
         "wall" => wall(pen),
         "door" => door(pen),
         "slab" => slab(pen),
+        // A chair in plan: the seat square, the back across its far side, and the front edge.
+        "furniture" => {
+            pen.path(&[(5.0, 8.0), (17.0, 8.0), (17.0, 18.0), (5.0, 18.0)], true);
+            pen.line((5.0, 6.0), (17.0, 6.0));
+            pen.line_in((5.0, 18.0), (17.0, 18.0), pen.stroke());
+        }
+        // An element in plan: a tree's crown as a circle, with a short trunk and the turn tick.
+        "element" => {
+            pen.ellipse((5.0, 3.0, 12.0, 12.0));
+            pen.line((11.0, 15.0), (11.0, 21.0));
+            pen.line_in((11.0, 9.0), (17.0, 9.0), pen.stroke());
+        }
         "window" => window(pen),
         "wallrectangle" => wall_rectangle(pen),
         "wallfromcurves" => wall_from_curves(pen),
         "wallsetpath" => wall_set_path(pen),
+        "wallsplit" => wall_split(pen),
+        "walljoin" => wall_join(pen),
+        "walltrim" => wall_trim(pen),
+        "wallextendto" => wall_extend_to(pen),
+        "curtainwall" => curtain_wall(pen),
         "levels" => levels(pen),
+        "selopenings" => sel_openings(pen),
+        "opening" => opening(pen),
         _ => return false,
     }
     true
+}
+
+/// A wall in plan with a hole cut through it: the two ends of the wall and the opening between.
+fn opening(pen: &Pen<'_>) {
+    pen.line_in((2.0, 11.0), (7.0, 11.0), pen.stroke());
+    pen.line_in((15.0, 11.0), (22.0, 11.0), pen.stroke());
+    pen.path(&[(7.0, 8.0), (15.0, 8.0), (15.0, 14.0), (7.0, 14.0)], false);
+}
+
+/// The selection pointer with a door and a window beside it, for SelOpenings.
+fn sel_openings(pen: &Pen<'_>) {
+    pen.pointer();
+    pen.path(
+        &[(12.0, 6.0), (20.0, 6.0), (20.0, 20.0), (12.0, 20.0)],
+        false,
+    );
+    pen.line_in((12.0, 13.0), (20.0, 13.0), pen.stroke());
 }
 
 /// A wall corner seen from above: an L of two thick walls, the mitre at the corner.
@@ -32,6 +68,14 @@ fn wall(pen: &Pen<'_>) {
         true,
     );
     pen.line_in((2.0, 2.0), (7.0, 7.0), pen.stroke());
+}
+
+/// A curtain wall in plan: the glass as a thin band, its mullions across it.
+fn curtain_wall(pen: &Pen<'_>) {
+    pen.path(&[(2.0, 9.0), (22.0, 9.0), (22.0, 15.0), (2.0, 15.0)], true);
+    for x in [7.0, 12.0, 17.0] {
+        pen.line_in((x, 9.0), (x, 15.0), pen.stroke());
+    }
 }
 
 /// A door in plan: the wall on each side of the opening, the leaf open square to it
@@ -85,6 +129,31 @@ fn wall_from_curves(pen: &Pen<'_>) {
 fn wall_set_path(pen: &Pen<'_>) {
     pen.dashed(&[(6.0, 20.0), (6.0, 6.0), (20.0, 6.0)], 1.0);
     pen.path_in(&[(2.0, 20.0), (2.0, 2.0), (20.0, 2.0)], false, pen.stroke());
+}
+
+/// A wall split in two: one line across, with the cut drawn as a tick at its middle.
+fn wall_split(pen: &Pen<'_>) {
+    pen.line_in((2.0, 11.0), (20.0, 11.0), pen.stroke());
+    pen.line_in((11.0, 6.0), (11.0, 16.0), pen.stroke());
+}
+
+/// A wall joined to another at its middle, the two meeting.
+fn wall_join(pen: &Pen<'_>) {
+    pen.line_in((4.0, 11.0), (18.0, 11.0), pen.stroke());
+    pen.line_in((11.0, 4.0), (11.0, 18.0), pen.stroke());
+}
+
+/// A wall with a gap cut in it by a line across it.
+fn wall_trim(pen: &Pen<'_>) {
+    pen.line_in((2.0, 11.0), (8.0, 11.0), pen.stroke());
+    pen.line_in((14.0, 11.0), (20.0, 11.0), pen.stroke());
+    pen.line_in((11.0, 4.0), (11.0, 18.0), pen.stroke());
+}
+
+/// A wall reaching a line at its end.
+fn wall_extend_to(pen: &Pen<'_>) {
+    pen.line_in((2.0, 11.0), (20.0, 11.0), pen.stroke());
+    pen.line_in((20.0, 4.0), (20.0, 18.0), pen.stroke());
 }
 
 /// Three floors seen from the side, the current one marked.

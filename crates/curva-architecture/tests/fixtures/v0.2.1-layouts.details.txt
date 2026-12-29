@@ -1,0 +1,4 @@
+# Layouts and details, written by the generator at this tag. One line per detail.
+Plan | detail 0 | Top | scale Some(0.02) | target [2500.0, 2000.0, 0.0] | distance 12000 | locked true | look None
+Elevation | detail 0 | Front | scale Some(0.01) | target [2500.0, 0.0, 1500.0] | distance 9000 | locked false | look None
+Elevation | detail 1 | Perspective | scale None | target [2500.0, 2000.0, 1000.0] | distance 15000 | locked false | look Some(DetailLook { direction: [-0.6666666666666666, 0.6666666666666666, -0.3333333333333333], up: [-0.014060818020319872, 0.43588535862991773, 0.8998923533004752], lens: Some(50.0) })

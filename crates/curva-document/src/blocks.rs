@@ -393,11 +393,19 @@ impl Document {
             else {
                 continue;
             };
+            // An instance with a part that cannot be placed stays as it is, rather than losing the
+            // part; the command counts only the instances that were exploded.
+            let placed: Option<Vec<(Shape, u64)>> = definition
+                .objects
+                .iter()
+                .map(|o| shape_placed(&o.shape, &instance.placement).map(|s| (s, o.layer)))
+                .collect();
+            let Some(placed) = placed else {
+                continue;
+            };
             self.remove(&[id]);
-            for object in definition.objects {
-                if let Some(shape) = shape_placed(&object.shape, &instance.placement) {
-                    added.push(self.add_shape_on(shape, Some(object.layer).or(Some(layer))));
-                }
+            for (shape, part_layer) in placed {
+                added.push(self.add_shape_on(shape, Some(part_layer).or(Some(layer))));
             }
         }
         added
@@ -454,8 +462,11 @@ impl Document {
     }
 
     /// Opens a definition for editing in place: its objects come into the model, placed as
-    /// `instance` places them, and its instances hide. Returns the objects to edit.
-    pub fn start_block_edit(&mut self, instance: u64) -> Option<Vec<u64>> {
+    /// `instance` places them, and its instances hide. Returns the objects to edit. Refused, with
+    /// the message key, when the instance or its definition is missing, or a part cannot be
+    /// placed; nothing changes then, since saving the edit would otherwise drop the part from the
+    /// definition.
+    pub fn start_block_edit(&mut self, instance: u64) -> Result<Vec<u64>, &'static str> {
         let (definition, placement) = self
             .state
             .objects
@@ -464,56 +475,79 @@ impl Document {
             .and_then(|o| match &o.shape {
                 Shape::Instance(i) => Some((i.definition, i.placement)),
                 _ => None,
-            })?;
+            })
+            .ok_or("error.not_instance")?;
         let objects = self
             .state
             .blocks
             .iter()
-            .find(|d| d.id == definition)?
+            .find(|d| d.id == definition)
+            .ok_or("error.not_instance")?
             .objects
             .clone();
+        let placed: Vec<(Shape, u64)> = objects
+            .iter()
+            .map(|o| shape_placed(&o.shape, &placement).map(|s| (s, o.layer)))
+            .collect::<Option<_>>()
+            .ok_or("error.blockedit.unplaced")?;
         let instances = self.instances_of(definition);
+        // Instances the user had hidden stay hidden when the edit ends.
+        let already_hidden: Vec<u64> = self
+            .state
+            .objects
+            .iter()
+            .filter(|o| instances.contains(&o.id) && o.hidden)
+            .map(|o| o.id)
+            .collect();
         for object in &mut self.state.objects {
             if instances.contains(&object.id) {
                 std::sync::Arc::make_mut(object).hidden = true;
             }
         }
-        let mut added = Vec::new();
-        for object in objects {
-            if let Some(shape) = shape_placed(&object.shape, &placement) {
-                let id = self.add_shape_on(shape, Some(object.layer));
-                added.push(id);
-            }
-        }
+        self.drop_missing_selection();
+        let added: Vec<u64> = placed
+            .into_iter()
+            .map(|(shape, layer)| self.add_shape_on(shape, Some(layer)))
+            .collect();
         self.state.block_edit = Some(BlockEdit {
             definition,
             placement,
             objects: added.clone(),
+            already_hidden,
         });
-        Some(added)
+        Ok(added)
     }
 
     /// Saves the definition being edited from the objects being edited (and any added to the
     /// edit since), and shows its instances again.
     pub fn finish_block_edit(&mut self) -> Option<u64> {
         let edit = self.state.block_edit.take()?;
-        let back = inverse(&edit.placement)?;
-        let objects: Vec<Object> = self
+        // Until every object is placed back, nothing changes: a part that cannot be placed keeps
+        // the edit open, rather than being dropped from the definition.
+        let Some(back) = inverse(&edit.placement) else {
+            self.state.block_edit = Some(edit);
+            return None;
+        };
+        let mut objects: Vec<Object> = Vec::new();
+        for o in self
             .state
             .objects
             .iter()
             .filter(|o| edit.objects.contains(&o.id))
-            .filter_map(|o| {
-                let mut o = Object::clone(o);
-                o.shape = shape_placed(&o.shape, &back)?;
-                Some(o)
-            })
-            .collect();
+        {
+            let mut placed = Object::clone(o);
+            let Some(shape) = shape_placed(&o.shape, &back) else {
+                self.state.block_edit = Some(edit.clone());
+                return None;
+            };
+            placed.shape = shape;
+            objects.push(placed);
+        }
         self.remove(&edit.objects);
         self.set_definition_objects(edit.definition, objects);
         let instances = self.instances_of(edit.definition);
         for object in &mut self.state.objects {
-            if instances.contains(&object.id) {
+            if instances.contains(&object.id) && !edit.already_hidden.contains(&object.id) {
                 std::sync::Arc::make_mut(object).hidden = false;
             }
         }
@@ -524,6 +558,20 @@ impl Document {
     #[must_use]
     pub fn block_editing(&self) -> Option<&BlockEdit> {
         self.state.block_edit.as_ref()
+    }
+
+    /// Whether the block being edited would, once saved, contain itself: one of its objects is
+    /// an instance of a definition that is, or uses, the one being edited. Saving then would
+    /// make the block draw itself, so the edit must stay open.
+    #[must_use]
+    pub fn block_edit_would_contain_itself(&self) -> bool {
+        let Some(edit) = self.state.block_edit.as_ref() else {
+            return false;
+        };
+        self.state.objects.iter().any(|o| {
+            edit.objects.contains(&o.id)
+                && matches!(&o.shape, Shape::Instance(i) if self.block_contains(i.definition, edit.definition))
+        })
     }
 }
 
@@ -536,6 +584,8 @@ pub struct BlockEdit {
     pub placement: Placement,
     /// The objects standing in for its own while it is edited.
     pub objects: Vec<u64>,
+    /// The instances that were hidden before the edit began: they stay hidden after it.
+    pub already_hidden: Vec<u64>,
 }
 
 #[cfg(test)]

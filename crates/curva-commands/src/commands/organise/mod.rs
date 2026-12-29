@@ -2,8 +2,10 @@
 
 pub(crate) mod add_to_group;
 pub(crate) mod block;
+pub(crate) mod block_count;
 pub(crate) mod block_edit;
 pub(crate) mod block_manager;
+pub(crate) mod block_rename;
 pub(crate) mod change_layer;
 pub(crate) mod draw_order;
 pub(crate) mod explode_block;
@@ -17,6 +19,7 @@ pub(crate) mod lock_swap;
 pub(crate) mod match_properties;
 pub(crate) mod notes;
 pub(crate) mod object_colour;
+pub(crate) mod one_layer;
 pub(crate) mod print_width_command;
 pub(crate) mod purge;
 pub(crate) mod remove_from_group;
@@ -25,6 +28,7 @@ pub(crate) mod replace_block;
 pub(crate) mod set_document_user_text;
 pub(crate) mod set_group_name;
 pub(crate) mod set_user_text;
+pub(crate) mod set_value;
 mod support;
 pub(crate) mod ungroup;
 pub(crate) mod unlock;
@@ -36,6 +40,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Rename", [], true, true, rename::Rename),
     recipe!("Lock", [], true, lock::Lock),
     recipe!("Unlock", [], true, unlock::Unlock),
+    recipe!("SetValue", [], true, set_value::SetValue),
     recipe!("Group", [], true, group::Group),
     recipe!("Ungroup", [], true, ungroup::Ungroup),
     recipe!("SetGroupName", [], true, set_group_name::SetGroupName),
@@ -58,7 +63,19 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("BlockEdit", [], true, true, block_edit::BlockEdit),
     listed!("ExplodeBlock", [], true, true, explode_block::ExplodeBlock),
     listed!("ReplaceBlock", [], true, true, replace_block::ReplaceBlock),
+    listed!("RenameBlock", [], false, true, block_rename::RenameBlock),
+    listed!("CountBlock", [], false, false, block_count::CountBlock),
     listed!("ChangeLayer", [], true, true, change_layer::ChangeLayer),
+    listed!("OneLayerOff", [], true, true, one_layer::OneLayerOff),
+    listed!("OneLayerOn", [], true, true, one_layer::OneLayerOn),
+    listed!("OneLayerLock", [], true, true, one_layer::OneLayerLock),
+    listed!(
+        "SetLayerToObject",
+        [],
+        true,
+        true,
+        one_layer::SetLayerToObject
+    ),
     listed!(
         "MatchProperties",
         ["matchprop"],
@@ -130,21 +147,39 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
 pub(crate) const TAB: &[&str] = &[
     "Group",
     "Ungroup",
+    "SetGroupName",
+    "AddToGroup",
+    "RemoveFromGroup",
     "Block",
     "Insert",
     "BlockManager",
     "BlockEdit",
     "ExplodeBlock",
+    "ReplaceBlock",
+    "RenameBlock",
+    "CountBlock",
     "ChangeLayer",
+    "SetLayerToObject",
+    "OneLayerOn",
+    "OneLayerOff",
+    "OneLayerLock",
     "MatchProperties",
+    "Rename",
+    "ObjectColour",
     "Linetype",
     "PrintWidth",
     "SetUserText",
     "GetUserText",
+    "SetDocumentUserText",
+    "GetDocumentUserText",
+    "Notes",
     "Purge",
     "Lock",
     "Unlock",
+    "UnlockSelected",
     "LockSwap",
     "BringToFront",
     "SendToBack",
+    "BringForward",
+    "SendBackward",
 ];

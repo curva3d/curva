@@ -22,7 +22,7 @@ impl Recipe for UnweldVertex {
     const OPTIONS: &'static [OptionDef] = &[OptionDef::toggle(MODIFY_NORMALS, true)];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::mesh_parts("prompt.unweldvertex.vertices")]
+        vec![StepDef::mesh_points("prompt.unweldvertex.vertices")]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {

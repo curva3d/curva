@@ -75,7 +75,12 @@ impl Curve {
         match self.editable()? {
             Self::Line { .. } => Self::line(points[0], points[1]),
             Self::Polyline { closed, .. } => Self::polyline(points, closed),
-            Self::Interpolated { closed, .. } => Self::interpolated(points, closed),
+            Self::Interpolated {
+                closed,
+                start_tangent,
+                end_tangent,
+                ..
+            } => Self::interpolated_with(points, closed, start_tangent, end_tangent),
             Self::Nurbs {
                 degree,
                 knots,
@@ -102,8 +107,13 @@ impl Curve {
         points.remove(index);
         match self.editable()? {
             Self::Polyline { closed, .. } if points.len() >= 2 => Self::polyline(points, closed),
-            Self::Interpolated { closed, .. } if points.len() >= 2 => {
-                Self::interpolated(points, closed)
+            Self::Interpolated {
+                closed,
+                start_tangent,
+                end_tangent,
+                ..
+            } if points.len() >= 2 => {
+                Self::interpolated_with(points, closed, start_tangent, end_tangent)
             }
             Self::Nurbs { .. } => self.to_points_curve(points),
             _ => Err(bad("the curve needs the points it has")),
@@ -124,7 +134,12 @@ impl Curve {
         match self.editable()? {
             Self::Line { .. } => Self::polyline(points, false),
             Self::Polyline { closed, .. } => Self::polyline(points, closed),
-            Self::Interpolated { closed, .. } => Self::interpolated(points, closed),
+            Self::Interpolated {
+                closed,
+                start_tangent,
+                end_tangent,
+                ..
+            } => Self::interpolated_with(points, closed, start_tangent, end_tangent),
             Self::Nurbs { .. } => self.to_points_curve(points),
             _ => Err(bad("this curve has no control points")),
         }

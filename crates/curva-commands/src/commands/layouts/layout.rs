@@ -13,15 +13,15 @@ const TITLE_BLOCK: &str = "TitleBlock";
 
 /// The paper sizes as option words: their names without spaces (`A3`, `ANSIB`, `ArchD`).
 fn size_words() -> Vec<&'static str> {
-    const WORDS: [&str; 15] = [
-        "A4", "A3", "A2", "A1", "A0", "ANSIA", "ANSIB", "ANSIC", "ANSID", "ANSIE", "ArchA",
+    const WORDS: [&str; 16] = [
+        "A4", "A3", "A2", "A1", "A0", "A5", "ANSIA", "ANSIB", "ANSIC", "ANSID", "ANSIE", "ArchA",
         "ArchB", "ArchC", "ArchD", "ArchE",
     ];
     WORDS.to_vec()
 }
 
 /// The sheet a model starts with: A3 for a metric model, ANSI B (11 × 17 in) for an imperial one.
-fn usual(doc: &Document) -> PaperSize {
+pub fn usual_paper(doc: &Document) -> PaperSize {
     let imperial = matches!(doc.state().unit, Unit::Feet | Unit::Inches);
     let wanted = if imperial {
         PaperUnit::Inches
@@ -34,6 +34,31 @@ fn usual(doc: &Document) -> PaperSize {
         .copied()
         .find(|p| p.name == name && p.unit == wanted)
         .unwrap_or(PAPER_SIZES[1])
+}
+
+#[cfg(test)]
+mod size_word_tests {
+    use super::*;
+
+    #[test]
+    fn every_option_word_names_the_paper_at_its_position() {
+        let words = size_words();
+        assert_eq!(
+            words.len(),
+            PAPER_SIZES.len(),
+            "one word for each paper size"
+        );
+        for (word, paper) in words.iter().zip(PAPER_SIZES.iter()) {
+            assert_eq!(*word, paper.name.replace(' ', ""), "word and size match");
+        }
+    }
+
+    #[test]
+    fn a5_is_offered_and_the_usual_sheet_is_still_a3() {
+        assert!(size_words().contains(&"A5"));
+        let metric = curva_document::Document::default();
+        assert_eq!(usual_paper(&metric).name, "A3");
+    }
 }
 
 /// The views of a sheet's details, by how many there are, in Rhino's places: one Top; four as
@@ -90,6 +115,26 @@ fn add_details(doc: &mut Document, layout: u64, count: usize) {
     }
 }
 
+/// A new sheet of `paper`, landscape or portrait, named Page 1, Page 2 and on as Rhino names new
+/// layouts, with `details` details on it (up to four) and, if asked, the standard border and title
+/// block. The sheet is open. Returns its id.
+pub fn new_sheet(
+    doc: &mut Document,
+    paper: PaperSize,
+    landscape: bool,
+    details: usize,
+    title_block: bool,
+) -> u64 {
+    let name = format!("Page {}", doc.layouts().len() + 1);
+    let id = doc.add_layout(name, paper, landscape);
+    doc.set_space(Some(id));
+    add_details(doc, id, details);
+    if title_block {
+        super::title_block::add_standard(doc, id);
+    }
+    id
+}
+
 impl Layout {
     fn ask(&self) -> Step {
         let mut options = size_words();
@@ -123,14 +168,7 @@ impl Layout {
     }
 
     fn make(&self, doc: &mut Document, paper: PaperSize, details: usize) -> Step {
-        // Named Page 1, Page 2 and on, as Rhino names new layouts.
-        let name = format!("Page {}", doc.layouts().len() + 1);
-        let id = doc.add_layout(name, paper, self.landscape);
-        doc.set_space(Some(id));
-        add_details(doc, id, details);
-        if self.title_block {
-            super::title_block::add_standard(doc, id);
-        }
+        new_sheet(doc, paper, self.landscape, details, self.title_block);
         Step::Done(Some(Message::with(
             "done.layout",
             vec![paper.name.to_owned()],
@@ -170,7 +208,7 @@ impl Command for Layout {
                 None => unexpected(),
             },
             Some(Answer::Empty) => {
-                let paper = usual(doc);
+                let paper = usual_paper(doc);
                 self.ask_details(paper)
             }
             Some(_) => unexpected(),
@@ -258,5 +296,16 @@ mod drawing_on_a_sheet {
         let sheet = doc.layouts()[0].id;
         assert_eq!(doc.state().objects.len(), 1);
         assert_eq!(doc.state().objects[0].space, Some(sheet));
+    }
+
+    #[test]
+    fn a_new_sheet_takes_its_paper_orientation_and_details() {
+        let mut doc = curva_document::Document::default();
+        let paper = curva_document::layouts::PAPER_SIZES[1];
+        let id = super::new_sheet(&mut doc, paper, false, 2, false);
+        let sheet = doc.layout(id).unwrap();
+        assert_eq!(sheet.name, "Page 1");
+        assert_eq!(sheet.details.len(), 2);
+        assert!(sheet.size[0] < sheet.size[1], "portrait");
     }
 }

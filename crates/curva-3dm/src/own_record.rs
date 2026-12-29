@@ -14,6 +14,9 @@ use crate::archive::Uuid;
 /// The class ID Curva owns for its records. Rhino does not know it, so it keeps the records as they are.
 pub const CURVA_CLASS: Uuid = Uuid::parse("0b6f3d52-4a18-4c9e-9e27-3f5a8d1c6b40");
 
+/// The class ID of an object's recipe record: how it was made from other objects.
+pub const RECIPE_CLASS: Uuid = Uuid::parse("0b6f3d52-4a18-4c9e-9e27-3f5a8d1c6b41");
+
 /// The record format this build writes.
 pub const VERSION: u32 = 1;
 
@@ -359,6 +362,36 @@ pub fn levels_body(levels: &curva_document::levels::Levels) -> Vec<u8> {
 pub fn levels_from_body(body: &[u8]) -> Option<curva_document::levels::Levels> {
     let json = body.strip_prefix(LEVELS_TAG)?;
     serde_json::from_slice(json).ok()
+}
+
+/// The key of the custom parameter definitions in the document's user text. The `1` is the version
+/// of their format: a change to the definitions raises it, and levels are not affected.
+pub const PARAMETERS_KEY: &str = "curva.parameters.1";
+
+/// The user text entry holding the custom parameter definitions, or `None` when there are none, so a
+/// file without parameters writes no entry.
+#[must_use]
+pub fn parameters_text(
+    definitions: &[curva_document::parameters::CustomDef],
+) -> Option<(String, String)> {
+    if definitions.is_empty() {
+        return None;
+    }
+    let json = serde_json::to_string(definitions).ok()?;
+    Some((PARAMETERS_KEY.to_owned(), json))
+}
+
+/// The custom parameter definitions in the document's user text, or none when there is no entry or
+/// it is damaged.
+#[must_use]
+pub fn parameters_from_text(
+    pairs: &[(String, String)],
+) -> Vec<curva_document::parameters::CustomDef> {
+    pairs
+        .iter()
+        .find(|(key, _)| key == PARAMETERS_KEY)
+        .and_then(|(_, json)| serde_json::from_str(json).ok())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

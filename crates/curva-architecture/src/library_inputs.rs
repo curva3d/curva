@@ -170,6 +170,30 @@ pub const DOOR: &[Input] = &[
             max: 180.0,
         },
     },
+    Input {
+        name: "leaf_type",
+        group: Group::More,
+        label: "Leaf edge",
+        kind: Kind::Choice(&["rebated", "flush"]),
+    },
+    Input {
+        name: "handle_height",
+        group: Group::More,
+        label: "Handle height",
+        kind: Kind::Length {
+            min: 0.8,
+            max: 1.25,
+        },
+    },
+    Input {
+        name: "backset",
+        group: Group::More,
+        label: "Backset",
+        kind: Kind::Length {
+            min: 0.04,
+            max: 0.1,
+        },
+    },
 ];
 
 /// The window's inputs offered as choices.
@@ -300,6 +324,35 @@ pub fn picked_values(opo_type: &str, picks: &[(&str, String)]) -> Map<String, Va
     values
 }
 
+/// The values the options make besides the choices, each named input with its value in the
+/// library's own units (metres, degrees, a count or a flag). A value is kept only when the object
+/// declares the input, the table offers it, and it differs from the object's own default, so an
+/// object keeps only what differs from its type, as [`picked_values`] does for choices.
+#[must_use]
+pub fn set_values(opo_type: &str, values: &[(&str, Value)]) -> Map<String, Value> {
+    let declared = crate::settings::current_parameters(opo_type);
+    let offered = of(opo_type);
+    let mut stored = Map::new();
+    for (name, value) in values {
+        let Some(parameter) = declared.iter().find(|p| p.name == *name) else {
+            continue;
+        };
+        let is_offered = offered.iter().any(|input| input.name == *name);
+        if is_offered && !same_value(value, &parameter.default) {
+            stored.insert((*name).to_owned(), value.clone());
+        }
+    }
+    stored
+}
+
+/// Whether two values are the same: numbers by their value, so that `0` and `0.0` are alike.
+fn same_value(a: &Value, b: &Value) -> bool {
+    match (a.as_f64(), b.as_f64()) {
+        (Some(x), Some(y)) => x == y,
+        _ => a == b,
+    }
+}
+
 /// The rows an object shows: the table's inputs for its type that the object declares, in table
 /// order. An input the object does not declare (an older version's) is not shown, so an old door
 /// keeps the rows it had.
@@ -319,14 +372,35 @@ pub fn of(opo_type: &str) -> &'static [Input] {
         DOOR
     } else if opo_type == crate::windows::WINDOW_TYPE {
         WINDOW
+    } else if opo_type == crate::slabs::SLAB_TYPE {
+        SLAB
     } else {
         &[]
     }
 }
 
+/// The inputs of a slab: its edge cut, plumb, square or level. The newer slab object
+/// declares it; until that object is the bundled one, a pick has no effect, as for any input the
+/// bundled object does not declare.
+pub const SLAB: &[Input] = &[Input {
+    name: "edge",
+    group: Group::Shape,
+    label: "Edge cut",
+    kind: Kind::Choice(&["plumb", "square", "level"]),
+}];
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_slab_has_its_edge_cut_as_a_choice() {
+        let edge = of(crate::slabs::SLAB_TYPE)
+            .iter()
+            .find(|input| input.name == "edge")
+            .expect("an edge cut");
+        assert_eq!(edge.kind, Kind::Choice(&["plumb", "square", "level"]));
+    }
 
     #[test]
     fn every_door_input_is_named_once() {
@@ -457,5 +531,21 @@ mod tests {
         let before = names.len();
         names.dedup();
         assert_eq!(before, names.len());
+    }
+
+    #[test]
+    fn set_values_keeps_only_what_differs_from_the_type() {
+        let kept = set_values(
+            crate::doors::DOOR_TYPE,
+            &[("handle_height", json!(1.1)), ("backset", json!(0.055))],
+        );
+        assert_eq!(kept.get("handle_height"), Some(&json!(1.1)));
+        assert!(!kept.contains_key("backset"));
+    }
+
+    #[test]
+    fn set_values_takes_zero_and_zero_point_zero_as_the_same() {
+        assert!(same_value(&json!(0), &json!(0.0)));
+        assert!(!same_value(&json!(1), &json!(2.0)));
     }
 }
