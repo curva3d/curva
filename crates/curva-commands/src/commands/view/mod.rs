@@ -1,12 +1,17 @@
 //! Commands for the views: the standard views, zooming, construction planes and display modes.
 
 pub(crate) mod cplane;
+pub(crate) mod delete_view;
+pub(crate) mod duplicate_view;
+pub(crate) mod floor_plan_per_level;
 pub(crate) mod four_view;
 pub(crate) mod front;
 pub(crate) mod named_cplane;
 pub(crate) mod named_view;
+pub(crate) mod new_view;
 pub(crate) mod pan;
 pub(crate) mod perspective;
+pub(crate) mod rename_view;
 pub(crate) mod right;
 pub(crate) mod set_display_mode;
 mod styles;
@@ -25,6 +30,11 @@ pub(crate) const TAB: &[&str] = &[
     "Right",
     "4View",
     "NamedView",
+    "NewView",
+    "RenameView",
+    "DuplicateView",
+    "DeleteView",
+    "FloorPlanPerLevel",
     "ZoomExtents",
     "ZoomSelected",
     "Zoom",
@@ -65,6 +75,23 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Zoom", [], false, false, zoom::Zoom),
     listed!("Pan", [], false, false, pan::Pan),
     listed!("NamedView", ["nv"], false, false, named_view::NamedView),
+    listed!("NewView", [], false, false, new_view::NewView),
+    listed!("RenameView", [], false, false, rename_view::RenameView),
+    listed!(
+        "DuplicateView",
+        [],
+        false,
+        false,
+        duplicate_view::DuplicateView
+    ),
+    listed!("DeleteView", [], false, false, delete_view::DeleteView),
+    listed!(
+        "FloorPlanPerLevel",
+        [],
+        false,
+        false,
+        floor_plan_per_level::FloorPlanPerLevel
+    ),
     listed!(
         "NamedCPlane",
         ["ncp"],

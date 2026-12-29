@@ -5,10 +5,43 @@ use super::*;
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn selection_1(pen: &Pen<'_>, key: &str) -> bool {
     match key {
-        "selall" | "selnone" | "selcrv" | "selsrf" | "selclosedpolysrf" | "selpt" | "selname"
-        | "sellayer" | "seldup" | "sellast" | "selprev" | "invert" => {
+        "selall"
+        | "selnone"
+        | "selcrv"
+        | "selsrf"
+        | "selclosedpolysrf"
+        | "selpt"
+        | "selname"
+        | "sellayer"
+        | "seldup"
+        | "sellast"
+        | "selprev"
+        | "invert"
+        | "selwall"
+        | "selslab"
+        | "selbeam"
+        | "selcolumn"
+        | "seldoor"
+        | "selstair"
+        | "selwindowobject"
+        | "onelayeroff"
+        | "onelayeron"
+        | "onelayerlock"
+        | "setlayertoobject"
+        | "selconnectedwalls"
+        | "selcontaineddoors"
+        | "selcontainedwindows" => {
             pen.pointer();
             selection_1_mark(pen, key);
+        }
+        "clash" => clash(pen),
+        "clashnext" => {
+            clash(pen);
+            pen.arrow((4.0, 21.0), (19.0, 21.0));
+        }
+        "clashprevious" => {
+            clash(pen);
+            pen.arrow((19.0, 21.0), (4.0, 21.0));
         }
         _ => return false,
     }
@@ -17,6 +50,25 @@ pub(super) fn selection_1(pen: &Pen<'_>, key: &str) -> bool {
 
 /// Draws the mark beside the pointer in the icons `selection_1` draws.
 fn selection_1_mark(pen: &Pen<'_>, key: &str) {
+    if matches!(
+        key,
+        "selwall"
+            | "selslab"
+            | "selbeam"
+            | "selcolumn"
+            | "seldoor"
+            | "selstair"
+            | "selwindowobject"
+            | "onelayeroff"
+            | "onelayeron"
+            | "onelayerlock"
+            | "setlayertoobject"
+            | "selconnectedwalls"
+            | "selcontaineddoors"
+            | "selcontainedwindows"
+    ) {
+        return architecture_mark(pen, key);
+    }
     match key {
         "selall" => pen.filled(
             &[(11.0, 11.0), (20.0, 11.0), (20.0, 20.0), (11.0, 20.0)],
@@ -46,44 +98,7 @@ fn selection_1_mark(pen: &Pen<'_>, key: &str) {
         ),
         "selclosedpolysrf" => pen.cube(11.5, 11.0, 6.0),
         "selpt" => pen.dot(16.0, 16.0),
-        "selname" => {
-            pen.path_in(
-                &[
-                    (11.0, 13.0),
-                    (17.0, 13.0),
-                    (20.0, 16.0),
-                    (17.0, 19.0),
-                    (11.0, 19.0),
-                ],
-                true,
-                pen.stroke(),
-            );
-        }
-        "sellayer" => {
-            for y in [12.0, 15.0, 18.0] {
-                pen.path_in(
-                    &[(11.0, y), (15.5, y + 2.0), (20.0, y)],
-                    false,
-                    pen.stroke(),
-                );
-            }
-        }
-        "seldup" => {
-            pen.rect(11.0, 11.0, 6.0, 6.0);
-            pen.path_in(
-                &[(13.0, 13.0), (19.0, 13.0), (19.0, 19.0), (13.0, 19.0)],
-                true,
-                pen.stroke(),
-            );
-        }
-        "sellast" => {
-            pen.arc((11.0, 11.0, 9.0, 9.0), 90.0, 300.0);
-            pen.line_in((15.5, 15.5), (15.5, 12.5), pen.stroke());
-        }
-        "selprev" => {
-            pen.arc_in((11.0, 11.0, 9.0, 9.0), 0.0, 220.0, pen.stroke());
-            pen.arrow_head((11.6, 17.6), (11.2, 14.5), pen.stroke());
-        }
+        "selname" | "sellayer" | "seldup" | "sellast" | "selprev" => selection_1_named(pen, key),
         _ => {
             pen.rect(11.0, 11.0, 9.0, 9.0);
             pen.filled(&[(11.0, 11.0), (20.0, 11.0), (11.0, 20.0)], pen.ink);
@@ -148,6 +163,12 @@ pub(super) fn selection_2(pen: &Pen<'_>, key: &str) -> bool {
                 &[(13.0, 13.0), (19.0, 13.0), (19.0, 19.0), (13.0, 19.0)],
                 pen.stroke().color,
             );
+        }
+        "selectsamewalls" => {
+            pen.pointer();
+            for y in [8.0, 13.0, 18.0] {
+                pen.line_in((4.0, y), (18.0, y), pen.stroke());
+            }
         }
         _ => return false,
     }
@@ -225,6 +246,7 @@ pub(super) fn selection_5(pen: &Pen<'_>, key: &str) -> bool {
             | "seldot"
             | "selclippingplane"
             | "selblockinstance"
+            | "selguides"
     ) {
         return false;
     }
@@ -241,6 +263,10 @@ pub(super) fn selection_5(pen: &Pen<'_>, key: &str) -> bool {
         "seltext" => {
             pen.line_in((12.0, 12.0), (20.0, 12.0), accent);
             pen.line_in((16.0, 12.0), (16.0, 20.0), accent);
+        }
+        "selguides" => {
+            pen.dashed_in(&[(11.0, 16.0), (20.0, 16.0)], accent);
+            pen.line_in((11.0, 12.0), (20.0, 12.0), accent);
         }
         "selleader" => {
             pen.line((17.0, 12.0), (20.0, 12.0));
@@ -521,4 +547,132 @@ pub(super) fn selection_8(pen: &Pen<'_>, key: &str) -> bool {
         }
     }
     true
+}
+
+/// Two overlapping squares with their shared part filled: a clash, centred on (11, 11).
+fn clash(pen: &Pen<'_>) {
+    pen.path(&[(4.0, 4.0), (14.0, 4.0), (14.0, 14.0), (4.0, 14.0)], true);
+    pen.path(&[(8.0, 8.0), (18.0, 8.0), (18.0, 18.0), (8.0, 18.0)], true);
+    pen.filled(
+        &[(8.0, 8.0), (14.0, 8.0), (14.0, 14.0), (8.0, 14.0)],
+        pen.ink,
+    );
+}
+
+/// Draws the icons of the architecture selections and the one-layer and layer commands.
+fn architecture_mark(pen: &Pen<'_>, key: &str) {
+    match key {
+        "selwall" => pen.filled(
+            &[(11.0, 11.0), (20.0, 11.0), (20.0, 14.0), (11.0, 14.0)],
+            pen.ink,
+        ),
+        "selconnectedwalls" => pen.filled(
+            &[
+                (11.0, 11.0),
+                (20.0, 11.0),
+                (20.0, 14.0),
+                (14.0, 14.0),
+                (14.0, 20.0),
+                (11.0, 20.0),
+            ],
+            pen.ink,
+        ),
+        "selslab" => pen.filled(
+            &[(11.0, 15.0), (20.0, 15.0), (20.0, 20.0), (11.0, 20.0)],
+            pen.ink,
+        ),
+        "selbeam" => pen.filled(
+            &[(14.0, 11.0), (17.0, 11.0), (17.0, 20.0), (14.0, 20.0)],
+            pen.ink,
+        ),
+        "selcolumn" => pen.filled(
+            &[(12.0, 12.0), (19.0, 12.0), (19.0, 19.0), (12.0, 19.0)],
+            pen.ink,
+        ),
+        "seldoor" | "selcontaineddoors" => pen.dashed(
+            &[
+                (11.0, 11.0),
+                (20.0, 11.0),
+                (20.0, 20.0),
+                (11.0, 20.0),
+                (11.0, 11.0),
+            ],
+            1.0,
+        ),
+        "selstair" => pen.path(
+            &[
+                (11.0, 20.0),
+                (11.0, 17.0),
+                (14.0, 17.0),
+                (14.0, 14.0),
+                (17.0, 14.0),
+                (17.0, 11.0),
+                (20.0, 11.0),
+            ],
+            false,
+        ),
+        "selwindowobject" | "selcontainedwindows" => pen.dashed(
+            &[
+                (11.0, 14.0),
+                (20.0, 14.0),
+                (20.0, 17.0),
+                (11.0, 17.0),
+                (11.0, 14.0),
+            ],
+            1.0,
+        ),
+        "onelayeroff" => pen.line((11.0, 11.0), (20.0, 20.0)),
+        "onelayeron" => pen.dot(15.5, 15.5),
+        "onelayerlock" => pen.filled(
+            &[(12.0, 15.0), (19.0, 15.0), (19.0, 20.0), (12.0, 20.0)],
+            pen.ink,
+        ),
+        "setlayertoobject" => pen.arrow((11.0, 15.5), (20.0, 15.5)),
+        _ => {}
+    }
+}
+
+/// Draws the icons of the selections that name, layer, duplicate or recall.
+fn selection_1_named(pen: &Pen<'_>, key: &str) {
+    match key {
+        "selname" => {
+            pen.path_in(
+                &[
+                    (11.0, 13.0),
+                    (17.0, 13.0),
+                    (20.0, 16.0),
+                    (17.0, 19.0),
+                    (11.0, 19.0),
+                ],
+                true,
+                pen.stroke(),
+            );
+        }
+        "sellayer" => {
+            for y in [12.0, 15.0, 18.0] {
+                pen.path_in(
+                    &[(11.0, y), (15.5, y + 2.0), (20.0, y)],
+                    false,
+                    pen.stroke(),
+                );
+            }
+        }
+        "seldup" => {
+            pen.rect(11.0, 11.0, 6.0, 6.0);
+            pen.path_in(
+                &[(13.0, 13.0), (19.0, 13.0), (19.0, 19.0), (13.0, 19.0)],
+                true,
+                pen.stroke(),
+            );
+        }
+        "sellast" => {
+            pen.arc((11.0, 11.0, 9.0, 9.0), 90.0, 300.0);
+            pen.line_in((15.5, 15.5), (15.5, 12.5), pen.stroke());
+        }
+        "selprev" => {
+            pen.arc_in((11.0, 11.0, 9.0, 9.0), 0.0, 220.0, pen.stroke());
+            pen.arrow_head((11.6, 17.6), (11.2, 14.5), pen.stroke());
+        }
+        _ => {}
+    }
 }

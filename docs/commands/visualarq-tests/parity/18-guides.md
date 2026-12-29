@@ -20,7 +20,8 @@ Curva Lite has toolbars and a menu since commit f07e087. Buttons and entries exi
 | The same button, right click: Guide Styles | **done** | `ToolbarTests.TheRightClickIsForStylesAndTheTooltipNamesBothClicks` |
 | Toolbar Guides of its own: Guide, Guide Styles, Guide Grid, Guide from Curves | **done** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
 | Menu Guide: Guide, Guide Grid, From Curves, Guide Styles | **done** | `ToolbarTests.EveryCommandHasAButtonAndAMenuEntryOrAReasonWhyNot` |
-| Command for a grid | **done** | `GuideGrid`. `AGridHasItsRowsAndColumns` |
+| Command for a grid | **done** | `GuideGrid`. `a_grid_of_equal_spacing_and_a_gaps_list_numbers_and_letters_its_lines`, `a_turned_grid_keeps_the_angle_and_its_spacing`, `a_metre_model_reads_typed_gaps_in_metres`, `one_undo_takes_the_whole_grid_away` |
+| Grid letters skip I and O | **differs on purpose** | SkipIO is on by default for new grids; saved guides keep their letters. `a_grid_skips_i_and_o_by_default_and_can_keep_them` |
 | Command for guide styles | **done** | `GuideStyles`. `ThePanelTheWindowOfStylesAndThePreviewLookRight` |
 
 ## Ways of making it
@@ -162,7 +163,7 @@ Afterwards every guide stands on its own.
 | Open its style: Alt, Shift or Ctrl with a double-click | **done** | `PropertiesTests.Styled` |
 | Open its style: long right-click, Guide > Style Properties | **differs** | Rhino closes its right-click menu for objects to plug-ins, so there is none to add to. The same is reached with the double-click (Properties panel), Alt, Shift or Ctrl with a double-click (style), the toolbar buttons Object properties and Style properties, the `Sel...` commands, and the Properties panel pages. |
 | Short cuts in the right-click menu and the `More...` button: delete, duplicate, isolate, hide, lock, control points on, flip, select, update, style, properties | **differs** | Rhino closes its right-click menu for objects to plug-ins, so there is none to add to. The same is reached with the double-click (Properties panel), Alt, Shift or Ctrl with a double-click (style), the toolbar buttons Object properties and Style properties, the `Sel...` commands, and the Properties panel pages. |
-| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done** | `SelGuides`. `SelectionTests.SelGuidesSelectsOnlyGuides` |
+| Select all of this kind, button and menu. Skips hidden and locked ones and those in blocks | **done** | `SelGuides`. `sel_guides_takes_curves_on_the_guides_layer_only` |
 | Move, rotate, copy, mirror, undo as any Rhino object | **done** | `ACopyOrADraggedEndMovesNothing`, `a_copy_of_a_guide_moves_nothing_and_gets_the_next_label` |
 
 ## With other objects

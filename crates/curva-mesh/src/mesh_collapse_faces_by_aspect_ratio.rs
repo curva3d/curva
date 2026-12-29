@@ -23,8 +23,9 @@
 //!   that went.
 //! - Polygons of more than four corners are left alone.
 
-use crate::Mesh;
 use crate::mesh_collapse_common::with_faces_closed;
+use crate::mesh_faces_by_aspect_ratio::rhino_points_aspect_ratio;
+use crate::{Mesh, Point};
 
 impl Mesh {
     /// The mesh with each triangle and quad collapsed whose aspect ratio is at least `aspect_ratio`,
@@ -33,16 +34,16 @@ impl Mesh {
     #[must_use]
     // CUSTOM MESH OPERATION: collapse-mesh-faces-by-aspect-ratio
     pub fn with_faces_collapsed_by_aspect_ratio(&self, aspect_ratio: f64) -> (Option<Self>, usize) {
-        with_faces_closed(self, |mesh, face| {
-            mesh.face(face).len() <= 4 && ratio(mesh, face) >= aspect_ratio
+        with_faces_closed(self, |points| {
+            points.len() <= 4 && ratio(points) >= aspect_ratio
         })
     }
 }
 
 /// The aspect ratio of face `face`; a face with no area is infinitely long, as Rhino collapses one
 /// at any value.
-fn ratio(mesh: &Mesh, face: usize) -> f64 {
-    let ratio = mesh.rhino_face_aspect_ratio(face);
+fn ratio(points: &[Point]) -> f64 {
+    let ratio = rhino_points_aspect_ratio(points);
     if ratio > 0.0 { ratio } else { f64::INFINITY }
 }
 

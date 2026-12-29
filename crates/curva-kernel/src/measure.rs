@@ -73,14 +73,41 @@ impl Curve {
                 }
                 total
             }
-            Self::Interpolated { points, closed } => {
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => {
                 let kernel = Kernel::default();
-                let curve = spline(points, *closed)?;
+                let curve = spline_with(points, *closed, *start_tangent, *end_tangent)?;
                 curve
                     .length(&kernel, &curve.natural_interval(), LENGTH_ACCURACY)
                     .map_err(engine_error)?
             }
         })
+    }
+
+    /// The first and last points of an interpolated curve, without sampling it all. Other curves
+    /// are sampled, as [`Self::sample`] does.
+    pub(crate) fn end_points(&self) -> Result<Option<(Point, Point)>, KernelError> {
+        let Self::Interpolated {
+            points,
+            closed,
+            start_tangent,
+            end_tangent,
+        } = self
+        else {
+            return Ok(None);
+        };
+        let kernel = Kernel::default();
+        let curve = spline_with(points, *closed, *start_tangent, *end_tangent)?;
+        let interval = curve.natural_interval();
+        let at = |t: f64| -> Result<Point, KernelError> {
+            let p = curve.evaluate_point(&kernel, t).map_err(engine_error)?;
+            Ok([p.x, p.y, p.z])
+        };
+        Ok(Some((at(interval.min())?, at(interval.max())?)))
     }
 
     /// Points along the curve for drawing. Corners of lines and polylines are kept exactly.
@@ -143,9 +170,14 @@ impl Curve {
                 }
                 out
             }
-            Self::Interpolated { points, closed } => {
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => {
                 let kernel = Kernel::default();
-                let curve = spline(points, *closed)?;
+                let curve = spline_with(points, *closed, *start_tangent, *end_tangent)?;
                 let interval = curve.natural_interval();
                 let steps = SAMPLES_PER_POINT * points.len();
                 let mut out = Vec::with_capacity(steps + 1);
@@ -162,11 +194,17 @@ impl Curve {
     /// The shortest distance from a point to an interpolated curve, measured exactly by the
     /// engine. Other curve kinds return `None`.
     pub fn distance_to(&self, point: Point) -> Result<Option<f64>, KernelError> {
-        let Self::Interpolated { points, closed } = self else {
+        let Self::Interpolated {
+            points,
+            closed,
+            start_tangent,
+            end_tangent,
+        } = self
+        else {
             return Ok(None);
         };
         let kernel = Kernel::default();
-        let curve = spline(points, *closed)?;
+        let curve = spline_with(points, *closed, *start_tangent, *end_tangent)?;
         let at = Point3::new(point[0], point[1], point[2]);
         curve_closest_point(&kernel, &curve, at)
             .map(|found| Some(found.closest.distance))
@@ -227,9 +265,16 @@ impl Curve {
             Self::Compound { segments } => Self::Compound {
                 segments: segments.iter().map(|s| s.translated(by)).collect(),
             },
-            Self::Interpolated { points, closed } => Self::Interpolated {
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => Self::Interpolated {
                 points: moved(points),
                 closed: *closed,
+                start_tangent: *start_tangent,
+                end_tangent: *end_tangent,
             },
         }
     }

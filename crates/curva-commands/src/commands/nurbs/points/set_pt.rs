@@ -143,6 +143,24 @@ impl Command for SetPt {
                 }
                 self.ask(doc)
             }
+            Some(Answer::Point(target))
+                if self.grips.is_empty()
+                    && doc.state().objects.iter().any(|object| {
+                        ids.contains(&object.id)
+                            && matches!(object.shape, Shape::Opo(_) | Shape::Annotation(_))
+                    }) =>
+            {
+                // Anything architectural other than walls, or a mix with curves, is refused.
+                let all_walls = ids.iter().all(|id| {
+                    doc.opo_object(*id)
+                        .is_some_and(|opo| opo.opo_type.starts_with("IfcWall"))
+                });
+                if !all_walls {
+                    return Step::Failed(Message::new("error.setpt_architecture"));
+                }
+                let lined = line_up_walls(doc, &ids, target, self.setting);
+                Step::Done(Some(Message::with("done.setpt", vec![lined.to_string()])))
+            }
             Some(Answer::Point(target)) => match self.set(doc, &ids, target) {
                 Ok(made) => {
                     let copy = option_on(doc, COPY_KEY);
@@ -182,11 +200,57 @@ impl Command for SetPt {
     }
 }
 
+/// Moves each wall so its first point takes the typed coordinate on the chosen axes. A wall the
+/// lock leaves alone is moved by nothing and is not counted as lined up. Returns how many were.
+fn line_up_walls(doc: &mut Document, ids: &[u64], target: Point, setting: [bool; 3]) -> usize {
+    let (_, [x, y]) = doc.work_frame();
+    let normal = unit(cross(x, y)).unwrap_or([0.0, 0.0, 1.0]);
+    let axes = [x, y, normal];
+    let mut lined = 0;
+    for &wall in ids {
+        let Some(first) = doc
+            .opo_object(wall)
+            .and_then(|opo| opo.inputs.get(curva_document::opo::PATH))
+            .and_then(|path| path.first().copied())
+        else {
+            continue;
+        };
+        let mut by = [0.0; 3];
+        for (axis, on) in axes.iter().zip(setting) {
+            if on {
+                let d = dot(sub(target, first), *axis);
+                by = [0, 1, 2].map(|k| by[k] + axis[k] * d);
+            }
+        }
+        let may_move = !doc.movable_of(&[wall]).is_empty();
+        doc.translate(&[wall], by);
+        if may_move {
+            lined += 1;
+        }
+    }
+    lined
+}
+
 #[cfg(test)]
 mod tests {
     use crate::commands::run;
     use curva_document::Document;
     use curva_kernel::Curve;
+
+    /// A wall moves as a whole: its first point takes the typed coordinate, and the wall keeps its
+    /// shape, so its last point moves by the same amount.
+    #[test]
+    fn a_wall_moves_so_its_first_point_takes_the_typed_coordinate() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.last().unwrap().id;
+        doc.select(&[wall]);
+        run(&mut doc, &["setpt", "1000,2000,0"]);
+        let path = &doc.opo_object(wall).unwrap().inputs[curva_document::opo::PATH];
+        assert!((path[0][0] - 1000.0).abs() < 1e-6, "{path:?}");
+        assert!((path[0][1] - 2000.0).abs() < 1e-6, "{path:?}");
+        assert!((path.last().unwrap()[0] - 6000.0).abs() < 1e-6, "{path:?}");
+    }
 
     fn selected_line() -> Document {
         let mut doc = Document::default();

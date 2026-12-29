@@ -66,7 +66,7 @@ pub(super) fn curves_1(pen: &Pen<'_>, key: &str) -> bool {
             pen.path(&[(2.0, 13.0), (7.0, 6.0), (15.0, 6.0), (10.0, 13.0)], true);
             pen.path(&[(13.0, 17.0), (15.5, 19.5), (20.0, 14.0)], false);
         }
-        _ => return false,
+        _ => return super::guides::guide_icons(pen, key),
     }
     true
 }
@@ -206,13 +206,6 @@ pub(super) fn curves_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.path(&[(3.0, 15.5), (3.0, 19.0), (6.0, 17.5)], false);
             pen.line((14.0, 6.0), (21.0, 6.0));
             pen.line((14.0, 10.0), (19.0, 10.0));
-        }
-        // A reference line across, with a tick at each end and its label above.
-        "guide" => {
-            pen.line((2.0, 14.0), (20.0, 14.0));
-            pen.line((2.0, 10.0), (2.0, 18.0));
-            pen.line((20.0, 10.0), (20.0, 18.0));
-            pen.line((9.0, 5.0), (13.0, 5.0));
         }
         _ => return false,
     }
@@ -368,7 +361,7 @@ pub(super) fn curves_5(pen: &Pen<'_>, key: &str) -> bool {
 
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn curves_6(pen: &Pen<'_>, key: &str) -> bool {
-    let red = Stroke::new(1.7 * pen.scale(), theme::ICON_TAKEN_AWAY);
+    let taken = pen.faint();
     match key {
         "divide" => {
             pen.line((3.0, 15.0), (19.0, 7.0));
@@ -389,7 +382,7 @@ pub(super) fn curves_6(pen: &Pen<'_>, key: &str) -> bool {
             let stroke = if key == "insertknot" {
                 pen.stroke()
             } else {
-                red
+                taken
             };
             pen.line_in((8.0, 18.5), (14.0, 18.5), stroke);
             if key == "insertknot" {
@@ -402,8 +395,8 @@ pub(super) fn curves_6(pen: &Pen<'_>, key: &str) -> bool {
             for (x, y) in [(3.0, 17.0), (8.0, 5.0), (19.0, 17.0)] {
                 pen.dot(x, y);
             }
-            pen.line_in((12.0, 3.0), (16.0, 7.0), red);
-            pen.line_in((16.0, 3.0), (12.0, 7.0), red);
+            pen.line_in((12.0, 3.0), (16.0, 7.0), taken);
+            pen.line_in((16.0, 3.0), (12.0, 7.0), taken);
         }
         "pointson" | "pointsoff" => {
             pen.cubic((3.0, 17.0), (8.0, 8.0), (14.0, 8.0), (19.0, 15.0));
@@ -518,7 +511,7 @@ pub(super) fn curves_7(pen: &Pen<'_>, key: &str) -> bool {
 
 /// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
 pub(super) fn curves_8(pen: &Pen<'_>, key: &str) -> bool {
-    let red = Stroke::new(1.7 * pen.scale(), theme::ICON_TAKEN_AWAY);
+    let taken = pen.faint();
     match key {
         "explode" => {
             for (dx, dy) in SPOKES {
@@ -532,7 +525,7 @@ pub(super) fn curves_8(pen: &Pen<'_>, key: &str) -> bool {
         "trim" => {
             pen.quad((3.0, 16.0), (11.0, 12.0), (19.0, 14.0));
             pen.line((13.0, 4.0), (9.0, 19.0));
-            pen.line_in((15.0, 8.0), (19.0, 7.0), red);
+            pen.line_in((15.0, 8.0), (19.0, 7.0), taken);
         }
         "split" => {
             pen.line((3.0, 15.0), (9.0, 13.0));

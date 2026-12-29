@@ -50,7 +50,7 @@ impl Recipe for SplitMeshEdge {
     const NAME: &'static str = "splitmeshedge";
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::mesh_parts("prompt.splitmeshedge.edge")];
+        let mut steps = vec![StepDef::mesh_edges("prompt.splitmeshedge.edge")];
         if cx.values.is_empty() {
             return steps;
         }
@@ -68,16 +68,22 @@ impl Recipe for SplitMeshEdge {
         steps
     }
 
-    fn accepts(&self, cx: &Context<'_>) -> bool {
-        // A point must lie inside its edge: one at an end, or beyond it, is asked for again.
+    /// A point must lie inside its edge: one at an end, or beyond it, is refused with the reason,
+    /// and asked again.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
         let Some(Value::Number(d)) = cx.values.last() else {
-            return true;
+            return Ok(());
         };
         let edge = runs(cx.values).len().saturating_sub(1);
-        picked_edges(cx).get(edge).is_some_and(|&(_, mesh, a, b)| {
+        let inside = picked_edges(cx).get(edge).is_some_and(|&(_, mesh, a, b)| {
             let (.., length) = ends(mesh, a, b);
             *d > 0.0 && *d < length
-        })
+        });
+        if inside {
+            Ok(())
+        } else {
+            Err(Message::new("error.split_edge.inside"))
+        }
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {

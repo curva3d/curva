@@ -120,7 +120,7 @@ pub(crate) fn swatch_item(
     painter.rect_stroke(
         swatch,
         round,
-        egui::Stroke::new(super::LINE, colours::edge()),
+        colours::strong_line(super::LINE),
         egui::StrokeKind::Inside,
     );
     let text = text.into();
@@ -142,4 +142,59 @@ fn decimals(step: f32) -> usize {
 /// A field of one line to type in, its words in the middle of its height.
 pub(crate) fn field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
     egui::TextEdit::singleline(text).align(egui::Align2::LEFT_CENTER)
+}
+
+/// Gives a text field the keyboard for as long as it is shown. It asks only when the field hasn't
+/// got it: egui restarts the system's text entry at each ask, so one in every frame kept Curva
+/// drawing without a pause and left no turn for the mouse and the keys. The memory is asked, as
+/// `Response::has_focus` is false for as long as the window itself is not in front.
+pub(crate) fn keep_keys(field: &egui::Response) {
+    if !field.ctx.memory(|memory| memory.has_focus(field.id)) {
+        field.request_focus();
+    }
+}
+
+/// The name a dialog asks for, whole across it: ready to type over from the start. Returns whether
+/// Return was pressed.
+pub(crate) fn name_field(ui: &mut egui::Ui, name: &mut String) -> bool {
+    let id = ui.scope_id().with("name");
+    let new = ui.memory(|memory| memory.focused()) != Some(id);
+    let field = field(name).id(id).desired_width(f32::INFINITY);
+    let mut shown = field.show(ui);
+    let entered =
+        shown.response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+    if new && !entered {
+        shown.response.request_focus();
+        let end = egui::text::CCursor::new(name.chars().count());
+        let all = egui::text::CCursorRange::two(egui::text::CCursor::default(), end);
+        shown.state.cursor.set_char_range(Some(all));
+        shown.state.store(ui.ctx(), id);
+    }
+    entered
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_field_that_keeps_the_keyboard_does_not_restart_text_entry_in_every_frame() {
+        // In front, and behind another window.
+        for focused in [true, false] {
+            let ctx = egui::Context::default();
+            let mut words = String::new();
+            let mut restarts = Vec::new();
+            for _ in 0..4 {
+                let input = egui::RawInput {
+                    focused,
+                    ..Default::default()
+                };
+                let output = ctx.run_ui(input, |ui| keep_keys(&ui.add(field(&mut words))));
+                let ime = output.platform_output.ime.as_ref();
+                restarts.push(ime.is_some_and(|ime| ime.should_interrupt_composition));
+                output.drop_without_applying_deltas();
+            }
+            assert_eq!(restarts[2..], [false, false], "in front: {focused}");
+        }
+    }
 }

@@ -54,6 +54,7 @@ impl ToNurbs {
     fn convert(cx: &Context<'_>, stop: &dyn Fn() -> bool) -> Result<Made, Message> {
         let ids = objects(cx, 0);
         let mut made = Made::default();
+        let mut skipped = 0;
         for object in cx
             .doc
             .state()
@@ -65,6 +66,8 @@ impl ToNurbs {
                 return Err(Message::new("note.cancelled"));
             }
             let Some(shape) = converted(&object.shape, cx.toggle(PACK_FACES), stop)? else {
+                // Not a SubD, mesh or curve: left as it is, and counted in the reply.
+                skipped += 1;
                 continue;
             };
             made.derived.push(Derived {
@@ -79,10 +82,14 @@ impl ToNurbs {
         if made.derived.is_empty() {
             return Err(Message::new("error.tonurbs_none"));
         }
-        made.message = Some(Message::with(
-            "done.tonurbs",
-            vec![made.derived.len().to_string()],
-        ));
+        made.message = Some(if skipped > 0 {
+            Message::with(
+                "done.tonurbs_skipped",
+                vec![made.derived.len().to_string(), skipped.to_string()],
+            )
+        } else {
+            Message::with("done.tonurbs", vec![made.derived.len().to_string()])
+        });
         Ok(made)
     }
 }

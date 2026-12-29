@@ -12,16 +12,21 @@ use std::path::{Path, PathBuf};
 
 use crate::panels::list::{Opening, PANELS, Start};
 pub(crate) use crate::ui_kit::{
-    ALIGN_REACH, BOTTOM_HEIGHT, COMMAND_TABS_HEIGHT, COMMAND_WIDTH, DISPLAY_WIDTH, DOCK_REACH,
-    FLOATING_GAP, FLOATING_STANDARD, GAP, LEAST_LAYER_COLUMNS, MIN_PANEL, OLD_BOTTOM_HEIGHT,
-    OLD_DISPLAY_CORNER, OLD_SIDE_WIDTH, OLD_STATUS_HEIGHT, PEEK, SIDE_WIDTH,
-    STANDARD_LAYER_COLUMNS, STATUS_HEIGHT, STATUS_WIDTH, STRIP, TAB_LENGTH, TOP_BAR_HEIGHT,
+    AIDS_WIDTH, ALIGN_REACH, BAR_HEIGHT, COMMAND_HEIGHT, COMMAND_LEAST, COMMAND_SQUEEZED,
+    COMMAND_TABS_HEIGHT, COMMAND_WIDTH, CORNER_GAP, CORNER_WIDTH, DIALOG_ABOVE, DISPLAY_CORNER,
+    DOCK_REACH, FLOATING_GAP, FLOATING_STANDARD, GAP, MIN_PANEL, NAVIGATION_HEIGHT,
+    NAVIGATION_WIDTH, PAST_GAP, PAST_LINE, PAST_LINES, PEEK, SIDE_WIDTH, STATUS_LEAST,
+    STATUS_WIDTH, STRIP, TAB_LENGTH, TOP_BAR_HEIGHT, VIEW_TABS_GAP, VIEW_TABS_HEIGHT,
 };
 
 mod arrange;
+mod columns;
 use arrange::across;
+pub use columns::{Column, Columns};
 mod drop;
+mod folding;
 pub use drop::*;
+pub use folding::Folds;
 mod widths;
 pub use widths::*;
 
@@ -34,7 +39,7 @@ pub enum Piece {
     Layers,
     /// The selection's properties.
     Properties,
-    /// The command line and the drawing aids.
+    /// The command line.
     Command,
     /// The agent connection.
     Agent,
@@ -56,8 +61,12 @@ pub enum Piece {
     Styles,
     /// The building's levels (`Levels`).
     Levels,
-    /// Where the pointer is, the current layer and the modelling aids, as Rhino's status bar.
+    /// The current level, where the pointer is and the current layer.
     Status,
+    /// The display style, the unit and the version, with the view's buttons over them.
+    Corner,
+    /// The drawing aids: Ortho, Grid, Gumball, Planar, the object snaps and the filter.
+    Aids,
 }
 
 /// A panel is known by the first piece it holds.
@@ -139,11 +148,34 @@ impl Place {
         self.pieces.as_slice() == [Piece::CommandTabs]
     }
 
-    /// Whether the panel holds the command bar and nothing else, so its title floats on its top
-    /// edge and the bar keeps all its height for its lines.
+    /// Whether the panel holds the command line and nothing else.
     #[must_use]
     pub fn is_command_alone(&self) -> bool {
         self.pieces.as_slice() == [Piece::Command]
+    }
+
+    /// Whether it is one of the bars along the bottom, with one row and round ends and no title:
+    /// the command line, the coordinates, the drawing aids or the corner, alone.
+    #[must_use]
+    pub fn is_bar(&self) -> bool {
+        self.is_command_alone() || self.is_fitted_bar()
+    }
+
+    /// Whether it is a bar as wide and as tall as what it holds, which is not resized by hand.
+    #[must_use]
+    pub fn is_fitted_bar(&self) -> bool {
+        matches!(
+            self.pieces.as_slice(),
+            [Piece::Status | Piece::Aids | Piece::Corner]
+        )
+    }
+
+    /// Whether it floats on its own as a dialog does, with a head in place of a panel's title:
+    /// Settings and Print.
+    #[must_use]
+    pub fn is_dialog(&self) -> bool {
+        matches!(self.dock, Dock::Floating { .. })
+            && matches!(self.pieces.as_slice(), [Piece::Settings | Piece::Print])
     }
 
     /// The panel's name: its first piece.
@@ -187,20 +219,29 @@ pub struct Layout {
     /// Pieces closed with their cross, to be brought back from Settings.
     #[serde(default)]
     pub closed: Vec<Piece>,
-    /// The Layers panel's column widths, in points: Name, On, Lock, Colour, Linetype and Print
-    /// width (spec `feedback-0.4.2.md` §6).
-    #[serde(default = "standard_layer_columns")]
-    pub layer_columns: [f32; 6],
+    /// The Layers panel's columns: how wide each is and which are shown.
+    #[serde(default)]
+    pub layer_table: Columns,
+    /// Which sides are folded to a strip of icons.
+    #[serde(default)]
+    pub folds: Folds,
+    /// Whether the command line is folded to the one row being typed in.
+    #[serde(default)]
+    pub command_folded: bool,
+    /// How many past lines the command line has to show just now, up to the three it shows at its
+    /// standard height; not saved.
+    #[serde(skip, default = "past_lines")]
+    pub command_lines: usize,
 }
 
-fn standard_layer_columns() -> [f32; 6] {
-    STANDARD_LAYER_COLUMNS
+fn past_lines() -> usize {
+    PAST_LINES
 }
 
 impl Default for Layout {
     /// The standard arrangement: command tabs across the top, Layers and Properties down the
-    /// right, a compact command bar centred at the bottom and the agent connection in the
-    /// bottom-right corner.
+    /// right, and along the bottom the coordinates, the command line in the middle and the
+    /// drawing aids.
     fn default() -> Self {
         Self {
             places: vec![
@@ -214,37 +255,33 @@ impl Default for Layout {
                     vec![Piece::Command],
                     Dock::Bottom,
                     Align::Centre,
-                    [COMMAND_WIDTH, BOTTOM_HEIGHT],
+                    [COMMAND_WIDTH, COMMAND_HEIGHT],
                 ),
-                // The status panel at the bottom left, level with the command panel (owner, 23
-                // November 2026), a panel like any other (owner, 25 November 2026).
+                // At the bottom left, level with the command line (owner, 23 November 2026), a
+                // panel like any other (owner, 25 November 2026).
                 Place::new(
                     vec![Piece::Status],
                     Dock::Bottom,
                     Align::Start,
-                    [STATUS_WIDTH, STATUS_HEIGHT],
+                    [STATUS_WIDTH, BAR_HEIGHT],
                 ),
                 Place::new(
-                    vec![Piece::Agent],
+                    vec![Piece::Corner],
                     Dock::Bottom,
                     Align::End,
-                    [SIDE_WIDTH, BOTTOM_HEIGHT],
+                    [CORNER_WIDTH, BAR_HEIGHT],
                 ),
                 Place::new(
-                    vec![Piece::Layers, Piece::Properties],
+                    vec![Piece::Aids],
+                    Dock::Bottom,
+                    Align::End,
+                    [AIDS_WIDTH, BAR_HEIGHT],
+                ),
+                Place::new(
+                    vec![Piece::Properties, Piece::Layers],
                     Dock::Right,
                     Align::Fill,
                     [SIDE_WIDTH, 0.0],
-                ),
-                // The display mode button, below the top-left panel.
-                Place::new(
-                    vec![Piece::Display],
-                    Dock::Floating {
-                        x: GAP,
-                        y: GAP + COMMAND_TABS_HEIGHT + GAP,
-                    },
-                    Align::Fill,
-                    [DISPLAY_WIDTH, 64.0],
                 ),
             ],
             closed: PANELS
@@ -252,7 +289,10 @@ impl Default for Layout {
                 .filter(|panel| panel.start != Start::Placed)
                 .map(|panel| panel.piece)
                 .collect(),
-            layer_columns: STANDARD_LAYER_COLUMNS,
+            layer_table: Columns::default(),
+            folds: Folds::default(),
+            command_folded: false,
+            command_lines: PAST_LINES,
         }
     }
 }
@@ -262,14 +302,23 @@ impl Default for Layout {
 fn opening_place(piece: Piece, window: Rect) -> (Pos2, Vec2) {
     if let Start::Called(Opening::Column(width)) = piece.entry().start {
         // Between the command tabs and the bottom panels, a gap from each, below the top bar.
-        let taken = TOP_BAR_HEIGHT + COMMAND_TABS_HEIGHT + BOTTOM_HEIGHT;
+        let taken = TOP_BAR_HEIGHT + COMMAND_TABS_HEIGHT + COMMAND_HEIGHT;
         let free = window.height() - taken - 5.0 * GAP;
         let size = vec2(width, free.max(FLOATING_STANDARD.y));
         let x = window.width() - SIDE_WIDTH - 2.0 * GAP - width;
         return (pos2(x.max(GAP), 2.0 * GAP + COMMAND_TABS_HEIGHT), size);
     }
-    let size = FLOATING_STANDARD;
-    (window.center() - size / 2.0 - window.min.to_vec2(), size)
+    if let Start::Called(Opening::Small([x, y])) = piece.entry().start {
+        return (DISPLAY_CORNER.to_pos2(), vec2(x, y));
+    }
+    let size = match piece.entry().start {
+        Start::Called(Opening::Middle(size)) => size,
+        _ => FLOATING_STANDARD,
+    };
+    // Its place is kept from below the top bar, where the panels are laid out.
+    let spare = window.size() - size;
+    let corner = pos2(spare.x / 2.0, spare.y * DIALOG_ABOVE - GAP - TOP_BAR_HEIGHT);
+    (corner.max(Pos2::ZERO), size)
 }
 
 impl Layout {
@@ -277,6 +326,13 @@ impl Layout {
     #[must_use]
     pub fn place(&self, panel: PanelId) -> Option<&Place> {
         self.places.iter().find(|p| p.id() == panel)
+    }
+
+    /// Whether a panel floats rather than being docked.
+    #[must_use]
+    pub fn floats(&self, panel: PanelId) -> bool {
+        self.place(panel)
+            .is_some_and(|place| matches!(place.dock, Dock::Floating { .. }))
     }
 
     /// The panel holding a piece.
@@ -315,9 +371,19 @@ impl Layout {
                     .ok()
                     .map(older::Layout::updated)
             })
-            .map(Self::completed)
-            .filter(Self::is_complete)
+            .map(|layout: Self| layout.with_columns_of(&text).usable())
             .unwrap_or_default()
+    }
+
+    /// This arrangement with any panel it lacks added, or the standard one if it holds one twice.
+    #[must_use]
+    pub fn usable(self) -> Self {
+        let layout = self.completed();
+        if layout.is_complete() {
+            layout
+        } else {
+            Self::default()
+        }
     }
 
     /// Saves the arrangement to `file`. Losing it only loses the arrangement, so a failure is
@@ -370,10 +436,10 @@ impl Layout {
             hidden: false,
             ..old
         });
+        // Where it lands is in sight, so a folded side opens.
         Self {
             places,
-            closed: self.closed.clone(),
-            layer_columns: self.layer_columns,
+            ..self.with_folded(dock, false)
         }
     }
 
@@ -411,19 +477,32 @@ impl Layout {
         };
         let allowed = sides.within(Sides::movable(place));
         let mut moved = rect;
+        // No edge goes past the window's, so what is kept is what is seen.
+        let inner = window.shrink(GAP);
         if allowed.left {
-            moved.min.x = (rect.min.x + by.x).min(rect.max.x - MIN_PANEL.x);
+            let from = (rect.min.x + by.x).max(inner.min.x.min(rect.min.x));
+            moved.min.x = from.min(rect.max.x - MIN_PANEL.x);
         }
         if allowed.right {
-            moved.max.x = (rect.max.x + by.x).max(rect.min.x + MIN_PANEL.x);
+            let to = (rect.max.x + by.x).min(inner.max.x.max(rect.max.x));
+            moved.max.x = to.max(rect.min.x + MIN_PANEL.x);
         }
         if allowed.top {
-            moved.min.y = (rect.min.y + by.y).min(rect.max.y - MIN_PANEL.y);
+            let from = (rect.min.y + by.y).max(inner.min.y.min(rect.min.y));
+            moved.min.y = from.min(rect.max.y - MIN_PANEL.y);
         }
         if allowed.bottom {
-            moved.max.y = (rect.max.y + by.y).max(rect.min.y + MIN_PANEL.y);
+            let to = (rect.max.y + by.y).min(inner.max.y.max(rect.max.y));
+            moved.max.y = to.max(rect.min.y + MIN_PANEL.y);
         }
-        let mut layout = self.resized(panel, moved.size());
+        // The command line keeps its height when only its ends move, and opens when its height does.
+        let mut size = moved.size();
+        let upright = allowed.top || allowed.bottom;
+        if place.is_command_alone() && !upright {
+            size.y = place.size[1];
+        }
+        let mut layout = self.resized(panel, size);
+        layout.command_folded &= !(place.is_command_alone() && upright);
         if let Some(place) = layout.places.iter_mut().find(|p| p.id() == panel)
             && let Dock::Floating { .. } = place.dock
         {
@@ -517,53 +596,6 @@ impl Layout {
             && all().count() == Piece::ALL.len()
     }
 
-    /// The arrangement with any piece it lacks (a piece newer than the file) given its standard
-    /// place, or closed if it starts closed, as Settings does.
-    #[must_use]
-    pub fn completed(mut self) -> Self {
-        let standard = Self::default();
-        for piece in Piece::ALL {
-            let has = self.places.iter().any(|p| p.pieces.contains(&piece))
-                || self.closed.contains(&piece);
-            if has {
-                continue;
-            }
-            match standard.places.iter().find(|p| p.pieces.contains(&piece)) {
-                Some(place) => self.places.push(Place {
-                    pieces: vec![piece],
-                    active: 0,
-                    ..place.clone()
-                }),
-                None => self.closed.push(piece),
-            }
-        }
-        // A Display panel saved narrower than its names need opens wide enough for them (#470).
-        for place in &mut self.places {
-            if place.pieces == [Piece::Display] {
-                place.size[0] = place.size[0].max(DISPLAY_WIDTH);
-            }
-            // A panel at the side column's old width, which dragging never gives (it settles on
-            // whole gaps), was never resized: it opens at the new one (#488).
-            if place.size[0] == OLD_SIDE_WIDTH {
-                place.size[0] = SIDE_WIDTH;
-            }
-            // Likewise the bottom panels as 0.2.0 had them, when rows were lower, and the Display
-            // panel where it stood below the command tabs.
-            if place.dock == Dock::Bottom && place.size[1] == OLD_BOTTOM_HEIGHT {
-                place.size[1] = BOTTOM_HEIGHT;
-            }
-            if place.pieces == [Piece::Status] && place.size[1] == OLD_STATUS_HEIGHT {
-                place.size[1] = STATUS_HEIGHT;
-            }
-            if let Dock::Floating { x, y } = &mut place.dock
-                && vec2(*x, *y) == OLD_DISPLAY_CORNER
-            {
-                (*x, *y) = (GAP, GAP + COMMAND_TABS_HEIGHT + GAP);
-            }
-        }
-        self
-    }
-
     /// The arrangement with `panel` closed: its pieces go to the closed list, all of them.
     #[must_use]
     pub fn closing(&self, panel: PanelId) -> Self {
@@ -595,7 +627,7 @@ impl Layout {
     pub fn is_in_view(&self, piece: Piece) -> bool {
         self.places
             .iter()
-            .any(|p| p.showing() == piece && !p.hidden)
+            .any(|p| p.showing() == piece && !p.hidden && !self.is_tucked(p))
     }
 
     /// The arrangement with a closed `piece` brought back: to its standard place if it has one,
@@ -707,6 +739,9 @@ impl Sides {
     /// one its inner edge, and the ends of a top or bottom panel shorter than its edge.
     #[must_use]
     pub fn movable(place: &Place) -> Self {
+        if place.is_fitted_bar() {
+            return Self::default();
+        }
         let ends = place.align != Align::Fill;
         match place.dock {
             Dock::Floating { .. } => Self {
@@ -766,6 +801,8 @@ mod older;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui_kit::DISPLAY_WIDTH;
+    use crate::ui_kit::OLD_SIDE_WIDTH;
 
     fn window(width: f32, height: f32) -> Rect {
         Rect::from_min_size(Pos2::ZERO, vec2(width, height))
@@ -775,13 +812,13 @@ mod tests {
     fn closing_one_piece_leaves_the_others_of_its_panel() {
         let window = Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 1000.0));
         let layout = Layout::default();
-        let layers = layout.panel_of(Piece::Layers).unwrap();
+        let layers = layout.panel_of(Piece::Properties).unwrap();
         let both = layout.with_active(layers, 0);
-        assert!(both.is_in_view(Piece::Layers));
-        assert!(!both.is_in_view(Piece::Properties), "a tab behind another");
-        let one = both.without(Piece::Layers);
-        assert!(!one.is_shown(Piece::Layers));
-        assert!(one.is_in_view(Piece::Properties));
+        assert!(both.is_in_view(Piece::Properties));
+        assert!(!both.is_in_view(Piece::Layers), "a tab behind another");
+        let one = both.without(Piece::Properties);
+        assert!(!one.is_shown(Piece::Properties));
+        assert!(one.is_in_view(Piece::Layers));
         // The assistant's panel goes with it, and comes back whole.
         let closed = layout.without(Piece::Agent);
         assert_eq!(closed.panel_of(Piece::Agent), None);
@@ -807,13 +844,18 @@ mod tests {
         placed.iter().find(|(p, _)| *p == panel).unwrap().1
     }
 
+    /// The standard arrangement with the Display panel opened.
+    fn with_display() -> Layout {
+        Layout::default().restored(Piece::Display, window(1600.0, 1000.0))
+    }
+
     fn index_of(layout: &Layout, panel: PanelId) -> usize {
         layout.places.iter().position(|p| p.id() == panel).unwrap()
     }
 
     #[test]
     fn resizing_the_command_bar_leaves_the_side_panels_alone() {
-        // The owner, 22 November 2026: raising the command bar's top edge lowered the Layers
+        // The owner, 22 November 2026: raising the command bar's top edge lowered the Properties
         // panel, which only shares the bottom edge with it.
         let screen = window(1920.0, 1080.0);
         let layout = Layout::default();
@@ -824,41 +866,68 @@ mod tests {
             rect_of(&after, Piece::Command).height() > rect_of(&before, Piece::Command).height()
         );
         assert_eq!(
-            rect_of(&after, Piece::Layers),
-            rect_of(&before, Piece::Layers),
+            rect_of(&after, Piece::Properties),
+            rect_of(&before, Piece::Properties),
             "the side column does not move"
         );
-        // The assistant panel under it still limits it.
-        assert!(rect_of(&after, Piece::Layers).max.y <= rect_of(&after, Piece::Agent).min.y);
+        // The drawing aids under it still limits it.
+        assert!(rect_of(&after, Piece::Properties).max.y <= rect_of(&after, Piece::Aids).min.y);
     }
 
     #[test]
     fn the_standard_arrangement_has_tabs_on_top_the_side_panel_right_and_the_bar_below() {
         for (width, height) in [(1280.0, 800.0), (1920.0, 1080.0), (800.0, 600.0)] {
             let screen = window(width, height);
-            let (placed, free) = Layout::default().arrange(screen);
+            let mut layout = Layout::default();
+            layout.fit_bars([STATUS_WIDTH, AIDS_WIDTH, CORNER_WIDTH], screen);
+            let (placed, free) = layout.arrange(screen);
             let tabs = rect_of(&placed, Piece::CommandTabs);
-            let side = rect_of(&placed, Piece::Layers);
+            let side = rect_of(&placed, Piece::Properties);
             let bar = rect_of(&placed, Piece::Command);
-            let agent = rect_of(&placed, Piece::Agent);
+            let aids = rect_of(&placed, Piece::Aids);
+            let corner = rect_of(&placed, Piece::Corner);
+            let status = rect_of(&placed, Piece::Status);
             assert_eq!(tabs.min, pos2(GAP, GAP));
-            assert_eq!(tabs.width(), width - 2.0 * GAP);
-            // The command bar is centred at the bottom, at most 720 points wide; the agent
-            // connection sits in the bottom-right corner.
-            assert_eq!(bar.max.y, height - GAP);
+            // Beside the panels at the side, or across a window too narrow for that.
+            let across = if width > 1000.0 {
+                side.min.x - GAP
+            } else {
+                width - GAP
+            };
+            assert_eq!(tabs.max.x, across);
+            // The command line is at the bottom, between the coordinates and the drawing aids,
+            // or over them in a window too narrow for all.
+            if width > 1000.0 {
+                assert_eq!(bar.max.y, height - GAP);
+                assert!(bar.min.x >= status.max.x + GAP && bar.max.x <= aids.min.x - GAP);
+                assert_eq!(aids.max.x, corner.min.x - GAP);
+            } else {
+                assert!(bar.max.y <= aids.min.y - GAP);
+            }
             assert!(bar.width() <= COMMAND_WIDTH);
-            assert!((bar.center().x - width / 2.0).abs() < 0.5);
-            assert_eq!(agent.max, pos2(width - GAP, height - GAP));
-            // The agent panel lines up with the column above it.
-            assert_eq!(agent.min.x, side.min.x);
-            assert_eq!(agent.max.x, side.max.x);
-            // The side panel fits between them, against the right edge, a gap from each.
+            if width != 1280.0 {
+                assert!((bar.center().x - width / 2.0).abs() < 0.5);
+            }
+            assert_eq!(corner.max, pos2(width - GAP, height - GAP));
+            // The side panel is against the right edge, level with the bar beside it, or a gap
+            // under the one across the window.
             assert_eq!(side.max.x, width - GAP);
-            assert_eq!(side.min.y, tabs.max.y + GAP);
-            assert_eq!(side.max.y, bar.min.y.min(agent.min.y) - GAP);
+            let top = if width > 1000.0 {
+                tabs.min.y
+            } else {
+                tabs.max.y + GAP
+            };
+            assert_eq!(side.min.y, top);
+            let under = if bar.max.x > side.min.x && bar.max.y < corner.min.y {
+                // Over the open views' tabs, which stand over the command line.
+                bar.min.y - VIEW_TABS_GAP - VIEW_TABS_HEIGHT
+            } else {
+                // Over the view's buttons, which stand over the corner.
+                corner.min.y - CORNER_GAP - NAVIGATION_HEIGHT
+            };
+            assert_eq!(side.max.y, under - GAP);
             // The viewports get the rest, and no panel overlaps them or another panel.
-            // The Display panel floats over the viewports, by design; the docked ones do not.
-            for (_, rect) in placed.iter().filter(|(p, _)| *p != Piece::Display) {
+            for (_, rect) in &placed {
                 assert!(!rect.intersects(free.shrink(0.5)), "{rect:?} over {free:?}");
                 assert!(screen.contains_rect(*rect));
             }
@@ -871,17 +940,49 @@ mod tests {
         }
     }
 
+    /// The Display panel, brought back from Workspaces, covers no bar in the smallest window, also
+    /// with the interface at 150 % (#1473).
+    #[test]
+    fn the_display_panel_covers_no_bar_in_a_small_window() {
+        for scale in [1.0, 1.25, 1.5] {
+            let screen = window(1280.0 / scale, 680.0 / scale);
+            let layout = Layout {
+                command_lines: 3,
+                ..Layout::default()
+            };
+            let (placed, _) = layout.restored(Piece::Display, screen).arrange(screen);
+            let display = rect_of(&placed, Piece::Display);
+            for bar in [
+                Piece::Status,
+                Piece::Command,
+                Piece::Aids,
+                Piece::Corner,
+                Piece::CommandTabs,
+            ] {
+                let other = rect_of(&placed, bar);
+                assert!(
+                    !display.shrink(0.1).intersects(other),
+                    "at {scale}: Display {display:?} over {bar:?} {other:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn panels_can_dock_to_any_edge_or_float_inside_the_window() {
         let screen = window(1200.0, 800.0);
         let mut layout = Layout::default();
-        let side = index_of(&layout, Piece::Layers);
+        let side = index_of(&layout, Piece::Properties);
         layout.places[side].dock = Dock::Left;
         let (placed, free) = layout.arrange(screen);
-        assert_eq!(rect_of(&placed, Piece::Layers).min.x, GAP);
-        assert!(free.min.x > rect_of(&placed, Piece::Layers).max.x);
+        assert_eq!(rect_of(&placed, Piece::Properties).min.x, GAP);
+        assert!(free.min.x > rect_of(&placed, Piece::Properties).max.x);
         assert_eq!(
-            layout.edge_of(Piece::Layers, rect_of(&placed, Piece::Layers), screen),
+            layout.edge_of(
+                Piece::Properties,
+                rect_of(&placed, Piece::Properties),
+                screen
+            ),
             Edge::Left
         );
         // Floating, it is kept inside the window even if put outside it, and takes no space
@@ -892,11 +993,14 @@ mod tests {
         };
         layout.places[side].size = [260.0, 400.0];
         let (placed, free) = layout.arrange(screen);
-        let floating = rect_of(&placed, Piece::Layers);
+        let floating = rect_of(&placed, Piece::Properties);
         assert!(screen.contains_rect(floating));
         assert_eq!(floating.size(), vec2(260.0, 400.0));
         assert_eq!(free.max.x, 1200.0 - GAP);
-        assert_eq!(layout.edge_of(Piece::Layers, floating, screen), Edge::Right);
+        assert_eq!(
+            layout.edge_of(Piece::Properties, floating, screen),
+            Edge::Right
+        );
         // Docked at the bottom too, the command tabs come first in the list, so they sit
         // against the edge, below the command bar.
         let mut layout = Layout::default();
@@ -922,12 +1026,14 @@ mod tests {
                 Edge::Top | Edge::Bottom => inside(r).height(),
                 Edge::Left | Edge::Right => inside(r).width(),
             };
+            // A bar is thinner than the peek, and shows whole.
+            let whole = visible(*rect);
             assert!(
                 (visible(hidden) - STRIP).abs() < 1e-3,
                 "{panel:?} {hidden:?}"
             );
             assert!(
-                (visible(peeking) - PEEK).abs() < 1e-3,
+                (visible(peeking) - PEEK.min(whole)).abs() < 1e-3,
                 "{panel:?} {peeking:?}"
             );
             // It slides straight out: the other direction does not move.
@@ -953,17 +1059,17 @@ mod tests {
                 Edge::Bottom,
                 Edge::Bottom,
                 Edge::Bottom,
-                Edge::Right,
-                Edge::Left
+                Edge::Bottom,
+                Edge::Right
             ]
         );
         // A hidden panel leaves its space to the viewports but keeps its place to slide from.
-        let hiding = layout.with_hidden(Piece::Layers, true);
+        let hiding = layout.with_hidden(Piece::Properties, true);
         let (placed_hidden, free) = hiding.arrange(screen);
         assert_eq!(free.max.x, 1200.0 - GAP);
         assert_eq!(
-            rect_of(&placed_hidden, Piece::Layers),
-            rect_of(&placed, Piece::Layers)
+            rect_of(&placed_hidden, Piece::Properties),
+            rect_of(&placed, Piece::Properties)
         );
     }
 
@@ -999,7 +1105,7 @@ mod tests {
         // The command bar stood up on the left gets a width; the side panel laid along the top
         // gets a height.
         let moved = layout.moved(Piece::Command, Dock::Left, Vec2::ZERO).moved(
-            Piece::Layers,
+            Piece::Properties,
             Dock::Top,
             Vec2::ZERO,
         );
@@ -1007,29 +1113,32 @@ mod tests {
         let (placed, free) = moved.arrange(screen);
         for (panel, rect) in &placed {
             assert!(
-                rect.width() >= 100.0 && rect.height() >= 50.0,
+                rect.width() >= 100.0 && rect.height() >= BAR_HEIGHT,
                 "{panel:?} {rect:?}"
             );
             assert!(!rect.intersects(free.shrink(0.5)));
         }
         // Docked to an edge that already has a panel, it goes inside it.
         let tabs = rect_of(&placed, Piece::CommandTabs);
-        let side = rect_of(&placed, Piece::Layers);
+        let side = rect_of(&placed, Piece::Properties);
         assert!(side.min.y > tabs.max.y);
         // Floating, it takes the size it had while dragged, and resizing never goes too small.
         let floating = layout.moved(
-            Piece::Layers,
+            Piece::Properties,
             Dock::Floating { x: 100.0, y: 100.0 },
             vec2(300.0, 420.0),
         );
         let (placed, _) = floating.arrange(screen);
-        assert_eq!(rect_of(&placed, Piece::Layers).size(), vec2(300.0, 420.0));
-        let tiny = floating.resized(Piece::Layers, vec2(10.0, 10.0));
+        assert_eq!(
+            rect_of(&placed, Piece::Properties).size(),
+            vec2(300.0, 420.0)
+        );
+        let tiny = floating.resized(Piece::Properties, vec2(10.0, 10.0));
         let (placed, _) = tiny.arrange(screen);
-        assert_eq!(rect_of(&placed, Piece::Layers).size(), MIN_PANEL);
+        assert_eq!(rect_of(&placed, Piece::Properties).size(), MIN_PANEL);
         // Moving it back to the right gives back its standard width.
-        let back = floating.moved(Piece::Layers, Dock::Right, Vec2::ZERO);
-        let rect = |l: &Layout| rect_of(&l.arrange(screen).0, Piece::Layers);
+        let back = floating.moved(Piece::Properties, Dock::Right, Vec2::ZERO);
+        let rect = |l: &Layout| rect_of(&l.arrange(screen).0, Piece::Properties);
         assert_eq!(rect(&back), rect(&layout));
     }
 
@@ -1056,7 +1165,7 @@ mod tests {
             assert_eq!(side(&old.completed()), opens);
         }
         // Docked on the left, a panel takes the standard width it fits.
-        let display = Layout::default().moved(Piece::Display, Dock::Left, Vec2::ZERO);
+        let display = with_display().moved(Piece::Display, Dock::Left, Vec2::ZERO);
         let place = display.places.iter().find(|p| p.pieces == [Piece::Display]);
         assert!(PANEL_WIDTHS.contains(&place.unwrap().size[0]), "{place:?}");
     }
@@ -1065,15 +1174,22 @@ mod tests {
     #[test]
     fn a_layout_saved_by_0_2_0_opens_with_the_new_sizes() {
         let standard = Layout::default();
-        let mut old = standard.clone();
+        let mut old = with_display();
+        old.places.retain(|p| p.pieces != [Piece::Corner]);
         for place in &mut old.places {
             match place.id() {
-                Piece::Command | Piece::Agent => place.size[1] = 128.0,
-                Piece::Status => place.size[1] = 100.0,
+                Piece::Command => place.size = [720.0, 128.0],
+                Piece::Status => place.size = [385.0, 100.0],
+                // The assistant was where the drawing aids are, which were in the status panel.
+                Piece::Aids => {
+                    place.pieces = vec![Piece::Agent];
+                    place.size = [408.0, 128.0];
+                }
                 Piece::Display => place.dock = Dock::Floating { x: 24.0, y: 140.0 },
                 _ => {}
             }
         }
+        old.closed.retain(|piece| *piece != Piece::Agent);
         assert_ne!(old, standard);
         let text = serde_json::to_string(&old).unwrap();
         let read: Layout = serde_json::from_str(&text).unwrap();
@@ -1083,6 +1199,16 @@ mod tests {
         // One the user made taller stays as it is.
         let taller = standard.resized(Piece::Command, vec2(COMMAND_WIDTH, 300.0));
         assert_eq!(taller.clone().completed(), taller);
+        // So does an assistant moved out of the corner.
+        let mut moved = old.clone();
+        for place in &mut moved.places {
+            if place.pieces == [Piece::Agent] {
+                place.dock = Dock::Left;
+            }
+        }
+        let opened = moved.completed();
+        assert!(opened.place(Piece::Agent).is_some(), "{opened:?}");
+        assert!(opened.place(Piece::Aids).is_some());
     }
 
     #[test]
@@ -1102,7 +1228,7 @@ mod tests {
     fn an_arrangement_saved_and_read_back_is_the_same_and_a_bad_file_gives_the_standard_one() {
         let folder = std::env::temp_dir().join(format!("curva-layout-{}", std::process::id()));
         let file = folder.join("layout.json");
-        let mut layout = Layout::default().merged(Piece::Agent, Piece::Layers);
+        let mut layout = Layout::default().merged(Piece::Agent, Piece::Properties);
         layout.places[0].dock = Dock::Floating { x: 40.0, y: 90.0 };
         layout.save(&file).unwrap();
         assert_eq!(Layout::load(&file), layout);
@@ -1122,10 +1248,10 @@ mod tests {
         .unwrap();
         let older = Layout::load(&file);
         assert!(older.is_complete());
-        assert_eq!(older.place(Piece::Layers).unwrap().dock, Dock::Left);
+        assert_eq!(older.place(Piece::Properties).unwrap().dock, Dock::Left);
         assert_eq!(
-            older.place(Piece::Layers).unwrap().pieces,
-            [Piece::Layers, Piece::Properties]
+            older.place(Piece::Properties).unwrap().pieces,
+            [Piece::Properties, Piece::Layers]
         );
         let _ = std::fs::remove_dir_all(&folder);
     }
@@ -1133,30 +1259,27 @@ mod tests {
     #[test]
     fn merging_adds_tabs_and_pulling_a_tab_out_makes_a_panel_of_it() {
         let layout = Layout::default();
-        let merged = layout.merged(Piece::Command, Piece::Layers);
-        let side = merged.place(Piece::Layers).unwrap();
+        let merged = layout.merged(Piece::Command, Piece::Properties);
+        let side = merged.place(Piece::Properties).unwrap();
         assert_eq!(
             side.pieces,
-            [Piece::Layers, Piece::Properties, Piece::Command]
+            [Piece::Properties, Piece::Layers, Piece::Command]
         );
         assert_eq!(side.showing(), Piece::Command);
         assert!(merged.is_complete());
-        // Pulling Properties out leaves Layers and Command together.
+        // Pulling Layers out leaves Properties and Command together.
         let pulled = merged.pulled(
-            Piece::Properties,
+            Piece::Layers,
             Dock::Floating { x: 200.0, y: 200.0 },
             vec2(240.0, 300.0),
         );
         assert!(pulled.is_complete());
         assert_eq!(
-            pulled.place(Piece::Layers).unwrap().pieces,
-            [Piece::Layers, Piece::Command]
-        );
-        assert_eq!(
             pulled.place(Piece::Properties).unwrap().pieces,
-            [Piece::Properties]
+            [Piece::Properties, Piece::Command]
         );
-        assert_eq!(pulled.panel_of(Piece::Command), Some(Piece::Layers));
+        assert_eq!(pulled.place(Piece::Layers).unwrap().pieces, [Piece::Layers]);
+        assert_eq!(pulled.panel_of(Piece::Command), Some(Piece::Properties));
         // Every piece is always in exactly one panel, or closed.
         for piece in Piece::ALL {
             let holding = pulled
@@ -1203,11 +1326,11 @@ mod tests {
     fn resizing_from_an_edge_moves_that_side_only_and_a_corner_two() {
         let screen = window(1200.0, 800.0);
         let layout = Layout::default().moved(
-            Piece::Layers,
+            Piece::Properties,
             Dock::Floating { x: 300.0, y: 200.0 },
             vec2(240.0, 300.0),
         );
-        let rect = |l: &Layout| rect_of(&l.arrange(screen).0, Piece::Layers);
+        let rect = |l: &Layout| rect_of(&l.arrange(screen).0, Piece::Properties);
         let before = rect(&layout);
         let side = |left, right, top, bottom| Sides {
             left,
@@ -1216,7 +1339,7 @@ mod tests {
             bottom,
         };
         let wider = layout.resized_from(
-            Piece::Layers,
+            Piece::Properties,
             side(false, true, false, false),
             vec2(48.0, 30.0),
             screen,
@@ -1224,7 +1347,7 @@ mod tests {
         assert_eq!(rect(&wider).min, before.min);
         assert_eq!(rect(&wider).size(), before.size() + vec2(48.0, 0.0));
         let left = layout.resized_from(
-            Piece::Layers,
+            Piece::Properties,
             side(true, false, false, false),
             vec2(-48.0, 0.0),
             screen,
@@ -1232,18 +1355,27 @@ mod tests {
         assert_eq!(rect(&left).max, before.max);
         assert_eq!(rect(&left).min.x, before.min.x - 48.0);
         let corner = layout.resized_from(
-            Piece::Layers,
+            Piece::Properties,
             side(false, true, false, true),
             vec2(24.0, 24.0),
             screen,
         );
         assert_eq!(rect(&corner).min, before.min);
         assert_eq!(rect(&corner).max, before.max + vec2(24.0, 24.0));
-        // Docked on the right, only its inner edge moves.
+        // Pulled far past the window, it stops at the window's edge.
+        let far = layout.resized_from(
+            Piece::Properties,
+            side(false, true, false, true),
+            vec2(9000.0, 9000.0),
+            screen,
+        );
+        assert_eq!(rect(&far).min, before.min);
+        assert_eq!(rect(&far).max, screen.shrink(GAP).max);
         let docked = Layout::default();
+        // Docked on the right, only its inner edge moves.
         let before = rect(&docked);
         let pulled = docked.resized_from(
-            Piece::Layers,
+            Piece::Properties,
             side(true, false, true, false),
             vec2(-40.0, -40.0),
             screen,
@@ -1257,7 +1389,7 @@ mod tests {
         let layout = Layout::default();
         assert!(!layout.is_shown(Piece::Settings) && !layout.is_shown(Piece::Blocks));
         // With room, beside it.
-        let wide = window(1800.0, 900.0);
+        let wide = window(1900.0, 900.0);
         let both = layout
             .restored(Piece::Settings, wide)
             .restored(Piece::Blocks, wide);
@@ -1286,27 +1418,30 @@ mod tests {
         assert!(layout.is_complete());
         assert!(!layout.is_shown(Piece::Settings));
         // Closing a panel with tabs closes them all; each comes back on its own.
-        let closed = layout.closing(Piece::Layers);
+        let closed = layout.closing(Piece::Properties);
         assert!(closed.is_complete());
-        assert!(!closed.is_shown(Piece::Layers) && !closed.is_shown(Piece::Properties));
-        let back = closed.restored(Piece::Properties, screen);
-        assert!(back.is_shown(Piece::Properties) && !back.is_shown(Piece::Layers));
-        // Settings, with no standard place, opens floating in the centre of the window.
+        assert!(!closed.is_shown(Piece::Properties) && !closed.is_shown(Piece::Layers));
+        let back = closed.restored(Piece::Layers, screen);
+        assert!(back.is_shown(Piece::Layers) && !back.is_shown(Piece::Properties));
+        // Settings, with no standard place, floats with two fifths of the window's spare room over it.
         let settings = layout.restored(Piece::Settings, screen);
-        let rect = rect_of(&settings.arrange(screen).0, Piece::Settings);
-        assert!((rect.center() - screen.center()).length() < 1.0, "{rect:?}");
+        let below = screen.with_min_y(GAP + TOP_BAR_HEIGHT);
+        let rect = rect_of(&settings.arrange(below).0, Piece::Settings);
+        assert_eq!(rect.center().x.round(), screen.center().x.round());
+        let over = rect.min.y / (screen.height() - rect.height());
+        assert!((over - 0.4).abs() < 0.01, "{rect:?}");
         // Tabs reorder, and the one showing stays showing.
-        let merged = layout.merged(Piece::Command, Piece::Layers);
-        let moved = merged.reordered(Piece::Layers, 2, 0);
+        let merged = layout.merged(Piece::Command, Piece::Properties);
+        let moved = merged.reordered(Piece::Properties, 2, 0);
         let place = moved.place(Piece::Command).unwrap();
         assert_eq!(
             place.pieces,
-            [Piece::Command, Piece::Layers, Piece::Properties]
+            [Piece::Command, Piece::Properties, Piece::Layers]
         );
         assert_eq!(place.showing(), Piece::Command);
         // A file without the newer pieces gains them.
         let mut old = Layout::default();
-        old.places.retain(|p| p.pieces != [Piece::Display]);
+        old.places.retain(|p| p.pieces != [Piece::Status]);
         old.closed.clear();
         assert!(old.completed().is_complete());
     }
@@ -1319,8 +1454,8 @@ mod tests {
             let place = layout.places.iter().find(|p| p.pieces == [Piece::Display]);
             place.unwrap().size[0]
         };
-        assert_eq!(width(&Layout::default()), DISPLAY_WIDTH);
-        let mut old = Layout::default();
+        assert_eq!(width(&with_display()), DISPLAY_WIDTH);
+        let mut old = with_display();
         for wide in [180.0, 320.0] {
             for place in &mut old.places {
                 if place.pieces == [Piece::Display] {

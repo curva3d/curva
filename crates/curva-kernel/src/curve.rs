@@ -71,8 +71,18 @@ pub enum Curve {
         points: Vec<Point>,
         /// Whether it joins back to its start.
         closed: bool,
+        /// The direction it leaves its start in, when given (Rhino's StartTangent): of any length,
+        /// only its direction counts. Absent in curves made without one, so older files read as before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        start_tangent: Option<Point>,
+        /// The direction of travel at its end, when given (Rhino's EndTangent), as for the start.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        end_tangent: Option<Point>,
     },
 }
+
+/// The most parts `divided` makes: a million points is about 24 MB, far beyond any drawing.
+const MAX_DIVISIONS: usize = 1_000_000;
 
 /// Points the other way round; of a closed curve, with the first still first.
 fn turned_round(points: &[Point], closed: bool) -> Vec<Point> {
@@ -254,9 +264,16 @@ impl Curve {
             Self::Compound { segments } => Self::Compound {
                 segments: segments.iter().map(|s| s.mapped(change)).collect(),
             },
-            Self::Interpolated { points, closed } => Self::Interpolated {
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => Self::Interpolated {
                 points: many(points),
                 closed: *closed,
+                start_tangent: start_tangent.map(|d| change.vector(d)),
+                end_tangent: end_tangent.map(|d| change.vector(d)),
             },
         }
     }
@@ -335,9 +352,13 @@ impl Curve {
             } => Self::nurbs(*degree, knots.clone(), points.clone(), weights.clone()).map(drop),
             Self::Compound { segments } if segments.is_empty() => bad("no parts"),
             Self::Compound { segments } => segments.iter().try_for_each(Self::check),
-            Self::Interpolated { points, closed } => {
-                Self::interpolated(points.clone(), *closed).map(drop)
-            }
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => Self::interpolated_with(points.clone(), *closed, *start_tangent, *end_tangent)
+                .map(drop),
         }
     }
 
@@ -346,8 +367,13 @@ impl Curve {
     pub fn to_nurbs(&self) -> Result<Self, KernelError> {
         match self {
             Self::Nurbs { .. } => Ok(self.clone()),
-            Self::Interpolated { points, closed } => {
-                let engine = spline_data(points, *closed)?;
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => {
+                let engine = spline_data_with(points, *closed, *start_tangent, *end_tangent)?;
                 curve_from_engine(&engine)
             }
             _ => self.kinds_to_nurbs(),
@@ -440,9 +466,17 @@ impl Curve {
                     weights: weights.iter().rev().copied().collect(),
                 }
             }
-            Self::Interpolated { points, closed } => Self::Interpolated {
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => Self::Interpolated {
                 points: turned_round(points, *closed),
                 closed: *closed,
+                // Travelling the other way, each end's direction is the reverse of the other's.
+                start_tangent: end_tangent.map(|d| d.map(|v| -v)),
+                end_tangent: start_tangent.map(|d| d.map(|v| -v)),
             },
             Self::Compound { segments } => Self::Compound {
                 segments: segments.iter().rev().map(Self::reversed).collect(),
@@ -453,6 +487,13 @@ impl Curve {
     /// Points at equal distances along the curve, exactly on it. A closed curve does not repeat
     /// its start.
     pub fn divided(&self, segments: usize) -> Result<Vec<Point>, KernelError> {
+        // A typed-in count can be enormous: refuse it before a list of that size is made, so a
+        // typo cannot exhaust memory or overflow the count.
+        if segments > MAX_DIVISIONS {
+            return Err(KernelError(format!(
+                "a curve cannot be divided into more than {MAX_DIVISIONS} parts"
+            )));
+        }
         self.points_along(|total, closed| {
             let count = if closed { segments } else { segments + 1 };
             (segments > 0).then(|| {
@@ -538,14 +579,36 @@ impl Curve {
 
     /// A smooth curve through the points, checked by building it now.
     pub fn interpolated(points: Vec<Point>, closed: bool) -> Result<Self, KernelError> {
+        Self::interpolated_with(points, closed, None, None)
+    }
+
+    /// A smooth curve through the points, leaving its start and arriving at its end in the given
+    /// directions where they are given (an open curve through three or more points only).
+    pub fn interpolated_with(
+        points: Vec<Point>,
+        closed: bool,
+        start_tangent: Option<Point>,
+        end_tangent: Option<Point>,
+    ) -> Result<Self, KernelError> {
         if points.len() < 2 {
             return Err(KernelError("a curve needs two points".to_owned()));
         }
         if !points.iter().all(|p| is_finite_point(*p)) {
             return Err(KernelError("a curve's points must be finite".to_owned()));
         }
-        spline(&points, closed)?;
-        Ok(Self::Interpolated { points, closed })
+        let tangents = start_tangent.is_some() || end_tangent.is_some();
+        if tangents && (closed || points.len() < 3) {
+            return Err(KernelError(
+                "tangents need an open curve through three points or more".to_owned(),
+            ));
+        }
+        spline_data_with(&points, closed, start_tangent, end_tangent)?;
+        Ok(Self::Interpolated {
+            points,
+            closed,
+            start_tangent,
+            end_tangent,
+        })
     }
 
     /// A smooth curve through the points as a fitted spline (AutoCAD's SPLINE by fit points)
@@ -725,5 +788,21 @@ mod check_tests {
         let both = Curve::compound(vec![first, second]).unwrap();
         assert!(both.check().is_ok());
         assert!(Curve::circle([0.0; 3], 2.0).unwrap().check().is_ok());
+    }
+}
+
+#[cfg(test)]
+mod divided_tests {
+    use super::*;
+
+    /// A typed-in count far beyond any drawing used to exhaust memory and panic (found by
+    /// probing typed-in numbers): it is refused, and a sensible count still works.
+    #[test]
+    fn a_huge_division_count_is_refused_not_a_crash() {
+        let line = Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap();
+        assert!(line.divided(usize::MAX).is_err());
+        assert!(line.divided(usize::MAX / 2).is_err());
+        assert!(line.divided(MAX_DIVISIONS + 1).is_err());
+        assert_eq!(line.divided(4).unwrap().len(), 5);
     }
 }
