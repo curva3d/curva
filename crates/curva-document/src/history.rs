@@ -3,7 +3,7 @@
 
 use crate::network::network_families;
 use crate::record_surfaces::{curves_in, linked};
-use crate::{Document, Shape};
+use crate::{Document, OutOfDate, Shape};
 use curva_kernel::{Body, Curve, Point, Similarity, sub, unit};
 use serde::{Deserialize, Serialize};
 
@@ -586,6 +586,7 @@ impl Document {
         self.refresh_live();
         self.refresh_opo();
         self.refresh_ties();
+        self.drop_missing_selection();
     }
 
     /// Keeps the inputs of every remembered object as they are now, for a model that was just
@@ -650,8 +651,9 @@ impl Document {
             .map(|made| made.inputs.clone())
             .unwrap_or_default();
         let Some((inputs, held, converted)) = resolve_inputs(&self.state, &recipe, &kept) else {
+            // The recipe stays, so the object can be remade once its inputs come back (#913).
             self.history_made.remove(&id);
-            std::sync::Arc::make_mut(&mut self.state.objects[index]).recipe = None;
+            self.set_out_of_date(index, Some(OutOfDate::InputMissing));
             return;
         };
         let result = std::sync::Arc::downgrade(&self.state.objects[index]);
@@ -672,21 +674,21 @@ impl Document {
             return;
         }
         let made_recipe = recipe.with_inputs(inputs);
-        if let Some(shapes) = input_shapes(&made_recipe, &held) {
+        let made = input_shapes(&made_recipe, &held).and_then(|shapes| {
             let refs: Vec<&Shape> = shapes.iter().collect();
-            let object = &mut self.state.objects[index];
-            match made_recipe.make(&refs) {
-                Some(made) => {
-                    let arc = std::sync::Arc::make_mut(object);
-                    arc.shape = made;
-                    if converted {
-                        arc.recipe = Some(made_recipe);
-                    }
-                }
-                None if converted => std::sync::Arc::make_mut(object).recipe = Some(made_recipe),
-                None => {}
-            }
+            made_recipe.make(&refs)
+        });
+        // A failed remake keeps the old shape, but the object says so rather than passing for current.
+        let remade = made.is_some();
+        let object = std::sync::Arc::make_mut(&mut self.state.objects[index]);
+        if let Some(shape) = made {
+            object.shape = shape;
         }
+        if converted {
+            object.recipe = Some(made_recipe);
+        }
+        let reason = (!remade).then_some(OutOfDate::CannotRemake);
+        self.set_out_of_date(index, reason);
         let result = std::sync::Arc::downgrade(&self.state.objects[index]);
         self.history_made.insert(
             id,
@@ -929,11 +931,11 @@ mod tests {
     }
 
     #[test]
-    fn deleting_the_source_leaves_the_child_and_forgets_the_recipe() {
+    fn deleting_the_source_leaves_the_child_and_keeps_its_recipe_marked_out_of_date() {
         let (mut doc, source, child) = with_child();
         doc.remove(&[source]);
         doc.refresh_history();
-        assert_eq!(doc.recipe_of(child), None);
+        assert!(doc.recipe_of(child).is_some(), "the recipe is kept (#913)");
         assert_eq!(start_of(&doc, child), [-1.0, 0.0, 0.0]);
     }
 
@@ -944,7 +946,7 @@ mod tests {
         doc.remove(&[source]);
         doc.record_change(before);
         doc.refresh_history();
-        assert_eq!(doc.recipe_of(child), None);
+        assert!(doc.recipe_of(child).is_some());
         assert!(doc.undo());
         assert!(doc.recipe_of(child).is_some());
         doc.translate(&[source], [3.0, 1.0, 0.0]);
@@ -1025,10 +1027,10 @@ mod tests {
         doc.refresh_history();
         assert_eq!(bounds(&doc), ([0.0; 3], [20.0, 10.0, 5.0]));
         assert!(doc.recipe_of(mesh).is_some());
-        // A curve in the solid's place cannot be meshed: the mesh forgets its recipe and stays.
+        // A curve in the solid's place cannot be meshed: the mesh keeps its recipe, out of date.
         doc.replace_shape(source, Shape::Curve(line()));
         doc.refresh_history();
-        assert!(doc.recipe_of(mesh).is_none());
+        assert!(doc.recipe_of(mesh).is_some());
         assert_eq!(bounds(&doc), ([0.0; 3], [20.0, 10.0, 5.0]));
     }
 
@@ -1158,6 +1160,47 @@ mod tests {
             area_of(&doc, pasted),
             before,
             "the paste does not follow the original"
+        );
+    }
+    #[test]
+    fn a_missing_input_keeps_the_recipe_and_marks_the_object_out_of_date() {
+        let (mut doc, source, child) = with_child();
+        let before = doc.state().clone();
+        doc.remove(&[source]);
+        doc.record_change(before);
+        doc.refresh_history();
+        let object = doc.state().objects.iter().find(|o| o.id == child).unwrap();
+        assert!(object.recipe.is_some(), "the recipe is kept");
+        assert_eq!(object.out_of_date, Some(OutOfDate::InputMissing));
+        assert_eq!(
+            doc.take_out_of_date(),
+            vec![(child, OutOfDate::InputMissing)]
+        );
+        assert!(doc.take_out_of_date().is_empty(), "reported once");
+        // Undo brings the input back: the object is remade and current again.
+        doc.undo();
+        doc.refresh_history();
+        let object = doc.state().objects.iter().find(|o| o.id == child).unwrap();
+        assert_eq!(object.out_of_date, None);
+        assert!(object.recipe.is_some());
+    }
+
+    #[test]
+    fn a_recipe_that_cannot_make_keeps_its_recipe_and_is_marked() {
+        let mut doc = Document::default();
+        doc.set_recording_history(true);
+        let a = doc.add(line());
+        let loft = doc.add(Curve::circle([0.0; 3], 1.0).unwrap());
+        doc.record_recipe(loft, Recipe::loft(vec![LoftInput::Linked(a)]));
+        // A change to the input makes the object remake, and a loft of one curve cannot be made.
+        doc.replace_shape(a, Shape::Curve(Curve::circle([0.0; 3], 2.0).unwrap()));
+        doc.refresh_history();
+        let object = doc.state().objects.iter().find(|o| o.id == loft).unwrap();
+        assert!(object.recipe.is_some(), "the recipe is kept");
+        assert_eq!(object.out_of_date, Some(OutOfDate::CannotRemake));
+        assert_eq!(
+            doc.take_out_of_date(),
+            vec![(loft, OutOfDate::CannotRemake)]
         );
     }
 }

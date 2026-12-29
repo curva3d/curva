@@ -242,8 +242,8 @@ impl Writer<'_> {
             let _ = self.cad.text_styles.add(text);
         }
         if self.cad.dim_styles.get(&name).is_none() {
-            let scale =
-                style.scale_to(self.doc.state().unit, None) * self.doc.state().annotation_scale;
+            // The sizes are on paper; the drawing scale goes in DIMSCALE, which scales them when drawn.
+            let scale = style.scale_to(self.doc.state().unit, None);
             let mut dim = DimStyle::new(name.clone());
             dim.dimtxt = style.text_height * scale;
             dim.dimasz = style.arrow_size() * scale;
@@ -256,7 +256,7 @@ impl Writer<'_> {
             if let Some(text) = self.cad.text_styles.get(&name) {
                 dim.dimtxsty_handle = text.handle;
             }
-            dim.dimscale = 1.0;
+            dim.dimscale = self.doc.state().annotation_scale;
             // No suffix: acadrust's "<>" means the value alone to AutoCAD, but Rhino shows it.
             dim.dimpost = String::new();
             let _ = self.cad.dim_styles.add(dim);
@@ -354,6 +354,11 @@ impl Writer<'_> {
                 let words = resolve(&text.content, state, object.space, &self.fields);
                 (annotation::text_out(&text, &words), "dots, written as text")
             }
+            // Level marks are plain lines and text, as Rhino's own are not dimensions.
+            Shape::Annotation(a @ Annotation::Level(_)) => (
+                annotation::plain_parts(a, self.doc.state(), object),
+                "level marks",
+            ),
             Shape::Annotation(_) => (Vec::new(), "dots and other annotations"),
             Shape::Body(_) => self.as_mesh(object, "surfaces and solids written as meshes"),
             Shape::Mesh(mesh) => (meshes::mesh_out(mesh), "meshes"),

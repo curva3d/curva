@@ -6,6 +6,7 @@ use crate::*;
 
 mod past;
 mod row;
+mod typed_lines;
 
 pub(crate) use row::CommandLook;
 
@@ -156,7 +157,14 @@ impl Curva {
             &matches,
             (self.highlight, follow),
             |name| self.about_command(ui.ctx(), name),
+            |name| self.kind_of_command(name),
         )
+    }
+
+    /// The tab command `name` stands in, as the lists of commands show at the end of its row.
+    fn kind_of_command(&self, name: &str) -> String {
+        command_bar::tab_name(name)
+            .map_or_else(String::new, |tab| self.text.render(&Message::new(tab)))
     }
 
     /// Whether the command line takes the keyboard back this frame: not while a layer is being
@@ -183,6 +191,37 @@ impl Curva {
             self.typed.pop();
         }
         std::mem::take(&mut self.enter_requested) || space
+    }
+
+    /// Keys go to the command line unless another text box has them. A toggle or button clicked
+    /// last holds the focus too, and it took Space and the letters typed (owner, 22 November
+    /// 2026), so the command line takes the focus back before anything sees this frame's keys.
+    /// While a dialog asks something they are the dialog's, so Return does not also run a command.
+    pub(crate) fn keys_to_command_line(&mut self, ctx: &egui::Context) {
+        // A grip or gumball being dragged or typed over, or a gumball value box open, owns the keys.
+        self.frames.grip_owns_keys = self.frames.grip_dragging()
+            || self.gumball_state.gumball_typing.is_some()
+            || self.gumball_state.gumball_drag.is_some();
+        let focused = ctx.memory(|memory| memory.focused());
+        let another = ctx.text_edit_focused() && focused != self.command_field;
+        // While a grip is dragged or typed over, Enter is the grip's too, not a command repeated.
+        self.naming_layer = command_line::dialog_has_keys(ctx, self.command_field)
+            || another
+            || self.frames.grip_owns_keys;
+        let Some(field) = self.command_field else {
+            return;
+        };
+        // A grip being dragged or typed over takes the digits and Escape, so the field lets go of them.
+        if self.frames.grip_owns_keys {
+            if focused == Some(field) {
+                ctx.memory_mut(|memory| memory.surrender_focus(field));
+            }
+        } else if !self.naming_layer
+            && focused != Some(field)
+            && self.gumball_state.gumball_typing.is_none()
+        {
+            ctx.memory_mut(|memory| memory.request_focus(field));
+        }
     }
 
     /// Hands a typed line to the running command, with where the pointer aims, so a typed amount
@@ -218,6 +257,9 @@ impl Curva {
     /// goes. With nothing running and nothing typed the selection is cleared.
     pub(crate) fn escape(&mut self) {
         if !self.processor.is_running() && self.typed.is_empty() {
+            if self.doc.selection().is_empty() {
+                self.wake_focus();
+            }
             self.select_nothing();
         }
         self.typed.clear();
@@ -232,12 +274,21 @@ impl Curva {
         if self.settings_ui.capturing.is_some() {
             return;
         }
-        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+        // A text field other than the command line has the keyboard (a layer or layout being renamed):
+        // its Escape leaves the name, and must not also clear the selection or end a command.
+        let typing_elsewhere = ui.ctx().text_edit_focused()
+            && ui.ctx().memory(|memory| memory.focused()) != self.command_field;
+        // A grip being dragged takes its own Escape, which cancels the drag and keeps the selection.
+        if !typing_elsewhere
+            && !self.frames.grip_owns_keys
+            && ui.input(|input| input.key_pressed(egui::Key::Escape))
+        {
             self.escape();
         }
         let keys = &self.settings.keys;
         let delete = !self.naming_layer
             && !self.searching(ui.ctx())
+            && !crate::outline_handles::corner_pick_holds_delete(ui.ctx(), &self.doc.selection())
             && ui.input(|input| {
                 keymap::pressed(input, &keymap::shortcuts_for(keys, Action::Delete))
             });
@@ -250,7 +301,33 @@ impl Curva {
             .find(|&action| {
                 ui.input(|input| keymap::pressed(input, &keymap::shortcuts_for(keys, action)))
             });
-        for action in points.into_iter().chain(delete.then_some(Action::Delete)) {
+        // In another field Ctrl+H and the like are that field's own.
+        let elsewhere = ui
+            .ctx()
+            .memory(|memory| memory.focused())
+            .is_some_and(|field| Some(field) != self.command_field);
+        // Show before Hide, as the fuller keys also match the plainer ones.
+        let selected = [
+            Action::Show,
+            Action::Hide,
+            Action::Unlock,
+            Action::Lock,
+            Action::ZoomExtents,
+            Action::Properties,
+        ]
+        .into_iter()
+        .filter(|_| !elsewhere)
+        .find(|&action| {
+            ui.input(|input| keymap::pressed(input, &keymap::shortcuts_for(keys, action)))
+        });
+        if selected == Some(Action::Properties) {
+            self.open_piece(layout::Piece::Properties);
+        }
+        for action in points
+            .into_iter()
+            .chain(selected)
+            .chain(delete.then_some(Action::Delete))
+        {
             // Read in turn, as hiding the control points lets go of those picked.
             let points_picked = !self.doc.grip_selection().is_empty();
             if let Some(name) = key_command(action, points_picked) {
@@ -270,6 +347,11 @@ fn key_command(action: Action, points_picked: bool) -> Option<&'static str> {
         Action::PointsOff => Some("pointsoff"),
         Action::Delete if points_picked => Some("removecontrolpoint"),
         Action::Delete => Some("delete"),
+        Action::Hide => Some("hide"),
+        Action::Show => Some("show"),
+        Action::Lock => Some("lock"),
+        Action::Unlock => Some("unlock"),
+        Action::ZoomExtents => Some("zoomextents"),
         _ => None,
     }
 }

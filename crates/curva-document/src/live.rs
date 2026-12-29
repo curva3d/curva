@@ -162,7 +162,7 @@ impl Document {
     /// Drops a live boolean's inputs and link, leaving a plain solid.
     pub fn break_live(&mut self, result: u64) {
         let inputs = self.inputs_of(result);
-        self.remove(&inputs);
+        self.remove_all(&inputs);
         if let Some(object) = self.state.object_mut(result) {
             std::sync::Arc::make_mut(object).live = None;
         }
@@ -262,7 +262,14 @@ impl Document {
         std::sync::Mutex<std::sync::mpsc::Receiver<Option<curva_kernel::Body>>>,
     > {
         let (sender, receiver) = std::sync::mpsc::channel();
+        #[cfg(test)]
+        let gate = self.remake_gate.clone();
         std::thread::spawn(move || {
+            #[cfg(test)]
+            if let Some(gate) = gate {
+                // A test holds the remake here until it sends a token.
+                let _ = gate.lock().map(|rx| rx.recv());
+            }
             // If the document has gone, nobody waits for the remake, so it is dropped.
             let _ = sender.send(combine(how, &first, &second));
         });
@@ -432,15 +439,26 @@ impl Document {
             return None;
         }
         let latest = self.undo_mark();
-        if self.pending_remakes.iter().all(|p| p.mark == latest) {
-            self.pending_remakes.clear();
+        // The newest move's remake still runs: that move is taken back, and only the remakes that
+        // belong to it are dropped and marked out of date. Remakes from earlier moves keep running,
+        // so each further Escape takes back one more pending step in the same way.
+        if self.pending_remakes.iter().any(|p| p.mark == latest) {
+            self.pending_remakes.retain(|p| p.mark != latest);
             self.undo();
+            // The undone move's remake never reached the result, so its stored inputs still match
+            // the restored ones: nothing is out of date.
             self.refresh_history();
             return Some(true);
         }
         let running: Vec<u64> = self.pending_remakes.iter().map(|p| p.result).collect();
         self.pending_remakes.clear();
-        for id in running {
+        self.mark_out_of_date(&running);
+        Some(false)
+    }
+
+    /// Marks the results of dropped remakes as out of date.
+    fn mark_out_of_date(&mut self, ids: &[u64]) {
+        for &id in ids {
             if let Some(l) = self
                 .state
                 .object_mut(id)
@@ -449,7 +467,6 @@ impl Document {
                 l.stale = true;
             }
         }
-        Some(false)
     }
 }
 
@@ -520,6 +537,8 @@ mod tests {
     fn moving_an_input_remakes_the_result() {
         let (mut doc, _, ib, r) = two_boxes();
         assert!((volume(&doc, r) - 12.0).abs() < 1e-6);
+        // The inputs are hidden until shown: a user moves them only once they are shown.
+        doc.toggle_inputs(r);
         doc.translate(&[ib], [2.0, 0.0, 0.0]);
         doc.refresh_history();
         // The remake runs in the background: wait for it, not for a time.
@@ -576,6 +595,8 @@ mod tests {
         let (ia, ib) = (doc.add_body(a), doc.add_body(b));
         let r = doc.add_body(both);
         doc.make_live(r, LiveHow::Intersection, vec![ia], vec![ib]);
+        // The inputs are hidden until shown: a user moves them only once they are shown.
+        doc.toggle_inputs(r);
         doc.translate(&[ib], [10.0, 0.0, 0.0]);
         doc.refresh_history();
         // Wait for the failing remake itself, so its outcome is known.
@@ -603,6 +624,7 @@ mod tests {
     /// remakes forced: every remake now runs on its own thread.
     fn overlapping_pair() -> (Document, u64, u64, u64) {
         let mut doc = Document {
+            left_out: 0,
             remake_wait: Some(std::time::Duration::ZERO),
             ..Document::default()
         };
@@ -618,6 +640,8 @@ mod tests {
     #[test]
     fn a_remake_slower_than_the_wait_shows_the_last_shape_until_it_finishes() {
         let (mut doc, _ia, ib, r) = overlapping_pair();
+        // The inputs are hidden until shown: a user moves them only once they are shown.
+        doc.toggle_inputs(r);
         doc.translate(&[ib], [0.5, 0.0, 0.0]);
         doc.refresh_history();
         assert!(doc.has_pending_remakes());
@@ -631,6 +655,8 @@ mod tests {
     #[test]
     fn a_newer_edit_replaces_the_remake_in_progress() {
         let (mut doc, _ia, ib, r) = overlapping_pair();
+        // The inputs are hidden until shown: a user moves them only once they are shown.
+        doc.toggle_inputs(r);
         doc.translate(&[ib], [0.5, 0.0, 0.0]);
         doc.refresh_history();
         doc.translate(&[ib], [0.25, 0.0, 0.0]);
@@ -644,6 +670,8 @@ mod tests {
     #[test]
     fn an_interaction_waits_only_for_the_remakes_it_touches() {
         let (mut doc, _ia, ib, r) = overlapping_pair();
+        // The inputs are hidden until shown: a user moves them only once they are shown.
+        doc.toggle_inputs(r);
         doc.translate(&[ib], [0.5, 0.0, 0.0]);
         doc.refresh_history();
         assert!(doc.has_pending_remakes());
@@ -662,6 +690,8 @@ mod tests {
         let (mut doc, _ia, ib, r) = overlapping_pair();
         let before = doc.state().clone();
         doc.record_change(before);
+        // The inputs are hidden until shown: a user moves them only once they are shown.
+        doc.toggle_inputs(r);
         doc.translate(&[ib], [0.5, 0.0, 0.0]);
         doc.refresh_history();
         assert!(doc.has_pending_remakes());
@@ -677,10 +707,100 @@ mod tests {
     }
 
     #[test]
+    fn escape_takes_back_the_last_move_while_an_older_remake_still_runs() {
+        let (mut doc, ia, ib, r) = overlapping_pair();
+        let ic = doc.add_body(Body::cuboid([0.5; 3], [2.0, 2.0, 2.0]).unwrap());
+        let second = Body::cuboid([0.0; 3], [2.0, 2.0, 2.0])
+            .unwrap()
+            .combined(
+                &Body::cuboid([0.5; 3], [2.0, 2.0, 2.0]).unwrap(),
+                Combine::Intersection,
+            )
+            .unwrap()
+            .unwrap();
+        let r2 = doc.add_body(second);
+        doc.make_live(r2, LiveHow::Intersection, vec![ia], vec![ic]);
+        // Hold each background remake until the test lets it finish, so the pending ones stay pending.
+        let (release, gate) = std::sync::mpsc::channel();
+        doc.remake_gate = Some(std::sync::Arc::new(std::sync::Mutex::new(gate)));
+        // The inputs are hidden until shown: a user moves them only once they are shown.
+        doc.toggle_inputs(r);
+        doc.toggle_inputs(r2);
+        doc.translate(&[ib], [0.5, 0.0, 0.0]);
+        doc.refresh_history();
+        let before = doc.state().clone();
+        doc.record_change(before);
+        doc.translate(&[ic], [0.25, 0.0, 0.0]);
+        doc.refresh_history();
+        assert!(doc.has_pending_remakes());
+        assert_eq!(doc.escape_remakes(), Some(true));
+        // Only the earlier move's remake still runs: the undone move leaves none behind.
+        assert_eq!(doc.pending_remakes.len(), 1);
+        assert_eq!(doc.pending_remakes[0].result, r);
+        // Let both held remakes go on; the undone one is no longer pending and is dropped.
+        let _ = release.send(());
+        let _ = release.send(());
+        doc.finish_remakes(true);
+        assert!(!doc.has_pending_remakes());
+        // The result matches the earlier position alone, as a document with only that move gives.
+        let (mut reference, _ia2, ib2, r_ref) = overlapping_pair();
+        reference.toggle_inputs(r_ref);
+        reference.translate(&[ib2], [0.5, 0.0, 0.0]);
+        reference.refresh_history();
+        reference.finish_remakes(true);
+        assert!((volume(&doc, r) - volume(&reference, r_ref)).abs() < 1e-6);
+        // The last move is taken back: the second boolean is its first size again, 1.5 cubed.
+        assert!((volume(&doc, r2) - 3.375).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_second_escape_takes_back_the_earlier_move_too() {
+        let (mut doc, ia, ib, r) = overlapping_pair();
+        let ic = doc.add_body(Body::cuboid([0.5; 3], [2.0, 2.0, 2.0]).unwrap());
+        let second = Body::cuboid([0.0; 3], [2.0, 2.0, 2.0])
+            .unwrap()
+            .combined(
+                &Body::cuboid([0.5; 3], [2.0, 2.0, 2.0]).unwrap(),
+                Combine::Intersection,
+            )
+            .unwrap()
+            .unwrap();
+        let r2 = doc.add_body(second);
+        doc.make_live(r2, LiveHow::Intersection, vec![ia], vec![ic]);
+        let before = doc.state().clone();
+        doc.record_change(before);
+        let (release, gate) = std::sync::mpsc::channel();
+        doc.remake_gate = Some(std::sync::Arc::new(std::sync::Mutex::new(gate)));
+        doc.toggle_inputs(r);
+        doc.toggle_inputs(r2);
+        doc.translate(&[ib], [0.5, 0.0, 0.0]);
+        doc.refresh_history();
+        let before = doc.state().clone();
+        doc.record_change(before);
+        doc.translate(&[ic], [0.25, 0.0, 0.0]);
+        doc.refresh_history();
+        assert!(doc.has_pending_remakes());
+        // The first Escape takes back the second move; the earlier remake keeps running.
+        assert_eq!(doc.escape_remakes(), Some(true));
+        assert_eq!(doc.pending_remakes.len(), 1);
+        // The second Escape takes back the earlier move as well: nothing is left running.
+        assert_eq!(doc.escape_remakes(), Some(true));
+        assert!(!doc.has_pending_remakes());
+        // The result is back to the shape it had before either move.
+        let _ = release.send(());
+        let _ = release.send(());
+        doc.finish_remakes(true);
+        let (reference, _ia2, _ib2, r_ref) = overlapping_pair();
+        assert!((volume(&doc, r) - volume(&reference, r_ref)).abs() < 1e-6);
+    }
+
+    #[test]
     fn escape_after_a_later_edit_drops_the_remake_and_marks_the_result_out_of_date() {
         let (mut doc, _ia, ib, r) = overlapping_pair();
         let before = doc.state().clone();
         doc.record_change(before);
+        // The inputs are hidden until shown: a user moves them only once they are shown.
+        doc.toggle_inputs(r);
         doc.translate(&[ib], [0.5, 0.0, 0.0]);
         doc.refresh_history();
         let before = doc.state().clone();
@@ -705,6 +825,8 @@ mod tests {
     #[test]
     fn a_result_saved_before_its_remake_is_remade_when_the_file_opens() {
         let (mut doc, _ia, ib, r) = overlapping_pair();
+        // The inputs are hidden until shown: a user moves them only once they are shown.
+        doc.toggle_inputs(r);
         doc.translate(&[ib], [0.5, 0.0, 0.0]);
         let path = std::env::temp_dir().join("curva-live-reopen-test.curva");
         doc.save(&path).expect("save");

@@ -39,9 +39,9 @@ impl<const WELD: bool> Recipe for Welding<WELD> {
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
         if WELD {
-            vec![StepDef::mesh_parts("prompt.weldedge.edges")]
+            vec![StepDef::mesh_edges("prompt.weldedge.edges")]
         } else {
-            vec![StepDef::mesh_parts("prompt.unweldedge.edges").offering(&[MODIFY_NORMALS])]
+            vec![StepDef::mesh_edges("prompt.unweldedge.edges").offering(&[MODIFY_NORMALS])]
         }
     }
 

@@ -20,6 +20,7 @@ impl DragSteps {
     pub fn change(&mut self, doc: &mut Document, edit: impl FnOnce(&mut Document)) {
         if self.open.is_some() {
             edit(doc);
+            doc.touch();
             return;
         }
         let mark = doc.undo_mark();
@@ -29,6 +30,7 @@ impl DragSteps {
             return;
         }
         if self.down {
+            doc.touch();
             self.open = Some((mark, before));
         } else {
             doc.record_change(before);

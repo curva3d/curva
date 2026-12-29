@@ -58,8 +58,10 @@ mod tests {
             "ui.sheet.close",
             "ui.panel.hide",
             "ui.panel.close",
-            "ui.focus.on",
-            "ui.focus.off",
+            "ui.panel.fold",
+            "ui.panel.unfold",
+            "ui.panels.show",
+            "ui.focus.done",
             "ui.osnap",
             "ui.snaps",
             "ui.filter",
@@ -76,6 +78,7 @@ mod tests {
                 .chain(crate::command_bar::ARCHITECTURE_GROUPS)
                 .map(|group| group.name),
         );
+        keys.push(crate::command_bar::SHEET_GROUP.name);
         keys.extend(["ui.unit", "ui.display_style"]);
         keys.extend([
             "ui.divider",

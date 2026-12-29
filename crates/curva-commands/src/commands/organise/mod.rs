@@ -28,6 +28,7 @@ pub(crate) mod replace_block;
 pub(crate) mod set_document_user_text;
 pub(crate) mod set_group_name;
 pub(crate) mod set_user_text;
+pub(crate) mod set_value;
 mod support;
 pub(crate) mod ungroup;
 pub(crate) mod unlock;
@@ -39,6 +40,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Rename", [], true, true, rename::Rename),
     recipe!("Lock", [], true, lock::Lock),
     recipe!("Unlock", [], true, unlock::Unlock),
+    recipe!("SetValue", [], true, set_value::SetValue),
     recipe!("Group", [], true, group::Group),
     recipe!("Ungroup", [], true, ungroup::Ungroup),
     recipe!("SetGroupName", [], true, set_group_name::SetGroupName),
@@ -145,21 +147,39 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
 pub(crate) const TAB: &[&str] = &[
     "Group",
     "Ungroup",
+    "SetGroupName",
+    "AddToGroup",
+    "RemoveFromGroup",
     "Block",
     "Insert",
     "BlockManager",
     "BlockEdit",
     "ExplodeBlock",
+    "ReplaceBlock",
+    "RenameBlock",
+    "CountBlock",
     "ChangeLayer",
+    "SetLayerToObject",
+    "OneLayerOn",
+    "OneLayerOff",
+    "OneLayerLock",
     "MatchProperties",
+    "Rename",
+    "ObjectColour",
     "Linetype",
     "PrintWidth",
     "SetUserText",
     "GetUserText",
+    "SetDocumentUserText",
+    "GetDocumentUserText",
+    "Notes",
     "Purge",
     "Lock",
     "Unlock",
+    "UnlockSelected",
     "LockSwap",
     "BringToFront",
     "SendToBack",
+    "BringForward",
+    "SendBackward",
 ];

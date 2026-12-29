@@ -186,7 +186,7 @@ fn rebuild(id: u64, object: &OpoObject, unit: f64) -> Result<Rebuilt, WallError>
         .inputs
         .get(BOUNDARY)
         .filter(|outline| outline.len() >= 3)
-        .ok_or_else(|| WallError(format!("slab {id} has no outline")))?;
+        .ok_or_else(|| WallError::new(format!("slab {id} has no outline")))?;
     let holes: Vec<Vec<Point>> = (0..)
         .map_while(|n| object.inputs.get(&hole(n)).cloned())
         .collect();

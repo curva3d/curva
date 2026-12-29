@@ -91,6 +91,8 @@ mod tests {
     fn with_view(name: &str) -> Document {
         let mut doc = Document::default();
         doc.save_view(SavedView {
+            shows_above: true,
+            level: None,
             name: name.to_owned(),
             kind: "Top".to_owned(),
             target: [0.0; 3],
@@ -104,6 +106,11 @@ mod tests {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         });
         doc
     }

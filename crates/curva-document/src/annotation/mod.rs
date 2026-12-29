@@ -11,6 +11,7 @@ mod arc_length;
 mod chain;
 mod hatch;
 mod leader;
+mod level;
 mod linear;
 mod ordinate;
 mod radial;
@@ -22,6 +23,7 @@ pub use arc_length::*;
 pub use chain::{NOT_DIMENSIONS, join_chain, split_chain};
 pub use hatch::*;
 pub use leader::*;
+pub use level::*;
 pub use linear::*;
 pub use ordinate::*;
 pub use radial::*;
@@ -41,6 +43,8 @@ pub enum Annotation {
     Angle(AngleDimension),
     /// An ordinate dimension: a point's X or Y from a base point.
     Ordinate(OrdinateDimension),
+    /// A level mark: a point's height above the project zero, written with its sign.
+    Level(LevelMark),
     /// An arc length dimension, as AutoCAD's.
     ArcLength(ArcLengthDimension),
     /// A leader: an arrow and line to a note (spec `annotation.md` §4).
@@ -51,6 +55,8 @@ pub enum Annotation {
     Hatch(Hatch),
     /// A scale bar for a detail view (spec `layouts.md` §4).
     ScaleBar(crate::sheet::ScaleBar),
+    /// A north arrow on a sheet, turned by the project's north and the detail beside it.
+    NorthArrow(crate::sheet::NorthArrow),
     /// A table on a sheet: the sheet index or a revision table (spec `layouts.md` §4).
     Table(crate::sheet::Table),
 }
@@ -65,6 +71,7 @@ impl Annotation {
             Self::Radial(r) => Self::Radial(r.transformed(&|p| plus(p, by, 1.0), &|d| d)),
             Self::Angle(a) => Self::Angle(a.transformed(&|p| plus(p, by, 1.0), &|d| d)),
             Self::Ordinate(o) => Self::Ordinate(o.transformed(&|p| plus(p, by, 1.0), &|d| d)),
+            Self::Level(l) => Self::Level(l.transformed(&|p| plus(p, by, 1.0), &|d| d)),
             Self::ArcLength(a) => Self::ArcLength(a.transformed(&|p| plus(p, by, 1.0), &|d| d)),
             Self::Leader(l) => Self::Leader(l.transformed(&|p| plus(p, by, 1.0), &|d| d)),
             Self::Dot(d) => Self::Dot(Dot {
@@ -77,6 +84,7 @@ impl Annotation {
                 &|d| d,
             )),
             Self::ScaleBar(b) => Self::ScaleBar(b.with_at(b.at.translated(by), 1.0)),
+            Self::NorthArrow(b) => Self::NorthArrow(b.with_at(b.at.translated(by), 1.0)),
             Self::Table(t) => Self::Table(t.with_at(t.at.translated(by), 1.0)),
         }
     }
@@ -93,6 +101,7 @@ impl Annotation {
             Self::Radial(r) => Self::Radial(r.transformed(&point, &direction)),
             Self::Angle(a) => Self::Angle(a.transformed(&point, &direction)),
             Self::Ordinate(o) => Self::Ordinate(o.transformed(&point, &direction)),
+            Self::Level(l) => Self::Level(l.transformed(&point, &direction)),
             Self::ArcLength(a) => Self::ArcLength(a.transformed(&point, &direction)),
             Self::Leader(l) => Self::Leader(l.transformed(&point, &direction)),
             Self::Dot(d) => Self::Dot(Dot {
@@ -107,6 +116,9 @@ impl Annotation {
                 &direction,
             )),
             Self::ScaleBar(b) => Self::ScaleBar(b.with_at(b.at.mapped(change), change.factor())),
+            Self::NorthArrow(b) => {
+                Self::NorthArrow(b.with_at(b.at.mapped(change), change.factor()))
+            }
             Self::Table(t) => Self::Table(t.with_at(t.at.mapped(change), change.factor())),
         }
     }
@@ -128,6 +140,7 @@ impl Annotation {
             Self::Radial(r) => Self::Radial(r.transformed(&point, &direction)),
             Self::Angle(a) => Self::Angle(a.transformed(&point, &direction)),
             Self::Ordinate(o) => Self::Ordinate(o.transformed(&point, &direction)),
+            Self::Level(l) => Self::Level(l.transformed(&point, &direction)),
             Self::ArcLength(a) => Self::ArcLength(a.transformed(&point, &direction)),
             Self::Leader(l) => Self::Leader(l.transformed(&point, &direction)),
             Self::Dot(d) => Self::Dot(Dot {
@@ -152,6 +165,11 @@ impl Annotation {
                 let stretch = at.height / b.at.height.max(1e-12);
                 Self::ScaleBar(b.with_at(at, stretch))
             }
+            Self::NorthArrow(b) => {
+                let at = b.at.placed(m);
+                let stretch = at.height / b.at.height.max(1e-12);
+                Self::NorthArrow(b.with_at(at, stretch))
+            }
             Self::Table(t) => {
                 let at = t.at.placed(m);
                 let stretch = at.height / t.at.height.max(1e-12);
@@ -169,9 +187,11 @@ impl Annotation {
             Self::Radial(r) => r.style,
             Self::Angle(a) => a.style,
             Self::Ordinate(o) => o.style,
+            Self::Level(l) => l.style,
             Self::ArcLength(a) => a.style,
             Self::Leader(l) => l.style,
             Self::ScaleBar(b) => b.at.style,
+            Self::NorthArrow(b) => b.at.style,
             Self::Table(t) => t.at.style,
             Self::Dot(_) | Self::Hatch(_) => 0,
         }
@@ -185,9 +205,11 @@ impl Annotation {
             Self::Radial(r) => r.style = style,
             Self::Angle(a) => a.style = style,
             Self::Ordinate(o) => o.style = style,
+            Self::Level(l) => l.style = style,
             Self::ArcLength(a) => a.style = style,
             Self::Leader(l) => l.style = style,
             Self::ScaleBar(b) => b.at.style = style,
+            Self::NorthArrow(b) => b.at.style = style,
             Self::Table(t) => t.at.style = style,
             Self::Dot(_) | Self::Hatch(_) => {}
         }
@@ -202,7 +224,9 @@ impl Annotation {
             | Self::Dot(_)
             | Self::Hatch(_)
             | Self::ScaleBar(_)
-            | Self::Table(_) => None,
+            | Self::NorthArrow(_)
+            | Self::Table(_)
+            | Self::Level(_) => None,
             Self::Dimension(d) => Some(&d.text),
             Self::Radial(r) => Some(&r.text),
             Self::Angle(a) => Some(&a.text),
@@ -221,7 +245,9 @@ impl Annotation {
             | Self::Dot(_)
             | Self::Hatch(_)
             | Self::ScaleBar(_)
-            | Self::Table(_) => {}
+            | Self::NorthArrow(_)
+            | Self::Table(_)
+            | Self::Level(_) => {}
             Self::Dimension(d) => d.text = text,
             Self::Radial(r) => r.text = text,
             Self::Angle(a) => a.text = text,
@@ -670,6 +696,9 @@ mod tests {
 
     fn note() -> Text {
         Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "Hall".to_owned(),
             origin: [1.0, 2.0, 0.0],
             x: [1.0, 0.0, 0.0],
@@ -1026,6 +1055,9 @@ mod find_tests {
 
     fn note(content: &str) -> Annotation {
         Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: content.to_owned(),
             origin: [0.0; 3],
             x: [1.0, 0.0, 0.0],
@@ -1250,6 +1282,9 @@ mod align_tests {
 
     fn text_at(origin: Point, height: f64) -> Annotation {
         Annotation::Text(Text {
+            columns: Vec::new(),
+            heading_rows: 0,
+            total_rows: 0,
             content: "Note".to_owned(),
             origin,
             x: [1.0, 0.0, 0.0],

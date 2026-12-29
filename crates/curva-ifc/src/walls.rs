@@ -81,16 +81,25 @@ pub(crate) fn write_wall(
     let (dx, dy, length) = wall_line(wall);
     let frame = axis3(w, [wall.start[0], wall.start[1], wall.base], [dx, dy, 0.0]);
     let placement = local_placement(w, Some(storey_placement), frame);
-    let body = match &wall.footprint {
-        Some(footprint) => profile::extruded_outline(w, footprint, wall.height),
-        None => extruded_box(
-            w,
-            [length / 2.0, 0.0],
-            [length, wall.thickness],
-            wall.height,
-        ),
+    let shape = match &wall.faces {
+        Some(faces) => {
+            let face_set =
+                crate::solid::triangulated_face_set(w, &faces.points, &faces.triangles, 1.0);
+            crate::contexts::faceted_wall_shape(w, contexts, face_set, length)
+        }
+        None => {
+            let body = match &wall.footprint {
+                Some(footprint) => profile::extruded_outline(w, footprint, wall.height),
+                None => extruded_box(
+                    w,
+                    [length / 2.0, 0.0],
+                    [length, wall.thickness],
+                    wall.height,
+                ),
+            };
+            wall_shape(w, contexts, body, length)
+        }
     };
-    let shape = wall_shape(w, contexts, body, length);
     let g = ids.next();
     let id = w.add(
         "IFCWALL",
@@ -174,11 +183,11 @@ pub(crate) fn write_door(
     );
     let shape = product_shape(w, context, body);
     let g = ids.next();
-    let operation = if opening.hinge_left {
+    let operation = opening.operation.unwrap_or(if opening.hinge_left {
         "SINGLE_SWING_LEFT"
     } else {
         "SINGLE_SWING_RIGHT"
-    };
+    });
     let door = w.add(
         "IFCDOOR",
         &[

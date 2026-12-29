@@ -39,7 +39,7 @@ Under **Layouts to print**, **All** ticks every sheet and **None** clears them. 
 ## 5. Choose the colours and the destination
 
 - **Display colours** keeps the colours of the screen. **Black** prints everything in black.
-- **One PDF** writes one file with a page for each sheet. **One per sheet** writes a file for each. **Printer** sends the sheets to a printer.
+- **PDF** writes one file with a page for each sheet. **One per sheet** writes a file for each. **Printer** sends the sheets to a printer.
 
 The preview under the choices shows each page. If some details print differently from the screen, the panel says so: the print draws their visible edges, without the screen's shading.
 
@@ -47,7 +47,7 @@ The preview under the choices shows each page. If some details print differently
 
 Press **Print…**.
 
-- **One PDF**: the save window opens with the name of the first ticked sheet. The next time you print the same model, it opens in the same folder with the same name, for as long as Curva runs.
+- **PDF**: the save window opens with the name of the first ticked sheet. The next time you print the same model, it opens in the same folder with the same name, for as long as Curva runs.
 - **One per sheet**: a window asks for a folder. Each sheet becomes a PDF named by its number and name. If two sheets have the same name, the second gets a number after it. If files in the folder have the same names, Curva asks once: **Replace** writes over them, **Cancel** prints nothing.
 
 Lines and fills in the PDF are drawn as shapes, so they stay sharp at any size. Text you placed with the **Text** command can also be searched and copied in a PDF reader. The words of dimensions and tags cannot yet.

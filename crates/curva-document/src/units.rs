@@ -47,6 +47,13 @@ pub fn format_length(value: f64, unit: Unit, display: LengthDisplay) -> String {
     }
 }
 
+/// A length's number as a command's prompt shows it: up to three decimals, without trailing
+/// zeros, so a default reads 3000, 2.7 or 2.953. The unit is written after it by the caller.
+#[must_use]
+pub fn prompt_number(value: f64) -> String {
+    decimals(value)
+}
+
 /// An area in `unit` squared.
 #[must_use]
 pub fn format_area(value: f64, unit: Unit) -> String {
@@ -247,13 +254,20 @@ const UNITS: [(&[&str], f64); 6] = [
 ];
 
 impl crate::Document {
+    /// Sets how feet and inches are shown.
+    pub fn set_length_display(&mut self, display: LengthDisplay) {
+        self.touch();
+        self.state.length_display = display;
+    }
+
     /// Changes the model's unit. With `scale`, everything is resized about the origin to keep
     /// its real size, as Rhino offers; otherwise the numbers stay as they are.
     pub fn set_unit(&mut self, unit: Unit, scale: bool) {
+        self.touch();
         let factor = self.state.unit.millimetres() / unit.millimetres();
         if scale && (factor - 1.0).abs() > f64::EPSILON {
             let ids: Vec<u64> = self.state.objects.iter().map(|o| o.id).collect();
-            self.transform(&ids, &curva_kernel::Similarity::scaling([0.0; 3], factor));
+            self.transform_all(&ids, &curva_kernel::Similarity::scaling([0.0; 3], factor));
             self.scale_levels(factor);
         }
         self.state.unit = unit;
@@ -275,6 +289,15 @@ impl crate::Document {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_prompt_number_has_up_to_three_decimals_and_no_trailing_zeros() {
+        assert_eq!(prompt_number(3000.0), "3000");
+        assert_eq!(prompt_number(2.7), "2.7");
+        assert_eq!(prompt_number(12.5), "12.5");
+        assert_eq!(prompt_number(2.952_755_905_511_811), "2.953");
+        assert_eq!(prompt_number(-0.0), "0");
+    }
+
     use super::*;
 
     const FRACTIONS: LengthDisplay = LengthDisplay {

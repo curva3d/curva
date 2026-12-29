@@ -142,7 +142,6 @@ impl Dimension {
         };
         let arrows = arrowheads([a, b], toward, normal, arrow);
         // The value, centred on the dimension line, a text gap above it.
-        let height = style.text_height * scale;
         let middle: Point = std::array::from_fn(|i| (a[i] + b[i]) / 2.0);
         let (reads, up) = self.reading(toward, normal, side);
         // Moved text: its origin shifts in the plane, and a leader joins it to the dimension line
@@ -153,7 +152,7 @@ impl Dimension {
             None => base,
         };
         let away: Point = std::array::from_fn(|i| origin[i] - base[i]);
-        if self.text_offset.is_some() && dot(away, away).sqrt() > 2.0 * height {
+        if self.text_offset.is_some() && dot(away, away).sqrt() > 2.0 * style.text_height * scale {
             lines.push((middle, origin));
         }
         let text = Text {
@@ -161,10 +160,11 @@ impl Dimension {
             origin,
             x: reads,
             y: up,
-            height,
+            height: style.text_height * scale,
             font: style.font.clone(),
             align: TextAlign::Centre,
             style: self.style,
+            ..Text::plain()
         };
         DimensionParts {
             lines,
