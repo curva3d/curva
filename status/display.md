@@ -14,7 +14,9 @@ goes straight to features. The open issues are listed in `docs/reviews/code-heal
 - **#1473 closed and PR #1578 closed as superseded:** main already fixes it — #1645 (b75ba21e4, Interface step 6, 27 December) added `the_display_panel_covers_no_bar_in_a_small_window` (Display clear of Status, Command, Aids, Corner and CommandTabs at 100, 125 and 150 %), green on main.
 - **#1583 closed as superseded:** its fix (2faa06ada) is on main as #1636 (27 December, #1580).
 - **Six stale display drafts closed** (untouched since 9–12 December, stale-claim rule): #1152 (print sets, #491), #1143, #1141, #1140, #1138 (display tests) and #1093 (sheet model, #911). None of their content is on main; branches stay for revival.
-- **#1492, #1573 and #1513 brought up to date with `main` (clean or simple conflicts) and pushed; `recheck` posted.** #1492's targeted viewport test rerun locally; #1513's conflict in `outlines.rs` kept both sides (`combined` and `add_snap_places`), local build/test running when the session ended.
+- **#1492, #1573 and #1513 brought up to date with `main` and pushed; `recheck` posted.** #1492: merged `main` cleanly, built and ran its two tests on `C:\curva-target\display` (release, `-j 2`): `pilot::tests::a_paper_background_shows_its_grain_behind_the_model` and `view_style::tests::the_paper_background_s_grain_reaches_the_drawing` both pass. #1513: conflict in `outlines.rs` kept both sides (`combined` and `add_snap_places`); locally `outlines::` 10 passed, `scene_numbers::` 6 passed, `lines::` 12 passed (release). #1573 (docs only) merged cleanly.
+- **Cleaned up display's finished worktrees:** removed 24 merged/closed ones (and two old detached ones) with `git worktree remove --force`; 9 display worktrees remain (active/open ones: #1399, #1471, #1513, #1492, #1575 and three old local branches). `C:` still 50 GB free.
+- **#1136 also closed** (display draft for #991 `--frame tight`, untouched since 12 December); `#991` back to `agent-ready` with a note.
 
 **Waiting to merge (queue by hand; cron cannot enqueue):** #1492, #1513, #1573 and #1575 (this page).
 
