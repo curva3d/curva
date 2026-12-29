@@ -16,6 +16,15 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## Features stream — 30 December 2026
+
+- **#1815 fixes #1783 (the damaged-settings notice cut off in the command line's strip), in review.** A notice longer than a row now wraps over as many past rows as its text takes (`ui_kit::notice_lines`), and the command line grows to show the longest notice whole (the damaged-settings notice takes 2 rows at the standard 560-wide bar; 2 to 3 rows at 520 px). The past's row and scroll arithmetic moved into `window` in `command_line/past.rs`, equal to the old behaviour when notices are one row; `history_rows` is now test-only. Checked here: `curva-app` tests 553 passed (three new tests, each also run alone with `--exact`; the wrap test lays the damaged-settings notice out headless and asserts it is not elided), `cargo fmt --all -- --check`, clippy `curva-app` all targets, `curva-size-check` 6 passed. Not tried on screen in this scheduled session.
+- **Green and clean; `recheck` CLA runs done today (30 December):** #1320, #1496, #1789, #1804, #1808, #1811 and the status page #1497. CLA runs passed for #1320, #1496 (from 23 December), #1804, #1811, #1497 and #1815. **#1789 and #1808 fail their CLA run:** each has commits authored `Claude <noreply@anthropic.com>`, which is not in the CLA workflow's allowlist (`claude[bot]` is), so those commits need re-authoring as lourencovp or the owner adds the address to the allowlist (#905/#1083). A scheduled session cannot enqueue any of them (`gh api graphql` mutations are blocked); the orchestrator must queue the green ones.
+- **Closed:** #1097 (ask to save on close), superseded by #1253, which finished #996.
+- **Taken as the next open `agent-ready` features issue:** #1783, the only one (Backlog). #1579 (display) still waits on display's answer.
+
+**Next:** the orchestrator queues the green features pull requests (and settles #1789/#1808's CLA authorship); then the `#514` options once the shared-list pull requests have merged, and #489's template profiles.
+
 ## Features stream — 28 December 2026
 
 - **#1320 (`Pipe` `Multiple`) and #1576 (`Sweep1` `FrameStyle`), both part of #514, brought up to date with `main`** after the 27 December merges left them conflicting, and pushed. Each got `origin/main` merged in (a merge commit, not a rebase) and the conflicts resolved keeping both sides:
