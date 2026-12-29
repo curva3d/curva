@@ -11,7 +11,7 @@
 use super::opening::aligned_distance;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
-use curva_architecture::builder::{door_preview, wall_near};
+use curva_architecture::builder::{door_preview, opening_fits, wall_near};
 use curva_architecture::doors::DoorSize;
 use curva_architecture::kinds;
 use curva_architecture::library_inputs;
@@ -158,9 +158,18 @@ impl Recipe for Window {
                 Err(Message::new("error.door.no_wall"))
             };
         };
+        if !opening_fits(cx.doc, host.wall, host, &size) {
+            // The window is wider than the straight run of wall it stands on: no preview is
+            // drawn, and a click says plainly why no window was placed.
+            return if cx.previewing {
+                Ok(Made::default())
+            } else {
+                Err(Message::new("error.opening.too_wide"))
+            };
+        }
         if cx.previewing {
             let add = door_preview(cx.doc, host.wall, host, size)
-                .map_err(super::door::preview_failure)?;
+                .map_err(super::door::window_preview_failure)?;
             return Ok(Made {
                 add,
                 ..Made::default()
@@ -496,5 +505,41 @@ mod tests {
                 .unwrap_or_else(|| default.clone());
             assert_eq!(got, default, "{name}");
         }
+    }
+
+    #[test]
+    fn a_window_wider_than_its_wall_is_refused_in_plain_words() {
+        let mut doc = with_wall();
+        let processor = run(&mut doc, &["window", "width", "6000", "2500,300"]);
+        assert!(!processor.is_running());
+        assert_eq!(doc.state().objects.len(), 1, "no window was added");
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|line| line.contains("wider than its wall")),
+            "{:?}",
+            processor.log()
+        );
+    }
+
+    #[test]
+    fn the_preview_draws_no_window_wider_than_its_wall() {
+        let mut doc = with_wall();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "window");
+        processor.submit(&mut doc, "width");
+        processor.submit(&mut doc, "6000");
+        assert!(
+            processor
+                .preview_bodies(&doc, Some([2500.0, 300.0, 0.0]), "")
+                .is_empty(),
+            "no preview where no window can go"
+        );
+        let mut doc = with_wall();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "window");
+        let shown = processor.preview_bodies(&doc, Some([2500.0, 300.0, 0.0]), "");
+        assert!(!shown.is_empty(), "a window that fits is drawn");
     }
 }

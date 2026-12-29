@@ -268,6 +268,17 @@ pub(crate) fn failed(e: impl std::fmt::Display) -> WallError {
     WallError::of(Fault::Geometry, e.to_string())
 }
 
+/// A scene that could not be built: an opening OPO refused to place in its wall is a door or window
+/// that does not fit, with the plain sentence of its own; anything else is the geometry kernel's.
+fn scene_failed(e: impl std::fmt::Display) -> WallError {
+    let text = e.to_string();
+    if crate::doors::opening_refusal(&text) {
+        WallError::of(Fault::DoorDoesNotFit, text)
+    } else {
+        WallError::of(Fault::Geometry, text)
+    }
+}
+
 /// A built-in OPO object, loaded from its own library. The OPO engine reads objects only from a
 /// folder (OPO point: load from bytes), so it is written to a cache folder first.
 pub(crate) fn built_in(name: &str, bytes: &[u8]) -> Result<(Library, Object), WallError> {
@@ -449,7 +460,7 @@ pub(crate) fn build_runs_on(
         .map(|(p, object)| Placement::new(object, p.wall, p.insertion))
         .collect();
     let refs: Vec<_> = walls.iter().collect();
-    let scene = build_scene(&refs, &placements, detail.lod()).map_err(failed)?;
+    let scene = build_scene(&refs, &placements, detail.lod()).map_err(scene_failed)?;
     let mut built = Built::default();
     let wall_bases: Vec<f64> = bases.iter().zip(&lifts).map(|(b, l)| b + l).collect();
     add_walls(&scene, &wall_bases, &mut built, threads)?;

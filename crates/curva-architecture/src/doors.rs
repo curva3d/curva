@@ -89,6 +89,71 @@ pub struct DoorSize {
 /// The names the door type gives its nominal width and height (metres).
 const NOMINAL: [&str; 2] = ["nominal_width", "nominal_height"];
 
+/// The width, in millimetres, of the opening `size` makes: its own when it sets one, otherwise its
+/// type's default (from the object's own parameters), and the built-in type's when the type cannot
+/// be read. The fit check uses it to know how much room on the wall the opening needs.
+#[must_use]
+pub fn nominal_width_mm(size: &DoorSize) -> f64 {
+    if let Some(width) = size.width {
+        return width;
+    }
+    let is_window = matches!(size.kind, Kind::Window(_));
+    let opo_type = size.opo_type.as_deref().unwrap_or(if is_window {
+        windows::WINDOW_TYPE
+    } else {
+        DOOR_TYPE
+    });
+    let current = size.version.as_deref() == Some(library_versions::CURRENT);
+    let loaded = if opo_type == DOOR_TYPE {
+        if current {
+            door_type_current()
+        } else {
+            door_type()
+        }
+    } else if opo_type == windows::WINDOW_TYPE {
+        if current {
+            windows::window_type_current()
+        } else {
+            windows::window_type()
+        }
+    } else {
+        kinds::kind_object(opo_type)
+    };
+    let name = if is_window { "width" } else { NOMINAL[0] };
+    let fallback = if is_window {
+        windows::FIT_WIDTH_MM
+    } else {
+        FIT_WIDTH_MM
+    };
+    loaded
+        .ok()
+        .and_then(|(_, object)| {
+            object
+                .parameters()
+                .into_iter()
+                .find(|parameter| parameter.name == name)
+                .and_then(|parameter| parameter.default.as_f64())
+        })
+        .map_or(fallback, |metres| metres * MM)
+}
+
+/// Whether OPO's words say an opening does not fit its wall: its ends lie off the path, it is wider
+/// than the wall or an arc allows, it overlaps another opening, or it runs past the end of an arc.
+/// Matched on OPO's own wording (`opo-recipe`'s `chord.rs`), kept here until OPO gives such a
+/// refusal a kind of its own.
+#[must_use]
+pub(crate) fn opening_refusal(text: &str) -> bool {
+    [
+        "does not fit on its wall",
+        "is off its wall",
+        "an opening needs a width above zero",
+        "an opening reaches past",
+        "two openings overlap",
+    ]
+    .iter()
+    .any(|fragment| text.contains(fragment))
+}
+
 /// The values an object keeps besides its nominal size and its version.
 pub(crate) fn kept(values: &Map<String, serde_json::Value>) -> Map<String, serde_json::Value> {
     values
@@ -657,7 +722,7 @@ fn material_of(
 pub const FIT_WIDTH_MM: f64 = 900.0;
 
 /// The tolerance the fit check allows at each end, in the model's unit.
-const FIT_TOLERANCE: f64 = 1e-6;
+pub(crate) const FIT_TOLERANCE: f64 = 1e-6;
 
 /// The doors hosted by `wall` that do not fit `path`, the wall's path in the model's unit: a door's
 /// opening (its nominal width, or [`FIT_WIDTH_MM`]) must lie within the path's two ends. `unit` is
