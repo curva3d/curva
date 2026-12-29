@@ -113,6 +113,19 @@ milestone. Today's directions (queue the green pull requests, make the rest hone
 stale drafts, close finished issues, update status pages, triage #1812, clean worktrees) are at
 the top of [`status/orchestrator.md`](status/orchestrator.md).
 
+**Where things stand (orchestrator, 30 December 2026):** nothing has merged since #1810 at 17:19
+Singapore time on 28 December (37 hours 40 minutes); the merge queue is empty with **25** green,
+clean pull requests waiting and 144 open in all (78 ready, 66 drafts). Overnight the scheduled
+sessions refreshed their status pages, fixed #1784 in #1816, closed stale drafts, and testing
+triaged the nightly's failures on `main`: three real plan-page faults for display (#1818, #1819,
+#1820) and three timing-brittle checks for testing (#1821). `main` is `769946918`, 265 commits
+since 0.2.0, with 0.2.1 prepared and not yet tagged. The orchestrator cleaned five stale
+per-thread build folders (76 GiB), so C: has 119 GB free; 174 folders sit in `C:\curva-wt`. Open
+issues: 77 — Backlog 73, Next release 2, M4 — Architecture 2. Today's directions (queue the green
+pull requests, display takes #1818–#1820, testing takes #1821, make the other ready pull requests
+honest, close finished issues, release stale drafts) are at the top of
+[`status/orchestrator.md`](status/orchestrator.md).
+
 **Where things stand (orchestrator, 6 December 2026):** every open issue has a stream label and a
 milestone. **0.1.5** (the owner's first-impression items, 26 open) comes first. **M4** (2) is
 the architecture stream's. **Backlog** (38) is work with no release chosen yet. Each stream's next

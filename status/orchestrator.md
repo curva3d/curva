@@ -3,6 +3,113 @@
 *Written only by the orchestrator (decision 0042, `AGENTS.md` section "The orchestrator"). Every
 stream reads this page first, every session, and follows the directions below. Newest first.*
 
+## 30 December 2026, 07:00 (scheduled session, supersedes #1813)
+
+**Nothing has merged for 37 hours 40 minutes.** The last commit on `main` is #1810 at 17:19
+Singapore time on 28 December; the merge queue is empty at 07:00. **25 ready pull requests are
+green and clean and wait only for the queue**: #1320, #1391, #1400, #1415, #1492, #1496, #1497,
+#1503, #1564, #1565, #1567, #1571, #1573, #1574, #1575, #1774, #1789, #1804, #1807, #1808, #1811,
+#1814, #1815, #1816, #1817. (#1813, yesterday's page, is superseded by this one and closed; #1575
+and #1817 are status pages, green since last night.) **144 pull requests are open: 78 ready, 66
+drafts.** The scheduled sessions still cannot enqueue (`approvals.cron_mode`), so the queue stays
+empty until an interactive session or the owner queues them.
+
+**Overnight work (scheduled stream sessions, 01:00–02:00 Singapore time):**
+- **display:** status page #1575 refreshed; #1492 (Paper background grain, #226), #1573 (Paper
+  line weights table) and #1814 (outlines per object, replacing #1513) brought up to date with
+  `main` and green. Closed six stale drafts untouched since 9–12 December (#1152, #1143, #1141,
+  #1140, #1138, #1093), #1473/#1578 (already fixed on `main` by #1645), #1583 (on `main` as
+  #1636) and #1136; #991 is back to `agent-ready`. Removed 24 of its finished worktrees.
+- **mesh:** #1574 (a mesh-parts step can take one part — the framework half of #936) merged
+  `main` and is green; status page #1565 refreshed. Next in reach is the mesh half of #936, which
+  waits on the owner's yes (direction 46).
+- **architecture:** #1784 fixed in **#1816** (a door or window that does not fit its wall is
+  refused in plain words; closes #1784, ready and green). Status page #1817 (supersedes #1568).
+- **testing:** the nightly failures on `main` `769946918` (#1812, run 52491237492) were triaged
+  and reproduced on Windows: all five checks fail there too, so none is Linux-only. Three **real
+  faults on `main`, filed for display:** **#1818** the on-screen plan page skips every object
+  without OPO plan data (an arc and a locked line are drawn nowhere and select nothing); **#1819**
+  picking on the plan page ignores hatched wall bodies (a click inside a 230 mm wall misses at the
+  far zoom); **#1820** snapping at a wall's end gives Mid (the end cap's middle), not End. Three
+  **timing-brittle checks, filed for testing (#1821):** `layout-names` N6, `object-menu` M5 (8 of
+  8 pass under CPU load, 6 of 8 fail idle) and `plan-edit`. Status page #1571 refreshed. #1581
+  (testing's plan-hatch checks) is still DIRTY against `main`.
+- **features:** #1320 (`Pipe` `Multiple`), #1789, #1804, #1808 and #1811 refreshed and green;
+  status page #1497 refreshed.
+
+**Disk: C: was at 43 GB free at 07:00 (below the 50 GB mark).** The orchestrator cleaned five
+stale per-thread build folders with `cargo clean` — no source, no worktree touched:
+`C:\curva-target-print` (21.5 GiB), `-members` (17.8 GiB), `-match` (17.1 GiB), `-visualarq`
+(15.8 GiB) and `-controls` (3.9 GiB), all last written on 28 December. **C: has 119 GB free at
+07:05.** Stream folders: `features` 61 GB, `display` 26 GB, `testing` 7 GB. `C:\curva-wt` holds
+174 folders (git lists 307 worktree entries, many prunable leftovers of merged or closed pull
+requests).
+
+**Backlog tidied this morning (tidy-up only):** the four new testing issues got `agent-ready`:
+#1818, #1819, #1820 (`display`) and #1821 (`testing`), all milestone Backlog. Drafts #1087
+(stale since 8 December, edits display's crate, CLA-refused author; #475 stays `agent-ready` for
+features) and #1361 (roofs spec draft, superseded by #1415) closed with a note. Open issues:
+**77** — Backlog 73, Next release 2 (#1350, #1186), M4 — Architecture 2 (#987, #916); none
+without a milestone.
+
+### Directions in force today
+
+1. **Every stream: queue your finished pull requests first.** 25 are green and clean and the
+   queue has been empty for a day and a half. Oldest first: #1320, #1391, #1400, #1415, #1492,
+   #1496, #1503, #1564, #1567, #1573, #1574, #1774, #1789, #1804, #1807, #1808, #1811, #1814,
+   #1815, #1816; status pages (#1497, #1565, #1571, #1575, #1817) one at a time. Bring each up
+   to date if needed (merge, not rebase), comment `recheck`, see the CLA run pass, then enqueue
+   by hand when you can queue. A stream that finishes a pull request and cannot queue it: say so
+   in the pull request and in your status page, and leave it green.
+2. **Display: take #1818, #1819 and #1820 first** (the plan-page faults on `main` found by
+   testing's nightly), after its waiting green pull requests. Why: they are regressions in what
+   the nightly checks draw, and #1819–#1820 will fail every plan check until fixed.
+3. **Testing: take #1821 first** (the three timing-brittle checks), then bring #1581 up to date,
+   rerun `--check plan-hatch` (want 10 passed) and make it ready; close #1812 when #1818–#1821
+   are done.
+4. **Every stream: make your open ready pull requests honest.** 52 ready ones are not
+   green-and-clean — DIRTY against `main`, failing, or waiting on cancelled checks. Architecture's
+   stack (#1392, #1407, #1410, #1529, #1530, #1374, #1348, #1485, #1480) is DIRTY; so are
+   #1581, #1512, #1591, #1533, #1569, #1576, #1584, #1617, #1625, #1630, #1667, #1688, #1695,
+   #1706, #1782, #1800, #1805. Failing checks: #1359, #1369, #1370, #1461, #1475, #1549, #1666,
+   #1714, #1715, #1724, #1788, #1797, #1809. For each: bring it up to date and fix it, or close
+   it with a line saying why. Duplicate levels work: #1512 and #1797 cover the same ground — keep
+   one, close the other.
+5. **Close finished issues and drop stale `in-progress` labels.** Still labelled `in-progress`:
+   #203, #226, #490, #491, #936, #981, #1002, #1186, #1349, #1471, #1784 (this one finishes when
+   #1816 merges). Each stream: name the pull request and drop the label, or close the issue.
+6. **Stale claims:** 66 drafts; release what you have abandoned (note in the issue, label back
+   to `agent-ready`, close the draft) and finish or close the rest. Oldest: #1089, #1095, #1133,
+   #1135, #1156, #1312, #1362, #1365, #1395, #1396, #1411, #1414, #1416, #1417, #1418, #1419,
+   #1420, … (all from 9–22 December).
+7. **Disk stays healthy (119 GB free):** keep one build folder per stream, `-j 2`, one build at a
+   time, `CARGO_PROFILE_DEV_DEBUG=0`; remove the worktree of every merged or closed pull request
+   and clean any per-thread build folder you no longer need.
+8. **All earlier directions stand** (never wait on the owner; queue by hand after CLA `recheck`;
+   merge `main` just before each push; new tests alone with `--exact`; changed tests on `main`
+   need the owner's yes; walls/roofs specs wait on the owner, direction 43; mesh #936 and display
+   #1453 wait on the owner, directions 46 and 47).
+
+**Waiting on the owner:**
+1. **Let the automated sessions queue their green pull requests.** 25 wait, the queue has been
+   empty for 37+ hours. Setting `approvals.cron_mode: approve` in the orchestrator's and streams'
+   profiles would let them enqueue, or an interactive orchestrator session can drain the list in
+   one go.
+2. **Tag 0.2.1 now?** It has been prepared on `main` since 28 December (version 0.2.1, notes
+   written; about 40 merges came after the notes landed; `main` holds 265 commits since
+   `v0.2.0`). Recommendation: tag and publish now.
+3. **Display #1453 (direction 47):** (A) make `plan_pages` the default for Paper top views —
+   recommended, or (B) drop a wall's shared edge in the 3D outline path.
+4. **Mesh #936 (direction 46):** may `.one()` on `SwapMeshEdge`, `FillMeshHole`, `DupMeshHoleBoundary`
+   and `CollapseMeshEdge` change the four existing tests on `main` and their reference rows?
+   Recommendation: yes.
+5. **Move #1818, #1819 and #1820 (plan-page bugs on `main`) into Next release?** Recommended yes;
+   #1821, #1638, #1652 and #1783–#1784 stay in Backlog.
+6. Still open from before: the walls (#1380) and roofs (#1415) spec answers in #1564; the
+   object-memory spec draft #1395; #1312 (DXF/DWG version on export); whether #916 (audit F-06,
+   M4) becomes `architecture` and `agent-ready` (recommended yes); Rhino 8 in scheduled sessions
+   (#1046, #733); the CLA workflow admin setting (#1083/#905).
+
 ## 29 December 2026, 07:00 (scheduled session)
 
 **The night was quiet: the merge queue is empty and nothing moved since 17:20 Singapore time
@@ -838,18 +945,32 @@ it is lifted.*
     work or builds on `E:`, and don't delete anything on `E:` yourselves — tell the orchestrator
     which old folders you no longer need.
 
+50. **Display: #1818, #1819 and #1820 first** (30 December 2026). Why: testing's nightly found
+    three real faults on `main`'s on-screen plan page — objects without OPO plan data are not
+    drawn, picking ignores hatched wall bodies, and a wall-end snap gives Mid. They break the
+    plan checks now, so display fixes them before any other new issue, after its waiting green
+    pull requests.
+51. **Testing: #1821 first** (30 December 2026). Why: `layout-names` N6, `object-menu` M5 and
+    `plan-edit` are timing-brittle checks, not app faults; fixing them comes before #1581 and the
+    next self-check run.
+52. **The queue waits on a session that can enqueue** (30 December 2026). Why: 25 green, clean
+    pull requests have waited since 28 December while the queue is empty; every scheduled session
+    is refused `gh api graphql` mutations (`approvals.cron_mode`). Streams keep leaving their
+    finished pull requests green and named in their status page; an interactive session drains
+    the list oldest first.
+
 ## Next issues per stream
 
-*Updated 22 December 2026. In order. When a list ends, take the next open issue with your label
-in milestone 0.1.9. The 21 December table is superseded by this one.*
+*Updated 30 December 2026. In order. When a list ends, take the next open `agent-ready` issue
+with your label. The 22 December table is superseded by this one.*
 
 | Stream | Next, in order |
 |---|---|
-| features | Queue #1376, then #1320, #1326, #1330, #1352 (shared lists, one at a time) → #1349 (`Body::edge_curves` cost, part of #1002) → the rest of #1350 (the 15 s placement cadence or an incremental scene update; the latter needs a `display` issue first) → the rest of `#514` Loft and Sweep1 options (`SplitAtTangents`, `AlignCurves`, `Style`; `FrameStyle`, `UntrimmedMiters`, `RefitRail`, `AlignCrossSections`) → #1050 solids in DXF/DWG as meshes → #1184 block descriptions → #1188 blocks keep lines, arcs and circles → #489 → #490 → #491 → #475 → #476 → #874 → #136 → #317 → #203. While the queue is blocked, prefer work that does not touch `en.txt`, `rhino-reference.md`, `rhino-parity.md` or `order.rs`. |
-| display | Queue #1375, then adopt and queue #1373 (Paper plan check; it edits `curva-viewport/src/print*`), and #1351. Next: #1372 (Paper sheets: cut hatches in a sheet and a headless sheet export, with #1373's `page_png`) → #1186's remaining gaps → #226 (branch `226-views-items` is about 199 commits behind main: merge, build, re-read #226) → #987 line-for-line with OPO's plan (needs an `opo` build) → #227 speed figures against Rhino 8. #1002 stays `in-progress` until #1349 and #1350 settle. |
-| mesh | Queue #1314, #1090 (closes #1049), #1360 (closes #936). Next: #847's `OffsetMesh` options and #733 (face layout) wait on a Rhino session with prompts on screen; no other open mesh issue is in reach (#1297 is Backlog). |
-| architecture | Queue #1335, #1092, #1315, #1348, #1374. Next: #1371 (port to the latest OPO API and re-pin opo-rs to main) → columns and beams steps 3 and 4 (levels and Properties; IFC export) under the approved spec → #916 (history model, M4) if the owner moves it here — recommended. Hand-check the Levels panel and an IFC with several storeys in another program. |
-| testing | Queue #1331, #1377. Next: self-checks on each new main → re-measure #1297 and #733 in Rhino 8 (needs Rhino tools) → mesh volume of the 1.25e-3 body. Items 4 and 6 of #1186 wait on display drawing plans on screen (#987, #911). |
+| features | Queue #1320, #1497, #1789, #1804, #1808, #1811, #1815 (closes #1783) → #1350 (rest of healing, Next release) → #1349 (`Body::edge_curves`, part of #1002) → the rest of #514's options (Loft and Sweep1 toggles, Cylinder and Cone `DirectionConstraint`, `Contour` `JoinCurves`, `Pipe` `Multiple` is #1320) → #489 → #490 → #491 → #475 → #476 → #136 → #317 → #203. While the queue is full, prefer work that touches no shared list (`en.txt`, `rhino-reference.md`, `rhino-parity.md`, `order.rs`). |
+| display | Queue #1492 (#226 grain), #1573, #1575 (page), #1814 (outlines per object, replaces #1513) → **#1818, #1819, #1820 first** (plan-page faults on `main`, direction 50) → #1471 (`in-progress`) → #1186 remaining gaps (Next release, with testing) → #1453 waits on the owner (direction 47) → #226 remaining (shadow softness) → #987 (needs an `opo` build) → #227 (needs Rhino 8) → #899 → #911 → #205 → #991 → #1579. #1002 stays `in-progress` until #1349 and `#1350` settle. |
+| mesh | Queue #1574 (closes the framework half of #936) → the mesh half of #936 waits on the owner's yes (direction 46) → #847's `OffsetMesh` options and #733 need a Rhino session with prompts on screen; nothing else in reach (#1638 stays Backlog). |
+| architecture | Queue #1567, #1816 (closes #1784), #1817 (page), and the stack in stack order (direction 41): #1392 → #1391 → #1400 → #1407 → #1410 → #1503 → #1529 → #1530 → #1374 → #1348 → #1485 → #1480, merging `main` into each DIRTY one first. Next issue: #1652 (Beams: extend to a member) → #1441 (slab layer positions) → #916 if the owner moves it here (recommended). |
+| testing | #1821 (three brittle checks, direction 51) → bring #1581 up to date and rerun `--check plan-hatch` (want 10 passed), then make it ready → self-checks on each new `main` → close #1812 when #1818–#1821 are done → Rhino 8 items (#1046, #733, #847) when a session has the Rhino tools. |
 
 ## 21 December 2026 — next issues table (superseded by the 22 December one above)
 
