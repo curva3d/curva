@@ -7,6 +7,19 @@
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
+## 30 December 2026 (scheduled session, 01:00 Singapore time)
+
+**Done**
+- **This status page (#1575) brought up to date with `main`, `recheck` posted.** One conflict in `status/display.md`: kept both sides — 24–27 December above, and main's two later 23 December items (#1557 PDFs, sheet snapping) folded into the 23 December Done list.
+- **#1473 closed and PR #1578 closed as superseded:** main already fixes it — #1645 (b75ba21e4, Interface step 6, 27 December) added `the_display_panel_covers_no_bar_in_a_small_window` (Display clear of Status, Command, Aids, Corner and CommandTabs at 100, 125 and 150 %), green on main.
+- **#1583 closed as superseded:** its fix (2faa06ada) is on main as #1636 (27 December, #1580).
+- **Six stale display drafts closed** (untouched since 9–12 December, stale-claim rule): #1152 (print sets, #491), #1143, #1141, #1140, #1138 (display tests) and #1093 (sheet model, #911). None of their content is on main; branches stay for revival.
+- **#1492, #1573 and #1513 brought up to date with `main` (clean or simple conflicts) and pushed; `recheck` posted.** #1492's targeted viewport test rerun locally; #1513's conflict in `outlines.rs` kept both sides (`combined` and `add_snap_places`), local build/test running when the session ended.
+
+**Waiting to merge (queue by hand; cron cannot enqueue):** #1492, #1513, #1573 and #1575 (this page).
+
+**Not touched:** #1581 (testing's plan-hatch checks Ph9/Ph10), #1630 (owner project-thread layouts: detail frame off paper), #1640 (owner project-thread print reference draft), #1735/#1471 (display WIP in `C:\curva-wt\display-1471`), #1579 (features' scene-parts request; next display issue once #1513 is on main).
+
 ## 27 December 2026
 
 **Done (scheduled session, 01:00 Singapore time)**
