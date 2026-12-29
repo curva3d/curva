@@ -1,5 +1,6 @@
 //! Search in the top row: finds a command by its name, as the command line does, shows its keys
-//! and runs it. A field on a wide window, an icon that opens one on a narrower window.
+//! and runs it. A box on a wide window, an icon on a narrower one; either opens the box it is typed
+//! in, with the commands under it.
 
 use crate::*;
 
@@ -27,6 +28,18 @@ pub(crate) fn matches(typed: &str) -> Vec<&'static str> {
     curva_commands::commands::completions(typed)
 }
 
+/// What Search lists: the commands that match or, before anything is typed, a few to start with.
+fn offered(typed: &str) -> Vec<&'static str> {
+    if typed.is_empty() {
+        STARTERS.to_vec()
+    } else {
+        matches(typed)
+    }
+}
+
+/// What Search offers before anything is typed.
+const STARTERS: [&str; 4] = ["Wall", "ZoomExtents", "4View", "Undo"];
+
 impl Search {
     /// Search open with `typed` in it, for a picture of it.
     pub(crate) fn typing(typed: &str) -> Self {
@@ -51,6 +64,9 @@ impl Search {
     /// What Enter runs: as in the command line, a part of a name never starts New, which
     /// discards the model.
     fn answer(&self) -> Option<&'static str> {
+        if self.typed.trim().is_empty() {
+            return STARTERS.get(self.highlight).copied();
+        }
         let line = curva_commands::commands::autofilled(self.typed.trim(), self.highlight);
         curva_commands::commands::resolve(&line).map(|command| command.name)
     }
@@ -85,32 +101,26 @@ impl Curva {
             self.end_search(ui.ctx());
             return None;
         }
-        let mut opened = false;
-        let mut in_row = None;
-        if as_field {
-            let typed = &mut self.bar.search.typed;
-            let field = ui_kit::search_field(ui, rect, field_id(), typed, &about.name);
-            self.bar.search.open |= field.gained_focus() || field.changed();
-            in_row = Some(field);
+        let face = ui_kit::BarFace {
+            icon: Some(icons::panels::search),
+            ..Default::default()
+        };
+        let was = self.bar.search.open;
+        let button = if as_field {
+            ui_kit::search_face(ui, rect, was, about)
         } else {
-            let face = ui_kit::BarFace {
-                icon: Some(icons::panels::search),
-                ..Default::default()
-            };
-            if ui_kit::bar_button(ui, rect, "search", face, about).clicked() {
-                opened = !self.bar.search.open;
-                self.end_search(ui.ctx());
-                self.bar.search.open = opened;
-            }
+            ui_kit::bar_button(ui, rect, "search", face, about)
+        };
+        let mut opened = false;
+        if button.clicked() {
+            self.end_search(ui.ctx());
+            opened = !was;
+            self.bar.search.open = opened;
         }
-        if !self.bar.search.open || (as_field && self.bar.search.typed.is_empty()) {
-            let left = in_row.is_some_and(|field| !field.has_focus());
-            if left && self.bar.search.typed.is_empty() {
-                self.bar.search.open = false;
-            }
+        if !self.bar.search.open {
             return None;
         }
-        self.search_list(ui.ctx(), rect, (as_field, opened), keys)
+        self.search_list(ui.ctx(), rect, opened, keys)
     }
 
     /// The keys of the list, while Search has the keyboard.
@@ -129,47 +139,42 @@ impl Curva {
         })
     }
 
-    /// The list under Search, with the box above it when the row shows only the icon.
+    /// The box Search is typed in, under its button, and what it finds.
     fn search_list(
         &mut self,
         ctx: &egui::Context,
         rect: egui::Rect,
-        (as_field, opened): (bool, bool),
+        opened: bool,
         keys: Keys,
     ) -> Option<&'static str> {
         let under = rect.right_bottom() + egui::vec2(0.0, ui_kit::MENU_GAP);
         let say = |key: &'static str| self.text.render(&Message::new(key));
-        let (hint, none) = (say("ui.search"), say("ui.search.none"));
+        let (hint, none) = (say("ui.search.commands"), say("ui.search.none"));
         let search = &mut self.bar.search;
         let (text, rules) = (&self.text, &self.settings.keys);
         let shown = ui_kit::search_popup(ctx, under, |ui| {
-            if !as_field {
-                let field = ui.add(
-                    ui_kit::field(&mut search.typed)
-                        .id(field_id())
-                        .hint_text(hint)
-                        .desired_width(f32::INFINITY),
-                );
-                // Asked for after it is drawn, so that the command line sees a box has the keys.
-                if opened {
-                    field.request_focus();
-                }
-                if field.changed() {
-                    search.highlight = 0;
-                }
+            let field = ui_kit::search_box(ui, field_id(), &mut search.typed, &hint);
+            // Asked for after it is drawn, so that the command line sees a box has the keys.
+            if opened {
+                field.request_focus();
             }
-            let found = matches(search.typed.trim());
+            if field.changed() {
+                search.highlight = 0;
+            }
+            let found = offered(search.typed.trim());
             search.step(keys, found.len());
             search.highlight = search.highlight.min(found.len().saturating_sub(1));
             if found.is_empty() {
-                if !search.typed.trim().is_empty() {
-                    ui.label(ui_kit::quiet(none));
-                }
+                ui_kit::menu_heading(ui, &none);
                 return None;
             }
-            let rows: Vec<ui_kit::Description> = found
+            let rows: Vec<_> = found
                 .iter()
-                .map(|name| descriptions::of_command(ui.ctx(), text, rules, name))
+                .map(|name| {
+                    let about = descriptions::of_command(ui.ctx(), text, rules, name);
+                    let kind = command_bar::tab_name(name);
+                    (about, kind.map_or_else(String::new, say))
+                })
                 .collect();
             let follow = keys.down || keys.up;
             ui_kit::found_list(ui, &rows, search.highlight, follow).map(|row| found[row])

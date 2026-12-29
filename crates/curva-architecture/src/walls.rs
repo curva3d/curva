@@ -209,20 +209,63 @@ pub struct Built {
     pub(crate) solid_walls: Vec<usize>,
 }
 
-/// Why walls could not be built.
+/// Why walls could not be built: the words, in English, for the log and for any message without a
+/// kind of its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WallError(pub String);
+pub struct WallError {
+    text: String,
+    fault: Option<Fault>,
+}
+
+/// The failures a person can meet while placing a door or window or joining a wall: each has its
+/// own words in en.txt, which a command shows in place of the English.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// A door that does not fit at the point picked on the wall.
+    DoorDoesNotFit,
+    /// The picked object is not a wall with a path.
+    NotAWall,
+    /// The walls' corners could not be worked out.
+    CornersFailed,
+    /// A wall that the corners leave with nothing to draw.
+    CornersLeftEmpty,
+    /// The geometry kernel failed: its words are for the log, and the person gets a plain sentence.
+    Geometry,
+}
+
+impl WallError {
+    /// A failure, with its words.
+    #[must_use]
+    pub fn new(text: String) -> Self {
+        Self { text, fault: None }
+    }
+
+    /// A failure of a kind a command shows in its own words, with the English for the log.
+    #[must_use]
+    pub fn of(fault: Fault, text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            fault: Some(fault),
+        }
+    }
+
+    /// The kind of this failure, if it has one.
+    #[must_use]
+    pub fn fault(&self) -> Option<Fault> {
+        self.fault
+    }
+}
 
 impl std::fmt::Display for WallError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
+        f.write_str(&self.text)
     }
 }
 
 impl std::error::Error for WallError {}
 
 pub(crate) fn failed(e: impl std::fmt::Display) -> WallError {
-    WallError(e.to_string())
+    WallError::of(Fault::Geometry, e.to_string())
 }
 
 /// A built-in OPO object, loaded from its own library. The OPO engine reads objects only from a
@@ -284,7 +327,10 @@ fn put_in_place(
     if std::fs::rename(&tmp, file).is_err() {
         let _ = std::fs::remove_file(&tmp);
         if std::fs::read(file).ok().as_deref() != Some(bytes) {
-            return Err(WallError(format!("could not write {}", file.display())));
+            return Err(WallError::new(format!(
+                "could not write {}",
+                file.display()
+            )));
         }
     }
     Ok(())
@@ -337,7 +383,7 @@ pub fn build(
     detail: Detail,
 ) -> Result<Built, WallError> {
     if !(settings.height > 0.0 && settings.height.is_finite()) {
-        return Err(WallError(format!("height {} mm", settings.height)));
+        return Err(WallError::new(format!("height {} mm", settings.height)));
     }
     let runs: Vec<Run> = runs
         .iter()
@@ -383,7 +429,7 @@ pub(crate) fn build_runs_on(
         .iter()
         .find(|(_, s, _)| !(s.height > 0.0 && s.height.is_finite()))
     {
-        return Err(WallError(format!("height {} mm", s.height)));
+        return Err(WallError::new(format!("height {} mm", s.height)));
     }
     let (library, wall) = wall_type()?;
     let (paths, bases, counted, lifts) = pieces(runs);

@@ -112,6 +112,9 @@ pub struct Proxy {
     pub name: String,
     /// What the object is on, such as its layer's path.
     pub description: String,
+    /// The IFC class the solid is written as: `IFCSLAB` for a slab whose shape is kept, otherwise a
+    /// building element proxy.
+    pub class: &'static str,
     /// The solid.
     pub body: Body,
     /// Millimetres per model unit.
@@ -136,7 +139,7 @@ pub(crate) fn write_proxies(
         let shape = product_definition(w, &[rep]);
         let g = ids.next();
         let id = w.add(
-            "IFCBUILDINGELEMENTPROXY",
+            proxy.class,
             &[
                 Arg::Text(g),
                 Arg::Nil,

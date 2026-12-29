@@ -337,11 +337,23 @@ impl Document {
     #[must_use]
     pub fn settings_copy(&self) -> Document {
         Document {
+            left_out: 0,
             formats: Arc::clone(&self.formats),
             remembered: self.remembered.clone(),
             remembered_text: self.remembered_text.clone(),
             undo_limits: self.undo_limits,
             ..Document::default()
+        }
+    }
+
+    /// A copy of this model for drawing on another thread, such as a sheet's picture in the Layouts panel: its state and
+    /// file path, with its settings, and without undo or selection.
+    #[must_use]
+    pub fn read_copy(&self) -> Document {
+        Document {
+            state: self.state.clone(),
+            path: self.path.clone(),
+            ..self.settings_copy()
         }
     }
 

@@ -42,6 +42,7 @@ impl Curva {
             (Some(from), Some(to)) if keys.shift => {
                 let run = &listed[from.min(to)..=from.max(to)];
                 layers.picked = run.iter().copied().collect();
+                layers.selected = Some(id);
                 return;
             }
             _ if keys.command => {
@@ -134,12 +135,15 @@ impl Curva {
         let mut child = ui.new_child(place);
         let ui = &mut child;
         ui.set_clip_rect(cell.intersect(ui.clip_rect()));
-        ui_kit::tight(ui);
-        ui.add_space(listed.indent());
+        let current = layer.id == table.current;
+        ui_kit::parts_together(ui);
+        ui.add_space(ui_kit::LAYER_PAD + listed.indent());
         self.sublayer_arrow(ui, listed, table.row);
-        if ui.radio(layer.id == table.current, "").clicked() {
+        ui.add_space(ui_kit::LAYER_GAP);
+        if ui_kit::current_ring(ui, current, &layer.name).clicked() {
             self.undoable(|doc| doc.set_current_layer(layer.id));
         }
+        ui.add_space(ui_kit::LAYER_GAP);
         let before = ui.min_rect().width();
         let words = ui_kit::text_width(ui, &layer.name, &ui_kit::body_font(ui));
         let widest = table.widest.entry(layout::Column::Name).or_default();
@@ -147,7 +151,7 @@ impl Curva {
         if self.renaming_field(ui, layer.id) {
             return;
         }
-        ui_kit::row_name(ui, &layer.name, state.layer_shown(layer.id));
+        ui_kit::row_name(ui, &layer.name, state.layer_shown(layer.id), current);
     }
 
     /// The field over the name of layer `id` while it is being renamed: Enter or a click elsewhere
@@ -163,7 +167,7 @@ impl Curva {
         let field = ui_kit::plain_field(ui, name, width);
         let left = ui.input(|input| input.key_pressed(egui::Key::Escape));
         if !field.lost_focus() {
-            field.request_focus();
+            ui_kit::keep_keys(&field);
             return true;
         }
         if let Some((_, name)) = self.frames.layers_ui.renaming.take()

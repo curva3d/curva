@@ -143,7 +143,7 @@ impl Recipe for Bevel {
     }
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::mesh_parts("prompt.bevel.edges").offering(&[])];
+        let mut steps = vec![StepDef::mesh_edges("prompt.bevel.edges").offering(&[])];
         if !cx.values.is_empty() {
             let offered: &[&'static str] = if on_a_mesh(cx) {
                 &[SEGMENTS, OFFSET_MODE, STRAIGHTNESS, WELD_ANGLE]

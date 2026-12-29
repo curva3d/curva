@@ -189,7 +189,8 @@ fn dim_style_fields(r: &mut Reader<'_>) -> Result<DimStyle> {
     }
     b.skip(4 * 2 + 8 * 4)?; // tolerance format, resolution, upper, lower, height, baseline
     b.skip(1 + 4 + 4)?; // text mask on, fill type, colour
-    b.skip(8 + 4 + 16)?; // dimension scale, its source, source style
+    let scale = b.f64()?; // dimension scale
+    b.skip(4 + 16)?; // its source, source style
     b.skip(4 + 16 + 4 + 16 + 2 + 16)?; // colour sources and colours, plot weights
     b.skip(8 + 1)?; // fixed extension length
     b.skip(8 + 4 + 8)?; // text rotation, alternate tolerance resolution, tolerance height
@@ -214,6 +215,7 @@ fn dim_style_fields(r: &mut Reader<'_>) -> Result<DimStyle> {
         id,
         name,
         text_height: sizes[6],
+        scale,
         h_align,
         v_align,
         extension_extension: sizes[0],
@@ -313,6 +315,7 @@ fn v5_dim_style(r: &mut Reader<'_>) -> Result<(DimStyle, (i32, i32))> {
             id,
             name,
             text_height,
+            scale: 1.0,
             h_align: 0,
             v_align: 3,
             arrow_size,
@@ -569,6 +572,7 @@ fn v5_note(words: String, plane: Plane, height: f64, justification: u32) -> Geom
             id: Uuid::NIL,
             name: String::new(),
             text_height: height,
+            scale: 1.0,
             h_align,
             v_align,
             arrow_size: 1.0,

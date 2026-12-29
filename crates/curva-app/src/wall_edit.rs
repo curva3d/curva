@@ -82,18 +82,11 @@ pub(crate) fn move_corner_in_doc(doc: &mut Document, from: Point, to: Point) -> 
 /// Flips one side of a door, as one undo step. Returns false when the object is not a door in a
 /// wall.
 pub(crate) fn flip_door(doc: &mut Document, door: u64, side: DoorSide) -> bool {
-    if doc.opo_object(door).and_then(|o| o.host).is_none() {
-        return false;
-    }
-    doc.edit_opo(door, |o| {
-        if let Some(host) = o.host.as_mut() {
-            match side {
-                DoorSide::Hinge => host.hinge_flipped = !host.hinge_flipped,
-                DoorSide::Swing => host.swing_flipped = !host.swing_flipped,
-            }
-        }
-    });
-    true
+    let side = match side {
+        DoorSide::Hinge => curva_document::OpeningSide::Hinge,
+        DoorSide::Swing => curva_document::OpeningSide::Swing,
+    };
+    doc.flip_opening(door, side)
 }
 
 /// The walls joined to the walls at this corner, directly or through other walls: the cluster a
@@ -374,7 +367,15 @@ impl Curva {
             visible_only: !matches!(view.display, DisplayMode::Wireframe | DisplayMode::Ghosted),
             ..self.snaps
         };
-        let hit = self.outlines.snap(&view.camera, cursor, size, &set, None)?;
+        let hit = self.outlines.snap_hiding(
+            &view.camera,
+            cursor,
+            size,
+            &set,
+            None,
+            &[],
+            view.hidden.as_slice(),
+        )?;
         Some(if set.project {
             aiming::onto(level, hit.point)
         } else {

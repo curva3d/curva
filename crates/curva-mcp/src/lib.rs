@@ -346,12 +346,13 @@ impl<'a> Session<'a> {
 }
 
 /// The commands that an agent cannot run on the open window without the user's say-so.
-const NEEDS_APPROVAL: [&str; 8] = [
+const NEEDS_APPROVAL: [&str; 9] = [
     "Delete",
     "New",
     "Open",
     "Save",
     "SaveAs",
+    "SaveAsTemplate",
     "Import",
     "Export",
     "ExportSelected",

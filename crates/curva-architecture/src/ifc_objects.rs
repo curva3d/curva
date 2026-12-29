@@ -48,6 +48,23 @@ pub(crate) struct WallPlan {
     pub thickness: f64,
 }
 
+impl WallPlan {
+    /// The same wall with its path in model units (`per_mm` model units to a millimetre). Its
+    /// height and thickness stay in millimetres, as the object's own values are read.
+    pub(crate) fn in_model(&self, per_mm: f64) -> Self {
+        Self {
+            start: scaled(self.start, per_mm),
+            end: scaled(self.end, per_mm),
+            ..self.clone()
+        }
+    }
+}
+
+/// A point with each coordinate multiplied by `k`.
+fn scaled(p: P, k: f64) -> P {
+    [p[0] * k, p[1] * k, p[2] * k]
+}
+
 /// A flat slab: its outline and holes at its base, its base height and its thickness (its depth).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SlabPlan {
@@ -58,6 +75,21 @@ pub(crate) struct SlabPlan {
 }
 
 impl SlabPlan {
+    /// The same slab with its outline, holes and base in model units (`per_mm` model units to a
+    /// millimetre). Its thickness stays in millimetres, as the object's layers are read.
+    pub(crate) fn in_model(&self, per_mm: f64) -> Self {
+        Self {
+            outer: self.outer.iter().map(|p| scaled(*p, per_mm)).collect(),
+            holes: self
+                .holes
+                .iter()
+                .map(|h| h.iter().map(|p| scaled(*p, per_mm)).collect())
+                .collect(),
+            base: self.base * per_mm,
+            thickness: self.thickness,
+        }
+    }
+
     /// The area of the slab in square millimetres: the outline less its holes.
     #[cfg(test)]
     pub(crate) fn area(&self) -> f64 {
@@ -191,7 +223,7 @@ pub(crate) fn wall_of(prism: &Prism) -> Option<WallPlan> {
 /// The slab a prism is, when it is one: a vertical extrusion of a flat polygon outline with polygon
 /// holes, with nothing cut or clipped.
 pub(crate) fn slab_of(prism: &Prism) -> Option<SlabPlan> {
-    if !prism.clips.is_empty() || prism.depth <= 0.0 {
+    if !prism.clips.is_empty() || prism.simplified.is_some() || prism.depth <= 0.0 {
         return None;
     }
     let Outline::Polygon(outer) = &prism.outer else {
@@ -254,7 +286,7 @@ fn cut_footprint(cut: &Cut, z: f64, depth: f64) -> Option<Vec<P>> {
 
 /// The object a slab plan becomes: Curva's slab, referenced to its bottom, with its outline and holes
 /// at its base and its layers.
-pub(crate) fn slab_object(plan: &SlabPlan, stack: &Stack) -> OpoObject {
+pub(crate) fn slab_object(plan: &SlabPlan, stack: &Stack, predefined: Option<&str>) -> OpoObject {
     let at = |ring: &[P]| -> Vec<P> { ring.iter().map(|p| [p[0], p[1], plan.base]).collect() };
     let mut object = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, at(&plan.outer));
     for (i, h) in plan.holes.iter().enumerate() {
@@ -262,6 +294,9 @@ pub(crate) fn slab_object(plan: &SlabPlan, stack: &Stack) -> OpoObject {
     }
     for (name, value) in slabs::values("bottom", 0.0) {
         object = object.with_value(&name, value);
+    }
+    if let Some(kind) = predefined {
+        object = object.with_value("predefined_type", json!(kind));
     }
     object.with_value("layers", layers_json(stack))
 }
@@ -360,6 +395,25 @@ fn front_of(plan: &WallPlan) -> P {
     [-d[1], d[0], 0.0]
 }
 
+/// The wall's path, turned if needed so it runs along the x axis of its placement. A wall's body
+/// does not say which way it runs; the placement does (the x axis runs along the wall, as Curva
+/// writes it and as the usual IFC programs do).
+fn along_axis(mut wall: WallPlan, x_axis: P) -> WallPlan {
+    let run = [wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]];
+    if run[0] * x_axis[0] + run[1] * x_axis[1] < 0.0 {
+        std::mem::swap(&mut wall.start, &mut wall.end);
+    }
+    wall
+}
+
+/// How far along its wall's path a point lies, from the wall's start, in millimetres.
+fn along_wall(wall: &WallPlan, p: P) -> f64 {
+    match unit(sub(wall.end, wall.start)) {
+        Some(dir) => dot([p[0] - wall.start[0], p[1] - wall.start[1], 0.0], dir),
+        None => 0.0,
+    }
+}
+
 /// The wall an opening's centre lies in, and how far along that wall it is from the wall's start.
 /// The nearest wall wins when more than one holds it.
 pub(crate) fn host_of(walls: &[WallPlan], centre: P) -> Option<(usize, f64)> {
@@ -388,10 +442,12 @@ pub(crate) fn build(
     doc: &mut Document,
     items: &[Imported],
     simplified: &mut BTreeMap<(String, String), u32>,
+    per_mm: f64,
 ) -> Vec<(usize, u64)> {
     let mut made = Vec::new();
     let mut plans = Vec::new();
     let mut ids = Vec::new();
+    let mut wall_items = Vec::new();
     for (i, item) in items.iter().enumerate() {
         if !matches!(item.class.as_str(), "IFCWALL" | "IFCWALLSTANDARDCASE")
             || !item.faces.is_empty()
@@ -399,18 +455,19 @@ pub(crate) fn build(
         {
             continue;
         }
-        if let Some(plan) = wall_of(&item.prisms[0]) {
+        if let Some(plan) = wall_of(&item.prisms[0]).map(|p| along_axis(p, item.x_axis)) {
             if let Err(reason) = openings_ok(&plan, &item.prisms[0].cuts, items) {
                 *simplified.entry((item.class.clone(), reason)).or_insert(0) += 1;
                 continue;
             }
             let stack = stack_of(plan.thickness, item.layers.as_ref(), front_of(&plan));
             count_note(simplified, &item.class, &stack);
-            let id = doc.add_opo(wall_object(&plan, &stack));
+            let id = doc.add_opo(wall_object(&plan.in_model(per_mm), &stack));
             name_layers(doc, id, &stack);
             made.push((i, id));
             plans.push(plan);
             ids.push(id);
+            wall_items.push(item.id);
         }
     }
     for (i, item) in items.iter().enumerate() {
@@ -420,13 +477,17 @@ pub(crate) fn build(
         if let Some(plan) = slab_of(&item.prisms[0]) {
             let stack = stack_of(plan.thickness, item.layers.as_ref(), [0.0, 0.0, -1.0]);
             count_note(simplified, &item.class, &stack);
-            let id = doc.add_opo(slab_object(&plan, &stack));
+            let id = doc.add_opo(slab_object(
+                &plan.in_model(per_mm),
+                &stack,
+                item.predefined.as_deref(),
+            ));
             name_layers(doc, id, &stack);
             made.push((i, id));
         }
     }
     for (i, item) in items.iter().enumerate() {
-        if let Some(id) = hosted_opening(doc, item, &plans, &ids, simplified) {
+        if let Some(id) = hosted_opening(doc, item, &plans, &ids, &wall_items, simplified, per_mm) {
             made.push((i, id));
         }
     }
@@ -440,7 +501,9 @@ fn hosted_opening(
     item: &Imported,
     plans: &[WallPlan],
     ids: &[u64],
+    wall_items: &[u32],
     simplified: &mut BTreeMap<(String, String), u32>,
+    per_mm: f64,
 ) -> Option<u64> {
     let window = match item.class.as_str() {
         "IFCDOOR" => false,
@@ -450,7 +513,14 @@ fn hosted_opening(
     let opening = item.opening.as_ref()?;
     let x = unit(item.x_axis).unwrap_or([1.0, 0.0, 0.0]);
     let centre = add(item.origin, scale(x, opening.width.unwrap_or(0.0) / 2.0));
-    let (k, distance) = host_of(plans, centre)?;
+    // The wall the file says the door is in; without that relation, the nearest wall to its centre.
+    let (k, distance) = match item.host {
+        Some(wall) => {
+            let k = wall_items.iter().position(|w| *w == wall)?;
+            (k, along_wall(&plans[k], centre))
+        }
+        None => host_of(plans, centre)?,
+    };
     let hinge_flipped = opening
         .operation
         .as_deref()
@@ -475,12 +545,14 @@ fn hosted_opening(
         width: opening.width,
         height: opening.height,
         kind,
+        // The reader draws single swing doors and windows only, so no door type of its own.
+        opo_type: None,
         choices: Default::default(),
         version: None,
     };
     let host = Host {
         hinge_flipped,
-        ..Host::new(ids[k], distance)
+        ..Host::new(ids[k], distance * per_mm)
     };
     let base = if window { WINDOW_TYPE } else { DOOR_TYPE };
     let mut object = OpoObject::new(base).hosted(host);

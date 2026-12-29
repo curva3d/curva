@@ -6,6 +6,7 @@ pub(crate) mod open;
 pub(crate) mod save;
 pub(crate) mod save_as;
 mod save_first;
+pub(crate) mod save_template;
 mod support;
 
 /// This folder's commands, as the command list holds them; `commands/order.rs` keeps their
@@ -13,6 +14,13 @@ mod support;
 pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Save", [], false, false, save::Save),
     listed!("SaveAs", [], false, false, save_as::SaveAs),
+    listed!(
+        "SaveAsTemplate",
+        [],
+        false,
+        false,
+        save_template::SaveAsTemplate
+    ),
     listed!("Open", [], false, false, open::Open),
     listed!("Import", [], false, true, import_export::Import),
     listed!("Export", [], false, false, import_export::Export),
