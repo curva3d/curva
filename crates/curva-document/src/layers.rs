@@ -36,6 +36,13 @@ pub struct Layer {
     /// clipping plane's (spec `layouts.md` §3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section: Option<crate::section::SectionStyle>,
+    /// The colour its objects print in, red, green and blue from 0 to 1; `None` is the colour
+    /// they are drawn in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub print_colour: Option<[f32; 3]>,
+    /// Whether details made from now on hide it (Rhino's New Detail On, off).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off_in_new_details: bool,
 }
 
 /// The layer every model starts with.
@@ -51,6 +58,8 @@ pub(crate) fn standard_layers() -> Vec<Layer> {
         parent: None,
         collapsed: false,
         section: None,
+        print_colour: None,
+        off_in_new_details: false,
     }]
 }
 
@@ -99,6 +108,7 @@ impl Document {
     }
 
     fn layer_mut(&mut self, id: u64) -> Option<&mut Layer> {
+        self.touch();
         self.state.layers.iter_mut().find(|layer| layer.id == id)
     }
 
@@ -117,6 +127,8 @@ impl Document {
             parent: None,
             collapsed: false,
             section: None,
+            print_colour: None,
+            off_in_new_details: false,
         });
         id
     }
@@ -232,9 +244,24 @@ impl Document {
         }
     }
 
+    /// Sets the colour a layer's objects print in, or `None` for the colour they are drawn in.
+    pub fn set_layer_print_colour(&mut self, id: u64, colour: Option<[f32; 3]>) {
+        if let Some(layer) = self.layer_mut(id) {
+            layer.print_colour = colour;
+        }
+    }
+
+    /// Sets whether details made from now on hide a layer.
+    pub fn set_layer_off_in_new_details(&mut self, id: u64, off: bool) {
+        if let Some(layer) = self.layer_mut(id) {
+            layer.off_in_new_details = off;
+        }
+    }
+
     /// Makes a layer the one new objects go on, showing and unlocking it and its parents if
     /// need be.
     pub fn set_current_layer(&mut self, id: u64) {
+        self.touch();
         if self.state.layer(id).is_none() {
             return;
         }
@@ -319,7 +346,7 @@ impl Document {
         if self.state.layers.iter().all(|l| l.id != layer) {
             return;
         }
-        let moved: std::collections::HashSet<u64> = objects.iter().copied().collect();
+        let moved: std::collections::HashSet<u64> = self.count_left(objects).into_iter().collect();
         for object in &mut self.state.objects {
             if moved.contains(&object.id) {
                 std::sync::Arc::make_mut(object).layer = layer;
@@ -350,6 +377,30 @@ impl Document {
             self.state.objects.push(std::sync::Arc::new(copy));
         }
         copies
+    }
+
+    /// Rhino's Duplicate Layer: a layer like `id` just after it, under the same parent and with a
+    /// name of its own, with copies of its objects on it when `with_objects`. Its sublayers stay
+    /// with the original. Returns the new layer's id.
+    pub fn duplicate_layer(&mut self, id: u64, with_objects: bool) -> Option<u64> {
+        let index = self.state.layers.iter().position(|l| l.id == id)?;
+        let mut copy = self.state.layers[index].clone();
+        let taken = |name: &str| self.state.layers.iter().any(|l| l.name == name);
+        let mut number = 2;
+        while taken(&format!("{} {number}", copy.name)) {
+            number += 1;
+        }
+        copy.name = format!("{} {number}", copy.name);
+        copy.id = self.add_layer(copy.name.clone());
+        copy.collapsed = false;
+        let made = copy.id;
+        self.state.layers.retain(|l| l.id != made);
+        self.state.layers.insert(index + 1, copy);
+        if with_objects {
+            let objects = self.objects_on_layer(id, false);
+            self.copy_to_layer(&objects, made);
+        }
+        Some(made)
     }
 
     /// Rhino's Move Up and Move Down in the Layers panel: `id` changes places with the layer just
@@ -393,6 +444,12 @@ impl Document {
             return false;
         }
         self.state.layers.retain(|layer| !tree.contains(&layer.id));
+        // A view keeps no switch for a layer that is gone (`view_layers`).
+        for view in &mut self.views {
+            if let Some(hidden) = view.hidden_layers.as_mut() {
+                hidden.retain(|id| !tree.contains(id));
+            }
+        }
         true
     }
 
@@ -590,6 +647,26 @@ mod tests {
             "Walls has an Exterior"
         );
         assert!(doc.set_layer_parent(glass, Some(exterior)));
+    }
+
+    #[test]
+    fn a_layers_copy_stands_after_it_with_its_settings_and_objects_if_asked() {
+        let (mut doc, walls, exterior, _) = tree();
+        doc.set_layer_colour(exterior, [0.2, 0.4, 0.6]);
+        let line = doc.add(line());
+        doc.move_to_layer(&[line], exterior);
+        let bare = doc.duplicate_layer(exterior, false).unwrap();
+        let full = doc.duplicate_layer(exterior, true).unwrap();
+        let copy = doc.state().layer(bare).unwrap().clone();
+        assert_eq!(copy.colour, [0.2, 0.4, 0.6]);
+        assert_eq!(copy.parent, Some(walls));
+        assert_eq!(copy.name, "Exterior 2");
+        assert_eq!(doc.state().layer(full).unwrap().name, "Exterior 3");
+        assert!(doc.objects_on_layer(bare, true).is_empty());
+        assert_eq!(doc.objects_on_layer(full, true).len(), 1);
+        let ids: Vec<u64> = doc.layers().iter().map(|l| l.id).collect();
+        let at = ids.iter().position(|id| *id == exterior).unwrap();
+        assert_eq!(ids[at + 1..at + 3], [full, bare]);
     }
 
     #[test]

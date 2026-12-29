@@ -9,6 +9,8 @@ use crate::*;
 pub(crate) enum EditAction {
     Undo,
     Redo,
+    /// Undo this many steps at once, from the Undo Several list.
+    UndoTo(usize),
     Cut,
     Copy,
     Paste,
@@ -25,6 +27,9 @@ const SHOWN_PIECES: &[layout::Piece] = &[
     layout::Piece::Agent,
     layout::Piece::Styles,
 ];
+
+/// The item that runs `New` with its list, where "New" starts at once.
+const FROM_TEMPLATE: &str = "New from Template";
 
 impl Curva {
     /// The menus' row in the top bar. Returns a command to run.
@@ -52,21 +57,31 @@ impl Curva {
         chosen
     }
 
-    /// File: New, Open…, Save, Save As…, then Import…, Export…, Export Selected…, then Print….
+    /// File: New, which starts with the default file template, New from Template…, which lists them,
+    /// Open…, Save, Save As…, Save as Template…, then Import…, Export…, Export Selected…, then Print….
     fn file_menu(&mut self, ui: &mut egui::Ui) -> Option<&'static str> {
         let selected = !self.doc.selection().is_empty();
-        let items: [(&str, &str, Option<&str>, bool); 9] = [
+        let items: [(&str, &str, Option<&str>, bool); 11] = [
             ("New", "ui.menu.new", Some("Ctrl+N"), true),
+            (FROM_TEMPLATE, "ui.menu.new_from", None, true),
             ("Open", "ui.menu.open", Some("Ctrl+O"), true),
             ("Save", "ui.menu.save", Some("Ctrl+S"), true),
             ("SaveAs", "ui.menu.save_as", Some("Ctrl+Shift+S"), true),
+            ("SaveAsTemplate", "ui.menu.save_template", None, true),
             ("", "", None, true),
             ("Import", "ui.menu.import", None, true),
             ("Export", "ui.menu.export", None, true),
             ("ExportSelected", "ui.menu.export_selected", None, selected),
             ("Print", "ui.menu.print", None, true),
         ];
-        self.menu_items(ui, &items)
+        match self.menu_items(ui, &items) {
+            Some("New") => {
+                self.new_at_once();
+                Some("New")
+            }
+            Some(FROM_TEMPLATE) => Some("New"),
+            other => other,
+        }
     }
 
     /// The items of a menu that each run a command; an empty name is a separator.
@@ -78,7 +93,7 @@ impl Curva {
         let mut chosen = None;
         for (name, key, keys, enabled) in items {
             if name.is_empty() {
-                ui.separator();
+                ui_kit::menu_line(ui);
                 continue;
             }
             let label = self.text.render(&Message::new(key));
@@ -95,19 +110,38 @@ impl Curva {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let selected = !self.doc.selection().is_empty();
         let held = !self.clipboard.is_empty();
+        // The Undo and Redo lines name the step they take back, as "Undo Move".
+        let named = |key: &'static str, name: Option<&str>| match name {
+            Some(name) => self.text.render(&Message::with(key, vec![name.to_owned()])),
+            None => say(key),
+        };
+        let undo_label = named("ui.menu.undo_named", self.doc.undo_name());
+        let redo_label = named("ui.menu.redo_named", self.doc.redo_name());
+        let undo_list = self.doc.undo_names();
         let edits = [
-            (EditAction::Undo, "ui.menu.undo", "Ctrl+Z", true),
-            (EditAction::Redo, "ui.menu.redo", "Ctrl+Y", true),
-            (EditAction::Cut, "ui.menu.cut", "Ctrl+X", selected),
-            (EditAction::Copy, "ui.menu.copy", "Ctrl+C", selected),
-            (EditAction::Paste, "ui.menu.paste", "Ctrl+V", held),
+            (EditAction::Undo, undo_label, "Ctrl+Z", true),
+            (EditAction::Redo, redo_label, "Ctrl+Y", true),
+            (EditAction::Cut, say("ui.menu.cut"), "Ctrl+X", selected),
+            (EditAction::Copy, say("ui.menu.copy"), "Ctrl+C", selected),
+            (EditAction::Paste, say("ui.menu.paste"), "Ctrl+V", held),
         ];
         let mut wanted = None;
-        for (index, (action, key, keys, enabled)) in edits.into_iter().enumerate() {
+        for (index, (action, label, keys, enabled)) in edits.into_iter().enumerate() {
             if index == 2 {
-                ui.separator();
+                // The steps to undo several at once, newest first, under the two undo lines.
+                ui.add_enabled_ui(!undo_list.is_empty(), |ui| {
+                    ui_kit::submenu(ui, say("ui.menu.undo_several"), |ui| {
+                        for (back, name) in undo_list.iter().enumerate() {
+                            if ui_kit::menu_item(ui, true, name.clone(), None).clicked() {
+                                wanted = Some(EditAction::UndoTo(back + 1));
+                                ui.close();
+                            }
+                        }
+                    });
+                });
+                ui_kit::menu_line(ui);
             }
-            if ui_kit::menu_item(ui, enabled, say(key), Some(keys)).clicked() {
+            if ui_kit::menu_item(ui, enabled, label, Some(keys)).clicked() {
                 wanted = Some(action);
                 ui.close();
             }
@@ -120,7 +154,7 @@ impl Curva {
             ("SelNone", "ui.menu.select_none", Some("Esc"), selected),
         ];
         let chosen = self.menu_items(ui, &rest);
-        ui.separator();
+        ui_kit::menu_line(ui);
         if ui_kit::menu_item(ui, true, say("ui.menu.settings"), Some("Ctrl+,")).clicked() {
             self.open_settings(SettingsTab::General);
             ui.close();
@@ -128,7 +162,7 @@ impl Curva {
         chosen
     }
 
-    /// View: the panels to bring back, focus mode, and Zoom Extents.
+    /// View: the panels to bring back, Hide Panels, Focus View, and Zoom Extents.
     fn view_menu(&mut self, ui: &mut egui::Ui) -> Option<&'static str> {
         for piece in SHOWN_PIECES.iter().copied() {
             let name = self.text.render(&Message::new(piece.name_key()));
@@ -137,10 +171,15 @@ impl Curva {
                 ui.close();
             }
         }
-        ui.separator();
+        ui_kit::menu_line(ui);
         let focus = self.text.render(&Message::new("ui.menu.focus"));
-        if ui_kit::menu_item(ui, true, focus, None).clicked() {
-            self.toggle_focus();
+        if ui_kit::menu_item(ui, true, focus, Some("F12")).clicked() {
+            self.toggle_panels();
+            ui.close();
+        }
+        let focus = self.text.render(&Message::new("ui.menu.focus_view"));
+        if ui_kit::menu_item(ui, true, focus, Some("Shift+F12")).clicked() {
+            self.ask_focus(!self.is_focused());
             ui.close();
         }
         let items: [(&str, &str, Option<&str>, bool); 1] =
@@ -155,7 +194,7 @@ impl Curva {
             open_link("https://curva3d.com/docs/");
             ui.close();
         }
-        ui.separator();
+        ui_kit::menu_line(ui);
         if ui_kit::menu_item(ui, true, say("ui.menu.about"), None).clicked() {
             self.open_settings(SettingsTab::About);
             ui.close();

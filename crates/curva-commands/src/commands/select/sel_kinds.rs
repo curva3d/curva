@@ -7,6 +7,10 @@
 //!   untrimmed, and polysurfaces are neither.
 //! - `SelDim` (every kind of dimension), `SelText`, `SelLeader`, `SelHatch` and `SelDot`.
 //! - `SelClippingPlane` (the plane's rectangle) and `SelBlockInstance`.
+//! - `SelGuides`: curves on the Guides layer, where Guide puts its lines.
+//!
+//! The table `KINDS` drives every one of them: a new kind gets its command from one line there,
+//! with its own kind check in [`Kind::takes`].
 //! - `SelPlanarCrv`: curves within the model's tolerance of one plane, lines included.
 //! - `SelPlanarSrf`: single surfaces, trimmed or not, that are flat exactly: to openNURBS's zero
 //!   tolerance, not the model's. Polysurfaces are left out, flat ones too.
@@ -46,10 +50,14 @@ enum Kind {
     OpenMesh,
     ClosedMesh,
     SubD,
+    /// An architecture object of this class (its opo_type).
+    Class(&'static str),
+    /// A curve on the Guides layer.
+    Guide,
 }
 
 /// Each command's name and the kind it takes, in the order of the aliases below.
-const KINDS: [(&str, Kind); 19] = [
+const KINDS: [(&str, Kind); 24] = [
     ("SelClosedPolysrf", Kind::ClosedPolysrf),
     ("SelOpenPolysrf", Kind::OpenPolysrf),
     ("SelTrimmedSrf", Kind::TrimmedSrf),
@@ -69,6 +77,11 @@ const KINDS: [(&str, Kind); 19] = [
     ("SelOpenMesh", Kind::OpenMesh),
     ("SelClosedMesh", Kind::ClosedMesh),
     ("SelSubD", Kind::SubD),
+    ("SelWall", Kind::Class("IfcWall")),
+    ("SelSlab", Kind::Class("IfcSlab")),
+    ("SelBeam", Kind::Class("IfcBeam")),
+    ("SelColumn", Kind::Class("IfcColumn")),
+    ("SelGuides", Kind::Guide),
 ];
 
 /// How flat Rhino 8's SelPlanarSrf wants a surface, whatever the model's tolerance: openNURBS's
@@ -92,7 +105,13 @@ fn drawn_curve<'a>(object: &'a Object, frames: &HashSet<u64>) -> Option<&'a Curv
 impl Kind {
     /// Whether this kind takes `object`; clipping planes are told apart by `frames`, and curves
     /// are flat, or near themselves, within the model's `tolerance`.
-    fn takes(self, object: &Object, frames: &HashSet<u64>, tolerance: f64) -> bool {
+    fn takes(
+        self,
+        object: &Object,
+        frames: &HashSet<u64>,
+        tolerance: f64,
+        guides: Option<u64>,
+    ) -> bool {
         let body = object.shape.body();
         let annotation = match &object.shape {
             Shape::Annotation(annotation) => Some(annotation),
@@ -135,6 +154,8 @@ impl Kind {
             Self::OpenMesh => matches!(&object.shape, Shape::Mesh(mesh) if !mesh.is_closed()),
             Self::ClosedMesh => matches!(&object.shape, Shape::Mesh(mesh) if mesh.is_closed()),
             Self::SubD => matches!(object.shape, Shape::SubD(_)),
+            Self::Class(class) => matches!(&object.shape, Shape::Opo(o) if o.opo_type == class),
+            Self::Guide => guides == Some(object.layer) && drawn_curve(object, frames).is_some(),
         }
     }
 }
@@ -154,7 +175,10 @@ impl<const K: usize> Recipe for SelKindOf<K> {
         let kind = KINDS[K].1;
         let frames = clipping_frames(cx.doc);
         let tolerance = cx.doc.state().unit.tolerance();
-        let found = selectable_where(cx.doc, |object| kind.takes(object, &frames, tolerance));
+        let guides = cx.doc.state().layer_named("Guides");
+        let found = selectable_where(cx.doc, |object| {
+            kind.takes(object, &frames, tolerance, guides)
+        });
         Ok(adding(cx.doc, found))
     }
 }
@@ -173,6 +197,14 @@ pub type SelDim = SelKindOf<4>;
 pub type SelText = SelKindOf<5>;
 /// `SelLeader`.
 pub type SelLeader = SelKindOf<6>;
+/// SelWall: architecture walls.
+pub type SelWall = SelKindOf<19>;
+/// SelSlab: architecture slabs.
+pub type SelSlab = SelKindOf<20>;
+/// SelBeam: architecture beams.
+pub type SelBeam = SelKindOf<21>;
+/// SelColumn: architecture columns.
+pub type SelColumn = SelKindOf<22>;
 /// `SelHatch`.
 pub type SelHatch = SelKindOf<7>;
 /// `SelDot`.
@@ -197,6 +229,8 @@ pub type SelOpenMesh = SelKindOf<16>;
 pub type SelClosedMesh = SelKindOf<17>;
 /// `SelSubD`.
 pub type SelSubD = SelKindOf<18>;
+/// `SelGuides`: curves on the Guides layer.
+pub type SelGuides = SelKindOf<23>;
 
 #[cfg(test)]
 mod tests {
@@ -600,5 +634,28 @@ mod tests {
         doc.select(&[plain]);
         run(&mut doc, &["SelObjectsWithHistory"]);
         assert_eq!(doc.selection(), [plain, mirrored]);
+    }
+
+    #[test]
+    fn sel_wall_takes_walls_by_their_class() {
+        use curva_document::opo::OpoObject;
+        let mut doc = Document::default();
+        let wall = doc.add_opo(OpoObject::new("IfcWall"));
+        let slab = doc.add_opo(OpoObject::new("IfcSlab"));
+        run(&mut doc, &["SelWall"]);
+        assert!(doc.selection().contains(&wall));
+        assert!(!doc.selection().contains(&slab));
+    }
+
+    #[test]
+    fn sel_guides_takes_curves_on_the_guides_layer_only() {
+        let mut doc = Document::default();
+        run(&mut doc, &["Guide", "0,0", "10,0", ""]);
+        let guide = doc.state().objects.last().unwrap().id;
+        let plain = doc.add(Curve::line([0.0, 5.0, 0.0], [10.0, 5.0, 0.0]).unwrap());
+        doc.select(&[]);
+        run(&mut doc, &["SelGuides"]);
+        assert_eq!(doc.selection(), [guide]);
+        assert!(!doc.selection().contains(&plain));
     }
 }

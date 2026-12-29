@@ -79,7 +79,7 @@ impl Recipe for Pipe {
         if cx.values.is_empty() {
             return steps;
         }
-        steps.push(StepDef::number("prompt.pipe.radius").remembered("Radius", 1.0));
+        steps.push(StepDef::number("prompt.pipe.radius").remembered_length("Radius", 1.0));
         if cx.toggle(THICK) && cx.values.len() >= 2 {
             steps.push(
                 StepDef::number("prompt.pipe.inner")
@@ -103,11 +103,14 @@ impl Recipe for Pipe {
     }
 
     /// An inner radius must be more than zero and less than the outer one; otherwise it is
-    /// asked again.
-    fn accepts(&self, cx: &Context<'_>) -> bool {
+    /// An inner radius must be more than zero and less than the outer one; otherwise it is
+    /// refused with the reason, and asked again.
+    fn accepts(&self, cx: &Context<'_>) -> Result<(), Message> {
         match (cx.values.len(), radii(cx)) {
-            (3, Some((outer, Some(inner)))) => inner > 0.0 && inner < outer,
-            _ => true,
+            (3, Some((outer, Some(inner)))) if !(inner > 0.0 && inner < outer) => {
+                Err(Message::new("error.pipe.inner_radius"))
+            }
+            _ => Ok(()),
         }
     }
 
@@ -134,10 +137,22 @@ impl Recipe for Pipe {
                 history: None,
             });
         }
-        made.message = Some(Message::with(
-            "done.pipe",
-            vec![made.derived.len().to_string()],
-        ));
+        // Objects that are not curves, and points, cannot be piped: counted, and left unchanged.
+        let skipped = ids
+            .iter()
+            .filter(|id| !made.derived.iter().any(|d| d.from == **id))
+            .count();
+        if made.derived.is_empty() && skipped > 0 {
+            return Err(Message::new("error.pipe_none"));
+        }
+        made.message = Some(if skipped > 0 {
+            Message::with(
+                "done.pipe_skipped",
+                vec![made.derived.len().to_string(), skipped.to_string()],
+            )
+        } else {
+            Message::with("done.pipe", vec![made.derived.len().to_string()])
+        });
         Ok(made)
     }
 }
@@ -201,6 +216,14 @@ mod tests {
         selected_rail(&mut doc);
         let processor = run(&mut doc, &["pipe", "t", "2", "3"]);
         assert!(processor.is_running());
+        // The step is asked again with the reason as its prompt, not with the old question.
+        assert!(
+            processor
+                .prompt()
+                .is_some_and(|prompt| prompt.contains("inner")),
+            "{:?}",
+            processor.prompt()
+        );
     }
 
     #[test]

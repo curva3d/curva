@@ -149,3 +149,36 @@ pub(super) fn views_2(pen: &Pen<'_>, key: &str) -> bool {
     }
     true
 }
+
+/// Draws the icon `key` (a command name in lower case) if it is one of these; returns whether it was.
+pub(super) fn views_3(pen: &Pen<'_>, key: &str) -> bool {
+    match key {
+        // The saved-view camera with a plus, a pencil stroke, a cross, and two copies, as the view commands.
+        "newview" => {
+            pen.camera();
+            pen.line_in((16.0, 14.0), (16.0, 20.0), pen.stroke());
+            pen.line_in((13.0, 17.0), (19.0, 17.0), pen.stroke());
+        }
+        "renameview" => {
+            pen.camera();
+            pen.line_in((12.0, 20.0), (20.0, 12.0), pen.stroke());
+        }
+        "deleteview" => {
+            pen.camera();
+            pen.line_in((14.0, 14.0), (20.0, 20.0), pen.stroke());
+            pen.line_in((20.0, 14.0), (14.0, 20.0), pen.stroke());
+        }
+        "duplicateview" => {
+            pen.rect(7.0, 3.0, 12.0, 12.0);
+            pen.rect(3.0, 7.0, 12.0, 12.0);
+        }
+        // A plan with its levels, one stripe each, as FloorPlanPerLevel draws one plan each.
+        "floorplanperlevel" => {
+            pen.rect(3.0, 3.0, 16.0, 16.0);
+            pen.line_in((3.0, 9.0), (19.0, 9.0), pen.stroke());
+            pen.line_in((3.0, 14.0), (19.0, 14.0), pen.stroke());
+        }
+        _ => return false,
+    }
+    true
+}

@@ -5,8 +5,9 @@ use super::*;
 
 /// From the middle of a button to the middle of the first row of the menu it opens, and from
 /// one row to the next.
-const FIRST: f32 = ui_kit::ROW + ui_kit::MENU_GAP + ui_kit::MENU_PAD as f32;
-const NEXT: f32 = ui_kit::ROW + ui_kit::ROW_GAP;
+const FIRST: f32 =
+    (ui_kit::ROW + ui_kit::MENU_ROW) / 2.0 + ui_kit::MENU_GAP + ui_kit::MENU_PAD as f32;
+const NEXT: f32 = ui_kit::MENU_ROW;
 
 /// Clicks each part of the row and types in Search: the keys must go to Search and not to the
 /// command line, and go back to it afterwards.
@@ -43,7 +44,15 @@ pub(super) fn top_row() -> Vec<Step> {
         Step::Wait(6),
         Step::Type("Sph"),
         Step::Wait(4),
-        Step::Click(Spot::Noted("top", "search", 0.0, FIRST + NEXT), false),
+        Step::Click(
+            Spot::Noted(
+                "top",
+                "search",
+                0.0,
+                FIRST + ui_kit::SEARCH_BOX + ui_kit::SEARCH_BOX_GAP,
+            ),
+            false,
+        ),
         Step::Wait(4),
         Step::Check(
             "T5 a click on a name in the list runs it",
@@ -57,9 +66,9 @@ pub(super) fn top_row() -> Vec<Step> {
         Step::Escape,
         Step::Wait(4),
         Step::Click(Spot::Noted("top", "assistant", 0.0, 0.0), false),
-        Step::Check("T6 the assistant's icon closes its panel", assistant_closed),
+        Step::Check("T6 the assistant's icon opens its panel", assistant_open),
         Step::Click(Spot::Noted("top", "assistant", 0.0, 0.0), false),
-        Step::Check("T7 and opens it again", assistant_open),
+        Step::Check("T7 and closes it again", assistant_closed),
         Step::Click(Spot::Noted("top", "specialization", 0.0, 0.0), false),
         Step::Wait(SETTLE),
         Step::Picture("top-specialization.png"),
@@ -74,7 +83,7 @@ pub(super) fn top_row() -> Vec<Step> {
         Step::Click(Spot::Noted("top", "workspaces", 0.0, 0.0), false),
         Step::Wait(SETTLE),
         Step::Picture("top-workspaces.png"),
-        Step::Click(Spot::Noted("top", "workspaces", 0.0, FIRST), false),
+        Step::Click(Spot::Noted("workspace", "reset", 0.0, 0.0), false),
         Step::Check("T9 Workspaces puts every panel back", panels_back),
     ]
 }
@@ -139,7 +148,7 @@ fn narrow(_c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, 
 pub(super) fn command_bar_check() -> Vec<Step> {
     let menu_item = (
         ui_kit::MENU_WIDTH / 2.0,
-        ui_kit::ROW / 2.0 + f32::from(ui_kit::MENU_PAD),
+        ui_kit::MENU_ROW / 2.0 + f32::from(ui_kit::MENU_PAD),
     );
     let mut steps = vec![
         Step::Start,
@@ -277,14 +286,27 @@ fn press_f1(_c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String
     Ok("F1".to_owned())
 }
 
+/// How long ago a description that still shows can have been drawn: in the frame before this one,
+/// however long that took. A machine without a graphics card needs more than 0.15 s for a frame.
+fn still_shown(ui: &egui::Ui) -> f32 {
+    let frame = ui.input(|input| input.unstable_dt);
+    0.15_f32.max(frame * 1.5)
+}
+
 fn described(_c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
     let since = egui::Tooltip::seconds_since_last_tooltip(ui.ctx());
-    verdict(since < 0.15, format!("one showed {since:.2} s ago"))
+    verdict(
+        since < still_shown(ui),
+        format!("one showed {since:.2} s ago"),
+    )
 }
 
 fn not_described(_c: &mut Curva, ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
     let since = egui::Tooltip::seconds_since_last_tooltip(ui.ctx());
-    verdict(since > 0.15, format!("one showed {since:.2} s ago"))
+    verdict(
+        since > still_shown(ui),
+        format!("one showed {since:.2} s ago"),
+    )
 }
 
 fn descriptions_off(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
@@ -421,6 +443,12 @@ fn close_layers(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<St
 }
 
 fn panels_back(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
-    let layers = c.layout.is_in_view(layout::Piece::Layers);
-    verdict(layers, format!("Layers in view {layers}"))
+    // In a window this narrow the right side is a strip of icons, and Layers is one of them.
+    let place = (c.layout.panel_of(layout::Piece::Layers)).and_then(|side| c.layout.place(side));
+    let layers = place.is_some_and(|place| !place.hidden);
+    let folded = c.layout.is_folded(layout::Dock::Right);
+    verdict(
+        layers && folded,
+        format!("Layers back {layers}, folded {folded}"),
+    )
 }

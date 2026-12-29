@@ -161,6 +161,8 @@ fn saved_views_follow_a_renamed_style() {
     let mut doc = Document::default();
     doc.save_style(named("Diagram")).unwrap();
     let view = |name: &str, style: Option<&str>| crate::SavedView {
+        shows_above: true,
+        level: None,
         name: name.to_owned(),
         kind: "Top".to_owned(),
         target: [0.0; 3],
@@ -174,6 +176,11 @@ fn saved_views_follow_a_renamed_style() {
         hidden_layers: None,
         sun: None,
         locked: false,
+        id: 0,
+        crop: None,
+        folder: None,
+        scale: None,
+        section_cut: None,
     };
     doc.save_view(view("Plan", Some("diagram")));
     doc.save_view(view("Other", Some("Ghosted")));
@@ -184,4 +191,33 @@ fn saved_views_follow_a_renamed_style() {
         styles,
         [Some("Study".to_owned()), Some("Ghosted".to_owned()), None]
     );
+}
+
+#[test]
+fn styles_are_undone_and_redone_with_the_model() {
+    let mut doc = Document::default();
+    doc.save_style(named("Diagram")).unwrap();
+    assert!(doc.undo(), "saving a style is one step");
+    assert!(doc.styles().is_empty());
+    assert!(doc.redo());
+    assert_eq!(doc.styles().len(), 1);
+    assert!(doc.delete_style("Diagram"));
+    assert!(doc.undo(), "deleting a style is one step");
+    assert_eq!(doc.styles().len(), 1, "the deleted style comes back");
+    doc.rename_style("Diagram", "Plan").unwrap();
+    assert!(doc.undo());
+    assert_eq!(doc.styles()[0].name, "Diagram");
+}
+
+#[test]
+fn undoing_back_to_the_saved_state_is_clean_again() {
+    let folder = folder("clean-after-undo");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut doc = Document::default();
+    doc.save(&folder.join("model.curva")).unwrap();
+    doc.save_style(named("Diagram")).unwrap();
+    assert!(doc.unsaved_changes());
+    assert!(doc.undo());
+    assert!(!doc.unsaved_changes(), "back at the saved styles");
+    let _ = std::fs::remove_dir_all(&folder);
 }

@@ -73,6 +73,10 @@ pub(crate) fn deform_all(
     done: &'static str,
 ) -> Result<Made, Message> {
     let mut made = Made::default();
+    // Hidden objects and those on locked layers never move; they count with the objects left.
+    let (kept, locked) = movable(cx.doc, ids);
+    let ids = kept.as_slice();
+    let mut skipped = locked;
     for object in cx
         .doc
         .state()
@@ -88,12 +92,37 @@ pub(crate) fn deform_all(
             Shape::SubD(s) => Shape::SubD(s.deformed(map)),
             // A block is deformed by exploding it first, as in Rhino; text keeps its shape; an
             // OPO object is rebuilt from its own values, never bent.
-            Shape::Instance(_) | Shape::Annotation(_) | Shape::Opo(_) => continue,
+            Shape::Instance(_) | Shape::Annotation(_) | Shape::Opo(_) => {
+                skipped += 1;
+                continue;
+            }
         };
         made.replace.push((object.id, shape));
     }
-    made.message = Some(Message::with(done, vec![made.replace.len().to_string()]));
+    // Nothing could be edited: an error, so there is no undo step for nothing.
+    if made.replace.is_empty() && skipped > 0 {
+        return Err(Message::new("error.deform_none"));
+    }
+    let count = made.replace.len().to_string();
+    made.message = Some(if skipped > 0 {
+        Message::with(skipped_key(done), vec![count, skipped.to_string()])
+    } else {
+        Message::with(done, vec![count])
+    });
     Ok(made)
+}
+
+/// The reply key for a deformation that also left some objects alone: the same words as its
+/// `done` key, with the count of objects that cannot be edited this way.
+fn skipped_key(done: &'static str) -> &'static str {
+    match done {
+        "done.bend" => "done.bend_skipped",
+        "done.taper" => "done.taper_skipped",
+        "done.twist" => "done.twist_skipped",
+        "done.flow" => "done.flow_skipped",
+        "done.cageedit" => "done.cageedit_skipped",
+        _ => done,
+    }
 }
 
 /// Steps shared by the axis deformations: objects, the axis's start and end.
@@ -127,4 +156,26 @@ pub(crate) fn along_axis(p: Point, start: Point, end: Point) -> (f64, Point, Poi
     let s = dot(d, e);
     let foot = plus(start, e, s);
     ((s / length).clamp(0.0, 1.0), foot, sub(p, foot))
+}
+
+/// Splits the objects `ids` into those a transform may move and the number it must leave alone:
+/// hidden objects, and objects on a locked layer, never move. The number is named in the line
+/// the command prints, so nothing is left out in silence.
+pub(crate) fn movable(doc: &Document, ids: &[u64]) -> (Vec<u64>, usize) {
+    let mut kept = Vec::new();
+    let mut left = 0;
+    for id in ids {
+        let fixed = doc
+            .state()
+            .objects
+            .iter()
+            .find(|object| object.id == *id)
+            .is_some_and(|object| object.hidden || doc.state().layer_locked(object.layer));
+        if fixed {
+            left += 1;
+        } else {
+            kept.push(*id);
+        }
+    }
+    (kept, left)
 }

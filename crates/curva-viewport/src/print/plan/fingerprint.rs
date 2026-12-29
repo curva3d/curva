@@ -54,6 +54,26 @@ impl PlanHash {
     }
 }
 
+/// An interpolated curve's points and closedness, and the tangents given (none when absent, so
+/// curves made without them hash as before).
+fn hash_interpolated(
+    hash: &mut PlanHash,
+    points: &[Point],
+    closed: bool,
+    start_tangent: Option<Point>,
+    end_tangent: Option<Point>,
+) {
+    hash.word(7);
+    hash.points(points);
+    hash.word(u64::from(closed));
+    for (word, direction) in [(8, start_tangent), (9, end_tangent)] {
+        if let Some(d) = direction {
+            hash.word(word);
+            hash.points(&[d]);
+        }
+    }
+}
+
 /// Every word of a curve, by its kind: each variant is taken apart in full.
 fn hash_curve(hash: &mut PlanHash, curve: &Curve) {
     match curve {
@@ -122,11 +142,12 @@ fn hash_curve(hash: &mut PlanHash, curve: &Curve) {
                 hash_curve(hash, segment);
             }
         }
-        Curve::Interpolated { points, closed } => {
-            hash.word(7);
-            hash.points(points);
-            hash.word(u64::from(*closed));
-        }
+        Curve::Interpolated {
+            points,
+            closed,
+            start_tangent,
+            end_tangent,
+        } => hash_interpolated(hash, points, *closed, *start_tangent, *end_tangent),
     }
 }
 
@@ -175,6 +196,9 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
         regions,
         samples,
         lines,
+        below,
+        above,
+        above_choice,
         texts,
     }) = part
     else {
@@ -182,6 +206,10 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
         return hash.finish();
     };
     hash.word(1);
+    hash.word(match above_choice {
+        AboveChoice::ByStyle => 0,
+        AboveChoice::Overhead => 1,
+    });
     hash.count(regions.len());
     for region in regions {
         hash_region(&mut hash, region);
@@ -190,6 +218,12 @@ pub(super) fn fingerprint(part: &Option<Parts>) -> u128 {
     hash.count(lines.len());
     for line in lines {
         hash_curve(&mut hash, line);
+    }
+    for group in [below, above] {
+        hash.count(group.len());
+        for line in group {
+            hash_curve(&mut hash, line);
+        }
     }
     hash.count(texts.len());
     for text in texts {
@@ -249,6 +283,9 @@ fn hash_text(hash: &mut PlanHash, text: &Text) {
         font,
         align,
         style,
+        columns,
+        heading_rows,
+        total_rows,
     } = text;
     hash.text(content);
     hash.point(origin);
@@ -268,6 +305,18 @@ fn hash_text(hash: &mut PlanHash, text: &Text) {
         TextAlign::Right => 2,
     });
     hash.word(*style);
+    // A table's columns and rows: a change of width, alignment or rows redraws the plan.
+    hash.word(columns.len() as u64);
+    for column in columns {
+        hash.number(column.width);
+        hash.word(match column.align {
+            TextAlign::Left => 0,
+            TextAlign::Centre => 1,
+            TextAlign::Right => 2,
+        });
+    }
+    hash.word(*heading_rows as u64);
+    hash.word(*total_rows as u64);
 }
 
 /// The box of an object's sampled plan points in the sheet's plane, or a point at the origin when it

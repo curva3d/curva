@@ -3,7 +3,7 @@
 use crate::commands::unexpected;
 use crate::{Answer, Command, Kind, Message, Request, Step};
 use curva_document::Document;
-use curva_kernel::{Body, Point};
+use curva_kernel::{Body, Curve, Point};
 
 /// `TextObject`: text as curves (the default), flat surfaces or solids: the text, where it
 /// starts, its height; `Font` names a system font (Curva's own type otherwise).
@@ -61,9 +61,16 @@ impl Command for TextObject {
                     ..Request::new("prompt.textobject.height", Kind::Number)
                 })
             }
+            Some(Answer::Number(h)) if h <= 0.0 => {
+                // Refused with its reason, and asked again.
+                Step::Ask(Request {
+                    allow_empty: true,
+                    ..Request::new("prompt.textobject.height_positive", Kind::Number)
+                })
+            }
             Some(Answer::Number(_) | Answer::Empty) => {
                 let height = match answer {
-                    Some(Answer::Number(h)) if h > 0.0 => h,
+                    Some(Answer::Number(h)) => h,
                     _ => 10.0,
                 };
                 let font = curva_kernel::font_bytes(self.font.as_deref());
@@ -81,28 +88,14 @@ impl Command for TextObject {
                         return Step::Failed(Message::with("error.geometry", vec![e.to_string()]));
                     }
                 };
-                let mut added = Vec::new();
-                for glyph in glyphs {
-                    match self.output {
-                        0 => {
-                            for curve in glyph {
-                                added.push(doc.add(curve));
-                            }
-                        }
-                        kind => {
-                            // Each outline with the holes inside it, filled.
-                            let made = if kind == 1 {
-                                Body::planar(&glyph)
-                            } else {
-                                Body::extruded(&glyph, [0.0, 0.0, 1.0], height / 5.0, true)
-                            };
-                            if let Ok(body) = made {
-                                added.push(doc.add_body(body));
-                            }
-                        }
-                    }
-                }
+                let (added, skipped) = add_glyphs(doc, glyphs, self.output, height);
                 doc.select(&added);
+                if skipped > 0 {
+                    return Step::Done(Some(Message::with(
+                        "done.textobject_skipped",
+                        vec![added.len().to_string(), skipped.to_string()],
+                    )));
+                }
                 Step::Done(Some(Message::with(
                     "done.textobject",
                     vec![added.len().to_string()],
@@ -111,4 +104,33 @@ impl Command for TextObject {
             _ => unexpected(),
         }
     }
+}
+
+/// Adds each glyph outline as curves, or as a surface or solid per outline. Returns the ids added
+/// and how many outlines could not be made solid, so the reply can say so.
+fn add_glyphs(
+    doc: &mut Document,
+    glyphs: Vec<Vec<Curve>>,
+    output: u8,
+    height: f64,
+) -> (Vec<u64>, usize) {
+    let mut added = Vec::new();
+    let mut skipped = 0;
+    for glyph in glyphs {
+        if output == 0 {
+            added.extend(glyph.into_iter().map(|curve| doc.add(curve)));
+            continue;
+        }
+        // Each outline with the holes inside it, filled.
+        let made = if output == 1 {
+            Body::planar(&glyph)
+        } else {
+            Body::extruded(&glyph, [0.0, 0.0, 1.0], height / 5.0, true)
+        };
+        match made {
+            Ok(body) => added.push(doc.add_body(body)),
+            Err(_) => skipped += 1,
+        }
+    }
+    (added, skipped)
 }

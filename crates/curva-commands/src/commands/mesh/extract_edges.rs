@@ -24,6 +24,19 @@ fn curve_of(chain: EdgeChain) -> Option<Curve> {
     }
 }
 
+/// The border of a mesh of faces that would be taken out, as curves: the edges that only one of
+/// its faces uses, joined into lines and polylines. A closed part has none, so a whole box picked
+/// gives no border (the unwelded seams between its own faces are not its border). For
+/// `BorderOnly`, which leaves the mesh itself alone. Not measured in Rhino: the help says only that
+/// it gives the border curves of the extracted part.
+pub(super) fn border_shapes(mesh: &curva_mesh::Mesh) -> Vec<Shape> {
+    mesh.extract_edges(EdgeRule::Naked, true)
+        .into_iter()
+        .filter_map(curve_of)
+        .map(Shape::Curve)
+        .collect()
+}
+
 /// The recipe.
 #[derive(Default)]
 pub struct ExtractMeshEdges;

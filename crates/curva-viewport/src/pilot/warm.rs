@@ -87,6 +87,7 @@ fn first_view(slot: usize, view: StandardView) -> Drawing {
         mesh_wires: std::sync::Arc::default(),
         objects: std::sync::Arc::new((1..=4).collect()),
         selection: std::sync::Arc::default(),
+        hidden: std::sync::Arc::default(),
         overlay: std::sync::Arc::default(),
         preview_faces: std::sync::Arc::default(),
         matrix: camera.matrix(1.0),
