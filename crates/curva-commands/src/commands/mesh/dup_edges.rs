@@ -63,7 +63,7 @@ impl Recipe for DupMeshHoleBoundary {
     const NAME: &'static str = "dupmeshholeboundary";
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::mesh_parts("prompt.dupmeshholeboundary.edge").offering(&[])]
+        vec![StepDef::mesh_edges("prompt.dupmeshholeboundary.edge").offering(&[])]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
@@ -102,7 +102,7 @@ impl Recipe for DupMeshEdge {
     const OPTIONS: &'static [OptionDef] = &[OptionDef::number(BREAK_ANGLE, 90.0)];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::mesh_parts("prompt.dupmeshedge.edge").offering(&[BREAK_ANGLE])]
+        vec![StepDef::mesh_edges("prompt.dupmeshedge.edge").offering(&[BREAK_ANGLE])]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {

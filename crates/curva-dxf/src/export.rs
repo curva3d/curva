@@ -61,7 +61,7 @@ pub(crate) fn entities_for(curve: &Curve) -> Vec<EntityType> {
 
 /// A polyline: lightweight at its height when it is flat, as Rhino writes a plan polyline, and a
 /// 3D polyline otherwise.
-fn polyline_entity(points: &[P], closed: bool) -> EntityType {
+pub(crate) fn polyline_entity(points: &[P], closed: bool) -> EntityType {
     let flat = points
         .first()
         .is_some_and(|first| points.iter().all(|p| (p[2] - first[2]).abs() < 1e-9));
@@ -242,6 +242,7 @@ impl Writer<'_> {
             let _ = self.cad.text_styles.add(text);
         }
         if self.cad.dim_styles.get(&name).is_none() {
+            // The sizes are on paper; the drawing scale goes in DIMSCALE, which scales them when drawn.
             let scale = style.scale_to(self.doc.state().unit, None);
             let mut dim = DimStyle::new(name.clone());
             dim.dimtxt = style.text_height * scale;
@@ -255,7 +256,7 @@ impl Writer<'_> {
             if let Some(text) = self.cad.text_styles.get(&name) {
                 dim.dimtxsty_handle = text.handle;
             }
-            dim.dimscale = 1.0;
+            dim.dimscale = self.doc.state().annotation_scale;
             // No suffix: acadrust's "<>" means the value alone to AutoCAD, but Rhino shows it.
             dim.dimpost = String::new();
             let _ = self.cad.dim_styles.add(dim);
@@ -346,6 +347,18 @@ impl Writer<'_> {
             Shape::Annotation(Annotation::Leader(l)) => {
                 (dims::leader_out(l, state, object.space), "leaders")
             }
+            // A dot is written as a text at its point, on its own layer, as Rhino's export does;
+            // its height is taken as the text's height.
+            Shape::Annotation(Annotation::Dot(dot)) => {
+                let text = annotation::dot_as_text(dot);
+                let words = resolve(&text.content, state, object.space, &self.fields);
+                (annotation::text_out(&text, &words), "dots, written as text")
+            }
+            // Level marks are plain lines and text, as Rhino's own are not dimensions.
+            Shape::Annotation(a @ Annotation::Level(_)) => (
+                annotation::plain_parts(a, self.doc.state(), object),
+                "level marks",
+            ),
             Shape::Annotation(_) => (Vec::new(), "dots and other annotations"),
             Shape::Body(_) => self.as_mesh(object, "surfaces and solids written as meshes"),
             Shape::Mesh(mesh) => (meshes::mesh_out(mesh), "meshes"),
@@ -353,14 +366,19 @@ impl Writer<'_> {
             Shape::Instance(_) | Shape::Opo(_) => {
                 let instance = object.shape.as_instance();
                 let name = instance.and_then(|i| self.block(i.definition));
-                (
-                    (instance.zip(name))
-                        .and_then(|(instance, name)| blocks::insert_out(&instance, &name))
-                        .map(EntityType::Insert)
-                        .into_iter()
-                        .collect(),
-                    "block instances",
-                )
+                let made: Vec<EntityType> = (instance.zip(name))
+                    .and_then(|(instance, name)| blocks::insert_out(&instance, &name))
+                    .map(EntityType::Insert)
+                    .into_iter()
+                    .collect();
+                // An architecture object (wall, door, window) has no block to write: DXF carries
+                // its drawing only as a block, so it is left out and the report says what it was.
+                let kind = if made.is_empty() && matches!(object.shape, Shape::Opo(_)) {
+                    "architecture objects (walls, doors, windows and the like)"
+                } else {
+                    "block instances"
+                };
+                (made, kind)
             }
         };
         self.name_styles(object, &mut made);
@@ -675,7 +693,7 @@ impl DwgVersion {
         Self::ALL.iter().position(|v| *v == self).unwrap_or(0) as f64
     }
 
-    fn drawing_version(self) -> DxfVersion {
+    pub(crate) fn drawing_version(self) -> DxfVersion {
         match self {
             Self::Acad2000 => DxfVersion::AC1015,
             Self::Acad2004 => DxfVersion::AC1018,
@@ -685,6 +703,20 @@ impl DwgVersion {
             Self::Acad2018 => DxfVersion::AC1032,
         }
     }
+}
+
+/// Whether a DWG before AutoCAD 2004 writes colours as the nearest index: it has no true colour,
+/// and a layer or entity colour is true colour in the drawing.
+fn approximates_colours(cad: &CadDocument, format: Format, drawing: DxfVersion) -> bool {
+    format == Format::Dwg
+        && drawing == DxfVersion::AC1015
+        && (cad
+            .layers
+            .iter()
+            .any(|l| matches!(l.color, Color::Rgb { .. }))
+            || cad
+                .entities()
+                .any(|e| matches!(e.common().color, Color::Rgb { .. })))
 }
 
 /// The same as `export`, with a `.dwg` written as `version`. DXF text is always AutoCAD 2000.
@@ -755,6 +787,7 @@ pub fn export_as(
             writer.layer(id);
         }
     }
+    writer.report.approximated_colours = approximates_colours(&writer.cad, format, drawing);
     let bytes = match format {
         Format::Dxf => DxfWriter::new(&writer.cad).write_to_vec(),
         Format::Dwg => DwgWriter::write_to_vec(&writer.cad),
@@ -769,6 +802,43 @@ mod version_tests {
     use crate::read;
     use curva_document::Document;
     use curva_kernel::Curve;
+
+    /// A DWG 2000 says that its colours are the nearest AutoCAD colour, and a DWG 2018 does not.
+    #[test]
+    fn a_dwg_2000_says_its_colours_are_approximated() {
+        let mut doc = Document::default();
+        let grey = doc.add_layer("Grey".to_owned());
+        doc.set_layer_colour(grey, [0.92, 0.92, 0.95]);
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let (_, old) = export_as(&doc, None, Format::Dwg, DwgVersion::Acad2000).unwrap();
+        assert!(
+            old.summary().contains("nearest AutoCAD colour"),
+            "{}",
+            old.summary()
+        );
+        let (_, new) = export_as(&doc, None, Format::Dwg, DwgVersion::Acad2018).unwrap();
+        assert!(
+            !new.summary().contains("nearest AutoCAD colour"),
+            "{}",
+            new.summary()
+        );
+    }
+
+    /// From AutoCAD 2004 on, a DWG holds true colour, and a layer's colour comes back as it was.
+    #[test]
+    fn a_layer_colour_is_true_colour_in_a_dwg_2018() {
+        let mut doc = Document::default();
+        let grey = doc.add_layer("Grey".to_owned());
+        doc.set_layer_colour(grey, [0.92, 0.92, 0.95]);
+        doc.add(Curve::line([0.0; 3], [10.0, 0.0, 0.0]).unwrap());
+        let (bytes, _) = export_as(&doc, None, Format::Dwg, DwgVersion::Acad2018).unwrap();
+        let cad = read(&bytes, Format::Dwg).unwrap();
+        let layer = cad.layers.get("Grey").expect("the layer is written");
+        let Color::Rgb { r, g, b } = layer.color else {
+            panic!("the colour is true colour: {:?}", layer.color);
+        };
+        assert_eq!([r, g, b], [235, 235, 242]);
+    }
 
     /// Every version Curva offers writes a drawing Curva reads back with the same curves.
     #[test]

@@ -38,6 +38,7 @@ pub(crate) mod sketch;
 pub(crate) mod slot;
 pub(crate) mod spiral;
 mod support;
+pub(crate) mod tangent_arc;
 pub(crate) mod text_object;
 pub(crate) mod tween_curves;
 pub(crate) mod weight;
@@ -118,14 +119,29 @@ pub(crate) const TAB: &[&str] = &[
     "Offset",
     "Fillet",
     "Chamfer",
+    "FilletCorners",
     "BlendCrv",
     "OffsetMultiple",
+    "TweenCurves",
     "Extend",
     "Match",
     "Fair",
     "SimplifyCrv",
+    "CloseCrv",
+    "CrvSeam",
     "CurveBoolean",
     "MakeUniform",
     "Reparameterize",
     "Weight",
+    "PointsOn",
+    "PointsOff",
+    "InsertKnot",
+    "RemoveKnot",
+    "RemoveControlPoint",
+    "Rebuild",
+    "ChangeDegree",
+    "Smooth",
+    "Divide",
+    "Dir",
+    "Flip",
 ];

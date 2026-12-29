@@ -23,6 +23,7 @@ fn object(id: u64, shape: Shape, layer: u64) -> Object {
         user_text: Default::default(),
         section: None,
         ties: Vec::new(),
+        out_of_date: None,
     }
 }
 
@@ -38,6 +39,8 @@ fn layer(id: u64, name: &str, colour: [f32; 3]) -> Layer {
         parent: None,
         collapsed: false,
         section: None,
+        print_colour: None,
+        off_in_new_details: false,
     }
 }
 
@@ -55,6 +58,7 @@ pub fn sample() -> State {
     state.layers[1].locked = false;
     state.layers[2].visible = false;
     state.layers[2].print_width = Some(0.35);
+    state.layers[2].print_colour = Some([0.0, 0.0, 1.0]);
     // A sublayer (spec `sublayers.md`): Rhino's nested layer, both ways.
     state.layers[2].parent = Some(1);
     let circle = Curve::circle([0.0; 3], 2.0).unwrap();
@@ -234,6 +238,7 @@ fn a_curva_model_comes_back_the_same() {
         assert_eq!(a.visible, b.visible, "{}", a.name);
         assert_eq!(a.locked, b.locked, "{}", a.name);
         assert_eq!(a.print_width, b.print_width, "{}", a.name);
+        assert_eq!(a.print_colour, b.print_colour, "{}", a.name);
         for k in 0..3 {
             assert!((a.colour[k] - b.colour[k]).abs() < 0.01, "{}", a.name);
         }
@@ -424,6 +429,8 @@ fn named_views_and_construction_planes_come_back() {
     doc.restore(sample());
     let views = [
         SavedView {
+            shows_above: true,
+            level: None,
             name: "Corner".to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -437,8 +444,15 @@ fn named_views_and_construction_planes_come_back() {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         },
         SavedView {
+            shows_above: true,
+            level: None,
             name: "Plan".to_owned(),
             kind: "Top".to_owned(),
             target: [10.0, 5.0, 0.0],
@@ -452,8 +466,15 @@ fn named_views_and_construction_planes_come_back() {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         },
         SavedView {
+            shows_above: true,
+            level: None,
             name: "Elevation".to_owned(),
             kind: "Front".to_owned(),
             target: [0.0, 0.0, 4.0],
@@ -467,6 +488,11 @@ fn named_views_and_construction_planes_come_back() {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         },
     ];
     for v in &views {
@@ -718,6 +744,9 @@ fn notes_come_back_with_their_words_height_alignment_and_place() {
     let mut state = State::default();
     let (s, c) = 0.5_f64.sin_cos();
     let note = |words: &str, height: f64, align: TextAlign, origin: [f64; 3]| Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: words.to_owned(),
         origin,
         x: [c, s, 0.0],
@@ -770,6 +799,7 @@ fn linear_dimensions_come_back_measuring_the_same() {
         y: [0.0, 1.0, 0.0],
         style: 0,
         text: text.map(str::to_owned),
+        text_offset: None,
     };
     let dims = [
         dim(DimensionKind::Horizontal, [60.0, 30.0, 0.0], None),
@@ -928,6 +958,7 @@ fn dimensions_go_out_as_rhino_keeps_them() {
             y,
             style: 0,
             text: None,
+            text_offset: None,
         }),
         Annotation::Radial(radial(false, None)),
         Annotation::Radial(radial(true, None)),
@@ -1191,6 +1222,9 @@ fn scale_bars_and_tables_go_out_as_their_plain_drawing() {
     use curva_document::sheet::{ScaleBar, Table, TableKind};
     let mut state = State::default();
     let place = Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: String::new(),
         origin: [250.0, 100.0, 0.0],
         x: [1.0, 0.0, 0.0],
@@ -1233,7 +1267,13 @@ fn scale_bars_and_tables_go_out_as_their_plain_drawing() {
                 ..place
             },
             kind: TableKind::SheetIndex,
-            headings: vec!["No.".into(), "Sheet".into()],
+            headings: vec![
+                "No.".into(),
+                "Sheet".into(),
+                "Title".into(),
+                "Scale".into(),
+                "Date".into(),
+            ],
             title: None,
             width: None,
             unnamed: None,
@@ -1299,6 +1339,9 @@ fn fields_rhino_works_out_stay_fields_and_their_text_comes_along() {
         .insert("Client".to_owned(), "City of Porto".to_owned());
     state.notes = "Issued for planning\nSecond line".to_owned();
     let note = Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: "%<DocumentText(\"Project\")>% / %<PageName()>% / %<Notes()>%".to_owned(),
         origin: [0.0; 3],
         x: [1.0, 0.0, 0.0],
@@ -1343,6 +1386,9 @@ fn layout_user_text_and_its_fields_come_back() {
     }
     state.next_layout = 2;
     let note = |content: &str| Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: content.to_owned(),
         origin: [10.0, 10.0, 0.0],
         x: [1.0, 0.0, 0.0],
@@ -1409,6 +1455,9 @@ fn fields_measuring_an_object_go_out_naming_it_as_rhino_does_and_come_back() {
     );
     square.name = "Room".to_owned();
     let note = Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: "Edge %<CurveLength(\"3\")>% m, twice %<CurveLength(\"3\")*2>%".to_owned(),
         origin: [30.0, 0.0, 0.0],
         x: [1.0, 0.0, 0.0],
@@ -1493,6 +1542,9 @@ fn fields_only_curva_can_work_out_go_out_worked_out() {
     wall.name = "North wall".to_owned();
     state.objects.push(wall.into());
     let note = Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         // An object named by Curva's number, which Rhino cannot follow, beside Rhino's own field.
         content: "%<ObjectName(\"0\")>% / %<PageName()>%".to_owned(),
         origin: [0.0; 3],
@@ -1607,7 +1659,11 @@ fn annotation_styles_go_out_and_come_back_with_their_looks() {
     use curva_document::annotation::{
         Annotation, AnnotationStyle, Dimension, DimensionKind, Text, TextAlign, standard_styles,
     };
-    let mut state = State::default();
+    // Sizes as the style gives them on paper, as before the drawing scale; the scale has its own tests.
+    let mut state = State {
+        annotation_scale: 1.0,
+        ..State::default()
+    };
     let mut styles = standard_styles(false);
     styles.push(AnnotationStyle {
         id: 40,
@@ -1631,8 +1687,12 @@ fn annotation_styles_go_out_and_come_back_with_their_looks() {
         y: [0.0, 1.0, 0.0],
         style: 40,
         text: None,
+        text_offset: None,
     };
     let note = |height: f64, align| Text {
+        columns: Vec::new(),
+        heading_rows: 0,
+        total_rows: 0,
         content: "Kitchen".to_owned(),
         origin: [0.0, 2000.0, 0.0],
         x: [1.0, 0.0, 0.0],
@@ -2143,4 +2203,83 @@ fn a_sphere_comes_back_with_its_whole_bounding_box() {
         assert!((lo[k] - want[0]).abs() < 1e-6, "min {k}: {}", lo[k]);
         assert!((hi[k] - want[1]).abs() < 1e-6, "max {k}: {}", hi[k]);
     }
+}
+
+#[test]
+fn a_dimension_style_at_1_100_keeps_its_paper_size_and_draws_scaled() {
+    use curva_document::annotation::{
+        Annotation, AnnotationStyle, Dimension, DimensionKind, standard_styles,
+    };
+    let mut state = State {
+        annotation_scale: 100.0,
+        ..State::default()
+    };
+    let mut styles = standard_styles(false);
+    styles.push(AnnotationStyle {
+        id: 40,
+        name: "Plans".to_owned(),
+        font: None,
+        text_height: 3.5,
+        imperial: false,
+        arrow_size: Some(2.0),
+        extension_offset: Some(1.0),
+        extension_extension: Some(1.5),
+        text_gap: Some(0.8),
+        linear_resolution: Some(1),
+    });
+    state.annotation_styles = styles;
+    let dimension = Dimension {
+        kind: DimensionKind::Horizontal,
+        first: [0.0; 3],
+        second: [5000.0, 0.0, 0.0],
+        line: [0.0, 800.0, 0.0],
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        style: 40,
+        text: None,
+        text_offset: None,
+    };
+    state
+        .objects
+        .push(object(0, Shape::Annotation(Annotation::Dimension(dimension)), 0).into());
+    state.next_id = 1;
+    // On paper the text is 3.5 and the arrows 2.0; at 1:100 they are drawn 100 times larger.
+    let back = round_trip(&state);
+    let style = back
+        .annotation_styles
+        .iter()
+        .find(|s| s.name == "Plans")
+        .expect("the style comes back");
+    assert_eq!(style.text_height, 350.0);
+    assert_eq!(style.arrow_size, Some(200.0));
+    assert_eq!(style.extension_offset, Some(100.0));
+}
+
+#[test]
+fn a_section_line_keeps_its_depth_flip_reference_and_marked_arrows_in_a_3dm_file() {
+    use curva_document::Document;
+    use curva_document::section_line::{VIEWER_KEY, settings_of};
+    let mut doc = Document::default();
+    let line = doc
+        .add_section_line(vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]], 3000.0, "A")
+        .expect("a line");
+    doc.flip_section_line(line);
+    let state = doc.state().clone();
+    let back = round_trip(&state);
+    let id = back
+        .objects
+        .iter()
+        .find(|o| o.user_text.contains_key(VIEWER_KEY))
+        .expect("the line comes back")
+        .id;
+    let found = settings_of(&back, id).expect("its settings");
+    assert_eq!(
+        (
+            found.depth,
+            found.flip,
+            found.reference.as_str(),
+            found.arrows_stored
+        ),
+        (3000.0, true, "A", false)
+    );
 }

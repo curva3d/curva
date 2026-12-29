@@ -169,9 +169,9 @@ pub(super) fn transforms_3(pen: &Pen<'_>, key: &str) -> bool {
             pen.line_in((11.0, 2.0), (11.0, 20.0), pen.stroke());
         }
         "bend" => {
-            pen.arc((3.0, 5.0, 16.0, 28.0), 180.0, 90.0);
-            pen.dashed_in(&[(3.0, 19.0), (3.0, 3.0)], thin(1.0));
-            pen.dot(11.0, 5.0);
+            pen.dashed_in(&[(4.0, 19.0), (4.0, 3.0)], thin(1.0));
+            pen.quad_in((4.0, 19.0), (5.0, 8.0), (17.0, 7.0), pen.stroke());
+            pen.dot(17.0, 7.0);
         }
         "taper" => {
             pen.path(&[(4.0, 19.0), (18.0, 19.0), (14.0, 3.0), (8.0, 3.0)], true);

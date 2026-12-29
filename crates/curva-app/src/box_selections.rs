@@ -22,7 +22,7 @@ impl Curva {
         };
         let (from, to) = box_corners(p.local(from), p.local(to), mode);
         let taken = self.outlines.in_box(&p.camera, from, to, p.size, &p.style);
-        let taken = self.picked_with_groups(&self.filtered_picks(taken));
+        let taken = self.picked_with_groups(&self.filtered_picks(taken, &p.hidden));
         let before = self.doc.selection();
         self.processor.select_in_box(&mut self.doc, taken);
         self.say_selection_change(&before);
@@ -86,7 +86,8 @@ impl Curva {
     /// Adds what a box took to the selection, groups whole, saying what was added as Rhino does;
     /// a box that took nothing new says nothing.
     fn add_taken(&mut self, taken: Vec<u64>) {
-        let taken = self.picked_with_groups(&self.filtered_picks(taken));
+        // Typed boxes, Select Visible and boundaries have no pane in hand yet: not pane-scoped.
+        let taken = self.picked_with_groups(&self.filtered_picks(taken, &[]));
         let before = self.doc.selection();
         let mut chosen = before.clone();
         chosen.extend(taken.into_iter().filter(|id| !before.contains(id)));

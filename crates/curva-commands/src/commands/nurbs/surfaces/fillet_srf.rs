@@ -53,7 +53,7 @@ impl<const CHAMFER: bool> Recipe for FilletSrf<CHAMFER> {
             steps.push(StepDef::objects("prompt.filletsrf.second").bodies().one());
         }
         if cx.values.len() >= 2 {
-            steps.push(StepDef::number("prompt.filletsrf.radius").remembered("Radius", 1.0));
+            steps.push(StepDef::number("prompt.filletsrf.radius").remembered_length("Radius", 1.0));
         }
         steps
     }

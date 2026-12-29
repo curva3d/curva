@@ -16,7 +16,9 @@ impl Recipe for ExtrudeFace {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::faces("prompt.extrudeface.face").one()];
         if !cx.values.is_empty() {
-            steps.push(StepDef::number("prompt.extrudecrv.distance").remembered("Distance", 1.0));
+            steps.push(
+                StepDef::number("prompt.extrudecrv.distance").remembered_length("Distance", 1.0),
+            );
         }
         steps
     }
@@ -24,13 +26,13 @@ impl Recipe for ExtrudeFace {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let (Some(Value::Faces(picked)), Some(distance)) = (cx.values.first(), number(cx, 1))
         else {
-            return Ok(Made::default());
+            return Err(Message::new("error.needs_input"));
         };
         let Some((id, face)) = picked.first().copied() else {
-            return Ok(Made::default());
+            return Err(Message::new("error.pick_faces"));
         };
         let Some(body) = body_of(cx, id) else {
-            return Ok(Made::default());
+            return Err(Message::new("error.pick_faces"));
         };
         let grown = body.face_extruded(face, distance).map_err(|e| failed(&e))?;
         Ok(Made {

@@ -60,7 +60,16 @@ impl Out {
                 .remove(&o.id)
                 .unwrap_or_else(|| self.ids.next()),
         };
-        let attributes = self.attributes(t, o, id, in_block, sheet);
+        let mut attributes = self.attributes(t, o, id, in_block, sheet);
+        if let Some(recipe) = &o.recipe
+            && let Some(body) = super::recipes::body(t, recipe)
+        {
+            let print = super::geometry_fingerprint([&geometry]);
+            attributes.records.push((
+                crate::own_record::RECIPE_CLASS,
+                crate::own_record::encode(print, &body),
+            ));
+        }
         self.model.objects.push(model::Object {
             geometry,
             attributes,
@@ -157,6 +166,7 @@ impl Out {
                 .iter()
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .chain(opo_text(t, o))
+                .chain(section_text(t, o))
                 .collect(),
             records: Vec::new(),
             linetype,
@@ -218,6 +228,33 @@ fn opo_text(t: &Tables<'_>, o: &Object) -> Option<(String, String)> {
         curva_document::opo::FILE_KEY.to_owned(),
         curva_document::opo::Kept::of(opo, key, wall).to_text(),
     ))
+}
+
+/// A section line's record as Curva's own user text on its curve, for a line that has no user text
+/// of its own: its view, depth in millimetres, reference, and that its arrows are marks. Read back as
+/// the line's settings.
+fn section_text(t: &Tables<'_>, o: &Object) -> Vec<(String, String)> {
+    use curva_document::section_line::{
+        ARROWS_KEY, DEPTH_KEY, REFERENCE_KEY, VIEWER_KEY, record_of,
+    };
+    let Some(line) = record_of(t.state, o.id) else {
+        return Vec::new();
+    };
+    if o.user_text.contains_key(VIEWER_KEY) {
+        return Vec::new();
+    }
+    vec![
+        (
+            VIEWER_KEY.to_owned(),
+            if line.flip { "-1" } else { "1" }.to_owned(),
+        ),
+        (
+            DEPTH_KEY.to_owned(),
+            (line.depth * t.state.unit.millimetres()).to_string(),
+        ),
+        (REFERENCE_KEY.to_owned(), line.reference.clone()),
+        (ARROWS_KEY.to_owned(), "marks".to_owned()),
+    ]
 }
 
 /// An object's section style as Rhino writes it: a clipping plane's style is its object's own,

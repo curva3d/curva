@@ -16,6 +16,24 @@ const USE_LAST_AXIS: &str = "UseLastAxis";
 pub struct Rotate3D;
 
 /// The angles answered so far, in degrees: the answers after the objects and the two axis points.
+/// Whether the chosen objects include a wall and the axis from `start` to `end` is not vertical.
+fn tilts_a_wall(cx: &Context<'_>, start: curva_kernel::Point, end: curva_kernel::Point) -> bool {
+    let Some(Value::Objects(ids)) = cx.values.first() else {
+        return false;
+    };
+    let Some(axis) = unit(sub(end, start)) else {
+        return false;
+    };
+    if axis[2].abs() > 0.999 {
+        return false;
+    }
+    ids.iter().any(|id| {
+        cx.doc
+            .opo_object(*id)
+            .is_some_and(|object| object.opo_type.starts_with("IfcWall"))
+    })
+}
+
 fn angles(cx: &Context<'_>) -> Vec<f64> {
     cx.values
         .iter()
@@ -78,6 +96,10 @@ impl Recipe for Rotate3D {
             (Some(start), Some(end)) if unit(sub(end, start)).is_none() => {
                 Err(Message::new("error.reference_point"))
             }
+            // A wall stands upright: turning it about a horizontal axis would tilt it.
+            (Some(start), Some(end)) if tilts_a_wall(cx, start, end) => {
+                Err(Message::new("error.tilt_wall"))
+            }
             _ => Ok(()),
         }
     }
@@ -105,7 +127,14 @@ impl Recipe for Rotate3D {
             });
         }
         let mut made = changed(cx, ids, &changes, cx.toggle(COPY), |_, _| None);
-        made.message = Some(Message::with("done.rotate", vec![ids.len().to_string()]));
+        made.message = Some(if cx.toggle(COPY) {
+            Message::with(
+                "done.rotate_copies",
+                vec![(ids.len() * changes.len()).to_string()],
+            )
+        } else {
+            Message::with("done.rotate", vec![ids.len().to_string()])
+        });
         Ok(made)
     }
 }
@@ -219,6 +248,20 @@ mod tests {
         doc.select(&[id]);
         run(&mut doc, &["rotate3d", "0,0,0", "1,0,0", "90", ""]);
         assert_eq!(doc.state().objects.len(), 3);
+    }
+
+    /// A wall turned about a horizontal axis would tilt, so it is refused and nothing moves.
+    #[test]
+    fn a_wall_is_refused_a_tilting_turn_with_a_reason() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.last().unwrap().id;
+        doc.select(&[wall]);
+        let before = doc.state().clone();
+        let processor = run(&mut doc, &["rotate3d", "0,0,0", "1000,0,0", "90"]);
+        let last = processor.log().len() - 1;
+        assert!(processor.is_error_line(last), "{:?}", processor.log());
+        assert_eq!(doc.state(), &before);
     }
 
     #[test]

@@ -125,6 +125,11 @@ const BUNDLED: &[(&str, &str, &[u8])] = &[
         "window-top-bottom-hung-0.2.1",
         include_bytes!("../assets/window-top-bottom-hung-0.2.1/object.ifcx"),
     ),
+    (
+        "opening-niche",
+        "opening-niche-0.1.0",
+        include_bytes!("../assets/opening-niche-0.1.0/object.ifcx"),
+    ),
 ];
 
 /// Every door kind, offered or not.
@@ -199,11 +204,11 @@ pub fn is_opening_type(opo_type: &str) -> bool {
 pub(crate) fn kind_object(opo_type: &str) -> Result<&'static (Library, Object), WallError> {
     static LOADED: Mutex<Vec<(&'static str, &'static (Library, Object))>> = Mutex::new(Vec::new());
     let Some(&(kind, name, bytes)) = BUNDLED.iter().find(|(known, _, _)| *known == opo_type) else {
-        return Err(WallError(format!("no built file for {opo_type}")));
+        return Err(WallError::new(format!("no built file for {opo_type}")));
     };
     let mut loaded = LOADED
         .lock()
-        .map_err(|_| WallError("the library lock is poisoned".to_owned()))?;
+        .map_err(|_| WallError::new("the library lock is poisoned".to_owned()))?;
     if let Some(&(_, object)) = loaded.iter().find(|(known, _)| *known == kind) {
         return Ok(object);
     }
@@ -238,6 +243,43 @@ pub fn switched(object: &OpoObject, to_type: &str) -> OpoObject {
     next.inputs.retain(|name, _| keep(name));
     next.built = None;
     next
+}
+
+/// The object of a plain opening: a hole in a wall with no door or window in it.
+pub const OPENING_NICHE: &str = "opening-niche";
+
+/// The values of an opening niche of these sizes, in millimetres, as the library's object takes
+/// them: its width, height and sill height in metres.
+#[must_use]
+pub fn niche_values(
+    width_mm: f64,
+    height_mm: f64,
+    sill_mm: f64,
+) -> serde_json::Map<String, serde_json::Value> {
+    let mut values = serde_json::Map::new();
+    values.insert("width".to_owned(), serde_json::json!(width_mm / 1000.0));
+    values.insert("height".to_owned(), serde_json::json!(height_mm / 1000.0));
+    values.insert(
+        "sill_height".to_owned(),
+        serde_json::json!(sill_mm / 1000.0),
+    );
+    values
+}
+
+/// The sill an object stores for a typed sill above its level's floor, when its wall starts
+/// `base_offset_mm` above that floor: the typed sill less the offset. A sill below the wall's base
+/// is refused.
+///
+/// # Errors
+///
+/// When the sill is below the wall's base, with the reason in plain words.
+pub fn stored_sill(typed_mm: f64, base_offset_mm: f64) -> Result<f64, &'static str> {
+    let stored = typed_mm - base_offset_mm;
+    if stored < 0.0 {
+        Err("the sill is below the wall's base, so it cannot sit in the wall")
+    } else {
+        Ok(stored)
+    }
 }
 
 #[cfg(test)]
@@ -317,5 +359,33 @@ mod tests {
         let window = switched(&door, WINDOW_TYPE);
         assert!(!window.values.contains_key(door_only));
         assert_eq!(window.values.get("sill"), Some(&json!(900.0)));
+    }
+}
+
+#[cfg(test)]
+mod niche_tests {
+    use super::{niche_values, stored_sill};
+
+    #[test]
+    fn the_niche_takes_its_sill_in_metres() {
+        let values = niche_values(900.0, 2100.0, 1000.0);
+        assert_eq!(values["sill_height"], 1.0);
+        assert_eq!(values["width"], 0.9);
+        assert_eq!(values["height"], 2.1);
+    }
+
+    #[test]
+    fn a_sill_on_a_level_with_no_offset_is_stored_as_typed() {
+        assert_eq!(stored_sill(900.0, 0.0), Ok(900.0));
+    }
+
+    #[test]
+    fn a_wall_200_mm_above_its_level_stores_700_for_a_typed_900() {
+        assert_eq!(stored_sill(900.0, 200.0), Ok(700.0));
+    }
+
+    #[test]
+    fn a_sill_below_the_wall_base_is_refused() {
+        assert!(stored_sill(100.0, 200.0).is_err());
     }
 }

@@ -30,7 +30,9 @@
 
 mod agent;
 mod aiming;
+mod app_window;
 mod arguments;
+mod arrangement;
 mod assistant;
 mod assistant_panel;
 mod benchmark;
@@ -40,17 +42,29 @@ mod close_prompt;
 mod command_bar;
 mod command_jobs;
 mod command_line;
+mod corner;
 mod cplane_history;
+mod curtain_ends;
+mod curtain_height;
 mod descriptions;
 mod desktop;
+mod dimension_edit;
+mod dimension_layout;
+mod door_head;
 mod dots;
+mod drawing_aids;
 mod file_dialogs;
+mod file_templates;
 mod flat_space;
+mod focus_view;
 mod gestures;
 mod grid;
+mod grip_drag;
+mod grip_places;
 mod grips;
 mod gumball;
 mod gumball_relocate;
+mod handle_layout;
 mod held_preview;
 mod icons;
 mod inside_detail;
@@ -61,28 +75,53 @@ mod mesh_preview;
 mod mouse;
 mod named_views;
 mod navigation;
+mod neighbour_dimensions;
+mod neighbours;
 mod notices;
+mod object_menu;
+mod open_views;
+mod opening_dimensions;
+mod opening_slide;
+mod opening_slide_grip;
 mod opo_select;
+mod outline_handles;
 mod pan;
 mod pane_drawing;
+mod pane_hidden;
 mod panels;
+mod panic_text;
 mod part_picking;
+#[cfg(test)]
+mod plan_above_tests;
 mod plan_pages;
+mod plan_picks;
+mod plan_snaps;
 mod printing;
+mod recent;
 mod recovery;
+mod rotate_grip;
 mod scenes;
 mod screen_lines;
 mod scrolling;
+mod section_depth;
+mod section_grips;
 mod selection_filter;
 mod selection_menu;
 mod settings;
+mod settings_general;
+mod sheet_export;
+mod sheet_thumbs;
 mod sheets;
 mod sheets_png;
 mod shortcut_profile;
 mod shortcut_settings;
 mod shortcuts;
+mod side_dimensions;
+mod size_dimensions;
 mod sketchup_import;
 mod slab_edit;
+mod start_card;
+mod start_recovery;
 mod status_bar;
 mod style_panel;
 mod styles;
@@ -93,10 +132,19 @@ mod ui_checks;
 mod ui_kit;
 mod ui_pictures;
 mod updates;
+mod view_glide;
 mod viewports;
+mod wall_arrows;
+mod wall_dimensions;
 mod wall_edit;
+mod wall_handles;
+mod wall_rotate;
+mod window_sill_head;
+mod workspaces;
 
 #[allow(clippy::wildcard_imports)]
+use arrangement::{Shown, Split, pane_rects};
+use panic_text::payload_text;
 use {
     agent::*, assistant_panel::*, benchmark::*, clipping::*, file_dialogs::*, grid::*, gumball::*,
     mouse::*, notices::*, pane_drawing::*, panels::frames::*, settings::*, sheets::*,
@@ -115,9 +163,8 @@ use curva_viewport::{
 use eframe::egui;
 use std::sync::Arc;
 use ui_kit::{
-    BOX_MIN_DRAG, COPIED_FOR, DOUBLE_CLICK, FOCUS_TAB, GROUP_FADE, HOLD_AFTER, NOTICE_GLOW,
-    PANE_GAP, RESIZE_REACH, SHADOW_ROOM, SKETCH_STEP, SLIDE_TIME, SNAP_MARKER_SIZE, TOP_BAR_HEIGHT,
-    VIEW_TITLE_HEIGHT,
+    BOX_MIN_DRAG, COPIED_FOR, DOUBLE_CLICK, GROUP_FADE, HOLD_AFTER, NOTICE_GLOW, RESIZE_REACH,
+    SHADOW_ROOM, SKETCH_STEP, SLIDE_TIME, SNAP_MARKER_SIZE, TOP_BAR_HEIGHT, VIEW_TITLE_HEIGHT,
 };
 
 /// How close to a curve a click must be, in pixels.
@@ -128,7 +175,7 @@ const CLIPBOARD_MARK: &str = "Curva objects (paste them into Curva with Ctrl+V)"
 /// The Perspective viewport's place in the list of viewports.
 const PERSPECTIVE: usize = 1;
 /// Which viewport fills the window when Curva opens.
-const STARTING_LAYOUT: Option<usize> = Some(PERSPECTIVE);
+const STARTING_LAYOUT: Shown = Shown::One(PERSPECTIVE);
 #[cfg(test)]
 const LOG_LINES: usize = 3;
 const PANEL_MARGIN: f32 = ui_kit::PAD;
@@ -144,6 +191,7 @@ struct Curva {
     processor: Processor,
     /// The system's file dialogs for commands that ask for a file.
     file_dialogs: FileDialogs,
+    file_templates: file_templates::FileTemplates,
     /// The Print panel's choices and its waiting save dialog.
     print_panel: panels::print::PrintPanel,
     /// The layout open in the viewport area, if any.
@@ -159,7 +207,12 @@ struct Curva {
     highlight: usize,
     panes: [Pane; VIEW_SLOTS],
     active: usize,
-    maximised: Option<usize>,
+    /// Which viewports show, and where the dividers between them are.
+    shown: Shown,
+    split: Split,
+    dragging_split: bool,
+    /// The open views, a tab each.
+    open_views: open_views::OpenViews,
     gumball_on: bool,
     /// Whether a text field other than the command line has the keyboard, so keys go there.
     naming_layer: bool,
@@ -203,11 +256,15 @@ struct Curva {
     /// The model and selection last drawn, and whether the hidden objects were drawn alone, as
     /// while ShowSelected asks.
     drawn: Option<(State, Vec<u64>, bool)>,
+    /// The sheet's own snap places the outlines were drawn with (its corners and edge middles).
+    sheet_places: Vec<Point>,
     benchmark: Option<Benchmark>,
     /// Keeps a recovery copy of the model; off for benchmarks.
     autosave: Option<recovery::Autosave>,
     /// Where the panels are.
     layout: layout::Layout,
+    /// The arrangements kept under a name.
+    workspaces: workspaces::Workspaces,
     /// The user's settings: theme, glass or solid panels, grid.
     settings: theme::Settings,
     /// A panel whose cross was clicked, while asking whether to close it.
@@ -218,8 +275,10 @@ struct Curva {
     last_aim: Option<Point>,
     /// The last aim, with its snap, held while the view is turned or slid.
     held_aim: Option<(Point, Option<SnapHit>)>,
-    /// Objects copied with Ctrl+C or Ctrl+X, with their layers, for Ctrl+V.
-    clipboard: Vec<(Shape, Option<u64>, Option<curva_document::Recipe>)>,
+    /// Objects copied with Ctrl+C or Ctrl+X, each with its memory, for Ctrl+V; and the document
+    /// they came from, so a paste knows whether their walls are there.
+    clipboard: Vec<(curva_document::Object, Option<curva_document::Recipe>)>,
+    clipboard_source: u64,
     /// The command bar's own lines: an update on offer, the welcome.
     notices: Vec<Notice>,
     /// A newer release on offer.
@@ -236,8 +295,12 @@ struct Curva {
     mouse: MouseState,
     /// A model left behind by a crash, and the update check and download.
     startup: Startup,
+    /// The card on an empty model, and the files opened last.
+    start: start_card::StartCard,
     /// The panels' focus, sliding and dragging.
     frames: Frames,
+    /// The undo steps of drags on numbers in the panels: one drag is one step.
+    drags: curva_document::DragSteps,
     /// The Settings panel's tab and the questions it is asking.
     settings_ui: SettingsUi,
     /// The top bar's chosen command tab and specialization.
@@ -249,19 +312,17 @@ struct Curva {
 
 impl Curva {
     fn new(context: &eframe::CreationContext<'_>, benchmark: Option<BenchmarkScene>) -> Self {
-        context.egui_ctx.set_fonts(theme::fonts());
         install_renderers(context);
         let mut doc = curva_formats::new_document();
         let (left_behind, autosave) = autosaving(&doc, benchmark);
         let panes = starting_panes(&mut doc, benchmark);
-        let settings = kept(theme::file(), benchmark, theme::Settings::load);
-        let mut command_bar = command_bar::CommandBar::default();
-        command_bar.enter(settings.specialization, 0.0);
+        let (settings, command_bar, settings_damaged) = settings_and_bar(benchmark);
         Self {
             doc,
             processor: command_processor(benchmark.is_none()),
             file_dialogs: FileDialogs::default(),
-            print_panel: panels::print::PrintPanel::default(),
+            file_templates: file_templates::FileTemplates::default(),
+            print_panel: panels::print::PrintPanel::from_choices(&settings.print),
             sheets: Sheets::default(),
             pane_areas: [None; VIEW_SLOTS],
             section_fills: SectionFills::default(),
@@ -271,7 +332,10 @@ impl Curva {
             highlight: 0,
             panes,
             active: PERSPECTIVE,
-            maximised: STARTING_LAYOUT,
+            shown: STARTING_LAYOUT,
+            split: Split::HALVES,
+            dragging_split: false,
+            open_views: open_views::OpenViews::default(),
             gumball_on: true,
             naming_layer: false,
             enter_requested: false,
@@ -297,6 +361,7 @@ impl Curva {
             scene: Arc::new(Vec::new()),
             measured: panels::measure::Measure::default(),
             drawn: None,
+            sheet_places: Vec::new(),
             // Made after `starting_panes` has made the model.
             benchmark: benchmark.map(Benchmark::of),
             autosave,
@@ -304,27 +369,40 @@ impl Curva {
             closing: None,
             window_rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0)),
             layout: kept(layout::file(), benchmark, layout::Layout::load),
+            workspaces: kept(workspaces::file(), benchmark, workspaces::Workspaces::load),
             last_aim: None,
             held_aim: None,
             clipboard: Vec::new(),
-            notices: Vec::new(),
+            clipboard_source: 0,
+            notices: notices::settings_notice(settings_damaged),
             update: None,
             ghosted: (Vec::new(), Arc::new(Vec::new())),
             agents: Agents::default(),
             assistant: AssistantPanel::default(),
             gumball_state: GumballState::default(),
             mouse: MouseState::default(),
-            startup: Startup {
-                left_behind,
-                ..Startup::default()
-            },
+            start: start_card::StartCard::default(),
+            startup: Startup::after(left_behind),
             frames: Frames::default(),
+            drags: Default::default(),
             settings_ui: SettingsUi::default(),
             bar: TopBar::default(),
             command_bar,
             drawing: ViewportCache::default(),
         }
     }
+}
+
+/// The settings kept, and the command bar open in the specialization they name.
+fn settings_and_bar(
+    benchmark: Option<BenchmarkScene>,
+) -> (theme::Settings, command_bar::CommandBar, bool) {
+    let (settings, damaged) = theme::file()
+        .filter(|_| benchmark.is_none())
+        .map(|file| theme::Settings::load_reporting(&file))
+        .unwrap_or_default();
+    let bar = command_bar::CommandBar::opened(settings.specialization);
+    (settings, bar, damaged)
 }
 
 /// What the user's `file` keeps, read by `load`, or the standard: a benchmark always runs with the
@@ -360,16 +438,19 @@ fn command_processor(dialogs: bool) -> Processor {
     processor
 }
 
-/// Hands egui's renderer Curva's line drawer, and what Bevy starts from the first time a view
+/// Hands egui Curva's fonts, and its renderer Curva's line drawer, and what Bevy starts from the first time a view
 /// draws with it (decision 0028).
 fn install_renderers(context: &eframe::CreationContext<'_>) {
+    context.egui_ctx.set_fonts(theme::fonts());
+    context.egui_ctx.add_plugin(ui_kit::SoftShadows::default());
     let Some(state) = context.wgpu_render_state.as_ref() else {
         return;
     };
-    let mut renderer = LineRenderer::new(&state.device, state.target_format);
-    // Software graphics, as over some remote desktops, show the glass's tint alone.
-    renderer
-        .set_blur(state.adapter.get_info().device_type != eframe::egui_wgpu::wgpu::DeviceType::Cpu);
+    // The outline pass reads depth in a way OpenGL cannot translate, so it is left out there.
+    curva_viewport::set_outline_support(
+        state.adapter.get_info().backend != eframe::wgpu::Backend::Gl,
+    );
+    let renderer = LineRenderer::new(&state.device, state.target_format);
     let mut egui_renderer = state.renderer.write();
     egui_renderer.callback_resources.insert(renderer);
     let seed = curva_viewport::PilotSeed {
@@ -425,31 +506,6 @@ fn starting_panes(doc: &mut Document, benchmark: Option<BenchmarkScene>) -> [Pan
     panes
 }
 
-/// Curva's icon, for the window's title bar and the task bar.
-const ICON_PNG: &[u8] = include_bytes!("../../../packaging/icons/curva-256.png");
-
-/// The icon as the window wants it, or `None` if it cannot be read, in which case the system's
-/// default icon shows.
-fn window_icon() -> Option<egui::IconData> {
-    read_icon(ICON_PNG)
-}
-
-/// A picture built into Curva, or `None` if it cannot be read.
-fn read_icon(png: &[u8]) -> Option<egui::IconData> {
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
-    decoder.set_transformations(
-        png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
-    );
-    let mut reader = decoder.read_info().ok()?;
-    let mut rgba = vec![0; reader.output_buffer_size()?];
-    let info = reader.next_frame(&mut rgba).ok()?;
-    (info.color_type == png::ColorType::Rgba).then(|| egui::IconData {
-        rgba: rgba[..info.buffer_size()].to_vec(),
-        width: info.width,
-        height: info.height,
-    })
-}
-
 fn egui_wgpu_callback(rect: egui::Rect, drawing: Drawing) -> egui::Shape {
     eframe::egui_wgpu::Callback::new_paint_callback(rect, drawing).into()
 }
@@ -470,39 +526,29 @@ impl eframe::App for Curva {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.frame_ui(ui, frame);
+        // A frame that got this far is drawn: a failure after it is not a start-up failure.
+        start_recovery::mark_frame_drawn();
     }
 
     /// `--ui-checks` feeds its pointer events here, as the window's own input for the frame.
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        if let Some(checks) = self.startup.ui_checks.as_mut() {
-            raw_input.events.extend(checks.due_events());
-        }
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.sort_input(ctx, raw_input);
     }
 }
 
 impl Curva {
-    /// Keys go to the command line unless another text box has them. A toggle or button clicked
-    /// last holds the focus too, and it took Space and the letters typed (owner, 22 November
-    /// 2026), so the command line takes the focus back before anything sees this frame's keys.
-    /// While a dialog asks something they are the dialog's, so Return does not also run a command.
-    fn keys_to_command_line(&mut self, ctx: &egui::Context) {
-        let focused = ctx.memory(|memory| memory.focused());
-        let another = ctx.text_edit_focused() && focused != self.command_field;
-        self.naming_layer = command_line::dialog_has_keys(ctx, self.command_field) || another;
-        if let Some(field) = self.command_field
-            && !self.naming_layer
-            && focused != Some(field)
-            && self.gumball_state.gumball_typing.is_none()
-        {
-            ctx.memory_mut(|memory| memory.request_focus(field));
-        }
-    }
-
     /// The dialogs that open over the window, in the order they are shown.
     fn dialogs(&mut self, ui: &mut egui::Ui) {
         self.approval_window(ui);
         self.recovery_window(ui);
         self.close_prompt(ui);
+    }
+
+    /// What is asked over the window about the model's unit, a workspace or a closed panel.
+    fn questions(&mut self, ctx: &egui::Context) {
+        self.unit_question(ctx);
+        self.workspace_question(ctx);
+        self.close_question(ctx);
     }
 
     /// Keeps the open model in step with the settings and with the files it links to.
@@ -521,9 +567,28 @@ impl Curva {
     }
 
     fn frame_ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let (down, escape) = ui.input(|i| (i.pointer.any_down(), i.key_pressed(egui::Key::Escape)));
+        self.drags.observe(&mut self.doc, down, escape);
         self.take_ui_harnesses(ui);
         self.apply_theme(ui.ctx());
         self.serve_file_dialogs(frame);
+        // A live remake that took over its wait is applied here when it finishes.
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            let key = match self.doc.escape_remakes() {
+                Some(true) => Some("done.escape_undid_remake"),
+                Some(false) => Some("error.remake_stopped"),
+                None => None,
+            };
+            if let Some(key) = key {
+                let line = self.text.render(&Message::new(key));
+                self.processor.note(line);
+            }
+        }
+        self.doc.finish_remakes(false);
+        if self.doc.has_pending_remakes() {
+            ui.ctx().request_repaint_after(ui_kit::REPAINT_EVERY);
+        }
+        self.report_remake_failures();
         self.follow_space();
         self.text_editor(ui.ctx());
         self.follow_document(ui.ctx());
@@ -533,6 +598,7 @@ impl Curva {
         self.gumball_value_box(ui.ctx());
         // Before the panels too, so their Tab, Enter and Space are not taken by the command line.
         self.selection_menu(ui.ctx());
+        self.object_menu(ui.ctx());
         self.tab_through_objects(ui.ctx());
         self.share_work_plane();
         // The panels float over the viewports, which take the area they leave free.
@@ -542,10 +608,14 @@ impl Curva {
         self.dialogs(ui);
         self.mesh_panel(ui.ctx());
         self.sketchup_import_window(ui);
-        self.unit_question(ui.ctx());
-        self.close_question(ui.ctx());
+        self.file_template_windows(ui.ctx());
+        self.questions(ui.ctx());
         if let Some(autosave) = &mut self.autosave {
-            autosave.tick(&self.doc, std::time::Instant::now());
+            let now = std::time::Instant::now();
+            autosave.tick(&self.doc, now);
+            if let Some(left) = autosave.due_in(&self.doc, now) {
+                ui.ctx().request_repaint_after(left);
+            }
         }
         // A command working on its own thread carries on once its work is done; meanwhile the
         // frames keep coming so the command bar's progress moves (#480).
@@ -565,7 +635,10 @@ impl Curva {
         self.frame_benchmark();
         egui::CentralPanel::default()
             .frame(ui_kit::window_frame())
-            .show(ui, |ui| self.viewports(ui, free, reach));
+            .show(ui, |ui| self.gliding_viewports(ui, free, reach));
+        self.view_frames(ui.ctx(), free);
+        self.start_card(ui.ctx(), free);
+        self.rest_pointer(ui.ctx());
         if self.processor.take_typed_used() {
             self.typed.clear();
         }
@@ -576,15 +649,42 @@ impl Curva {
 fn main() -> Result<(), String> {
     // Lines a format writes for the log, such as a DWG's type codes, go to `curva.log` too.
     curva_document::log_file::set_log(notices::append_to_log);
-    let result = run();
+    // Print files left by earlier runs are removed; a file a viewer still uses stays.
+    printing::clear_old_print_files();
+    // A panic while drawing (a graphics driver that refuses a shader, a lost device) is caught
+    // here, so Curva can try the other graphics interfaces, or say what happened.
+    let result = match std::panic::catch_unwind(run) {
+        Ok(result) => result,
+        Err(payload) => Err(payload_text(payload.as_ref())),
+    };
+    // A window check that failed ends the run with an error, whatever the window did.
+    let result = match result {
+        Ok(()) if ui_checks::any_failed() => Err("a window check failed".to_owned()),
+        other => other,
+    };
+    // Only a failure to draw starts the next graphics interface; any other error is reported as before.
+    if let Err(error) = &result
+        && start_recovery::is_graphics_failure(error)
+        && !start_recovery::frame_drawn()
+    {
+        if let Some(status) = start_recovery::try_next(error) {
+            std::process::exit(status.code().unwrap_or(1));
+        }
+        start_recovery::tell_user_it_cannot_draw();
+    }
     if let Err(error) = &result {
         // Without a console the error would be lost, so it is kept where a user can find it.
+        // Appended, so the lines a graphics retry left in the log stay.
         if let Some(folder) = recovery::app_folder() {
             let _ = std::fs::create_dir_all(&folder);
-            let _ = std::fs::write(
-                folder.join("curva.log"),
-                format!("Curva could not run: {error}\n"),
-            );
+            if let Ok(mut log) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(folder.join("curva.log"))
+            {
+                use std::io::Write;
+                let _ = writeln!(log, "Curva could not run: {error}");
+            }
         }
     }
     result
@@ -654,7 +754,7 @@ fn run() -> Result<(), String> {
         .map(std::path::PathBuf::from);
     eframe::run_native(
         "Curva",
-        native_options(),
+        app_window::native_options(),
         Box::new(move |context| {
             let mut app = Curva::new(context, benchmark).opened(&context.egui_ctx, file.as_deref());
             app.startup.pictures_run = pictures.is_some() || checking;
@@ -669,48 +769,6 @@ fn run() -> Result<(), String> {
     .map_err(|error| error.to_string())
 }
 
-/// The window and its graphics: drawn with wgpu, not waiting for the display, with depth, and
-/// maximised.
-fn native_options() -> eframe::NativeOptions {
-    eframe::NativeOptions {
-        renderer: eframe::Renderer::Wgpu,
-        // Waiting for the display adds a frame or more of lag: over Remote Desktop the display runs
-        // at 32 Hz, and measured frames took 31 ms this way against 2 ms without waiting.
-        wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
-            surface: eframe::egui_wgpu::SurfaceConfig {
-                present_mode: eframe::wgpu::PresentMode::AutoNoVsync,
-                desired_maximum_frame_latency: Some(1),
-            },
-            // The viewport says what it asks of the graphics card: the baseline every
-            // supported card has, plus optional extras when present (spec
-            // `display-pipeline.md` §5).
-            wgpu_setup: eframe::egui_wgpu::WgpuSetup::CreateNew(
-                eframe::egui_wgpu::WgpuSetupCreateNew {
-                    device_descriptor: std::sync::Arc::new(|adapter| {
-                        curva_viewport::device_descriptor(adapter, true)
-                    }),
-                    ..eframe::egui_wgpu::WgpuSetupCreateNew::without_display_handle()
-                },
-            ),
-            ..eframe::egui_wgpu::WgpuConfiguration::default()
-        },
-        // Shaded views need depth, so nearer faces hide farther ones.
-        depth_buffer: DEPTH_BITS,
-        viewport: match window_icon() {
-            Some(icon) => egui::ViewportBuilder::default()
-                .with_icon(icon)
-                .with_app_id(desktop::APP_ID)
-                .with_maximized(true)
-                .with_min_inner_size([1280.0, 680.0]),
-            None => egui::ViewportBuilder::default()
-                .with_app_id(desktop::APP_ID)
-                .with_maximized(true)
-                .with_min_inner_size([1280.0, 680.0]),
-        },
-        ..eframe::NativeOptions::default()
-    }
-}
-
 /// A program to run without a console window of its own: on Windows, a console program started
 /// from Curva (a GUI program) would otherwise flash one up.
 pub(crate) fn quiet_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
@@ -723,20 +781,4 @@ pub(crate) fn quiet_command(program: impl AsRef<std::ffi::OsStr>) -> std::proces
         command.creation_flags(0x0800_0000);
     }
     command
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_window_icon_reads_as_a_square_with_see_through_corners() {
-        let icon = window_icon().expect("the icon reads");
-        assert_eq!((icon.width, icon.height), (256, 256));
-        assert_eq!(icon.rgba.len(), 256 * 256 * 4);
-        // The corner is outside the mark; the middle is on it, where the tube crosses.
-        assert_eq!(icon.rgba[3], 0);
-        let middle = (128 * 256 + 128) * 4;
-        assert_eq!(icon.rgba[middle + 3], 255);
-    }
 }

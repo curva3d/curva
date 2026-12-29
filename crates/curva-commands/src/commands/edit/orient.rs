@@ -3,7 +3,7 @@
 //! the reference distance: evenly about the first reference point (`3D`), or only along the
 //! reference line (`1D`), as in Rhino 8.
 
-use super::stretch::{put, stretched_shape};
+use super::stretch::{put, stretch_point, stretched_shape};
 use crate::commands::{
     ask_objects, ask_point, flip_option, geometry_failed, ghost_bodies, ghosts, guide,
     objects_or_selection, option_on, unexpected, yes_no,
@@ -225,8 +225,25 @@ fn stretched_objects(
     doc.state()
         .objects
         .iter()
-        .filter(|object| ids.contains(&object.id))
+        // A door, window, slab or beam is left as it is, as Scale leaves it: it follows its wall.
+        .filter(|object| {
+            ids.contains(&object.id)
+                && !matches!(&object.shape, Shape::Opo(opo) if !opo.opo_type.starts_with("IfcWall"))
+        })
         .map(|object| {
+            // A wall stretches by its path's points alone: its length changes, and its thickness,
+            // which belongs to its type, stays, as Scale1D leaves it.
+            if let Shape::Opo(opo) = &object.shape
+                && opo.opo_type.starts_with("IfcWall")
+            {
+                let mut wall = opo.clone();
+                if let Some(path) = wall.inputs.get_mut(curva_document::opo::PATH) {
+                    for p in path.iter_mut() {
+                        *p = stretch_point(*p, origin, &[(axis, factor)]);
+                    }
+                }
+                return Ok((object.id, Shape::Opo(wall)));
+            }
             let shape = stretched_shape(&object.shape, origin, &axes, &[factor, 1.0, 1.0])?;
             Ok((object.id, shape))
         })
@@ -240,6 +257,9 @@ pub(crate) fn apply(
     copy: bool,
     plan: &Plan,
 ) -> Result<(), KernelError> {
+    // Hidden objects and those on locked layers never move; the others are oriented as usual.
+    let (kept, _left) = super::support::movable(doc, ids);
+    let ids = kept.as_slice();
     let targets = match plan.stretch {
         Stretch::Along(axis, factor) => {
             let made = stretched_objects(doc, ids, plan.origin, axis, factor)?;

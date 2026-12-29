@@ -5,9 +5,10 @@
 use crate::Message;
 use curva_document::annotation::Annotation;
 use curva_document::{Document, Shape};
+use std::collections::HashSet;
 
 /// The kinds, in the order Rhino lists them, each with its words for one and for several.
-const KINDS: [(&str, &str); 13] = [
+const KINDS: [(&str, &str); 17] = [
     ("kind.point.one", "kind.point.many"),
     ("kind.open_curve.one", "kind.open_curve.many"),
     ("kind.closed_curve.one", "kind.closed_curve.many"),
@@ -24,6 +25,10 @@ const KINDS: [(&str, &str); 13] = [
     ("kind.leader.one", "kind.leader.many"),
     ("kind.block.one", "kind.block.many"),
     ("kind.opo.one", "kind.opo.many"),
+    ("kind.wall.one", "kind.wall.many"),
+    ("kind.slab.one", "kind.slab.many"),
+    ("kind.door.one", "kind.door.many"),
+    ("kind.window.one", "kind.window.many"),
 ];
 
 /// Which of [`KINDS`] a shape is.
@@ -54,27 +59,77 @@ fn kind_of(shape: &Shape) -> usize {
         Shape::Annotation(Annotation::Leader(_)) => 10,
         Shape::Annotation(_) => 9,
         Shape::Instance(_) => 11,
-        Shape::Opo(_) => 12,
+        Shape::Opo(opo) => match opo.opo_type.as_str() {
+            curva_architecture::walls::WALL_TYPE => 13,
+            curva_architecture::slabs::SLAB_TYPE => 14,
+            curva_architecture::doors::DOOR_TYPE => 15,
+            curva_architecture::windows::WINDOW_TYPE => 16,
+            _ => 12,
+        },
     }
 }
 
 /// Each kind among the objects `ids`, with how many: "1 open curve", "3 meshes", in Rhino's order.
 #[must_use]
 pub fn counted_kinds(doc: &Document, ids: &[u64]) -> Vec<Message> {
-    let mut counts = [0_usize; KINDS.len()];
-    for object in doc.state().objects.iter().filter(|o| ids.contains(&o.id)) {
-        counts[kind_of(&object.shape)] += 1;
+    let kinds = kinds_among(doc, ids);
+    kinds.into_iter().map(|(message, _)| message).collect()
+}
+
+/// [`counted_kinds`], each with the objects of that kind.
+#[must_use]
+pub fn kinds_among(doc: &Document, ids: &[u64]) -> Vec<(Message, Vec<u64>)> {
+    let chosen: HashSet<u64> = ids.iter().copied().collect();
+    let mut found: [Vec<u64>; KINDS.len()] = std::array::from_fn(|_| Vec::new());
+    for object in doc
+        .state()
+        .objects
+        .iter()
+        .filter(|o| chosen.contains(&o.id))
+    {
+        found[kind_of(&object.shape)].push(object.id);
     }
     KINDS
         .iter()
-        .zip(counts)
-        .filter(|(_, n)| *n > 0)
-        .map(|((one, many), n)| {
-            if n == 1 {
+        .zip(found)
+        .filter(|(_, ids)| !ids.is_empty())
+        .map(|((one, many), ids)| {
+            let message = if ids.len() == 1 {
                 Message::new(one)
             } else {
-                Message::with(many, vec![n.to_string()])
-            }
+                Message::with(many, vec![ids.len().to_string()])
+            };
+            (message, ids)
+        })
+        .collect()
+}
+
+/// The kind `ids` all are, named for several with no number: "walls". `None` when they are of more
+/// than one kind, or there are none.
+#[must_use]
+pub fn one_kind(doc: &Document, ids: &[u64]) -> Option<Message> {
+    let kind = |id: &u64| doc.state().object(*id).map(|object| kind_of(&object.shape));
+    let first = kind(ids.first()?)?;
+    ids.iter()
+        .all(|id| kind(id) == Some(first))
+        .then(|| Message::with(KINDS[first].1, vec![String::new()]))
+}
+
+/// Every object that can be selected and is of a kind found among `ids`.
+#[must_use]
+pub fn of_the_same_kinds(doc: &Document, ids: &[u64]) -> Vec<u64> {
+    let state = doc.state();
+    let kinds: HashSet<usize> = ids
+        .iter()
+        .filter_map(|id| state.object(*id))
+        .map(|object| kind_of(&object.shape))
+        .collect();
+    doc.selectable()
+        .into_iter()
+        .filter(|id| {
+            state
+                .object(*id)
+                .is_some_and(|object| kinds.contains(&kind_of(&object.shape)))
         })
         .collect()
 }

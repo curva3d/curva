@@ -8,6 +8,7 @@ pub(crate) mod bounding_box;
 pub(crate) mod contour;
 pub(crate) mod count;
 pub(crate) mod curvature_graph;
+pub(crate) mod diameter;
 pub(crate) mod dir;
 pub(crate) mod distance;
 pub(crate) mod draft_analysis;
@@ -15,6 +16,7 @@ pub(crate) mod evaluate_pt;
 pub(crate) mod intersect;
 pub(crate) mod intersect_two_sets;
 pub(crate) mod length;
+pub(crate) mod list;
 mod mesh_centre;
 pub(crate) mod plan;
 pub(crate) mod radius;
@@ -39,10 +41,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     ),
     listed!("Distance", ["dist"], true, false, distance::Distance),
     listed!("Length", ["len"], true, false, length::Length),
+    listed!("List", [], false, false, list::List),
     listed!("Area", [], true, false, area::Area),
     recipe!("Angle", [], true, angle::Angle),
     recipe!("EvaluatePt", [], true, evaluate_pt::EvaluatePt),
     recipe!("Radius", [], true, radius::Radius),
+    recipe!("Diameter", [], true, diameter::Diameter),
     recipe!("What", [], true, what::What),
     recipe!("AreaCentroid", [], true, area_centroid::AreaCentroid),
     recipe!("VolumeCentroid", [], true, volume_centroid::VolumeCentroid),
@@ -75,10 +79,12 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
 pub(crate) const TAB: &[&str] = &[
     "Distance",
     "Length",
+    "List",
     "Area",
     "Volume",
     "Angle",
     "Radius",
+    "Diameter",
     "EvaluatePt",
     "What",
     "BoundingBox",
@@ -88,9 +94,16 @@ pub(crate) const TAB: &[&str] = &[
     "CurvatureGraph",
     "Section",
     "Contour",
+    "ClippingPlane",
+    "EnableClippingPlane",
+    "DisableClippingPlane",
+    "SectionStyle",
     "Intersect",
     "IntersectTwoSets",
     "Silhouette",
+    "Clash",
+    "ClashNext",
+    "ClashPrevious",
     "Count",
     "Audit",
     "Plan",

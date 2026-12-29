@@ -5,16 +5,43 @@
 //! are drawn in Curva's own line style.
 
 use crate::*;
+use std::collections::BTreeSet;
 
 /// What the Layers panel remembers between frames.
 #[derive(Default)]
 pub(crate) struct LayersUi {
-    /// The layer picked in the list, which the toolbar acts on (the current layer when none).
+    /// The layer picked last in the list, which the toolbar acts on (the current layer when none).
     pub(crate) selected: Option<u64>,
+    /// Every layer picked, with Ctrl and Shift: a change in one of them changes them all.
+    pub(crate) picked: BTreeSet<u64>,
+    /// The layer being renamed, and its name as typed so far.
+    pub(crate) renaming: Option<(u64, String)>,
+    /// The name of a layer state to keep, as typed so far.
+    pub(crate) naming_state: Option<String>,
+    /// The column the layers are sorted by, and whether downwards; the list's own order if none.
+    pub(crate) sort: Option<(crate::layout::Column, bool)>,
     /// What the search box holds.
     pub(crate) search: String,
     /// Which layers the Filters menu hides.
     pub(crate) filter: LayerFilter,
+    /// The layers the table shows and what its rows look up, made again only when the model's
+    /// revision or the sort changes: a copy and a scan of every object, once rather than each frame.
+    pub(crate) cache: Option<std::sync::Arc<LayerCache>>,
+}
+
+/// What the layer table needs from the model. Made by the table, and kept while the model's
+/// revision and the sort stay the same.
+pub(crate) struct LayerCache {
+    /// The model's revision this was made from.
+    pub(crate) revision: u64,
+    /// The sort it was made with.
+    pub(crate) sort: Option<(crate::layout::Column, bool)>,
+    /// The layers as the model holds them, for the rows' look-ups (a parent's visibility and lock).
+    pub(crate) state: curva_document::State,
+    /// The layers in the order shown.
+    pub(crate) sorted: Vec<curva_document::Layer>,
+    /// The layers that hold at least one object.
+    pub(crate) with_objects: std::collections::HashSet<u64>,
 }
 
 /// Rhino's layer filters, each kind of layer shown or hidden. All shown at first.
@@ -26,6 +53,8 @@ pub(crate) struct LayerFilter {
     pub(crate) unlocked: bool,
     pub(crate) with_objects: bool,
     pub(crate) empty: bool,
+    /// Only the layers picked in the list, whatever kind they are.
+    pub(crate) picked_only: bool,
 }
 
 impl Default for LayerFilter {
@@ -37,6 +66,7 @@ impl Default for LayerFilter {
             unlocked: true,
             with_objects: true,
             empty: true,
+            picked_only: false,
         }
     }
 }
@@ -142,60 +172,113 @@ impl Curva {
             .selected
             .filter(|id| self.doc.layers().iter().any(|l| l.id == *id))
             .unwrap_or_else(|| self.doc.current_layer());
+        let filtering = self.frames.layers_ui.filter != LayerFilter::default();
+        let moving = !self.doc.selection().is_empty();
+        let under = self
+            .doc
+            .state()
+            .layer(target)
+            .is_some_and(|l| l.parent.is_some());
+        let ready = |tool| match tool {
+            Tool::ChangeObjectLayer | Tool::CopyToLayer => moving,
+            Tool::UpOneParent => under,
+            _ => true,
+        };
         let mut clicked = None;
         ui.horizontal(|ui| {
             ui_kit::with_gap(ui, ui_kit::TIGHT_GAP, |ui| {
-                let size = ui_kit::TOOL_BUTTON;
+                // The room left over goes between Rhino's groups of buttons.
+                let buttons = TOOLS.len() as f32 + 2.0;
+                let taken = buttons * (ui_kit::TOOL_BUTTON + ui_kit::TIGHT_GAP) - ui_kit::TIGHT_GAP;
+                let between = ((ui.available_width() - taken) / 3.0).max(0.0);
                 for ((tool, _), word) in TOOLS.into_iter().zip(words) {
-                    if ui_kit::icon_button(ui, tool.icon(), size, &word).clicked() {
+                    let ready = ready(tool);
+                    if ui_kit::tool_button(ui, tool.icon(), &word, ready, false).clicked() {
                         clicked = Some(tool);
                     }
-                    // A little room between Rhino's groups of buttons.
                     if matches!(tool, Tool::Delete | Tool::CopyToLayer | Tool::UpOneParent) {
-                        ui.add_space(ui_kit::CHIP_GAP);
+                        ui.add_space(between);
                     }
                 }
-                let filters = ui_kit::icon_button(ui, "layer.filters", size, &filters_word);
+                let filters =
+                    ui_kit::tool_button(ui, "layer.filters", &filters_word, true, filtering);
                 egui::Popup::menu(&filters).show(|ui| self.layer_filter_menu(ui));
-                let tools = ui_kit::icon_button(ui, "layer.tools", size, &tools_word);
+                let tools = ui_kit::tool_button(ui, "layer.tools", &tools_word, true, false);
                 egui::Popup::menu(&tools).show(|ui| self.layer_tools_menu(ui, target));
             });
         });
         if let Some(tool) = clicked {
             self.run_layer_tool(tool, target);
         }
-        ui.add(
-            ui_kit::field(&mut self.frames.layers_ui.search)
-                .hint_text(search_word)
-                .desired_width(f32::INFINITY),
-        );
+        if self.layer_state_name(ui) {
+            return;
+        }
+        ui_kit::panel_search(ui, &mut self.frames.layers_ui.search, &search_word);
+    }
+
+    /// The name the next new layer takes.
+    fn new_layer_name(&self) -> String {
+        let number = self.doc.layers().iter().map(|l| l.id).max().unwrap_or(0) + 1;
+        let number = vec![number.to_string()];
+        self.text
+            .render(&Message::with("ui.layer.new_name", number))
+    }
+
+    /// Picks layer `made` alone and opens its name to type over.
+    fn show_new_layer(&mut self, made: u64) {
+        let name = self.doc.state().layer(made).map(|l| l.name.clone());
+        let layers = &mut self.frames.layers_ui;
+        layers.selected = Some(made);
+        layers.picked = [made].into();
+        layers.renaming = name.map(|name| (made, name));
+    }
+
+    /// A new layer at the top level.
+    pub(super) fn new_layer(&mut self) {
+        let (name, mut made) = (self.new_layer_name(), 0);
+        self.undoable(|doc| made = doc.add_layer(name));
+        self.show_new_layer(made);
+    }
+
+    /// A new layer under the layer `parent`.
+    pub(super) fn new_sublayer(&mut self, parent: u64) {
+        let (name, mut made) = (self.new_layer_name(), 0);
+        self.undoable(|doc| {
+            made = doc.add_sublayer(parent, name);
+            doc.set_layer_collapsed(parent, false);
+        });
+        self.show_new_layer(made);
+    }
+
+    /// Makes layer `id` current and turns every layer off but it, its parents and its sublayers.
+    pub(super) fn one_layer_on(&mut self, id: u64) {
+        let state = self.doc.state();
+        let mut kept = state.layer_tree(id);
+        kept.extend(state.layer_chain(id).iter().map(|l| l.id));
+        let layers = state.layers.iter().map(|l| l.id);
+        let off: Vec<u64> = layers.filter(|l| !kept.contains(l)).collect();
+        self.undoable(|doc| {
+            doc.set_current_layer(id);
+            for layer in off {
+                doc.set_layer_visible(layer, false);
+            }
+        });
     }
 
     /// What a toolbar button does to the layer picked in the list (else the current one).
     fn run_layer_tool(&mut self, tool: Tool, target: u64) {
-        let number = self.doc.layers().iter().map(|l| l.id).max().unwrap_or(0) + 1;
-        let name = self.text.render(&Message::with(
-            "ui.layer.new_name",
-            vec![number.to_string()],
-        ));
         let selection = self.doc.selection();
         match tool {
-            Tool::NewLayer => {
-                let mut made = 0;
-                self.undoable(|doc| made = doc.add_layer(name));
-                self.frames.layers_ui.selected = Some(made);
-            }
-            Tool::NewSublayer => {
-                let mut made = 0;
-                self.undoable(|doc| {
-                    made = doc.add_sublayer(target, name);
-                    doc.set_layer_collapsed(target, false);
-                });
-                self.frames.layers_ui.selected = Some(made);
-            }
+            Tool::NewLayer => self.new_layer(),
+            Tool::NewSublayer => self.new_sublayer(target),
             Tool::Delete => {
-                let mut deleted = false;
-                self.undoable(|doc| deleted = doc.delete_layer(target));
+                let ids = self.picked_with(target);
+                let mut deleted = true;
+                self.undoable(|doc| {
+                    for id in ids {
+                        deleted &= doc.delete_layer(id);
+                    }
+                });
                 if !deleted {
                     let said = self.text.render(&Message::new("ui.layer.cannot_delete"));
                     self.processor.note(said);
@@ -232,20 +315,32 @@ impl Curva {
         let text = &self.text;
         let say = |key: &'static str| text.render(&Message::new(key));
         let filter = &mut self.frames.layers_ui.filter;
-        if ui.button(say("ui.layer.filter_all")).clicked() {
+        if ui_kit::menu_item(ui, true, say("ui.layer.filter_all"), None).clicked() {
             *filter = LayerFilter::default();
         }
-        ui.separator();
-        ui_kit::toggle(ui, &mut filter.on, say("ui.layer.filter_on"));
-        ui_kit::toggle(ui, &mut filter.off, say("ui.layer.filter_off"));
-        ui_kit::toggle(ui, &mut filter.locked, say("ui.layer.filter_locked"));
-        ui_kit::toggle(ui, &mut filter.unlocked, say("ui.layer.filter_unlocked"));
-        ui_kit::toggle(
+        ui_kit::menu_line(ui);
+        ui_kit::menu_switch(ui, true, &mut filter.on, say("ui.layer.filter_on"));
+        ui_kit::menu_switch(ui, true, &mut filter.off, say("ui.layer.filter_off"));
+        ui_kit::menu_switch(ui, true, &mut filter.locked, say("ui.layer.filter_locked"));
+        ui_kit::menu_switch(
             ui,
+            true,
+            &mut filter.unlocked,
+            say("ui.layer.filter_unlocked"),
+        );
+        ui_kit::menu_switch(
+            ui,
+            true,
             &mut filter.with_objects,
             say("ui.layer.filter_with_objects"),
         );
-        ui_kit::toggle(ui, &mut filter.empty, say("ui.layer.filter_empty"));
+        ui_kit::menu_switch(ui, true, &mut filter.empty, say("ui.layer.filter_empty"));
+        ui_kit::menu_switch(
+            ui,
+            true,
+            &mut filter.picked_only,
+            say("ui.layer.filter_picked"),
+        );
     }
 
     /// Rhino's Tools menu, the parts Curva has: picking the selected objects' layer, selecting
@@ -256,6 +351,9 @@ impl Curva {
             "ui.layer.select_object_layer",
             "ui.layer.select_objects",
             "ui.layer.select_sublayer_objects",
+            "ui.layer.select_all",
+            "ui.layer.invert",
+            "ui.layer.one_on",
             "ui.layer.all_on",
             "ui.layer.expand_all",
             "ui.layer.collapse_all",
@@ -267,20 +365,33 @@ impl Curva {
                 .find(|(k, _)| *k == key)
                 .map_or_else(String::new, |(_, w)| w.clone())
         };
-        if ui.button(say("ui.layer.select_object_layer")).clicked() {
+        if ui_kit::menu_item(ui, true, say("ui.layer.select_object_layer"), None).clicked() {
             let first = self.doc.selection().first().copied();
-            self.frames.layers_ui.selected = first.and_then(|id| self.doc.layer_of(id));
+            let layer = first.and_then(|id| self.doc.layer_of(id));
+            self.frames.layers_ui.selected = layer;
+            self.frames.layers_ui.picked = layer.into_iter().collect();
         }
-        if ui.button(say("ui.layer.select_objects")).clicked() {
+        if ui_kit::menu_item(ui, true, say("ui.layer.select_all"), None).clicked() {
+            self.frames.layers_ui.picked = self.doc.layers().iter().map(|l| l.id).collect();
+        }
+        if ui_kit::menu_item(ui, true, say("ui.layer.invert"), None).clicked() {
+            let picked = &self.frames.layers_ui.picked;
+            let layers = self.doc.layers().iter().map(|l| l.id);
+            self.frames.layers_ui.picked = layers.filter(|id| !picked.contains(id)).collect();
+        }
+        if ui_kit::menu_item(ui, true, say("ui.layer.select_objects"), None).clicked() {
             let picked = self.doc.objects_on_layer(target, false);
             self.doc.select(&picked);
         }
-        if ui.button(say("ui.layer.select_sublayer_objects")).clicked() {
+        if ui_kit::menu_item(ui, true, say("ui.layer.select_sublayer_objects"), None).clicked() {
             let picked = self.doc.objects_on_layer(target, true);
             self.doc.select(&picked);
         }
-        ui.separator();
-        if ui.button(say("ui.layer.all_on")).clicked() {
+        ui_kit::menu_line(ui);
+        if ui_kit::menu_item(ui, true, say("ui.layer.one_on"), None).clicked() {
+            self.one_layer_on(target);
+        }
+        if ui_kit::menu_item(ui, true, say("ui.layer.all_on"), None).clicked() {
             let ids: Vec<u64> = self.doc.layers().iter().map(|l| l.id).collect();
             self.undoable(|doc| {
                 for id in ids {
@@ -292,13 +403,17 @@ impl Curva {
             ("ui.layer.expand_all", false),
             ("ui.layer.collapse_all", true),
         ] {
-            if ui.button(say(key)).clicked() {
+            if ui_kit::menu_item(ui, true, say(key), None).clicked() {
                 let ids: Vec<u64> = self.doc.layers().iter().map(|l| l.id).collect();
                 for id in ids {
                     self.doc.set_layer_collapsed(id, collapsed);
                 }
             }
         }
+        ui_kit::menu_line(ui);
+        self.layer_states_menu(ui);
+        ui_kit::menu_line(ui);
+        self.columns_menu(ui);
     }
 }
 

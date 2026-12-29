@@ -3,8 +3,9 @@
 //! opens. Each draws itself in the rectangle it is given; where they go is in `top_bar/places.rs`.
 
 use super::{
-    BAR_ICON, BAR_ICON_GAP, CHIP_RADIUS, LINE, MARK, MENU_GAP, MOST_SUGGESTIONS, OPENS_ROOM,
-    PILL_PAD, ROW, SEARCH_WIDTH, SLIDE_TIME, UNSAVED_DOT, UNSAVED_ROOM, colours,
+    BAR_ICON, BAR_ICON_GAP, CHIP_RADIUS, LINE, LIVE_DOT, MARK, MENU_GAP, MENU_ROW, MENU_ROW_PAD,
+    MOST_SUGGESTIONS, PILL_PAD, ROW, SEARCH_WIDTH, SLIDE_TIME, UNSAVED_DOT, UNSAVED_ROOM,
+    WORD_ICON, colours,
 };
 use crate::icons::panels::{PanelIcon, bar_icon};
 use eframe::egui;
@@ -25,9 +26,15 @@ pub(crate) fn bar_button_width(ui: &egui::Ui, face: BarFace<'_>) -> f32 {
     let Some(words) = face.words else {
         return ROW;
     };
-    let icon = face.icon.map_or(0.0, |_| BAR_ICON + BAR_ICON_GAP);
-    let arrow = if face.opens { OPENS_ROOM } else { 0.0 };
-    2.0 * PILL_PAD.x + icon + words_width(ui, words) + arrow
+    let part = WORD_ICON + BAR_ICON_GAP;
+    let icon = face.icon.map_or(0.0, |_| part);
+    let arrow = if face.opens { part } else { 0.0 };
+    bar_button_start() + icon + words_width(ui, words) + arrow + PILL_PAD.x
+}
+
+/// Where a button's icon or words start: a little nearer its end than the other end is.
+const fn bar_button_start() -> f32 {
+    PILL_PAD.x - super::TIGHT_GAP
 }
 
 /// How wide `words` are in the row's text.
@@ -54,14 +61,13 @@ pub(crate) fn bar_button(
     if response.is_pointer_button_down_on() {
         painter.rect_filled(rect, CHIP_RADIUS, colours::press());
     }
-    let icon_size = egui::Vec2::splat(BAR_ICON);
     if let Some(words) = face.words {
-        let mut x = rect.min.x + PILL_PAD.x;
+        let mut x = rect.min.x + bar_button_start();
         if let Some(icon) = face.icon {
-            let at = egui::pos2(x + BAR_ICON / 2.0, rect.center().y);
-            let place = egui::Rect::from_center_size(at, icon_size);
+            let at = egui::pos2(x + WORD_ICON / 2.0, rect.center().y);
+            let place = egui::Rect::from_center_size(at, egui::Vec2::splat(WORD_ICON));
             bar_icon(painter, place, icon, colours::text());
-            x += BAR_ICON + BAR_ICON_GAP;
+            x += WORD_ICON + BAR_ICON_GAP;
         }
         painter.text(
             egui::pos2(x, rect.center().y),
@@ -71,16 +77,16 @@ pub(crate) fn bar_button(
             colours::text(),
         );
         if face.opens {
-            let at = egui::pos2(rect.max.x - PILL_PAD.x - 2.0, rect.center().y);
-            super::chevron(painter, at, super::DOWN, colours::mark(MARK, false));
+            let at = egui::pos2(rect.max.x - PILL_PAD.x - WORD_ICON / 2.0, rect.center().y);
+            super::chevron(painter, at, super::DOWN, colours::mark(MARK, true));
         }
     } else if let Some(icon) = face.icon {
-        let place = egui::Rect::from_center_size(rect.center(), icon_size);
+        let place = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(BAR_ICON));
         bar_icon(painter, place, icon, colours::text());
     }
     if face.dot {
-        let at = rect.right_top() + egui::vec2(-UNSAVED_DOT, UNSAVED_DOT);
-        painter.circle_filled(at, UNSAVED_DOT, colours::live());
+        let at = rect.right_top() + egui::vec2(LINE - LIVE_DOT, LIVE_DOT - LINE);
+        painter.circle_filled(at, LIVE_DOT, colours::live());
     }
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &about.name));
     if egui::Popup::is_any_open(ui.ctx()) {
@@ -104,6 +110,17 @@ pub(crate) fn bar_menu<R>(
 /// Buttons that show no ground until the pointer is over them, as a row of menus.
 pub(crate) fn quiet_buttons(ui: &mut egui::Ui) {
     ui.visuals_mut().widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+}
+
+/// The names of the menus in the top row, for what `ui` shows next.
+pub(crate) fn menu_names(ui: &mut egui::Ui) {
+    quiet_buttons(ui);
+    ui.spacing_mut().button_padding.x = super::MENU_NAME_PAD;
+}
+
+/// The gap between the parts of the top row.
+pub(crate) fn top_gaps(ui: &mut egui::Ui) {
+    ui.spacing_mut().item_spacing.x = super::TOP_GAP;
 }
 
 /// Tabs side by side at `places`, the shape under the chosen one sliding from tab to tab.
@@ -134,7 +151,11 @@ pub(crate) fn bar_tabs(
             egui::Align2::CENTER_CENTER,
             name,
             egui::TextStyle::Button.resolve(ui.style()),
-            colours::text(),
+            if index == chosen || hit.hovered() {
+                colours::text()
+            } else {
+                colours::quiet()
+            },
         );
         let lit = index == chosen;
         hit.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, lit, name));
@@ -207,26 +228,46 @@ pub(crate) fn name_over_folder(
     response
 }
 
-/// The box Search is typed in, round at its ends, in `rect`.
-pub(crate) fn search_field(
-    ui: &mut egui::Ui,
+/// Search in the row while there is room for it, in `rect`: a round box saying what it is, which
+/// opens the real one under it.
+pub(crate) fn search_face(
+    ui: &egui::Ui,
     rect: egui::Rect,
+    open: bool,
+    about: super::Description,
+) -> egui::Response {
+    let response = ui.interact(rect, ui.scope_id().with("search"), egui::Sense::click());
+    let (ground, ink) = if open {
+        (colours::hover(), colours::text())
+    } else if response.hovered() {
+        (colours::hover(), colours::quiet())
+    } else {
+        (colours::control(), colours::quiet())
+    };
+    ui.painter().rect_filled(rect, CHIP_RADIUS, ground);
+    ui.painter().text(
+        rect.left_center() + egui::vec2(super::OPTION_PAD, 0.0),
+        egui::Align2::LEFT_CENTER,
+        &about.name,
+        egui::TextStyle::Button.resolve(ui.style()),
+        ink,
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &about.name));
+    super::described(response, || about)
+}
+
+/// The box Search is typed in, over the names found.
+pub(crate) fn search_box(
+    ui: &mut egui::Ui,
     id: egui::Id,
     typed: &mut String,
     hint: &str,
 ) -> egui::Response {
-    let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-    let round = &mut inner.visuals_mut().widgets;
-    for look in [&mut round.inactive, &mut round.hovered, &mut round.active] {
-        look.corner_radius = CHIP_RADIUS.into();
-    }
-    inner.add_sized(
-        rect.size(),
-        super::field(typed)
-            .id(id)
-            .hint_text(hint)
-            .margin(egui::Margin::symmetric(PILL_PAD.x as i8, 0)),
-    )
+    let size = egui::vec2(ui.available_width(), super::SEARCH_BOX);
+    let pad = egui::Margin::symmetric(MENU_ROW_PAD as i8, 0);
+    let field = super::field(typed).id(id).hint_text(hint).margin(pad);
+    ui.spacing_mut().item_spacing.y = super::SEARCH_BOX_GAP;
+    ui.add_sized(size, field)
 }
 
 /// What opens under Search, its right top corner at `at`, [`SEARCH_WIDTH`] wide inside.
@@ -249,45 +290,19 @@ pub(crate) fn search_popup<R>(
         })
 }
 
-/// The names found, one per row with its keys at the end, the one at `highlight` marked and,
+/// The names found, one per row with its kind at the end, the one at `highlight` marked and,
 /// with `follow`, scrolled to. Returns the one clicked.
 pub(crate) fn found_list(
     ui: &mut egui::Ui,
-    rows: &[super::Description],
+    rows: &[(super::Description, String)],
     highlight: usize,
     follow: bool,
 ) -> Option<usize> {
     let mut clicked = None;
-    let row = ROW + ui.spacing().item_spacing.y;
-    super::scroll_list(ui, row * MOST_SUGGESTIONS, |ui| {
-        for (index, about) in rows.iter().enumerate() {
-            let (name, keys) = (&about.name, &about.keys);
-            let size = egui::vec2(ui.available_width(), ROW);
-            let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
-            if index == highlight {
-                super::chosen_mark(ui.painter(), rect);
-            } else if response.hovered() {
-                super::hover_wash(ui.painter(), rect);
-            }
-            let inside = rect.shrink2(egui::vec2(super::CONTROL_PAD, 0.0));
-            ui.painter().text(
-                inside.left_center(),
-                egui::Align2::LEFT_CENTER,
-                name,
-                egui::TextStyle::Button.resolve(ui.style()),
-                colours::text(),
-            );
-            ui.painter().text(
-                inside.right_center(),
-                egui::Align2::RIGHT_CENTER,
-                keys,
-                super::small_font(),
-                colours::quiet(),
-            );
+    super::scroll_list(ui, MENU_ROW * MOST_SUGGESTIONS, |ui| {
+        for (index, (about, kind)) in rows.iter().enumerate() {
             let lit = index == highlight;
-            response.widget_info(|| {
-                egui::WidgetInfo::selected(egui::Role::ListBoxOption, true, lit, name)
-            });
+            let response = super::match_row(ui, lit, &about.name, kind);
             if follow && lit {
                 response.scroll_to_me(None);
             }

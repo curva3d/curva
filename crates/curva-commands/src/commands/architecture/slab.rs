@@ -171,7 +171,7 @@ fn settings(cx: &Context<'_>, unit: f64) -> slabs::Values {
     let face = FACES
         .iter()
         .find(|(name, _)| name.eq_ignore_ascii_case(&typed));
-    slabs::values(
+    slabs::new_values(
         face.map_or("top", |(_, face)| face),
         cx.number(OFFSET) * unit,
     )
@@ -306,7 +306,9 @@ mod tests {
         assert_eq!(slabs.len(), 1);
         assert_eq!(slabs[0].opo_type, "IfcSlab");
         assert_eq!(slabs[0].inputs["boundary"].len(), 4);
-        assert!(slabs[0].values.is_empty(), "the type's own");
+        // A new slab is made with the newer object, and no other setting is changed.
+        assert_eq!(slabs[0].values.len(), 1, "{:?}", slabs[0].values);
+        assert_eq!(slabs[0].values["object_version"], "IfcSlab-newer");
         assert!(slabs[0].built.is_some());
     }
 
@@ -372,6 +374,39 @@ mod tests {
         assert_eq!(slabs.len(), 1, "one slab with a hole");
         assert_eq!(slabs[0].inputs["hole 0"].len(), 4);
         assert!(slabs[0].built.is_some());
+    }
+
+    /// A slab with a hole, moved by 1000 along x: its hole moves with it, so the hole's first corner
+    /// moves by the same amount.
+    #[test]
+    fn a_slab_hole_moves_with_its_slab() {
+        let mut doc = Document::default();
+        run(&mut doc, &["rectangle", "0,0", "6000,4000"]);
+        run(&mut doc, &["rectangle", "1000,1000", "2000,2000"]);
+        let ids: Vec<u64> = doc.state().objects.iter().map(|o| o.id).collect();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "slab");
+        processor.submit(&mut doc, "curves");
+        doc.select(&ids);
+        processor.submit(&mut doc, "");
+        let before = slabs(&doc)[0].inputs["hole 0"][0];
+        let slab = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| {
+                doc.opo_object(o.id)
+                    .is_some_and(|p| p.opo_type.starts_with("IfcSlab"))
+            })
+            .unwrap()
+            .id;
+        doc.translate(&[slab], [1000.0, 0.0, 0.0]);
+        let after = slabs(&doc)[0].inputs["hole 0"][0];
+        assert!(
+            (after[0] - before[0] - 1000.0).abs() < 1e-9,
+            "{before:?} {after:?}"
+        );
+        assert!((after[1] - before[1]).abs() < 1e-9);
     }
 
     #[test]

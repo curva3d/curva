@@ -86,15 +86,22 @@ impl std::error::Error for QuadRemeshError {}
 // how far off it came, keeping the nearest of three tries.
 fn nearest_count(
     n: usize,
-    run: impl Fn(quadrs::RemeshTarget) -> Result<quadrs::RemeshResult, QuadRemeshError>,
-) -> Result<quadrs::RemeshResult, QuadRemeshError> {
+    run: impl Fn(quadrs::RemeshTarget) -> Result<Option<quadrs::RemeshResult>, QuadRemeshError>,
+    stop: &dyn Fn() -> bool,
+) -> Result<Option<quadrs::RemeshResult>, QuadRemeshError> {
     let wanted = n.max(1) as f64;
     let mut ask = wanted / 4.0;
     let mut best: Option<(f64, quadrs::RemeshResult)> = None;
     for _ in 0..3 {
-        let result = run(quadrs::RemeshTarget::FaceCount(
+        if stop() {
+            return Ok(None);
+        }
+        let Some(result) = run(quadrs::RemeshTarget::FaceCount(
             ask.round().max(1.0) as usize
-        ))?;
+        ))?
+        else {
+            return Ok(None);
+        };
         let got = result.mesh.faces.len().max(1) as f64;
         let miss = (got / wanted - 1.0).abs();
         if best.as_ref().is_none_or(|(m, _)| miss < *m) {
@@ -105,7 +112,7 @@ fn nearest_count(
         }
         ask *= wanted / got;
     }
-    best.map(|(_, r)| r)
+    best.map(|(_, r)| Some(r))
         .ok_or_else(|| QuadRemeshError("no result".to_owned()))
 }
 
@@ -116,13 +123,31 @@ impl Mesh {
     /// # Errors
     /// When the mesh has no faces, or quadrs cannot remesh it.
     pub fn quad_remeshed(&self, options: &QuadRemeshOptions) -> Result<Self, QuadRemeshError> {
+        self.quad_remeshed_checked(options, &|| false)
+            .map(|done| done.expect("never stopped"))
+    }
+
+    /// [`Mesh::quad_remeshed`], checking `stop` between the solver's iterations: when it is set
+    /// the remesh ends at once and gives `Ok(None)`. Not stopped, the result is the same.
+    ///
+    /// # Errors
+    /// When the mesh has no area to remesh or the remesher fails.
+    pub fn quad_remeshed_checked(
+        &self,
+        options: &QuadRemeshOptions,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Option<Self>, QuadRemeshError> {
         // Points at one place are joined first, so an unwelded edge (a MeshBox's, #690) is
         // remeshed across as Rhino does, and the result stays whole.
-        self.welded(0.0).0.quad_remeshed_joined(options)
+        self.welded(0.0).0.quad_remeshed_joined(options, stop)
     }
 
     /// [`Mesh::quad_remeshed`] on a mesh whose points are already joined.
-    fn quad_remeshed_joined(&self, options: &QuadRemeshOptions) -> Result<Self, QuadRemeshError> {
+    fn quad_remeshed_joined(
+        &self,
+        options: &QuadRemeshOptions,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Option<Self>, QuadRemeshError> {
         // Triangles with no area (three corners on one line) only confuse the remesh: quadrs
         // runs for minutes or out of memory on them. They cover nothing, so they are left out.
         let mut triangles = self.triangles().triangles;
@@ -153,11 +178,15 @@ impl Mesh {
             let mut settings = quadrs::RemeshOptions::new(target);
             settings.seed = Some(options.seed);
             settings.crease_angle = options.hard_edges.then_some(HARD_EDGE_ANGLE);
-            quadrs::remesh(&input, &settings).map_err(|e| QuadRemeshError(format!("{e:?}")))
+            quadrs::remesh_stoppable(&input, &settings, stop)
+                .map_err(|e| QuadRemeshError(format!("{e:?}")))
         };
         let result = match counted(options.target, self.area()) {
             QuadTarget::EdgeLength(l) => run(quadrs::RemeshTarget::EdgeLength(2.0 * l))?,
-            QuadTarget::Count(n) => nearest_count(n, run)?,
+            QuadTarget::Count(n) => nearest_count(n, run, stop)?,
+        };
+        let Some(result) = result else {
+            return Ok(None);
         };
         let points: Vec<Point> = result
             .mesh
@@ -186,7 +215,7 @@ impl Mesh {
             onto_hard_edges(&mut points, self.vertices(), &triangles, side);
         }
         let mesh = Mesh::new(points, &faces).map_err(|e| QuadRemeshError(e.to_string()))?;
-        Ok(mesh.without_unused_vertices().0)
+        Ok(Some(mesh.without_unused_vertices().0))
     }
 }
 
@@ -683,5 +712,35 @@ mod tests {
                 .quad_remeshed(&QuadRemeshOptions::count(10))
                 .is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod stop_tests {
+    use crate::{Frame, Mesh, QuadRemeshOptions};
+    use std::cell::Cell;
+
+    #[test]
+    fn a_stopped_remesh_gives_nothing_at_once_and_a_plain_one_is_unchanged() {
+        let mesh = Mesh::mesh_box(&Frame::world(), [10.0; 3], [30, 30, 30]);
+        let options = QuadRemeshOptions::count(1500);
+        // Stopped after the twentieth check: nothing comes back, and the checks stop there.
+        let calls = Cell::new(0);
+        let stopped = mesh
+            .quad_remeshed_checked(&options, &|| {
+                calls.set(calls.get() + 1);
+                calls.get() > 20
+            })
+            .unwrap();
+        assert!(stopped.is_none());
+        assert_eq!(calls.get(), 21);
+        // Never stopped, the checked remesh is the plain one.
+        let plain = mesh.quad_remeshed(&options).unwrap();
+        let checked = mesh
+            .quad_remeshed_checked(&options, &|| false)
+            .unwrap()
+            .expect("not stopped");
+        assert_eq!(plain.face_count(), checked.face_count());
+        assert_eq!(plain.vertices(), checked.vertices());
     }
 }

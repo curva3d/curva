@@ -4,9 +4,10 @@
 //!
 //! Rhino 8 asks "Select faces or change option, press Enter to accept" and offers `BorderOnly`,
 //! `MakeCopy`, `ExtractWholeDisjointParts` and `JoinOutput`, all No (read on screen on
-//! 14 December 2026). `BorderOnly` and `ExtractWholeDisjointParts` are not here: what they give
-//! has not been measured.
+//! 14 December 2026). `BorderOnly` is here: it gives the border curves and leaves the mesh alone.
+//! `ExtractWholeDisjointParts` is not here: what it gives has not been measured.
 
+use super::extract_edges::border_shapes;
 use crate::Message;
 use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::{MeshPart, Shape};
@@ -17,6 +18,8 @@ use std::collections::BTreeMap;
 const MAKE_COPY: &str = "MakeCopy";
 /// Yes puts the parts taken from one command into one mesh.
 const JOIN_OUTPUT: &str = "JoinOutput";
+/// `BorderOnly`: Yes gives the border curves of the parts and leaves each mesh alone.
+const BORDER_ONLY: &str = "BorderOnly";
 
 /// `ExtractMeshPart`: the parts that hold the picked faces, taken out of their meshes.
 #[derive(Default)]
@@ -27,6 +30,7 @@ impl Recipe for ExtractMeshPart {
     const OPTIONS: &'static [OptionDef] = &[
         OptionDef::toggle(MAKE_COPY, false),
         OptionDef::toggle(JOIN_OUTPUT, false),
+        OptionDef::toggle(BORDER_ONLY, false),
     ];
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
@@ -53,9 +57,13 @@ impl Recipe for ExtractMeshPart {
             for part in &parts {
                 let (out, _) = mesh.split_off(part);
                 faces += out.face_count();
-                taken.push((id, out));
+                if cx.toggle(BORDER_ONLY) {
+                    made.add.extend(border_shapes(&out));
+                } else {
+                    taken.push((id, out));
+                }
             }
-            if chosen.is_empty() || cx.toggle(MAKE_COPY) {
+            if chosen.is_empty() || cx.toggle(MAKE_COPY) || cx.toggle(BORDER_ONLY) {
                 continue;
             }
             let (_, rest) = mesh.split_off(&chosen);
@@ -68,7 +76,19 @@ impl Recipe for ExtractMeshPart {
         if faces == 0 {
             return Err(Message::new("error.extractmeshfaces_none"));
         }
-        made.derived = outputs(taken, cx.toggle(JOIN_OUTPUT))?;
+        if !cx.toggle(BORDER_ONLY) {
+            made.derived = outputs(taken, cx.toggle(JOIN_OUTPUT))?;
+        }
+        if cx.toggle(BORDER_ONLY) {
+            if made.add.is_empty() {
+                return Err(Message::new("error.extractmeshborder_none"));
+            }
+            made.message = Some(Message::with(
+                "done.borderofmeshfacesbyarea",
+                vec![faces.to_string()],
+            ));
+            return Ok(made);
+        }
         made.message = Some(Message::with(
             "done.extractmeshfaces",
             vec![faces.to_string()],
@@ -127,8 +147,9 @@ fn outputs(taken: Vec<(u64, Mesh)>, join: bool) -> Result<Vec<Derived>, Message>
 
 #[cfg(test)]
 mod tests {
+    use super::super::extract_edges::border_shapes;
     use super::parts_of;
-    use curva_mesh::Mesh;
+    use curva_mesh::{Frame, Mesh};
 
     /// Two triangles sharing an edge, and a third on its own.
     fn mesh() -> Mesh {
@@ -148,6 +169,14 @@ mod tests {
     #[test]
     fn two_picks_in_one_part_take_it_once() {
         assert_eq!(parts_of(&mesh(), &[0, 1]), vec![vec![0, 1]]);
+    }
+
+    #[test]
+    fn a_closed_box_with_every_face_picked_has_no_border_to_draw() {
+        // Every face of a closed box is picked, so no naked edge is left: BorderOnly has nothing to
+        // draw, and the command must say so rather than report faces made.
+        let whole = Mesh::mesh_box(&Frame::world(), [10.0; 3], [1, 1, 1]);
+        assert!(border_shapes(&whole).is_empty());
     }
 
     #[test]

@@ -50,6 +50,20 @@ pub(super) fn panels() -> Vec<Step> {
             split_clear,
         ),
         Step::Do("note the width of Properties", note_width),
+        Step::Press(
+            Spot::RightEdge(layout::Piece::Properties),
+            egui::PointerButton::Primary,
+            egui::Modifiers::NONE,
+        ),
+        Step::Move(Spot::Beyond(layout::Piece::Properties, 60.0)),
+        Step::Wait(4),
+        Step::Escape,
+        Step::Release(egui::PointerButton::Primary, egui::Modifiers::NONE),
+        Step::Wait(SETTLE),
+        Step::Check(
+            "P6 escape: Escape while an edge is held gives the panel its width back",
+            as_wide_as_before,
+        ),
         Step::Drag(
             Spot::RightEdge(layout::Piece::Properties),
             Spot::Beyond(layout::Piece::Properties, 60.0),
@@ -151,6 +165,17 @@ pub(super) fn note_width(
     Ok(format!("Properties is {width:.1} points wide"))
 }
 
+fn as_wide_as_before(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let before = run.numbers.first().copied().ok_or("no width was noted")?;
+    let drawn = c.drawn_of(layout::Piece::Properties);
+    let now = f64::from(drawn.ok_or("Properties is not drawn")?.width());
+    let held = c.frames.resize_from.is_some();
+    verdict(
+        (now - before).abs() < 1.0 && !held,
+        format!("width {before:.1} -> {now:.1} points, still held: {held}"),
+    )
+}
+
 pub(super) fn wider_by_60(
     c: &mut Curva,
     _ui: &egui::Ui,
@@ -169,4 +194,23 @@ pub(super) fn wider_by_60(
             now - before
         ),
     )
+}
+
+/// A button held down with Alt across the view, a picture taken while it is held, then released:
+/// the held-drag steps that the editing controls' checks use.
+pub(super) fn held_drag() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Press(
+            Spot::Pane(crate::PERSPECTIVE, 0.5, 0.5),
+            egui::PointerButton::Primary,
+            egui::Modifiers::ALT,
+        ),
+        Step::Move(Spot::Pane(crate::PERSPECTIVE, 0.6, 0.5)),
+        Step::Wait(4),
+        Step::Picture("held-drag.png"),
+        Step::Release(egui::PointerButton::Primary, egui::Modifiers::ALT),
+        Step::Wait(SETTLE),
+    ]
 }
