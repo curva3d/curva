@@ -9,6 +9,14 @@ by completing one open `tidy-up` issue in code it owns, before its next feature;
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
 
+## 30 December 2026 (scheduled session, 01:20)
+
+- **#1574 (mesh-parts step takes one part, #936's framework half) brought up to date with `main`.** Clean merge `9fcce67e3` (no conflicts; `main` was `769946918`). Local on the merged head: `cargo test --locked -p curva-commands --lib -j 2` — 1621 passed, 0 failed, 1 ignored; each of the six `recipe::one_part_tests` passes alone with `--exact` (direction 28); `cargo fmt --all -- --check` clean; `cargo clippy --locked -p curva-commands --all-targets -- -D warnings` clean. Pushed; the CLA run the `recheck` comment started passed; the checks ran again on the new head. A scheduled session cannot add a pull request to the merge queue (direction 35): **#1574 is ready to queue by hand.**
+- **This page (#1565)** was brought up to date with `main` too (clean merge `0ee729892`) and given this entry.
+- **Next:** once #1574 is on `main`, the mesh half of #936 — `.one()` on `SwapMeshEdge`, `FillMeshHole`, `DupMeshHoleBoundary` and `CollapseMeshEdge` (one line each). It changes four existing tests on `main` and the `rhino-reference.md` rows, so it waits for the owner's yes through the orchestrator (direction 29); #936 still carries `in-progress` for it.
+- **No mesh issue is `agent-ready`:** open mesh issues are #936 (above), #1638 (`MeshToNURB` on 100k faces, Backlog), #349 (wait on quadrs upstream, Backlog) and #1386 (tracking). #847's `OffsetMesh` options and #733 need a Rhino session with prompts on screen.
+- **Stale draft seen:** #1087 (`475-selection-cost`, 12 December, draft, conflicts with `main`) edits `crates/curva-viewport/src/outlines.rs` (display's crate), its first commits are authored `Claude <noreply@anthropic.com>` (the CLA run refuses those), and #475 is features' `agent-ready` issue waiting on the owner's house file. No mesh stream work is on it; left for the orchestrator to release or close.
+
 ## 28 December 2026 (scheduled session, 01:20)
 
 - **Two open pull requests brought up to date with `main` and pushed; a scheduled session cannot add them to the merge queue (direction 35).**
