@@ -8,6 +8,14 @@ work session. Newest first.*
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. *(Added to every status page at the owner's request.)*
 
+## 30 December 2026: a door that does not fit its wall is refused in plain words (#1784)
+
+**Done — PR #1816 (draft, checks running; closes #1784):** a door or window wider than the straight run of wall it stands on is refused in plain words, instead of being placed hanging over the wall's ends. `curva-architecture`: `doors::nominal_width_mm` (the opening's own width, or its type's default from the object's parameters), `builder::opening_fits` (the opening lies whole in the straight run it stands on — the rule `fitted_distance` slides an opening by), `builder::door_preview` returns `Fault::DoorDoesNotFit` for an opening wider than its run, and `walls::build_runs_on` maps OPO's opening refusals (`opo-recipe/chord.rs`: does not fit on its wall, off its wall, two openings overlap, past the end of an arc) to `Fault::DoorDoesNotFit`. `curva-commands`: `Door` and `Window` check `opening_fits` in the preview and at the click — the preview draws nothing for one that does not fit, and the click ends with `error.opening.too_wide` ("This opening is wider than its wall, so it does not fit.", the sentence the release tests saw on the honesty branch); `error.window.no_fit` added; `error.door.no_fit` and `error.window.no_fit` now show for OPO's opening refusals instead of the vague `error.geometry_plain`.
+
+**Verified locally:** `cargo test -p curva-architecture --locked` (241 passed, 5 new); `cargo test -p curva-commands --lib --locked` (1620 passed, 1 ignored; 5 new, each also run alone with `--exact`); `cargo test -p curva-size-check`, `cargo fmt --all -- --check` and `cargo clippy -p curva-architecture -p curva-commands --all-targets --locked -- -D warnings` clean. No existing test changed. Build folder `C:/curva-target/architecture` cleaned afterwards.
+
+**Left, for the orchestrator (cron cannot queue):** #1816 waits green for the queue. Still green and clean from the 29 December list and untouched here: #1391, #1400, #1503, #1415, #1564, #1567, and #1568 (this page, with today's entry). The older conflicting architecture pull requests (#1392, #1407, #1410, #1529, #1530, #1374, #1348, #1485, #1480, #1549, #1401, …) remain DIRTY with `main`. Note for the framework (features stream): the recipe preview swallows a failed `make` (`recipe/run/preview.rs` `.ok()?`), so a preview can never show a message while the pointer moves; the plain sentence appears on the click.
+
 ## 27 December 2026: five older architecture pull requests brought up to date with main
 
 **Done — merged `main` into the conflicting architecture pull requests in the queue order (cron cannot queue the green ones):**
