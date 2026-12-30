@@ -131,6 +131,34 @@ pub(crate) fn value_label(
     );
 }
 
+/// The grip's own response to the pointer, which also marks the grip as under the pointer.
+fn grip_response(ui: &egui::Ui, square: egui::Rect, key: egui::Id) -> egui::Response {
+    let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
+    if response.hovered() || response.dragged() {
+        mark_hot(ui.ctx());
+    }
+    response
+}
+
+/// The id under which the last frame that a grip was under the pointer is kept.
+fn hot_id() -> egui::Id {
+    egui::Id::NULL.with("grip under the pointer")
+}
+
+/// Records that a grip is under the pointer in this frame, so the view leaves its press alone.
+fn mark_hot(ctx: &egui::Context) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|data| data.insert_temp(hot_id(), pass));
+}
+
+/// Whether a grip was under the pointer in this frame or the one before, so a press on it is the
+/// grip's and not the view's: it must not clear the selection.
+pub(crate) fn is_hot(ctx: &egui::Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|data| data.get_temp::<u64>(hot_id()))
+        .is_some_and(|last| last + 1 >= pass)
+}
+
 /// Draws one grip and runs its drag. `slot` holds the drag in progress for the whole view, and
 /// `value` is the object's value for this grip when no drag runs. `clamp` keeps a dragged value
 /// within its limits, and `snap`, when given, takes the value from a snap point under the pointer,
@@ -148,7 +176,7 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
     crate::grip_places::note(ui, spot.pane, spot.drawn);
     let square = egui::Rect::from_center_size(spot.drawn, egui::Vec2::splat(GRIP));
     let key = ui.scope_id().with((spot.name, spot.object, spot.key));
-    let response = ui.interact(square.expand(4.0), key, egui::Sense::drag());
+    let response = grip_response(ui, square, key);
     if spot.handle {
         let lit = response.hovered() || response.dragged();
         let colour = if lit {
@@ -214,4 +242,80 @@ pub(crate) fn run_grip<K: Copy + PartialEq + Hash + std::fmt::Debug>(
         value_label(painter, spot.drawn, drag.now, spot.colour, spot.unit);
     }
     committed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The kinds of grip a view draws: a test key for each, as the real grips have their own.
+    #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+    enum Kind {
+        Height,
+        Thickness,
+        Rotate,
+    }
+
+    /// Runs one frame with the pointer at `at`, drawing a grip of `kind` there, and returns
+    /// whether the grip marked itself as under the pointer.
+    fn hovered_grip_marks_itself(kind: Kind, at: egui::Pos2, pointer: egui::Pos2) -> bool {
+        let ctx = egui::Context::default();
+        let mut slot: Option<Drag<Kind>> = None;
+        let mut frame = |ctx: &egui::Context, pointer: Option<egui::Pos2>| {
+            let mut input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(800.0, 600.0),
+                )),
+                ..Default::default()
+            };
+            if let Some(p) = pointer {
+                input.events.push(egui::Event::PointerMoved(p));
+            }
+            let mut out = ctx.run_ui(input, |ui| {
+                let spot = GripSpot {
+                    name: "test grip",
+                    pane: 0,
+                    object: 1,
+                    key: kind,
+                    drawn: at,
+                    per_metre: egui::Vec2::splat(1000.0),
+                    colour: egui::Color32::WHITE,
+                    signed: false,
+                    handle: false,
+                    label: false,
+                    unit: curva_document::Unit::default(),
+                };
+                let painter = ui.painter().clone();
+                run_grip(ui, &painter, &mut slot, &spot, 0.0, &|v| v, None);
+            });
+            out.textures_delta.clear();
+        };
+        frame(&ctx, Some(pointer));
+        frame(&ctx, Some(pointer));
+        is_hot(&ctx)
+    }
+
+    /// Every grip is drawn through `run_grip`, so a grip under the pointer marks itself hot and
+    /// a press on it is kept from clearing the selection. A new grip that does not go through
+    /// `run_grip` would have to add its own test here.
+    #[test]
+    fn every_kind_of_grip_marks_itself_under_the_pointer() {
+        for kind in [Kind::Height, Kind::Thickness, Kind::Rotate] {
+            assert!(
+                hovered_grip_marks_itself(kind, egui::pos2(400.0, 300.0), egui::pos2(400.0, 300.0)),
+                "{kind:?} grip did not mark itself under the pointer"
+            );
+        }
+    }
+
+    /// Away from every grip nothing is marked, so the view keeps its own clicks.
+    #[test]
+    fn a_pointer_away_from_the_grips_marks_none() {
+        assert!(!hovered_grip_marks_itself(
+            Kind::Height,
+            egui::pos2(400.0, 300.0),
+            egui::pos2(20.0, 20.0)
+        ));
+    }
 }
