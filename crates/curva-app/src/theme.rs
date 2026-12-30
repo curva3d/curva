@@ -320,6 +320,8 @@ pub struct Settings {
     /// The keys for each command, as the active profile sets them; Curva's own keys by default
     /// (#489 step 2).
     pub keys: Vec<crate::keymap::KeyRule>,
+    /// The named shortcut profiles besides Curva's own, and which one is in use (#489 step 3).
+    pub profiles: crate::shortcut_profile::Profiles,
     /// The commands the user has put on the command bar, for the groups they changed.
     pub bar: crate::command_bar::BarChoices,
     /// The specialization in use, as an index into `top_bar::SPECIALIZATIONS`.
@@ -351,6 +353,7 @@ impl Default for Settings {
             trackpad: false,
             navigation: crate::navigation::curva_rules(),
             keys: crate::keymap::curva_keys(),
+            profiles: crate::shortcut_profile::Profiles::default(),
             bar: crate::command_bar::BarChoices::default(),
             specialization: 0,
         }
@@ -400,6 +403,8 @@ impl Settings {
         if read.specialization >= crate::top_bar::SPECIALIZATIONS.len() {
             read.specialization = 0;
         }
+        // A named profile that is no longer there falls back to Curva's own.
+        read.profiles.settle();
         (read, false)
     }
 
