@@ -3,6 +3,7 @@
 use crate::Message;
 use crate::commands::arguments::*;
 use crate::commands::bodies_of;
+use crate::commands::support::{boxes_meet, boxes_of};
 use crate::recipe::{Context, Derived, Made, OptionDef, Recipe, StepDef, Value};
 use curva_document::Shape;
 use curva_kernel::Combine;
@@ -34,12 +35,20 @@ impl Recipe for BooleanSplit {
             return Ok(Made::default());
         };
         let cutters = bodies_of(cx.doc, with);
+        let cutter_boxes = boxes_of(&cutters).map_err(|e| failed(&e))?;
         let mut made = Made::default();
         for (id, body) in bodies_of(cx.doc, split) {
-            for (_, cutter) in &cutters {
+            let body_box = body.bounds().map_err(|e| failed(&e))?;
+            for ((_, cutter), cutter_box) in cutters.iter().zip(&cutter_boxes) {
+                // Boxes that do not meet: an open cutter cuts nothing, and a solid one leaves
+                // the body whole (outside it), so only the expensive cut is skipped.
+                let meet = boxes_meet(body_box, *cutter_box);
                 // An open surface cuts the solid into closed pieces, each capped where it was
                 // cut, as in Rhino (#711); a solid cutter gives what is outside it and inside it.
                 if !cutter.is_solid() {
+                    if !meet {
+                        continue;
+                    }
                     if let Some((behind, front)) = body.split_by(cutter).map_err(|e| failed(&e))? {
                         made.derived.extend([behind, front].map(|part| Derived {
                             shape: Shape::Body(part),
@@ -49,7 +58,12 @@ impl Recipe for BooleanSplit {
                     }
                     continue;
                 }
-                for how in [Combine::Difference, Combine::Intersection] {
+                let hows: &[Combine] = if meet {
+                    &[Combine::Difference, Combine::Intersection]
+                } else {
+                    &[Combine::Difference]
+                };
+                for how in hows.iter().copied() {
                     if let Some(part) = body.combined(cutter, how).map_err(|e| failed(&e))? {
                         made.derived.push(Derived {
                             shape: Shape::Body(part),

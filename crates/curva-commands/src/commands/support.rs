@@ -648,3 +648,16 @@ pub(crate) fn body_of(cx: &Context<'_>, id: u64) -> Option<Body> {
 pub(crate) fn first_curve(cx: &Context<'_>, index: usize) -> Option<(u64, Curve)> {
     curves_of(cx.doc, objects(cx, index)).into_iter().next()
 }
+
+/// Whether two bodies' bounding boxes overlap. Bodies whose boxes do not meet cannot cut
+/// each other, so the expensive body test is skipped for them.
+pub(crate) fn boxes_meet(a: (Point, Point), b: (Point, Point)) -> bool {
+    (0..3).all(|k| a.0[k] <= b.1[k] && b.0[k] <= a.1[k])
+}
+
+/// The bounding box of each body, for the cheap test in [`boxes_meet`].
+pub(crate) fn boxes_of(
+    bodies: &[(u64, Body)],
+) -> Result<Vec<(curva_kernel::Point, curva_kernel::Point)>, curva_kernel::KernelError> {
+    bodies.iter().map(|(_, body)| body.bounds()).collect()
+}
