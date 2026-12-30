@@ -90,6 +90,10 @@ pub struct State {
     /// The levels (spec `levels.md`); files leave this out until there is one.
     #[serde(default, skip_serializing_if = "levels::Levels::is_unused")]
     pub levels: levels::Levels,
+    /// The architecture styles (sizes for the size kinds, layers for walls, slabs and roofs); files
+    /// leave out an empty list, and a file saved before styles were kept has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub object_styles: Vec<crate::object_styles::ObjectStyle>,
     /// The custom parameters defined in the file (`parameters`); files leave out an empty list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub custom_parameters: Vec<crate::parameters::CustomDef>,
@@ -381,6 +385,7 @@ impl State {
             linetypes,
             opo_types,
             levels,
+            object_styles,
             custom_parameters,
             named_sizes,
             layer_states,
@@ -418,6 +423,7 @@ impl State {
             && *linetypes == other.linetypes
             && *opo_types == other.opo_types
             && *levels == other.levels
+            && *object_styles == other.object_styles
             && *custom_parameters == other.custom_parameters
             && *named_sizes == other.named_sizes
             && *layer_states == other.layer_states
@@ -507,6 +513,7 @@ impl Default for State {
             linetypes: Vec::new(),
             opo_types: Vec::new(),
             levels: levels::Levels::default(),
+            object_styles: Vec::new(),
             custom_parameters: Vec::new(),
             layer_states: Vec::new(),
             section_lines: Vec::new(),

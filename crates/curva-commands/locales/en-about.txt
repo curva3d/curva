@@ -460,7 +460,9 @@ about.Clash = List the pairs of objects that share solid volume
 about.ClashNext = Select the next clashing pair
 about.ClashPrevious = Select the previous clashing pair
 about.Window = A window in a wall, placed where you click
- about.Opening = Cuts a hole in a wall, with no door or window
+about.Column = A column standing where you click
+about.Beam = A beam between two points
+about.Opening = Cuts a hole in a wall, with no door or window
 about.Levels = Open the Levels panel
 
 # The controls, by their name's key.

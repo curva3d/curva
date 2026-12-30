@@ -1,6 +1,10 @@
-//! The height a wall keeps when its storeys give it one.
+//! Storey heights and the one start-up flag that waits on the first drawing.
 
 use crate::Shape;
+
+/// Set once the model has been drawn for the first time (#1190): background repairs then use the
+/// cores the opening does not need.
+pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A wall that reaches the storey above keeps its height, which its storeys give: a change moves
 /// its path only. Any other shape is as `mapped` left it.

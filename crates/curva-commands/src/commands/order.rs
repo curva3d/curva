@@ -468,6 +468,8 @@ pub(super) const ORDER: &[&str] = &[
     "DeleteParameter",
     "CurtainWall",
     "Window",
+    "Column",
+    "Beam",
     "Opening",
     "Element",
     "Furniture",

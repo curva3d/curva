@@ -37,7 +37,9 @@ pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 pub mod blocks;
 pub mod named_sizes;
+pub mod object_styles;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
+pub use object_styles::{ObjectLayer, ObjectSize, ObjectStyle};
 mod disk;
 mod layer_states;
 mod reading;
@@ -62,6 +64,7 @@ pub mod levels;
 pub mod measure;
 mod outline_join;
 pub mod room_finding;
+pub use storey_height::{OPENING_SHOWN, keep_storey_height};
 pub mod rooms;
 mod storey_height;
 pub mod wall_faces;
@@ -113,6 +116,7 @@ pub use network::network_families;
 pub use patch_record::{PatchMethod, PatchOptions, make_patch, patch_body};
 
 mod copying;
+mod document_styles;
 mod groups;
 mod guarded;
 mod linetype;
@@ -769,10 +773,6 @@ impl Document {
     }
 }
 
-/// Set once the model has been drawn for the first time (#1190): background repairs then use the
-/// cores the opening does not need.
-pub static OPENING_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-pub use storey_height::keep_storey_height;
 #[cfg(test)]
+#[path = "lib_tests.rs"]
 mod tests;

@@ -92,7 +92,14 @@ pub struct OpoObject {
     /// the object's own differs, the copy is out of date.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub built_from: u64,
+    /// The style it takes its section from, and the named size, if it was made with one. Its
+    /// own sizes are in [`OpoObject::values`] either way; a changed style updates them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<StyleRef>,
 }
+
+mod style_ref;
+pub use style_ref::StyleRef;
 
 impl OpoObject {
     /// An object of a type, with no values of its own, not built yet.
@@ -107,6 +114,7 @@ impl OpoObject {
             built: None,
             placement: PLACED_AS_IS,
             built_from: 0,
+            style: None,
         }
     }
 

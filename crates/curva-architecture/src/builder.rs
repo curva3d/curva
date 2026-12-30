@@ -13,6 +13,7 @@ use crate::curtain_walls::{self, CURTAIN_TYPE};
 use crate::doors::{DoorPlacement, DoorSize, PlacedDoor, is_opening};
 use crate::hatch_defs;
 use crate::joins::{self, Bounds};
+use crate::members;
 use crate::slabs::{self, SLAB_TYPE};
 use crate::walls::{Built, Detail, Run, WALL_TYPE, WallError, build_runs};
 use curva_document::blocks::PLACED_AS_IS;
@@ -21,6 +22,12 @@ use curva_document::plan::{HatchDef, Level, PlanCurve, PlanData, PlanHatch, Plan
 use curva_document::{Document, Shape};
 use curva_kernel::{Curve, Point};
 use std::collections::{BTreeSet, HashSet};
+
+mod failures;
+
+#[cfg(test)]
+use failures::new_failures_log;
+use failures::report;
 
 /// How near, in millimetres, the end of a wall must come to another wall to meet it.
 pub(crate) const TOUCHING: f64 = 1.0;
@@ -61,36 +68,8 @@ fn report_unjoined() {
     }
 }
 
-fn report(failed: &[(Vec<u64>, String)]) {
-    let now: Vec<u64> = failed
-        .iter()
-        .flat_map(|(ids, _)| ids.iter().copied())
-        .collect();
-    let before = FAILING.with(|failing| std::mem::replace(&mut *failing.borrow_mut(), now));
-    if let Some(log) = new_failures_log(&before, failed) {
-        curva_document::log_file::say(NOT_REBUILT, Vec::new(), &log);
-    }
-}
-
-/// The log line for the groups of `failed` that have an object not in `before`, or none when every
-/// such group was failing already.
-fn new_failures_log(before: &[u64], failed: &[(Vec<u64>, String)]) -> Option<String> {
-    let lines: Vec<String> = failed
-        .iter()
-        .filter(|(ids, _)| ids.iter().any(|id| !before.contains(id)))
-        .map(|(ids, reason)| format!("objects {ids:?}: {reason}"))
-        .collect();
-    (!lines.is_empty()).then(|| {
-        format!(
-            "A wall or door could not be rebuilt and keeps its old copy; {}",
-            lines.join("; ")
-        )
-    })
-}
-
-/// What the objects out of date, and the walls and doors they change, now look like. A wall that
-/// Where the walls stood before, so the walls they met there let go of their corners: their built
-/// copies as built, where they stood (a moved wall's placement has moved already).
+/// Where the walls stood before, so the walls they met there let go of their corners: their
+/// built copies as built, where they stood (a moved wall's placement has moved already).
 fn where_walls_stood(doc: &Document, walls: &BTreeSet<u64>) -> Vec<Bounds> {
     walls
         .iter()
@@ -123,6 +102,7 @@ fn rebuild_members(
     curtain_walls::rebuild_each(doc, curtains, unit, out, failed);
 }
 
+/// What the objects out of date, and the walls and doors they change, now look like. A wall that
 /// cannot be built, or one of a type the builder does not know, keeps its copy.
 #[must_use]
 pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
@@ -135,6 +115,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
     UNJOINED_NOW.with(|now| now.borrow_mut().clear());
     let mut walls = BTreeSet::new();
     let (mut floors, mut furniture, mut curtains) = (Vec::new(), Vec::new(), Vec::new());
+    let mut column_beams = Vec::new();
     for &id in stale {
         let Some(object) = doc.opo_object(id) else {
             continue;
@@ -150,6 +131,11 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
             None if object.opo_type == SLAB_TYPE => floors.push(id),
             None if crate::furniture::is_furniture(&object.opo_type) => furniture.push(id),
             None if object.opo_type == CURTAIN_TYPE => curtains.push(id),
+            None if object.opo_type == members::COLUMN_TYPE
+                || object.opo_type == members::BEAM_TYPE =>
+            {
+                column_beams.push(id);
+            }
             None => {}
         }
     }
@@ -177,6 +163,7 @@ pub fn rebuild(doc: &Document, stale: &[u64]) -> Vec<Rebuilt> {
         &mut out,
         &mut failed,
     );
+    members::rebuild_each(doc, &column_beams, unit, &mut out, &mut failed);
     report(&failed);
     // A door's copy is made once: later doors of the same key, and doors whose copy the
     // document already keeps, take that one.
