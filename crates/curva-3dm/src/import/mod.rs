@@ -19,6 +19,7 @@ mod curves;
 mod drawn;
 mod levels;
 mod objects;
+mod parameters;
 mod recipes;
 mod surfaces;
 mod views;

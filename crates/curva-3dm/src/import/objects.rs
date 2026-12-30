@@ -74,6 +74,7 @@ pub(super) fn bring_in(
 ) -> Vec<(Body, curva_document::Repair)> {
     let look = lookups(model, state, report);
     let (level_map, levels_added) = levels_in(model, state, into_existing, look.scale);
+    let renames = super::parameters::parameters_in(model, state, report);
     let mut came = Arrivals::default();
     let (ahead, repairs) = solids_ahead(model);
     for (object, solid) in model.objects.iter().zip(ahead) {
@@ -102,6 +103,7 @@ pub(super) fn bring_in(
         }
     }
     super::recipes::recipes_in(model, state, report, &came.object_numbers);
+    curva_document::parameters::follow_renames(state, &renames);
     // A name the model's groups already have goes to the model's group; the file's takes the
     // next free numbered name.
     state.settle_group_names(&look.group_ids);
@@ -477,6 +479,7 @@ fn detail_object_in(
                 user_text: BTreeMap::new(),
                 section: None,
                 ties: Vec::new(),
+                out_of_date: None,
             }));
             if let Some(sheet) = state.layouts.iter_mut().find(|l| l.id == layout) {
                 came.detail_by_viewport.insert(a.id, (layout, id));
@@ -585,6 +588,7 @@ fn object_from(
         .flatten()
         .map(|s| crate::sections::from_rhino(s, &look.pattern_names)),
         ties: Vec::new(),
+        out_of_date: None,
     }
 }
 

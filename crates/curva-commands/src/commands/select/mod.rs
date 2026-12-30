@@ -1,5 +1,6 @@
 //! The Select tab's commands: picking by kind, name or layer, and hiding and showing.
 
+pub(crate) mod clash;
 pub(crate) mod hide;
 pub(crate) mod hide_swap;
 pub(crate) mod invert;
@@ -27,9 +28,11 @@ pub(crate) mod sel_linetype;
 pub(crate) mod sel_name;
 pub(crate) mod sel_none;
 pub(crate) mod sel_open_crv;
+pub(crate) mod sel_openings;
 pub(crate) mod sel_polyline;
 pub(crate) mod sel_prev;
 pub(crate) mod sel_pt;
+pub(crate) mod sel_related;
 pub(crate) mod sel_same_walls;
 pub(crate) mod sel_sizes;
 pub(crate) mod sel_window;
@@ -43,6 +46,9 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("Hide", ["h"], true, true, hide::Hide),
     listed!("Show", ["unisolate"], true, true, show::Show),
     recipe!("ShowSelected", [], false, show_selected::ShowSelected),
+    recipe!("Clash", [], false, clash::Clash),
+    recipe!("ClashNext", [], false, clash::ClashNext),
+    recipe!("ClashPrevious", [], false, clash::ClashPrevious),
     listed!("SelAll", ["sa"], false, false, sel_all::SelAll),
     listed!("SelNone", ["sn"], false, false, sel_none::SelNone),
     listed!("SelCrv", [], false, false, sel_crv::SelCrv),
@@ -131,6 +137,25 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     recipe!("SelSlab", [], false, sel_kinds::SelSlab),
     recipe!("SelBeam", [], false, sel_kinds::SelBeam),
     recipe!("SelColumn", [], false, sel_kinds::SelColumn),
+    recipe!("SelGuides", [], false, sel_kinds::SelGuides),
+    recipe!(
+        "SelConnectedWalls",
+        [],
+        false,
+        sel_related::SelConnectedWalls
+    ),
+    recipe!(
+        "SelContainedDoors",
+        [],
+        false,
+        sel_related::SelContainedDoors
+    ),
+    recipe!(
+        "SelContainedWindows",
+        [],
+        false,
+        sel_related::SelContainedWindows
+    ),
     recipe!("SelID", [], false, sel_id::SelId),
     recipe!("SelGroup", [], false, sel_group::SelGroup),
     recipe!("SelChain", [], false, sel_chain::SelChain),
@@ -145,6 +170,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
         false,
         sel_block_instance_named::SelBlockInstanceNamed
     ),
+    listed!("SelOpenings", [], false, false, sel_openings::SelOpenings),
 ];
 
 /// The buttons of the Select tab, in order (spec `docs/specs/command-groups.md` §2).
@@ -152,6 +178,14 @@ pub(crate) const TAB: &[&str] = &[
     "SelAll",
     "SelNone",
     "Invert",
+    "SelLast",
+    "SelPrev",
+    "SelWindow",
+    "SelCrossing",
+    "SelBoundary",
+    "SelVisible",
+    "SelFilter",
+    "SelFilterToggle",
     "SelCrv",
     "SelLine",
     "SelPolyline",
@@ -159,11 +193,56 @@ pub(crate) const TAB: &[&str] = &[
     "SelArc",
     "SelClosedCrv",
     "SelOpenCrv",
+    "SelPlanarCrv",
+    "SelShortCrv",
+    "SelSelfIntersectingCrv",
+    "SelChain",
     "SelSrf",
+    "SelOpenSrf",
+    "SelClosedSrf",
+    "SelPlanarSrf",
+    "SelTrimmedSrf",
+    "SelUntrimmedSrf",
+    "SelPolysrf",
+    "SelOpenPolysrf",
     "SelClosedPolysrf",
+    "SelSubD",
+    "SelMesh",
+    "SelOpenMesh",
+    "SelClosedMesh",
+    "SelWall",
+    "SelectSameWalls",
+    "SelConnectedWalls",
+    "SelContainedDoors",
+    "SelContainedWindows",
+    "SelOpenings",
+    "SelSlab",
+    "SelColumn",
+    "SelBeam",
+    "SelText",
+    "SelDim",
+    "SelLeader",
+    "SelDot",
+    "SelHatch",
+    "SelBlockInstance",
+    "SelBlockInstanceNamed",
+    "SelClippingPlane",
+    "SelGuides",
     "SelPt",
     "SelColor",
+    "SelLayer",
+    "SelLinetype",
+    "SelName",
+    "SelID",
+    "SelGroup",
+    "SelObjectsWithHistory",
+    "SelSmall",
+    "SelDup",
+    "SelDupAll",
+    "SelBadObjects",
     "Hide",
+    "Isolate",
     "Show",
+    "ShowSelected",
     "HideSwap",
 ];

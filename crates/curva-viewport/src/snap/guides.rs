@@ -96,7 +96,7 @@ impl Outlines {
                 );
             }
         }
-        for segment in self.segments_near(&view, (cursor, SNAP_REACH), &[]) {
+        for segment in self.segments_near(&view, (cursor, SNAP_REACH), &[], &[]) {
             for line in &lines {
                 candidates.extend(
                     meeting(span(*line), (segment.a, segment.b))

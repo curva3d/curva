@@ -94,8 +94,8 @@ pub struct LineRenderer {
     overlay: Option<Uploaded<Vertex>>,
     /// The ghosted faces of a command's preview.
     preview_faces: Option<Uploaded<MeshVertex>>,
-    /// Draws the viewports through a texture, which glass panels blur.
-    pub(crate) compositor: crate::glass::Compositor,
+    /// Draws the viewports through a texture of the window's size.
+    pub(crate) compositor: crate::compositor::Compositor,
     /// The graphics card's timer for the benchmark, once asked for and if the card has one.
     timer: Option<crate::timer::GpuTimer>,
     /// Draws outlines of curved shapes from the depth picture (#182).
@@ -200,6 +200,9 @@ fn pipeline_reading(
     })
 }
 
+/// The three id lists the pick table is built from: the objects, the selection and the hidden ones.
+type IdLists<'a> = (&'a Arc<Vec<u64>>, &'a Arc<Vec<u64>>, &'a Arc<Vec<u64>>);
+
 impl LineRenderer {
     /// Prepares the drawing programs for a target image format, drawn with a depth buffer in
     /// [`DEPTH_FORMAT`].
@@ -265,7 +268,7 @@ impl LineRenderer {
             mesh_wires,
             overlay: None,
             preview_faces: None,
-            compositor: crate::glass::Compositor::new(device, format),
+            compositor: crate::compositor::Compositor::new(device, format),
         }
     }
 
@@ -406,12 +409,6 @@ impl LineRenderer {
         )
     }
 
-    /// Turns the glass blur on or off; off where the graphics card is a software one, so glass
-    /// panels show their tint alone.
-    pub fn set_blur(&mut self, on: bool) {
-        self.compositor.blur = on;
-    }
-
     /// Starts or stops timing the viewports on the graphics card, for the benchmark. Returns
     /// whether the card has a timer; without one nothing is measured.
     pub fn time_gpu(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, on: bool) -> bool {
@@ -442,16 +439,23 @@ impl LineRenderer {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         slot: usize,
-        (objects, selection): (&Arc<Vec<u64>>, &Arc<Vec<u64>>),
+        (objects, selection, hidden): IdLists<'_>,
     ) {
         let Some(view) = self.slots.get_mut(slot) else {
             return;
         };
         let held = &view.picks;
-        let same = Arc::ptr_eq(&held.objects, objects) && Arc::ptr_eq(&held.selection, selection);
+        let same = Arc::ptr_eq(&held.objects, objects)
+            && Arc::ptr_eq(&held.selection, selection)
+            && Arc::ptr_eq(&held.hidden, hidden);
         // With nothing selected, before or now, the table is all zeros either way, as a detail's
         // always is.
-        if same || (selection.is_empty() && held.selection.is_empty()) {
+        if same
+            || (selection.is_empty()
+                && held.selection.is_empty()
+                && hidden.is_empty()
+                && held.hidden.is_empty())
+        {
             return;
         }
         let rows = (objects.len() as u32).div_ceil(PICK_ROW).max(1);
@@ -461,10 +465,11 @@ impl LineRenderer {
             view.picks = Picks::new(device, rows.next_power_of_two());
             view.bind_group = bind_view(device, &self.layout, &view.uniforms, &view.picks);
         }
-        let bytes = table_bytes(view.picks.rows, objects, selection);
+        let bytes = table_bytes(view.picks.rows, objects, selection, hidden);
         view.picks.write(queue, &bytes);
         view.picks.objects = Arc::clone(objects);
         view.picks.selection = Arc::clone(selection);
+        view.picks.hidden = Arc::clone(hidden);
     }
 
     /// Sends one view's camera and grid, and anything that changed, to the graphics card.
@@ -476,7 +481,7 @@ impl LineRenderer {
         pixel: [f32; 3],
     ) {
         // Before the view's own bindings are used: growing its table binds it again.
-        let lists = (&drawing.objects, &drawing.selection);
+        let lists = (&drawing.objects, &drawing.selection, &drawing.hidden);
         self.update_picks(device, queue, drawing.slot, lists);
         let Some(slot) = self.slots.get_mut(drawing.slot) else {
             return;

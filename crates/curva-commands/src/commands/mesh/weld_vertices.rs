@@ -19,7 +19,7 @@ impl Recipe for WeldVertices {
     const NAME: &'static str = "weldvertices";
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::mesh_parts("prompt.weldvertices.vertices")]
+        vec![StepDef::mesh_points("prompt.weldvertices.vertices")]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {

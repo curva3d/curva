@@ -138,3 +138,7 @@ What does not yet, as of 15 November 2026, to close before 0.4.3:
 
 Each gap is checked by a test reading a file the other program wrote, and a file Curva wrote opened in
 the other program (Rhino through its connection; AutoCAD's side through files it wrote, or the owner).
+
+## Open points
+
+- **A sheet larger than the printer's paper.** Nothing checks it. A PDF is drawn at the sheet's size, and the printer driver then scales or cuts it without saying so. A check needs the printer's paper list, which Curva does not query yet. Open: how to ask the printer, and what to tell the user when the sheet does not fit (the paper size to choose, or a scale to print at).

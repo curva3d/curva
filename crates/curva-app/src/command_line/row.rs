@@ -2,7 +2,7 @@
 //! cancel and done. A command's options go in the row when they fit beside the typing, and in rows
 //! of their own above it when they do not, so they never crowd what is typed (#515).
 
-use super::{COMMAND_KEYS, past};
+use super::{COMMAND_KEYS, past, typed_lines};
 use crate::ui_kit::{
     CONTROL_PAD, ITEM_GAP, OPTION_HEIGHT, OPTION_ROW, PAST_GAP, PAST_LINE, ROW, TYPING_ROOM,
 };
@@ -75,6 +75,7 @@ impl Curva {
         let alone = above.height() < PAST_LINE;
         // These keys must be taken before the text box, which would otherwise act on them.
         let filled = self.completion_keys(ui);
+        self.take_typed_lines(ui);
         let mut done = Done::default();
         self.typing_row(ui, row, (above, alone), filled, &mut done);
         self.command_line_done(ui, done);
@@ -83,6 +84,50 @@ impl Curva {
         if self.command_jobs(ui, bar.expand(ui_kit::PAD)) {
             self.processor.stop_background(&mut self.doc);
         }
+    }
+
+    /// The frames with an Enter (or a line break pasted) are read here, in their order: each Enter
+    /// answers the running command with the line before it, and the text after it starts the next
+    /// line in the same frame. The caret is kept where the text field has it, and the field keeps
+    /// its focus. Other frames are left to the text field.
+    fn take_typed_lines(&mut self, ui: &egui::Ui) {
+        let Some(field) = self.command_field else {
+            return;
+        };
+        if !self.command_line_takes_keys(ui.ctx(), field)
+            || !ui.input(|input| typed_lines::takes(&input.events))
+        {
+            return;
+        }
+        let state = egui::TextEdit::load_state(ui.ctx(), field).unwrap_or_default();
+        let (start, end) = state.cursor.char_range().map_or_else(
+            || {
+                let n = self.typed.chars().count();
+                (n, n)
+            },
+            |range| (range.primary.index.into(), range.secondary.index.into()),
+        );
+        let line = typed_lines::Line::new(&self.typed, start, end);
+        let mut typing = None;
+        ui.input_mut(|input| {
+            typing = Some(typed_lines::read(&mut input.events, line));
+        });
+        let Some(typing) = typing else {
+            return;
+        };
+        for line in typing.lines {
+            self.typed = line;
+            self.answer_line(None, true);
+        }
+        self.typed = typing.line.text.clone();
+        let mut state = state;
+        state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::two(
+                egui::text::CCursor::new(typing.line.start),
+                egui::text::CCursor::new(typing.line.end),
+            )));
+        state.store(ui.ctx(), field);
     }
 
     /// Carries out what was done in the row, and the keys that act without it.
@@ -99,15 +144,21 @@ impl Curva {
         if done.cancel {
             self.escape();
         }
-        if done.fold {
+        if done.fold && self.is_focused() {
+            self.focus_history(Some(false));
+        } else if done.fold {
             self.layout.command_folded = !self.layout.command_folded;
             self.save_layout();
         }
         self.command_keys(ui);
         let renames = self.frames.layouts_ui.takes_f2(ui.ctx());
         if !renames && ui.input(|input| input.key_pressed(egui::Key::F2)) {
-            self.layout = self.layout.stretched(self.window_rect);
-            self.save_layout();
+            if self.is_focused() {
+                self.focus_history(None);
+            } else {
+                self.layout = self.layout.stretched(self.window_rect);
+                self.save_layout();
+            }
         }
     }
 
@@ -185,7 +236,8 @@ impl Curva {
             let size = egui::vec2(length, OPTION_HEIGHT);
             done.option = option_buttons(ui, place, size, &options, (&along, &widths));
         } else if !options.is_empty() {
-            let places = ui_kit::option_places(&widths, above.width());
+            // Clear of the arrow in the corner too.
+            let places = ui_kit::option_places(&widths, above.width() - ROW);
             let rows = places.last().map_or(0, |(row, _)| row + 1);
             self.frames.command.option_rows = rows;
             let height = rows as f32 * OPTION_ROW;
@@ -291,7 +343,7 @@ impl Curva {
             let mut about = self.about("ui.command.cancel");
             "Esc".clone_into(&mut about.keys);
             let place = button("cancel");
-            let shown = ui_kit::row_button(ui, place, false, about, ui_kit::cross);
+            let shown = ui_kit::row_button(ui, place, false, about, ui_kit::stop_mark);
             done.cancel = shown.clicked();
         }
         end
@@ -337,7 +389,7 @@ impl Curva {
             .show(&mut inside);
         self.command_field = Some(output.response.id);
         if self.command_line_takes_keys(ui.ctx(), output.response.id) {
-            output.response.request_focus();
+            ui_kit::keep_keys(&output.response);
         }
         done.changed = output.response.changed();
         if filled {

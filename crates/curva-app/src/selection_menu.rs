@@ -91,7 +91,7 @@ fn entry_key(shape: &Shape) -> &'static str {
         Shape::Annotation(Annotation::Text(_)) => "ui.menu.text",
         Shape::Annotation(_) => "ui.menu.annotation",
         Shape::Instance(_) => "ui.menu.block",
-        Shape::Opo(_) => "ui.menu.opo",
+        Shape::Opo(opo) => crate::panels::properties::building_kind(&opo.opo_type),
     }
 }
 
@@ -146,12 +146,15 @@ impl Curva {
             return;
         }
         let local = pointer - rect.min;
-        let under = self.filtered_picks(self.outlines.pick_all(
-            &self.panes[pane].camera,
-            [f64::from(local.x), f64::from(local.y)],
-            pane_size(rect),
-            PICK_REACH,
-        ));
+        let under = self.filtered_picks(
+            self.outlines.pick_all(
+                &self.panes[pane].camera,
+                [f64::from(local.x), f64::from(local.y)],
+                pane_size(rect),
+                PICK_REACH,
+            ),
+            &self.panes[pane].hidden,
+        );
         if under.len() < 2 {
             return;
         }
@@ -240,7 +243,7 @@ impl Curva {
             .show(ctx, |ui| {
                 ui_kit::popup_frame(ui).show(ui, |ui| {
                     for (index, name) in names.iter().enumerate() {
-                        let entry = ui_kit::choice(ui, index == choosing.highlighted, name);
+                        let entry = ui_kit::match_row(ui, index == choosing.highlighted, name, "");
                         if entry.hovered() {
                             choosing.highlighted = index;
                         }
@@ -248,8 +251,8 @@ impl Curva {
                             chosen = Some(Some(index));
                         }
                     }
-                    ui.separator();
-                    if ui_kit::choice(ui, false, none).clicked() {
+                    ui_kit::menu_line(ui);
+                    if ui_kit::match_row(ui, false, &none, "").clicked() {
                         chosen = Some(None);
                     }
                 });
