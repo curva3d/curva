@@ -20,6 +20,7 @@ pub(crate) mod measure;
 pub(crate) mod ordinate;
 pub(crate) mod radial;
 pub(crate) mod section_line;
+pub(crate) mod slope;
 pub(crate) mod styles;
 pub(crate) mod text;
 pub(crate) mod text_home;
@@ -36,6 +37,7 @@ pub(crate) static COMMANDS: &[crate::commands::CommandDef] = &[
     listed!("DimAngle", [], true, true, radial::DimAngle),
     listed!("DimOrdinate", [], true, true, ordinate::DimOrdinate),
     listed!("LevelMark", [], true, true, level::Level),
+    listed!("SlopeMark", [], true, true, slope::Slope),
     listed!("DimCurveLength", [], true, true, measure::DimCurveLength),
     listed!("DimArea", [], true, true, measure::DimArea),
     listed!("DimVolume", [], true, true, measure::DimVolume),

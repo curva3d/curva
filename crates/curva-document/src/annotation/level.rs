@@ -36,7 +36,7 @@ pub fn level_places(unit: Unit, style: &AnnotationStyle) -> usize {
 }
 
 /// A number to `places` decimal places, a tie going away from zero, and no sign on zero.
-fn rounded_text(value: f64, places: usize) -> String {
+pub(crate) fn rounded_text(value: f64, places: usize) -> String {
     let scale = 10f64.powi(i32::try_from(places).unwrap_or(i32::MAX));
     let rounded = (value * scale).round() / scale;
     let rounded = if rounded == 0.0 { 0.0 } else { rounded };

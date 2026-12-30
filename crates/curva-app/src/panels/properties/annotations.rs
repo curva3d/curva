@@ -155,6 +155,7 @@ impl Curva {
             Annotation::Hatch(hatch) => return self.hatch_properties(ui, id, hatch),
             // Worked out from the document; nothing of their own to edit here yet.
             Annotation::ScaleBar(_) | Annotation::Table(_) | Annotation::Level(_) => return,
+            Annotation::Slope(_) => return,
             _ => {}
         }
         let say = |key: &'static str| self.text.render(&Message::new(key));
@@ -166,7 +167,8 @@ impl Curva {
             | Annotation::ScaleBar(_)
             | Annotation::NorthArrow(_)
             | Annotation::Table(_)
-            | Annotation::Level(_) => {
+            | Annotation::Level(_)
+            | Annotation::Slope(_) => {
                 return;
             }
             Annotation::Dimension(d) => self.doc.length_text(d.value()),

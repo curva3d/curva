@@ -409,6 +409,7 @@ pub(super) const ORDER: &[&str] = &[
     "DimAngle",
     "DimOrdinate",
     "LevelMark",
+    "SlopeMark",
     "DimCurveLength",
     "DimArea",
     "DimVolume",

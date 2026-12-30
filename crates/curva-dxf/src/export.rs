@@ -355,9 +355,9 @@ impl Writer<'_> {
                 (annotation::text_out(&text, &words), "dots, written as text")
             }
             // Level marks are plain lines and text, as Rhino's own are not dimensions.
-            Shape::Annotation(a @ Annotation::Level(_)) => (
+            Shape::Annotation(a @ (Annotation::Level(_) | Annotation::Slope(_))) => (
                 annotation::plain_parts(a, self.doc.state(), object),
-                "level marks",
+                "level and slope marks",
             ),
             Shape::Annotation(_) => (Vec::new(), "dots and other annotations"),
             Shape::Body(_) => self.as_mesh(object, "surfaces and solids written as meshes"),

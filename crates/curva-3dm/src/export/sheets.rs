@@ -134,6 +134,43 @@ fn outline(frame: &Curve) -> Result<model::NurbsCurve, String> {
 /// none (Rhino has no arc length dimension): its lines, its filled blocks and arrowheads as solid
 /// hatches, and its words as notes, on its layer and sheet and in a group of their own. `None`
 /// for any other object.
+/// A drawn mark's parts for the file: its lines, its arrows as filled outlines, and its text, with
+/// the point and the directions it is drawn from.
+fn drawn_mark_parts(
+    a: &curva_document::annotation::Annotation,
+    state: &State,
+    space: Option<u64>,
+) -> Option<(
+    curva_document::sheet::SheetParts,
+    curva_kernel::Point,
+    curva_kernel::Point,
+    curva_kernel::Point,
+)> {
+    use curva_document::annotation::Annotation;
+    let drawn = curva_document::shape::annotation_parts(a, state, space)?;
+    let parts = curva_document::sheet::SheetParts {
+        lines: drawn
+            .lines
+            .iter()
+            .filter_map(|(s, e)| Curve::line(*s, *e).ok())
+            .collect(),
+        fills: drawn
+            .arrows
+            .iter()
+            .filter_map(|head| Curve::polyline(head.to_vec(), true).ok())
+            .map(|outline| vec![outline])
+            .collect(),
+        texts: vec![drawn.text],
+    };
+    let (origin, x, y) = match a {
+        Annotation::Level(l) => (l.point, l.x, l.y),
+        Annotation::Slope(s) => (s.point, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+        Annotation::ArcLength(d) => (d.centre, d.x, d.y),
+        _ => return None,
+    };
+    Some((parts, origin, x, y))
+}
+
 pub(super) fn plain_parts(
     o: &Object,
     state: &State,
@@ -141,7 +178,6 @@ pub(super) fn plain_parts(
     before: usize,
 ) -> Option<Vec<Object>> {
     use curva_document::annotation::Annotation;
-    use curva_document::sheet::SheetParts;
     let (parts, origin, x, y) = match &o.shape {
         Shape::Annotation(Annotation::ScaleBar(bar)) => (
             curva_document::sheet::scale_bar_parts(bar, state, o.space),
@@ -161,29 +197,9 @@ pub(super) fn plain_parts(
             table.at.x,
             table.at.y,
         ),
-        Shape::Annotation(a @ (Annotation::ArcLength(_) | Annotation::Level(_))) => {
-            let drawn = curva_document::shape::annotation_parts(a, state, o.space)?;
-            let parts = SheetParts {
-                lines: drawn
-                    .lines
-                    .iter()
-                    .filter_map(|(s, e)| Curve::line(*s, *e).ok())
-                    .collect(),
-                fills: drawn
-                    .arrows
-                    .iter()
-                    .filter_map(|head| Curve::polyline(head.to_vec(), true).ok())
-                    .map(|outline| vec![outline])
-                    .collect(),
-                texts: vec![drawn.text],
-            };
-            let (origin, x, y) = match a {
-                Annotation::Level(l) => (l.point, l.x, l.y),
-                Annotation::ArcLength(d) => (d.centre, d.x, d.y),
-                _ => return None,
-            };
-            (parts, origin, x, y)
-        }
+        Shape::Annotation(
+            a @ (Annotation::ArcLength(_) | Annotation::Level(_) | Annotation::Slope(_)),
+        ) => drawn_mark_parts(a, state, o.space)?,
         _ => return None,
     };
     let shapes = parts_as_shapes(parts, origin, x, y);

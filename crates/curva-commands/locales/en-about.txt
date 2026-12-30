@@ -405,6 +405,7 @@ about.DimDiameter = The diameter of a circle or an arc
 about.DimAngle = The angle between two lines, or of an arc
 about.DimOrdinate = How far a point is from the origin, in X or Y
 about.LevelMark = A point's height above the project zero
+about.SlopeMark = An arrow down a face or line, with its slope
 about.DimCurveLength = The length of a curve, as a note that updates
 about.DimArea = The area of an object, as a note that updates
 about.DimVolume = The volume of an object, as a note that updates

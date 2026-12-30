@@ -318,6 +318,7 @@ fn styles_out(model: &mut Model, ids: &mut Ids, state: &State, chosen: &[&Object
                 | Annotation::Angle(_)
                 | Annotation::Ordinate(_)
                 | Annotation::Level(_)
+                | Annotation::Slope(_)
                 | Annotation::Leader(_)),
             ) => Some(dimension_key(state, a.style())),
             _ => None,
