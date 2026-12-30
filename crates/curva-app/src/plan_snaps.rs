@@ -49,16 +49,15 @@ impl Curva {
         // offered middle is the end of the object's own path (a wall's, a curtain wall's), the
         // snap is that End, as Rhino snaps it (#1820). A thousandth of a pixel counts as the same
         // place; the page rounds its points.
-        if kind == PageSnap::Mid {
-            if let Some(end) =
+        if kind == PageSnap::Mid
+            && let Some(end) =
                 source.and_then(|id| own_path_end_at(&self.doc, id, page, per_pixel * 1e-3))
-            {
-                return Some(SnapHit {
-                    kind: SnapKind::End,
-                    point: [end[0] / unit, end[1] / unit, floor],
-                    tie: None,
-                });
-            }
+        {
+            return Some(SnapHit {
+                kind: SnapKind::End,
+                point: [end[0] / unit, end[1] / unit, floor],
+                tie: None,
+            });
         }
         let kind = match kind {
             PageSnap::End => SnapKind::End,
