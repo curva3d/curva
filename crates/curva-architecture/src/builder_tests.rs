@@ -1531,3 +1531,101 @@ fn a_door_on_a_locked_layer_leaves_the_selection_on_redo_and_comes_back_on_undo(
         "redo leaves the door on a locked layer out"
     );
 }
+
+#[test]
+fn a_door_wider_than_its_wall_is_refused_with_the_plain_fault() {
+    let (doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        ALONG_X.to_vec(),
+        &[],
+    );
+    let wide = DoorSize {
+        width: Some(6000.0),
+        ..DoorSize::default()
+    };
+    assert!(!opening_fits(&doc, wall, Host::new(wall, 2500.0), &wide));
+    let refused =
+        door_preview(&doc, wall, Host::new(wall, 2500.0), wide).expect_err("too wide for the wall");
+    assert_eq!(refused.fault(), Some(crate::walls::Fault::DoorDoesNotFit));
+    // The door's own size and its type's fit, in the middle and near an end, where it slides in.
+    let door = DoorSize::default();
+    for at in [2500.0, 100.0, 4900.0] {
+        assert!(opening_fits(&doc, wall, Host::new(wall, at), &door), "{at}");
+        assert!(
+            door_preview(&doc, wall, Host::new(wall, at), door.clone()).is_ok(),
+            "{at}"
+        );
+    }
+}
+
+#[test]
+fn a_door_must_fit_the_side_it_stands_on_not_the_whole_path() {
+    // An L-shaped wall, 5000 along x and 2000 up: a 3000 door fits the first side only.
+    let l: Vec<Point> = vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0], [5000.0, 2000.0, 0.0]];
+    let (doc, wall, _) = house(Unit::Millimetres, WallSettings::default(), l, &[]);
+    let door = DoorSize {
+        width: Some(3000.0),
+        ..DoorSize::default()
+    };
+    assert!(opening_fits(&doc, wall, Host::new(wall, 2500.0), &door));
+    assert!(!opening_fits(&doc, wall, Host::new(wall, 6000.0), &door));
+    let refused = door_preview(&doc, wall, Host::new(wall, 6000.0), door)
+        .expect_err("the second side is too short");
+    assert_eq!(refused.fault(), Some(crate::walls::Fault::DoorDoesNotFit));
+}
+
+#[test]
+fn a_window_wider_than_its_wall_is_refused_with_the_plain_fault() {
+    // The default casement window is 1200 wide; a 1000 wall leaves it no room.
+    let (doc, wall, _) = house(
+        Unit::Millimetres,
+        WallSettings::default(),
+        vec![[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]],
+        &[],
+    );
+    let window = DoorSize {
+        kind: crate::windows::Kind::Window(crate::windows::Window::default()),
+        version: Some(crate::library_versions::CURRENT.to_owned()),
+        ..DoorSize::default()
+    };
+    assert_eq!(crate::doors::nominal_width_mm(&window), 1200.0);
+    assert!(!opening_fits(&doc, wall, Host::new(wall, 500.0), &window));
+    let refused = door_preview(&doc, wall, Host::new(wall, 500.0), window)
+        .expect_err("the wall is too short for the window");
+    assert_eq!(refused.fault(), Some(crate::walls::Fault::DoorDoesNotFit));
+}
+
+#[test]
+fn the_opening_width_is_the_size_set_or_the_types_own() {
+    use crate::doors::nominal_width_mm;
+    assert_eq!(nominal_width_mm(&DoorSize::default()), 900.0);
+    let named = DoorSize {
+        width: Some(1200.0),
+        ..DoorSize::default()
+    };
+    assert_eq!(nominal_width_mm(&named), 1200.0);
+    let window = DoorSize {
+        kind: crate::windows::Kind::Window(crate::windows::Window::default()),
+        version: Some(crate::library_versions::CURRENT.to_owned()),
+        ..DoorSize::default()
+    };
+    assert_eq!(nominal_width_mm(&window), 1200.0);
+}
+
+#[test]
+fn opo_words_about_an_opening_that_does_not_fit_are_known() {
+    use crate::doors::opening_refusal;
+    assert!(opening_refusal(
+        "an opening 0.9 m wide at 0.1 m does not fit on its wall: its ends would lie off the \
+         path, or it is wider than the chord of the arc allows"
+    ));
+    assert!(opening_refusal(
+        "an opening at 6 m is off its wall, which is 5 m long"
+    ));
+    assert!(opening_refusal("two openings overlap"));
+    assert!(opening_refusal(
+        "an opening reaches past the end of its wall's arc"
+    ));
+    assert!(!opening_refusal("void step 12 has no exact geometry yet"));
+}

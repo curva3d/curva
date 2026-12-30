@@ -14,7 +14,7 @@
 use super::opening::aligned_distance;
 use crate::Message;
 use crate::recipe::{Context, Made, OptionDef, Recipe, StepDef, Value};
-use curva_architecture::builder::{WallPick, door_preview, wall_near};
+use curva_architecture::builder::{WallPick, door_preview, opening_fits, wall_near};
 use curva_architecture::doors::{DOOR_TYPE, DoorSize};
 use curva_architecture::kinds;
 use curva_architecture::library_inputs;
@@ -26,11 +26,23 @@ use curva_document::opo::{Host, OpoObject, PATH};
 use curva_kernel::Point;
 use serde_json::json;
 
-/// The message for a door or window whose preview cannot be made: the person's own words where
-/// the failure has a kind, and the failure's English otherwise.
+/// The message for a door whose preview cannot be made: the person's own words where the failure
+/// has a kind, and the failure's English otherwise.
 pub(super) fn preview_failure(error: WallError) -> Message {
+    preview_failure_as(error, "error.door.no_fit")
+}
+
+/// The message for a window whose preview cannot be made: as [`preview_failure`], with the window's
+/// own sentence for a window that does not fit.
+pub(super) fn window_preview_failure(error: WallError) -> Message {
+    preview_failure_as(error, "error.window.no_fit")
+}
+
+/// The plain message for a failure of a door or window preview: `no_fit` names the sentence of the
+/// command's own kind for an opening that does not fit.
+fn preview_failure_as(error: WallError, no_fit: &'static str) -> Message {
     match error.fault() {
-        Some(Fault::DoorDoesNotFit) => Message::new("error.door.no_fit"),
+        Some(Fault::DoorDoesNotFit) => Message::new(no_fit),
         Some(Fault::NotAWall) => Message::new("error.wall.not_a_wall"),
         Some(Fault::CornersFailed) => Message::new("error.wall.corners_failed"),
         Some(Fault::CornersLeftEmpty) => Message::new("error.wall.corners_empty"),
@@ -143,6 +155,15 @@ impl Recipe for Door {
                 Err(Message::new("error.door.no_wall"))
             };
         };
+        if !opening_fits(cx.doc, host.wall, host, &size) {
+            // The door is wider than the straight run of wall it stands on: no preview is drawn,
+            // and a click says plainly why no door was placed.
+            return if cx.previewing {
+                Ok(Made::default())
+            } else {
+                Err(Message::new("error.opening.too_wide"))
+            };
+        }
         if cx.previewing {
             let add = door_preview(cx.doc, host.wall, host, size).map_err(preview_failure)?;
             return Ok(Made {
@@ -464,5 +485,62 @@ mod tests {
         // the door keeps is the version it was built with.
         assert_eq!(values.len(), 1, "{values:?}");
         assert_eq!(values[VERSION_KEY], CURRENT);
+    }
+
+    #[test]
+    fn a_door_wider_than_its_wall_is_refused_in_plain_words() {
+        let mut doc = with_wall();
+        let processor = run(&mut doc, &["door", "width", "6000", "2500,300"]);
+        assert!(!processor.is_running());
+        assert_eq!(
+            doc.state().objects.len(),
+            1,
+            "the wall stands and no door was added"
+        );
+        assert!(
+            processor
+                .log()
+                .iter()
+                .any(|line| line.contains("wider than its wall")),
+            "{:?}",
+            processor.log()
+        );
+    }
+
+    #[test]
+    fn the_preview_draws_no_door_wider_than_its_wall() {
+        let mut doc = with_wall();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "door");
+        processor.submit(&mut doc, "width");
+        processor.submit(&mut doc, "6000");
+        assert!(
+            processor
+                .preview_bodies(&doc, Some([2500.0, 300.0, 0.0]), "")
+                .is_empty(),
+            "no preview where no door can go"
+        );
+        assert!(
+            processor
+                .preview(&doc, Some([2500.0, 300.0, 0.0]), "")
+                .is_empty(),
+            "not even its lines"
+        );
+        // A door that fits the wall still previews (a fresh document: the last width is remembered).
+        let mut doc = with_wall();
+        let mut processor = crate::Processor::default();
+        processor.submit(&mut doc, "door");
+        let shown = processor.preview_bodies(&doc, Some([2500.0, 300.0, 0.0]), "");
+        assert!(!shown.is_empty(), "a door that fits is drawn");
+    }
+
+    #[test]
+    fn a_door_that_fits_a_short_wall_still_places() {
+        let mut doc = with_wall();
+        // 4900 wide in a 5000 wall: the builder slides it to the middle and it fits whole.
+        run(&mut doc, &["door", "width", "4900", "100,300"]);
+        assert_eq!(doc.state().objects.len(), 2, "the door was placed");
+        let door = doc.state().objects.last().unwrap().id;
+        assert!(doc.opo_object(door).unwrap().built.is_some());
     }
 }

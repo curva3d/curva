@@ -230,7 +230,8 @@ pub fn wall_near(doc: &Document, p: Point, reach: f64) -> Option<WallPick> {
 ///
 /// # Errors
 ///
-/// When the wall cannot be built or the door has no place on it.
+/// When the wall cannot be built, or the door has no place on it: the wall is not a wall, the
+/// door is wider than the straight run of wall it stands on, or the walls' corners fail.
 pub fn door_preview(
     doc: &Document,
     wall: u64,
@@ -239,6 +240,13 @@ pub fn door_preview(
 ) -> Result<Vec<Shape>, WallError> {
     let unit = doc.state().unit.millimetres();
     let path = wall_path(doc, wall)?;
+    let width_mm = crate::doors::nominal_width_mm(&size);
+    if !fits_run(&path, door.distance, width_mm / unit) {
+        return Err(WallError::of(
+            crate::walls::Fault::DoorDoesNotFit,
+            format!("a {width_mm} mm wide opening does not fit on wall {wall}"),
+        ));
+    }
     let frame = host_frame(
         &path,
         &curva_document::opo::frame_host(crate::doors::DOOR_TYPE, &door),
@@ -277,6 +285,47 @@ pub fn door_preview(
 
 /// The object id a door being placed, not yet in the document, goes by.
 const NEW_DOOR: u64 = u64::MAX;
+
+/// Whether a door or window of `size` at `door`'s place lies whole in the straight run of wall it
+/// stands on: the run [`curva_document::opo::fitted_distance`] slides the opening along. An opening
+/// wider than its run has no place on it, and one no wider than its run does.
+#[must_use]
+pub fn opening_fits(doc: &Document, wall: u64, door: Host, size: &DoorSize) -> bool {
+    let Ok(path) = wall_path(doc, wall) else {
+        return true;
+    };
+    let unit = doc.state().unit.millimetres();
+    fits_run(
+        &path,
+        door.distance,
+        crate::doors::nominal_width_mm(size) / unit,
+    )
+}
+
+/// Whether an opening `width` wide, `distance` along `path`, lies whole in the straight run it
+/// stands on. `path`, `distance` and `width` are all in the model's unit.
+fn fits_run(path: &[Point], distance: f64, width: f64) -> bool {
+    run_length(path, distance).is_none_or(|run| width <= run + crate::doors::FIT_TOLERANCE)
+}
+
+/// The length of the straight run of `path` that `distance` along the path falls on: the runs are
+/// the pieces longer than a hair, counted as [`curva_document::opo::fitted_distance`] counts them.
+fn run_length(path: &[Point], distance: f64) -> Option<f64> {
+    let lengths: Vec<f64> = path
+        .windows(2)
+        .map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]))
+        .filter(|length| *length > f64::EPSILON)
+        .collect();
+    let last = lengths.len().checked_sub(1)?;
+    let mut left = distance.max(0.0);
+    for (i, length) in lengths.iter().enumerate() {
+        if left <= *length || i == last {
+            return Some(*length);
+        }
+        left -= length;
+    }
+    None
+}
 
 /// A wall object's path, in the model's unit.
 fn wall_path(doc: &Document, id: u64) -> Result<Vec<Point>, WallError> {
