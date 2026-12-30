@@ -575,6 +575,54 @@ fn plan_marks_of(
     }
 }
 
+/// Adds the marks of an object the plan has no plan data for (`None` from `placed_plans_kept`), as
+/// the printed plan draws it (#1818): a solid's part below the cut and its edges, a curve's part
+/// below the cut, each in the object's own print style; and anything else (a mesh, a SubD, an
+/// annotation, a block of mixed shapes) as [`marks_of`] draws it through the same cut. `placing`
+/// carries the page's cut plane, in the model's units.
+fn plain_marks(
+    state: &State,
+    object: &Object,
+    layer: Option<&Layer>,
+    style: &Style,
+    colour_mode: PrintColour,
+    placing: &Placing<'_>,
+    marks: &mut Vec<Mark>,
+) {
+    let Some(shapes) = solid_shapes(state, object) else {
+        marks_of(
+            state,
+            object,
+            layer,
+            placing,
+            &FieldContext::default(),
+            colour_mode,
+            marks,
+        );
+        return;
+    };
+    for shape in shapes {
+        match shape {
+            Shape::Body(body) => {
+                let Some(kept) = cut_body(&body, placing.cuts) else {
+                    continue;
+                };
+                for points in shape_lines(&Shape::Body(kept)) {
+                    push_lines(placing.line(&points), object.id, style, marks);
+                }
+            }
+            Shape::Curve(curve) => {
+                for piece in clipped_curve(&curve, placing.cuts, None) {
+                    for points in shape_lines(&Shape::Curve(piece)) {
+                        push_lines(placing.line(&points), object.id, style, marks);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The marks of the plan of every visible object on the cut at `cut`, as a page: each object's
 /// lines, fills and text, with the object as each mark's source. `project` maps model points to the
 /// page's millimetres (`None` for a point it cannot place), and `frame` clips to a box on the page.
@@ -620,6 +668,20 @@ pub fn plan_page(
         frame,
         cuts,
     };
+    // The page's own cut plane, for the objects that have no plan data: the printed plan cuts
+    // their shapes at the same height (`detail_marks`), so the screen page draws them alike.
+    let plane = [PlaneCut {
+        frame: 0,
+        origin: [0.0, 0.0, cut],
+        keep: [0.0, 0.0, -1.0],
+        section: curva_document::clipping::SectionFill::default(),
+    }];
+    let plain_placing = Placing {
+        denominator: Some(denominator),
+        project,
+        frame,
+        cuts: &plane,
+    };
     let in_frame = |points: &[Point]| inside_frame(points, &placing);
     let placed = placed_plans_kept(keeper, state, &objects, cut, &in_frame);
     let live: std::collections::HashSet<u64> =
@@ -635,11 +697,21 @@ pub fn plan_page(
     };
     let mut marks = Vec::new();
     for ((object, layer), plan) in shown.into_iter().zip(placed) {
-        let Some(plan) = plan else {
-            continue;
-        };
         let style = style_of(state, object, layer, colour_mode);
-        plan_marks_of(&look, object, &style, &plan, &mut marks);
+        match plan {
+            Some(plan) => plan_marks_of(&look, object, &style, &plan, &mut marks),
+            // Objects without plan data (curves, plain solids, meshes, text and dimensions) draw
+            // on the page as the printed plan draws them (#1818).
+            None => plain_marks(
+                state,
+                object,
+                layer,
+                &style,
+                colour_mode,
+                &plain_placing,
+                &mut marks,
+            ),
+        }
     }
     if let Some(style) = cut_style {
         marks.extend(plan_overhead(
