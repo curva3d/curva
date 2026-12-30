@@ -884,6 +884,7 @@ prompt.booleanintersection.second = Select the second solids, then press Enter
 done.booleanintersection = Kept where the solids overlap.
 done.booleanintersection_left_out = Kept where the solids overlap. {0} objects were left out, as they are not solids.
 error.boolean.empty = Nothing would be left, so nothing was changed.
+prompt.pipe.curve = Select a curve to pipe
 error.boolean_missed = The cutters missed every solid, so nothing was cut.
 error.boolean_none = Pick solids to cut from.
 error.curveboolean.open = None of those is a closed curve, so there are no regions.

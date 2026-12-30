@@ -111,7 +111,7 @@ Written on 12 November 2026 from the Rhino 8 command list.
 | NetworkSrf | partly | Sorts the curves into their two families itself; `EdgeMatching` and `Tolerances` to come; rational curves (arcs) are refused by the engine |
 | Patch | partly | Fills a closed chain of curves; points, `UVSpans`, `Stiffness` and the other options to come |
 | BlendSrf | partly | Edges that are sides of untrimmed surfaces only; `Planar Sections` to come |
-| Pipe | partly | Options to come: `ChainEdges`, `Multiple`, `FitRail`, `ShapeBlending`, `WallThickness` |
+| Pipe | partly | Options to come: `ChainEdges`, `FitRail`, `ShapeBlending`, `WallThickness` |
 | OffsetSrf | partly | Options to come: `Distance`, `Corner`, `ThroughPoint`, `FlipAll`, `Loose`, `Tolerance`, `BothSides` |
 | ExtendSrf | done |  |
 | MatchSrf | partly | Untrimmed edges, position and tangency; `Curvature` and `AverageSurfaces` to come |
