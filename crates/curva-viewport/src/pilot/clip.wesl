@@ -29,6 +29,21 @@ const FULL_OCCLUSION: f32 = 0.2;
 // x: the mark this kind of object leaves in the alpha where it is opaque, for Curva's outlines
 // (`kind_mark` in `outline.rs`, #828).
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var<uniform> kind: vec4<f32>;
+// x: the paper background's grain, 0 to 1, asked for by the backdrop alone (`paper_grain` in
+// `view_style.rs`, #226).
+@group(constants::MATERIAL_BIND_GROUP) @binding(102) var<uniform> paper: vec4<f32>;
+
+// How far the paper background's grain scatters each pixel, at full strength: a sixth of the
+// range at most, as the Finish layer's grain (`finish.rs`).
+const PAPER_GRAIN: f32 = 0.16;
+
+// A grain from -0.5 to 0.5 for each pixel of the view, fixed to its own pixels, as the Finish
+// layer's (`finish.rs`).
+fn grain_at(p: vec2<f32>) -> f32 {
+    var q = fract(floor(p) * vec2<f32>(0.1031, 0.1030));
+    q = q + dot(q, q.yx + 33.33);
+    return fract((q.x + q.y) * q.x) - 0.5;
+}
 
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
@@ -46,9 +61,23 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     );
     var out: FragmentOutput;
     // An unlit material (the Hidden display mode's paper, #164) keeps its own colour, as in
-    // Bevy's `pbr.wesl`.
+    // Bevy's `pbr.wesl`. The backdrop alone asks for the paper background's grain (Background
+    // layer, spec `views-and-styles.md` §2.1): lighter and darker specks behind the model, fixed
+    // to the view's pixels, which Bevy's unlit material and Curva's finish pass have no way to
+    // put behind the model alone.
     if ((pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) != 0u) {
         out.color = pbr_input.material.base_color;
+        if (paper.x > 0.0) {
+            // `in.position` is the fragment's pixel in the view's picture (Bevy's `VertexOutput`).
+            out.color = vec4<f32>(
+                clamp(
+                    out.color.rgb + paper.x * PAPER_GRAIN * grain_at(in.position.xy),
+                    vec3<f32>(0.0),
+                    vec3<f32>(1.0),
+                ),
+                out.color.a,
+            );
+        }
     } else {
         out.color = apply_pbr_lighting(pbr_input);
     }
