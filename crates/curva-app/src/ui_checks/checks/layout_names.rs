@@ -88,6 +88,32 @@ fn names() -> Vec<Step> {
     ]
 }
 
+/// Scrolls the General page down to the Project group. The page is taller than the Settings
+/// dialog in a 680-high window, so the group sits below its lower edge until it is scrolled to.
+/// The pointer rests on a row of the first group, which is always in view, and the wheel turns
+/// down three notches.
+const SCROLL_TO_PROJECT: Step =
+    Step::Do("scroll Settings down to the Project group", |c, ui, run| {
+        let at = c
+            .resolve(ui.ctx(), Spot::Noted("setting", "Appearance", 0.0, 0.0))
+            .ok_or("the Settings page is not on screen")?;
+        run.timed.push((0, egui::Event::PointerMoved(at)));
+        for frame in 1..=3u32 {
+            run.timed.push((frame, wheel(0.0, -100.0)));
+        }
+        Ok(format!("wheeled down at {at:?}"))
+    });
+
+fn wheel(dx: f32, dy: f32) -> egui::Event {
+    egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(dx, dy),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
 /// A detail typed in Settings goes into the model's file, and one undo takes it back.
 fn project() -> Vec<Step> {
     vec![
@@ -99,6 +125,8 @@ fn project() -> Vec<Step> {
             c.open_piece(layout::Piece::Settings);
             Ok("General".to_owned())
         }),
+        Step::Wait(SETTLE),
+        SCROLL_TO_PROJECT,
         Step::Wait(SETTLE),
         Step::Click(Spot::Noted("project", "Project", 0.0, 0.0), false),
         Step::Wait(SETTLE),
