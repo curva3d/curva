@@ -126,7 +126,21 @@ impl Recipe for BooleanUnion {
         };
         let bodies = bodies_of(cx.doc, chosen);
         let Some(whole) = united(&bodies).map_err(|e| failed(&e))? else {
-            return Err(Message::new("error.boolean.empty"));
+            // Nothing joins: say why. Solids whose boxes never touch are disjoint; otherwise the kernel
+            // could not combine two that touch.
+            let mut boxes = Vec::new();
+            for (_, body) in &bodies {
+                boxes.push(body.bounds().map_err(|e| failed(&e))?);
+            }
+            let any_touch = boxes
+                .iter()
+                .enumerate()
+                .any(|(i, a)| boxes[i + 1..].iter().any(|b| touch(a, b)));
+            return Err(Message::new(if any_touch {
+                "error.boolean.union_failed"
+            } else {
+                "error.boolean.disjoint"
+            }));
         };
         let ids: Vec<u64> = bodies.iter().map(|(id, _)| *id).collect();
         let left_out = chosen.len() - ids.len();
@@ -318,6 +332,7 @@ mod background_tests {
 #[cfg(test)]
 mod united_tests {
     use super::united;
+    use crate::commands::run;
     use curva_document::Document;
     use curva_kernel::Body;
 
@@ -390,5 +405,18 @@ mod united_tests {
         );
         let whole = united(&made).unwrap().unwrap();
         assert!((whole.volume().unwrap() - 16.0).abs() < 1e-6);
+    }
+
+    /// Two solids that do not touch are refused with that reason, not with "nothing would be left".
+    #[test]
+    fn disjoint_solids_are_refused_as_not_touching() {
+        let mut doc = Document::default();
+        let a = doc.add_body(Body::cuboid([0.0; 3], [2.0, 2.0, 2.0]).unwrap());
+        let b = doc.add_body(Body::cuboid([10.0, 0.0, 0.0], [2.0, 2.0, 2.0]).unwrap());
+        doc.select(&[a, b]);
+        let processor = run(&mut doc, &["booleanunion"]);
+        let last = processor.log().last().cloned().unwrap_or_default();
+        assert!(last.contains("do not touch"), "{last}");
+        assert!(!last.contains("Nothing would be left"), "{last}");
     }
 }

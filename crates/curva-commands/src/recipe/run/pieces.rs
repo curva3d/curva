@@ -17,11 +17,10 @@ pub(super) struct Look {
 /// name, colour and user text (curva3d/curva#1063, #869). Read before anything changes.
 pub(super) fn piece_looks(doc: &Document, made: &Made) -> Vec<Option<Look>> {
     let objects = &doc.state().objects;
-    let split = |from: u64| {
-        made.replace.iter().any(|(id, _)| *id == from)
-            || (made.remove.contains(&from)
-                && made.derived.iter().filter(|d| d.from == from).count() > 1)
-    };
+    // A source that goes and leaves one piece hands its look to that piece too: a trimmed curve keeps
+    // its name, colour and user text, and a join or union takes those of the first object picked.
+    let split =
+        |from: u64| made.replace.iter().any(|(id, _)| *id == from) || made.remove.contains(&from);
     made.derived
         .iter()
         .map(|d| {
@@ -93,5 +92,36 @@ pub(super) fn group_runs(doc: &mut Document, added: &[u64], counts: &[usize]) {
             doc.group(group);
         }
         rest = after;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curva_document::Shape;
+    use curva_kernel::{Curve, Point};
+
+    fn line(to: f64) -> Curve {
+        let points: Vec<Point> = vec![[0.0, 0.0, 0.0], [to, 0.0, 0.0]];
+        Curve::polyline(points, false).unwrap()
+    }
+
+    /// A trimmed curve, which goes and leaves one piece, keeps the name of the curve it came from.
+    #[test]
+    fn a_single_piece_of_a_removed_source_keeps_its_name() {
+        let mut doc = Document::default();
+        let id = doc.add_shape(Shape::Curve(line(10.0)));
+        doc.rename(&[id], "Rail");
+        let made = Made {
+            remove: vec![id],
+            derived: vec![Derived {
+                shape: Shape::Curve(line(5.0)),
+                from: id,
+                history: None,
+            }],
+            ..Made::default()
+        };
+        let looks = piece_looks(&doc, &made);
+        assert_eq!(looks[0].as_ref().map(|l| l.name.as_str()), Some("Rail"));
     }
 }

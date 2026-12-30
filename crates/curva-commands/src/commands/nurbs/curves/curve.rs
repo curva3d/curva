@@ -52,7 +52,7 @@ impl Recipe for CurveCommand {
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {
         let mut points = run_points(cx);
         if points.len() < 2 {
-            return Ok(Made::default());
+            return Err(Message::new("error.curve.too_few_points"));
         }
         // AutoClose: a last point picked back on the first closes the curve, and that point is
         // not kept twice.
@@ -96,6 +96,16 @@ mod tests {
 
     fn only_curve(doc: &Document) -> Curve {
         doc.state().objects[0].curve().unwrap().clone()
+    }
+
+    /// A curve with one point, finished with Enter, says it needs two rather than ending silently.
+    #[test]
+    fn one_point_says_a_curve_needs_two() {
+        let mut doc = Document::default();
+        let processor = run(&mut doc, &["curve", "0,0", ""]);
+        let last = processor.prompt().unwrap_or_default();
+        assert!(last.contains("at least two"), "{last}");
+        assert!(doc.state().objects.is_empty());
     }
 
     #[test]

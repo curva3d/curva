@@ -53,8 +53,10 @@ pub fn patch_body(boundary: &[Curve], options: &PatchOptions) -> Option<(Body, f
 }
 
 /// Makes the patch of `boundary` the way Patch always has: one surface through three or four
-/// sides, else a fitted surface, else the pieces patched. Returns the body, the offset and the
-/// options that make it again.
+/// sides, else a fitted surface, else the pieces patched. When `general` is set (the spans or the
+/// stiffness were given), the three- and four-sided boundaries take the fitted surface too, so
+/// those options apply to every boundary. Returns the body, the offset and the options that make
+/// it again.
 ///
 /// # Errors
 /// Returns the kernel's error when none of the ways can make a surface.
@@ -62,10 +64,10 @@ pub fn make_patch(
     boundary: &[Curve],
     spans: usize,
     stiffness: f64,
+    general: bool,
 ) -> Result<(Body, f64, PatchOptions), KernelError> {
     let parts = pieces(boundary);
-    let edges = (3..=4)
-        .contains(&parts.len())
+    let edges = (!general && (3..=4).contains(&parts.len()))
         .then(|| Body::from_edges(&parts).ok())
         .flatten();
     if let Some(body) = edges {
@@ -136,8 +138,16 @@ mod tests {
 
     #[test]
     fn four_sides_are_recorded_as_one_surface() {
-        let (_, _, options) = make_patch(&[square(3.0)], 10, 1.0).unwrap();
+        let (_, _, options) = make_patch(&[square(3.0)], 10, 1.0, false).unwrap();
         assert_eq!(options.method, PatchMethod::Edges);
+    }
+
+    /// With the spans or stiffness given, a four-sided boundary takes the fitted surface, which uses them.
+    #[test]
+    fn given_spans_take_the_general_way_through_four_sides() {
+        let (_, _, options) = make_patch(&[square(3.0)], 30, 1.0, true).unwrap();
+        assert_ne!(options.method, PatchMethod::Edges);
+        assert_eq!(options.spans, 30);
     }
 
     #[test]
@@ -145,7 +155,7 @@ mod tests {
         let mut doc = Document::default();
         doc.set_recording_history(true);
         let id = doc.add(square(3.0));
-        let (body, _, options) = make_patch(&[square(3.0)], 10, 1.0).unwrap();
+        let (body, _, options) = make_patch(&[square(3.0)], 10, 1.0, false).unwrap();
         let recipe = Recipe::patch(&[id], &options);
         let patch = doc.add_shape(Shape::Body(body));
         doc.record_recipe(patch, recipe);

@@ -419,8 +419,9 @@ impl Context<'_> {
             OptionKind::Number(default)
             | OptionKind::Area(default)
             | OptionKind::Distance { default, .. }
-            | OptionKind::SignedDistance { default }
-            | OptionKind::Distances(default) => default,
+            | OptionKind::SignedDistance { default } => default,
+            // Two lengths start at a default given in millimetres, in the model's unit.
+            OptionKind::Distances(default) => default / self.doc.state().unit.millimetres(),
             OptionKind::Whole { default, .. } => f64::from(default),
             OptionKind::Tolerance => self.doc.state().unit.tolerance(),
             _ => return 0.0,
@@ -448,6 +449,7 @@ impl Context<'_> {
         let OptionKind::Distances(default) = option.kind else {
             return 0.0;
         };
+        let default = default / self.doc.state().unit.millimetres();
         self.doc
             .remembered_length(&second_key(&self.memory_key(option)))
             .unwrap_or(default)

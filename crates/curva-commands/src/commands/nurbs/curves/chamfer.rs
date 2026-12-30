@@ -19,6 +19,7 @@ pub struct Chamfer;
 impl Recipe for Chamfer {
     const NAME: &'static str = "chamfer";
     const OPTIONS: &'static [OptionDef] = &[
+        // Starts at 1 mm in every unit (the recipe converts it), as Fillet's radius does.
         OptionDef::distances(DISTANCES, 1.0),
         OptionDef::toggle(JOIN, false),
         OptionDef::toggle(TRIM, true),
@@ -77,7 +78,7 @@ impl Recipe for Chamfer {
             return Ok(Made::default());
         };
         if first_id == second_id {
-            return Ok(Made::default());
+            return Err(Message::new("error.chamfer.same_curve"));
         }
         let (one, two) = (cx.number(DISTANCES), cx.second_number(DISTANCES));
         let done =
@@ -179,5 +180,47 @@ mod tests {
         processor.click(&mut doc, [1.0, 0.0, 0.0]);
         assert_eq!(processor.preview(&doc, Some([10.0, 9.0, 0.0]), "").len(), 3);
         assert_eq!(doc.state().objects.len(), 2);
+    }
+
+    /// Two picks on one polyline's segments that are the same curve say why nothing is cut.
+    #[test]
+    fn two_picks_on_one_curve_say_there_is_no_corner() {
+        let mut doc = Document::default();
+        let path = vec![[0.0; 3], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0]];
+        doc.add(Curve::polyline(path, false).unwrap());
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "chamfer");
+        processor.click(&mut doc, [5.0, 0.0, 0.0]);
+        processor.click(&mut doc, [10.0, 5.0, 0.0]);
+        let last = processor.prompt().unwrap_or_default();
+        assert!(last.contains("different curves"), "{last}");
+        assert_eq!(doc.state().objects.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod starting_distance_tests {
+    use crate::Processor;
+    use curva_document::{Document, Unit};
+
+    /// Chamfer's two distances start at 1 mm in every unit: 0.001 m in a metre model, a millimetre model
+    /// keeps 1.
+    fn distances_label(unit: Unit) -> String {
+        let mut doc = Document::default();
+        doc.set_unit(unit, false);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "chamfer");
+        processor
+            .options()
+            .into_iter()
+            .find(|(name, _)| *name == "Distances")
+            .map(|(_, label)| label)
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn the_starting_distances_are_one_millimetre_in_each_unit() {
+        assert!(distances_label(Unit::Millimetres).contains('1'));
+        assert!(distances_label(Unit::Metres).contains("0.001"));
     }
 }

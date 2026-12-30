@@ -61,6 +61,7 @@ impl Recipe for BooleanDifference {
         let cutters = cutter_groups(bodies_of(cx.doc, with)).map_err(|e| failed(&e))?;
         let cutter_ids = || cutters.iter().flat_map(|group| group.ids.iter().copied());
         let mut made = Made::default();
+        let delete_input = cx.toggle(DELETE_INPUT);
         let (mut bodies, mut cut) = (0_usize, 0_usize);
         for (id, body) in bodies_of(cx.doc, from) {
             bodies += 1;
@@ -78,15 +79,17 @@ impl Recipe for BooleanDifference {
             if changed {
                 cut += 1;
             }
-            // A solid cut away entirely is gone, as in Rhino.
-            made.derived.extend(left.map(|body| Derived {
-                shape: Shape::Body(body),
-                from: id,
-                history: None,
-            }));
-            made.remove.push(id);
+            // A solid no cutter touched is left exactly as it is: same object, no copy, whatever
+            // DeleteInput says. A solid cut away entirely is gone, as in Rhino.
+            if changed {
+                made.derived.extend(left.map(|body| Derived {
+                    shape: Shape::Body(body),
+                    from: id,
+                    history: None,
+                }));
+                made.remove.push(id);
+            }
         }
-        let delete_input = cx.toggle(DELETE_INPUT);
         let delete_cutters = delete_input && cx.toggle(DELETE_CUTTERS);
         if delete_cutters {
             made.remove.extend(cutter_ids());
@@ -255,6 +258,50 @@ mod tests {
     use crate::Processor;
     use curva_document::Document;
     use curva_kernel::Body;
+
+    /// A solid no cutter touches is kept once, in place, when DeleteInput is off: no copy of it is made.
+    #[test]
+    fn a_solid_no_cutter_touches_is_kept_once_when_its_input_is_kept() {
+        let mut doc = Document::default();
+        let a = doc.add_body(Body::cuboid([0.0; 3], [2.0, 2.0, 2.0]).unwrap());
+        let d = doc.add_body(Body::cuboid([20.0, 0.0, 0.0], [2.0, 2.0, 2.0]).unwrap());
+        let c = doc.add_body(Body::cuboid([21.0, -1.0, -1.0], [2.0, 4.0, 4.0]).unwrap());
+        let mut processor = Processor::default();
+        doc.select(&[a, d]);
+        processor.submit(&mut doc, "booleandifference");
+        processor.submit(&mut doc, "deleteinput");
+        doc.select(&[c]);
+        processor.submit(&mut doc, "");
+        assert!(!processor.is_running());
+        let volumes: Vec<f64> = doc
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| match &o.shape {
+                curva_document::Shape::Body(b) => b.volume().ok(),
+                _ => None,
+            })
+            .collect();
+        // A is untouched, so it stays the same object: its id is still there, and no other
+        // object sits at its position (no coincident copy). D is an input kept, so it stays too.
+        assert!(
+            doc.state().objects.iter().any(|o| o.id == a),
+            "A was replaced"
+        );
+        let at_a = doc
+            .state()
+            .objects
+            .iter()
+            .filter(|o| match &o.shape {
+                curva_document::Shape::Body(b) => b
+                    .bounds()
+                    .map(|bb| bb.0 == [0.0, 0.0, 0.0])
+                    .unwrap_or(false),
+                _ => false,
+            })
+            .count();
+        assert_eq!(at_a, 1, "{volumes:?}");
+    }
 
     #[test]
     fn delete_cutters_off_keeps_the_cutter_and_uses_up_the_rest() {

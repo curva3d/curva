@@ -65,7 +65,9 @@ pub struct Fillet;
 impl Recipe for Fillet {
     const NAME: &'static str = "fillet";
     const OPTIONS: &'static [OptionDef] = &[
-        OptionDef::distance(RADIUS, 1.0, true),
+        // A starting radius of 1 mm in every unit: 1 m in a metre model would be a thousand times the
+        // millimetre one. A millimetre model keeps 1 mm.
+        OptionDef::size(RADIUS, 1.0, true),
         OptionDef::toggle(JOIN, false),
         OptionDef::toggle(TRIM, true),
         EXTEND_ARCS,
@@ -464,5 +466,36 @@ mod tests {
         let shown = processor.preview(&doc, Some([10.0, 9.0, 0.0]), "");
         assert_eq!(shown.len(), 3);
         assert_eq!(doc.state().objects.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod starting_radius_tests {
+    use crate::Processor;
+    use curva_document::{Document, Unit};
+
+    /// The radius shown when Fillet starts is 1 mm in whatever unit the model uses: 0.001 m in a metre
+    /// model, about 0.0033 ft in a feet model.
+    fn radius_label(unit: Unit) -> String {
+        let mut doc = Document::default();
+        doc.set_unit(unit, false);
+        let mut processor = Processor::default();
+        processor.submit(&mut doc, "fillet");
+        processor
+            .options()
+            .into_iter()
+            .find(|(name, _)| *name == "Radius")
+            .map(|(_, label)| label)
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn the_starting_radius_is_one_millimetre_in_millimetres_metres_and_feet() {
+        assert!(radius_label(Unit::Millimetres).contains('1'));
+        assert!(radius_label(Unit::Metres).contains("0.001"));
+        assert!(
+            radius_label(Unit::Feet).contains("0.0032")
+                || radius_label(Unit::Feet).contains("0.0033")
+        );
     }
 }
