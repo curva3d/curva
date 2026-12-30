@@ -50,7 +50,7 @@ impl Recipe for SplitMeshEdge {
     const NAME: &'static str = "splitmeshedge";
 
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
-        let mut steps = vec![StepDef::mesh_parts("prompt.splitmeshedge.edge")];
+        let mut steps = vec![StepDef::mesh_edges("prompt.splitmeshedge.edge")];
         if cx.values.is_empty() {
             return steps;
         }

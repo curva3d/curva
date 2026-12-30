@@ -153,7 +153,7 @@ impl Recipe for MultiPipe {
         if !cx.values.is_empty() {
             steps.push(
                 StepDef::number("prompt.multipipe.radius")
-                    .remembered("Radius", 1.0)
+                    .remembered_length("Radius", 1.0)
                     .offering(&[CAP, STRUTS]),
             );
         }

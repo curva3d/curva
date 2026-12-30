@@ -25,6 +25,9 @@ pub const DEPTH_KEY: &str = "curva.va.section.depth";
 /// The user-text key of an old line's reference.
 pub const REFERENCE_KEY: &str = "curva.va.section.reference";
 
+/// "marks" on a line whose two arrows are drawn as marks, not stored as curves of their own.
+pub const ARROWS_KEY: &str = "curva.va.section.arrows";
+
 /// The diameter of the circle at each end, on paper, in millimetres.
 pub const CIRCLE_MM: f64 = 10.0;
 /// The height of the reference text in the circle, on paper, in millimetres.
@@ -100,7 +103,7 @@ pub fn settings_of(state: &State, object: u64) -> Option<SectionLine> {
             .get(REFERENCE_KEY)
             .cloned()
             .unwrap_or_default(),
-        arrows_stored: true,
+        arrows_stored: found.user_text.get(ARROWS_KEY).map(String::as_str) != Some("marks"),
     })
 }
 
@@ -218,6 +221,9 @@ fn end_circles(
         }
         if !line.reference.is_empty() {
             let text = Text {
+                columns: Vec::new(),
+                heading_rows: 0,
+                total_rows: 0,
                 content: line.reference.clone(),
                 origin: [centre[0], centre[1] - TEXT_MM * u / 2.0, centre[2]],
                 x: [1.0, 0.0, 0.0],

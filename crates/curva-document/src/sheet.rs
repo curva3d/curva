@@ -30,6 +30,17 @@ pub struct ScaleBar {
     pub divisions: u32,
 }
 
+/// A north arrow on a sheet: an arrow to the project's north, turned by the detail beside it, with an N beyond its tip.
+/// Its direction is worked out each time it is drawn, so it follows the `North` text and the detail's turn.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NorthArrow {
+    /// Where its base is, the way it reads, and its text height, which sets its size on paper. Its words are not used.
+    pub at: Text,
+    /// The detail it sits on or beside, by its frame's id; `None` when there is none, and the arrow points with the sheet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<u64>,
+}
+
 /// A table on a sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Table {
@@ -96,6 +107,14 @@ pub fn outline(place: &Text, wide: f64, tall: f64) -> Vec<Curve> {
 impl ScaleBar {
     /// The bar placed at `at`. Its typed length is a model length, so it stays; `_stretch`
     /// is how much the placement grew, which its text height already carries.
+    #[must_use]
+    pub fn with_at(&self, at: Text, _stretch: f64) -> Self {
+        Self { at, ..self.clone() }
+    }
+}
+
+impl NorthArrow {
+    /// The arrow placed at `at`; its size is its text height, so `_stretch` is not needed.
     #[must_use]
     pub fn with_at(&self, at: Text, _stretch: f64) -> Self {
         Self { at, ..self.clone() }
@@ -217,6 +236,101 @@ fn round_length(wanted: f64) -> (f64, u32) {
     }
 }
 
+/// The project's north in degrees, clockwise from the model's +Y, from the document's `North` text; `0` when none is set.
+#[must_use]
+pub fn north_angle(state: &State) -> f64 {
+    state
+        .document_text
+        .get("North")
+        .and_then(|text| text.trim().parse::<f64>().ok())
+        .filter(|degrees| degrees.is_finite())
+        .unwrap_or(0.0)
+}
+
+fn dot3(a: Point, b: Point) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// The arrow's direction on the sheet, a unit `[x, y]`: model north seen through the detail it sits beside, or the
+/// sheet's own axes when there is none.
+fn north_on_sheet(state: &State, detail: Option<u64>) -> [f64; 2] {
+    let radians = north_angle(state).to_radians();
+    let north: Point = [radians.sin(), radians.cos(), 0.0];
+    let look = detail
+        .and_then(|frame| {
+            state
+                .layouts
+                .iter()
+                .flat_map(|l| &l.details)
+                .find(|d| d.frame == frame)
+        })
+        .map(|d| d.line_of_sight());
+    let (x, y) = match look {
+        Some((direction, up)) => {
+            let back = direction.map(|c| -c);
+            // Across the sheet: the look's up turned to the right of the view.
+            let right: Point = [
+                up[1] * back[2] - up[2] * back[1],
+                up[2] * back[0] - up[0] * back[2],
+                up[0] * back[1] - up[1] * back[0],
+            ];
+            (dot3(north, right), dot3(north, up))
+        }
+        None => (north[0], north[1]),
+    };
+    let length = x.hypot(y);
+    if length > 1e-12 {
+        [x / length, y / length]
+    } else {
+        [0.0, 1.0]
+    }
+}
+
+/// A north arrow as plain parts: its shaft and head in the placement's own directions, and an N beyond its tip. Its
+/// length is four text heights, so it is the same size on paper at any scale.
+#[must_use]
+pub fn north_arrow_parts(arrow: &NorthArrow, state: &State) -> SheetParts {
+    let mut drawing = SheetParts::default();
+    let place = &arrow.at;
+    let h = place.height;
+    let length = 4.0 * h;
+    let [dx, dy] = north_on_sheet(state, arrow.detail);
+    let tip = [dx * length, dy * length];
+    let head = length / 3.0;
+    let back = [tip[0] - dx * head, tip[1] - dy * head];
+    let half = head * 0.5;
+    let side = [-dy * half, dx * half];
+    add_line(&mut drawing, place, [0.0, 0.0], tip);
+    add_line(
+        &mut drawing,
+        place,
+        [back[0] + side[0], back[1] + side[1]],
+        tip,
+    );
+    add_line(
+        &mut drawing,
+        place,
+        [back[0] - side[0], back[1] - side[1]],
+        tip,
+    );
+    let letter = words(
+        place,
+        "N",
+        tip[0] + dx * h,
+        tip[1] + dy * h,
+        h,
+        TextAlign::Centre,
+    );
+    add_text(&mut drawing, &letter);
+    drawing
+}
+
+/// What a north arrow draws.
+#[must_use]
+pub fn north_arrow_drawing(arrow: &NorthArrow, state: &State) -> AnnotationDrawing {
+    north_arrow_parts(arrow, state).drawing()
+}
+
 /// What a scale bar draws.
 #[must_use]
 pub fn scale_bar_drawing(bar: &ScaleBar, state: &State, space: Option<u64>) -> AnnotationDrawing {
@@ -328,6 +442,27 @@ pub fn scale_bar_parts(bar: &ScaleBar, state: &State, space: Option<u64>) -> She
     drawing
 }
 
+/// The scales a sheet's details show, written `1:100`, or `1:50, 1:100` for up to three different
+/// ones, and `As shown` for more. A detail's scale is paper per model, so the denominator is its
+/// reciprocal. Empty when no detail has a scale.
+fn sheet_scale(layout: &crate::layouts::Layout) -> String {
+    let mut found: Vec<String> = Vec::new();
+    for scale in layout.details.iter().filter_map(|detail| detail.scale) {
+        if scale <= 0.0 {
+            continue;
+        }
+        let text = format!("1:{}", (1.0 / scale).round());
+        if !found.contains(&text) {
+            found.push(text);
+        }
+    }
+    match found.len() {
+        0 => String::new(),
+        1..=3 => found.join(", "),
+        _ => "As shown".to_owned(),
+    }
+}
+
 /// The rows a table lists now, without its headings.
 #[must_use]
 pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
@@ -335,6 +470,7 @@ pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
         TableKind::SheetIndex => state
             .layouts
             .iter()
+            .filter(|layout| !layout.is_template())
             .enumerate()
             .map(|(index, layout)| {
                 vec![
@@ -350,6 +486,12 @@ pub fn table_rows(table: &Table, state: &State) -> Vec<Vec<String>> {
                         layout.name.clone()
                     },
                     layout.user_text.get("Title").cloned().unwrap_or_default(),
+                    sheet_scale(layout),
+                    layout
+                        .revisions
+                        .last()
+                        .map(|r| r.date.clone())
+                        .unwrap_or_default(),
                 ]
             })
             .collect(),
@@ -499,198 +641,4 @@ pub fn table_parts(table: &Table, state: &State) -> SheetParts {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::Document;
-    use crate::layouts::paper_size;
-
-    fn place(height: f64) -> Text {
-        Text {
-            content: String::new(),
-            origin: [10.0, 20.0, 0.0],
-            x: [1.0, 0.0, 0.0],
-            y: [0.0, 1.0, 0.0],
-            height,
-            font: None,
-            align: TextAlign::Left,
-            style: 0,
-        }
-    }
-
-    /// The extent along x of everything drawn.
-    fn span(drawing: &AnnotationDrawing) -> (f64, f64) {
-        drawing
-            .lines
-            .iter()
-            .filter_map(|c| c.sample().ok())
-            .flatten()
-            .fold((f64::MAX, f64::MIN), |(lo, hi), p| {
-                (lo.min(p[0]), hi.max(p[0]))
-            })
-    }
-
-    #[test]
-    fn round_lengths_are_one_two_or_five_of_a_power_of_ten() {
-        assert_eq!(round_length(3.2), (2.0, 4));
-        assert_eq!(round_length(0.07), (0.05, 5));
-        assert_eq!(round_length(1250.0), (1000.0, 5));
-    }
-
-    #[test]
-    fn a_scale_bar_follows_its_details_scale() {
-        let mut doc = Document::default();
-        let sheet = doc.add_layout("Plan".to_owned(), paper_size("A3").unwrap(), true);
-        let frame = 7;
-        doc.add_detail(
-            sheet,
-            crate::layouts::Detail {
-                frame,
-                projection: "Top".to_owned(),
-                target: [0.0; 3],
-                distance: 100.0,
-                scale: Some(1.0 / 50.0),
-                display: "Wireframe".to_owned(),
-                locked: false,
-                hidden_layers: Vec::new(),
-                look: None,
-            },
-        );
-        let bar = ScaleBar {
-            at: place(2.5),
-            detail: frame,
-            length: None,
-            divisions: 0,
-        };
-        // The bar's blocks are 2 mm tall (0.8 text heights) from its point; labels sit above
-        // them and the scale below.
-        let bar_end = |drawing: &AnnotationDrawing| {
-            drawing
-                .lines
-                .iter()
-                .filter_map(|c| c.sample().ok())
-                .filter(|p| p.iter().all(|q| (19.99..=22.01).contains(&q[1])))
-                .flatten()
-                .map(|q| q[0])
-                .fold(f64::MIN, f64::max)
-        };
-        // 25 text heights is 62.5 mm on paper, 3.125 m at 1:50: a 2 m bar, 40 mm long.
-        let drawing = scale_bar_drawing(&bar, doc.state(), Some(sheet));
-        let (lo, _) = span(&drawing);
-        assert!((lo - 10.0).abs() < 1.0, "starts at its point: {lo}");
-        assert!(drawing.fills.len() >= 2 + 3, "two filled blocks, and words");
-        let end = bar_end(&drawing);
-        assert!((end - 50.0).abs() < 1e-6, "2 m at 1:50 is 40 mm: {end}");
-        doc.change_detail(frame, |d| d.scale = Some(1.0 / 100.0));
-        let drawing = scale_bar_drawing(&bar, doc.state(), Some(sheet));
-        let end = bar_end(&drawing);
-        // 62.5 mm is 6.25 m at 1:100: a 5 m bar, 50 mm long.
-        assert!((end - 60.0).abs() < 1e-6, "5 m at 1:100 is 50 mm: {end}");
-        let fixed = ScaleBar {
-            length: Some(10_000.0),
-            divisions: 2,
-            ..bar
-        };
-        let end = bar_end(&scale_bar_drawing(&fixed, doc.state(), Some(sheet)));
-        assert!(
-            (end - 110.0).abs() < 1e-6,
-            "a typed 10 m at 1:100 is 100 mm: {end}"
-        );
-    }
-
-    #[test]
-    fn a_scale_bar_without_a_scaled_detail_shows_hashes() {
-        let doc = Document::default();
-        let bar = ScaleBar {
-            at: place(2.5),
-            detail: 99,
-            length: None,
-            divisions: 0,
-        };
-        let drawing = scale_bar_drawing(&bar, doc.state(), None);
-        assert!(!drawing.fills.is_empty(), "#### is drawn");
-        assert!(
-            drawing
-                .lines
-                .iter()
-                .all(|c| !matches!(c, Curve::Line { .. })),
-            "no bar"
-        );
-    }
-
-    #[test]
-    fn the_sheet_index_follows_the_layouts() {
-        let mut doc = Document::default();
-        let paper = paper_size("A3").unwrap();
-        let first = doc.add_layout("Plans".to_owned(), paper, true);
-        doc.add_layout("Sections".to_owned(), paper, true);
-        doc.set_layout_text(first, "Title", "Ground floor");
-        let table = Table {
-            at: place(2.5),
-            kind: TableKind::SheetIndex,
-            headings: vec!["No.".into(), "Sheet".into(), "Title".into()],
-            title: Some("Sheet index".into()),
-            width: None,
-            unnamed: None,
-        };
-        assert_eq!(
-            table_rows(&table, doc.state()),
-            vec![
-                vec!["1".to_owned(), "Plans".into(), "Ground floor".into()],
-                vec!["2".to_owned(), "Sections".into(), String::new()],
-            ]
-        );
-        let before = table_drawing(&table, doc.state());
-        doc.rename_layout(first, "General arrangement".to_owned());
-        assert_eq!(table_rows(&table, doc.state())[0][1], "General arrangement");
-        let after = table_drawing(&table, doc.state());
-        assert!(
-            span(&after).1 > span(&before).1,
-            "wider for the longer name"
-        );
-    }
-
-    #[test]
-    fn a_revision_table_stretches_to_its_width_and_grows_upwards() {
-        let mut doc = Document::default();
-        let sheet = doc.add_layout("Plans".to_owned(), paper_size("A3").unwrap(), true);
-        let table = Table {
-            at: place(2.5),
-            kind: TableKind::Revisions(sheet),
-            headings: vec![
-                "Rev".into(),
-                "Date".into(),
-                "Description".into(),
-                "By".into(),
-            ],
-            title: None,
-            width: Some(180.0),
-            unnamed: None,
-        };
-        let empty = table_drawing(&table, doc.state());
-        let (lo, hi) = span(&empty);
-        assert!(
-            (lo - 10.0).abs() < 1e-6 && (hi - 190.0).abs() < 1e-6,
-            "{lo} {hi}"
-        );
-        doc.add_revision(
-            sheet,
-            Revision {
-                mark: "A".into(),
-                date: "2026-11-15".into(),
-                description: "Issued for planning".into(),
-                by: "LV".into(),
-            },
-        );
-        let top = |d: &AnnotationDrawing| {
-            d.lines
-                .iter()
-                .filter_map(|c| c.sample().ok())
-                .flatten()
-                .map(|p| p[1])
-                .fold(f64::MIN, f64::max)
-        };
-        let one = table_drawing(&table, doc.state());
-        assert!((top(&one) - (20.0 + 10.0)).abs() < 1e-6, "two rows of 5 mm");
-        assert!(top(&empty) < top(&one));
-    }
-}
+mod tests;

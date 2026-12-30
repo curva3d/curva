@@ -367,7 +367,15 @@ impl Curva {
             visible_only: !matches!(view.display, DisplayMode::Wireframe | DisplayMode::Ghosted),
             ..self.snaps
         };
-        let hit = self.outlines.snap(&view.camera, cursor, size, &set, None)?;
+        let hit = self.outlines.snap_hiding(
+            &view.camera,
+            cursor,
+            size,
+            &set,
+            None,
+            &[],
+            view.hidden.as_slice(),
+        )?;
         Some(if set.project {
             aiming::onto(level, hit.point)
         } else {

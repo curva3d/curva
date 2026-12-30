@@ -125,6 +125,16 @@ fn annotation_described(a: &Annotation, doc: &curva_document::Document) -> Strin
         Annotation::ArcLength(a) => {
             format!("arc length dimension of {}", doc.length_text(a.value()))
         }
+        Annotation::Level(l) => {
+            let places = curva_document::annotation::level_places(
+                doc.state().unit,
+                &curva_document::annotation::standard_styles(false)[1],
+            );
+            format!(
+                "level {}",
+                curva_document::annotation::level_text(l.height(), places)
+            )
+        }
         Annotation::Leader(l) => {
             format!("leader \"{}\"", l.content.replace('\n', " "))
         }
@@ -135,6 +145,7 @@ fn annotation_described(a: &Annotation, doc: &curva_document::Document) -> Strin
             format!("hatch of {} at scale {}", h.pattern, h.scale)
         }
         Annotation::ScaleBar(_) => "scale bar".to_owned(),
+        Annotation::NorthArrow(_) => "north arrow".to_owned(),
         Annotation::Table(t) => match t.kind {
             curva_document::sheet::TableKind::SheetIndex => "sheet index".to_owned(),
             curva_document::sheet::TableKind::Revisions(_) => "revision table".to_owned(),

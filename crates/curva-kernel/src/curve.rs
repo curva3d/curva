@@ -71,6 +71,13 @@ pub enum Curve {
         points: Vec<Point>,
         /// Whether it joins back to its start.
         closed: bool,
+        /// The direction it leaves its start in, when given (Rhino's StartTangent): of any length,
+        /// only its direction counts. Absent in curves made without one, so older files read as before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        start_tangent: Option<Point>,
+        /// The direction of travel at its end, when given (Rhino's EndTangent), as for the start.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        end_tangent: Option<Point>,
     },
 }
 
@@ -257,9 +264,16 @@ impl Curve {
             Self::Compound { segments } => Self::Compound {
                 segments: segments.iter().map(|s| s.mapped(change)).collect(),
             },
-            Self::Interpolated { points, closed } => Self::Interpolated {
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => Self::Interpolated {
                 points: many(points),
                 closed: *closed,
+                start_tangent: start_tangent.map(|d| change.vector(d)),
+                end_tangent: end_tangent.map(|d| change.vector(d)),
             },
         }
     }
@@ -338,9 +352,13 @@ impl Curve {
             } => Self::nurbs(*degree, knots.clone(), points.clone(), weights.clone()).map(drop),
             Self::Compound { segments } if segments.is_empty() => bad("no parts"),
             Self::Compound { segments } => segments.iter().try_for_each(Self::check),
-            Self::Interpolated { points, closed } => {
-                Self::interpolated(points.clone(), *closed).map(drop)
-            }
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => Self::interpolated_with(points.clone(), *closed, *start_tangent, *end_tangent)
+                .map(drop),
         }
     }
 
@@ -349,8 +367,13 @@ impl Curve {
     pub fn to_nurbs(&self) -> Result<Self, KernelError> {
         match self {
             Self::Nurbs { .. } => Ok(self.clone()),
-            Self::Interpolated { points, closed } => {
-                let engine = spline_data(points, *closed)?;
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => {
+                let engine = spline_data_with(points, *closed, *start_tangent, *end_tangent)?;
                 curve_from_engine(&engine)
             }
             _ => self.kinds_to_nurbs(),
@@ -443,9 +466,17 @@ impl Curve {
                     weights: weights.iter().rev().copied().collect(),
                 }
             }
-            Self::Interpolated { points, closed } => Self::Interpolated {
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => Self::Interpolated {
                 points: turned_round(points, *closed),
                 closed: *closed,
+                // Travelling the other way, each end's direction is the reverse of the other's.
+                start_tangent: end_tangent.map(|d| d.map(|v| -v)),
+                end_tangent: start_tangent.map(|d| d.map(|v| -v)),
             },
             Self::Compound { segments } => Self::Compound {
                 segments: segments.iter().rev().map(Self::reversed).collect(),
@@ -548,14 +579,36 @@ impl Curve {
 
     /// A smooth curve through the points, checked by building it now.
     pub fn interpolated(points: Vec<Point>, closed: bool) -> Result<Self, KernelError> {
+        Self::interpolated_with(points, closed, None, None)
+    }
+
+    /// A smooth curve through the points, leaving its start and arriving at its end in the given
+    /// directions where they are given (an open curve through three or more points only).
+    pub fn interpolated_with(
+        points: Vec<Point>,
+        closed: bool,
+        start_tangent: Option<Point>,
+        end_tangent: Option<Point>,
+    ) -> Result<Self, KernelError> {
         if points.len() < 2 {
             return Err(KernelError("a curve needs two points".to_owned()));
         }
         if !points.iter().all(|p| is_finite_point(*p)) {
             return Err(KernelError("a curve's points must be finite".to_owned()));
         }
-        spline(&points, closed)?;
-        Ok(Self::Interpolated { points, closed })
+        let tangents = start_tangent.is_some() || end_tangent.is_some();
+        if tangents && (closed || points.len() < 3) {
+            return Err(KernelError(
+                "tangents need an open curve through three points or more".to_owned(),
+            ));
+        }
+        spline_data_with(&points, closed, start_tangent, end_tangent)?;
+        Ok(Self::Interpolated {
+            points,
+            closed,
+            start_tangent,
+            end_tangent,
+        })
     }
 
     /// A smooth curve through the points as a fitted spline (AutoCAD's SPLINE by fit points)

@@ -123,6 +123,11 @@ pub struct Imported {
     pub opening: Option<Opening>,
     /// The product's material layers, when its layer set is given.
     pub layers: Option<LayerStack>,
+    /// A slab's IFC predefined type, such as `ROOF`; `None` for other products.
+    pub predefined: Option<String>,
+    /// The wall, by its number, whose opening this door or window fills, when the file's relations
+    /// (IFCRELVOIDSELEMENT and IFCRELFILLSELEMENT) say so.
+    pub host: Option<u32>,
 }
 
 /// An opening's size in millimetres, and its operation as the file names it (for a door, such as
@@ -206,6 +211,7 @@ pub fn products(file: &File) -> Result<Products, String> {
     let storey_of = storey_of_products(file);
     let voids = openings_of(file);
     let fills = fillers_of(file);
+    let hosts = hosts_of_fillers(&voids, &fills);
     let layer_sets = crate::materials::layer_sets_of(file, metres * 1000.0);
     let colours = colours_of(file);
     let props = properties_of(file);
@@ -267,6 +273,8 @@ pub fn products(file: &File) -> Result<Products, String> {
             layers: layer_sets
                 .get(&entity.id)
                 .map(|set| layer_stack(set, &frame)),
+            predefined: predefined_of(entity),
+            host: hosts.get(&entity.id).copied(),
         };
         found.push((item, frame.origin));
     }
@@ -336,6 +344,14 @@ fn bodies(
 
 /// The note on a product that came in without its openings cut.
 const CAME_WITHOUT_OPENINGS: &str = "came in without its openings";
+
+/// A slab's predefined type (its `PredefinedType`, the ninth attribute), as the file names it.
+fn predefined_of(entity: &Entity) -> Option<String> {
+    match (entity.kind.as_str(), entity.args.get(8)) {
+        ("IFCSLAB", Some(Value::Enum(name))) => Some(name.clone()),
+        _ => None,
+    }
+}
 
 /// Each product's openings, from the relations that void it.
 fn openings_of(file: &File) -> BTreeMap<u32, Vec<u32>> {
@@ -423,6 +439,23 @@ fn fillers_of(file: &File) -> BTreeMap<u32, u32> {
             (rel.args.get(4), rel.args.get(5))
         {
             out.insert(*opening, *filler);
+        }
+    }
+    out
+}
+
+/// The wall each door or window is in, by the door or window's number: the wall that voids the
+/// opening the door or window fills.
+fn hosts_of_fillers(
+    voids: &BTreeMap<u32, Vec<u32>>,
+    fills: &BTreeMap<u32, u32>,
+) -> BTreeMap<u32, u32> {
+    let mut out = BTreeMap::new();
+    for (wall, openings) in voids {
+        for opening in openings {
+            if let Some(filler) = fills.get(opening) {
+                out.insert(*filler, *wall);
+            }
         }
     }
     out

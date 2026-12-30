@@ -1,6 +1,9 @@
 //! Finding objects under the cursor or inside a box, and the boxes, centres and colours of objects.
 
 mod boundary;
+mod cut;
+use cut::box_takes;
+pub use cut::{cut_away, kept_part};
 mod geometry;
 mod text;
 
@@ -104,10 +107,14 @@ impl Outlines {
         let mut best: Option<(f64, Point, Point)> = None;
         for (_, points) in self.selectable() {
             for pair in points.windows(2) {
-                if let (Some(a), Some(b)) = (view.project(pair[0]), view.project(pair[1])) {
+                // Only the visible part of a segment is picked: the part on the kept side.
+                let Some((p, q)) = kept_part(&self.cut, pair[0], pair[1]) else {
+                    continue;
+                };
+                if let (Some(a), Some(b)) = (view.project(p), view.project(q)) {
                     let distance = to_segment(screen, a, b);
                     if distance <= reach && best.is_none_or(|(held, ..)| distance < held) {
-                        best = Some((distance, pair[0], pair[1]));
+                        best = Some((distance, p, q));
                     }
                 }
             }
@@ -159,6 +166,12 @@ impl Outlines {
     /// Sets which kinds of object clicking and boxing may pick.
     pub fn set_filter(&mut self, filter: PickFilter) {
         self.filter = filter;
+    }
+
+    /// Sets the clipping planes of the pane being picked in, in these objects' positions; what
+    /// they cut away is passed over by picks and snaps, and the visible part of a line is picked.
+    pub fn set_cut(&mut self, planes: &[[f32; 4]]) {
+        self.cut = planes.to_vec();
     }
 
     /// The objects that can be picked: those not locked (or only locked ones, while
@@ -258,13 +271,20 @@ impl Outlines {
                 points.iter().map(|p| view.project(*p)).collect();
             if let [Some(only)] = projected.as_slice() {
                 let distance = (only[0] - screen[0]).hypot(only[1] - screen[1]);
-                if distance <= reach && best.is_none_or(|(d, _)| distance < d) {
+                if distance <= reach
+                    && !cut_away(&self.cut, points[0])
+                    && best.is_none_or(|(d, _)| distance < d)
+                {
                     best = Some((distance, *id));
                 }
             }
-            for pair in projected.windows(2) {
-                if let [Some(a), Some(b)] = pair {
-                    let distance = to_segment(screen, *a, *b);
+            for pair in points.windows(2) {
+                // Only the visible part of a segment is picked: the part on the kept side.
+                let Some((a, b)) = kept_part(&self.cut, pair[0], pair[1]) else {
+                    continue;
+                };
+                if let (Some(a), Some(b)) = (view.project(a), view.project(b)) {
+                    let distance = to_segment(screen, a, b);
                     if distance <= reach && best.is_none_or(|(d, _)| distance < d) {
                         best = Some((distance, *id));
                     }
@@ -304,15 +324,20 @@ impl Outlines {
                 continue;
             }
             let (id, points) = &self.objects[index];
-            let projected: Vec<Option<[f64; 2]>> =
-                points.iter().map(|p| view.project(*p)).collect();
             let mut nearest = f64::INFINITY;
-            if let [Some(only)] = projected.as_slice() {
+            // What a cut takes away is not picked: only the kept part of each segment counts.
+            if let Some(only) = view
+                .project(points[0])
+                .filter(|_| points.len() == 1 && !cut_away(&self.cut, points[0]))
+            {
                 nearest = (only[0] - screen[0]).hypot(only[1] - screen[1]);
             }
-            for pair in projected.windows(2) {
-                if let [Some(a), Some(b)] = pair {
-                    nearest = nearest.min(to_segment(screen, *a, *b));
+            for pair in points.windows(2) {
+                let Some((a, b)) = kept_part(&self.cut, pair[0], pair[1]) else {
+                    continue;
+                };
+                if let (Some(a), Some(b)) = (view.project(a), view.project(b)) {
+                    nearest = nearest.min(to_segment(screen, a, b));
                 }
             }
             if nearest <= reach {
@@ -477,18 +502,8 @@ impl Outlines {
             .filter(|(index, _)| !self.locked.get(*index).copied().unwrap_or(false))
             .filter_map(|(index, (id, points))| {
                 let edge = (*self.edge_of.get(index)?)?;
-                let projected: Vec<Option<[f64; 2]>> =
-                    points.iter().map(|p| camera.project(*p, size)).collect();
-                let taken = if window {
-                    projected
-                        .iter()
-                        .all(|p| p.is_some_and(|p| inside_box(p, low, high)))
-                } else {
-                    projected.windows(2).any(|pair| match pair {
-                        [Some(a), Some(b)] => touches_box(*a, *b, low, high),
-                        _ => false,
-                    })
-                };
+                let pieces = self.kept_pieces(points);
+                let taken = box_takes(camera, size, &pieces, (low, high), window);
                 taken.then_some((*id, edge))
             })
             .collect()
@@ -539,6 +554,18 @@ impl Outlines {
                 };
                 if !inside_triangle(screen, a, b, c) {
                     continue;
+                }
+                // The point of the face under the pointer, as the screen weights it: a face cut
+                // away there is passed over, and the next face behind is taken. A top view has no
+                // perspective, so these weights are exact there; in a perspective view they are an
+                // approximation of the point the ray meets.
+                if !self.cut.is_empty() {
+                    let w = barycentric(screen, a, b, c);
+                    let at: Point =
+                        std::array::from_fn(|i| w[0] * p[i] + w[1] * q[i] + w[2] * r[i]);
+                    if cut_away(&self.cut, at) {
+                        continue;
+                    }
                 }
                 let depth = corners
                     .iter()
@@ -638,25 +665,11 @@ impl Outlines {
         let low = [from[0].min(to[0]), from[1].min(to[1])];
         let high = [from[0].max(to[0]), from[1].max(to[1])];
         let window = to[0] >= from[0];
-        let view = camera.projector(size);
         let passes: Vec<(u64, bool)> = self
             .selectable()
             .map(|(id, points)| {
-                let projected: Vec<Option<[f64; 2]>> =
-                    points.iter().map(|p| view.project(*p)).collect();
-                let pass = if window {
-                    !projected.is_empty()
-                        && projected
-                            .iter()
-                            .all(|p| p.is_some_and(|p| inside_box(p, low, high)))
-                } else {
-                    matches!(projected.as_slice(), [Some(p)] if inside_box(*p, low, high))
-                        || projected.windows(2).any(|pair| match pair {
-                            [Some(a), Some(b)] => touches_box(*a, *b, low, high),
-                            _ => false,
-                        })
-                };
-                (*id, pass)
+                let pieces = self.kept_pieces(points);
+                (*id, box_takes(camera, size, &pieces, (low, high), window))
             })
             .collect();
         let mut chosen = chosen_by_pieces(&passes, window);
@@ -742,4 +755,15 @@ impl Outlines {
             })
         })
     }
+}
+
+/// The barycentric weights of `p` in the screen triangle `a`, `b`, `c` (they sum to one).
+fn barycentric(p: [f64; 2], a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> [f64; 3] {
+    let denom = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    if denom.abs() < f64::EPSILON {
+        return [1.0, 0.0, 0.0];
+    }
+    let w0 = ((b[1] - c[1]) * (p[0] - c[0]) + (c[0] - b[0]) * (p[1] - c[1])) / denom;
+    let w1 = ((c[1] - a[1]) * (p[0] - c[0]) + (a[0] - c[0]) * (p[1] - c[1])) / denom;
+    [w0, w1, 1.0 - w0 - w1]
 }

@@ -175,6 +175,34 @@ fn a_wall_and_its_door_come_back_from_a_3dm_file() {
 }
 
 #[test]
+fn a_flipped_door_comes_back_flipped_in_both_ways() {
+    // A door's hinge and swing flips are part of its host in the file's user text, so they come
+    // back as they were sent: the drawn door in Rhino is the one Curva drew.
+    for (hinge_flipped, swing_flipped) in [(true, false), (false, true), (true, true)] {
+        let (mut doc, wall, _) = wall_with_door();
+        let mut flipped = Host::new(wall, 3000.0);
+        flipped.hinge_flipped = hinge_flipped;
+        flipped.swing_flipped = swing_flipped;
+        let door = doc.add_opo(OpoObject::new(DOOR).hosted(flipped));
+        doc.refresh_history();
+        let back = through_a_file(&doc, None, |_| {});
+        let (_, doors) = walls_and_doors(&back);
+        let host = doors
+            .iter()
+            .find(|(_, object)| object.host.is_some_and(|h| h.distance == 3000.0))
+            .expect("the flipped door comes back")
+            .1
+            .host
+            .unwrap();
+        assert_eq!(
+            (host.hinge_flipped, host.swing_flipped),
+            (hinge_flipped, swing_flipped),
+            "door {door}"
+        );
+    }
+}
+
+#[test]
 fn a_wall_moved_in_another_program_comes_back_moved_with_its_door() {
     let (doc, _, _) = wall_with_door();
     let back = through_a_file(&doc, None, |model| {
