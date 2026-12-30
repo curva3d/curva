@@ -318,6 +318,10 @@ pub(super) fn plan_edit_check() -> Vec<Step> {
         Step::Command("5000,0"),
         Step::Wait(3),
         Step::Picture("plan-edit-wall-drawing.png"),
+        Step::Do(
+            "note the previews held before the wall",
+            note_holds_from_now,
+        ),
         Step::Command(""),
         Step::Wait(1),
         Step::Check(
@@ -333,11 +337,20 @@ pub(super) fn plan_edit_check() -> Vec<Step> {
     ]
 }
 
-fn plan_edit_held(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<String, String> {
+/// Starts counting the previews held over the plan from here. The hold lasts a frame or two (the
+/// page of a one-wall plan builds in a millisecond), so the check reads the most held in any
+/// frame, which the harness notes every frame, rather than the state of one frame later.
+fn note_holds_from_now(_: &mut Curva, _: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    run.held_most = 0;
+    Ok("0 held".to_owned())
+}
+
+fn plan_edit_held(c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let most = run.held_most;
     let held = c.held_previews.len();
     verdict(
-        held > 0,
-        format!("{held} preview(s) held over the plan after the wall was made"),
+        most > 0,
+        format!("{most} preview(s) held at the most, {held} held now, after the wall was made"),
     )
 }
 

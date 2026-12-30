@@ -16,6 +16,7 @@
 
 mod checks;
 mod held;
+mod waiting;
 
 use crate::*;
 use curva_viewport::Handle;
@@ -162,6 +163,11 @@ pub(crate) enum Step {
     Hover(Spot),
     /// Waits this many frames.
     Wait(u32),
+    /// Waits, a frame at a time, until `act` returns Ok, and fails the check if that takes more
+    /// than the given frames: for what the app's own clock decides (a menu opening after a time
+    /// held, a preview held until a plan catches up), which a count of frames cannot measure
+    /// because a fast machine draws many and a slow one few.
+    WaitUntil(&'static str, Act, u32),
     /// Saves a picture of the window as this file in the check's folder.
     Picture(&'static str),
 }
@@ -179,6 +185,11 @@ pub(crate) struct UiChecks {
     wait: u32,
     /// Frames run so far.
     spent: u32,
+    /// Frames spent waiting in the [`Step::WaitUntil`] step now running.
+    waited: u32,
+    /// The most previews ever held over the plans at once, frame by frame, since a step set it
+    /// back to nought: a hold may last a single frame, so the check reads this, not one frame.
+    held_most: usize,
     /// Input still to deliver, each with the frames left before it goes.
     timed: Vec<(u32, egui::Event)>,
     /// Where the pointer is while a button is held by [`Step::Press`], if one is.
@@ -208,6 +219,8 @@ impl UiChecks {
             next: 0,
             wait: 0,
             spent: 0,
+            waited: 0,
+            held_most: 0,
             timed: Vec::new(),
             held: None,
             last_row: None,
@@ -268,8 +281,8 @@ impl UiChecks {
         release
     }
 
-    /// Presses `button` at `from`, moves to `to` in steps, and releases it there. Returns the frame in
-    /// which the release is delivered.
+    /// Presses `button` at `from`, moves to `to` in steps, and releases it there. Returns the frame
+    /// in which the release is delivered.
     pub(crate) fn drag_at(
         &mut self,
         from: egui::Pos2,
@@ -277,14 +290,22 @@ impl UiChecks {
         button: egui::PointerButton,
     ) -> u32 {
         const STEPS: u32 = 10;
+        // A right drag turns the view, so it must move before the time the right button is held
+        // still to open an object's menu (`ui_kit::MENU_AFTER`): a gap of two frames can outlast
+        // that time on a slow frame and open the menu instead.
+        let gap = if button == egui::PointerButton::Secondary {
+            1
+        } else {
+            2
+        };
         self.timed.push((0, egui::Event::PointerMoved(from)));
         self.timed.push((HOVER, pointer_button(from, button, true)));
         for step in 1..=STEPS {
             let pos = from + (to - from) * (step as f32 / STEPS as f32);
             self.timed
-                .push((HOVER + 2 * step, egui::Event::PointerMoved(pos)));
+                .push((HOVER + gap * step, egui::Event::PointerMoved(pos)));
         }
-        let release = HOVER + 2 * STEPS + 1;
+        let release = HOVER + gap * STEPS + 1;
         self.timed
             .push((release, pointer_button(to, button, false)));
         release
@@ -577,6 +598,9 @@ impl Curva {
                 run.wait = frames;
                 false
             }
+            Step::WaitUntil(name, act, frames) => {
+                waiting::wait_until(self, ui, run, name, act, frames)
+            }
             Step::Picture(name) => {
                 run.snapshot(&ctx, name);
                 run.wait = 2;
@@ -735,6 +759,8 @@ impl Curva {
         let ctx = ui.ctx().clone();
         ctx.request_repaint();
         run.spent += 1;
+        // What the last frame left held over the plans; a hold may last only a frame or two.
+        run.held_most = run.held_most.max(self.held_previews.len());
         if run.spent > LIMIT {
             run.failed += 1;
             run.record(&format!(

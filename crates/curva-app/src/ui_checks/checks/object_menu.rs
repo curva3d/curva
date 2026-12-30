@@ -4,8 +4,17 @@
 use super::*;
 use egui::{Modifiers, PointerButton};
 
-/// Longer than the button has to be held, in frames.
-const HELD: u32 = 45;
+/// The most frames a menu may take to open: it opens after `ui_kit::MENU_AFTER` of wall time, and
+/// a fast machine draws many frames in that time. Not a count of frames to wait out: the wait ends
+/// the frame the menu is open.
+const OPENS_WITHIN: u32 = 900;
+
+/// Waits until the menu is open, for the steps after a right-button press held still.
+const OPENS: Step = Step::WaitUntil("the object menu opens", menu_open, OPENS_WITHIN);
+
+fn menu_open(c: &mut Curva, _: &egui::Ui, _: &mut UiChecks) -> Result<String, String> {
+    verdict(open(c), format!("open {}", open(c)))
+}
 
 pub(super) fn object_menu() -> Vec<Step> {
     let mut steps = chosen_from();
@@ -33,7 +42,7 @@ fn chosen_from() -> Vec<Step> {
         Step::Command("SelNone"),
         Step::Wait(SETTLE),
         Step::Press(on_box, right, Modifiers::NONE),
-        Step::Wait(HELD),
+        OPENS,
         Step::Check(
             "M1 holding still over an object selects it and opens its menu",
             |c, _, _| {
@@ -66,7 +75,7 @@ fn chosen_from() -> Vec<Step> {
             )
         }),
         Step::Press(EMPTY, right, Modifiers::NONE),
-        Step::Wait(HELD),
+        OPENS,
         Step::Picture("view.png"),
         Step::Move(item("Show")),
         Step::Release(right, Modifiers::NONE),
@@ -102,7 +111,7 @@ fn out_of_the_way() -> Vec<Step> {
             },
         ),
         Step::Press(EMPTY, right, Modifiers::NONE),
-        Step::Wait(HELD),
+        OPENS,
         Step::Release(right, Modifiers::NONE),
         Step::Escape,
         Step::Wait(3),
@@ -145,7 +154,7 @@ fn of_a_wall() -> Vec<Step> {
             right,
             Modifiers::NONE,
         ),
-        Step::Wait(HELD),
+        OPENS,
         Step::Release(right, Modifiers::NONE),
         Step::Wait(4),
         Step::Picture("wall.png"),
