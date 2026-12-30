@@ -764,6 +764,7 @@ impl Processor {
         // The lock counted the hidden and locked objects it left alone: one line says so.
         self.say_left_out(doc);
         self.say_openings_stayed(doc);
+        self.say_memory_forgotten(doc);
         self.history.end();
         self.show_opened(doc);
         // Solids the file was read with quickly are healed in the background (#476).

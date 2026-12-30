@@ -37,13 +37,18 @@ impl Document {
     pub(crate) fn translate_all(&mut self, ids: &[u64], by: Point) {
         let places = self.places_of(ids);
         let ids = id_set(ids);
+        let how = crate::history::Placement::Move(by);
+        let mut forgot = 0;
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = object.shape.translated(by);
-                object.recipe = None;
+                if after_change(&mut object.recipe, &ids, &how) {
+                    forgot += 1;
+                }
             }
         }
+        self.memory_forgotten += forgot;
         self.openings_stayed =
             self.rehost_places(&places, |p| [p[0] + by[0], p[1] + by[1], p[2] + by[2]]);
     }
@@ -59,13 +64,18 @@ impl Document {
     pub(crate) fn transform_all(&mut self, ids: &[u64], change: &Similarity) {
         let places = self.places_of(ids);
         let ids = id_set(ids);
+        let how = crate::history::Placement::Turn(*change);
+        let mut forgot = 0;
         for object in &mut self.state.objects {
             if ids.contains(&object.id) {
                 let object = std::sync::Arc::make_mut(object);
                 object.shape = keep_storey_height(&object.shape, object.shape.mapped(change));
-                object.recipe = None;
+                if after_change(&mut object.recipe, &ids, &how) {
+                    forgot += 1;
+                }
             }
         }
+        self.memory_forgotten += forgot;
         self.openings_stayed = self.rehost_places(&places, |p| change.point(p));
     }
 
@@ -117,5 +127,24 @@ impl Document {
                     })
             })
             .collect()
+    }
+}
+
+/// Gives an object the memory it keeps after a change `how` made to it and to the objects `ids`
+/// together. Returns whether it forgot how it was made.
+fn after_change(
+    recipe: &mut Option<crate::history::Recipe>,
+    ids: &std::collections::BTreeSet<u64>,
+    how: &crate::history::Placement,
+) -> bool {
+    let Some(old) = recipe.take() else {
+        return false;
+    };
+    match old.followed(&|id| ids.contains(&id), how) {
+        Some(kept) => {
+            *recipe = Some(kept);
+            false
+        }
+        None => true,
     }
 }
