@@ -5,8 +5,8 @@
 //! looks like the rest without trying. A test (`panel_code_uses_the_ui_kit`) fails the build if
 //! code outside the kit paints, picks fonts or colours, or sizes spacing itself.
 //!
-//! The owner's choices, from mock-ups: panel titles quiet and centred; on/off as filled chips;
-//! compact rows, as in Rhino.
+//! It draws what the owner's mockup shows (27 December 2026: "make sure you follow the mock up"),
+//! with its numbers: `mockup.rs` holds the kit to them.
 //!
 //! The rules:
 //! - Inside every panel, [`PAD`] on all four sides.
@@ -14,7 +14,8 @@
 //! - Buttons, fields and chips are [`ROW`] tall, with [`CONTROL_RADIUS`] corners; chips are round
 //!   at their ends.
 //! - An inner corner's radius is the outer one's less the gap between them ([`inside`]).
-//! - A panel's title is centred and quiet; all other text starts on the panel's left edge.
+//! - Panels have no edge, no light along them and no blur behind: a ground, a soft shadow and
+//!   round corners. Menus, dialogs and descriptions neither.
 //! - Text comes in four sizes only: [`TITLE_FONT`], [`BODY_FONT`], [`SMALL_FONT`] and
 //!   [`CAPTION_FONT`].
 //! - Colours come from the theme by role ([`colours`]), never picked by hand.
@@ -37,13 +38,22 @@ mod controls;
 mod describe;
 mod dialog;
 mod fields;
+mod focus_bar;
 mod form;
 pub(crate) mod glow;
+mod menus;
+#[cfg(test)]
+mod mockup;
 mod motion;
+pub(crate) mod overhead_lines;
 mod panel_parts;
 mod pill;
+mod settings_page;
 mod shapes;
+mod side_strip;
 mod sizes;
+mod soft_shadow;
+mod start_card;
 mod suggestions;
 mod table;
 mod text;
@@ -59,12 +69,18 @@ pub(crate) use controls::*;
 pub(crate) use describe::*;
 pub(crate) use dialog::*;
 pub(crate) use fields::*;
+pub(crate) use focus_bar::*;
 pub(crate) use form::*;
+pub(crate) use menus::*;
 pub(crate) use motion::*;
 pub(crate) use panel_parts::*;
 pub(crate) use pill::*;
+pub(crate) use settings_page::*;
 pub(crate) use shapes::*;
+pub(crate) use side_strip::*;
 pub(crate) use sizes::*;
+pub(crate) use soft_shadow::SoftShadows;
+pub(crate) use start_card::*;
 pub(crate) use suggestions::*;
 pub(crate) use table::*;
 pub(crate) use text::*;
@@ -95,7 +111,7 @@ pub(crate) fn apply(style: &mut egui::Style) {
     // wash.
     style.visuals.selection.bg_fill = colours::chosen_fill();
     // egui also draws a focused field's outline with this one.
-    style.visuals.selection.stroke = colours::strong_line(LINE);
+    style.visuals.selection.stroke = egui::Stroke::new(MARK, colours::text());
     let widgets = &mut style.visuals.widgets;
     for widget in [
         &mut widgets.noninteractive,
@@ -109,6 +125,8 @@ pub(crate) fn apply(style: &mut egui::Style) {
     // Menus and lists that open: their rows' corners run beside their own.
     style.visuals.menu_corner_radius = MENU_RADIUS.into();
     style.spacing.menu_margin = egui::Margin::same(MENU_PAD);
+    style.visuals.popup_shadow = menu_shadow();
+    style.visuals.window_shadow = menu_shadow();
 }
 
 /// Puts the theme in use on every part of the interface: its colours, then the kit's sizes.
@@ -124,6 +142,16 @@ pub(crate) fn with_gap<R>(ui: &mut egui::Ui, gap: f32, add: impl FnOnce(&mut egu
     let out = add(ui);
     ui.spacing_mut().item_spacing.x = before;
     out
+}
+
+/// Rows that stand directly on each other.
+pub(crate) fn rows_together(ui: &mut egui::Ui) {
+    ui.spacing_mut().item_spacing.y = 0.0;
+}
+
+/// Parts of a row that say themselves how far apart they are.
+pub(crate) fn parts_together(ui: &mut egui::Ui) {
+    ui.spacing_mut().item_spacing.x = 0.0;
 }
 
 #[cfg(test)]
@@ -155,7 +183,8 @@ mod tests {
                 CONTROL_RADIUS,
                 SEGMENT_INSET,
             ),
-            ("buttons in the top bar", CHIP_RADIUS, BAR_RADIUS, PAD),
+            ("buttons in the top bar", CHIP_RADIUS, TOP_RADIUS, TOP_PAD),
+            ("chips in the bars below", CHIP_RADIUS, BAR_RADIUS, PAD),
             (
                 "rows in a menu",
                 CONTROL_RADIUS,
@@ -240,7 +269,8 @@ mod tests {
             let path = entry.path();
             if path.is_dir() {
                 sources(src, &path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") {
+            // The numbers of the approved drawing, which are test code.
+            } else if path.extension().is_some_and(|e| e == "rs") && !path.ends_with("mockup.rs") {
                 let name = path
                     .strip_prefix(src)
                     .unwrap()
@@ -312,6 +342,7 @@ mod tests {
                 "ui_kit/sizes.rs",
                 "ui_kit/motion.rs",
                 "ui_kit/glow.rs",
+                "ui_kit/soft_shadow.rs",
                 "sheets_png.rs",
                 "agent.rs",
                 "ui_pictures.rs",

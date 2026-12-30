@@ -17,7 +17,7 @@ impl Recipe for SwapMeshEdge {
     const NAME: &'static str = "swapmeshedge";
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::mesh_parts("prompt.swapmeshedge.edge")]
+        vec![StepDef::mesh_edges("prompt.swapmeshedge.edge")]
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {

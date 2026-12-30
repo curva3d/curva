@@ -224,6 +224,7 @@ fn picture_drawing(picture: Picture, scene: &Scene) -> Drawing {
         preview_faces: Arc::new(Vec::new()),
         objects: Arc::clone(&scene.objects),
         selection: Arc::clone(&scene.selection),
+        hidden: Arc::default(),
         matrix: picture.matrix,
         light: picture.light,
         style,

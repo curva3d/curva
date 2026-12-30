@@ -57,9 +57,9 @@ pub struct Beam;
 
 const COLUMN_OPTIONS: &[OptionDef] = &[
     OptionDef::name(PROFILE, "Rectangle"),
-    OptionDef::distance(WIDTH, COLUMN_SIZE, false),
-    OptionDef::distance(DEPTH, COLUMN_SIZE, false),
-    OptionDef::distance(HEIGHT, COLUMN_HEIGHT, false),
+    OptionDef::size(WIDTH, COLUMN_SIZE, false),
+    OptionDef::size(DEPTH, COLUMN_SIZE, false),
+    OptionDef::size(HEIGHT, COLUMN_HEIGHT, false),
     OptionDef::toggle(TO_LEVEL_ABOVE, false),
     OptionDef::name(JUSTIFICATION, "Centre"),
     OptionDef::number(ROLL, 0.0),
@@ -71,8 +71,8 @@ const COLUMN_OPTIONS: &[OptionDef] = &[
 
 const BEAM_OPTIONS: &[OptionDef] = &[
     OptionDef::name(PROFILE, "Rectangle"),
-    OptionDef::distance(WIDTH, BEAM_SIZE, false),
-    OptionDef::distance(DEPTH, BEAM_SIZE, false),
+    OptionDef::size(WIDTH, BEAM_SIZE, false),
+    OptionDef::size(DEPTH, BEAM_SIZE, false),
     OptionDef::name(JUSTIFICATION, "Top"),
     OptionDef::number(ROLL, 0.0),
     OptionDef::toggle(LOAD_BEARING, true),

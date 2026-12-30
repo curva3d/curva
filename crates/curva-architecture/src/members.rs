@@ -224,7 +224,7 @@ fn rebuild(
         .inputs
         .get(PATH)
         .filter(|path| path.len() == 2)
-        .ok_or_else(|| WallError(format!("member {id} has no path")))?;
+        .ok_or_else(|| WallError::new(format!("member {id} has no path")))?;
     let shapes = solids(kind, [path[0], path[1]], &object.values, unit)?
         .into_iter()
         .map(curva_document::Shape::Body)

@@ -108,6 +108,7 @@ impl Document {
     }
 
     fn layer_mut(&mut self, id: u64) -> Option<&mut Layer> {
+        self.touch();
         self.state.layers.iter_mut().find(|layer| layer.id == id)
     }
 
@@ -260,6 +261,7 @@ impl Document {
     /// Makes a layer the one new objects go on, showing and unlocking it and its parents if
     /// need be.
     pub fn set_current_layer(&mut self, id: u64) {
+        self.touch();
         if self.state.layer(id).is_none() {
             return;
         }
@@ -442,6 +444,12 @@ impl Document {
             return false;
         }
         self.state.layers.retain(|layer| !tree.contains(&layer.id));
+        // A view keeps no switch for a layer that is gone (`view_layers`).
+        for view in &mut self.views {
+            if let Some(hidden) = view.hidden_layers.as_mut() {
+                hidden.retain(|id| !tree.contains(id));
+            }
+        }
         true
     }
 

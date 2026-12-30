@@ -2,7 +2,7 @@
 
 use crate::{
     Curve, JOIN_TOLERANCE, KernelError, Point, TAU, dot, engine_error, gap, join,
-    nurbs_engine_curve, spline, sub,
+    nurbs_engine_curve, sub,
 };
 use solidcore::curve::curve::Curve as CoreCurve;
 use solidcore::query::api_queries::curve_closest_point;
@@ -315,8 +315,22 @@ impl Curve {
                 points,
                 weights,
             } => engine_closest(&nurbs_engine_curve(*degree, knots, points, weights)?, p)?.0,
-            Self::Interpolated { points, closed } => {
-                engine_closest(&spline(points, *closed)?, p)?.0
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => {
+                engine_closest(
+                    &crate::engine_curves::spline_with(
+                        points,
+                        *closed,
+                        *start_tangent,
+                        *end_tangent,
+                    )?,
+                    p,
+                )?
+                .0
             }
             Self::Compound { segments } => {
                 let mut best: Option<Point> = None;
@@ -522,15 +536,42 @@ pub fn crossings(a: &Curve, b: &Curve) -> Result<Vec<Point>, KernelError> {
     meetings(a, b, CROSSING_TOLERANCE)
 }
 
+/// The box holding some points, as its least and greatest corners.
+fn points_box(points: &[Point]) -> (Point, Point) {
+    let mut low = [f64::INFINITY; 3];
+    let mut high = [f64::NEG_INFINITY; 3];
+    for p in points {
+        for k in 0..3 {
+            low[k] = low[k].min(p[k]);
+            high[k] = high[k].max(p[k]);
+        }
+    }
+    (low, high)
+}
+
+/// Whether two boxes come within `margin` of each other on every axis.
+fn boxes_within(a: (Point, Point), b: (Point, Point), margin: f64) -> bool {
+    (0..3).all(|k| a.0[k] <= b.1[k] + margin && b.0[k] <= a.1[k] + margin)
+}
+
 /// The points of `a` where it crosses `b`, touches it, or passes within `within` of it (at the
 /// nearest points of the two there); [`crossings`] when `within` is [`CROSSING_TOLERANCE`].
 pub(crate) fn meetings(a: &Curve, b: &Curve, within: f64) -> Result<Vec<Point>, KernelError> {
     let within = within.max(CROSSING_TOLERANCE);
     let near = SAMPLED_CROSSING_TOLERANCE.max(2.0 * within);
     let (path_a, path_b) = (a.sample()?, b.sample()?);
+    // The chords between samples lie inside their samples' box, so curves whose boxes are
+    // further apart than `near` cannot meet, and neither can chords whose boxes are.
+    if !boxes_within(points_box(&path_a), points_box(&path_b), near) {
+        return Ok(Vec::new());
+    }
     let mut found: Vec<Point> = Vec::new();
     for pair_a in path_a.windows(2) {
+        let box_a = points_box(pair_a);
         for pair_b in path_b.windows(2) {
+            if !boxes_within(box_a, points_box(pair_b), near) {
+                continue;
+            }
             let (s, t) = closest_between((pair_a[0], pair_a[1]), (pair_b[0], pair_b[1]));
             let start = along(pair_a[0], pair_a[1], s);
             if gap(start, along(pair_b[0], pair_b[1], t)) > near {
@@ -796,5 +837,21 @@ mod tests {
             arc.closest_point([1.0, -9.0, 0.0]).unwrap(),
             [5.0, 0.0, 0.0]
         ));
+    }
+
+    #[test]
+    fn curves_whose_boxes_are_far_apart_meet_nothing() {
+        let line = Curve::line([0.0; 3], [100.0, 0.0, 0.0]).unwrap();
+        let far = Curve::line([0.0, 50_000.0, 0.0], [100.0, 50_000.0, 0.0]).unwrap();
+        assert!(
+            meetings(&line, &far, CROSSING_TOLERANCE)
+                .unwrap()
+                .is_empty()
+        );
+        let across = Curve::line([50.0, -10.0, 0.0], [50.0, 10.0, 0.0]).unwrap();
+        assert_eq!(
+            meetings(&line, &across, CROSSING_TOLERANCE).unwrap().len(),
+            1
+        );
     }
 }

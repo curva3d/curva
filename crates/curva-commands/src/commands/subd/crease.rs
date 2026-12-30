@@ -24,7 +24,7 @@ impl<const ADD: bool> Recipe for Creasing<ADD> {
     const NAME: &'static str = if ADD { "crease" } else { "removecrease" };
 
     fn steps(&self, _cx: &Context<'_>) -> Vec<StepDef> {
-        vec![StepDef::mesh_parts(if ADD {
+        vec![StepDef::mesh_edges(if ADD {
             "prompt.crease.edges"
         } else {
             "prompt.removecrease.edges"

@@ -68,6 +68,7 @@ pub(super) fn options_check() -> Vec<Step> {
         Step::Wait(3),
         Step::Picture("options-circle-chips.png"),
         Step::Click(Spot::Option("2Point"), false),
+        Step::Picture("options-circle-clicked.png"),
         Step::Check(
             "2b clicking 2Point moves on to the diameter",
             moved_to_diameter,
@@ -330,6 +331,33 @@ fn one_line_was_made(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Resu
             c.processor.prompt()
         ),
     )
+}
+
+/// All of them in one frame, as they arrive while a large model redraws, after an Escape.
+pub(super) fn typeahead_at_once() -> Vec<Step> {
+    vec![
+        Step::Start,
+        Step::Settle,
+        Step::Do("T4 Escape and the line's answers in one frame", at_once),
+        Step::Wait(40),
+        Step::Check("T5 the line is made from both points", one_line_was_made),
+    ]
+}
+
+fn at_once(_c: &mut Curva, _ui: &egui::Ui, run: &mut UiChecks) -> Result<String, String> {
+    let mut escape = enter_press(true);
+    if let egui::Event::Key { key, .. } = &mut escape {
+        *key = egui::Key::Escape;
+    }
+    run.timed.push((0, escape));
+    for answer in ["line", "0,0,0", "5,0,0", ""] {
+        if !answer.is_empty() {
+            run.timed.push((0, egui::Event::Text(answer.to_owned())));
+        }
+        run.timed.push((0, enter_press(true)));
+        run.timed.push((0, enter_press(false)));
+    }
+    Ok("queued Escape, line, 0,0,0, 5,0,0 and three Enters".to_owned())
 }
 
 /// The same answers as `typeahead`, each given after a pause: the control for it.

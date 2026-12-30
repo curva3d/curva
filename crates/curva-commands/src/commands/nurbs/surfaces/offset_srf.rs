@@ -37,7 +37,9 @@ impl Recipe for OffsetSrf {
                 .offering(&[]),
         ];
         if !cx.values.is_empty() {
-            steps.push(StepDef::number("prompt.offsetsrf.distance").remembered("Distance", 1.0));
+            steps.push(
+                StepDef::number("prompt.offsetsrf.distance").remembered_length("Distance", 1.0),
+            );
         }
         steps
     }

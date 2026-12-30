@@ -286,7 +286,7 @@ fn cut_footprint(cut: &Cut, z: f64, depth: f64) -> Option<Vec<P>> {
 
 /// The object a slab plan becomes: Curva's slab, referenced to its bottom, with its outline and holes
 /// at its base and its layers.
-pub(crate) fn slab_object(plan: &SlabPlan, stack: &Stack) -> OpoObject {
+pub(crate) fn slab_object(plan: &SlabPlan, stack: &Stack, predefined: Option<&str>) -> OpoObject {
     let at = |ring: &[P]| -> Vec<P> { ring.iter().map(|p| [p[0], p[1], plan.base]).collect() };
     let mut object = OpoObject::new(SLAB_TYPE).with_input(BOUNDARY, at(&plan.outer));
     for (i, h) in plan.holes.iter().enumerate() {
@@ -294,6 +294,9 @@ pub(crate) fn slab_object(plan: &SlabPlan, stack: &Stack) -> OpoObject {
     }
     for (name, value) in slabs::values("bottom", 0.0) {
         object = object.with_value(&name, value);
+    }
+    if let Some(kind) = predefined {
+        object = object.with_value("predefined_type", json!(kind));
     }
     object.with_value("layers", layers_json(stack))
 }
@@ -392,8 +395,17 @@ fn front_of(plan: &WallPlan) -> P {
     [-d[1], d[0], 0.0]
 }
 
-/// The wall an opening's centre lies in, and how far along that wall it is from the wall's start.
-/// The nearest wall wins when more than one holds it.
+/// The wall's path, turned if needed so it runs along the x axis of its placement. A wall's body
+/// does not say which way it runs; the placement does (the x axis runs along the wall, as Curva
+/// writes it and as the usual IFC programs do).
+fn along_axis(mut wall: WallPlan, x_axis: P) -> WallPlan {
+    let run = [wall.end[0] - wall.start[0], wall.end[1] - wall.start[1]];
+    if run[0] * x_axis[0] + run[1] * x_axis[1] < 0.0 {
+        std::mem::swap(&mut wall.start, &mut wall.end);
+    }
+    wall
+}
+
 /// How far along its wall's path a point lies, from the wall's start, in millimetres.
 fn along_wall(wall: &WallPlan, p: P) -> f64 {
     match unit(sub(wall.end, wall.start)) {
@@ -402,6 +414,8 @@ fn along_wall(wall: &WallPlan, p: P) -> f64 {
     }
 }
 
+/// The wall an opening's centre lies in, and how far along that wall it is from the wall's start.
+/// The nearest wall wins when more than one holds it.
 pub(crate) fn host_of(walls: &[WallPlan], centre: P) -> Option<(usize, f64)> {
     walls
         .iter()
@@ -441,7 +455,7 @@ pub(crate) fn build(
         {
             continue;
         }
-        if let Some(plan) = wall_of(&item.prisms[0]) {
+        if let Some(plan) = wall_of(&item.prisms[0]).map(|p| along_axis(p, item.x_axis)) {
             if let Err(reason) = openings_ok(&plan, &item.prisms[0].cuts, items) {
                 *simplified.entry((item.class.clone(), reason)).or_insert(0) += 1;
                 continue;
@@ -463,7 +477,11 @@ pub(crate) fn build(
         if let Some(plan) = slab_of(&item.prisms[0]) {
             let stack = stack_of(plan.thickness, item.layers.as_ref(), [0.0, 0.0, -1.0]);
             count_note(simplified, &item.class, &stack);
-            let id = doc.add_opo(slab_object(&plan.in_model(per_mm), &stack));
+            let id = doc.add_opo(slab_object(
+                &plan.in_model(per_mm),
+                &stack,
+                item.predefined.as_deref(),
+            ));
             name_layers(doc, id, &stack);
             made.push((i, id));
         }
@@ -527,6 +545,8 @@ fn hosted_opening(
         width: opening.width,
         height: opening.height,
         kind,
+        // The reader draws single swing doors and windows only, so no door type of its own.
+        opo_type: None,
         choices: Default::default(),
         version: None,
     };

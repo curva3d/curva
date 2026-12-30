@@ -23,6 +23,7 @@ fn object(id: u64, shape: Shape, layer: u64) -> Object {
         user_text: Default::default(),
         section: None,
         ties: Vec::new(),
+        out_of_date: None,
     }
 }
 
@@ -428,6 +429,8 @@ fn named_views_and_construction_planes_come_back() {
     doc.restore(sample());
     let views = [
         SavedView {
+            shows_above: true,
+            level: None,
             name: "Corner".to_owned(),
             kind: "Perspective".to_owned(),
             target: [1.0, 2.0, 3.0],
@@ -441,8 +444,15 @@ fn named_views_and_construction_planes_come_back() {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         },
         SavedView {
+            shows_above: true,
+            level: None,
             name: "Plan".to_owned(),
             kind: "Top".to_owned(),
             target: [10.0, 5.0, 0.0],
@@ -456,8 +466,15 @@ fn named_views_and_construction_planes_come_back() {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         },
         SavedView {
+            shows_above: true,
+            level: None,
             name: "Elevation".to_owned(),
             kind: "Front".to_owned(),
             target: [0.0, 0.0, 4.0],
@@ -471,6 +488,11 @@ fn named_views_and_construction_planes_come_back() {
             hidden_layers: None,
             sun: None,
             locked: false,
+            id: 0,
+            crop: None,
+            folder: None,
+            scale: None,
+            section_cut: None,
         },
     ];
     for v in &views {
@@ -1245,7 +1267,13 @@ fn scale_bars_and_tables_go_out_as_their_plain_drawing() {
                 ..place
             },
             kind: TableKind::SheetIndex,
-            headings: vec!["No.".into(), "Sheet".into()],
+            headings: vec![
+                "No.".into(),
+                "Sheet".into(),
+                "Title".into(),
+                "Scale".into(),
+                "Date".into(),
+            ],
             title: None,
             width: None,
             unnamed: None,
@@ -2175,4 +2203,83 @@ fn a_sphere_comes_back_with_its_whole_bounding_box() {
         assert!((lo[k] - want[0]).abs() < 1e-6, "min {k}: {}", lo[k]);
         assert!((hi[k] - want[1]).abs() < 1e-6, "max {k}: {}", hi[k]);
     }
+}
+
+#[test]
+fn a_dimension_style_at_1_100_keeps_its_paper_size_and_draws_scaled() {
+    use curva_document::annotation::{
+        Annotation, AnnotationStyle, Dimension, DimensionKind, standard_styles,
+    };
+    let mut state = State {
+        annotation_scale: 100.0,
+        ..State::default()
+    };
+    let mut styles = standard_styles(false);
+    styles.push(AnnotationStyle {
+        id: 40,
+        name: "Plans".to_owned(),
+        font: None,
+        text_height: 3.5,
+        imperial: false,
+        arrow_size: Some(2.0),
+        extension_offset: Some(1.0),
+        extension_extension: Some(1.5),
+        text_gap: Some(0.8),
+        linear_resolution: Some(1),
+    });
+    state.annotation_styles = styles;
+    let dimension = Dimension {
+        kind: DimensionKind::Horizontal,
+        first: [0.0; 3],
+        second: [5000.0, 0.0, 0.0],
+        line: [0.0, 800.0, 0.0],
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+        style: 40,
+        text: None,
+        text_offset: None,
+    };
+    state
+        .objects
+        .push(object(0, Shape::Annotation(Annotation::Dimension(dimension)), 0).into());
+    state.next_id = 1;
+    // On paper the text is 3.5 and the arrows 2.0; at 1:100 they are drawn 100 times larger.
+    let back = round_trip(&state);
+    let style = back
+        .annotation_styles
+        .iter()
+        .find(|s| s.name == "Plans")
+        .expect("the style comes back");
+    assert_eq!(style.text_height, 350.0);
+    assert_eq!(style.arrow_size, Some(200.0));
+    assert_eq!(style.extension_offset, Some(100.0));
+}
+
+#[test]
+fn a_section_line_keeps_its_depth_flip_reference_and_marked_arrows_in_a_3dm_file() {
+    use curva_document::Document;
+    use curva_document::section_line::{VIEWER_KEY, settings_of};
+    let mut doc = Document::default();
+    let line = doc
+        .add_section_line(vec![[0.0, 0.0, 0.0], [5000.0, 0.0, 0.0]], 3000.0, "A")
+        .expect("a line");
+    doc.flip_section_line(line);
+    let state = doc.state().clone();
+    let back = round_trip(&state);
+    let id = back
+        .objects
+        .iter()
+        .find(|o| o.user_text.contains_key(VIEWER_KEY))
+        .expect("the line comes back")
+        .id;
+    let found = settings_of(&back, id).expect("its settings");
+    assert_eq!(
+        (
+            found.depth,
+            found.flip,
+            found.reference.as_str(),
+            found.arrows_stored
+        ),
+        (3000.0, true, "A", false)
+    );
 }

@@ -162,6 +162,7 @@ impl Curva {
             self.read_library();
         }
         let mut action = None;
+        ui.add_space(ui_kit::ITEM_GAP);
         ui_kit::scroll(ui, ui_kit::Scroll::Down, |ui| {
             action = ui_kit::scroll_list(ui, ui_kit::STYLE_LIST_HEIGHT, |ui| self.style_list(ui));
             if let Some(chosen) = self.style_buttons(ui) {
@@ -299,7 +300,7 @@ impl Curva {
                 return;
             };
             let field = ui_kit::plain_field(ui, name, 160.0);
-            field.request_focus();
+            ui_kit::keep_keys(&field);
             let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if entered || ui.button(ok).clicked() {
                 action = Some(StyleAction::Rename(name.clone()));

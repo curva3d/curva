@@ -146,7 +146,12 @@ impl Curve {
                 points.insert(best.0 + 1, on);
                 Self::polyline(points, closed)
             }
-            Self::Interpolated { points, closed } => {
+            Self::Interpolated {
+                points,
+                closed,
+                start_tangent,
+                end_tangent,
+            } => {
                 if points.iter().any(|p| gap(*p, on) <= crate::JOIN_TOLERANCE) {
                     return Err(bad("there is already a control point there"));
                 }
@@ -158,7 +163,7 @@ impl Curve {
                     .unwrap_or(points.len());
                 let mut points = points;
                 points.insert(place, on);
-                Self::interpolated(points, closed)
+                Self::interpolated_with(points, closed, start_tangent, end_tangent)
             }
             Self::Nurbs {
                 degree,

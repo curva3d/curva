@@ -1,20 +1,17 @@
 //! The model: objects, selection, undo and redo, and saving.
 
 use curva_kernel::{Body, Curve, Point, Similarity};
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The ids given, as a set, so that a long list is matched in one lookup per object (#913).
-fn id_set(ids: &[u64]) -> BTreeSet<u64> {
-    ids.iter().copied().collect()
-}
-
 #[cfg(test)]
 mod bulk_tests;
+mod remembered;
 
 mod edges;
+pub mod file_templates;
 pub mod find_text;
+mod plan_above;
 pub use edges::{EdgePick, FacePick};
 mod mesh_picks;
 pub use mesh_picks::{MeshPart, MeshPick};
@@ -30,6 +27,8 @@ mod identity;
 mod network;
 mod patch_record;
 mod record_surfaces;
+mod revision;
+mod selection_prune;
 mod undo_budget;
 mod undo_steps;
 mod used_by;
@@ -37,6 +36,7 @@ pub use drag_steps::DragSteps;
 pub use grips::Grip;
 pub use undo_budget::UndoLimits;
 pub mod blocks;
+pub mod named_sizes;
 pub mod object_styles;
 pub use blocks::{BlockDefinition, BlockEdit, Instance, PLACED_AS_IS, Placement};
 pub use object_styles::{ObjectLayer, ObjectSize, ObjectStyle};
@@ -63,27 +63,32 @@ pub mod layouts;
 pub mod levels;
 pub mod measure;
 mod outline_join;
-mod storey_height;
+pub mod room_finding;
 pub use storey_height::{OPENING_SHOWN, keep_storey_height};
 pub mod rooms;
+mod storey_height;
 pub mod wall_faces;
 pub use measure::Measure;
 pub mod log_file;
 pub mod meshing;
+pub mod multi_edit;
 pub mod opo;
 pub use opening_flip::OpeningSide;
 mod opening_flip;
 mod opo_fit;
 mod organise;
+pub mod parameters;
 pub mod plan;
 pub mod primitive_sizes;
 mod purge;
+pub mod templates;
 pub use purge::{PurgeWhat, Purged};
 pub mod progress;
 pub mod quantities;
 mod repairs;
 pub mod section;
 pub mod section_line;
+pub mod section_view;
 pub mod shape;
 pub mod shape_store;
 pub mod sheet;
@@ -91,11 +96,17 @@ pub mod style;
 pub mod tie;
 pub mod units;
 pub use shape::Shape;
+pub mod clone_sheets;
 mod file_error;
 mod save_problem;
 mod unsaved;
+pub use clone_sheets::{CloneSheetError, CloneSheetFolder, ClonedSheet};
+mod view_folders;
+pub use view_folders::{DEFAULT_VIEW_FOLDERS, default_view_folder};
+mod view_layers;
 mod views;
-pub use views::{SavedCPlane, SavedView, views_for_viewports};
+pub use view_layers::{ViewLayer, view_layer};
+pub use views::{SavedCPlane, SavedView, ViewCrop, views_for_viewports};
 
 pub use history::{
     ExtrudeOptions, HatchOptions, LoftInput, MeshOptions, MirrorOptions, OffsetOptions, Recipe,
@@ -122,24 +133,8 @@ pub use repairs::Repair;
 pub use snapshot::Snapshot;
 pub use state::*;
 
-/// Marks files of this early format, so a later Curva can recognise and convert them.
-const FORMAT: &str = "curva-first-slice";
-/// The entry inside a `.curva` package that holds the model.
-const MODEL_ENTRY: &str = "model.json";
-
-#[derive(Serialize, Deserialize)]
-struct FileContents {
-    format: String,
-    /// The version of the format, which `migrate` brings older files up to.
-    version: u64,
-    state: State,
-    views: Vec<SavedView>,
-    cplanes: Vec<SavedCPlane>,
-    /// The model's own styles, each as its `.curvastyle` text; none in files saved before
-    /// styles were kept.
-    #[serde(default, with = "style::kept::as_text")]
-    styles: Vec<style::ViewStyle>,
-}
+mod file_format;
+pub(crate) use file_format::{FORMAT, FileContents, MODEL_ENTRY};
 
 pub use file_error::FileError;
 use save_problem::save_failure;
@@ -150,12 +145,14 @@ pub use save_problem::{
 /// How many of the latest undo steps the undo list shows.
 const UNDO_LIST: usize = 20;
 
-/// One undo or redo step: the state to go back to, the styles and the selection with it, and about
-/// how many bytes it holds that the state next to it does not share.
+/// One undo or redo step: the state to go back to, the styles and the views with it, the selection
+/// with it, and about how many bytes it holds that the state next to it does not share. The styles
+/// and the views are kept only when the step changed them; `None` leaves them as they are.
 #[derive(Debug)]
 struct Step {
     state: State,
-    styles: Vec<style::ViewStyle>,
+    styles: Option<Vec<style::ViewStyle>>,
+    views: Option<Vec<SavedView>>,
     selection: BTreeSet<u64>,
     bytes: usize,
     /// The command that made the change, for the menu ("Undo Move"); empty when none.
@@ -168,6 +165,8 @@ pub struct Document {
     /// How many objects the change path left alone, because they are hidden or locked, since the
     /// command began. The command runner reads and clears it.
     left_out: usize,
+    /// This model's revision: see [`Document::revision`].
+    revision: revision::Revision,
     /// The objects that could not be read when the file was opened, each named (kind, layer,
     /// id, and the reason). The first save asks before writing the model again.
     skipped_on_open: Vec<String>,
@@ -176,6 +175,9 @@ pub struct Document {
     unknown_on_open: Vec<String>,
     state: State,
     selection: BTreeSet<u64>,
+    /// Set by the command processor while a command that records undo runs. Then the document's own
+    /// edits record nothing, and the processor records the whole run as one step. Not saved.
+    command_running: bool,
     /// Earlier states, each with the selection that came with it, newest last.
     undo: Vec<Step>,
     /// Undone states, each with its selection, newest last.
@@ -205,10 +207,15 @@ pub struct Document {
     history_made: std::collections::BTreeMap<u64, history::Made>,
     /// Live results whose remake failed since the app last asked, so it can say so. Not saved.
     remake_failed: Vec<u64>,
+    /// Objects that became out of date since the app last asked, with why. Not saved.
+    out_of_date_new: Vec<(u64, object::OutOfDate)>,
     /// Live remakes running in the background, applied when they finish. Not saved.
     pending_remakes: Vec<live::PendingRemake>,
     /// How long a remake may take on the spot; `None` for [`live::REMAKE_WAIT`]. Not saved.
     remake_wait: Option<std::time::Duration>,
+    /// Tests only: each background remake waits for a token from this gate before it finishes.
+    #[cfg(test)]
+    remake_gate: Option<std::sync::Arc<std::sync::Mutex<std::sync::mpsc::Receiver<()>>>>,
     /// Values commands keep between runs, such as the last offset distance. Not saved.
     remembered: std::collections::BTreeMap<String, f64>,
     /// Names commands keep for their next runs, like `remembered`.
@@ -222,6 +229,9 @@ pub struct Document {
     previous_selection: Vec<u64>,
     /// Views saved under a name. Saved in the file, but not part of undo.
     views: Vec<SavedView>,
+    /// The last view id given out this session, so a new view never takes one already used. Not
+    /// saved, and not part of undo.
+    next_view_id: u64,
     /// Construction planes saved under a name. Saved in the file, but not part of undo.
     cplanes: Vec<SavedCPlane>,
     /// The model's own styles (`style::kept`). Saved in the file, but not part of undo.
@@ -272,29 +282,6 @@ impl Document {
     pub fn work_plane(&self) -> [Point; 2] {
         self.work_plane
             .unwrap_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
-    }
-
-    /// A value a command kept from an earlier run.
-    #[must_use]
-    pub fn remembered(&self, key: &str) -> Option<f64> {
-        self.remembered.get(key).copied()
-    }
-
-    /// Keeps a value for later runs of a command.
-    pub fn remember(&mut self, key: &str, value: f64) {
-        self.remembered.insert(key.to_owned(), value);
-    }
-
-    /// A name kept for later runs of a command, such as a chosen hatch pattern.
-    #[must_use]
-    pub fn remembered_text(&self, key: &str) -> Option<&str> {
-        self.remembered_text.get(key).map(String::as_str)
-    }
-
-    /// Keeps a name for later runs of a command.
-    pub fn remember_text(&mut self, key: &str, value: &str) {
-        self.remembered_text
-            .insert(key.to_owned(), value.to_owned());
     }
 
     /// The origin and the X and Y directions that typed coordinates are measured on.
@@ -368,6 +355,7 @@ impl Document {
             space: self.space,
             section: None,
             ties: Vec::new(),
+            out_of_date: None,
         }));
         id
     }
@@ -470,71 +458,9 @@ impl Document {
         std::mem::take(&mut self.remake_failed)
     }
 
-    /// Where the undo history stands, for [`Self::squash_undo`].
-    #[must_use]
-    pub fn undo_mark(&self) -> usize {
-        self.undo_dropped + self.undo.len()
-    }
-
-    /// How much undo may keep.
-    #[must_use]
-    pub fn undo_limits(&self) -> UndoLimits {
-        self.undo_limits
-    }
-
-    /// Sets how much undo may keep, dropping the oldest steps if it now holds too much.
-    pub fn set_undo_limits(&mut self, limits: UndoLimits) {
-        self.undo_limits = limits;
-        self.trim_undo();
-    }
-
-    /// How many steps undo holds, and about how many bytes they hold together.
-    #[must_use]
-    pub fn undo_held(&self) -> (usize, usize) {
-        (self.undo.len(), self.undo.iter().map(|s| s.bytes).sum())
-    }
-
-    /// Drops the oldest undo steps while there are more than the least kept and they hold more
-    /// than allowed.
-    fn trim_undo(&mut self) {
-        let mut held: usize = self.undo.iter().map(|s| s.bytes).sum();
-        let mut drop = 0;
-        while self.undo.len() - drop > self.undo_limits.min_steps
-            && held > self.undo_limits.max_bytes
-        {
-            held -= self.undo[drop].bytes;
-            drop += 1;
-        }
-        self.undo.drain(..drop);
-        self.undo_dropped += drop;
-    }
-
-    /// Makes everything undoable since `mark` a single undo step back to `before`, so that a
-    /// group of commands can be undone as one. Does nothing if the model did not change.
-    pub fn squash_undo(&mut self, mark: usize, before: State) {
-        let mark = mark.saturating_sub(self.undo_dropped);
-        let (styles, selection, name) = match self.undo.get(mark) {
-            Some(step) => (
-                step.styles.clone(),
-                step.selection.clone(),
-                step.name.clone(),
-            ),
-            None => (self.styles.clone(), self.selection.clone(), String::new()),
-        };
-        if self.state == before && self.styles == styles {
-            self.undo.truncate(mark);
-            return;
-        }
-        self.undo.truncate(mark);
-        let mut step = self.step(before, styles, selection);
-        step.name = name;
-        self.undo.push(step);
-        self.trim_undo();
-    }
-
-    /// Sets how feet and inches are shown.
-    pub fn set_length_display(&mut self, display: units::LengthDisplay) {
-        self.state.length_display = display;
+    /// The objects that became out of date since the last call, with why (see `OutOfDate`).
+    pub fn take_out_of_date(&mut self) -> Vec<(u64, object::OutOfDate)> {
+        std::mem::take(&mut self.out_of_date_new)
     }
 
     /// A length in the model's unit, as the model shows it.
@@ -600,34 +526,93 @@ impl Document {
     /// As [`Self::record_change`], with the selection there was before the change, which an undo
     /// brings back with the model.
     pub fn record_change_with(&mut self, before: State, selection: &[u64]) {
+        if self.command_running {
+            return;
+        }
         self.record_change(before);
         if let Some(step) = self.undo.last_mut() {
             step.selection = selection.iter().copied().collect();
         }
     }
 
-    /// Records `before` as one undo step, and clears anything that could be redone.
+    /// The view styles, as a command's undo keeps them.
+    #[must_use]
+    pub fn view_styles(&self) -> &[style::ViewStyle] {
+        &self.styles
+    }
+
+    /// Whether the state, the view styles or the saved views differ from those kept at a command's start.
+    #[must_use]
+    pub fn changed_since(
+        &self,
+        state: &State,
+        styles: &[style::ViewStyle],
+        views: &[SavedView],
+    ) -> bool {
+        self.state() != state || self.styles != styles || self.views != views
+    }
+
+    /// Records `before`, with the view styles and saved views kept at its start, as one undo step, and
+    /// gives it `selection`. A command whose changes went beyond the objects undoes them all.
+    pub fn record_change_with_views(
+        &mut self,
+        before: State,
+        styles: Vec<style::ViewStyle>,
+        views: Vec<SavedView>,
+        selection: &[u64],
+    ) {
+        let styles = self.kept_styles(styles);
+        let views = self.kept_views(views);
+        self.record_before(before, styles, views);
+        if let Some(step) = self.undo.last_mut() {
+            step.selection = selection.iter().copied().collect();
+        }
+    }
+
+    /// Sets whether a command that records undo is running, and returns the value before, which the
+    /// processor puts back when the command's code is done. While it is set, the document's own
+    /// edits record nothing: the processor records the whole run as one step.
+    pub fn set_command_running(&mut self, running: bool) -> bool {
+        std::mem::replace(&mut self.command_running, running)
+    }
+
+    /// Puts the state, the view styles and the saved views back as they were at a command's start,
+    /// without touching undo.
+    pub fn restore_with_views(
+        &mut self,
+        state: State,
+        styles: Vec<style::ViewStyle>,
+        views: Vec<SavedView>,
+    ) {
+        self.styles = styles;
+        self.views = views;
+        self.restore(state);
+    }
+
+    /// Records `before` as one undo step, and clears anything that could be redone. Nothing is
+    /// recorded while a command runs: the processor records its whole run.
     pub fn record_change(&mut self, before: State) {
-        let styles = self.styles.clone();
-        self.record_before(before, styles);
+        if self.command_running {
+            return;
+        }
+        // An object change leaves the view styles and the views as they are, so neither is kept.
+        self.record_before(before, None, None);
     }
 
     /// Puts the state back to `state` without touching undo, as when a command is cancelled.
     pub fn restore(&mut self, state: State) {
+        self.revision.bump();
         self.state = state;
         self.drop_missing_selection();
     }
 
-    fn drop_missing_selection(&mut self) {
-        let existing: BTreeSet<u64> = self.state.objects.iter().map(|o| o.id).collect();
-        self.selection.retain(|id| existing.contains(id));
-    }
-
     /// Steps back one change. Returns false when there is nothing to undo.
     pub fn undo(&mut self) -> bool {
+        self.revision.bump();
         let Some(Step {
             state,
             styles,
+            views,
             selection,
             name,
             ..
@@ -636,9 +621,9 @@ impl Document {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
-        let now_styles = std::mem::replace(&mut self.styles, styles);
+        let (now_styles, now_views) = self.swap_view_kept(styles, views);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let mut step = self.step(now, now_styles, selection);
+        let mut step = self.step(now, now_styles, now_views, selection);
         step.name = name;
         self.redo.push(step);
         self.drop_missing_selection();
@@ -647,9 +632,11 @@ impl Document {
 
     /// Repeats one undone change. Returns false when there is nothing to redo.
     pub fn redo(&mut self) -> bool {
+        self.revision.bump();
         let Some(Step {
             state,
             styles,
+            views,
             selection,
             name,
             ..
@@ -658,9 +645,9 @@ impl Document {
             return false;
         };
         let now = std::mem::replace(&mut self.state, state);
-        let now_styles = std::mem::replace(&mut self.styles, styles);
+        let (now_styles, now_views) = self.swap_view_kept(styles, views);
         let selection = std::mem::replace(&mut self.selection, selection);
-        let mut step = self.step(now, now_styles, selection);
+        let mut step = self.step(now, now_styles, now_views, selection);
         step.name = name;
         self.undo.push(step);
         self.trim_undo();
@@ -775,6 +762,8 @@ impl Document {
             disk: disk::Stamp::of_file(path),
             ..Self::default()
         };
+        // Views saved before ids were kept are given theirs, so details and references find them.
+        doc.give_missing_view_ids();
         // Built copies a file from before them lack (plan data, #987) are brought up to date now,
         // as an edit would bring them: no undo step is recorded and the file is not marked changed.
         doc.refresh_opo();
