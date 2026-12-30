@@ -61,6 +61,14 @@ impl PlanIndex {
                     source: Some(source),
                     ..
                 } => index.add_fill(contours, *source),
+                // A hatched region (a wall's plan body) is picked and boxed by its outline, as a
+                // fill is: its lines are far apart and a click inside is not near any of them
+                // (#1819).
+                Mark::Hatch {
+                    rings,
+                    source: Some(source),
+                    ..
+                } => index.add_fill(rings, *source),
                 _ => {}
             }
         }
@@ -414,6 +422,22 @@ mod tests {
         }
     }
 
+    fn hatch(rings: Vec<Vec<[f64; 2]>>, source: u64) -> Mark {
+        Mark::Hatch {
+            rings,
+            pattern: curva_document::hatch::Pattern {
+                name: "test".to_owned(),
+                description: String::new(),
+                lines: Vec::new(),
+            },
+            scale: 1.0,
+            base: [0.0, 0.0],
+            colour: [0.0; 3],
+            width: 0.13,
+            source: Some(source),
+        }
+    }
+
     fn square(low: f64, high: f64) -> Vec<[f64; 2]> {
         vec![[low, low], [high, low], [high, high], [low, high]]
     }
@@ -492,6 +516,31 @@ mod tests {
         let (low, high) = ([0.0, 0.0], [50.0, 50.0]);
         assert!(index.in_box(low, high, false).is_empty());
         assert_eq!(index.in_box(low, high, true), vec![5]);
+    }
+
+    /// A wall's plan body is drawn as a hatched region (#1819): a click inside it, far from its
+    /// outline lines, picks the wall, and a crossing box takes it; a window box needs all of it.
+    #[test]
+    fn a_hatched_wall_region_is_picked_inside_and_taken_by_a_box() {
+        let wall = hatch(
+            vec![vec![
+                [0.0, 0.0],
+                [5000.0, 0.0],
+                [5000.0, 230.0],
+                [0.0, 230.0],
+            ]],
+            12,
+        );
+        let index = PlanIndex::build(&[wall]);
+        // At 7.5 mm a pixel, a 6 px reach is 45 mm, and the middle is 115 mm from every line.
+        assert_eq!(index.pick([2500.0, 115.0], 45.0), Some(12));
+        assert_eq!(index.in_box([2400.0, 0.0], [2600.0, 230.0], true), vec![12]);
+        assert!(
+            index
+                .in_box([2400.0, 0.0], [2600.0, 230.0], false)
+                .is_empty()
+        );
+        assert_eq!(index.in_box([0.0, 0.0], [5000.0, 230.0], false), vec![12]);
     }
 
     const ALL: [bool; 3] = [true, true, true];
