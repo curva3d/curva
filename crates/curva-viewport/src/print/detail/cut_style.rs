@@ -12,6 +12,9 @@ pub struct CutStyle {
     pub above: curva_document::style::Above,
     /// The colour of what lies above the cut, as the screen draws it.
     pub above_colour: [f32; 3],
+    /// Whether walls on the storey above the cut show, with the look of `above`. Walls are off by
+    /// default, so a view that does not say reads as off (the built-in styles set `Hide`).
+    pub walls_above: curva_document::style::Above,
 }
 
 impl CutStyle {
@@ -25,6 +28,7 @@ impl CutStyle {
             colour: [f32::from(red), f32::from(green), f32::from(blue)].map(|part| part / 255.0),
             above: style.drawings.above,
             above_colour: style.drawings.above_colour.to_f32(),
+            walls_above: style.drawings.walls_above,
         }
     }
 

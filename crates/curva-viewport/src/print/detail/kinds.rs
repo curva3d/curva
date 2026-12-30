@@ -74,6 +74,7 @@ mod above_tests {
                 width: 0.35,
                 colour: [0.0; 3],
                 above_colour: [0.0; 3],
+                walls_above: curva_document::style::Above::Hide,
             })
         };
         let by = AboveChoice::ByStyle;

@@ -20,6 +20,16 @@ pub(super) fn tab(ui: &mut egui::Ui, form: &mut Form, drawings: &mut Drawings) {
             (Above::Solid, "ui.style.solid"),
         ],
     );
+    form.choice(
+        ui,
+        "ui.style.above_walls",
+        &mut drawings.walls_above,
+        &[
+            (Above::Hide, "ui.style.hide"),
+            (Above::Dashed, "ui.style.dashed"),
+            (Above::Solid, "ui.style.solid"),
+        ],
+    );
     if more {
         form.colour(ui, "ui.style.above_colour", &mut drawings.above_colour);
         form.switch(ui, "ui.style.below", &mut drawings.below);

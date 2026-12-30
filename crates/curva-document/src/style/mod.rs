@@ -370,6 +370,9 @@ pub struct Drawings {
     pub above: Above,
     /// Its colour.
     pub above_colour: Colour,
+    /// Whether walls on the storey above a plan's cut show, with the look of `above`. Off by
+    /// default; a file from before this setting reads as off.
+    pub walls_above: Above,
     /// Floors below, faint.
     pub below: bool,
 }
