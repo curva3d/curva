@@ -311,7 +311,7 @@ pub(crate) fn carried_command(ctx: &egui::Context, at: egui::Pos2, name: &str, l
 const SHEET_GAP: f32 = super::MENU_GAP - super::PAD;
 
 /// A sheet that unrolls from the bar at `bar`, under it or, when the bar is low in the `window`,
-/// over it, as tall as what it holds up to the window's edge.
+/// over it, as tall as what it holds up to the window's edge, and never over the bottom row.
 pub(crate) fn sheet(
     ctx: &egui::Context,
     id: &str,
@@ -326,7 +326,7 @@ pub(crate) fn sheet(
         (
             egui::pos2(bar.min.x, top),
             egui::Align2::LEFT_TOP,
-            window.max.y - GAP - top,
+            window.max.y - GAP - super::BAR_HEIGHT - GAP - top,
         )
     } else {
         let bottom = bar.min.y - SHEET_GAP;

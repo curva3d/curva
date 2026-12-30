@@ -134,6 +134,47 @@ pub(crate) fn field_row<R>(
     add(&mut inside)
 }
 
+/// What was done in a [`named_row`].
+pub(crate) struct Named {
+    /// The ring at its start, if it has one.
+    pub(crate) ring: Option<egui::Response>,
+    /// The name typed over the one it had.
+    pub(crate) renamed: Option<String>,
+}
+
+/// The row of one thing in a list that has a name to type over, such as a level or a block: a
+/// ring that says whether it is the current one, with what the ring does, if the list has such;
+/// the name; and what `add` puts at the right, from the edge inwards.
+pub(crate) fn named_row(
+    ui: &mut egui::Ui,
+    key: egui::Id,
+    ring: Option<(bool, &str)>,
+    name: &str,
+    add: impl FnOnce(&mut egui::Ui),
+) -> Named {
+    let rect = whole_row(ui, FIELD, egui::Sense::hover()).0;
+    ui.painter()
+        .rect_filled(rect, CONTROL_RADIUS, colours::control());
+    let room = rect.shrink2(egui::vec2(FIELD_PAD, 0.0));
+    let inwards = egui::Layout::right_to_left(egui::Align::Center);
+    let place = egui::UiBuilder::new().max_rect(room).layout(inwards);
+    let mut inside = ui.new_child(place.id_salt(key));
+    bare_controls(&mut inside);
+    add(&mut inside);
+    inside
+        .with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            let ring = ring.map(|(current, about)| super::current_ring(ui, current, about));
+            let renamed = typed(ui, key, name, name_words).filter(|name| !name.is_empty());
+            Named { ring, renamed }
+        })
+        .inner
+}
+
+/// A name to type over in a row, from its left.
+fn name_words(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
+    super::field(text).desired_width(f32::INFINITY)
+}
+
 /// A row that is one of two things, saying which: a click anywhere on it turns it over. Returns
 /// whether it did.
 pub(crate) fn switch_row(
@@ -319,9 +360,19 @@ pub(crate) fn value_field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_>
 /// A value to type over: what is typed waits until Enter or a click elsewhere, and is returned
 /// once then, if it is another than `shown`. Escape leaves it as it was.
 pub(crate) fn typed_value(ui: &mut egui::Ui, key: egui::Id, shown: &str) -> Option<String> {
+    typed(ui, key, shown, value_field)
+}
+
+/// [`typed_value`] in a field of the caller's own making.
+fn typed(
+    ui: &mut egui::Ui,
+    key: egui::Id,
+    shown: &str,
+    field: fn(&mut dyn egui::TextBuffer) -> egui::TextEdit<'_>,
+) -> Option<String> {
     let held = ui.data(|data| data.get_temp::<String>(key));
     let mut text = held.unwrap_or_else(|| shown.to_owned());
-    let mut shows = value_field(&mut text).id(key.with("field")).show(ui);
+    let mut shows = field(&mut text).id(key.with("field")).show(ui);
     choose_all_once(ui, key, &mut shows);
     let response = shows.response.response;
     // Asked of the memory: `has_focus` is false while another window is in front, and what was typed

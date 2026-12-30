@@ -184,7 +184,7 @@ pub(crate) fn big_turns_of(
         Some(PlacedBigTurns {
             offset: crate::narrow_from(turns.middle, origin),
             turns,
-            colour: faces.colour,
+            colour: outlines.line_colour(faces),
             object: numbers.get(&faces.id).copied().unwrap_or(crate::NO_OBJECT),
         })
     };

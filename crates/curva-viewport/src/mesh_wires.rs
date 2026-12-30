@@ -72,7 +72,7 @@ pub(crate) fn wires_of(
             colour: if faces.locked {
                 crate::LOCKED_COLOUR
             } else {
-                faces.colour
+                outlines.line_colour(faces)
             },
             object: numbers.get(&faces.id).copied().unwrap_or(crate::NO_OBJECT),
             kind: if faces.locked {

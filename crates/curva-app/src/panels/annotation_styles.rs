@@ -24,13 +24,9 @@ impl Curva {
         for style in &styles {
             let used = in_use.contains(&style.id);
             let deletable = !used && styles.len() > 1;
-            ui.group(|ui| {
-                if let Some(chosen) =
-                    self.style_card(ui, style, style.id == current, used, deletable)
-                {
-                    action = Some(chosen);
-                }
-            });
+            let chosen = self.style_card(ui, style, style.id == current, used, deletable);
+            action = chosen.or(action);
+            ui.add_space(ui_kit::CHIP_GAP);
         }
         if let Some(action) = action {
             self.style_action(action, &styles);
@@ -54,8 +50,8 @@ impl Curva {
             .collect()
     }
 
-    /// One style: whether it is current and its name, its text height, its font, and buttons to
-    /// copy it or delete it (only when no object uses it and it is not the last). Returns what
+    /// One style: whether it is current, its name, and marks to copy it or delete it (only when
+    /// no object uses it and it is not the last); then its text height and its font. Returns what
     /// was asked for.
     fn style_card(
         &self,
@@ -67,83 +63,70 @@ impl Curva {
     ) -> Option<StyleAction> {
         let say = |key: &'static str| self.text.render(&Message::new(key));
         let mut action = None;
-        ui.horizontal(|ui| {
-            let mark = ui.radio(current, "");
-            if ui_kit::described(mark, || self.about("ui.annotationstyles.current")).clicked() {
-                action = Some(StyleAction::Current(style.id));
-            }
-            let mut name = style.name.clone();
-            if ui
-                .add(ui_kit::field(&mut name).desired_width(ui_kit::LONG_BOX))
-                .changed()
-                && !name.trim().is_empty()
-            {
-                action = Some(StyleAction::Change(Style {
-                    name,
-                    ..style.clone()
-                }));
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label(say("ui.annotationstyles.height"));
-            let mut height = style.text_height;
-            let unit = if style.imperial { " in" } else { " mm" };
-            if ui
-                .add(
-                    egui::DragValue::new(&mut height)
-                        .range(1e-4..=1e4)
-                        .speed(0.05)
-                        .suffix(unit),
-                )
-                .changed()
-            {
-                action = Some(StyleAction::Change(Style {
-                    text_height: height,
-                    ..style.clone()
-                }));
-            }
-        });
-        if let Some(font) = self.style_font(ui, style) {
-            action = Some(font);
-        }
-        ui.horizontal(|ui| {
-            if ui.button(say("ui.annotationstyles.copy")).clicked() {
-                action = Some(StyleAction::Copy(style.id));
-            }
-            let delete = ui.add_enabled(
-                deletable,
-                egui::Button::new(say("ui.annotationstyles.delete")),
-            );
-            if used {
-                delete.on_disabled_hover_text(say("ui.annotationstyles.in_use"));
-            } else if delete.clicked() {
+        let key = ui.make_persistent_id(("annotation style", style.id));
+        let ring = say("ui.annotationstyles.current");
+        let row = ui_kit::named_row(ui, key, Some((current, &ring)), &style.name, |ui| {
+            let word = say("ui.annotationstyles.delete");
+            let delete = ui_kit::icon_switch(ui, deletable, true, "delete", &word);
+            let why = if used {
+                say("ui.annotationstyles.in_use")
+            } else {
+                word
+            };
+            if ui_kit::described(delete, || why.into()).clicked() {
                 action = Some(StyleAction::Delete(style.id));
             }
-        });
-        action
-    }
-
-    /// A style's font, changed when the field is left with a different name in it.
-    fn style_font(&self, ui: &mut egui::Ui, style: &Style) -> Option<StyleAction> {
-        let mut action = None;
-        ui.horizontal(|ui| {
-            ui.label(self.text.render(&Message::new("ui.annotationstyles.font")));
-            let mut font = style.font.clone().unwrap_or_default();
-            if ui
-                .add(ui_kit::field(&mut font).desired_width(ui_kit::FONT_BOX))
-                .lost_focus()
-            {
-                let font = font.trim();
-                let font = (!font.is_empty()).then(|| font.to_owned());
-                if font != style.font {
-                    action = Some(StyleAction::Change(Style {
-                        font,
-                        ..style.clone()
-                    }));
-                }
+            let word = say("ui.annotationstyles.copy");
+            let copy = ui_kit::icon_switch(ui, true, true, "copy", &word);
+            if ui_kit::described(copy, || word.into()).clicked() {
+                action = Some(StyleAction::Copy(style.id));
             }
         });
-        action
+        if let Some(ring) = row.ring
+            && ui_kit::described(ring, || self.about("ui.annotationstyles.current")).clicked()
+        {
+            action = Some(StyleAction::Current(style.id));
+        }
+        if let Some(name) = row.renamed {
+            action = Some(StyleAction::Change(Style {
+                name,
+                ..style.clone()
+            }));
+        }
+        let mut height = style.text_height;
+        let unit = if style.imperial { " in" } else { " mm" };
+        let typed = ui_kit::field_row(ui, &say("ui.annotationstyles.height"), |ui| {
+            let number = egui::DragValue::new(&mut height)
+                .range(1e-4..=1e4)
+                .speed(0.05)
+                .suffix(unit);
+            ui.push_id(key, |ui| ui.add(number)).inner
+        });
+        if typed.changed() {
+            action = Some(StyleAction::Change(Style {
+                text_height: height,
+                ..style.clone()
+            }));
+        }
+        self.style_font(ui, style, key).or(action)
+    }
+
+    /// A style's font, changed when the field is left with a different name in it. Left empty,
+    /// it is Curva's own.
+    fn style_font(&self, ui: &mut egui::Ui, style: &Style, key: egui::Id) -> Option<StyleAction> {
+        let say = |key: &'static str| self.text.render(&Message::new(key));
+        let own = say("ui.annotationstyles.own_font");
+        let shown = style.font.as_deref().unwrap_or(&own);
+        let typed = ui_kit::field_row(ui, &say("ui.annotationstyles.font"), |ui| {
+            ui_kit::typed_value(ui, key.with("font"), shown)
+        })?;
+        let font = (!typed.is_empty() && typed != own).then_some(typed);
+        (font != style.font).then(|| {
+            StyleAction::Change(Style {
+                font,
+                ..style.clone()
+            })
+        })
     }
 
     /// Carries out what a style's row asked for, as one undo step.

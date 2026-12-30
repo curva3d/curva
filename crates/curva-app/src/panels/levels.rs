@@ -44,27 +44,15 @@ impl Curva {
             let highest = rows.first().is_some_and(|row| row.0 == id);
             if highest { "highest" } else { "lower" }
         };
+        let ring = self.text.render(&Message::new("ui.levels.current"));
         for (id, name, elevation, walls) in &rows {
-            ui.horizontal(|ui| {
-                let dot = ui.radio(current == Some(*id), "");
-                ui_checks::note_spot(ui.ctx(), ("level-dot", place(*id)), dot.rect);
-                if dot.clicked() {
-                    change = Some(Change::Current(*id));
+            let key = ui.make_persistent_id(("level", *id));
+            let of_row = Some((current == Some(*id), ring.as_str()));
+            let row = ui_kit::named_row(ui, key, of_row, name, |ui| {
+                if self.delete_level_mark(ui, *walls) {
+                    change = Some(Change::Delete(*id));
                 }
-                let key = ui.make_persistent_id(("level-name", *id));
-                let mut text = ui
-                    .data(|d| d.get_temp::<String>(key))
-                    .unwrap_or_else(|| name.clone());
-                let response = ui.add(ui_kit::field(&mut text).desired_width(ui_kit::NAME_BOX));
-                if response.changed() {
-                    ui.data_mut(|d| d.insert_temp(key, text.clone()));
-                }
-                if response.lost_focus() {
-                    ui.data_mut(|d| d.remove::<String>(key));
-                    if text != *name {
-                        change = Some(Change::Rename(*id, text));
-                    }
-                }
+                ui.label(unit.symbol());
                 let key = ui.make_persistent_id(("level-height", *id));
                 let speed = unit.tolerance() * 100.0;
                 let height =
@@ -73,16 +61,17 @@ impl Curva {
                 if let Some(height) = height.inner {
                     change = Some(Change::Height(*id, height));
                 }
-                ui.label(unit.symbol());
-                let delete = self.text.render(&Message::new("ui.levels.delete"));
-                let button = ui.add_enabled(*walls == 0, egui::Button::new(delete));
-                if *walls > 0 {
-                    let why = Message::with("ui.levels.has_walls", vec![walls.to_string()]);
-                    button.on_disabled_hover_text(self.text.render(&why));
-                } else if button.clicked() {
-                    change = Some(Change::Delete(*id));
-                }
             });
+            if let Some(ring) = row.ring {
+                ui_checks::note_spot(ui.ctx(), ("level-dot", place(*id)), ring.rect);
+                let ring = ui_kit::described(ring, || self.about("ui.levels.current"));
+                if ring.clicked() {
+                    change = Some(Change::Current(*id));
+                }
+            }
+            if let Some(name) = row.renamed {
+                change = Some(Change::Rename(*id, name));
+            }
         }
         let add = if rows.is_empty() {
             "ui.levels.add_ground"
@@ -97,6 +86,21 @@ impl Curva {
         if let Some(change) = change {
             self.change_level(change);
         }
+    }
+
+    /// The mark that deletes a level, faint while `walls` stand on it. Returns whether to.
+    fn delete_level_mark(&self, ui: &mut egui::Ui, walls: usize) -> bool {
+        let name = self.text.render(&Message::new("ui.levels.delete"));
+        let mark = ui_kit::icon_switch(ui, walls == 0, true, "delete", &name);
+        let why = if walls > 0 {
+            self.text.render(&Message::with(
+                "ui.levels.has_walls",
+                vec![walls.to_string()],
+            ))
+        } else {
+            name
+        };
+        ui_kit::described(mark, || why.into()).clicked()
     }
 
     /// Makes one change of the panel, as one undo step.

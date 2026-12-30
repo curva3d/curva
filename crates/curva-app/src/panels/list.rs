@@ -6,8 +6,8 @@ use crate::Curva;
 use crate::icons::panels::{self as icons, PanelIcon};
 use crate::layout::Piece;
 use crate::ui_kit::{
-    self, DISPLAY_HEIGHT, DISPLAY_WIDTH, FLOATING_STANDARD, PRINT_SIZE, SETTINGS_SIZE, SIDE_WIDTH,
-    STYLES_WIDTH, Scroll,
+    self, DISPLAY_HEIGHT, DISPLAY_WIDTH, FLOATING_STANDARD, LEVELS_SIZE, PRINT_SIZE, SETTINGS_SIZE,
+    SIDE_WIDTH, STYLES_WIDTH, Scroll,
 };
 use eframe::egui;
 
@@ -41,15 +41,17 @@ pub(crate) enum Start {
 /// Where a panel without a place in the standard arrangement opens.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Opening {
-    /// In the middle of the window, at this size, as Settings.
+    /// In the middle of the window, at this size, over the others: a dialog, as Settings.
     Middle(egui::Vec2),
+    /// Under the command bar at the left, this size or as much of it as is free.
+    UnderBar(egui::Vec2),
     /// As a tall column this wide, beside the Layers panel.
     Column(f32),
     /// As a small one of this size at the top left, under the command bar.
     Small([f32; 2]),
 }
 
-const MIDDLE: Start = Start::Called(Opening::Middle(FLOATING_STANDARD));
+const UNDER_BAR: Start = Start::Called(Opening::UnderBar(FLOATING_STANDARD));
 
 /// Every panel, in their standard order.
 pub(crate) const PANELS: &[Panel] = &[
@@ -139,7 +141,7 @@ pub(crate) const PANELS: &[Panel] = &[
         piece: Piece::Blocks,
         name: "ui.piece.blocks",
         icon: icons::blocks,
-        start: MIDDLE,
+        start: UNDER_BAR,
         scroll: Some(Scroll::Both),
         draw: |app, ui| app.blocks_panel(ui),
     },
@@ -147,7 +149,7 @@ pub(crate) const PANELS: &[Panel] = &[
         piece: Piece::Layouts,
         name: "ui.piece.layouts",
         icon: icons::layouts,
-        start: MIDDLE,
+        start: UNDER_BAR,
         scroll: Some(Scroll::Both),
         draw: |app, ui| app.layouts_panel(ui),
     },
@@ -155,7 +157,7 @@ pub(crate) const PANELS: &[Panel] = &[
         piece: Piece::AnnotationStyles,
         name: "ui.piece.annotationstyles",
         icon: icons::annotation_styles,
-        start: MIDDLE,
+        start: UNDER_BAR,
         scroll: Some(Scroll::Down),
         draw: |app, ui| app.annotation_styles_panel(ui),
     },
@@ -172,7 +174,7 @@ pub(crate) const PANELS: &[Panel] = &[
         piece: Piece::Notes,
         name: "ui.piece.notes",
         icon: icons::notes,
-        start: MIDDLE,
+        start: UNDER_BAR,
         scroll: Some(Scroll::Down),
         draw: |app, ui| app.notes_panel(ui),
     },
@@ -188,7 +190,7 @@ pub(crate) const PANELS: &[Panel] = &[
         piece: Piece::Levels,
         name: "ui.piece.levels",
         icon: icons::levels,
-        start: MIDDLE,
+        start: Start::Called(Opening::UnderBar(LEVELS_SIZE)),
         scroll: Some(Scroll::Down),
         draw: |app, ui| app.levels_panel(ui),
     },
