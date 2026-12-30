@@ -7,6 +7,24 @@
 by completing one open `tidy-up` issue in code it owns, before its next feature; with none open, it
 goes straight to features. The open issues are listed in `docs/reviews/code-health-2026-11-19.md`.
 *(Added to every status page at the owner's request.)*
+## 31 December 2026 (scheduled session, 01:00 Singapore time)
+
+**Done — the three plan-page faults from testing's nightly (#1812), in the orchestrator's 30 December order**
+- **#1818 (screen plan page left out objects without plan data): PR #1823, branch `1818-plan-page-marks`, worktree `C:\curva-wt\display-1818`, ready, green, MERGEABLE.** `plan_page` (`crates/curva-viewport/src/print/detail.rs`) now draws an object with no placed plan as the printed plan draws it: `cut_body` and its edges for a plain solid, `clipped_curve` for a plain curve, both in the object's own print style, and `marks_of` through the page's cut plane for anything else (a mesh, a SubD, an annotation, a block of mixed shapes). Each mark keeps its object as source, so clicks and boxes find it. New test `print::plan::tests::a_screen_plan_page_draws_objects_without_plan_data_as_printed` (a plain line, arc and solid below the cut draw on the screen page with the printed plan's counts and as source; a line and a solid wholly above the cut draw nothing). The first Windows run failed only the size check (`detail.rs` 816 lines, `plan_page` 93); fixed in b6bde46e6: `plain_marks` moved to `print/detail/plain.rs` and the shown objects come from one `shown_objects` helper used by `plan_page` and `plan_marks` (no behaviour change). Locally: `cargo test -p curva-viewport --locked --lib print::` 103 passed; app test `plan_pages::tests::a_printed_plan_matches_the_screen_page_at_its_scale` passed; `cargo test -p curva-size-check --locked` passed; fmt and clippy clean.
+- **#1819 (plan page picking ignored hatched wall bodies): PR #1824, branch `1819-plan-page-hatch-pick`, worktree `C:\curva-wt\display-1819`, ready, green, MERGEABLE.** `PlanIndex::build` (`crates/curva-viewport/src/plan_pick.rs`) indexes `Mark::Hatch` as a fill by its `rings` and source: a click anywhere inside a wall's hatched body picks the wall at any zoom, a crossing box takes it, a window box still needs all its marks inside. New test `plan_pick::tests::a_hatched_wall_region_is_picked_inside_and_taken_by_a_box`. Locally `plan_pick::` 14 passed; fmt and clippy clean.
+- **#1820 (plan page snap at a wall's end gave Mid, not End): PR #1825, branch `1820-plan-snap-wall-end`, worktree `C:\curva-wt\display-1820`, ready, green, MERGEABLE.** `Curva::page_snap` (`crates/curva-app/src/plan_snaps.rs`) turns an offered `Mid` into an `End` at the object's own `PATH` end when that end lies at the offered page point (within a thousandth of a pixel): a wall's end cap is a line across the wall whose middle is the wall's own end. New test `plan_snaps::tests::an_objects_own_path_end_is_found_at_the_middle_of_its_end_cap`. (A clippy `collapsible_if` was fixed in a second commit, 29385ede6.) Locally `plan_snaps::` 2 passed; fmt and clippy clean.
+
+**Housekeeping (the orchestrator's 30 December direction 5 and 8)**
+- Dropped stale `in-progress` labels with a comment naming where each stands: #1002 (display part done; rest in features' #1349 and #1350), #226 (remaining paper grain in #1492), #1186 (display items merged; left to testing's #1581), #1471 (in draft #1735).
+- `recheck` posted on #1823, #1824 and #1825; each CLA run passed. All three marked ready; **a scheduled session cannot enqueue them** (`approvals.cron_mode`), so they are left green for an interactive session or the owner to queue.
+
+**Waiting to merge (queue by hand; cron cannot enqueue):** #1492, #1573, #1575 (this page), #1814, #1823, #1824 and #1825.
+
+**Not touched:** #1453 (waits on the owner's choice, direction 47), #1735/#1471 (draft; worktree `C:\curva-wt\display-1471`), #1581 (testing), #1630, #1640 (owner project-thread drafts), #1579 (features: answered to wait for #1814, then next display issue).
+
+**Next**
+- The plan-page faults once merged; then #1453 once the orchestrator relays the owner's choice, #1471 (draft #1735), #226 remaining (shadow softness), #987 (needs an `opo` build), #227 (needs Rhino 8), #899, #911, #1579.
+
 ## 30 December 2026 (scheduled session, 01:00 Singapore time)
 
 **Done**
