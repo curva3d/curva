@@ -45,6 +45,21 @@ impl Curva {
         let allowed = |id: u64| snappable.contains(&id) && !held.contains(&id);
         let (kind, page, source) = index.snap_source(at, reach, kinds, &allowed)?;
         let floor = state.levels.current().map_or(0.0, |level| level.elevation);
+        // A wall's end cap is a line across the wall whose middle is the wall's own end: when the
+        // offered middle is the end of the object's own path (a wall's, a curtain wall's), the
+        // snap is that End, as Rhino snaps it (#1820). A thousandth of a pixel counts as the same
+        // place; the page rounds its points.
+        if kind == PageSnap::Mid {
+            if let Some(end) =
+                source.and_then(|id| own_path_end_at(&self.doc, id, page, per_pixel * 1e-3))
+            {
+                return Some(SnapHit {
+                    kind: SnapKind::End,
+                    point: [end[0] / unit, end[1] / unit, floor],
+                    tie: None,
+                });
+            }
+        }
         let kind = match kind {
             PageSnap::End => SnapKind::End,
             PageSnap::Mid => SnapKind::Mid,
@@ -99,6 +114,25 @@ impl Curva {
     }
 }
 
+/// The end of the object's own path (its `PATH` input, as a wall or a curtain wall has), in page
+/// millimetres, when one lies within `near` millimetres of the page point `at`: a wall's end cap
+/// is a line across the wall whose middle is the wall's own end (#1820). `None` for an object
+/// without a path.
+fn own_path_end_at(
+    doc: &curva_document::Document,
+    id: u64,
+    at: [f64; 2],
+    near: f64,
+) -> Option<[f64; 2]> {
+    let path = doc.opo_object(id)?.inputs.get(curva_document::opo::PATH)?;
+    let unit = doc.state().unit.millimetres();
+    [path.first(), path.last()]
+        .into_iter()
+        .flatten()
+        .map(|p| [p[0] * unit, p[1] * unit])
+        .find(|q| (q[0] - at[0]).hypot(q[1] - at[1]) <= near)
+}
+
 /// The point of `points` nearest `at` on the ground plane, if it lies within `reach`: the model's own
 /// point, which a snap on the page takes in place of the page's rounded one.
 fn nearest_model_point(points: &[Point], at: [f64; 2], reach: f64) -> Option<[f64; 2]> {
@@ -124,5 +158,30 @@ mod tests {
             Some([5000.0, 3000.0])
         );
         assert_eq!(nearest_model_point(&corners, [4999.70, 2999.99], 0.1), None);
+    }
+
+    /// A wall's own end is the middle of its end cap on a plan page (#1820): the snap at that page
+    /// point takes the object's own path end when one lies there, and an object without a path
+    /// has none.
+    #[test]
+    fn an_objects_own_path_end_is_found_at_the_middle_of_its_end_cap() {
+        let mut doc = curva_document::Document::default();
+        doc.set_unit(curva_document::Unit::Millimetres, false);
+        let wall = doc.add_opo(curva_document::opo::OpoObject::new("wall").with_input(
+            curva_document::opo::PATH,
+            vec![[5000.0, 0.0, 0.0], [5000.0, 3000.0, 0.0]],
+        ));
+        assert_eq!(
+            own_path_end_at(&doc, wall, [5000.0, 3000.0], 0.01),
+            Some([5000.0, 3000.0])
+        );
+        assert_eq!(
+            own_path_end_at(&doc, wall, [5000.0, 0.0], 0.01),
+            Some([5000.0, 0.0])
+        );
+        // The end cap's middle is the path end, not 115 mm away from it.
+        assert_eq!(own_path_end_at(&doc, wall, [5000.0, 2885.0], 0.01), None);
+        let line = doc.add(curva_kernel::Curve::line([0.0; 3], [1.0, 0.0, 0.0]).unwrap());
+        assert_eq!(own_path_end_at(&doc, line, [0.0, 0.0], 0.01), None);
     }
 }
