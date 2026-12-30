@@ -11,7 +11,13 @@ enum Change {
     Rename(u64, String),
     Height(u64, f64),
     Delete(u64),
+    Shown(u64, bool),
+    Isolate(u64),
+    ShowAll,
 }
+
+/// One level in the list: its id, name, elevation, walls on it and whether it is shown.
+type Row = (u64, String, f64, usize, bool);
 
 /// The first of `Level 2`, `Level 3`… (as `numbered` words it) that no level has.
 fn free_name(
@@ -30,26 +36,83 @@ impl Curva {
         let state = self.doc.state();
         let unit = state.unit;
         let current = state.levels.current().map(|l| l.id);
-        let rows: Vec<(u64, String, f64, usize)> = state
+        let rows: Vec<Row> = state
             .levels
             .highest_first()
             .iter()
             .map(|l| {
                 let walls = self.doc.walls_on_level(l.id).len();
-                (l.id, l.name.clone(), l.elevation, walls)
+                (l.id, l.name.clone(), l.elevation, walls, !l.hidden)
             })
             .collect();
         let mut change = None;
-        let place = |id: u64| {
-            let highest = rows.first().is_some_and(|row| row.0 == id);
-            if highest { "highest" } else { "lower" }
-        };
-        for (id, name, elevation, walls) in &rows {
+        for row in &rows {
+            let highest = rows.first().is_some_and(|first| first.0 == row.0);
+            self.level_row(ui, row, current, unit, highest, &mut change);
+        }
+        self.level_footer(ui, rows.is_empty(), &mut change);
+        if let Some(change) = change {
+            self.undoable(|doc| {
+                match change {
+                    Change::Current(id) => {
+                        doc.set_current_level(id);
+                    }
+                    Change::Shown(id, shown) => {
+                        doc.set_level_hidden(id, !shown);
+                    }
+                    Change::Isolate(id) => {
+                        doc.isolate_level(id);
+                    }
+                    Change::ShowAll => {
+                        doc.show_all_levels();
+                    }
+                    Change::Rename(id, name) => {
+                        doc.rename_level(id, &name);
+                    }
+                    Change::Height(id, height) => {
+                        doc.set_level_elevation(id, height);
+                    }
+                    Change::Delete(id) => {
+                        doc.remove_level(id);
+                    }
+                }
+                // Walls move and stretch with their levels.
+                doc.refresh_history();
+            });
+        }
+    }
+
+    /// One level's row: its radio, eye, isolate button, name, height and delete button.
+    fn level_row(
+        &self,
+        ui: &mut egui::Ui,
+        row: &Row,
+        current: Option<u64>,
+        unit: curva_document::Unit,
+        highest: bool,
+        change: &mut Option<Change>,
+    ) {
+        let (id, name, elevation, walls, shown) = row;
+        let place = if highest { "highest" } else { "lower" };
+        ui.horizontal(|ui| {
             ui.horizontal(|ui| {
                 let dot = ui.radio(current == Some(*id), "");
-                ui_checks::note_spot(ui.ctx(), ("level-dot", place(*id)), dot.rect);
+                ui_checks::note_spot(ui.ctx(), ("level-dot", place), dot.rect);
                 if dot.clicked() {
-                    change = Some(Change::Current(*id));
+                    *change = Some(Change::Current(*id));
+                }
+                // The same eye as the Layers panel: open when shown, dimmed when hidden. The current
+                // level is marked by its row, not its eye; the document refuses to hide it, so its
+                // eye stays open.
+                let eye_name = self.text.render(&Message::new("ui.levels.show"));
+                if ui_kit::icon_switch(ui, true, *shown, "eye", &eye_name).clicked() {
+                    *change = Some(Change::Shown(*id, !*shown));
+                }
+                if ui
+                    .small_button(self.text.render(&Message::new("ui.levels.isolate")))
+                    .clicked()
+                {
+                    *change = Some(Change::Isolate(*id));
                 }
                 let key = ui.make_persistent_id(("level-name", *id));
                 let mut text = ui
@@ -62,16 +125,16 @@ impl Curva {
                 if response.lost_focus() {
                     ui.data_mut(|d| d.remove::<String>(key));
                     if text != *name {
-                        change = Some(Change::Rename(*id, text));
+                        *change = Some(Change::Rename(*id, text));
                     }
                 }
                 let key = ui.make_persistent_id(("level-height", *id));
                 let speed = unit.tolerance() * 100.0;
                 let height =
                     ui.scope(|ui| committed_number(ui, key, *elevation, -1e9..=1e9, speed));
-                ui_checks::note_spot(ui.ctx(), ("level-height", place(*id)), height.response.rect);
+                ui_checks::note_spot(ui.ctx(), ("level-height", place), height.response.rect);
                 if let Some(height) = height.inner {
-                    change = Some(Change::Height(*id, height));
+                    *change = Some(Change::Height(*id, height));
                 }
                 ui.label(unit.symbol());
                 let delete = self.text.render(&Message::new("ui.levels.delete"));
@@ -80,44 +143,31 @@ impl Curva {
                     let why = Message::with("ui.levels.has_walls", vec![walls.to_string()]);
                     button.on_disabled_hover_text(self.text.render(&why));
                 } else if button.clicked() {
-                    change = Some(Change::Delete(*id));
+                    *change = Some(Change::Delete(*id));
                 }
             });
-        }
-        let add = if rows.is_empty() {
+        });
+    }
+
+    /// The buttons under the level list: add a level, and show them all.
+    fn level_footer(&mut self, ui: &mut egui::Ui, empty: bool, change: &mut Option<Change>) {
+        let add = if empty {
             "ui.levels.add_ground"
         } else {
             "ui.levels.add"
         };
-        let add = ui.button(self.text.render(&Message::new(add)));
-        ui_checks::note_spot(ui.ctx(), ("levels", "add"), add.rect);
-        if add.clicked() {
-            self.add_level();
-        }
-        if let Some(change) = change {
-            self.change_level(change);
-        }
-    }
-
-    /// Makes one change of the panel, as one undo step.
-    fn change_level(&mut self, change: Change) {
-        self.undoable(|doc| {
-            match change {
-                Change::Current(id) => {
-                    doc.set_current_level(id);
-                }
-                Change::Rename(id, name) => {
-                    doc.rename_level(id, &name);
-                }
-                Change::Height(id, height) => {
-                    doc.set_level_elevation(id, height);
-                }
-                Change::Delete(id) => {
-                    doc.remove_level(id);
-                }
+        ui.horizontal(|ui| {
+            let add = ui.button(self.text.render(&Message::new(add)));
+            ui_checks::note_spot(ui.ctx(), ("levels", "add"), add.rect);
+            if add.clicked() {
+                self.add_level();
             }
-            // Walls move and stretch with their levels.
-            doc.refresh_history();
+            if ui
+                .button(self.text.render(&Message::new("ui.levels.show_all")))
+                .clicked()
+            {
+                *change = Some(Change::ShowAll);
+            }
         });
     }
 

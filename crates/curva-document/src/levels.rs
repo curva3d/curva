@@ -22,6 +22,10 @@ pub struct Level {
     /// has zero, and a new level starts at 1400 mm.
     #[serde(default = "default_cut_height")]
     pub cut_height: f64,
+    /// Whether it is hidden: its walls, slabs and other objects on it are not drawn. A level
+    /// that is shown (the default) draws as before.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hidden: bool,
 }
 
 /// The cut plane height a level starts with, in millimetres.
@@ -30,6 +34,11 @@ pub const CUT_HEIGHT_MM: f64 = 1400.0;
 /// A level from before this field has none: zero, which is not used until a level is given one.
 fn default_cut_height() -> f64 {
     0.0
+}
+
+/// Whether a flag is off, for `skip_serializing_if`: a default flag is left out of the file.
+fn is_false(flag: &bool) -> bool {
+    !*flag
 }
 
 /// A wall's or slab's place on a level: its path or outline is at the level's height.
@@ -53,6 +62,22 @@ pub struct Levels {
     /// The level new walls are drawn on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     current: Option<u64>,
+    /// The levels hidden before Isolate was used, so Show All brings back what was shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hidden_before_isolate: Option<Vec<u64>>,
+    /// The saved level states, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    states: Vec<LevelState>,
+}
+
+/// A saved state: the hidden flag of each level by id. A level added since it was saved is not in
+/// it, so restoring keeps that level's own flag.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LevelState {
+    /// Its name. No two states share one.
+    pub name: String,
+    /// Each covered level's id and whether it was hidden.
+    pub hidden: Vec<(u64, bool)>,
 }
 
 impl Levels {
@@ -76,6 +101,7 @@ impl Levels {
             name: name.to_owned(),
             elevation,
             cut_height: 0.0,
+            hidden: false,
         });
         self.current.get_or_insert(id);
         Some(id)
@@ -102,7 +128,7 @@ impl Levels {
     /// Whether there is no level.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.list.is_empty()
+        self.list.is_empty() && self.states.is_empty()
     }
 
     /// The level with this id.
@@ -116,6 +142,58 @@ impl Levels {
     pub fn named(&self, name: &str) -> Option<&Level> {
         let name = name.trim().to_lowercase();
         self.list.iter().find(|l| l.name.to_lowercase() == name)
+    }
+
+    /// Whether the level is hidden. False for an unknown id.
+    #[must_use]
+    pub fn is_hidden(&self, id: u64) -> bool {
+        self.get(id).is_some_and(|level| level.hidden)
+    }
+
+    /// Hides or shows a level. False when there is no such level, or when it is the current one
+    /// and would be hidden: new walls go on the current level, so it stays shown.
+    pub fn set_hidden(&mut self, id: u64, hidden: bool) -> bool {
+        if hidden && self.current == Some(id) {
+            return false;
+        }
+        match self.list.iter_mut().find(|level| level.id == id) {
+            Some(level) => {
+                level.hidden = hidden;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Shows only this level, and makes it the current one, so new walls are seen. Every other
+    /// level is hidden. False when there is no such level.
+    pub fn isolate(&mut self, id: u64) -> bool {
+        if self.get(id).is_none() {
+            return false;
+        }
+        if self.hidden_before_isolate.is_none() {
+            let hidden = self
+                .list
+                .iter()
+                .filter(|l| l.hidden)
+                .map(|l| l.id)
+                .collect();
+            self.hidden_before_isolate = Some(hidden);
+        }
+        for level in &mut self.list {
+            level.hidden = level.id != id;
+        }
+        self.current = Some(id);
+        true
+    }
+
+    /// Shows every level again. After Isolate, the levels hidden before it are hidden again,
+    /// so what was visible before Isolate comes back.
+    pub fn show_all(&mut self) {
+        let before = self.hidden_before_isolate.take();
+        for level in &mut self.list {
+            level.hidden = before.as_ref().is_some_and(|ids| ids.contains(&level.id));
+        }
     }
 
     /// Every level, highest first, as the panel lists them.
@@ -168,6 +246,7 @@ impl Document {
             name: name.to_owned(),
             elevation,
             cut_height: CUT_HEIGHT_MM / per_mm,
+            hidden: false,
         });
         levels.current.get_or_insert(id);
         Some(id)
@@ -241,6 +320,72 @@ impl Document {
             self.state.levels.current = Some(id);
         }
         found
+    }
+
+    /// Hides or shows a level, as one undo step. False when there is no such level.
+    pub fn set_level_hidden(&mut self, id: u64, hidden: bool) -> bool {
+        self.state.levels.set_hidden(id, hidden)
+    }
+
+    /// Saves the hidden flag of every level under a name. False when the name is empty or taken.
+    pub fn save_level_state(&mut self, name: &str) -> bool {
+        let name = name.trim();
+        let levels = &mut self.state.levels;
+        if name.is_empty() || levels.states.iter().any(|s| s.name == name) {
+            return false;
+        }
+        let hidden = levels.list.iter().map(|l| (l.id, l.hidden)).collect();
+        levels.states.push(LevelState {
+            name: name.to_owned(),
+            hidden,
+        });
+        true
+    }
+
+    /// Restores a saved state's hidden flags for the levels it covers. The current level stays
+    /// shown, as it cannot be hidden. Levels it does not cover keep their flags. False when there
+    /// is no such state. The caller records the change, so one undo takes it back.
+    pub fn restore_level_state(&mut self, name: &str) -> bool {
+        let levels = &mut self.state.levels;
+        let Some(state) = levels.states.iter().find(|s| s.name == name).cloned() else {
+            return false;
+        };
+        for (id, hidden) in state.hidden {
+            let current = levels.current == Some(id);
+            if let Some(level) = levels.list.iter_mut().find(|l| l.id == id) {
+                level.hidden = hidden && !current;
+            }
+        }
+        true
+    }
+
+    /// Deletes a saved state. False when there is none by that name.
+    pub fn delete_level_state(&mut self, name: &str) -> bool {
+        let states = &mut self.state.levels.states;
+        let before = states.len();
+        states.retain(|s| s.name != name);
+        states.len() != before
+    }
+
+    /// The saved states' names, oldest first.
+    #[must_use]
+    pub fn level_state_names(&self) -> Vec<String> {
+        self.state
+            .levels
+            .states
+            .iter()
+            .map(|s| s.name.clone())
+            .collect()
+    }
+
+    /// Shows only this level, as one undo step. False when there is no such level.
+    pub fn isolate_level(&mut self, id: u64) -> bool {
+        self.state.levels.isolate(id)
+    }
+
+    /// Shows every level, as one undo step.
+    pub fn show_all_levels(&mut self) {
+        self.state.levels.show_all();
     }
 
     /// Puts a wall or slab on a level, or takes it off with `None`, as one undo step. One already on
@@ -427,5 +572,95 @@ mod tests {
         assert!((cut - CUT_HEIGHT_MM / doc.state().unit.millimetres()).abs() < 1e-9);
         let old: Level = serde_json::from_str(r#"{"id":3,"name":"Old","elevation":0.0}"#).unwrap();
         assert_eq!(old.cut_height, 0.0);
+    }
+
+    #[test]
+    fn isolate_shows_one_level_and_hides_the_others_then_show_all_clears_them() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3.0).expect("a level");
+        let roof = doc.add_level("Roof", 6.0).expect("a level");
+        assert!(doc.isolate_level(first));
+        assert!(doc.state().levels.is_hidden(ground));
+        assert!(!doc.state().levels.is_hidden(first));
+        assert!(doc.state().levels.is_hidden(roof));
+        doc.show_all_levels();
+        assert!(!doc.state().levels.is_hidden(ground));
+        assert!(!doc.state().levels.is_hidden(roof));
+    }
+
+    #[test]
+    fn the_current_level_cannot_be_hidden_and_isolate_makes_its_level_current() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3.0).expect("a level");
+        // The first level added is current.
+        assert!(!doc.set_level_hidden(ground, true));
+        assert!(!doc.state().levels.is_hidden(ground));
+        assert!(doc.set_current_level(first));
+        assert!(doc.set_level_hidden(ground, true));
+        assert!(doc.isolate_level(ground));
+        assert_eq!(doc.state().levels.current().map(|l| l.id), Some(ground));
+        assert!(!doc.state().levels.is_hidden(ground));
+    }
+
+    #[test]
+    fn hiding_an_unknown_level_changes_nothing() {
+        let mut doc = Document::default();
+        let ground = doc.add_level("Ground", 0.0).expect("a level");
+        assert!(!doc.set_level_hidden(ground + 99, true));
+        assert!(!doc.isolate_level(ground + 99));
+        assert!(!doc.state().levels.is_hidden(ground));
+    }
+
+    /// A wall on the first level, and the document with the first level hidden.
+    fn wall_on_hidden_level() -> (Document, u64, u64) {
+        let mut doc = Document::default();
+        let _ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3.0).expect("a level");
+        let mut wall = crate::opo::OpoObject::new("IfcWall")
+            .with_input(crate::opo::PATH, vec![[0.0, 0.0, 0.0], [3000.0, 0.0, 0.0]]);
+        wall.level = Some(crate::levels::OnLevel {
+            id: first,
+            reaches_above: false,
+        });
+        let id = doc.add_opo(wall);
+        assert!(doc.set_level_hidden(first, true));
+        (doc, first, id)
+    }
+
+    #[test]
+    fn an_object_on_a_hidden_level_cannot_be_picked_or_shown() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        // Picking uses `selectable`, and snapping and drawing use `is_shown`. `select` by id
+        // does not filter, so it is not claimed here.
+        let (doc, _first, id) = wall_on_hidden_level();
+        assert!(!doc.selectable().contains(&id), "not pickable");
+        let object = doc
+            .state()
+            .objects
+            .iter()
+            .find(|o| o.id == id)
+            .expect("the wall");
+        assert!(
+            !doc.state().is_shown(object),
+            "not drawn, and not snapped to"
+        );
+    }
+
+    #[test]
+    fn undo_brings_a_hidden_level_back() {
+        // Untested in the cloud until the run: written without a build on this PC.
+        let mut doc = Document::default();
+        let _ground = doc.add_level("Ground", 0.0).expect("a level");
+        let first = doc.add_level("First", 3.0).expect("a level");
+        let before = doc.state().clone();
+        assert!(doc.set_level_hidden(first, true));
+        doc.record_change(before);
+        assert!(doc.state().levels.is_hidden(first));
+        assert!(doc.undo());
+        assert!(!doc.state().levels.is_hidden(first), "the level is back");
     }
 }

@@ -375,6 +375,7 @@ mod cut_tests {
             name: "Ground".to_string(),
             elevation: 0.0,
             cut_height: 0.0,
+            hidden: false,
         };
         assert_eq!(pane_plan_cut(Some(&level), 1.2, 1.0), 1200.0);
     }
@@ -386,6 +387,7 @@ mod cut_tests {
             name: "First".to_string(),
             elevation: 3.0,
             cut_height: 1.4,
+            hidden: false,
         };
         assert!((pane_plan_cut(Some(&level), 1.2, 1.0) - 4.4).abs() < 1e-9);
     }
