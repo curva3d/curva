@@ -26,7 +26,7 @@ impl<const CHAMFER: bool> Recipe for BlendEdges<CHAMFER> {
         };
         let mut steps = vec![StepDef::edges(edges)];
         if !cx.values.is_empty() {
-            steps.push(StepDef::number(size).remembered("Size", 1.0));
+            steps.push(StepDef::number(size).remembered_length("Size", 1.0));
         }
         steps
     }
@@ -78,6 +78,8 @@ impl<const CHAMFER: bool> Recipe for BlendEdges<CHAMFER> {
         owners.sort_unstable();
         owners.dedup();
         let mut made = Made::default();
+        // Edges of an object that is no solid body: counted, and left unchanged.
+        let mut skipped = 0;
         for id in owners {
             let Some(body) = cx
                 .doc
@@ -87,6 +89,7 @@ impl<const CHAMFER: bool> Recipe for BlendEdges<CHAMFER> {
                 .find(|o| o.id == id)
                 .and_then(|o| o.shape.body())
             else {
+                skipped += edges.iter().filter(|(owner, _)| *owner == id).count();
                 continue;
             };
             let mine: Vec<usize> = edges
@@ -99,12 +102,22 @@ impl<const CHAMFER: bool> Recipe for BlendEdges<CHAMFER> {
                 .map_err(|e| Message::with("error.geometry", vec![e.to_string()]))?;
             made.replace.push((id, Shape::Body(blended)));
         }
-        let key = if CHAMFER {
-            "done.chamferedge"
+        if made.replace.is_empty() && skipped > 0 {
+            return Err(Message::new("error.blend_none"));
+        }
+        let (key, skipped_key) = if CHAMFER {
+            ("done.chamferedge", "done.chamferedge_skipped")
         } else {
-            "done.filletedge"
+            ("done.filletedge", "done.filletedge_skipped")
         };
-        made.message = Some(Message::with(key, vec![edges.len().to_string()]));
+        made.message = Some(if skipped > 0 {
+            Message::with(
+                skipped_key,
+                vec![(edges.len() - skipped).to_string(), skipped.to_string()],
+            )
+        } else {
+            Message::with(key, vec![edges.len().to_string()])
+        });
         Ok(made)
     }
 }

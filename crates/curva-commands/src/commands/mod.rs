@@ -35,16 +35,21 @@ mod analyze;
 mod annotate;
 mod architecture;
 mod arguments;
+mod current_layer;
 mod documentation;
 mod edit;
 mod files;
 mod layouts;
+pub use files::save::save_beside_command;
+pub use layouts::layout::{new_sheet, usual_paper};
 pub mod mesh;
 #[cfg(test)]
 mod mesh_subd_harness;
 mod nurbs;
 mod order;
 mod organise;
+#[cfg(test)]
+mod plain_distance_tests;
 mod select;
 mod subd;
 mod support;
@@ -53,10 +58,11 @@ mod view;
 use crate::Command;
 use curva_kernel::Point;
 pub(crate) use support::{
-    MOST_PREVIEW_OBJECTS, ask_objects, ask_point, bodies_of, circle_through, curve_at, curves_of,
-    cut_by, flip_option, geometry_failed, ghost_bodies, ghost_results, ghosts, guide, instances_of,
-    objects_or_selection, opened, option_on, plane_normal, plane_through, result_bodies,
-    unexpected, unexpected_step, yes_no,
+    MOST_PREVIEW_OBJECTS, WALL_PICK_REACH, ask_objects, ask_point, base_outline, bodies_of,
+    circle_through, curve_at, curves_of, cut_by, flip_option, geometry_failed, ghost_bodies,
+    ghost_results, ghosts, guide, instances_of, objects_or_selection, opened, option_on,
+    plane_normal, plane_through, result_bodies, turn_outline, unexpected, unexpected_step,
+    wall_point_at, yes_no,
 };
 
 /// How a command is listed.
@@ -109,6 +115,8 @@ pub mod tabs {
     pub const FLOORS: &[&str] = super::architecture::FLOORS;
     /// Its Levels and stairs group.
     pub const LEVELS: &[&str] = super::architecture::LEVELS;
+    /// Its Elements and furniture group.
+    pub const OBJECTS: &[&str] = super::architecture::OBJECTS;
     /// The Sections group.
     pub const SECTIONS: &[&str] = super::documentation::TAB;
     /// The Views group.
@@ -177,6 +185,40 @@ pub fn resolve(typed: &str) -> Option<&'static CommandDef> {
     })
 }
 
+/// The command name closest to a typed name that is not a command, when it is only a letter or
+/// two out: `Extrud` gives `ExtrudeCrv`. Names and aliases are both checked.
+#[must_use]
+pub fn closest_command(typed: &str) -> Option<&'static str> {
+    let typed = typed.trim().to_lowercase();
+    if typed.is_empty() {
+        return None;
+    }
+    let limit = (typed.chars().count() / 3).clamp(1, 3);
+    COMMANDS
+        .iter()
+        .flat_map(|def| std::iter::once(def.name).chain(def.aliases.iter().copied()))
+        .map(|name| (edit_distance(&typed, &name.to_lowercase()), name))
+        .filter(|&(distance, _)| distance <= limit)
+        .min_by_key(|&(distance, _)| distance)
+        .map(|(_, name)| name)
+}
+
+/// The number of single-letter changes that turn one word into the other.
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut previous = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let substitute = previous + usize::from(ca != *cb);
+            previous = row[j + 1];
+            row[j + 1] = substitute.min(row[j] + 1).min(previous + 1);
+        }
+    }
+    row[b.len()]
+}
+
 /// Commands whose name or alias starts with the typed text, ignoring case.
 ///
 /// An exact name or alias comes first, so `c` offers `Circle` ahead of `Copy`.
@@ -243,6 +285,7 @@ mod tests {
             tabs::WALLS,
             tabs::FLOORS,
             tabs::LEVELS,
+            tabs::OBJECTS,
             tabs::SECTIONS,
             tabs::VIEWS,
         ];
@@ -324,6 +367,7 @@ mod tests {
     /// For each command that changes geometry, the typed steps that reach its live preview.
     /// A new command must be added here, which is how the preview rule in AGENTS.md is enforced.
     const PREVIEW_STEPS: &[(&str, &[&str])] = &[
+        ("GuideGrid", &["0,0", "0", "2 1000"]),
         ("SubDBox", &["0,0"]),
         ("SubDPlane", &["0,0"]),
         ("SubDSphere", &["0,0"]),
@@ -357,6 +401,7 @@ mod tests {
         ("Cylinder", &["0,0"]),
         ("Cone", &["0,0"]),
         ("TruncatedCone", &["0,0"]),
+        ("TruncatedPyramid", &["0,0"]),
         ("Torus", &["0,0"]),
         ("Tube", &["0,0"]),
         ("Polygon", &["0,0"]),
@@ -371,6 +416,8 @@ mod tests {
         ("Polygon", &["star", "0,0"]),
         ("Line", &["0,0"]),
         ("Polyline", &["0,0", "9,0"]),
+        ("Element", &["", "0,0"]),
+        ("Furniture", &["", "0,0"]),
         ("Wall", &["0,0", "3000,0"]),
         ("SectionLine", &["0,0", "10,0"]),
         ("WallRectangle", &["0,0"]),
@@ -412,9 +459,18 @@ mod tests {
 
     /// These finish at once when objects are selected, so there is no moment to show a preview.
     const NOTHING_TO_PREVIEW: &[&str] = &[
+        // Clash checks only select the pairs it finds; no geometry is made.
+        "Clash",
+        "ClashNext",
+        "ClashPrevious",
+        // A copy of a sheet has nothing in the model to preview: it copies the sheet, not the model.
+        "DuplicateLayout",
         "WallFromCurves",
         "SectionDraw",
         "WallSetPath",
+        "WallSplit",
+        "WallJoin",
+        "SelectSameWalls",
         "ApplyMesh",
         "DupMeshEdge",
         "DupMeshHoleBoundary",
@@ -499,6 +555,8 @@ mod tests {
         "SetUserText",
         "SetDocumentUserText",
         "SetLayoutUserText",
+        "UseAsTemplate",
+        "NewLayoutFromTemplate",
         "Revision",
         "Notes",
         "Purge",
@@ -511,10 +569,10 @@ mod tests {
         "DupFaceBorder",
         "TextObject",
         "Block",
-        "Insert",
         "BlockEdit",
         "ExplodeBlock",
         "ReplaceBlock",
+        "RenameBlock",
         "EditBoolean",
         "BreakBoolean",
         "ShrinkTrimmedSrf",
@@ -554,10 +612,23 @@ mod tests {
         "SelClosedMesh",
         "SelSubD",
         "SelID",
+        "SelWall",
+        "SelSlab",
+        "SelBeam",
+        "SelColumn",
+        "SelGuides",
+        "SelConnectedWalls",
+        "SelContainedDoors",
+        "SelContainedWindows",
+        "OneLayerOff",
+        "OneLayerOn",
+        "OneLayerLock",
+        "SetLayerToObject",
         "SelGroup",
         "Plan",
         "Lock",
         "Unlock",
+        "SetValue",
         "Group",
         "Ungroup",
         "SetGroupName",
@@ -567,6 +638,7 @@ mod tests {
         "HideSwap",
         "EvaluatePt",
         "Radius",
+        "Diameter",
         "What",
         "Join",
         "Explode",
@@ -594,12 +666,27 @@ mod tests {
 
     /// Commands whose preview needs its own setup, tested in their own files.
     const PREVIEW_TESTED_ELSEWHERE: &[&str] = &[
+        // Two picks on walls or lines: the preview after the first pick is tested in wall_corner.rs.
+        "WallTrim",
+        "WallExtendTo",
+        // Each picked point places its mark at once, so the model changes as points are picked; its
+        // preview at the cursor is tested in level.rs.
+        "LevelMark",
+        // The block's curves and solids follow the pointer; tested in insert.rs.
+        "Insert",
         // Needs a wall to place the door in.
         "Door",
         // Needs three corners before there is a slab, tested in its own file.
         "Slab",
+        "AddParameter",
+        "RenameParameter",
+        "DeleteParameter",
+        // Needs two corners before there is a wall, tested in its own file.
+        "CurtainWall",
         // Needs a wall to place the window in.
         "Window",
+        // Makes no preview: a niche is a hole, drawn once it is placed.
+        "Opening",
         "SelChain",
         "OffsetMesh",
         "SplitDisjointMesh",
@@ -623,7 +710,9 @@ mod tests {
         "DimArcLength",
         "TitleBlock",
         "ScaleBar",
+        "NorthArrow",
         "SheetIndex",
+        "NumberSheets",
         "DimRadius",
         "DimDiameter",
         "DimOrdinate",
@@ -959,6 +1048,34 @@ mod tests {
         }
     }
 
+    /// Placing an element or furniture shows the chosen line's outline at the pointer before the
+    /// base is picked: the line from (1,1) to (4,1) has its middle at (2.5,1), so at a pointer of
+    /// (3,7) its ends move to (1.5,7) and (4.5,7).
+    #[test]
+    fn placing_shows_the_chosen_outline_at_the_pointer_before_the_base() {
+        for name in ["Element", "Furniture"] {
+            let mut doc = curva_document::Document::default();
+            let id = doc.add(curva_kernel::Curve::line([1.0, 1.0, 0.0], [4.0, 1.0, 0.0]).unwrap());
+            doc.select(&[id]);
+            let mut processor = crate::Processor::default();
+            processor.submit(&mut doc, name);
+            processor.submit(&mut doc, "");
+            let points: Vec<Point> = processor
+                .preview(&doc, Some([3.0, 7.0, 0.0]), "")
+                .iter()
+                .flat_map(|curve| curve.sample().unwrap())
+                .collect();
+            assert!(
+                shows(&points, [1.5, 7.0, 0.0]),
+                "{name} outline at the pointer"
+            );
+            assert!(
+                shows(&points, [4.5, 7.0, 0.0]),
+                "{name} outline at the pointer"
+            );
+        }
+    }
+
     fn shown_points(
         processor: &crate::Processor,
         doc: &curva_document::Document,
@@ -1264,6 +1381,9 @@ mod tests {
                 "Circle",
                 "Copy",
                 "CloseCrv",
+                "Clash",
+                "ClashNext",
+                "ClashPrevious",
                 "Chamfer",
                 "Cylinder",
                 "Cone",
@@ -1271,6 +1391,7 @@ mod tests {
                 "Conic",
                 "CurveBoolean",
                 "CrvSeam",
+                "CountBlock",
                 "Count",
                 "ChangeLayer",
                 "Contour",
@@ -1291,7 +1412,8 @@ mod tests {
                 "CopyLayout",
                 "ClippingPlane",
                 "CPlane",
-                "Curve"
+                "Curve",
+                "CurtainWall"
             ]
         );
         assert_eq!(
@@ -1300,6 +1422,7 @@ mod tests {
                 "Copy",
                 "Cone",
                 "Conic",
+                "CountBlock",
                 "Count",
                 "Contour",
                 "CollapseMeshEdge",
@@ -1427,13 +1550,26 @@ fn changed_one_by_one(
         .filter(|(o, _)| o.shape.body().is_some())
         .count();
     let light = cx.previewing && bodies > MOST_GHOSTED_BODIES;
+    // Hidden and locked objects are not skipped here: the document's change path leaves them as
+    // they are and counts them, and a door or window goes with its wall there.
     for (object, change) in each {
         if light && object.shape.body().is_some() {
             made.guides
                 .extend(object.shape.outlines().iter().map(|c| change.curve(c)));
             continue;
         }
-        let shape = change.shape(&object.shape);
+        let mut shape = change.shape(&object.shape);
+        // A wall that reaches the storey above keeps its height, which the storeys give; only its
+        // path scales.
+        if let (curva_document::Shape::Opo(before), curva_document::Shape::Opo(after)) =
+            (&object.shape, &mut shape)
+            && before.level.is_some_and(|level| level.reaches_above)
+            && let Some(height) = before.values.get("unconnected_height")
+        {
+            after
+                .values
+                .insert("unconnected_height".to_owned(), height.clone());
+        }
         if copy {
             made.derived.push(crate::recipe::Derived {
                 shape,

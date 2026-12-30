@@ -160,9 +160,9 @@ fn read(path: &Path) -> Option<LibraryStyle> {
     })
 }
 
-/// A file name for a style called `name` on every system: characters files cannot have become
+/// A file name for a style or a file template called `name` on every system: characters files cannot have become
 /// `_`, and names Windows keeps for devices get a `_` in front.
-fn file_stem(name: &str) -> String {
+pub(crate) fn file_stem(name: &str) -> String {
     let cleaned: String = name
         .trim()
         .chars()

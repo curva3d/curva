@@ -131,3 +131,20 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod encoding_tests {
+    /// Wording that was UTF-8 read as Latin-1 and saved again shows an `â`, `Ã` or `Â` followed by a character from
+    /// U+0080 to U+00BF. A real such letter in a translation is followed by an ordinary character, so it still passes.
+    #[test]
+    fn no_wording_is_double_encoded() {
+        for line in include_str!("../locales/en.txt").lines() {
+            let chars: Vec<char> = line.chars().collect();
+            for pair in chars.windows(2) {
+                let lead = matches!(pair[0], '\u{e2}' | '\u{c3}' | '\u{c2}');
+                let tail = ('\u{80}'..='\u{bf}').contains(&pair[1]);
+                assert!(!(lead && tail), "double-encoded wording: {line}");
+            }
+        }
+    }
+}

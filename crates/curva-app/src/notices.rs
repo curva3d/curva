@@ -23,6 +23,16 @@ pub(crate) struct Startup {
     pub(crate) bevy_failure_said: bool,
 }
 
+impl Startup {
+    /// Nothing under way, with the model a crash left behind, if any.
+    pub(crate) fn after(left_behind: Option<std::path::PathBuf>) -> Self {
+        Self {
+            left_behind,
+            ..Self::default()
+        }
+    }
+}
+
 /// What clicking one of the command bar's own lines does.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum NoticeAction {
@@ -112,8 +122,7 @@ pub(crate) fn open_folder(folder: &std::path::Path) {
 
 impl Curva {
     /// What happens once Curva has opened: the model given on the command line opens, the check
-    /// for updates starts in the background, and the command bar says what an update brought and
-    /// welcomes the user.
+    /// for updates starts in the background, and the command line says what an update brought.
     pub(crate) fn opened(mut self, ctx: &egui::Context, file: Option<&std::path::Path>) -> Self {
         if let Some(path) = file
             && let Some(model) = read_at_start(&self.doc, path)
@@ -122,6 +131,10 @@ impl Curva {
         }
         if self.benchmark.is_some() {
             return self;
+        }
+        file_templates::use_own_folder();
+        if file.is_none() {
+            self.start_with_template();
         }
         if let Some(version) = updates::just_updated() {
             let (a, b, c) = version;
@@ -134,8 +147,6 @@ impl Curva {
                 NoticeAction::Open(format!("{}{text}", updates::NOTES)),
             ));
         }
-        let welcome = self.text.render(&Message::new("ui.welcome"));
-        self.notices.push(Notice::new(welcome, NoticeAction::None));
         // The first time Curva runs from an AppImage, offer it a place in the applications.
         if !self.settings.desktop_offered
             && desktop::appimage().is_some()
@@ -171,51 +182,31 @@ impl Curva {
         }
     }
 
-    /// The command bar's own lines above the command history: an update on offer, what an update
-    /// brought, Bevy's failure to draw, and the welcome. They glow softly in the accent for their
-    /// first two seconds.
-    pub(crate) fn notices(&mut self, ui: &mut egui::Ui, skip: usize) {
-        self.receive_update(ui.ctx());
+    /// Takes in what the command line has to say of its own: an update on offer, what an update
+    /// brought, Bevy's failure to draw, and what the document said.
+    pub(crate) fn notice_news(&mut self, ctx: &egui::Context) {
+        self.receive_update(ctx);
         self.say_bevy_failure();
         self.show_document_notes();
-        let now = ui.input(|input| input.time);
-        let mut clicked = None;
-        for (index, notice) in self.notices.iter_mut().enumerate().skip(skip) {
-            let born = *notice.born.get_or_insert(now);
-            let age = (now - born) as f32;
-            let glow = (1.0 - age / NOTICE_GLOW).clamp(0.0, 1.0);
-            if glow > 0.0 {
-                ui.ctx().request_repaint();
+    }
+
+    /// Does what the notice at `index` offers.
+    pub(crate) fn notice_clicked(&mut self, ctx: &egui::Context, index: usize) {
+        match self.notices[index].action.clone() {
+            NoticeAction::Update => self.start_update(ctx),
+            NoticeAction::Open(url) => open_link(&url),
+            NoticeAction::AddToApplications => {
+                let line = self
+                    .text
+                    .render(&Message::new(if self.set_in_applications(true) {
+                        "ui.desktop.added"
+                    } else {
+                        "ui.desktop.failed"
+                    }));
+                self.notices
+                    .insert(0, Notice::new(line, NoticeAction::None));
             }
-            let text = ui_kit::fading_in(&notice.text, glow);
-            match notice.action {
-                NoticeAction::None => {
-                    ui.label(text);
-                }
-                NoticeAction::Update | NoticeAction::Open(_) | NoticeAction::AddToApplications => {
-                    if ui.link(text).clicked() {
-                        clicked = Some(index);
-                    }
-                }
-            }
-        }
-        if let Some(index) = clicked {
-            match self.notices[index].action.clone() {
-                NoticeAction::Update => self.start_update(ui.ctx()),
-                NoticeAction::Open(url) => open_link(&url),
-                NoticeAction::AddToApplications => {
-                    let line = self
-                        .text
-                        .render(&Message::new(if self.set_in_applications(true) {
-                            "ui.desktop.added"
-                        } else {
-                            "ui.desktop.failed"
-                        }));
-                    self.notices
-                        .insert(0, Notice::new(line, NoticeAction::None));
-                }
-                NoticeAction::None => {}
-            }
+            NoticeAction::None => {}
         }
     }
 
@@ -263,7 +254,6 @@ impl Curva {
                     "ui.update.available",
                     vec![release.version_text()],
                 ));
-                // The update line comes first, before the welcome.
                 self.notices
                     .insert(0, Notice::new(line, NoticeAction::Update));
                 self.update = Some(release);
@@ -299,6 +289,13 @@ impl Curva {
             return;
         };
         if self.startup.update_download.is_some() {
+            return;
+        }
+        // Saving a model with parts it could not read would drop them: the update waits instead.
+        if update_waits_for_save(&self.doc) {
+            let line = self.text.render(&Message::new("warn.update.left_out"));
+            self.notices
+                .insert(0, Notice::new(line, NoticeAction::None));
             return;
         }
         if let Some(path) = self.doc.path().map(std::path::Path::to_path_buf) {
@@ -364,6 +361,15 @@ impl Curva {
             recovery::discard(&file);
         }
     }
+}
+
+/// The notice that the settings file could not be read and was kept beside itself, when it was.
+pub(crate) fn settings_notice(damaged: bool) -> Vec<Notice> {
+    if !damaged {
+        return Vec::new();
+    }
+    let line = Translations::english().render(&Message::new("ui.settings.damaged"));
+    vec![Notice::new(line, NoticeAction::None)]
 }
 
 /// Adds the notice naming `materials` as having no hatch, unless there are none or it is there.
@@ -432,5 +438,22 @@ mod tests {
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(lines[0].contains("cork, straw"), "{lines:?}");
         assert!(said(&[], 1).is_empty());
+    }
+}
+
+/// Whether an update must wait: the model has parts that could not be read on opening, and saving it
+/// would drop them for good. The user saves it first (Save As), and then updates.
+pub(crate) fn update_waits_for_save(doc: &curva_document::Document) -> bool {
+    doc.left_out_on_open()
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::update_waits_for_save;
+    use curva_document::Document;
+
+    #[test]
+    fn a_model_with_nothing_left_out_updates_as_before() {
+        assert!(!update_waits_for_save(&Document::default()));
     }
 }

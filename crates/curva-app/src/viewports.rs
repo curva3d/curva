@@ -53,10 +53,17 @@ pub(crate) struct Pane {
     pub(crate) gestures: LeftGestures,
     /// The saved view it shows, whose name becomes its title.
     pub(crate) named: Option<String>,
+    /// The objects this pane hides by its own layers, shared with its drawing (`pane_hidden`).
+    pub(crate) hidden: std::sync::Arc<Vec<u64>>,
     /// How it draws surfaces and solids: by their edges, filled in and lit, or see-through.
     pub(crate) display: DisplayMode,
     /// The style it draws with, by name ([`Pane::set_style`]); `None` draws `display`'s.
     pub(crate) style: Option<String>,
+    /// The plan switch "Show what is above", when the pane is not a saved view: kept in memory only.
+    /// A saved view keeps its own in the model.
+    pub(crate) plan_above_off: bool,
+    /// The level whose plan this pane shows, when it shows one: the plane cuts at that level.
+    pub(crate) level: Option<u64>,
     /// Views to step back to with `UndoView`, newest last, and the view they were left from.
     pub(crate) views_back: Vec<Camera>,
     /// Views stepped back from, for `RedoView`, newest last.
@@ -66,6 +73,8 @@ pub(crate) struct Pane {
     pub(crate) planes_ahead: Vec<CPlane>,
     /// The view as it last stood still, which a camera move leaves behind.
     pub(crate) settled: Camera,
+    /// Its flight to another view.
+    pub(crate) glide: view_glide::ViewGlide,
 }
 
 impl Pane {
@@ -119,6 +128,7 @@ impl Pane {
             planes_back: Vec::new(),
             planes_ahead: Vec::new(),
             settled: view.camera(),
+            glide: view_glide::ViewGlide::default(),
             camera: view.camera(),
             plane: view.plane(),
             grid: Arc::new(grid_lines_in(&view.plane(), &look, [0.0; 3])),
@@ -126,7 +136,10 @@ impl Pane {
             grid_look: look,
             gestures: LeftGestures::default(),
             named: None,
+            hidden: std::sync::Arc::default(),
             style: None,
+            plan_above_off: false,
+            level: None,
             // As in Rhino, the perspective view starts shaded and the flat views in wireframe.
             display: if view == StandardView::Perspective {
                 DisplayMode::Shaded
@@ -167,40 +180,6 @@ pub(crate) fn view_label(view: StandardView) -> &'static str {
         StandardView::Back => "ui.view.back",
         StandardView::TwoPoint => "ui.view.two_point",
     }
-}
-
-/// Where each viewport goes: Top and Perspective above Front and Right, as in Rhino, or just the
-/// maximised one filling the whole area.
-pub(crate) fn pane_rects(area: egui::Rect, maximised: Option<usize>) -> Vec<(usize, egui::Rect)> {
-    if let Some(pane) = maximised {
-        return vec![(pane, area)];
-    }
-    let half = PANE_GAP / 2.0;
-    let centre = area.center();
-    vec![
-        (
-            0,
-            egui::Rect::from_min_max(area.min, centre - egui::Vec2::splat(half)),
-        ),
-        (
-            1,
-            egui::Rect::from_min_max(
-                egui::pos2(centre.x + half, area.top()),
-                egui::pos2(area.right(), centre.y - half),
-            ),
-        ),
-        (
-            2,
-            egui::Rect::from_min_max(
-                egui::pos2(area.left(), centre.y + half),
-                egui::pos2(centre.x - half, area.bottom()),
-            ),
-        ),
-        (
-            3,
-            egui::Rect::from_min_max(centre + egui::Vec2::splat(half), area.max),
-        ),
-    ]
 }
 
 /// A viewport stretched from `area` out to `reach` on each side where it touches the edge of
@@ -315,7 +294,7 @@ impl Curva {
             ViewRequest::ZoomSelected => self.frame_model(true),
             ViewRequest::FourViews => {
                 self.panes = standard_panes();
-                self.maximised = None;
+                self.shown = Shown::Four;
             }
             request @ (ViewRequest::SetCPlane { .. }
             | ViewRequest::ResetCPlane
@@ -361,8 +340,10 @@ impl Curva {
     /// Makes the active view a standard one, drawn as it was.
     fn look_from(&mut self, name: ViewName) {
         let drawn = self.panes[self.active].drawn();
+        let glide = self.panes[self.active].glide;
         self.panes[self.active] = Pane::new(standard_view(name));
         self.panes[self.active].set_drawn(drawn);
+        self.panes[self.active].glide = glide;
     }
 
     /// Looks straight onto the active view's construction plane.
@@ -381,15 +362,20 @@ impl Curva {
             if self.inside_detail().is_some() && self.shows_sheet(pane) {
                 continue;
             }
-            self.panes[pane].camera.frame(low, high);
-            let Some((rect, visible)) = self.pane_areas[pane] else {
-                continue;
-            };
-            // A perspective view's size on screen does not follow its distance exactly, so the
-            // fit is repeated until it settles.
-            for _ in 0..4 {
-                self.fit_once(pane, low, high, rect, visible);
-            }
+            self.frame_pane(pane, low, high);
+        }
+    }
+
+    /// Frames a box in one viewport, in the part the panels leave free.
+    pub(crate) fn frame_pane(&mut self, pane: usize, low: Point, high: Point) {
+        self.panes[pane].camera.frame(low, high);
+        let Some((rect, visible)) = self.pane_areas[pane] else {
+            return;
+        };
+        // A perspective view's size on screen does not follow its distance exactly, so the fit is
+        // repeated until it settles.
+        for _ in 0..4 {
+            self.fit_once(pane, low, high, rect, visible);
         }
     }
 
@@ -452,18 +438,6 @@ impl Curva {
                 let shift_y = f64::from(visible.center().y - rect.min.y) - middle(1);
                 camera.pan(shift_x, shift_y, size[1]);
             }
-        }
-    }
-
-    pub(crate) fn paint_frame(&self, ui: &egui::Ui, pane: usize, rect: egui::Rect) {
-        let painter = ui.painter_at(rect);
-        if pane == self.active && self.maximised.is_none() {
-            painter.rect_stroke(
-                rect,
-                0.0,
-                egui::Stroke::new(1.0, theme::current().line_strong),
-                egui::StrokeKind::Inside,
-            );
         }
     }
 
@@ -564,10 +538,17 @@ impl Curva {
     ) -> Vec<(usize, egui::Rect, egui::Response)> {
         let mut shown = Vec::new();
         self.pane_areas = [None; VIEW_SLOTS];
-        for (pane, visible) in pane_rects(area, self.maximised) {
+        let fresh = self.new_views_frame();
+        for (pane, visible) in pane_rects(area, self.shown, self.drawn_split(ui.ctx())) {
             let rect = reaching(visible, area, reach);
+            let visible = self.under_head(visible, area);
             self.pane_areas[pane] = Some((rect, visible));
             self.frame_sheet(pane, rect, visible);
+            if let Some((low, high)) = fresh {
+                self.frame_pane(pane, low, high);
+                self.panes[pane].settled = self.panes[pane].camera;
+                self.panes[pane].glide = view_glide::ViewGlide::default();
+            }
             let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
             if self.inside_detail().is_some() && self.shows_sheet(pane) {
                 // Around a detail being worked in, only moving the sheet and leaving the detail.
@@ -693,139 +674,5 @@ impl Curva {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::scenes::{forget_ghosts_on_move, only_hidden};
-    use eframe::egui::{pos2, vec2};
-
-    #[test]
-    fn showselected_draws_the_hidden_objects_alone_as_if_shown() {
-        let mut doc = curva_document::Document::default();
-        let line = |y: f64| curva_kernel::Curve::line([0.0, y, 0.0], [1.0, y, 0.0]).unwrap();
-        let shown = doc.add(line(0.0));
-        let hidden = doc.add(line(1.0));
-        let off_layer = doc.add(line(2.0));
-        let off = doc.add_layer("Off".to_owned());
-        doc.move_to_layer(&[off_layer], off);
-        doc.hide(&[hidden, off_layer]);
-        doc.set_layer_visible(off, false);
-        let alone = only_hidden(&doc, doc.state());
-        let ids: Vec<(u64, bool)> = alone.objects.iter().map(|o| (o.id, o.hidden)).collect();
-        assert_eq!(ids, vec![(hidden, false)]);
-        assert!(doc.state().objects.iter().any(|o| o.id == shown));
-    }
-
-    fn area() -> egui::Rect {
-        egui::Rect::from_min_size(pos2(10.0, 20.0), vec2(800.0, 600.0))
-    }
-
-    #[test]
-    fn four_viewports_fill_the_area_without_overlapping() {
-        let rects = pane_rects(area(), None);
-        assert_eq!(rects.len(), VIEW_SLOTS);
-        for (index, (_, one)) in rects.iter().enumerate() {
-            assert!(area().contains_rect(*one));
-            for (_, other) in &rects[index + 1..] {
-                assert!(!one.intersects(*other));
-            }
-        }
-    }
-
-    #[test]
-    fn viewports_are_arranged_as_in_rhino() {
-        let panes = standard_panes();
-        let rects = pane_rects(area(), None);
-        let at = |view: StandardView| {
-            let index = panes.iter().position(|pane| pane.view == view).unwrap();
-            rects
-                .iter()
-                .find(|(pane, _)| *pane == index)
-                .unwrap()
-                .1
-                .center()
-        };
-        let (top, perspective) = (at(StandardView::Top), at(StandardView::Perspective));
-        let (front, right) = (at(StandardView::Front), at(StandardView::Right));
-        assert!(top.x < perspective.x && top.y < front.y);
-        assert!(front.x < right.x && perspective.y < right.y);
-        assert_eq!(panes[PERSPECTIVE].view, StandardView::Perspective);
-    }
-
-    #[test]
-    fn a_maximised_viewport_fills_the_area_alone() {
-        assert_eq!(pane_rects(area(), Some(2)), [(2, area())]);
-    }
-
-    #[test]
-    fn a_viewport_size_is_never_zero() {
-        let squashed = egui::Rect::from_min_size(pos2(0.0, 0.0), vec2(0.0, 0.0));
-        assert_eq!(pane_size(squashed), [1.0, 1.0]);
-    }
-
-    #[test]
-    fn a_viewport_can_take_a_plane_of_its_own_and_lose_it_again() {
-        let mut pane = Pane::new(StandardView::Top);
-        let raised = CPlane {
-            origin: [0.0, 0.0, 5.0],
-            ..CPlane::WORLD_XY
-        };
-        pane.set_plane(raised);
-        assert_eq!(pane.plane, raised);
-        assert_eq!(
-            pane.grid.len(),
-            grid_lines_in(&raised, &pane.grid_look, [0.0; 3]).len()
-        );
-        assert!(pane.grid.iter().all(|v| v.position[2] == 5.0));
-        pane.set_plane(pane.view.plane());
-        assert_eq!(pane.plane, CPlane::WORLD_XY);
-    }
-
-    #[test]
-    fn ghosts_do_not_outlive_a_preview_that_ended_when_the_origin_moves() {
-        let mut ghosted = (Vec::new(), Arc::new(Vec::new()));
-        let body = curva_kernel::Body::cuboid([0.0; 3], [1000.0; 3]).unwrap();
-        let drawn = ghost_faces_of(&mut ghosted, vec![body], [0.0; 3]);
-        assert!(!drawn.is_empty());
-        // The command ends in the same refresh that moves the origin, so no body is previewed.
-        let moved = [3000.0, 0.0, 1000.0];
-        forget_ghosts_on_move(&mut ghosted, [0.0; 3], moved);
-        let after = ghost_faces_of(&mut ghosted, Vec::new(), moved);
-        assert!(
-            after.is_empty(),
-            "{} ghosted corners are still drawn",
-            after.len()
-        );
-    }
-
-    #[test]
-    fn ghosts_of_a_still_preview_are_measured_again_from_a_moved_origin() {
-        let mut ghosted = (Vec::new(), Arc::new(Vec::new()));
-        let body = curva_kernel::Body::cuboid([0.0; 3], [1000.0; 3]).unwrap();
-        let (from, to) = ([0.0; 3], [3000.0, 0.0, 1000.0]);
-        ghost_faces_of(&mut ghosted, vec![body.clone()], from);
-        forget_ghosts_on_move(&mut ghosted, from, to);
-        let moved = ghost_faces_of(&mut ghosted, vec![body.clone()], to);
-        let meshes = vec![body.mesh().unwrap()];
-        assert_eq!(moved.as_slice(), ghost_faces(&meshes, to).as_slice());
-        assert_ne!(moved.as_slice(), ghost_faces(&meshes, from).as_slice());
-    }
-
-    #[test]
-    fn ghosts_stay_while_the_origin_stays() {
-        let mut ghosted = (Vec::new(), Arc::new(Vec::new()));
-        let body = curva_kernel::Body::cuboid([0.0; 3], [1000.0; 3]).unwrap();
-        let origin = [0.0; 3];
-        let first = ghost_faces_of(&mut ghosted, vec![body.clone()], origin);
-        forget_ghosts_on_move(&mut ghosted, origin, origin);
-        let again = ghost_faces_of(&mut ghosted, vec![body], origin);
-        assert!(Arc::ptr_eq(&first, &again));
-    }
-
-    #[test]
-    fn curva_opens_on_the_perspective_viewport_alone() {
-        let rects = pane_rects(area(), STARTING_LAYOUT);
-        assert_eq!(rects.len(), 1);
-        assert_eq!(standard_panes()[rects[0].0].view, StandardView::Perspective);
-        assert_eq!(rects[0].1, area());
-    }
-}
+#[path = "viewports_tests.rs"]
+mod tests;

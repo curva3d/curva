@@ -1,6 +1,7 @@
 //! `Volume`: measures closed solids and closed meshes, each and in total, as in Rhino (#925).
 
-use crate::commands::{ask_objects, bodies_of, geometry_failed};
+use crate::commands::support::{figures, measured_bodies};
+use crate::commands::{ask_objects, geometry_failed};
 use crate::{Answer, Command, Message, Step};
 use curva_document::Document;
 
@@ -8,24 +9,11 @@ use curva_document::Document;
 #[derive(Default)]
 pub struct Volume;
 
-/// `value` to six significant figures, without trailing zeros.
-fn figures(value: f64) -> String {
-    if value == 0.0 || !value.is_finite() {
-        return format!("{value}");
-    }
-    let decimals = (5 - value.abs().log10().floor() as i32).max(0) as usize;
-    let text = format!("{value:.decimals$}");
-    if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.').to_owned()
-    } else {
-        text
-    }
-}
-
 impl Command for Volume {
     fn step(&mut self, doc: &mut Document, answer: Option<Answer>) -> Step {
         let chosen = crate::commands::support::chosen(doc, &answer);
-        let bodies = bodies_of(doc, &chosen);
+        // A built wall or door counts by its solids, as Rhino measures what the wall is.
+        let bodies = measured_bodies(doc, &chosen);
         let meshes: Vec<&curva_mesh::Mesh> = doc
             .state()
             .objects
@@ -136,5 +124,25 @@ mod tests {
         assert_eq!(figures(785.398_163), "785.398");
         assert_eq!(figures(1000.0), "1000");
         assert_eq!(figures(0.001_234_567), "0.00123457");
+    }
+
+    /// A library wall 5000 long, 2700 high, 230 thick, with a standard 900 × 2100 door cut through
+    /// it: 5000 × 230 × 2700 − 900 × 2100 × 230 = 2 670 300 000 mm³, which is 2.6703 m³.
+    #[test]
+    fn a_wall_with_its_door_is_measured_by_its_solids() {
+        let mut doc = Document::default();
+        run(&mut doc, &["wall", "height", "2700", "0,0", "5000,0", ""]);
+        let wall = doc.state().objects.last().unwrap().id;
+        run(&mut doc, &["door", "2500,0"]);
+        doc.select(&[wall]);
+        let log = run(&mut doc, &["volume"]).log().to_vec();
+        assert!(
+            log.iter().any(|line| line.contains("2670300000 mm³")),
+            "{log:?}"
+        );
+        doc.set_unit(curva_document::Unit::Metres, true);
+        doc.select(&[wall]);
+        let log = run(&mut doc, &["volume"]).log().to_vec();
+        assert!(log.iter().any(|line| line.contains("2.6703 m³")), "{log:?}");
     }
 }

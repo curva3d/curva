@@ -241,17 +241,18 @@ fn attribute<T: Copy>(
 pub fn write(meshes: &[(&str, &Mesh)]) -> String {
     let mut out = String::from("# Written by Curva\n");
     let (mut v0, mut vt0, mut vn0) = (1usize, 1usize, 1usize);
+    // Each object keeps a name of its own: a second "mesh" becomes "mesh 2", since programs
+    // that read OBJ merge objects that share a name (Rhino did, #1148).
+    let mut taken: std::collections::HashSet<String> = std::collections::HashSet::new();
     for (name, mesh) in meshes {
         let name = name.replace(['\r', '\n'], " ");
-        let _ = writeln!(
-            out,
-            "o {}",
-            if name.trim().is_empty() {
-                "mesh"
-            } else {
-                name.trim()
-            }
-        );
+        let base = if name.trim().is_empty() {
+            "mesh".to_owned()
+        } else {
+            name.trim().to_owned()
+        };
+        let unique = unused_name(&base, &mut taken);
+        let _ = writeln!(out, "o {unique}");
         let colours = point_colours(mesh);
         for (i, [x, y, z]) in mesh.vertices().iter().enumerate() {
             match colours.as_ref().map(|c| c[i]) {
@@ -334,6 +335,18 @@ mod tests {
     use crate::stl::tests::cube;
 
     #[test]
+    fn meshes_that_share_a_name_get_names_of_their_own() {
+        // Rhino merges OBJ objects that share a name (#1148), so the second "mesh" is "mesh 2".
+        let cube = cube();
+        let text = write(&[("mesh", &cube), ("mesh", &cube), ("box", &cube)]);
+        let names: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix("o ")).collect();
+        assert_eq!(names, ["mesh", "mesh 2", "box"]);
+        let contents = read(text.as_bytes()).unwrap();
+        let back: Vec<&str> = contents.meshes.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(back, ["mesh", "mesh 2", "box"]);
+    }
+
+    #[test]
     fn a_mesh_with_every_kind_of_data_reads_back_exactly() {
         // A cube with an L-shaped n-gon added, a texture coordinate per corner, a normal per
         // point and a colour per point, and awkward numbers.
@@ -412,5 +425,33 @@ f -4/1 -3/1 -2/1
         assert_eq!(error.line, Some(2));
         let error = read(b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 4\n").unwrap_err();
         assert_eq!(error.line, Some(4));
+    }
+}
+
+/// `base`, or `base N` for the first N from 2 that no object has taken yet; the name is then taken.
+fn unused_name(base: &str, taken: &mut std::collections::HashSet<String>) -> String {
+    let mut name = base.to_owned();
+    let mut count = 1;
+    while taken.contains(&name) {
+        count += 1;
+        name = format!("{base} {count}");
+    }
+    taken.insert(name.clone());
+    name
+}
+
+#[cfg(test)]
+mod unused_name_tests {
+    use super::unused_name;
+    use std::collections::HashSet;
+
+    #[test]
+    fn a_name_a_user_gave_is_not_written_twice() {
+        let mut taken = HashSet::new();
+        let names: Vec<String> = ["mesh", "mesh", "mesh 2"]
+            .iter()
+            .map(|base| unused_name(base, &mut taken))
+            .collect();
+        assert_eq!(names, ["mesh", "mesh 2", "mesh 2 2"]);
     }
 }

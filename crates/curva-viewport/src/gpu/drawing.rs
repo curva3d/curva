@@ -39,6 +39,8 @@ pub struct Drawing {
     pub objects: Arc<Vec<u64>>,
     /// The selected objects, drawn in the selection colour through the selection table.
     pub selection: Arc<Vec<u64>>,
+    /// The objects this view hides by its own layers, drawn through the selection table.
+    pub hidden: Arc<Vec<u64>>,
     /// The live preview.
     pub overlay: Arc<Vec<Vertex>>,
     /// The live preview's surfaces and solids, ghosted ([`crate::ghost_faces`]).
@@ -397,7 +399,13 @@ fn lines_on_bevy(
     (area, pixel): ([f32; 4], [f32; 3]),
 ) {
     renderer.update(device, queue, drawing, pixel);
-    if let Some(bevy_depth) = picture.and_then(|picture| picture.depth.as_ref()) {
+    // Where the backend cannot read depth (OpenGL), Bevy's depth is not handed over: lines are not
+    // hidden behind Bevy's surfaces there, which is the only thing lost.
+    let depth_ok = crate::outline::supported();
+    if let Some(bevy_depth) = picture
+        .filter(|_| depth_ok)
+        .and_then(|picture| picture.depth.as_ref())
+    {
         let handover = renderer
             .handover
             .get_or_insert_with(|| super::depth::Handover::new(device));

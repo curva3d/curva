@@ -40,10 +40,17 @@ impl Recipe for ExtrudeCrvTapered {
         if let Some(base) = first_point(cx, 0) {
             steps.push(
                 StepDef::along("prompt.extrudecrv.distance", base, up(cx))
-                    .remembered("Distance", 10.0),
+                    .remembered_length("Distance", 10.0),
             );
         }
         steps
+    }
+
+    fn check(&self, cx: &Context<'_>) -> Result<(), Message> {
+        if number(cx, 1).is_some_and(|d| d.abs() <= 1e-9) {
+            return Err(Message::new("error.bad_distance"));
+        }
+        Ok(())
     }
 
     fn make(&self, cx: &Context<'_>) -> Result<Made, Message> {

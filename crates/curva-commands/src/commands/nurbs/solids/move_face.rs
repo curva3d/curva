@@ -17,7 +17,9 @@ impl<const PUSH: bool> Recipe for MoveFace<PUSH> {
     fn steps(&self, cx: &Context<'_>) -> Vec<StepDef> {
         let mut steps = vec![StepDef::faces("prompt.moveface.faces")];
         if !cx.values.is_empty() {
-            steps.push(StepDef::number("prompt.moveface.distance").remembered("Distance", 1.0));
+            steps.push(
+                StepDef::number("prompt.moveface.distance").remembered_length("Distance", 1.0),
+            );
         }
         steps
     }

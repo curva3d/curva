@@ -136,11 +136,16 @@ pub fn import_mesh_file(
         }
     }
     let skipped: usize = contents.skipped.iter().map(|(_, n)| n).sum();
-    Ok(if skipped == 0 {
-        format!("{count} meshes")
-    } else {
-        format!("{count} meshes; {skipped} other items left out")
-    })
+    let mut summary = format!("{count} meshes");
+    if skipped > 0 {
+        summary.push_str(&format!("; {skipped} other items left out"));
+    }
+    // These formats hold no unit: the numbers are taken as the model's unit, and the summary says so.
+    summary.push_str(&format!(
+        "; numbers taken as {} (the file gives no unit)",
+        doc.state().unit.symbol()
+    ));
+    Ok(summary)
 }
 
 /// A mesh file as a new model, unsaved, named after the file, as `.3dm` files open. Returns the
@@ -177,11 +182,38 @@ pub fn export_mesh_file(
     std::fs::write(&partial, bytes).map_err(|e| e.to_string())?;
     std::fs::rename(&partial, path).map_err(|e| e.to_string())?;
     let other = numbers.left_out;
-    Ok(if other == 0 {
+    // These files hold no layers, and STL and PLY hold no names: say so, as a silent loss is worse.
+    let mut notes = Vec::new();
+    if other > 0 {
+        notes.push(format!("{other} other objects left out"));
+    }
+    if ids_on_layers(doc, &ids) {
+        notes.push("layers not written".to_owned());
+    }
+    if format != MeshFormat::Obj && ids.iter().any(|&id| named(doc, id)) {
+        notes.push("names not written".to_owned());
+    }
+    Ok(if notes.is_empty() {
         format!("{} meshes", meshes.len())
     } else {
-        format!("{} meshes; {other} other objects left out", meshes.len())
+        format!("{} meshes; {}", meshes.len(), notes.join("; "))
     })
+}
+
+/// Whether any of the objects sits on a layer other than Default.
+fn ids_on_layers(doc: &Document, ids: &[u64]) -> bool {
+    doc.state()
+        .objects
+        .iter()
+        .any(|o| ids.contains(&o.id) && doc.state().layer_path(o.layer) != "Default")
+}
+
+/// Whether an object has a name.
+fn named(doc: &Document, id: u64) -> bool {
+    doc.state()
+        .objects
+        .iter()
+        .any(|o| o.id == id && !o.name.is_empty())
 }
 
 /// The objects an export writes: those in `only`, or every visible one in the model's space.
@@ -233,25 +265,43 @@ mod tests {
         let mut doc = Document::default();
         let id = doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
         doc.rename(&[id], "Block");
-        for (name, format) in [
-            ("box.stl", MeshFormat::Stl),
-            ("box.obj", MeshFormat::Obj),
-            ("box.ply", MeshFormat::Ply),
+        for (name, format, summary) in [
+            ("box.stl", MeshFormat::Stl, "1 meshes; names not written"),
+            ("box.obj", MeshFormat::Obj, "1 meshes"),
+            ("box.ply", MeshFormat::Ply, "1 meshes; names not written"),
         ] {
             let path = scratch(name);
             assert_eq!(
                 export_mesh_file(&doc, None, &path, format).unwrap(),
-                "1 meshes"
+                summary
             );
             let mut back = Document::default();
             assert_eq!(
                 import_mesh_file(&mut back, &path, format).unwrap(),
-                "1 meshes"
+                "1 meshes; numbers taken as mm (the file gives no unit)"
             );
             let mesh = back.state().objects[0].shape.mesh().unwrap();
             assert!((mesh.volume().unwrap() - 1000.0).abs() < 1e-6, "{name}");
             std::fs::remove_file(&path).ok();
         }
+    }
+
+    #[test]
+    fn a_mesh_file_says_when_it_leaves_out_layers_and_names() {
+        let mut doc = Document::default();
+        let walls = doc.add_layer("Walls".to_owned());
+        let id = doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        doc.move_to_layer(&[id], walls);
+        let path = scratch("layers.obj");
+        assert_eq!(
+            export_mesh_file(&doc, None, &path, MeshFormat::Obj).unwrap(),
+            "1 meshes; layers not written"
+        );
+        let path = scratch("layers.stl");
+        assert_eq!(
+            export_mesh_file(&doc, None, &path, MeshFormat::Stl).unwrap(),
+            "1 meshes; layers not written"
+        );
     }
 
     #[test]
@@ -265,6 +315,31 @@ mod tests {
         import_mesh_file(&mut back, &path, MeshFormat::Stl).unwrap();
         let mesh = back.state().objects[0].shape.mesh().unwrap();
         assert!((mesh.volume().unwrap() - 1000.0).abs() < 1e-6);
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
+    fn a_block_instance_is_meshed_not_left_out() {
+        let mut doc = Document::default();
+        let id = doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        let (definition, _) = doc.define_block("Seat".to_owned(), [0.0; 3], &[id]);
+        doc.insert_block(
+            definition,
+            curva_document::blocks::moved_by([50.0, 0.0, 0.0]),
+        );
+        let path = scratch("block.obj");
+        let summary = export_mesh_file(&doc, None, &path, MeshFormat::Obj).unwrap();
+        assert!(!summary.contains("left out"), "{summary}");
+        let mut back = Document::default();
+        import_mesh_file(&mut back, &path, MeshFormat::Obj).unwrap();
+        let volume: f64 = back
+            .state()
+            .objects
+            .iter()
+            .filter_map(|o| o.shape.mesh()?.volume())
+            .sum();
+        // The member stays in the model and the placed copy is a second cuboid: both are written.
+        assert!((volume - 2000.0).abs() < 1e-6, "{volume}");
         std::fs::remove_file(&path).ok();
     }
 
@@ -286,13 +361,42 @@ mod tests {
     }
 
     #[test]
+    fn a_mesh_file_says_which_unit_its_numbers_were_taken_in() {
+        let mut doc = Document::default();
+        doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
+        let path = scratch("unit_named.obj");
+        export_mesh_file(&doc, None, &path, MeshFormat::Obj).unwrap();
+        let mut metres = Document::default();
+        metres.set_unit(curva_document::Unit::Metres, false);
+        let summary = import_mesh_file(&mut metres, &path, MeshFormat::Obj).unwrap();
+        assert_eq!(
+            summary,
+            "1 meshes; numbers taken as m (the file gives no unit)"
+        );
+        let volume = metres.state().objects[0]
+            .shape
+            .mesh()
+            .unwrap()
+            .volume()
+            .unwrap();
+        assert!(
+            (volume - 1000.0).abs() < 1e-6,
+            "10 units cubed, read in metres: {volume}"
+        );
+        std::fs::remove_file(&path).ok();
+    }
+
+    #[test]
     fn a_mesh_file_opens_as_a_new_unsaved_model() {
         let mut doc = Document::default();
         doc.add_body(Body::cuboid([0.0; 3], [10.0; 3]).unwrap());
         let path = scratch("opened.obj");
         export_mesh_file(&doc, None, &path, MeshFormat::Obj).unwrap();
         let (opened, summary) = open_mesh_file(&path, MeshFormat::Obj).unwrap();
-        assert_eq!(summary, "1 meshes");
+        assert_eq!(
+            summary,
+            "1 meshes; numbers taken as mm (the file gives no unit)"
+        );
         assert_eq!(opened.state().objects.len(), 1);
         assert_eq!(opened.path(), Some(path.with_extension("curva").as_path()));
         std::fs::remove_file(&path).ok();

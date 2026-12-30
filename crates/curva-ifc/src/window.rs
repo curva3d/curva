@@ -13,6 +13,8 @@ pub struct Window {
     pub name: String,
     /// How many panels it has side by side.
     pub panels: u8,
+    /// The operation of its panels, as IFC's `IfcWindowPanelOperationEnum` names it.
+    pub operation: &'static str,
 }
 
 impl Window {
@@ -76,5 +78,30 @@ pub(crate) fn write_window(
         ],
     );
     relate_by_type(w, ids, &[written], window_type);
+    // The panels' operation sits on the window's own panel set (IfcWindowPanelProperties).
+    let panels = w.add(
+        "IFCWINDOWPANELPROPERTIES",
+        &[
+            Arg::Text(ids.next()),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Enum(window.operation),
+            Arg::Enum("NOTDEFINED"),
+            Arg::Nil,
+            Arg::Nil,
+        ],
+    );
+    w.add(
+        "IFCRELDEFINESBYPROPERTIES",
+        &[
+            Arg::Text(ids.next()),
+            Arg::Nil,
+            Arg::Nil,
+            Arg::Nil,
+            Arg::List(vec![Arg::Ref(written)]),
+            Arg::Ref(panels),
+        ],
+    );
     written
 }

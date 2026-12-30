@@ -107,7 +107,20 @@ impl Command for Open {
         let read = Document::open(Path::new(&text)).map_err(|e| e.to_string());
         opened(
             doc,
-            read.map(|m| (m, Message::with("done.open", vec![text.clone()]))),
+            read.map(|m| {
+                let message = match (m.skipped_on_open(), m.unknown_on_open()) {
+                    ([], []) => Message::with("done.open", vec![text.clone()]),
+                    (skipped, _) if !skipped.is_empty() => Message::with(
+                        "error.objects_skipped",
+                        vec![skipped.len().to_string(), skipped.join("; ")],
+                    ),
+                    (_, unknown) => Message::with(
+                        "warn.fields_newer",
+                        vec![unknown.len().to_string(), unknown.join("; ")],
+                    ),
+                };
+                (m, message)
+            }),
         )
     }
 }
@@ -152,6 +165,27 @@ mod tests {
         );
         assert_eq!(processor.take_view_request(), None);
         assert!(!other.take_just_opened(), "fitted once only");
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn opening_a_model_starts_with_no_undo_or_redo() {
+        let folder = std::env::temp_dir().join(format!("curva-open-undo-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let typed = folder.join("model.curva").display().to_string();
+        let mut saved = Document::default();
+        run(&mut saved, &["line", "0,0", "5,5", "save", &typed]);
+        let mut doc = Document::default();
+        run(&mut doc, &["line", "0,0", "3,3"]);
+        assert!(doc.undo_name().is_some(), "an undo step before opening");
+        run(&mut doc, &["open", "no", &typed]);
+        assert_eq!(
+            doc.state().objects.len(),
+            1,
+            "the opened model replaced the line"
+        );
+        assert_eq!(doc.undo_name(), None);
+        assert_eq!(doc.redo_name(), None);
         std::fs::remove_dir_all(&folder).unwrap();
     }
 

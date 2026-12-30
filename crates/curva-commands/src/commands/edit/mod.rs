@@ -37,6 +37,9 @@ pub(crate) mod smooth;
 pub(crate) mod split;
 pub(crate) mod stretch;
 pub(crate) mod support;
+
+#[cfg(test)]
+mod lock_tests;
 pub(crate) mod taper;
 pub(crate) mod trim;
 pub(crate) mod twist;
@@ -93,19 +96,32 @@ pub(crate) const TAB: &[&str] = &[
     "Split",
     "Join",
     "Explode",
+    "Delete",
     "Move",
     "Copy",
     "Rotate",
+    "Rotate3D",
     "Scale",
+    "Scale1D",
+    "Scale2D",
+    "ScaleNU",
     "Mirror",
     "Array",
     "ArrayLinear",
+    "ArrayPolar",
+    "ArrayCrv",
     "Align",
     "Distribute",
+    "Orient",
+    "Orient3Pt",
+    "SetPt",
+    "ProjectToCPlane",
     "Shear",
     "Twist",
     "Bend",
     "Taper",
     "Flow",
     "CageEdit",
+    "SetValue",
+    "History",
 ];

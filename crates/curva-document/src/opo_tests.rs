@@ -165,12 +165,17 @@ fn a_door_round_the_corner_of_a_wall_faces_along_its_leg() {
 }
 
 #[test]
-fn doors_alike_share_one_built_copy_flipped_or_not() {
+fn doors_alike_share_one_built_copy_when_their_flips_match() {
     let (mut doc, wall, door) = wall_with_door();
     let mut flipped = Host::new(wall, 4000.0);
     flipped.hinge_flipped = true;
     flipped.swing_flipped = true;
     let other = doc.add_opo(OpoObject::new(DOOR).hosted(flipped));
+    let alike = doc.add_opo(OpoObject::new(DOOR).hosted(Host::new(wall, 5000.0)));
+    let mut flipped_alike = Host::new(wall, 6000.0);
+    flipped_alike.hinge_flipped = true;
+    flipped_alike.swing_flipped = true;
+    let flipped_alike = doc.add_opo(OpoObject::new(DOOR).hosted(flipped_alike));
     let wide = doc.add_opo(
         OpoObject::new(DOOR)
             .with_value("width", json!(1200.0))
@@ -178,21 +183,24 @@ fn doors_alike_share_one_built_copy_flipped_or_not() {
     );
     doc.refresh_history();
     let copy = |id| doc.opo_object(id).unwrap().built.unwrap();
-    assert_eq!(copy(door), copy(other));
+    // Doors alike share a copy; the builder keeps flipped and unflipped doors apart in its key
+    // (architecture's builder tests), so the copies here are those the builder gives.
+    assert_eq!(copy(door), copy(alike));
+    assert_eq!(copy(other), copy(flipped_alike));
     assert_ne!(copy(door), copy(wide));
-    // The flipped one is mirrored about its own middle, both ways.
+    // The placement is the door's frame along the wall, as it was before flips: the flips are not
+    // in it.
     let m = doc.opo_object(other).unwrap().placement;
-    assert_eq!(
-        (m[0][0], m[1][1], origin_of(&m)),
-        (-1.0, -1.0, [4000.0, 0.0, 0.0])
-    );
-    // Three copies: the wall's and two doors'.
+    assert_eq!((m[0][0], m[1][1]), (1.0, 1.0));
+    assert_eq!(origin_of(&m), [4000.0, 0.0, 0.0]);
+    // Three copies: the wall's, and one each for the unflipped and the wide door (the flipped ones
+    // share the stub's copy here).
     assert_eq!(
         doc.definitions().iter().filter(|d| d.opo.is_some()).count(),
         3
     );
-    // The wall was rebuilt with all three openings.
-    assert_eq!(openings(&doc, wall).len(), 3);
+    // The wall was rebuilt with all five openings.
+    assert_eq!(openings(&doc, wall).len(), 5);
 }
 
 #[test]
@@ -298,6 +306,68 @@ fn a_type_the_builder_brings_fills_in_one_the_document_lacks_and_leaves_its_own(
     assert_eq!(&*doc.opo_type(WALL).unwrap().bytes, b"built-in");
     assert_eq!(&*doc.opo_type(DOOR).unwrap().bytes, b"door type");
     assert_eq!(doc.opo_types().len(), 2);
+}
+
+/// The first point of each shape of a wall's built copy, placed where the wall is.
+fn placed_wall(doc: &Document, wall: u64) -> Vec<Point> {
+    let instance = doc.opo_object(wall).unwrap().instance().unwrap();
+    doc.instance_shapes(&instance)
+        .iter()
+        .map(|(shape, _)| shape.curve().unwrap().sample().unwrap()[0])
+        .collect()
+}
+
+/// Saves a document to a file and opens it again.
+fn reopened(doc: &mut Document, name: &str) -> Document {
+    let folder = std::env::temp_dir().join(format!("curva-opo-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("model.curva");
+    doc.save(&path).unwrap();
+    let opened = Document::open(&path);
+    std::fs::remove_dir_all(&folder).ok();
+    opened.unwrap()
+}
+
+#[test]
+fn a_moved_wall_is_in_the_same_place_after_reopening() {
+    let (mut doc, wall, door) = wall_with_door();
+    doc.translate(&[wall], [1000.0, 500.0, 0.0]);
+    doc.refresh_history();
+    let opened = reopened(&mut doc, "moved");
+    assert_eq!(
+        opened.opo_object(wall).unwrap().placement,
+        doc.opo_object(wall).unwrap().placement,
+        "the wall's placement"
+    );
+    assert_eq!(door_at(&opened, door), door_at(&doc, door), "the door");
+    assert_eq!(
+        openings(&opened, wall),
+        openings(&doc, wall),
+        "the openings"
+    );
+    assert_eq!(
+        placed_wall(&opened, wall),
+        placed_wall(&doc, wall),
+        "the solid"
+    );
+}
+
+#[test]
+fn a_copied_moved_wall_and_its_door_are_in_the_same_place_after_reopening() {
+    let (mut doc, wall, door) = wall_with_door();
+    doc.translate(&[wall], [1000.0, 500.0, 0.0]);
+    doc.refresh_history();
+    let copies = doc.copy(&[wall, door], [0.0, 3000.0, 0.0]);
+    doc.refresh_history();
+    let opened = reopened(&mut doc, "copied");
+    for id in [wall, copies[0]] {
+        assert_eq!(placed_wall(&opened, id), placed_wall(&doc, id), "wall {id}");
+    }
+    assert_eq!(
+        door_at(&opened, copies[1]),
+        door_at(&doc, copies[1]),
+        "the copied door"
+    );
 }
 
 #[test]
@@ -418,4 +488,103 @@ fn a_mirrored_door_draws_the_reflection_of_the_original() {
             );
         }
     }
+}
+
+/// What the clipboard keeps of the objects `ids`: each object with its memory.
+fn clipboard_of(doc: &Document, ids: &[u64]) -> Vec<(Object, Option<crate::history::Recipe>)> {
+    ids.iter()
+        .map(|id| {
+            let object = (**doc.state().object(*id).unwrap()).clone();
+            (object, doc.copy_memory_of(*id))
+        })
+        .collect()
+}
+
+#[test]
+fn a_wall_pasted_with_its_door_hosts_the_door_in_the_pasted_wall() {
+    let (mut doc, wall, door) = wall_with_door();
+    let source = doc.identity();
+    let clip = clipboard_of(&doc, &[wall, door]);
+    let pasted = doc.paste(source, &clip);
+    let host = doc.opo_object(pasted[1]).unwrap().host.unwrap();
+    assert_eq!(
+        host.wall, pasted[0],
+        "the pasted door is in the pasted wall"
+    );
+    assert_eq!(doc.opo_object(door).unwrap().host.unwrap().wall, wall);
+}
+
+#[test]
+fn a_door_pasted_alone_into_the_same_model_stays_in_its_wall() {
+    let (mut doc, wall, door) = wall_with_door();
+    let source = doc.identity();
+    let clip = clipboard_of(&doc, &[door]);
+    let pasted = doc.paste(source, &clip);
+    assert_eq!(doc.opo_object(pasted[0]).unwrap().host.unwrap().wall, wall);
+}
+
+#[test]
+fn a_door_pasted_into_another_model_stands_free() {
+    let (doc, _wall, door) = wall_with_door();
+    let clip = clipboard_of(&doc, &[door]);
+    let mut other = Document::default();
+    let pasted = other.paste(doc.identity(), &clip);
+    assert_eq!(other.opo_object(pasted[0]).unwrap().host, None);
+}
+
+#[test]
+fn a_door_pasted_after_its_wall_was_cut_stands_free() {
+    let (mut doc, wall, door) = wall_with_door();
+    let clip = clipboard_of(&doc, &[door]);
+    doc.remove(&[wall]);
+    let source = doc.identity();
+    let pasted = doc.paste(source, &clip);
+    assert_eq!(doc.opo_object(pasted[0]).unwrap().host, None);
+}
+
+#[test]
+fn a_pasted_copy_keeps_its_name() {
+    let (mut doc, wall, _door) = wall_with_door();
+    doc.rename(&[wall], "Party wall");
+    let source = doc.identity();
+    let clip = clipboard_of(&doc, &[wall]);
+    let pasted = doc.paste(source, &clip);
+    assert_eq!(doc.state().object(pasted[0]).unwrap().name, "Party wall");
+}
+
+#[test]
+fn a_flipped_window_is_mirrored_in_its_frame_and_a_flipped_door_is_not() {
+    // A window's copy is built unmirrored, so its frame carries the flips. A door's copy mirrors
+    // itself, so its frame does not, or the flip would mirror it twice.
+    let (mut doc, wall, _) = wall_with_door();
+    let mut flipped = Host::new(wall, 4000.0);
+    flipped.hinge_flipped = true;
+    let window = doc.add_opo(OpoObject::new("window-casement").hosted(flipped));
+    let door = doc.add_opo(OpoObject::new(DOOR).hosted(flipped));
+    doc.refresh_history();
+    assert_eq!(doc.opo_object(window).unwrap().placement[0][0], -1.0);
+    assert_eq!(doc.opo_object(door).unwrap().placement[0][0], 1.0);
+}
+
+#[test]
+fn a_door_at_a_corner_slides_away_from_it_along_its_own_run() {
+    let mut doc = Document::default();
+    let wall = doc.add_opo(OpoObject::new(WALL).with_input(
+        PATH,
+        vec![[0.0, 0.0, 0.0], [4000.0, 0.0, 0.0], [4000.0, 3000.0, 0.0]],
+    ));
+    let door = |distance: f64| {
+        let mut door = OpoObject::new("door-single-swing").hosted(Host::new(wall, distance));
+        door.values
+            .insert("nominal_width".to_owned(), serde_json::json!(0.9));
+        door
+    };
+    // The first run ends at the corner: its door is held 450 mm short of it, on that run.
+    let on_first = doc.add_opo(door(3800.0));
+    doc.refresh_history();
+    assert_eq!(door_at(&doc, on_first), [3550.0, 0.0, 0.0]);
+    // On the second run, 100 mm past the corner: held 450 mm up it, and still at the corner's line.
+    let on_second = doc.add_opo(door(4100.0));
+    doc.refresh_history();
+    assert_eq!(door_at(&doc, on_second), [4000.0, 450.0, 0.0]);
 }
