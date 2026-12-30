@@ -37,6 +37,23 @@ pin Rhino-measured results. Newest first.*
 **Next here, in order:** self-checks on each new main → Rhino re-measurements when a session has Rhino → a check step for #1827 once features fixes it.
 
 **For the orchestrator:** #1826 and #1581 are ready and green (see above) and want the queue — cron cannot enqueue. #1827 is new and needs `agent-ready` and a milestone (Backlog) if it should be worked. Disk: `C:` had 100 GB free at 03:30; builds were release in `C:\curva-target\testing` for both branches.
+## Testing stream — 30 December 2026
+
+**Nightly failures on main `769946918` triaged (#1812, run 52491237492).** Artifact in `C:\curva-scratch\testing\nightly-1812`; rebuilt `curva-app` release from `origin/main` in `C:\curva-wt\testing-nightly` (9 min 33 s, `C:\curva-target\testing`) and reran the five failing checks on Windows, idle 1280×680 window: `C:\curva-scratch\testing\nightly-1812-win`. **All fail on Windows too** (none is Linux-only):
+
+| Check | Linux nightly | Windows rerun |
+|---|---|---|
+| layout-names | 6 passed, 1 failed (N6) | 6 passed, 1 failed (N6) |
+| object-menu | 7 passed, 1 failed (M5) | 4 passed, 6 failed idle; **8 passed with CPU load** |
+| plan-edit | 2 passed, 1 failed | 2 passed, 1 failed |
+| plan | 6 passed, 3 failed | 5 passed, 4 failed |
+| plan-far | 2 passed, 1 failed (Pf2) | 2 passed, 1 failed (Pf2) |
+
+- **Real faults on main, filed for display:** **#1818** the screen plan page skips every object without OPO plan data (`plan_page` takes only `placed_plans_kept` results; `parts_of` needs a block plan) — the `plan` check's arc and locked line are drawn nowhere on the page, so both boxes select nothing; **#1819** `PlanIndex::build` indexes `Mark::Line`/`Mark::Fill` but walls draw as `Mark::Hatch`, so a click inside a 230 mm wall only picks when zoomed far enough out that 115 mm fits in `PICK_REACH` (6 px) — plan-far Pf2 at 7.5 mm/px misses, `plan`'s wall click passed on Linux (~22 mm/px) and missed on Windows; **#1820** a wall's end cap is a 230 mm line whose middle is the wall's end, so the page snap offers Mid at distance 0 and beats End — "wall 2 end: snapped as Mid, not End" on both.
+- **Brittle checks, filed for testing (#1821):** layout-names N6 clicks the Project row at y 711 (Linux) / 683 (Windows), below the dialog since #1752 made the General page taller and the dialog does not grow with the window (typed name lands in the layout rename field, see `project.png`) — needs scrolling; object-menu holds 45 *frames* against the app's `MENU_AFTER = 0.35 s`, so on a fast machine the menu never opens (6 of 8 fail; 8/8 under load; Linux slow frames passed all but M5, a right-drag orbit not reproduced on Windows at either speed); plan-edit's hold lasts one frame and the one-wall page rebuilds in a millisecond, so `Wait(1)` then Check sees it released.
+- **#1812** has the full triage as a comment. **#1571** (this page) was green and clean; queueing is blocked in cron (`approvals.cron_mode`), so the orchestrator queues it. **#1581** (ready, `testing-1186-planview`) is still `DIRTY` against main (conflicts) and still to bring up to date in a session with a build.
+
+**Next here:** fix the three brittle checks in #1821 → bring #1581 up to date and rerun plan-hatch → self-checks on the next new `main` → Rhino items #1297, #733, #1046 when a session has Rhino.
 
 ## Testing stream — 28 December 2026
 
