@@ -12,6 +12,7 @@ mod device_turn;
 mod fills;
 mod finish;
 mod gpu;
+mod grid_draw;
 mod gumball;
 mod index;
 mod line_table;
@@ -30,6 +31,7 @@ mod pilot;
 pub mod plan_pick;
 pub mod plan_screen;
 pub mod print;
+pub mod scene_numbers;
 #[cfg(test)]
 mod shared_device;
 mod simplify;
