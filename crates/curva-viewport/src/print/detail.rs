@@ -20,6 +20,8 @@ use curva_kernel::hidden::{DrawnLine, Options, View, hidden_lines};
 use curva_kernel::{Body, Curve, Point};
 mod kinds;
 use kinds::{above_group, kind_looks};
+mod plain;
+use plain::plain_marks;
 
 /// An object and its layer, which the lines it prints come from.
 type Source<'a> = (&'a Object, Option<&'a Layer>);
@@ -575,52 +577,27 @@ fn plan_marks_of(
     }
 }
 
-/// Adds the marks of an object the plan has no plan data for (`None` from `placed_plans_kept`), as
-/// the printed plan draws it (#1818): a solid's part below the cut and its edges, a curve's part
-/// below the cut, each in the object's own print style; and anything else (a mesh, a SubD, an
-/// annotation, a block of mixed shapes) as [`marks_of`] draws it through the same cut. `placing`
-/// carries the page's cut plane, in the model's units.
-fn plain_marks(
-    state: &State,
-    object: &Object,
-    layer: Option<&Layer>,
-    style: &Style,
-    colour_mode: PrintColour,
-    placing: &Placing<'_>,
-    marks: &mut Vec<Mark>,
-) {
-    let Some(shapes) = solid_shapes(state, object) else {
-        marks_of(
-            state,
-            object,
-            layer,
-            placing,
-            &FieldContext::default(),
-            colour_mode,
-            marks,
-        );
-        return;
-    };
-    for shape in shapes {
-        match shape {
-            Shape::Body(body) => {
-                let Some(kept) = cut_body(&body, placing.cuts) else {
-                    continue;
-                };
-                for points in shape_lines(&Shape::Body(kept)) {
-                    push_lines(placing.line(&points), object.id, style, marks);
-                }
-            }
-            Shape::Curve(curve) => {
-                for piece in clipped_curve(&curve, placing.cuts, None) {
-                    for points in shape_lines(&Shape::Curve(piece)) {
-                        push_lines(placing.line(&points), object.id, style, marks);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
+/// The objects a page shows: those in the model (not on a sheet), not a clipping plane's own frame,
+/// and on a layer that prints (not in `hidden_layers`), each with its layer.
+fn shown_objects<'a>(
+    state: &'a State,
+    hidden_layers: &[u64],
+) -> Vec<(&'a Object, Option<&'a Layer>)> {
+    state
+        .objects
+        .iter()
+        .filter(|o| {
+            o.space.is_none()
+                && !state
+                    .clipping_planes
+                    .iter()
+                    .any(|plane| plane.frame == o.id)
+        })
+        .filter_map(|entry| {
+            let object: &Object = entry;
+            prints(state, object, hidden_layers).map(|layer| (object, layer))
+        })
+        .collect()
 }
 
 /// The marks of the plan of every visible object on the cut at `cut`, as a page: each object's
@@ -645,21 +622,7 @@ pub fn plan_page(
     colour_mode: PrintColour,
     cut_style: Option<CutStyle>,
 ) -> Vec<Mark> {
-    let shown: Vec<(&Object, Option<&Layer>)> = state
-        .objects
-        .iter()
-        .filter(|o| {
-            o.space.is_none()
-                && !state
-                    .clipping_planes
-                    .iter()
-                    .any(|plane| plane.frame == o.id)
-        })
-        .filter_map(|entry| {
-            let object: &Object = entry;
-            prints(state, object, hidden_layers).map(|layer| (object, layer))
-        })
-        .collect();
+    let shown = shown_objects(state, hidden_layers);
     let objects: Vec<&Object> = shown.iter().map(|(object, _)| *object).collect();
     let cuts: &[PlaneCut] = &[];
     let placing = Placing {
@@ -745,21 +708,7 @@ fn plan_marks(
         .map_or(MODEL_VIEW_DENOMINATOR, |scale| 1.0 / scale);
     // The objects this detail draws: a joint is left out only between objects it shows, so a hidden
     // or off-layer neighbour cannot remove a line.
-    let shown: Vec<_> = state
-        .objects
-        .iter()
-        .filter(|o| {
-            o.space.is_none()
-                && !state
-                    .clipping_planes
-                    .iter()
-                    .any(|plane| plane.frame == o.id)
-        })
-        .filter_map(|entry| {
-            let object: &Object = entry;
-            prints(state, object, &detail.hidden_layers).map(|layer| (object, layer))
-        })
-        .collect();
+    let shown = shown_objects(state, &detail.hidden_layers);
     let objects: Vec<&Object> = shown.iter().map(|(object, _)| *object).collect();
     // Only what the frame shows counts: an object whose outline lies wholly outside it cannot
     // remove a line from its neighbour.
