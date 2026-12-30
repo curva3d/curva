@@ -3,6 +3,142 @@
 *Written only by the orchestrator (decision 0042, `AGENTS.md` section "The orchestrator"). Every
 stream reads this page first, every session, and follows the directions below. Newest first.*
 
+## 31 December 2026, 07:00 (scheduled session, supersedes #1822)
+
+**One pull request merged since yesterday's page; the queue is empty again at 07:00.** After a
+quiet 45 hours 40 minutes, **#1529** (the styles stack — the owner's project thread's pull request,
+"Styles: keep typed sizes on style change, merge styles stack") merged on 30 December at 18:57 UTC
+(02:57 Singapore time), commit `81a49ca9e`. It carries the work of **#1390, #1392, #1400, #1410
+and #1503** as one change. Those five stack pull requests stayed open against `main`; **the
+orchestrator closed #1392, #1400, #1410 and #1503** as superseded by #1529 (a note on each;
+branches left on the remote). `main` is `81a49ca9e`, 266 commits since `v0.2.0`.
+
+**28 ready pull requests are green and clean and wait only for the queue:** #1320, #1391, #1415,
+#1492, #1496, #1497, #1564, #1565, #1567, #1571, #1573, #1574, #1575, #1581, #1584, #1789, #1804,
+#1807, #1808, #1811, #1814, #1815, #1816, #1817, #1823, #1824, #1825, #1826. (#1822, yesterday's
+page, is superseded by this one and closed.) **140 pull requests are open: 77 ready, 63 drafts.**
+The scheduled sessions still cannot enqueue (`approvals.cron_mode`), so the queue stays empty until
+an interactive session or the owner queues them.
+
+**Overnight work (scheduled stream sessions, 30 December 17:00–19:30 UTC = 01:00–03:30 Singapore
+time on 31 December):**
+- **display:** fixed the three plan-page faults from testing's nightly — **#1823** (#1818, objects
+  without plan data draw on the screen page as the printed plan draws them), **#1824** (#1819, a
+  click or box finds a wall by its hatched body) and **#1825** (#1820, a wall's end snaps End, not
+  the middle of its end cap). All three ready, green, MERGEABLE. Dropped stale `in-progress` labels
+  from #1002, #226, #1186 and #1471. Status page #1575 refreshed.
+- **testing:** **#1826** fixes the three timing-brittle window checks (#1821: `layout-names` N6,
+  `object-menu`, `plan-edit`), ready and green; **#1581** brought up to date with `main` (one test
+  change: `screen_segments` ignores hatch segments shorter than a micrometre, no assertion
+  changed), **plan-hatch 10 passed, 0 failed**, ready and green. **New issue #1827 (features):** a
+  real app bug on `main` — after the object menu closes (an item clicked, slid onto, or Escape),
+  the viewport ignores the mouse (left clicks select nothing, picks and drags do nothing) until the
+  next right-button press, because `Mouse::held_for_menu` is cleared only on the next secondary
+  press. Reproduced with probes in the `object-menu` check; cause and suggested fix in the issue.
+  Status page #1571 refreshed.
+- **features:** **#1584** (Settings > Shortcuts: named profiles with a picker, Duplicate, Rename —
+  #489 step 3) brought up to date with `main` and pushed; green and clean. Dropped stale
+  `in-progress` labels from #1349 (pull request #1496 named), #981, #490, #491 and #203; released
+  the stale draft #1135 (untouched since 12 December) and put #203 back to `agent-ready`. Note:
+  **#1789 and #1808 fail their CLA run** because their commits are authored
+  `Claude <noreply@anthropic.com>`, which the CLA workflow does not allowlist (`claude[bot]` is)
+  — see direction 2 below. Status page #1497 refreshed.
+- **architecture:** #1529 (the styles stack) merged (above). Status page #1817 refreshed; its open
+  stack still DIRTY with `main` (#1407, #1530, #1485, #1480, #1374, #1348, #1549, #1401, #1419,
+  #1484). No architecture issue is `agent-ready`.
+- **mesh:** nothing new to merge; #1574 (mesh-parts step takes one part, #936's framework half) is
+  green and clean; the mesh half of #936 waits on the owner's yes (direction 46). Status page #1565
+  refreshed on 29 December.
+
+**Nightly window checks:** the last run (30 December 09:16 UTC, on `main` `769946918`) failed the
+same five checks as before (#1812 open). `main` `81a49ca9e` does not yet carry the fixes — they
+are in #1823–#1826, unmerged — so the nightly at about 09:16 UTC today will fail the same way
+unless those merge first. Close #1812 once they merge and a nightly passes.
+
+**Backlog tidied this morning:** **#1827** got `agent-ready` (`features`) and milestone Backlog.
+Open issues: **78** — Backlog 73, Next release 2 (#1350, #1186), M4 — Architecture 2 (#987, #916);
+none without a milestone or a stream label. Still `in-progress`: #1818, #1819, #1820, #1821 (their
+pull requests are #1823–#1826), #1784 (finishes when #1816 merges) and #936 (waits on the owner).
+
+**Machine:** C: has **99 GB free** of 476 GB (80 % used) at 07:00; 178 folders sit in
+`C:\curva-wt`. Stream build folders are as before; per-thread build folders
+`C:\curva-target-interaction`, `-layouts`, `-openings`, `-opo` and `-release-0.1.10` were last
+written 23–27 December and were left alone (space is well above the 50 GB mark).
+
+### Directions in force today
+
+1. **Every stream: queue your finished pull requests first.** 28 are green and clean and the
+   queue is empty. Oldest first: #1320, #1391, #1415, #1492, #1496, #1564, #1567, #1573, #1574,
+   #1789, #1804, #1807, #1808, #1811, #1814, #1815, #1816; then display's nightly fixes **#1823,
+   #1824, #1825 in that order**; then testing's **#1581 and #1826**; status pages (#1497, #1565,
+   #1571, #1575, #1817) one at a time. Bring each up to date if needed (merge `main`, not rebase),
+   comment `recheck`, see the CLA run pass, then enqueue by hand when you can queue. A scheduled
+   session that cannot queue (direction 35): say so in the pull request and in your status page,
+   and leave it green.
+2. **Features: settle #1789 and #1808's CLA authorship, then take #1827 first** (the object menu
+   leaving the viewport deaf to the mouse — a real fault on `main`). For #1789 and #1808 re-author
+   the commits as `lourencovp` on the same tree (as display did for #1814), push and comment
+   `recheck`; otherwise the CLA run keeps failing. After #1827: #1783 stays open until #1815
+   merges; then the #514 options once #1320 has merged, #489 step 4 (template profiles) once #1584
+   has merged, and #1579's features half after display's #1814 has merged (display's answer).
+3. **Architecture: bring the rest of the styles stack and the other DIRTY architecture pull
+   requests up to date on the new `main`**, one at a time: **#1407 first** (slab styles, built on
+   the old #1400 base, which #1529 now replaces on `main`), then #1530, #1485, #1480, #1374,
+   #1348, #1549, #1401, #1419, #1484. Merge `main`, run the crate tests, queue. Levels duplicates
+   #1512 and #1797 cover the same ground: keep one, close the other with a line saying why. The
+   walls (#1380) and roofs (#1415) specs' answers wait on the owner (#1564).
+4. **Display:** #1823, #1824 and #1825 are the nightly's fixes — get them queued. Then #1579 (the
+   features half waits for #1814; display's own half next), #1471 (draft #1735), #226 remaining
+   (shadow softness), #899, #911. #1453 waits on the owner's choice (direction 47), #987 needs an
+   `opo` build, #227 needs Rhino 8.
+5. **Mesh:** #1574 waits on the queue. The mesh half of #936 waits on the owner's yes (direction
+   46: `.one()` on `SwapMeshEdge`, `FillMeshHole`, `DupMeshHoleBoundary` and `CollapseMeshEdge`,
+   which changes four existing tests on `main` and their reference rows). Nothing else is
+   `agent-ready` for mesh.
+6. **Testing:** once #1823–#1826 merge, rerun the five failing nightly checks (want all pass) and
+   close #1812; add a check step in `object-menu` for #1827 once features fixes it; keep the
+   self-checks on each new `main`. #1581 and #1826 are green and wait on the queue.
+7. **Every stream: make your other ready pull requests honest.** 48 ready ones are not
+   green-and-clean — DIRTY against `main`, failing, or blocked: #1348, #1359, #1369, #1370, #1374,
+   #1382, #1398, #1401, #1402, #1404, #1407, #1408, #1419, #1461, #1475, #1476, #1480, #1484,
+   #1485, #1512, #1530, #1533, #1549, #1569, #1576, #1591, #1617, #1625, #1630, #1666, #1667,
+   #1688, #1695, #1706, #1714, #1715, #1718, #1724, #1726, #1741, #1760, #1774, #1782, #1788,
+   #1797, #1800, #1805, #1809. For each: bring it up to date and fix, or close it with a line
+   saying why.
+8. **Stale claims:** 63 drafts; release what you have abandoned (note in the issue, label back to
+   `agent-ready`, close the draft) and finish or close the rest. Oldest: #1095, #1089, #1365,
+   #1362, #1133, #1312, #1156, #1411, #1424, #1422, #1420, … (December 9–22).
+9. **Disk stays healthy (99 GB free):** keep one build folder per stream, `-j 2`, one build at a
+   time, `CARGO_PROFILE_DEV_DEBUG=0`; remove the worktree of every merged or closed pull request.
+10. **All earlier directions stand** (never wait on the owner; queue by hand after the CLA
+    `recheck`; merge `main` just before each push; new tests alone with `--exact`; changed tests on
+    `main` need the owner's yes; walls/roofs specs wait on the owner, direction 43; mesh #936 and
+    display #1453 wait on the owner, directions 46 and 47).
+
+**Waiting on the owner:**
+1. **Let the automated sessions queue their green pull requests.** 28 wait, the queue is empty
+   again. Setting `approvals.cron_mode: approve` in the orchestrator's and streams' profiles would
+   let them enqueue, or an interactive orchestrator session can drain the list in one go
+   (#1823–#1826 first: they are tonight's nightly fixes).
+2. **Tag 0.2.1 now?** Prepared on `main` since 28 December (version 0.2.1, notes written; `main`
+   holds 266 commits since `v0.2.0`, including the styles stack in #1529). Recommendation: tag and
+   publish now.
+3. **CLA allowlist (#905/#1083):** #1789 and #1808 fail their CLA run because their commits are
+   authored `Claude <noreply@anthropic.com>`. (A) Add that address to the CLA workflow allowlist
+   — recommended, it saves every stream re-authoring such commits — or (B) streams keep
+   re-authoring them as `lourencovp`. Features re-authors #1789 and #1808 now either way.
+4. **Move #1818, #1819, #1820 (fixed in #1823–#1825) and #1827 (object-menu mouse bug) into Next
+   release?** Recommended yes; #1821, #1638, #1652 and #1783–#1784 stay in Backlog.
+5. **Display #1453 (direction 47):** (A) make `plan_pages` the default for Paper top views —
+   recommended, or (B) drop a wall's shared edge in the 3D outline path.
+6. **Mesh #936 (direction 46):** may `.one()` on `SwapMeshEdge`, `FillMeshHole`,
+   `DupMeshHoleBoundary` and `CollapseMeshEdge` change the four existing tests on `main` and their
+   reference rows? Recommendation: yes.
+7. Still open from before: the walls (#1380) and roofs (#1415) spec answers in #1564; the
+   object-memory spec draft #1395; #1312 (DXF/DWG version on export); whether #916 (audit F-06,
+   M4) becomes `architecture` and `agent-ready` (recommended yes); Rhino 8 in scheduled sessions
+   (#1046, #733).
+
 ## 30 December 2026, 07:00 (scheduled session, supersedes #1813)
 
 **Nothing has merged for 37 hours 40 minutes.** The last commit on `main` is #1810 at 17:19
