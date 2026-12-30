@@ -411,8 +411,12 @@ fn show_live_plan(c: &mut Curva, _ui: &egui::Ui, _run: &mut UiChecks) -> Result<
 }
 
 /// The straight lines the live plan page draws for one object, in model units: the page's
-/// vertices come two to a segment, each pair carrying the object the mark came from.
+/// vertices come two to a segment, each pair carrying the object the mark came from. A sliver
+/// shorter than a micrometre is not a line: the live page's coordinates are 32-bit, and clipping
+/// a hatch line that passes almost exactly through the wall's end corner leaves a piece 0.0002 mm
+/// long there, which the 1:50 printed plan does not have.
 fn screen_segments(lines: &[curva_viewport::Vertex], source: u64) -> Vec<Segment> {
+    const SHORTEST: f64 = 1e-3;
     let id = u32::try_from(source).unwrap_or(u32::MAX);
     let mut segs = Vec::new();
     for pair in lines.as_chunks::<2>().0 {
@@ -427,7 +431,7 @@ fn screen_segments(lines: &[curva_viewport::Vertex], source: u64) -> Vec<Segment
             f64::from(pair[1].position[0]),
             f64::from(pair[1].position[1]),
         ];
-        if (a[0] - b[0]).hypot(a[1] - b[1]) < 1e-6 {
+        if (a[0] - b[0]).hypot(a[1] - b[1]) < SHORTEST {
             continue;
         }
         segs.push(Segment { a, b, source });
