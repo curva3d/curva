@@ -4,12 +4,14 @@
 use crate::network::network_families;
 use crate::record_surfaces::{curves_in, linked};
 use crate::{Document, OutOfDate, Shape};
-use curva_kernel::{Body, Curve, Point, Similarity, sub, unit};
+use curva_kernel::{Body, Curve, Similarity, sub, unit};
 use serde::{Deserialize, Serialize};
 
 pub use crate::extrude::ExtrudeOptions;
 mod hatch;
+mod record;
 pub use hatch::{HATCH, HatchOptions};
+use record::RecipeRecord;
 
 /// How an object was made from another.
 /// The maker of a mirror image of a curve, and the options it takes (`MirrorOptions`).
@@ -43,77 +45,15 @@ const FULL_TURN_DEGREES: f64 = 360.0;
 /// was read, and is never made or followed.
 const VERSION: u32 = 1;
 
-/// The options of a mirror: the mirror it is made with.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct MirrorOptions {
-    /// The mirror.
-    pub change: Similarity,
-}
-
-/// The options of an offset.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct OffsetOptions {
-    /// The direction straight out of the plane it was offset on.
-    pub normal: Point,
-    /// How far away it is.
-    pub distance: f64,
-    /// Which side it is on: `1.0` for the left looking along the source.
-    pub side: f64,
-    /// How its outside corners are filled; sharp in files from before #849.
-    #[serde(default)]
-    pub corner: curva_kernel::OffsetCorner,
-    /// Which of the offset's curves it is, when the offset falls apart into several (#885).
-    #[serde(default)]
-    pub piece: usize,
-    /// Rhino's `Loose` (#514): each vertex moved along its segment, not the offset of the curve.
-    #[serde(default)]
-    pub loose: bool,
-    /// Rhino's `Trim` (#514): the loops an open curve's offset crosses itself with are taken
-    /// away.
-    #[serde(default)]
-    pub trim: bool,
-}
-
-/// The options of a revolve: the axis it turns about, from `start` to `end`, the angle it starts
-/// at (`start_angle`, 0 when not asked) and the degrees it turns through (`degrees`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct RevolveOptions {
-    /// The start of the axis.
-    pub start: Point,
-    /// The end of the axis.
-    pub end: Point,
-    /// How far round the axis from the curve the turn starts, in degrees.
-    #[serde(default)]
-    pub start_angle: f64,
-    /// How far it turns, in degrees, up to a whole turn.
-    pub degrees: f64,
-}
-
-/// The options of a sweep: whether the shape blends straight from one cross section to the next
-/// (`GlobalShapeBlending`), instead of along an S.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct SweepOptions {
-    /// The surface closes from the last cross section back to the first (`Closed`).
-    #[serde(default)]
-    pub closed: bool,
-    /// Blend straight from one cross section to the next.
-    #[serde(default)]
-    pub global_shape_blending: bool,
-}
-
-/// The options of a mesh: how fine, from 0 (coarse) to 1 (fine), as Rhino's slider
-/// (`curva_mesh::density_tolerances`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct MeshOptions {
-    /// How fine the mesh is.
-    pub density: f64,
-}
+mod options;
+pub use options::{MeshOptions, MirrorOptions, OffsetOptions, RevolveOptions, SweepOptions};
 
 /// How an object was made from others (spec `object-memory.md` §2): the maker, the version of
 /// the record that maker wrote, its options as data, and its inputs in order. A record names
 /// its maker as text, so a file from a build that knows another maker keeps that record as it
 /// was read (#general record).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "RecipeRecord", into = "RecipeRecord")]
 pub struct Recipe {
     /// The maker: one of [`MIRROR`], [`OFFSET`], [`MESH_OF`] or [`LOFT`], or a name this build
     /// does not know.
@@ -121,11 +61,13 @@ pub struct Recipe {
     /// The version of the record the maker wrote.
     version: u32,
     /// The maker's options, as data; `null` for a maker with none.
-    #[serde(default)]
     options: serde_json::Value,
     /// The objects it is made from, in order: objects still in the model, or copies the record
     /// keeps.
     inputs: Vec<LoftInput>,
+    /// The inputs as they were written, when one of them is a kind this build does not know: the
+    /// record is then kept as it is, written back unchanged, and never made (see [`Recipe::is_known`]).
+    unknown_inputs: Option<Vec<serde_json::Value>>,
 }
 
 /// One input of a loft: a curve object still in the model, or the record's own copy of a curve
@@ -189,6 +131,7 @@ impl Recipe {
             version: VERSION,
             options: serde_json::to_value(options).unwrap_or_default(),
             inputs,
+            unknown_inputs: None,
         }
     }
 
@@ -220,21 +163,23 @@ impl Recipe {
     /// followed. Any other record is kept as it is.
     #[must_use]
     pub fn is_known(&self) -> bool {
-        matches!(
-            self.maker.as_str(),
-            MIRROR
-                | OFFSET
-                | MESH_OF
-                | LOFT
-                | REVOLVE
-                | SWEEP1
-                | EXTRUDE
-                | SWEEP2
-                | PLANAR
-                | NETWORK
-                | PATCH
-                | HATCH
-        ) && self.version <= VERSION
+        self.unknown_inputs.is_none()
+            && matches!(
+                self.maker.as_str(),
+                MIRROR
+                    | OFFSET
+                    | MESH_OF
+                    | LOFT
+                    | REVOLVE
+                    | SWEEP1
+                    | EXTRUDE
+                    | SWEEP2
+                    | PLANAR
+                    | NETWORK
+                    | PATCH
+                    | HATCH
+            )
+            && self.version <= VERSION
     }
 
     pub(crate) fn options_as<T: serde::de::DeserializeOwned>(&self) -> Option<T> {
@@ -600,6 +545,14 @@ impl Document {
             .map(|o| (o.id, std::sync::Arc::clone(o)))
             .collect();
         for index in 0..self.state.objects.len() {
+            // A record this build cannot read keeps the shape it was saved with, and says so.
+            let unreadable = self.state.objects[index]
+                .recipe
+                .as_ref()
+                .is_some_and(|recipe| !recipe.is_known());
+            if unreadable {
+                self.set_out_of_date(index, Some(OutOfDate::CannotRemake));
+            }
             let object = &self.state.objects[index];
             let Some(recipe) = &object.recipe else {
                 continue;
@@ -791,54 +744,12 @@ pub(crate) fn input_shapes(
 }
 
 #[cfg(test)]
-mod record_tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn a_record_of_an_unknown_maker_is_kept_as_it_was_written() {
-        let written = json!({
-            "maker": "gear",
-            "version": 1,
-            "options": {"teeth": 12, "module": 2.5, "later": [1, 2]},
-            "inputs": [{"Linked": 4}]
-        });
-        let read: Recipe = serde_json::from_value(written.clone()).unwrap();
-        assert_eq!(read.maker(), "gear");
-        assert!(!read.is_known());
-        assert_eq!(serde_json::to_value(&read).unwrap(), written);
-    }
-
-    #[test]
-    fn an_unknown_record_is_never_made_or_followed() {
-        let gear = Recipe::new("gear", &json!({"teeth": 12}), vec![LoftInput::Linked(4)]);
-        let circle = Shape::Curve(Curve::circle([0.0; 3], 1.0).unwrap());
-        assert!(!gear.takes(&circle));
-        assert!(gear.make(&[&circle]).is_none());
-    }
-
-    #[test]
-    fn a_record_of_a_later_version_is_kept_and_not_made() {
-        let mut loft = Recipe::loft(vec![LoftInput::Linked(1), LoftInput::Linked(2)]);
-        loft.version = VERSION + 1;
-        assert!(!loft.is_known());
-        let circle = Shape::Curve(Curve::circle([0.0; 3], 1.0).unwrap());
-        assert!(loft.make(&[&circle, &circle]).is_none());
-    }
-
-    #[test]
-    fn a_loft_record_reads_back_as_it_was_written() {
-        let loft = Recipe::loft(vec![LoftInput::Linked(4)]);
-        let json = serde_json::to_value(&loft).unwrap();
-        let back: Recipe = serde_json::from_value(json).unwrap();
-        assert_eq!(back, loft);
-        assert!(back.is_loft() && back.is_known());
-    }
-}
+mod record_tests;
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use curva_kernel::Point;
     use curva_kernel::{Body, Curve};
 
     const X: Point = [1.0, 0.0, 0.0];
