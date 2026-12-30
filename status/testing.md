@@ -19,6 +19,25 @@ pin Rhino-measured results. Newest first.*
 - **Same\*** means Curva's result equals the exact geometric answer for that case (which Rhino gives
   too), but the case has not been run in Rhino itself yet.
 
+## Testing stream — 31 December 2026
+
+**#1821 fixed: the three timing-brittle window checks** (from the nightly of #1812). Pull request **#1826** (branch `1821-timing-checks`, commit `ed79c1182`) on main `769946918`. Only `crates/curva-app/src/ui_checks/` changed; no app code, no shared list.
+
+- **layout-names N6:** the check wheels the General page down first (pointer on the "Appearance" row, which is always in view) and then clicks Project. The field had sat at y 683 in a 680-high window, just below the Settings dialog.
+- **object-menu:** a new step, `Step::WaitUntil(name, act, frames)` (`ui_checks/waiting.rs`), asks each frame until the menu is open instead of waiting 45 frames — the menu opens after `MENU_AFTER` 0.35 s of wall time, which was 89–100 frames here, so 45 was about 0.15 s. A right drag now moves on the frame after the press, so a slow Linux frame cannot outlast the 0.35 s and open the menu before the drag starts (M5).
+- **plan-edit:** the harness notes the most previews held over the plans at any frame (`UiChecks::held_most`), reset just before the wall is made; the check reads that instead of one frame two frames after the commit, when the one-wall page has already caught up.
+- **Checked on Windows (release build, `C:\curva-scratch\testing\checks-1821c`):** layout-names 7/7, object-menu 8/8, plan-edit 3/3. Regressions on the same build: previews 3/3, settings 7/7, panels 6/6, top-row 9/9, corner 4/4; `plan` 6/9 with the three known display failures (#1818–#1820). `cargo fmt`, `clippy -p curva-app --all-targets -- -D warnings` and `cargo test -p curva-size-check` pass (`ui_checks.rs` 792 lines).
+- **#1826 checks:** plan, weakened tests, macOS, Ubuntu and Windows all green at 03:25; the CLA run from the `recheck` comment succeeded at 03:30. Marked ready (state CLEAN) for the queue — cron cannot enqueue.
+- **New issue #1827 (features):** the `held_for_menu` hint in #1821 is a real app bug. After the object menu closes (an item clicked, slid onto, or Escape), the viewport ignores the mouse — left clicks select nothing, picks and drags do nothing — until the next right-button press, because `Mouse::held_for_menu` is cleared only on the next secondary press. Three temporary probe steps in `object-menu` (not committed): a click after M4 and after M6 selected 0 objects; after a quick right press, 1 (`C:\curva-scratch\testing\probe-1821c\object-menu\report.txt`). Cause and suggested fix are in the issue; a check step belongs in `object-menu` once features fixes it.
+
+**#1581 brought up to date (ready; needs queueing).** Merged main `81a49ca9e` into `testing-1186-planview` (one conflict in `plan_hatch.rs`: both sides read hatch marks with `with_strokes`; kept ours with the import) and added commit `357854a16`: Ph10 on the merged main saw 54 live 45° lines against the printed 53 — the extra segment is a 0.0002 mm hatch sliver at the wall's end corner (the live page's coordinates are 32-bit), so `screen_segments` now ignores segments shorter than a micrometre (`SHORTEST = 1e-3`). No assertion changed. Windows, release build, `C:\curva-scratch\testing\checks-1581-31dec2`: **plan-hatch 10 passed, 0 failed** (Ph10 135° printed 26 / live 26, 45° printed 53 / live 53, spacing match); plan-print 5/5, paper-plan-print 5/5, plan-view 2/2, print 4/4, print-steps 9/9, joint-l/t/butt 1/1 each. Pushed and a standalone `recheck` commented at 03:35 (the first one was inside a longer comment, which the CLA job skips); plan, weakened tests and macOS green, Ubuntu and Windows running at 03:30.
+
+**Waiting on a Rhino 8 session (no Rhino tools in the cron profile):** #1297, #733 and the sphere's bounding box (#1046). Nothing new queued for Rhino.
+
+**Next here, in order:** self-checks on each new main → Rhino re-measurements when a session has Rhino → a check step for #1827 once features fixes it.
+
+**For the orchestrator:** #1826 and #1581 are ready and green (see above) and want the queue — cron cannot enqueue. #1827 is new and needs `agent-ready` and a milestone (Backlog) if it should be worked. Disk: `C:` had 100 GB free at 03:30; builds were release in `C:\curva-target\testing` for both branches.
+
 ## Testing stream — 28 December 2026
 
 **Self-checks on main `1033701e1` (28 December, release build).** Main moved 104 commits since 24 December (`2de01bc6`). All 53 checks the nightly runs: **172 passed, 8 failed; 4 checks fail**: `options` (5 passed, 1 failed), `plan-hatch` (3 passed, 5 failed), `plan-print` (4 passed, 1 failed), `paper-plan-print` (4 passed, 1 failed). Reports: `C:\curva-scratch\testing\checks-1033701e1\`.
