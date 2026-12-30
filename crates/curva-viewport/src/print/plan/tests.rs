@@ -1358,6 +1358,67 @@ fn a_live_model_page_draws_paper_hatches_at_1_to_50_and_model_hatches_at_real_si
     );
 }
 
+/// A screen plan page draws the objects that have no plan data as the printed plan does (#1818):
+/// a plain curve and solid below the cut draw, with their own object as each mark's source, and
+/// those wholly above the cut draw nothing.
+#[test]
+fn a_screen_plan_page_draws_objects_without_plan_data_as_printed() {
+    let mut doc = Document::default();
+    let line = doc.add(Curve::line([0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]).unwrap());
+    let arc = doc.add(
+        Curve::arc(
+            [500.0, 500.0, 0.0],
+            [700.0, 500.0, 0.0],
+            [500.0, 700.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+        )
+        .unwrap(),
+    );
+    let below = doc.add_body(Body::cuboid([200.0, 200.0, 0.0], [100.0, 100.0, 800.0]).unwrap());
+    let above_line = doc.add(Curve::line([0.0, -200.0, 600.0], [1000.0, -200.0, 600.0]).unwrap());
+    let above_body =
+        doc.add_body(Body::cuboid([300.0, -300.0, 600.0], [100.0, 100.0, 200.0]).unwrap());
+    doc.refresh_history();
+    let (sheet, frame) = sheet_with_detail(&mut doc);
+    level_plane(&mut doc, frame, 500.0);
+    let printed = printed(&doc, sheet);
+    let state = doc.state();
+    let mut keeper = crate::print::plan_keeper(state);
+    let project = |point: Point| Some([point[0], point[1]]);
+    let screen = crate::print::plan_page(
+        &mut keeper,
+        state,
+        500.0,
+        &[],
+        &project,
+        None,
+        crate::page_hatch::PageSpace::Model,
+        crate::page_hatch::MODEL_VIEW_DENOMINATOR,
+        PrintColour::Display,
+        None,
+    );
+    for (name, object) in [("line", line), ("arc", arc), ("solid below the cut", below)] {
+        let on_screen = lines_from(&screen, object);
+        assert!(on_screen > 0, "{name}: no marks from {object} on the page");
+        assert_eq!(
+            on_screen,
+            lines_from(&printed, object),
+            "{name}: screen and printed counts differ"
+        );
+    }
+    for (name, object) in [
+        ("line above the cut", above_line),
+        ("solid above the cut", above_body),
+    ] {
+        assert_eq!(
+            lines_from(&screen, object),
+            0,
+            "{name}: marks from {object} should not be on the page"
+        );
+    }
+}
+
 #[test]
 fn a_plan_at_a_level_not_built_yet_draws_nothing_from_it() {
     let mut doc = Document::default();
